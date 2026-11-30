@@ -11,3 +11,6 @@
 # scratch build trees
 /_build/
 /out/
+
+# local working copies of the D6 source tree (not Borland code for shipping)
+/work/

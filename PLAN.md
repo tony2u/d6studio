@@ -397,3 +397,34 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 ### 11.6 下一步
 
 进入内容修改（38 文件三方合并 + `UInt64` 57 处 + 新单元），每次改动后跑 `Build-RtlPackages.ps1` + `Run-LoadGate.ps1` 双门，另加 `Lib\*.dcu` 的 delta 回放校验。
+
+### 11.7 工作源树与三方合并（已就位）
+
+采用"工作副本"方案，不动 `Delphi6` 安装目录：
+
+| 路径 | 内容 | 是否入库 |
+|---|---|---|
+| `work\orig\Source` | D6 原始源码快照（649 文件 / 24.3 MB） | 否（`.gitignore` 已排除 `work/`） |
+| `work\src\Source` | 工作副本，合并结果就地写入 | 否 |
+| `work\merge-report.csv` | 每个单元冲突数 | 否 |
+
+- `tools/merge/Merge-D7ToD6.ps1`：base = `D7Studio\Backup\Source`（正好 38 个原始文件），ours = `work\src` 的 D6 文件，theirs = 已装 `Delphi7\Source`（现代化版）。用 `git merge-file --diff3` 就地写结果（保持字节与 CRLF），退出码即冲突数；`-Restore` 可从 `work\orig` 还原单个单元。
+- `tools/merge/Show-Conflicts.ps1`：冲突清单（每个 hunk 的 D6/base/D7 行数 + 两侧首行），`-Show <file> -Hunk n` 看单个 hunk。
+
+**实测结果与 PLAN 预测完全一致：38 个单元 → 21 个干净合并、15 个有冲突、合计 30 处 hunk。**
+
+RTL 部分共 8 处，分布与规模：
+
+| 单元 | hunk | D6 / base / D7 行数 | 性质 |
+|---|---:|---|---|
+| `Rtl\Sys\getmem.inc` | 1 | 32 / 37 / 103 | 分配器区域三方都改过 |
+| `Rtl\Sys\System.pas` | 1 | 18 / 0 / 57 | D6 加了 LINUX 分支、d7studio 加了 MSWINDOWS 分支 |
+| | 2 | 10 / 10 / 1 | D7 把 10 行压成 1 行 |
+| | 3 | 23 / 26 / 16 | UTF-8 转换逻辑重写 |
+| | 4 | 0 / 3 / 7 | D6 删、D7 改写 |
+| `Rtl\Win\CommDlg.pas` | 1 | 28 / 40 / 43 | API 声明差异 |
+| `Rtl\Win\Messages.pas` | 1 | 0 / 9 / 131 | D7 扩成 `TWMPrint` 等一大批 |
+| `Rtl\Win\ShlObj.pas` | 1 | 0 / 43 / 1252 | d7studio 整段换成现代 shell API（最大一处） |
+
+其余 22 处属 Phase 2（VCL）：`ActnMan` 5、`CheckLst` 3、`StdCtrls` 3、`Tabs` 3、`ComCtrls` 2、`Forms` 2、`Buttons`/`Controls`/`Grids`/`Menus` 各 1。
+`UxTheme.pas`、`Themes.pas` 在 D6 侧没有对应源文件，作为新增单元处理（Phase 2）。
