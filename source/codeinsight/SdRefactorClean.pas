@@ -42,9 +42,10 @@ function PlanRemoveWith(R: TRefactoring; CI: TCodeInsight; const FileName, Sourc
   clause), 'move'#9'Unit' (out of the interface's into the implementation's) - and what stays for a
   reason (Kept: 'Unit: why'); Files - the projects, whose programs say whether a unit's start-up
   code would leave them; Known - the unit's names as TCodeInsight.NameUses gives them over its whole text,
-  when the caller has them (nil: they are read) }
+  when the caller has them (nil: they are read); StdDir - a folder whose units are left as they are, in
+  neither list (Delphi's: its RTL, VCL and packages) }
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string; Known: TList = nil): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = ''): Boolean;
 { Items (as CleanUsesTarget gives them) made, Kept in the notes }
 function PlanCleanUses(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Items, Kept: TStrings;
   out Error: string): Boolean;
@@ -421,14 +422,14 @@ end;
 { Clean Uses }
 
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string; Known: TList = nil): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = ''): Boolean;
 var
   U: TUnitInfo;
   Names, Roots, Base, Without, Matches: TList;
   Units, UnitFiles, Candidates: TStringList;
   UsedIntf, UsedImpl: array of Boolean;
-  I, J, K: Integer;
-  Why: string;
+  I, J, K, StdCount: Integer;
+  Why, Std: string;
   Graph: TUnitGraph;
   Me, C, X: TUnitNode;
 begin
@@ -478,10 +479,19 @@ begin
       for I := 0 to TList(Matches[J]).Count - 1 do
         if TCINameUse(TList(Matches[J])[I]).Start < U.ImplOfs then UsedIntf[J] := True else UsedImpl[J] := True;
     end;
-    { what each unit is to the unit }
+    { what each unit is to the unit; a unit of StdDir is none of the text's own and stays where it is }
+    Std := '';
+    if StdDir <> '' then Std := IncludeTrailingPathDelimiter(ExpandFileName(StdDir));
+    StdCount := 0;
     for J := 0 to Units.Count - 1 do
     begin
       if UsedIntf[J] or ((Units.Objects[J] <> nil) and UsedImpl[J]) then Continue;
+      if (Std <> '') and (UnitFiles[J] <> '') and
+        SameText(Copy(ExpandFileName(UnitFiles[J]), 1, Length(Std)), Std) then
+      begin
+        Inc(StdCount);
+        Continue;
+      end;
       if (UnitFiles[J] = '') or not SameText(ExtractFileExt(UnitFiles[J]), '.pas') then
       begin
         Kept.Add(Units[J] + ': its source is not found, so what it declares is not known');
@@ -527,6 +537,8 @@ begin
     if Items.Count = 0 then
     begin
       if Kept.Count > 0 then Error := Format('%s needs every unit it uses, or keeps them for a reason: %s', [U.Name, Kept[0]])
+      else if StdCount > 0 then
+        Error := Format('%s needs every unit of its own it uses where it uses it; Delphi''s units are left as they are', [U.Name])
       else Error := Format('%s needs every unit it uses where it uses it', [U.Name]);
       Exit;
     end;

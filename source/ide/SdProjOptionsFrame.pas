@@ -669,11 +669,14 @@ begin
   if E.Enabled and not E.Loaded and (E.Error <> '') then Result := Result + '  (' + E.Error + ')';
 end;
 
+{ the list is filled again in place: its scroll position is kept, so a refill after a check box,
+  Add or Remove does not move it; the chosen package is scrolled into view only when it is not }
 procedure TProjOptionsFrame.FillPackages(Select: TObject);
 var
-  I, N: Integer;
+  I, N, Top: Integer;
   E: TPackageEntry;
 begin
+  Top := DesignPackageList.TopIndex;
   DesignPackageList.Items.BeginUpdate;
   try
     DesignPackageList.Items.Clear;
@@ -684,12 +687,14 @@ begin
       N := DesignPackageList.Items.AddObject(PackageCaption(E), E);
       DesignPackageList.Checked[N] := E.Enabled;
     end;
+    if Top >= DesignPackageList.Items.Count then Top := DesignPackageList.Items.Count - 1;
+    if Top > 0 then DesignPackageList.TopIndex := Top;
+    N := DesignPackageList.Items.IndexOfObject(Select);
+    if (N < 0) and (DesignPackageList.Items.Count > 0) then N := 0;
+    DesignPackageList.ItemIndex := N;
   finally
     DesignPackageList.Items.EndUpdate;
   end;
-  N := DesignPackageList.Items.IndexOfObject(Select);
-  if (N < 0) and (DesignPackageList.Items.Count > 0) then N := 0;
-  DesignPackageList.ItemIndex := N;
   PackageClick(nil);
 end;
 

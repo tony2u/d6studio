@@ -53,6 +53,7 @@ type
     AutoCloseCompilerProgress: Boolean;   // ... closes by itself after every successful compile
     RepositoryDir: string;
     CheckForUpdates: Boolean;         // a check for a newer release once a day at start-up (SdUpdate)
+    TitleBarDesktops: Boolean;        // the box of the current desktop on the main window's title bar (SdCaptionBox), else the tool row's Desktops bar
     { Designer (grid, snap and component captions: DesignEnv) }
     ShowDesignerHints, ShowExtendedHints, NewFormsAsText, AutoCreateForms: Boolean;
     { Object Inspector }
@@ -417,6 +418,7 @@ begin
       OptFlag('AutoCloseCompilerProgress', AutoCloseCompilerProgress),
       OptStr('RepositoryDir', RepositoryDir),
       OptFlag('CheckForUpdates', CheckForUpdates),
+      OptFlag('TitleBarDesktops', TitleBarDesktops),
       OptFlag('ShowDesignerHints', ShowDesignerHints),
       OptFlag('ShowExtendedHints', ShowExtendedHints),
       OptFlag('NewFormsAsText', NewFormsAsText),
@@ -495,6 +497,7 @@ begin
   AutoCloseCompilerProgress := False;
   RepositoryDir := '';
   CheckForUpdates := True;
+  TitleBarDesktops := False;
   ShowDesignerHints := True;
   ShowExtendedHints := True;
   NewFormsAsText := True;

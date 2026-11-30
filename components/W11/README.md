@@ -7,8 +7,9 @@ pickers, lists, trees, a data grid, a property grid, sliders, ratings, progress,
 tabs, breadcrumbs, a command bar, dialogs, teaching tips, charts, cards, settings cards, expanders,
 scroll viewers, split views and info bars - and the task bar's progress, buttons and jump list.
 
-They are ordinary windowed VCL controls (no WinRT, no XAML, nothing to deploy), painted with GDI+
-in antialiased shapes and grayscale-antialiased text, crisp at every scale with per-monitor DPI.
+They are ordinary windowed VCL controls (no WinRT, no XAML, nothing to deploy), painted with Direct2D
+and DirectWrite - GDI+ where Windows lacks them - in antialiased shapes and grayscale-antialiased
+text, crisp at every scale with per-monitor DPI.
 
 ![W11Demo, the components' gallery: its Overview page in the light theme](screenshot.png)
 
@@ -36,8 +37,9 @@ Contents:
   see `MODERNIZATION.md`). The components use units the patch adds - `DwmApi`, `ShellScaling`,
   `Utf8Mode` - and its per-monitor DPI scaling of the VCL. A stock Delphi 7 cannot compile them.
 * **Windows 11** for everything; Windows 10 shows the controls and the themes but no backdrop and
-  no rounded window corners (the attributes are simply refused). GDI+ is part of every Windows
-  since XP.
+  no rounded window corners (the attributes are simply refused). Direct2D and DirectWrite, which
+  draw the controls, are part of Windows 7 and later (Vista with its Platform Update); without them
+  the controls draw with GDI+, part of every Windows since XP (section 7, "Drawing engines").
 * A program built with them should carry the modern manifest - `ModernManUtf8` (or `ModernMan`)
   first in its `uses` clause, or D7 Studio's default manifest - for Common Controls 6 (the text
   fields' placeholder), per-monitor DPI awareness, and the layered windows of the VCL's own controls
@@ -99,8 +101,8 @@ A Windows 11 form, step by step:
    `Page` to it. Selecting an item shows its page and hides the others - in the designer too: click
    an item to design its page.
 5. Put the controls on the pages - inside cards (`sfCard`) to group them, as Windows' Settings does.
-6. Optionally drop a **TW11Theme** to give the program a mode (light, dark) or an accent colour of
-   its own.
+6. Optionally drop a **TW11Theme** to give the program a mode (light, dark), an accent colour or a
+   drawing engine of its own.
 
 Use **TW11TextBlock** for text in the Windows 11 type ramp. The VCL's own controls (`TLabel`,
 `TButton`, `TEdit` ...) work on a form with a backdrop too, in Windows' own look: TW11Window composes
@@ -123,7 +125,7 @@ height then is the body text's.
 |---|---|---|
 | **TW11Window** | the form's backdrop, title bar mode, corners and colours; one per form, non-visual | `Backdrop` (`wbNone`, `wbMica`, `wbMicaAlt`, `wbAcrylic`), `ExtendTitleBar`, `AccentTitleBar` (`atIgnore`, `atFollow`), `TitleBarHeight`, `Corners`, `CaptionColor`, `CaptionTextColor`, `BorderColor`, `ThemeBackground`, `ComposeStandardControls` (the VCL's own controls composed with the backdrop: section 6); `BackdropActive`, `Composer` at run time |
 | **TW11TitleBar** | the title bar of a form whose TW11Window extends into it: icon, title, subtitle; holds controls (a search box); where it shows nothing it moves the window | `Caption` (empty: the form's), `Subtitle`, `ShowIcon`, `Padding` |
-| **TW11Theme** | the program's theme mode and accent colour; non-visual | `Mode` (`tmSystem`, `tmLight`, `tmDark`), `AccentColor` (`clDefault`: Windows'), `OnChange`, `OnCustomizePalette` |
+| **TW11Theme** | the program's theme mode, accent colour and drawing engine; non-visual | `Mode` (`tmSystem`, `tmLight`, `tmDark`), `AccentColor` (`clDefault`: Windows'), `RenderEngine` (`reAuto`, `reGdiPlus`, `reDirect2D`), `OnChange`, `OnCustomizePalette` |
 | **TW11TaskbarProgress** | the progress and an overlay icon on the program's task bar button (`ITaskbarList3`); non-visual | `State` (`tpsNone`, `tpsIndeterminate`, `tpsNormal`, `tpsError`, `tpsPaused`), `Position`, `Max`, `OverlayIcon` (a glyph), `OverlayDescription` |
 | **TW11TrayIcon** | an icon in the notification area with a hint, a menu and balloons; non-visual | `Visible`, `Icon` (empty: the program's), `Hint`, `PopupMenu` (a `TW11PopupMenu` shows as a Windows 11 menu), `MinimizeToTray`, `ShowBalloon`, `OnClick`, `OnDblClick`, `OnBalloonClick` |
 | **TW11ThumbnailButtons** | up to seven buttons under the task bar thumbnail (play, pause, next ...): icon-font glyphs in the task bar's colour, tooltips, disabled or hidden ones; non-visual | `Buttons` (`Icon`, `Hint`, `Enabled`, `Visible`, `DismissOnClick`, `Tag`, `OnClick`), `OnButtonClick`; `Apply` |
@@ -381,8 +383,9 @@ Units, from the bottom up:
 
 | Unit | What it holds |
 |---|---|
-| `W11Gdip` | the part of GDI+'s flat API that is used, bound at first use |
-| `W11Paint` | **TW11Painter** (a 32-bit premultiplied bitmap drawn with GDI+: rounded rectangles, ellipses, arcs, lines, polygons, text, glyphs, icons, images, pictures in shapes; pixels written one by one - `BlendPixel`, `DrawPixels` - for gradients and shadows, ring sectors - `FillSector` - for slices and gauges, dashed borders), `W11RoundRectCoverage`, `W11BoxBlur`, ARGB colour helpers, the Windows 11 fonts, text measurement, `Flatten` / `TakeAlpha` (a drawing composed over a colour; the alpha of a GDI drawing from a pass over black and one over white) |
+| `W11Paint` | **TW11Painter** (a 32-bit premultiplied bitmap drawn through an engine: rounded rectangles, ellipses, arcs, lines, polygons, text, glyphs, icons, images, pictures in shapes; pixels written one by one - `BlendPixel`, `DrawPixels` - for gradients and shadows, ring sectors - `FillSector` - for slices and gauges, dashed borders), `W11RoundRectCoverage`, `W11BoxBlur`, ARGB colour helpers, the Windows 11 fonts, text measurement, `Flatten` / `TakeAlpha` (a drawing composed over a colour; the alpha of a GDI drawing from a pass over black and one over white); **TW11PaintEngine** (what an engine does: fill and stroke paths and rectangles, clip to them, draw and measure text), **TW11Path** (lines and elliptic arcs), `W11RenderEngine` / `W11SetRenderEngine` (the engine of the painters made from then on) |
+| `W11Gdip` | **TW11GdipEngine**, the GDI+ engine, and the part of GDI+'s flat API it uses, bound at first use |
+| `W11D2D` | **TW11D2DEngine**, the Direct2D engine (DirectWrite's text), and the part of Direct2D and DirectWrite it uses, bound at first use |
 | `W11Theme` | the palette, the accent ramp, the type ramp, **TW11ThemeManager**, **TW11Theme** |
 | `W11Visuals` | the pieces controls are made of: button and input colours per state, the elevated frame, the focus visual, glyph buttons, the check mark, check box and radio circle, badges, chips, the selection pill, the checkerboard under translucent colours, the icon names |
 | `W11Controls` | **TW11Control** (the base of every control), **TW11HeaderedControl**, **TW11PopupWindow** (the flyouts), **TW11OwnedForm** (a form owned by another: flyouts and dialogs that take the keyboard), **TW11ContentLoan** (a designed control lent to a flyout or dialog and given back), **TW11Animation**, the part numbers, `W11ListenWindow` / `W11UnlistenWindow` (a window's messages for any number of listeners, before or after its own procedure), `W11GroundPass` (the composer's pass under way) |
@@ -511,6 +514,30 @@ Each class does one thing and the classes under it reuse it: a new kind of check
 indicator, a new field only its buttons or its flyout, a new items control only its layout and its
 item, a new scrolling list only its rows.
 
+### Drawing engines
+
+Every painter draws through an engine, chosen when it is made:
+
+* **Direct2D** (`TW11D2DEngine`, unit `W11D2D`), the default where Windows has it: DirectWrite lays
+  text out as Windows 11's own controls do - every weight of a family (semibold too), the optical
+  sizes of Segoe UI Variable, colour emoji on Windows 8.1 and later -, and clips to rounded shapes
+  are antialiased. Text is sharp on the pixel grid; a single line centred vertically (`wvCenter`)
+  has its capitals in the middle of the box and its baseline on a whole pixel. One render target,
+  drawing on the CPU, serves every painter.
+* **GDI+** (`TW11GdipEngine`, unit `W11Gdip`), where Direct2D is missing (Windows XP, Vista without
+  its Platform Update), or when the program asks for it.
+
+`TW11Theme.RenderEngine` (or `W11ThemeManager.RenderEngine`) chooses it: `reAuto` (the default)
+takes Direct2D where it can, `reDirect2D` asks for it and still falls back to GDI+, `reGdiPlus`
+keeps GDI+. Changing it while the program runs has every control measure its text again and repaint;
+`W11RenderEngineInUse` tells which one draws. W11Demo switches it from its title bar and its
+Settings page.
+
+An engine of your own derives from `TW11PaintEngine` (unit `W11Paint`) and overrides every virtual
+method: the painter gives it rectangles, `TW11Path`s and text in the bitmap's coordinates (it keeps the
+origin, the clips and `Save` / `Restore` itself) and flushes it before anything touches the pixels.
+`TW11GdipEngine` is the smallest complete one to read.
+
 ## 8. Writing controls of your own
 
 ### 8.1 The base class: TW11Control
@@ -525,6 +552,7 @@ flicker, no erase):
 | `PaintSurface(P)` | the control's own ground, which its **children** lie on too (a card's rounded rectangle) |
 | `PaintContent(P)` | everything else |
 | `PaintFocus(P)` | the focus visual; by default `W11DrawFocus` on `FocusRect` with `CornerRadius`, shown only when the focus came from the keyboard |
+| `RedrawOnResize` | `True` by default: a change of size repaints the control whole, and the Windows 11 controls in it (they paint its ground). Return `False` only when nothing the control draws depends on its size |
 
 The smallest control:
 
@@ -588,7 +616,10 @@ end;
 ### 8.3 The painter
 
 `TW11Painter` draws on a 32-bit premultiplied bitmap, antialiased; every pixel keeps a correct
-alpha, so the result composes with a backdrop. Coordinates are the control's client coordinates.
+alpha, so the result composes with a backdrop. Coordinates are the control's client coordinates. The
+painter `Paint` hands on covers only what is painted - the clip box of the update region, or of the
+part a child asks for as its ground -, its origin moved there: draw in client coordinates
+(`ClientRect`), never by `P.Width` / `P.Height`.
 
 | Method | Draws |
 |---|---|
@@ -596,6 +627,8 @@ alpha, so the result composes with a backdrop. Coordinates are the control's cli
 | `FillRoundRect`, `StrokeRoundRect` | a rounded rectangle, one radius or one per corner; a stroke lies inside the rectangle |
 | `FillEllipse`, `FillEllipseF`, `StrokeEllipse`, `StrokeArc` | circles, rings, arcs with round caps |
 | `Line`, `Polyline` | lines with round caps |
+| `FillPolygon`, `FillSector` | polygons; ring sectors and pie slices |
+| `FillPath`, `StrokePath` | a `TW11Path` of your own (lines and elliptic arcs), filled or outlined |
 | `Text`, `TextSize` | text in a `TW11FontSpec`, aligned, wrapped or cut with an ellipsis |
 | `Glyph` | an icon of the icon font, centred |
 | `DrawIcon` | an `HICON` with alpha |
@@ -606,6 +639,10 @@ alpha, so the result composes with a backdrop. Coordinates are the control's cli
 `W11TextExtent` measures text outside painting (for layout). Colours: `Argb`, `HexArgb`,
 `ColorToArgb`, `ArgbToColor`, `ArgbFade` (opacity), `ArgbBlend` (between two), `ArgbOver` (one over
 another).
+
+Draw only through the painter's methods, never with GDI+ or Direct2D of your own: the engine may be
+either. Reading `DC` or `Bits` finishes what the engine has drawn so far, so GDI drawing and pixels
+of your own go over it, and what the painter draws afterwards goes over them.
 
 ### 8.4 The visuals
 

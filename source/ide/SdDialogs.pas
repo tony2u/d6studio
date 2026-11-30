@@ -114,6 +114,19 @@ type
   { the Desktops dialog: the saved desktops, and what its commands do (the main form's) }
   TDesktopNamesEvent = procedure(L: TStringList) of object;
   TDesktopEvent = procedure(const Name: string) of object;
+  TDesktopStateEvent = procedure(out Shown, Debug: string) of object;
+  TDesktopRenameEvent = procedure(const OldName, NewName: string) of object;
+  TDesktopResetEvent = procedure of object;
+  TDesktopHandlers = record
+    Names: TDesktopNamesEvent;       // the saved desktops, sorted
+    State: TDesktopStateEvent;       // the desktop shown ('': none) and the debug desktop ('': none)
+    Apply: TDesktopEvent;            // show a desktop: shown, and the current one from then on
+    Save: TDesktopEvent;             // the layout on screen under a name (a saved one is replaced)
+    Delete: TDesktopEvent;
+    SetDebug: TDesktopEvent;         // the debug desktop ('': none)
+    Rename: TDesktopRenameEvent;
+    Reset: TDesktopResetEvent;       // D7 Studio's default layout on screen, no desktop shown
+  end;
 
 const
   { the Packages page of Project Options: Component | Install Packages opens it (as Delphi 7) }
@@ -130,8 +143,10 @@ const
   EnvOptionsComponentsPage = 8;
   EnvOptionsMetricsPage = 9;          { the Metrics view's Options }
   DebuggerOptionsEventLogPage = 1;     { Debugger Options: General, Event Log, ... }
-  { Delphi's name for no desktop (Select debug desktop, the Desktops dialog's debug desktop) }
-  NoDesktopName = '<None>';
+  { no desktop: the first entry of Select debug desktop's and the Desktops dialog's debug desktop,
+    and what the title bar's desktops box shows without a current one. A desktop may have this
+    name too: the entry is known by its place, never by its text }
+  NoDesktopName = '(none)';
 
 function FindDialog(AOwner: TComponent; var Opts: TFindOptionsRec; Replace: Boolean): Boolean;
 function FindInFilesDialog(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
@@ -197,10 +212,13 @@ function WindowListDialog(AOwner: TComponent; Items: TStrings; var Index: Intege
 function DesktopDialog(AOwner: TComponent; Debug: Boolean; Names: TStrings; var Name: string): Boolean;
 { View | Desktops | Delete: the saved desktops chosen for deletion into Selected }
 function DesktopDeleteDialog(AOwner: TComponent; Names, Selected: TStrings): Boolean;
-{ the Desktops button: the saved desktops (Names), the current one chosen; Save the current one
-  under a name, Load one (and close), Delete one, the debug desktop ('' none) }
-procedure DesktopsDialog(AOwner: TComponent; Names: TDesktopNamesEvent; const Current, Debug: string;
-  OnSave, OnLoad, OnDelete, OnDebug: TDesktopEvent);
+{ View | Desktops | Desktops... and the title bar's desktops box: the saved desktops, the one shown
+  chosen - Apply (and close), Save As, Update, Rename, Delete, the debug desktop, Reset Layout (and
+  close); what they do is the owner's (Handlers) }
+procedure DesktopsDialog(AOwner: TComponent; const Handlers: TDesktopHandlers);
+{ what is wrong with a desktop's name ('': nothing): empty, a leading period (D7 Studio's own), a
+  character the settings file cannot keep in a key or a section's name }
+function DesktopNameError(const Name: string): string;
 procedure ConfigureToolsDialog(AOwner: TComponent);
 function FindErrorDialog(AOwner: TComponent; var Address: string): Boolean;
 function BrowseSymbolDialog(AOwner: TComponent; var Symbol: string): Boolean;
@@ -430,10 +448,20 @@ begin
   Result := TDesktopDeleteDlg.Execute(AOwner, Names, Selected);
 end;
 
-procedure DesktopsDialog(AOwner: TComponent; Names: TDesktopNamesEvent; const Current, Debug: string;
-  OnSave, OnLoad, OnDelete, OnDebug: TDesktopEvent);
+procedure DesktopsDialog(AOwner: TComponent; const Handlers: TDesktopHandlers);
 begin
-  TDesktopsDlg.Execute(AOwner, Names, Current, Debug, OnSave, OnLoad, OnDelete, OnDebug);
+  TDesktopsDlg.Execute(AOwner, Handlers);
+end;
+
+function DesktopNameError(const Name: string): string;
+var
+  S: string;
+begin
+  S := Trim(Name);
+  if S = '' then Result := 'Type a name for the desktop.'
+  else if S[1] = '.' then Result := 'A desktop'#39's name cannot begin with a period.'
+  else if LastDelimiter('=[]', S) > 0 then Result := 'A desktop'#39's name cannot contain =, [ or ].'
+  else Result := '';
 end;
 
 procedure ConfigureToolsDialog(AOwner: TComponent);

@@ -66,19 +66,21 @@ for ($i = $start + 1; $i -lt $lines.Count; $i++) {
 if ($sep -lt 0 -or $end -lt 0) { throw "Malformed conflict at line $($start+1) of $File" }
 
 $oursEnd = if ($bsep -ge 0) { $bsep } else { $sep }
-$ours = @($lines[($start + 1)..($oursEnd - 1)])
-$theirs = @($lines[($sep + 1)..($end - 1)])
+# a side can be empty; PowerShell's range operator would then count backwards
+# and pick up the marker lines
+$ours = if ($oursEnd - 1 -ge $start + 1) { @($lines[($start + 1)..($oursEnd - 1)]) } else { @() }
+$theirs = if ($end - 1 -ge $sep + 1) { @($lines[($sep + 1)..($end - 1)]) } else { @() }
 
 # a conflict marker inside either side means the hunk was parsed wrong (this
 # happened with a miscounted '|||||||' pattern): refuse to write a broken file
 $bad = @($ours + $theirs | Where-Object { $_ -match '^(\<{7}|={7}|>{7}|\|{7})' })
 if ($bad.Count -gt 0) { throw "Refusing to resolve $File hunk ${Hunk}: marker inside a side" }
 
-$pick = switch ($Take) {
+$pick = @(switch ($Take) {
   'D6' { $ours }
   'D7' { $theirs }
   'Both' { @($ours) + @($theirs) }
-}
+})
 
 $new = New-Object System.Collections.Generic.List[string]
 $new.AddRange([string[]]$lines.GetRange(0, $start))

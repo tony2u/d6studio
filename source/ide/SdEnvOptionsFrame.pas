@@ -55,6 +55,7 @@ type
     cbZoomKey: TComboBox;
     lblDialogBackground: TLabel;
     cbDialogBackground: TComboBox;
+    cbTitleBarDesktops: TCheckBox;
     tsDesigner: TTabSheet;
     FormDesigner: TGroupBox;
     cbShowComponentCaptions: TCheckBox;
@@ -422,6 +423,7 @@ begin
   else cbDialogBackground.ItemIndex := 0;
   ecRepositoryDir.Text := E.RepositoryDir;
   cbCheckUpdates.Checked := E.CheckForUpdates;
+  cbTitleBarDesktops.Checked := E.TitleBarDesktops;
   { Designer }
   cbDisplayGrid.Checked := DesignEnv.ShowGrid;
   cbSnapToGrid.Checked := DesignEnv.SnapToGrid;
@@ -543,6 +545,7 @@ begin
   if cbDialogBackground.ItemIndex >= 0 then Settings.WriteInteger('UI', 'DialogBackground', cbDialogBackground.ItemIndex);
   E.RepositoryDir := Trim(ecRepositoryDir.Text);
   E.CheckForUpdates := cbCheckUpdates.Checked;
+  E.TitleBarDesktops := cbTitleBarDesktops.Checked;
   DesignEnv.ShowGrid := cbDisplayGrid.Checked;
   DesignEnv.SnapToGrid := cbSnapToGrid.Checked;
   DesignEnv.GridX := StrToIntDef(ecGridSizeX.Text, 8);

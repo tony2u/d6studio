@@ -30,7 +30,7 @@ uses
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix,
-  SdUnitGraph, SdDiagram;
+  SdUnitGraph, SdDiagram, SdCaptionBox;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -157,15 +157,15 @@ type
     tbSep3: TToolButton;
     tbTraceInto: TToolButton;
     tbStepOver: TToolButton;
+    DesktopBar: TToolBar;
+    tbDesktops: TToolButton;
     tbProjOptions: TToolButton;
     tbSep4: TToolButton;
     tbSep5: TToolButton;
     tbSep6: TToolButton;
-    tbSep7: TToolButton;
     tbBuild: TToolButton;
     tbCompile: TToolButton;
     tbReset: TToolButton;
-    tbDesktops: TToolButton;
     DockSite: TPanel;
     CenterPanel: TPanel;
     MessageList: TListBox;
@@ -1246,6 +1246,7 @@ type
     FServices: TMainServices;
     FOtaHost: TSdOtaHost;            // what the Open Tools API asks of the IDE (TOtaMainHost)
     FMsgView: TSdMessageView;        // Messages: Build (MessageList) and the experts' message groups
+    FDesktopBox: TSdCaptionBox;      // the current desktop on the title bar, its menu DesktopsMenu
     FErrorListPage: TEditorPage;     // the page whose errors ErrorList lists (compared, never used: it may be gone)
     FErrorListStamp: Integer;        // ... their ErrorsStamp
     FErrorListHad: Boolean;          // ... the page shown had errors: the Error List came to the front then
@@ -1302,6 +1303,9 @@ type
     FTodoProjectPosted: Boolean;     // WM_SDTODOPROJECT is on its way
     FRunLocked: Boolean;             // ... while the session lasts: a page opened then is locked too
     FDebugDesktop: Boolean;          // the debug desktop is shown (View | Desktops)
+    FShownDesktop: string;           // the saved desktop shown, as the title bar's box says ('': none)
+    FDesktopBeforeDebug: string;     // ... before the debug desktop was shown, shown again after it
+    FDefaultArrangement: TMemIniFile;  // D7 Studio's own layout, [Default] - as CreatePanes makes it (Reset Layout)
     FCodeInsight: TCodeInsight;
     FDebug: TDebugController;
     FFind: TFindOptionsRec;
@@ -1435,6 +1439,7 @@ type
     function CenterPaneAction(Edge: TSdDockEdge): TAction;
     procedure WireViewMenu(Menu: TPopupMenu; Actions: TActionList; Handler: TNotifyEvent);
     procedure DisableUnbuilt;
+    function WithoutDesktopsButton(const Buttons: string): string;
     procedure LoadBands;
     procedure FreezeToolRow(Freeze: Boolean);
     function NewToolButton(Bar: TToolBar; const Item: string; X: Integer): TToolButton;
@@ -1745,7 +1750,15 @@ type
     procedure DeleteNamedDesktop(const Name: string);
     procedure SetDebugDesktop(const Name: string);
     procedure ShowDesktops;
+    { the Desktops dialog's handlers: the desktop shown and the debug desktop; a desktop renamed;
+      D7 Studio's default layout on screen }
+    procedure DesktopState(out Shown, Debug: string);
+    procedure RenameNamedDesktop(const OldName, NewName: string);
+    procedure ResetDesktop;
     procedure DesktopExecute(Sender: TObject);
+    { the saved desktop shown is Name ('': none): the title bar's box and the menu's check follow }
+    procedure ShowDesktopsPlace;
+    procedure ShowDesktopName(const Name: string);
     function ExpandTransferMacros(const S: string): string;
     procedure OpenHelpFile(const FileName: string; const Keyword: string = '');
     procedure CloseHelp;
@@ -1996,8 +2009,9 @@ type
     function ExpApply(P: TEditorPage; OK: Boolean; const NewSource, Error: string): Boolean;
     procedure ShowDockPanel(P: TSdDockPanel; Slide: Boolean = True);
     procedure ViewDockPanel(P: TSdDockPanel);
-    procedure ArrangementNames(const Section: string; Names: TStrings);
-    procedure LoadArrangement(const Section: string);
+    procedure ArrangementNames(const Section: string; Names: TStrings; Ini: TCustomIniFile = nil);
+    { the dock's arrangement of Section in Ini (nil: the settings) }
+    procedure LoadArrangement(const Section: string; Ini: TCustomIniFile = nil);
     procedure ShowOptions(Section: TOptionsSection; Page: Integer = 0);
     function DoCloseQuery: Boolean;   // CloseQuery's checks and saving
     { Project | Format Project Sources: the project file, its units and (Formatter Options) their
@@ -3571,6 +3585,13 @@ begin
   UpdateReopenMenu;
   UpdateToolsMenu;
   UpdateCaption;
+  { the current desktop on the title bar, left of the caption buttons: its menu takes another }
+  FDesktopBox := TSdCaptionBox.CreateFor(Self);
+  FDesktopBox.Menu := DesktopsMenu;
+  FDesktopBox.EmptyText := NoDesktopName;
+  FDesktopBox.Hint := 'Desktop: choose a saved desktop';
+  ShowDesktopsPlace;
+  ShowDesktopName(Settings.ReadString('Desktops', '.Current', ''));
   DisableUnbuilt;
   { the Open Tools API: the IDE behind BorlandIDEServices - the menu wizards of the
     packages loaded so far get their items, the DLL experts load; the expert packages follow
@@ -4062,20 +4083,26 @@ begin
   { Automatically show Explorer: the Code Explorer of an arrangement that does not name it (the
     first start, one saved before it was there) }
   if not EnvOptions.ExAutoShow then FDock.HidePanel(FCodeExpPanel);
+  { D7 Studio's own layout, before a saved one replaces it: the Desktops dialog's Reset Layout }
+  FDefaultArrangement := TMemIniFile.Create('');
+  FDock.Save(FDefaultArrangement, 'Default');
   LoadArrangement(StartArrangement);
   LoadBands;
   { the tool bars' host: a flat line under its bands and 2 px of padding below the line }
   { the tool row on the menu bar's ground (UIBarColor), under Windows' line below the bar }
   ToolRow.Color := UIBarColor;
   MainBar.Color := UIBarColor;
+  DesktopBar.Color := UIBarColor;
   UIBottomBorder(ToolRow, 2, 2);
 end;
 
 { The menu is the form's (MainMenu). Under it one row, ToolRow: the tool bar MainBar with the
-  buttons of Delphi's Standard, View, Debug and Custom bars, a separator where one bar ended,
-  last the Desktops button (it opens the Desktops dialog); nothing moves, it is always shown.
-  [ToolbarButtons] keeps its actions (Customize). Without them the .dfm's buttons are the first
-  ones. }
+  buttons of Delphi's Standard, View, Debug and Custom bars, a separator where one bar ended, and
+  at the row's right end DesktopBar with its one fixed button, Desktops (the dialog; its arrow
+  DesktopsMenu), while the title bar has no desktops box (ShowDesktopsPlace); nothing moves, the
+  row is always shown. [ToolbarButtons] keeps MainBar's actions
+  (Customize, which neither lists aDesktops nor reaches DesktopBar). Without them the .dfm's
+  buttons are the first ones. }
 
 { the windows of the floating views appear after the main window (UIShowPainted), not before it }
 procedure TMainForm.ShowFloatingViews;
@@ -4084,18 +4111,19 @@ begin
 end;
 
 { the views a dock arrangement names (Group<i>=area,size,active,view,-hidden view,...) }
-procedure TMainForm.ArrangementNames(const Section: string; Names: TStrings);
+procedure TMainForm.ArrangementNames(const Section: string; Names: TStrings; Ini: TCustomIniFile);
 var
   F: TStringList;
   I, K: Integer;
   S: string;
 begin
+  if Ini = nil then Ini := Settings;
   Names.Clear;
   F := TStringList.Create;
   try
-    for I := 1 to Settings.ReadInteger(Section, 'Groups', 0) do
+    for I := 1 to Ini.ReadInteger(Section, 'Groups', 0) do
     begin
-      F.CommaText := Settings.ReadString(Section, 'Group' + IntToStr(I), '');
+      F.CommaText := Ini.ReadString(Section, 'Group' + IntToStr(I), '');
       for K := 3 to F.Count - 1 do
       begin
         S := F[K];
@@ -4114,16 +4142,17 @@ end;
   of the start have loaded, the forms of the experts' views it shows are made as Delphi's desktop
   makes them (TSdExpertViews.MakeForms). The package editors it names are made for it too
   (ReservePackageViews). }
-procedure TMainForm.LoadArrangement(const Section: string);
+procedure TMainForm.LoadArrangement(const Section: string; Ini: TCustomIniFile);
 var
   Names: TStringList;
 begin
+  if Ini = nil then Ini := Settings;
   Names := TStringList.Create;
   try
-    ArrangementNames(Section, Names);
+    ArrangementNames(Section, Names, Ini);
     FExpertViews.Reserve(Names);
     ReservePackageViews(Names);
-    FDock.Load(Settings, Section);
+    FDock.Load(Ini, Section);
     FExpertViews.Placed(Names);
     if FExpertsLoaded then FExpertViews.MakeForms;
   finally
@@ -4249,6 +4278,26 @@ begin
     L.Free;
   end;
 end;
+
+{ a saved list of MainBar's buttons without aDesktops, which is DesktopBar's fixed button, and
+  without the separators it leaves at the end }
+function TMainForm.WithoutDesktopsButton(const Buttons: string): string;
+var
+  L: TStringList;
+  I: Integer;
+begin
+  L := TStringList.Create;
+  try
+    L.CommaText := Buttons;
+    for I := L.Count - 1 downto 0 do
+      if SameText(L[I], aDesktops.Name) then L.Delete(I);
+    while (L.Count > 0) and (L[L.Count - 1] = '-') do L.Delete(L.Count - 1);
+    Result := L.CommaText;
+  finally
+    L.Free;
+  end;
+end;
+
 procedure TMainForm.LoadBands;
 var
   S: string;
@@ -4256,7 +4305,7 @@ begin
   { Customize | Reset: the bar as the .dfm has it }
   if FDefaultButtons = '' then FDefaultButtons := ToolbarButtonsText(MainBar);
   S := Settings.ReadString('ToolbarButtons', MainBar.Name, '');
-  S := CurrentActionNames(S);
+  S := WithoutDesktopsButton(CurrentActionNames(S));
   { a list as the .dfm has it is no customization: the bar follows the .dfm, also its changes }
   if (S <> '') and (S = FDefaultButtons) then
   begin
@@ -4299,8 +4348,7 @@ begin
 end;
 
 { one button of a bar before the button at X (at BarEnd: the last): Item an action's name or '-'
-  (a separator); Open and Run get their drop-down menus as in Delphi, Desktops the list of the
-  saved desktops. nil: no such action }
+  (a separator); Open and Run get their drop-down menus as in Delphi. nil: no such action }
 function TMainForm.NewToolButton(Bar: TToolBar; const Item: string; X: Integer): TToolButton;
 var
   A: TComponent;
@@ -4322,8 +4370,7 @@ begin
   begin
     Result.Action := TAction(A);
     if A = FileOpenCommand then Result.DropdownMenu := ClosedFilesPopup
-    else if A = RunRunCommand then Result.DropdownMenu := ProcessMenu
-    else if A = aDesktops then Result.DropdownMenu := DesktopsMenu;
+    else if A = RunRunCommand then Result.DropdownMenu := ProcessMenu;
     if Result.DropdownMenu <> nil then Result.Style := tbsDropDown;
   end;
   Result.Left := X;
@@ -4508,6 +4555,7 @@ end;
 procedure TMainForm.ApplyBarHints;
 begin
   MainBar.ShowHint := FBarTooltips;
+  DesktopBar.ShowHint := FBarTooltips;
 end;
 
 type
@@ -4555,9 +4603,10 @@ end;
   designer's alignments - by their category }
 procedure TMainForm.ShowCustomize;
 
+  { aDesktops is DesktopBar's fixed button, never a button of a customized bar }
   function Listed(A: TBasicAction): Boolean;
   begin
-    Result := (A is TCustomAction) and (A.Name <> '') and
+    Result := (A is TCustomAction) and (A.Name <> '') and (A <> aDesktops) and
       (TCustomAction(A).ActionList = ActionList) and (TCustomAction(A).ImageIndex >= 0);
   end;
 
@@ -4994,6 +5043,8 @@ begin
   begin
     { the dialogs opened from now on take the body colour chosen }
     UISetDialogBackground(Settings.ReadInteger('UI', 'DialogBackground', 0));
+    { Preferences | User interface: the desktops on the title bar or on the tool row, at once }
+    ShowDesktopsPlace;
     ApplyEditorOptions;
     FMetricsView.SettingsChanged(EnvOptions.Metrics);
     FDebug.LogFontChanged;
@@ -5155,6 +5206,7 @@ begin
   FUnitIndex.Free;
   FreeObjects(FLensPlaces);
   FLensPlaces.Free;
+  FDefaultArrangement.Free;
   FCodeInsight.Free;
   FCompiler.Free;
   FScratch.Free;
@@ -5974,9 +6026,9 @@ begin
     L.Add(Format('erases=%d', [UITestErases]));
     L.Add('erasesby=' + UITestEraseText(False));
     L.Add(Format('bars=%s@%d,%d %dx%d;', [MainBar.Name, MainBar.Left, MainBar.Top, MainBar.Width, MainBar.Height]));
-    { the tool bars' controls by position: the main one, Back / Forward before the file tabs, the
-      open files' drop-down after them }
-    L.Add('toolbuttons=' + BarButtons(MainBar) + BarButtons(HistoryBar) + BarButtons(FilesBar));
+    { the tool bars' controls by position: the main one, the Desktops bar at the row's right end,
+      Back / Forward before the file tabs, the open files' drop-down after them }
+    L.Add('toolbuttons=' + BarButtons(MainBar) + BarButtons(DesktopBar) + BarButtons(HistoryBar) + BarButtons(FilesBar));
     L.Add('panes=' + FDock.DebugText);
     { the focused control and the group whose caption shows it }
     if Screen.ActiveControl <> nil then S := Screen.ActiveControl.ClassName + ':' + Screen.ActiveControl.Name
@@ -7979,7 +8031,8 @@ begin
   Chosen := TStringList.Create;
   Stays := TStringList.Create;
   try
-    if not CleanUsesTarget(R, FCodeInsight, P.FileName, P.GetSource, FRefFiles, Items, Kept, Error) then Exit;
+    if not CleanUsesTarget(R, FCodeInsight, P.FileName, P.GetSource, FRefFiles, Items, Kept, Error, nil,
+      DelphiRoot) then Exit;
     { what goes and moves checked; what stays for a reason unchecked, to take anyway }
     for I := 0 to Items.Count - 1 do
     begin
@@ -10087,6 +10140,7 @@ begin
   Settings.WriteString('Desktops', Name, '1');
   if Copy(Name, 1, 1) = '.' then Exit;      // D7 Studio's own: the layout before debugging
   Settings.WriteString('Desktops', '.Current', Name);
+  ShowDesktopName(Name);
 end;
 
 { the user's choice (the Desktops dialog): the desktop shown and the current one from now on }
@@ -10094,6 +10148,7 @@ procedure TMainForm.LoadNamedDesktop(const Name: string);
 begin
   if not ShowNamedDesktop(Name) or (Copy(Name, 1, 1) = '.') then Exit;
   Settings.WriteString('Desktops', '.Current', Name);
+  ShowDesktopName(Name);
 end;
 
 { a saved desktop shown - the debug desktop and the way back from it: the current one stays
@@ -10111,6 +10166,8 @@ begin
   Settings.EraseSection('Desktop:' + Name);
   if SameText(Settings.ReadString('Desktops', '.Current', ''), Name) then Settings.DeleteKey('Desktops', '.Current');
   if SameText(Settings.ReadString('Desktops', '.Debug', ''), Name) then Settings.DeleteKey('Desktops', '.Debug');
+  if SameText(FDesktopBeforeDebug, Name) then FDesktopBeforeDebug := '';
+  if SameText(FShownDesktop, Name) then ShowDesktopName('');
 end;
 
 { the desktop shown while the debugger runs ('': none) }
@@ -10120,34 +10177,88 @@ begin
   else Settings.WriteString('Desktops', '.Debug', Name);
 end;
 
-{ the Desktops button: the dialog that saves the current desktop or chooses a saved one and the
-  debug desktop }
+{ View | Desktops | Desktops... and the title bar's desktops box: the dialog of the saved desktops }
 procedure TMainForm.ShowDesktops;
+var
+  H: TDesktopHandlers;
 begin
-  DesktopsDialog(Self, DesktopNames, Settings.ReadString('Desktops', '.Current', ''),
-    Settings.ReadString('Desktops', '.Debug', ''), SaveNamedDesktop, LoadNamedDesktop,
-    DeleteNamedDesktop, SetDebugDesktop);
+  H.Names := DesktopNames;
+  H.State := DesktopState;
+  H.Apply := LoadNamedDesktop;
+  H.Save := SaveNamedDesktop;
+  H.Delete := DeleteNamedDesktop;
+  H.SetDebug := SetDebugDesktop;
+  H.Rename := RenameNamedDesktop;
+  H.Reset := ResetDesktop;
+  DesktopsDialog(Self, H);
 end;
 
-{ the drop-down of the Desktops button: the saved desktops, the current one
-  checked; choosing one is the dialog's Load - shown, and the current desktop from now on }
+procedure TMainForm.DesktopState(out Shown, Debug: string);
+begin
+  Shown := FShownDesktop;
+  Debug := Settings.ReadString('Desktops', '.Debug', '');
+end;
+
+{ a saved desktop under another name (one not taken, or the same in another case): its arrangement,
+  and its roles - the current one, the debug desktop, the one shown - go with it }
+procedure TMainForm.RenameNamedDesktop(const OldName, NewName: string);
+var
+  L: TStringList;
+  I: Integer;
+  N: string;
+begin
+  if (NewName = '') or not Settings.ValueExists('Desktops', OldName) then Exit;
+  L := TStringList.Create;
+  try
+    { read first, then written: a name that differs only in case is the same section and key }
+    Settings.ReadSectionValues('Desktop:' + OldName, L);
+    Settings.EraseSection('Desktop:' + OldName);
+    Settings.DeleteKey('Desktops', OldName);
+    for I := 0 to L.Count - 1 do
+    begin
+      N := L.Names[I];
+      Settings.WriteString('Desktop:' + NewName, N, Copy(L[I], Length(N) + 2, MaxInt));
+    end;
+    Settings.WriteString('Desktops', NewName, '1');
+  finally
+    L.Free;
+  end;
+  if SameText(Settings.ReadString('Desktops', '.Current', ''), OldName) then
+    Settings.WriteString('Desktops', '.Current', NewName);
+  if SameText(Settings.ReadString('Desktops', '.Debug', ''), OldName) then
+    Settings.WriteString('Desktops', '.Debug', NewName);
+  if SameText(FDesktopBeforeDebug, OldName) then FDesktopBeforeDebug := NewName;
+  if SameText(FShownDesktop, OldName) then ShowDesktopName(NewName);
+end;
+
+{ D7 Studio's own layout on screen (as it is when there are no settings): no saved desktop is shown,
+  nor the current one any more - the next start without Autosave Desktop shows the layout saved last }
+procedure TMainForm.ResetDesktop;
+begin
+  LoadArrangement('Default', FDefaultArrangement);
+  Settings.DeleteKey('Desktops', '.Current');
+  ShowDesktopName('');
+end;
+
+{ the menu of the desktops - the title bar's box, and the drop-down of a Desktops button that
+  Customize put on a bar: the saved desktops, the one shown checked (the debug desktop while the
+  debugger runs) - choosing one is the Desktops dialog's Load: shown, and the current desktop from
+  now on -, then View | Desktops' commands }
 procedure TMainForm.DesktopsMenuPopup(Sender: TObject);
 var
   L: TStringList;
   I: Integer;
   A: TAction;
-  Current: string;
 begin
   DesktopsMenu.Items.Clear;
   ClearActions(DesktopActions);
-  Current := Settings.ReadString('Desktops', '.Current', '');
   L := TStringList.Create;
   try
     DesktopNames(L);
     for I := 0 to L.Count - 1 do
     begin
       A := NewAction(DesktopActions, NoAccel(L[I]), L[I], I, DesktopExecute);
-      A.Checked := SameText(L[I], Current);
+      A.Checked := SameText(L[I], FShownDesktop);
       NewActionItem(DesktopsMenu.Items, A);
     end;
     { as Run's drop-down says it: nothing to choose }
@@ -10155,6 +10266,25 @@ begin
   finally
     L.Free;
   end;
+  DesktopsMenu.Items.Add(NewLine);
+  NewActionItem(DesktopsMenu.Items, aDesktops);
+  NewActionItem(DesktopsMenu.Items, ViewSaveDesktopCommand);
+  NewActionItem(DesktopsMenu.Items, ViewDeleteDesktopCommand);
+  NewActionItem(DesktopsMenu.Items, ViewRuntimeDesktopCommand);
+end;
+
+{ the desktops in one place: the title bar's box while Preferences' Show desktops on the title bar
+  is on, else the tool row's Desktops bar }
+procedure TMainForm.ShowDesktopsPlace;
+begin
+  FDesktopBox.Shown := EnvOptions.TitleBarDesktops;
+  DesktopBar.Visible := not EnvOptions.TitleBarDesktops;
+end;
+
+procedure TMainForm.ShowDesktopName(const Name: string);
+begin
+  FShownDesktop := Name;
+  if FDesktopBox <> nil then FDesktopBox.Text := Name;
 end;
 
 procedure TMainForm.DesktopExecute(Sender: TObject);
@@ -14631,12 +14761,15 @@ begin
       SaveNamedDesktop('.Saved');
       ShowNamedDesktop(D);        // the current desktop stays the user's ([Desktops] .Current)
       FDebugDesktop := True;
+      FDesktopBeforeDebug := FShownDesktop;
+      ShowDesktopName(D);
     end;
   end
   else if not Active and FDebugDesktop then
   begin
     ShowNamedDesktop('.Saved');
     FDebugDesktop := False;
+    ShowDesktopName(FDesktopBeforeDebug);
   end;
   { Debugger Options | Mark buffers read-only on run: the files can be read, not changed, while
     the debug session lasts; the ones it locked are unlocked after it }

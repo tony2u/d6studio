@@ -3,8 +3,8 @@ object DesktopsDlg: TDesktopsDlg
   Top = 120
   BorderStyle = bsDialog
   Caption = 'Desktops'
-  ClientHeight = 361
-  ClientWidth = 360
+  ClientHeight = 357
+  ClientWidth = 380
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -16,7 +16,7 @@ object DesktopsDlg: TDesktopsDlg
   OnCreate = FormCreate
   PixelsPerInch = 96
   TextHeight = 15
-  object xLabel1: TLabel
+  object lblDesktops: TLabel
     Left = 12
     Top = 12
     Width = 86
@@ -24,101 +24,123 @@ object DesktopsDlg: TDesktopsDlg
     Caption = 'Saved &desktops:'
     FocusControl = DesktopList
   end
-  object xLabel2: TLabel
+  object lblShown: TLabel
     Left = 12
-    Top = 208
-    Width = 134
+    Top = 279
+    Width = 356
     Height = 15
-    Caption = 'Save current desktop &as:'
-    FocusControl = edName
-  end
-  object xLabel3: TLabel
-    Left = 12
-    Top = 257
-    Width = 84
-    Height = 15
-    Caption = 'Debu&g desktop:'
-    FocusControl = cbDebug
+    AutoSize = False
   end
   object DesktopList: TListBox
     Left = 12
     Top = 30
-    Width = 240
-    Height = 170
+    Width = 260
+    Height = 212
+    Style = lbOwnerDrawFixed
     ItemHeight = 15
     TabOrder = 0
-    OnClick = DesktopListClick
     OnDblClick = DesktopListDblClick
+    OnDrawItem = DesktopListDrawItem
   end
-  object btnLoad: TButton
-    Left = 260
+  object btnApply: TButton
+    Left = 280
     Top = 30
     Width = 88
     Height = 26
-    Action = aLoad
+    Action = aApply
     Default = True
     TabOrder = 1
   end
+  object btnSaveAs: TButton
+    Left = 280
+    Top = 72
+    Width = 88
+    Height = 26
+    Action = aSaveAs
+    TabOrder = 2
+  end
+  object btnUpdate: TButton
+    Left = 280
+    Top = 106
+    Width = 88
+    Height = 26
+    Action = aUpdate
+    TabOrder = 3
+  end
+  object btnRename: TButton
+    Left = 280
+    Top = 140
+    Width = 88
+    Height = 26
+    Action = aRename
+    TabOrder = 4
+  end
   object btnDelete: TButton
-    Left = 260
-    Top = 64
+    Left = 280
+    Top = 174
     Width = 88
     Height = 26
     Action = aDelete
-    TabOrder = 2
+    TabOrder = 5
   end
-  object edName: TEdit
-    Left = 12
-    Top = 226
-    Width = 240
-    Height = 23
-    TabOrder = 3
-    OnEnter = edNameEnter
-    OnExit = edNameExit
-  end
-  object btnSave: TButton
-    Left = 260
-    Top = 225
+  object btnReset: TButton
+    Left = 280
+    Top = 216
     Width = 88
     Height = 26
-    Action = aSave
-    TabOrder = 4
+    Action = aReset
+    TabOrder = 6
   end
-  object cbDebug: TComboBox
+  object cbDebug: TCheckBox
     Left = 12
-    Top = 275
-    Width = 240
-    Height = 23
-    Style = csDropDownList
-    ItemHeight = 15
-    TabOrder = 5
-    OnChange = cbDebugChange
+    Top = 250
+    Width = 260
+    Height = 22
+    Action = aDebug
+    TabOrder = 7
   end
   object Actions: TActionList
     Left = 300
-    Top = 120
-    object aLoad: TAction
-      Caption = '&Load'
-      Hint = 'Show the chosen desktop'
-      OnExecute = aLoadExecute
-      OnUpdate = aLoadUpdate
+    Top = 260
+    object aApply: TAction
+      Caption = '&Apply'
+      Hint = 'Show the chosen desktop and close'
+      OnExecute = aApplyExecute
+      OnUpdate = aChosenUpdate
+    end
+    object aSaveAs: TAction
+      Caption = '&Save As...'
+      Hint = 'Save the layout on screen as a desktop'
+      OnExecute = aSaveAsExecute
+    end
+    object aUpdate: TAction
+      Caption = '&Update'
+      Hint = 'Save the layout on screen into the chosen desktop'
+      OnExecute = aUpdateExecute
+      OnUpdate = aChosenUpdate
+    end
+    object aRename: TAction
+      Caption = '&Rename...'
+      Hint = 'Rename the chosen desktop'
+      OnExecute = aRenameExecute
+      OnUpdate = aChosenUpdate
     end
     object aDelete: TAction
-      Caption = 'D&elete...'
+      Caption = 'De&lete...'
       Hint = 'Delete the chosen desktop'
       OnExecute = aDeleteExecute
-      OnUpdate = aLoadUpdate
+      OnUpdate = aChosenUpdate
     end
-    object aSave: TAction
-      Caption = '&Save'
-      Hint = 'Save the current desktop under the name'
-      OnExecute = aSaveExecute
-      OnUpdate = aSaveUpdate
+    object aReset: TAction
+      Caption = 'Rese&t Layout'
+      Hint = 'Show D7 Studio'#39's default layout and close'
+      OnExecute = aResetExecute
     end
     object aDebug: TAction
-      Caption = 'Debug desktop'
-      Hint = 'The desktop shown while the debugger runs'
+      Caption = 'Use while debu&gging'
+      Hint = 'Show the chosen desktop while the debugger runs'
       OnExecute = aDebugExecute
+      OnUpdate = aDebugUpdate
     end
     object aClose: TAction
       Caption = 'Close'
@@ -127,23 +149,23 @@ object DesktopsDlg: TDesktopsDlg
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 310
-    Width = 360
+    Top = 306
+    Width = 380
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
     ParentBackground = False
-    TabOrder = 6
+    TabOrder = 8
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 360
+      Width = 380
       Height = 1
       Brush.Color = clBtnShadow
       Pen.Color = clBtnShadow
     end
     object btnClose: TButton
-      Left = 260
+      Left = 280
       Top = 13
       Width = 88
       Height = 26

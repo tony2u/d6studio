@@ -52,11 +52,11 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object Repository: TGroupBox
         Left = 9
-        Top = 285
+        Top = 310
         Width = 620
         Height = 54
         Caption = ' Shared repository '
-        TabOrder = 5
+        TabOrder = 6
         object lbReposDir: TLabel
           Left = 9
           Top = 23
@@ -84,15 +84,15 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object gbUpdates: TGroupBox
         Left = 9
-        Top = 345
-        Width = 620
+        Top = 256
+        Width = 220
         Height = 48
         Caption = ' Updates '
-        TabOrder = 6
+        TabOrder = 3
         object cbCheckUpdates: TCheckBox
           Left = 9
           Top = 18
-          Width = 600
+          Width = 202
           Height = 22
           Hint = 'Once a day at start-up, look for a newer release of D7 Studio on GitHub (Help | Check for Updates looks at any time)'
           Caption = 'C&heck for updates at start-up'
@@ -141,7 +141,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Width = 386
         Height = 114
         Caption = ' Compiling and running '
-        TabOrder = 3
+        TabOrder = 4
         object cbShowProgress: TCheckBox
           Left = 9
           Top = 18
@@ -183,9 +183,9 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 243
         Top = 133
         Width = 386
-        Height = 146
+        Height = 171
         Caption = ' User interface '
-        TabOrder = 4
+        TabOrder = 5
         object lblUIFont: TLabel
           Left = 9
           Top = 23
@@ -283,6 +283,15 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Items.Strings = (
             'White (the system'#39's window color)'
             'Gray (the system'#39's button face)')
+        end
+        object cbTitleBarDesktops: TCheckBox
+          Left = 9
+          Top = 141
+          Width = 368
+          Height = 22
+          Hint = 'The box of the current desktop on the main window'#39's title bar, left of the minimize button; off: the Desktops button at the tool bar row'#39's right end (View | Desktops has the same commands)'
+          Caption = 'Show desktops on the &title bar'
+          TabOrder = 6
         end
       end
     end

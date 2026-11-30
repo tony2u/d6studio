@@ -270,7 +270,7 @@ procedure W11UseStyledHints(Enable: Boolean);
 
 implementation
 
-uses SysUtils, DwmApi, ShellScaling, W11Gdip;
+uses SysUtils, DwmApi, ShellScaling;
 
 type
   { The smoke over the owner while a content dialog shows: a layered window
@@ -709,72 +709,49 @@ const
 procedure PaintTipShape(P: TW11Painter; const Body: TRect; Radius: Single; Side: TW11TipPlacement;
   const Tail: TPoint; HalfBase: Single; Fill, Stroke: TW11Color);
 var
-  Bmp: TGpBitmap;
-  G: TGpGraphics;
-  Path: TGpPath;
-  Brush: TGpBrush;
-  Pen: TGpPen;
-  L, T, R, B, D: Single;
+  Path: TW11Path;
+  L, T, R, B: Single;
 begin
-  if not GdipReady or (P.Bits = nil) then Exit;
-  if GdipCreateBitmapFromScan0(P.Width, P.Height, P.Width * 4, PixelFormat32bppPARGB, P.Bits, Bmp) <> GpOk then
-    Exit;
+  L := Body.Left + 0.5;
+  T := Body.Top + 0.5;
+  R := Body.Right - 0.5;
+  B := Body.Bottom - 0.5;
+  Path := TW11Path.Create;
   try
-    if GdipGetImageGraphicsContext(Bmp, G) <> GpOk then Exit;
-    try
-      GdipSetSmoothingMode(G, SmoothingModeAntiAlias);
-      GdipSetPixelOffsetMode(G, PixelOffsetModeHalf);
-      L := Body.Left + 0.5;
-      T := Body.Top + 0.5;
-      R := Body.Right - 0.5;
-      B := Body.Bottom - 0.5;
-      D := Radius * 2;
-      if GdipCreatePath(FillModeAlternate, Path) <> GpOk then Exit;
-      try
-        GdipAddPathArc(Path, L, T, D, D, 180, 90);
-        if Side = tipBottom then
-        begin
-          { the tip below its target: the tail up from the top edge }
-          GdipAddPathLine(Path, Tail.X - HalfBase, T, Tail.X, Tail.Y);
-          GdipAddPathLine(Path, Tail.X, Tail.Y, Tail.X + HalfBase, T);
-        end;
-        GdipAddPathArc(Path, R - D, T, D, D, 270, 90);
-        if Side = tipLeft then
-        begin
-          GdipAddPathLine(Path, R, Tail.Y - HalfBase, Tail.X, Tail.Y);
-          GdipAddPathLine(Path, Tail.X, Tail.Y, R, Tail.Y + HalfBase);
-        end;
-        GdipAddPathArc(Path, R - D, B - D, D, D, 0, 90);
-        if Side = tipTop then
-        begin
-          GdipAddPathLine(Path, Tail.X + HalfBase, B, Tail.X, Tail.Y);
-          GdipAddPathLine(Path, Tail.X, Tail.Y, Tail.X - HalfBase, B);
-        end;
-        GdipAddPathArc(Path, L, B - D, D, D, 90, 90);
-        if Side = tipRight then
-        begin
-          GdipAddPathLine(Path, L, Tail.Y + HalfBase, Tail.X, Tail.Y);
-          GdipAddPathLine(Path, Tail.X, Tail.Y, L, Tail.Y - HalfBase);
-        end;
-        GdipClosePathFigure(Path);
-        if GdipCreateSolidFill(Fill, Brush) = GpOk then
-        begin
-          GdipFillPath(G, Brush, Path);
-          GdipDeleteBrush(Brush);
-        end;
-        if GdipCreatePen1(Stroke, 1, UnitPixel, Pen) = GpOk then
-        begin
-          GdipDrawPath(G, Pen, Path);
-          GdipDeletePen(Pen);
-        end;
-      finally
-        GdipDeletePath(Path);
-      end;
-    finally
-      GdipDeleteGraphics(G);
+    Path.ArcTo(L + Radius, T + Radius, Radius, Radius, 180, 90);
+    if Side = tipBottom then
+    begin
+      { the tip below its target: the tail up from the top edge }
+      Path.LineTo(Tail.X - HalfBase, T);
+      Path.LineTo(Tail.X, Tail.Y);
+      Path.LineTo(Tail.X + HalfBase, T);
     end;
+    Path.ArcTo(R - Radius, T + Radius, Radius, Radius, 270, 90);
+    if Side = tipLeft then
+    begin
+      Path.LineTo(R, Tail.Y - HalfBase);
+      Path.LineTo(Tail.X, Tail.Y);
+      Path.LineTo(R, Tail.Y + HalfBase);
+    end;
+    Path.ArcTo(R - Radius, B - Radius, Radius, Radius, 0, 90);
+    if Side = tipTop then
+    begin
+      Path.LineTo(Tail.X + HalfBase, B);
+      Path.LineTo(Tail.X, Tail.Y);
+      Path.LineTo(Tail.X - HalfBase, B);
+    end;
+    Path.ArcTo(L + Radius, B - Radius, Radius, Radius, 90, 90);
+    if Side = tipRight then
+    begin
+      Path.LineTo(L, Tail.Y + HalfBase);
+      Path.LineTo(Tail.X, Tail.Y);
+      Path.LineTo(L, Tail.Y - HalfBase);
+    end;
+    Path.CloseFigure;
+    P.FillPath(Path, Fill);
+    P.StrokePath(Path, 1, Stroke);
   finally
-    GdipDisposeImage(Bmp);
+    Path.Free;
   end;
 end;
 

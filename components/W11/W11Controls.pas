@@ -122,6 +122,8 @@ type
     procedure SetSystemFont(Value: Boolean);
     procedure SetHotPart(Value: Integer);
     procedure WMEraseBkgnd(var Msg: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure WMSize(var Msg: TWMSize); message WM_SIZE;
+    procedure PaintClipped(DC: HDC; Focus: Boolean);
     procedure WMSetFocus(var Msg: TWMSetFocus); message WM_SETFOCUS;
     procedure WMKillFocus(var Msg: TWMKillFocus); message WM_KILLFOCUS;
     procedure CMMouseLeave(var Msg: TMessage); message CM_MOUSELEAVE;
@@ -154,6 +156,13 @@ type
     function FocusRect: TRect; virtual;
     { The corner radius of the control's frame: 4 px at 96 DPI by default. }
     function CornerRadius: Single; virtual;
+    { True (the default) when a change of the control's size repaints it whole, and the Windows 11
+      controls in it, which paint its ground behind them. The window class has no CS_HREDRAW /
+      CS_VREDRAW, so Windows keeps the pixels a resize does not uncover: a frame, a rounded corner or
+      content placed by the size would stay behind at every step of a drag, in the control and in
+      its children. Painting is buffered and the erase skipped, so the repaint does not flicker. A
+      control whose drawing does not depend on its size may return False. }
+    function RedrawOnResize: Boolean; virtual;
     { True when the focus visual shows. }
     function FocusVisible: Boolean;
 
@@ -757,44 +766,60 @@ begin
 end;
 
 procedure TW11Control.WMEraseBkgnd(var Msg: TWMEraseBkgnd);
-var
-  P: TW11Painter;
 begin
   { Paint draws every pixel: the control's own erase is skipped. A child that asks for the ground
     under it - a transparent VCL control (a flat tool bar) through DrawThemeParentBackground, its DC
     the child's, its origin moved - gets it painted, or it keeps what its buffer held }
-  if (Msg.DC <> 0) and HandleAllocated and (WindowFromDC(Msg.DC) <> Handle) and (ClientWidth > 0) and
-    (ClientHeight > 0) then
-  begin
-    P := TW11Painter.Create(ClientWidth, ClientHeight);
-    try
-      PaintTo(P);
-      if W11GroundPass <> gpNone then
-        P.Flatten(W11GroundPassColor);
-      P.Draw(Msg.DC, 0, 0);
-    finally
-      P.Free;
-    end;
-  end;
+  if (Msg.DC <> 0) and HandleAllocated and (WindowFromDC(Msg.DC) <> Handle) then
+    PaintClipped(Msg.DC, False);
   Msg.Result := 1;
 end;
 
-procedure TW11Control.Paint;
+{ A child asks for the ground under it alone (its erase, its WM_PRINTCLIENT through
+  DrawThemeParentBackground: the DC clipped to it, its origin moved), the backdrop composer paints a
+  control twice, an update region is often a strip: painting the whole client area for each would
+  paint dozens of times what is shown. The painter covers DC's clip box, its origin moved there. }
+procedure TW11Control.PaintClipped(DC: HDC; Focus: Boolean);
 var
   P: TW11Painter;
+  R: TRect;
 begin
-  P := TW11Painter.Create(ClientWidth, ClientHeight);
+  case GetClipBox(DC, R) of
+    NULLREGION: Exit;
+    ERROR: R := ClientRect;
+  end;
+  if not IntersectRect(R, R, ClientRect) then Exit;
+  P := TW11Painter.Create(R.Right - R.Left, R.Bottom - R.Top);
   try
+    P.SetOrigin(-R.Left, -R.Top);
     PaintTo(P);
-    if FocusVisible then
+    if Focus and FocusVisible then
       PaintFocus(P);
     { in a pass of the backdrop composer the paint goes into a standard control's DC, as its ground }
     if W11GroundPass <> gpNone then
       P.Flatten(W11GroundPassColor);
-    P.Draw(Canvas.Handle, 0, 0);
+    P.Draw(DC, R.Left, R.Top);
   finally
     P.Free;
   end;
+end;
+
+procedure TW11Control.WMSize(var Msg: TWMSize);
+begin
+  inherited;
+  { the controls in it paint this control's ground behind them, which the size changed too }
+  if HandleAllocated and RedrawOnResize then
+    InvalidateTree;
+end;
+
+function TW11Control.RedrawOnResize: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TW11Control.Paint;
+begin
+  PaintClipped(Canvas.Handle, True);
 end;
 
 procedure TW11Control.PaintTo(P: TW11Painter);

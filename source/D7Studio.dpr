@@ -179,6 +179,7 @@ uses
   SdDesktopDlg in 'ide\SdDesktopDlg.pas' {DesktopDlg},
   SdDesktopDeleteDlg in 'ide\SdDesktopDeleteDlg.pas' {DesktopDeleteDlg},
   SdDesktopsDlg in 'ide\SdDesktopsDlg.pas' {DesktopsDlg},
+  SdCaptionBox in 'ide\SdCaptionBox.pas',
   SdTransferDlg in 'ide\SdTransferDlg.pas' {TransferDlg},
   SdTransEditDlg in 'ide\SdTransEditDlg.pas' {TransEditDlg},
   SdFindErrorDlg in 'ide\SdFindErrorDlg.pas' {FindErrorDlg},

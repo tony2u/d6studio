@@ -46,8 +46,8 @@ function Get-Hunks([string]$path) {
           D6       = $d6Lines
           Base     = $baseLines
           D7       = $d7Lines
-          D6First  = (Get-Brief $lines[$start + 1])
-          D7First  = (Get-Brief $lines[$sep + 1])
+          D6First  = if ($d6Lines -gt 0) { Get-Brief $lines[$start + 1] } else { '' }
+          D7First  = if ($d7Lines -gt 0) { Get-Brief $lines[$sep + 1] } else { '' }
         })
       $i = $end + 1
     }

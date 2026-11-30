@@ -20,7 +20,7 @@ uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, W11
   W11Status, W11Pickers, W11Collections, W11Layout, W11Dialogs, W11Charts, W11Color, W11Tokens, W11Flyouts,
   W11Shell, W11Panels, W11Media, W11DataGrid, W11TextInput, W11DateRange, W11Paging, W11StatusBar, W11Split,
   W11Commands, W11FontPicker, W11Masked, W11Duration, W11TreeList, W11Timeline, W11PropertyGrid, W11Accordion,
-  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, StdCtrls, ComCtrls, ExtCtrls;
+  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, W11Paint, StdCtrls, ComCtrls, ExtCtrls;
 
 type
   TW11DemoForm = class(TForm)
@@ -133,6 +133,10 @@ type
     cardAccent: TW11Card;
     tbAccent: TW11TextBlock;
     cbAccent: TW11ComboBox;
+    cardEngine: TW11Card;
+    tbEngine: TW11TextBlock;
+    cbEngine: TW11ComboBox;
+    cbTitleEngine: TW11ComboBox;
     cardAbout: TW11Card;
     tbAbout: TW11TextBlock;
     PageMore: TW11Card;
@@ -559,6 +563,8 @@ type
     procedure ThemeRadioChange(Sender: TObject);
     procedure cbBackdropChange(Sender: TObject);
     procedure cbAccentChange(Sender: TObject);
+    procedure cbEngineChange(Sender: TObject);
+    procedure cbTitleEngineChange(Sender: TObject);
     procedure W11PopupMenu1GetIcon(Sender: TObject; Item: TMenuItem; var Icon: TW11Icon);
     procedure Suggest1QuerySubmitted(Sender: TObject; const QueryText: string; SuggestionIndex: Integer);
     procedure Breadcrumb1ItemClick(Sender: TObject; Item: TW11Item);
@@ -615,6 +621,11 @@ type
   private
     FClicks: Integer;
     FTabs: Integer;
+    FShowingEngine: Boolean;
+    { the engine the painters draw with, and the engine's choice in the title bar and on the Settings
+      page }
+    procedure ShowEngine;
+    procedure SetEngine(Value: TW11RenderEngine);
     { the image's picture and the data grid's rows: a form file holds neither }
     procedure MakeDemoPicture;
     procedure FillDataGrid;
@@ -642,6 +653,7 @@ begin
   FillDataGrid;
   FillHeatMap;
   FillStandardPage;
+  ShowEngine;
   ShowPageFromCommandLine;
   { Windows 11 tooltips for every hint of the program }
   W11UseStyledHints(True);
@@ -724,6 +736,42 @@ begin
     W11Theme1.AccentColor := clDefault
   else
     W11Theme1.AccentColor := AccentColors[cbAccent.ItemIndex];
+end;
+
+procedure TW11DemoForm.ShowEngine;
+var
+  InUse: string;
+begin
+  if W11RenderEngineInUse = reDirect2D then
+    InUse := 'Direct2D and DirectWrite'
+  else
+    InUse := 'GDI+';
+  tbEngine.Caption := 'Drawing engine (in use: ' + InUse + ')';
+  { the two places that choose it show the same choice }
+  FShowingEngine := True;
+  try
+    cbEngine.ItemIndex := Ord(W11Theme1.RenderEngine);
+    cbTitleEngine.ItemIndex := Ord(W11Theme1.RenderEngine);
+  finally
+    FShowingEngine := False;
+  end;
+end;
+
+procedure TW11DemoForm.SetEngine(Value: TW11RenderEngine);
+begin
+  if FShowingEngine then Exit;
+  W11Theme1.RenderEngine := Value;
+  ShowEngine;
+end;
+
+procedure TW11DemoForm.cbEngineChange(Sender: TObject);
+begin
+  SetEngine(TW11RenderEngine(cbEngine.ItemIndex));
+end;
+
+procedure TW11DemoForm.cbTitleEngineChange(Sender: TObject);
+begin
+  SetEngine(TW11RenderEngine(cbTitleEngine.ItemIndex));
 end;
 
 procedure TW11DemoForm.W11PopupMenu1GetIcon(Sender: TObject; Item: TMenuItem; var Icon: TW11Icon);

@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force (Join-Path $out 'dcu') | Out-Null
 # dcc32 resolves the paths of the .dpr against the current folder
 Push-Location $PSScriptRoot
 try {
-  & (Join-Path $root 'Bin\dcc32.exe') -Q -B "-E$out" "-N$out\dcu" '-LUrtl;vcl' "-U$units"-W-UNSAFE_TYPE -W-UNSAFE_CODE -W-UNSAFE_CAST W11Demo.dpr
+  & (Join-Path $root 'Bin\dcc32.exe') -Q -B "-E$out" "-N$out\dcu" '-LUrtl;vcl' "-U$units" -W-UNSAFE_TYPE -W-UNSAFE_CODE -W-UNSAFE_CAST W11Demo.dpr
   if ($LASTEXITCODE -ne 0) { throw "dcc32 failed ($LASTEXITCODE)" }
 } finally {
   Pop-Location

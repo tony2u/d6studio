@@ -11,6 +11,52 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.1.0.2] - 2026-11-30
+
+### Added
+
+- **IDE**: The main window's title bar can have a desktops box left of its minimize button, in the title bar's
+  colours: turn on *Environment Options ▸ Preferences ▸ Show desktops on the title bar* (off by default). It shows
+  the name of the desktop shown - the debug desktop while debugging -; a click opens a list of the saved desktops to
+  switch to, followed by *Desktops...*, *Save Desktop...*, *Delete...* and *Set Debug Desktop...*. While it is
+  shown, the tool bar row has no Desktops button.
+- **Components**: The Windows 11 components draw with Direct2D and DirectWrite where Windows has them (Windows 7 and
+  later), GDI+ elsewhere. The new `RenderEngine` property of `TW11Theme` (and of `W11ThemeManager`) chooses the
+  engine - *Automatic*, *GDI+* or *Direct2D* -, also while the program runs: every control measures its text again and
+  repaints. For controls of one's own the painter has `FillPath` / `StrokePath` with `TW11Path` (lines and elliptic
+  arcs) and `CreateFor` (a painter with a given engine), and `TW11PaintEngine` is the base of an engine of one's own.
+  W11Demo switches the engine from its title bar, on every page, and from its Settings page.
+
+### Changed
+
+- **IDE**: The Desktops dialog is redesigned: one list of the saved desktops - the one on screen in bold and marked
+  *(shown)*, the debug desktop *(debug)* -, with *Apply*, *Save As...*, *Update*, *Rename...*, *Delete...* and *Reset
+  Layout* (D7 Studio's default layout) beside it and *Use while debugging* under it. Saving under a name that is
+  taken asks first, as do *Update*, *Delete...* and *Reset Layout*. *Set Debug Desktop...* says *(none)* for no debug
+  desktop, as the title bar's desktops box does when no desktop is chosen.
+- **IDE**: The Desktops button has its own place at the right end of the tool bar row, where it stays unless the
+  title bar shows the desktops box. It opens the Desktops dialog, and its arrow drops the list of the saved desktops and *View ▸ Desktops*' commands, the
+  same menu as the title bar's desktops box. *View ▸ Toolbars ▸ Customize* no longer offers it, and a customized
+  tool bar that had it loses it.
+- **Code editor**: The *Clean Uses* refactoring leaves Delphi 7's own units (its RTL, VCL and packages) as they are:
+  it no longer offers to remove them or move them to the implementation section. The faded unused-unit hints already
+  skip them.
+- **Components**: With Direct2D, text is laid out as Windows 11's own controls lay it out - semibold weights, the
+  optical sizes of Segoe UI Variable, colour emoji on Windows 8.1 and later -, sharp on the pixel grid, a single line
+  centred in its box by its capitals (a button's caption), and rounded clips (a card's corners, a chart's frame) have
+  smooth edges. Pie and donut slices and gauge bands are drawn as true arcs with both engines.
+
+### Fixed
+
+- **Components**: Resizing a window no longer leaves stripes of the Windows 11 controls' old edges behind - a card's
+  or a pane's right edge and rounded corner at every step of the drag, also in the controls lying on it: a control
+  repaints whole when its size changes, with the controls in it (`RedrawOnResize`, on by default).
+- **Components**: The standard VCL controls on a backdrop paint up to ten times faster: a Windows 11 control paints
+  only the part Windows asks for - a strip of its update region, the ground a child control asks for - instead of its
+  whole client area each time. Pages without standard controls repaint faster too.
+- **Components**: W11Demo's `build.ps1` gives the compiler the components' folder as the unit path again; it built only
+  where a project configuration file of the IDE named that folder.
+
 ## [1.1.0.1] - 2026-11-29
 
 ### Fixed
@@ -761,7 +807,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...HEAD
+[1.1.0.2]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...v1.1.0.2
 [1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1
 [1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0
 [1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3

@@ -48,6 +48,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
   area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
+- **Desktops on the tool bar or the title bar.** The Desktops button at the right end of the tool bar row opens
+  the Desktops dialog; its arrow lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._,
+  _Delete..._ and _Set Debug Desktop..._. Turn on _Environment Options ▸ Preferences ▸ Show desktops on the title
+  bar_ to have a box left of the main window's minimize button instead: it shows the current desktop, and a click
+  opens the same menu.
 - **The dock's commands in every view's menu** (right-click its caption or its tab): _Docking_ (_Dock Left_,
   _Dock Right_, _Dock Bottom_, _Dock Bottom (Full Width)_, _Dock in Editor Area_ - left, top, right or
   bottom -, _Floating_), _Tabs_ (top, bottom, left or right), _Auto Hide_ and _Close_.
@@ -373,7 +378,8 @@ Delphi 7 has none of them.
 - **Remove With**: a with statement goes and what it gave is named through its expression; a call or a typecast is
   kept in a new variable first.
 - **Clean Uses**: the units a unit does not need are removed from its uses clauses, and those only its
-  implementation needs move there - except a unit whose start-up code a program of the group would lose.
+  implementation needs move there - except a unit whose start-up code a program of the group would lose. Delphi 7's
+  own units are left as they are.
 - **Safe Delete**: a declaration nothing in the project uses is deleted with its implementation; otherwise it tells
   you where it is still used.
 - **Const Parameters**: the string, record, array, Variant and interface parameters a routine never changes become

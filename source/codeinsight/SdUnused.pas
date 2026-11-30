@@ -559,7 +559,7 @@ var
   var
     R: TRefactoring;
     Items, Kept: TStringList;
-    Err, Name, Text, UnitFile, Std: string;
+    Err, Name, Text: string;
     I, K, A, B: Integer;
   begin
     if U.IsProgram or ((U.IntfUses.Count = 0) and (U.ImplUses.Count = 0)) then Exit;
@@ -568,18 +568,13 @@ var
     Kept := TStringList.Create;
     try
       if Files = nil then Files := NoFiles;
-      if not CleanUsesTarget(R, CI, FileName, Source, Files, Items, Kept, Err, Names) then Exit;
-      Std := '';
-      if StdDir <> '' then Std := IncludeTrailingPathDelimiter(ExpandFileName(StdDir));
+      if not CleanUsesTarget(R, CI, FileName, Source, Files, Items, Kept, Err, Names, StdDir) then Exit;
       for I := 0 to Items.Count - 1 do
       begin
         if Copy(Items[I], 1, 7) <> 'remove'#9 then Continue;
         Name := Copy(Items[I], 8, MaxInt);
-        { a unit of StdDir is none of the text's own; a unit that includes a file may declare there what the
-          unit names }
-        UnitFile := ExpandFileName(CI.FindUnitFile(Name, FileName));
-        if (Std <> '') and SameText(Copy(UnitFile, 1, Length(Std)), Std) then Continue;
-        if not CI.ReadText(UnitFile, Text) or HasInclude(Text) then Continue;
+        { a unit that includes a file may declare there what the unit names }
+        if not CI.ReadText(ExpandFileName(CI.FindUnitFile(Name, FileName)), Text) or HasInclude(Text) then Continue;
         { its name in its clause }
         if U.IntfUses.IndexOf(Name) >= 0 then
         begin

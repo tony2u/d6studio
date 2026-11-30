@@ -184,15 +184,24 @@ object AppBuilder: TMainForm
         Top = 0
         Action = RunStepOverCommand
       end
-      object tbSep7: TToolButton
-        Left = 515
-        Top = 0
-        Width = 8
-        Caption = 'tbSep7'
-        Style = tbsSeparator
-      end
+    end
+    object DesktopBar: TToolBar
+      Left = 946
+      Top = 0
+      Width = 38
+      Height = 29
+      Align = alRight
+      AutoSize = True
+      Caption = 'Desktops'
+      EdgeBorders = []
+      Flat = True
+      Images = Icons
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+      Wrapable = False
       object tbDesktops: TToolButton
-        Left = 523
+        Left = 0
         Top = 0
         Action = aDesktops
         DropdownMenu = DesktopsMenu

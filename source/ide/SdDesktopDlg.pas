@@ -73,9 +73,9 @@ begin
       D.Caption := 'Select debug desktop';
       D.xLabel1.Caption := '&Debug desktop:';
       D.cbDesktopName.Style := csDropDownList;
+      { none first, known by its place: a desktop may have its name }
       D.cbDesktopName.Items.Insert(0, NoDesktopName);
-      D.cbDesktopName.ItemIndex := D.cbDesktopName.Items.IndexOf(Name);
-      if D.cbDesktopName.ItemIndex < 0 then D.cbDesktopName.ItemIndex := 0;
+      D.cbDesktopName.ItemIndex := Names.IndexOf(Name) + 1;
     end
     else
       D.cbDesktopName.Text := Name;
@@ -84,8 +84,9 @@ begin
     Result := D.ShowModal = mrOk;
     if Result then
     begin
-      Name := Trim(D.cbDesktopName.Text);
-      if Debug and (Name = NoDesktopName) then Name := '';
+      if not Debug then Name := Trim(D.cbDesktopName.Text)
+      else if D.cbDesktopName.ItemIndex <= 0 then Name := ''
+      else Name := D.cbDesktopName.Items[D.cbDesktopName.ItemIndex];
       Result := Debug or (Name <> '');
     end;
   finally

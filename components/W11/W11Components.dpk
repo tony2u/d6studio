@@ -43,8 +43,9 @@ requires
   vcl;
 
 contains
-  W11Gdip in 'W11Gdip.pas',
   W11Paint in 'W11Paint.pas',
+  W11Gdip in 'W11Gdip.pas',
+  W11D2D in 'W11D2D.pas',
   W11Theme in 'W11Theme.pas',
   W11Visuals in 'W11Visuals.pas',
   W11Controls in 'W11Controls.pas',

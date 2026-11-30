@@ -19,3 +19,5 @@ rtl|Utf8Mode
 rtl|WindowsEx
 rtl|DwmApi
 rtl|ShellScaling
+vcl|Themes
+vcl|XPMan

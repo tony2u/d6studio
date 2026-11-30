@@ -20,7 +20,7 @@ unit W11Theme;
     program's own, and tells its clients when the palette changes: every object
     registered with AddClient gets CM_W11THEMECHANGED through Dispatch.
   * TW11Theme is the component for the form designer: it sets the manager's
-    Mode and AccentColor and publishes its events.
+    Mode, AccentColor and RenderEngine and publishes its events.
 
   Extending: a control of one's own registers with W11ThemeManager.AddClient (the
   base class TW11Control does it) and reads W11ThemeManager.Palette when it paints.
@@ -97,6 +97,8 @@ type
     procedure SetAccentColor(Value: TColor);
     procedure SetOnCustomizePalette(Value: TW11PaletteEvent);
     function GetPalette: PW11Palette;
+    function GetRenderEngine: TW11RenderEngine;
+    procedure SetRenderEngine(Value: TW11RenderEngine);
   public
     constructor Create;
     destructor Destroy; override;
@@ -117,6 +119,10 @@ type
     { clDefault follows Windows' accent colour; another colour is the accent's
       base shade, its lighter and darker shades derived from it. }
     property AccentColor: TColor read FAccentColor write SetAccentColor;
+    { The engine the controls draw with (W11Paint's W11RenderEngine). A change has the clients
+      measure their size again (AdjustSize: text is measured with the engine it is drawn with) and
+      tells them as a change of the palette does. }
+    property RenderEngine: TW11RenderEngine read GetRenderEngine write SetRenderEngine;
     { True when the palette is the dark one. }
     property IsDark: Boolean read FDark;
     property Ramp: TW11AccentRamp read FRamp;
@@ -128,16 +134,18 @@ type
   end;
 
   { The theme for the form designer: drop one on the main form to give the
-    program a mode or an accent colour of its own. With several, the last one
+    program a mode, an accent colour or a drawing engine of its own. With several, the last one
     changed rules. Changes show in the designer too. }
   TW11Theme = class(TComponent)
   private
     FMode: TW11ThemeMode;
     FAccentColor: TColor;
+    FRenderEngine: TW11RenderEngine;
     FOnChange: TNotifyEvent;
     FOnCustomizePalette: TW11PaletteEvent;
     procedure SetMode(Value: TW11ThemeMode);
     procedure SetAccentColor(Value: TColor);
+    procedure SetRenderEngine(Value: TW11RenderEngine);
     procedure SetOnCustomizePalette(Value: TW11PaletteEvent);
     procedure Apply;
     procedure ManagerChanged(Sender: TObject);
@@ -151,6 +159,8 @@ type
   published
     property Mode: TW11ThemeMode read FMode write SetMode default tmSystem;
     property AccentColor: TColor read FAccentColor write SetAccentColor default clDefault;
+    { reAuto: Direct2D where Windows has it, else GDI+ }
+    property RenderEngine: TW11RenderEngine read FRenderEngine write SetRenderEngine default reAuto;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property OnCustomizePalette: TW11PaletteEvent read FOnCustomizePalette write SetOnCustomizePalette;
   end;
@@ -490,6 +500,26 @@ begin
   Result := @FPalette;
 end;
 
+function TW11ThemeManager.GetRenderEngine: TW11RenderEngine;
+begin
+  Result := W11RenderEngine;
+end;
+
+type
+  TControlAccess = class(TControl);
+
+procedure TW11ThemeManager.SetRenderEngine(Value: TW11RenderEngine);
+var
+  I: Integer;
+begin
+  if Value = W11RenderEngine then Exit;
+  W11SetRenderEngine(Value);
+  for I := FClients.Count - 1 downto 0 do
+    if (I < FClients.Count) and (TObject(FClients[I]) is TControl) then
+      TControlAccess(FClients[I]).AdjustSize;
+  Refresh(True);
+end;
+
 { ---- TW11Theme ---- }
 
 var
@@ -511,6 +541,7 @@ begin
     Manager.BeginUpdate;
     Manager.Mode := tmSystem;
     Manager.AccentColor := clDefault;
+    Manager.RenderEngine := reAuto;
     Manager.EndUpdate;
   end;
   inherited Destroy;
@@ -539,6 +570,7 @@ begin
       M.OnCustomizePalette := nil;
     M.Mode := FMode;
     M.AccentColor := FAccentColor;
+    M.RenderEngine := FRenderEngine;
   finally
     M.EndUpdate;
   end;
@@ -565,6 +597,12 @@ end;
 procedure TW11Theme.SetAccentColor(Value: TColor);
 begin
   FAccentColor := Value;
+  Apply;
+end;
+
+procedure TW11Theme.SetRenderEngine(Value: TW11RenderEngine);
+begin
+  FRenderEngine := Value;
   Apply;
 end;
 

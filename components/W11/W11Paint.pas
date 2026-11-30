@@ -10,24 +10,43 @@
 unit W11Paint;
 
 { The Windows 11 controls' painter: a 32-bit premultiplied bitmap the size of
-  what is painted, drawn on with GDI+ (antialiased shapes, grayscale antialiased
+  what is painted, drawn on with antialiased shapes and grayscale antialiased
   text, so that every pixel carries a correct alpha and the result can go onto a
-  window whose client area shows a DWM backdrop), then copied to the window's
+  window whose client area shows a DWM backdrop, then copied to the window's
   DC. Colours are ARGB (TW11Color). Also the fonts: the Windows 11 text and
   icon fonts, with fallbacks for older systems, and text measured without a
-  painter. }
+  painter.
+
+  The painter draws through an engine (TW11PaintEngine), one per painter, chosen
+  when it is made (W11RenderEngine):
+  * TW11D2DEngine (unit W11D2D): Direct2D and DirectWrite - text laid out as
+    Windows 11's own controls lay it out, colour emoji, antialiased clips;
+  * TW11GdipEngine (unit W11Gdip): GDI+, where Direct2D is missing.
+  The painter keeps the origin, the clips and Save / Restore itself, turns every
+  shape into a TW11Path in the bitmap's coordinates and hands it to the engine:
+  an engine fills and strokes paths and rectangles, clips to them, and draws and
+  measures text. Before GDI or the program touches the pixels (DC, Bits, Pixel,
+  DrawImage ...) the painter flushes the engine.
+
+  Extending: an engine of one's own derives from TW11PaintEngine and overrides
+  every virtual method (the base draws nothing); see W11Gdip's engine for the
+  smallest complete one. }
 
 interface
 
-uses Windows, Classes, Graphics, ImgList, W11Gdip;
+uses Windows, Classes, Graphics, ImgList;
 
 type
-  TW11Color = TArgb;
+  TW11Color = Cardinal;
 
   TW11HAlign = (whLeft, whCenter, whRight);
   TW11VAlign = (wvTop, wvCenter, wvBottom);
   TW11TextFlag = (wtWrap, wtEllipsis);
   TW11TextFlags = set of TW11TextFlag;
+
+  { The engine painters draw with: reAuto takes Direct2D where Windows has it,
+    else GDI+; reDirect2D falls back to GDI+ too. }
+  TW11RenderEngine = (reAuto, reGdiPlus, reDirect2D);
 
   TW11PointF = record
     X, Y: Single;
@@ -41,6 +60,105 @@ type
     Italic: Boolean;
   end;
 
+  TW11PathOp = (poMove, poLine, poArc, poClose);
+
+  { One step of a path. poMove and poLine: the point (X, Y). poArc: an arc of
+    the ellipse round (X, Y) with radii RX, RY, from StartAngle over SweepAngle
+    degrees (0 at three o'clock, clockwise). }
+  TW11PathCmd = record
+    Op: TW11PathOp;
+    X, Y: Single;
+    RX, RY: Single;
+    StartAngle, SweepAngle: Single;
+  end;
+
+  { Figures of lines and elliptic arcs. A line or an arc continues the open
+    figure, joined to it by a line from its last point (an arc's start included,
+    as GDI+ joins them); without an open figure it begins one. CloseFigure closes
+    the figure with a line to its first point. Filled with the even-odd rule. }
+  TW11Path = class
+  private
+    FCmds: array of TW11PathCmd;
+    FCount: Integer;
+    function GetCmd(Index: Integer): TW11PathCmd;
+    procedure Add(Op: TW11PathOp; X, Y, RX, RY, StartAngle, SweepAngle: Single);
+  public
+    procedure Clear;
+    { Ends the open figure, if any: the next line or arc begins another at (X, Y). }
+    procedure MoveTo(X, Y: Single);
+    procedure LineTo(X, Y: Single);
+    procedure ArcTo(CX, CY, RX, RY, StartAngle, SweepAngle: Single);
+    procedure CloseFigure;
+    { This path becomes Source moved by (DX, DY). }
+    procedure Assign(Source: TW11Path; DX, DY: Single);
+    property Count: Integer read FCount;
+    property Cmds[Index: Integer]: TW11PathCmd read GetCmd; default;
+  end;
+
+  TW11StrokeCap = (scFlat, scRound);
+
+  { A stroke centred on the path: Dash and Gap in pixels (Dash 0: solid). }
+  TW11Stroke = record
+    Width: Single;
+    Color: TW11Color;
+    Cap: TW11StrokeCap;
+    Dash, Gap: Single;
+  end;
+
+  { A clip in the bitmap's coordinates: Path, or Rect when Path is nil. Id tells
+    clips apart: equal Ids are the same clip. }
+  TW11Clip = record
+    Id: Cardinal;
+    Rect: TRect;
+    Path: TW11Path;
+  end;
+  TW11Clips = array of TW11Clip;
+
+  { What a painter draws with. Every coordinate is the bitmap's (the painter adds
+    its origin), every colour straight (not premultiplied) ARGB. The base draws
+    nothing: a painter whose bitmap could not be made uses it. An engine of one's
+    own overrides every method. }
+  TW11PaintEngine = class
+  protected
+    FDC: HDC;
+    FBits: Pointer;
+    FWidth, FHeight: Integer;
+  public
+    { DC holds the painter's DIB section, Bits its Width * Height premultiplied
+      pixels, top row first. }
+    constructor Create(DC: HDC; Bits: Pointer; Width, Height: Integer); virtual;
+    { False when the engine cannot draw on this system. }
+    class function Available: Boolean; virtual;
+    { Every pixel inside the clips becomes Color. }
+    procedure Clear(Color: TW11Color); virtual;
+    { Drawing is cut to every clip of Clips (their intersection) from now on;
+      the list replaces the one of before, of which it often keeps the first
+      clips. }
+    procedure SetClips(const Clips: TW11Clips); virtual;
+    procedure FillRect(const R: TRect; Color: TW11Color); virtual;
+    procedure FillPath(Path: TW11Path; Color: TW11Color); virtual;
+    procedure StrokePath(Path: TW11Path; const Stroke: TW11Stroke); virtual;
+    { Path filled with Bitmap (pf32bit, opaque) scaled by Scale, its top left
+      corner at (DX, DY), smoothly interpolated. }
+    procedure FillPathBitmap(Path: TW11Path; Bitmap: TBitmap; Scale, DX, DY: Single); virtual;
+    { S in R: aligned, wrapped (wtWrap) or cut with an ellipsis (wtEllipsis), and clipped to R. }
+    procedure Text(const S: WideString; const R: TRect; const Font: TW11FontSpec; Color: TW11Color;
+      HAlign: TW11HAlign; VAlign: TW11VAlign; Flags: TW11TextFlags); virtual;
+    { S's extent, wrapped at MaxWidth when MaxWidth > 0; for '' the height of a line and no width. }
+    function TextSize(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer): TSize; virtual;
+    { Finishes what is drawn: the bitmap's pixels are current, GDI and the program may draw on its
+      DC or write its pixels, and what the engine draws next goes over them. }
+    procedure Flush; virtual;
+    { Flushes and lets go of what the engine holds: it draws nothing after it. }
+    procedure Release; virtual;
+  end;
+  TW11PaintEngineClass = class of TW11PaintEngine;
+
+  TW11PainterState = record
+    OriginX, OriginY: Integer;
+    Clips: TW11Clips;
+  end;
+
   TW11Painter = class
   private
     FWidth, FHeight: Integer;
@@ -48,23 +166,27 @@ type
     FBitmap: HBITMAP;
     FOldBitmap: HBITMAP;
     FBits: Pointer;
-    FGpBitmap: TGpBitmap;
-    FGraphics: TGpGraphics;
-    FFormat: TGpStringFormat;
-    FFontSpec: TW11FontSpec;
-    FFont: TGpFont;
+    FEngine: TW11PaintEngine;
     FOriginX, FOriginY: Integer;
-    FStates: array of Cardinal;
+    FClips: TW11Clips;
+    FClipPaths: TList;
+    FStates: array of TW11PainterState;
+    FPath: TW11Path;
     FCanvas: TCanvas;
     function CanvasFor: TCanvas;
-    procedure ReleaseGraphics;
-    function Brush(Color: TW11Color): TGpBrush;
-    function Pen(Color: TW11Color; Width: Single): TGpPen;
-    function RoundRectPath(const R: TRect; Inset, RTL, RTR, RBR, RBL: Single): TGpPath;
-    function SelectFont(const Spec: TW11FontSpec): Boolean;
-    procedure PrepareFormat(HAlign: TW11HAlign; VAlign: TW11VAlign; Flags: TW11TextFlags);
+    function GetDCHandle: HDC;
+    function GetBits: Pointer;
+    procedure AddClip(const R: TRect; Path: TW11Path);
+    function RoundRectPath(const R: TRect; Inset, RTL, RTR, RBR, RBL: Single): Boolean;
+    procedure EllipsePath(CX, CY, RX, RY: Single);
+    procedure StrokeFPath(Width: Single; Color: TW11Color; Cap: TW11StrokeCap; Dash: Single = 0;
+      Gap: Single = 0);
   public
+    { A painter of AWidth x AHeight pixels, transparent, that draws with the engine W11RenderEngine gives. }
     constructor Create(AWidth, AHeight: Integer);
+    { The same with Engine, whatever W11RenderEngine says (reAuto: as Create; reDirect2D falls back to
+      GDI+ where Windows lacks Direct2D): to compare the engines, or to keep one for a drawing. }
+    constructor CreateFor(AWidth, AHeight: Integer; Engine: TW11RenderEngine);
     destructor Destroy; override;
     { The point of the bitmap that is (0, 0) of what is drawn next. }
     procedure SetOrigin(X, Y: Integer);
@@ -94,9 +216,13 @@ type
     procedure Polyline(const Points: array of TW11PointF; Width: Single; Color: TW11Color);
     procedure FillPolygon(const Points: array of TW11PointF; Color: TW11Color);
     { A ring sector round (CX, CY) between RInner and ROuter (RInner 0: a pie slice), from StartAngle
-      over SweepAngle degrees (0 at three o'clock, clockwise as GDI+): pie and donut slices, filled
-      gauge bands. }
+      over SweepAngle degrees (0 at three o'clock, clockwise): pie and donut slices, filled gauge
+      bands. }
     procedure FillSector(CX, CY, ROuter, RInner, StartAngle, SweepAngle: Single; Color: TW11Color);
+    { Path (in the origin's coordinates) filled, or stroked with flat ends: shapes of one's own (a
+      teaching tip's body with its tail). }
+    procedure FillPath(Path: TW11Path; Color: TW11Color);
+    procedure StrokePath(Path: TW11Path; Width: Single; Color: TW11Color);
     procedure Text(const S: WideString; const R: TRect; const Font: TW11FontSpec; Color: TW11Color;
       HAlign: TW11HAlign = whLeft; VAlign: TW11VAlign = wvCenter; Flags: TW11TextFlags = [wtEllipsis]);
     function TextSize(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer = 0): TSize;
@@ -118,14 +244,15 @@ type
       origin's coordinates: for pictures made pixel by pixel (a blurred shadow). }
     procedure DrawPixels(X, Y, W, H: Integer; const Pixels: array of Cardinal);
     { Composes every pixel over the opaque colour Ground, as DWM composes a window over its backdrop:
-      the bitmap becomes opaque; the painter cannot draw with GDI+ after it. A W11 control's ground,
-      handed to a standard control in a pass of the backdrop composer (W11Compose), is flattened over
-      the pass's black or white. }
+      the bitmap becomes opaque; the painter cannot draw with its engine after it. A W11 control's
+      ground, handed to a standard control in a pass of the backdrop composer (W11Compose), is
+      flattened over the pass's black or white. }
     procedure Flatten(Ground: TW11Color);
     { The bitmap holds a drawing over black, OverWhite the same drawing over white, both made with
       GDI, which writes no alpha: every pixel gets the alpha their difference gives - opaque where
       they agree, as transparent as they differ - and keeps its colour over black, which is its
-      premultiplied colour. OverWhite has the same size; neither painter can draw with GDI+ after it. }
+      premultiplied colour. OverWhite has the same size; neither painter can draw with its engine
+      after it. }
     procedure TakeAlpha(OverWhite: TW11Painter);
     { Copies the bitmap to DC at (X, Y); the painter cannot draw after it. }
     procedure Draw(DC: HDC; X, Y: Integer);
@@ -134,11 +261,15 @@ type
     property Height: Integer read FHeight;
     property OriginX: Integer read FOriginX;
     property OriginY: Integer read FOriginY;
+    { The engine this painter draws with. }
+    property Engine: TW11PaintEngine read FEngine;
     { The memory DC that holds the bitmap, for GDI drawing of one's own (GDI leaves the alpha of
-      what it draws at 0: make it opaque afterwards, or draw only on an opaque bitmap). }
-    property DC: HDC read FDC;
-    { The bitmap's pixels: Width * Height premultiplied ARGB values, top row first. }
-    property Bits: Pointer read FBits;
+      what it draws at 0: make it opaque afterwards, or draw only on an opaque bitmap). Reading it
+      flushes the engine. }
+    property DC: HDC read GetDCHandle;
+    { The bitmap's pixels: Width * Height premultiplied ARGB values, top row first. Reading it
+      flushes the engine. }
+    property Bits: Pointer read GetBits;
   end;
 
 { ARGB colours }
@@ -163,8 +294,23 @@ function W11DisplayFontName: string;
 function W11IconFontName: string;
 function W11FontSpec(const Name: string; Height, Weight: Integer): TW11FontSpec;
 function W11FontSpecOf(Font: TFont): TW11FontSpec;
+function W11SameFontSpec(const A, B: TW11FontSpec): Boolean;
+{ True when Windows has a face of Name (GDI's view of the installed fonts). }
+function W11FontInstalled(const Name: string): Boolean;
 { S's extent in Font, wrapped at MaxWidth when MaxWidth > 0. }
 function W11TextExtent(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer = 0): TSize;
+
+{ The engine the painters made from now on draw with (default reAuto). The controls keep the
+  sizes they measured: TW11ThemeManager.RenderEngine changes it and has them measure and paint
+  again. }
+function W11RenderEngine: TW11RenderEngine;
+procedure W11SetRenderEngine(Value: TW11RenderEngine);
+{ The engine a painter made now draws with: reDirect2D or reGdiPlus. }
+function W11RenderEngineInUse: TW11RenderEngine;
+
+{ The point at Angle degrees (0 at three o'clock, clockwise, measured from the centre as GDI+
+  measures an arc's angles) of the ellipse round (CX, CY) with radii RX, RY. }
+function W11EllipsePoint(CX, CY, RX, RY, Angle: Single): TW11PointF;
 
 { How much of the pixel centred on (PX, PY) lies inside R rounded by Radius (0..1): the coverage
   for BlendPixel. }
@@ -178,7 +324,7 @@ function W11Wide(const S: string): WideString;
 
 implementation
 
-uses SysUtils, Utf8Mode, Math;
+uses SysUtils, Utf8Mode, Math, W11Gdip, W11D2D;
 
 { ---- colours ---- }
 
@@ -283,7 +429,7 @@ end;
 var
   TextFontName, DisplayFontName, IconFontName: string;
 
-function FontInstalled(const Name: string): Boolean;
+function W11FontInstalled(const Name: string): Boolean;
 var
   DC: HDC;
   F, Old: HFONT;
@@ -306,7 +452,7 @@ end;
 function PickFont(var Cache: string; const Preferred, Fallback: string): string;
 begin
   if Cache = '' then
-    if FontInstalled(Preferred) then
+    if W11FontInstalled(Preferred) then
       Cache := Preferred
     else
       Cache := Fallback;
@@ -347,38 +493,15 @@ begin
   Result.Italic := fsItalic in Font.Style;
 end;
 
-function SameSpec(const A, B: TW11FontSpec): Boolean;
+function W11SameFontSpec(const A, B: TW11FontSpec): Boolean;
 begin
   Result := (A.Height = B.Height) and (A.Weight = B.Weight) and (A.Italic = B.Italic) and
     (A.Name = B.Name);
 end;
 
 var
-  SemiboldFaces: TStringList;
-
-{ The face of Name's semibold weight ('Segoe UI Semibold', 'Segoe UI Variable
-  Text Semibold'), or '' when Windows has none. }
-function SemiboldFace(const Name: string): string;
-var
-  I: Integer;
-begin
-  if SemiboldFaces = nil then
-    SemiboldFaces := TStringList.Create;
-  I := SemiboldFaces.IndexOfName(Name);
-  if I < 0 then
-  begin
-    { a face name has 31 characters at most: 'Segoe UI Variable Display Semib' }
-    Result := Copy(Name + ' Semibold', 1, LF_FACESIZE - 1);
-    if not FontInstalled(Result) then
-      Result := '';
-    SemiboldFaces.Add(Name + '=' + Result);
-  end
-  else
-    Result := SemiboldFaces.Values[Name];
-end;
-
-var
   Measurer: TW11Painter;
+  EngineSetting: TW11RenderEngine = reAuto;
 
 function W11TextExtent(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer): TSize;
 begin
@@ -392,18 +515,173 @@ begin
   Result := CodePageToWide(S, CP_ACP);
 end;
 
+{ ---- engines ---- }
+
+function W11RenderEngine: TW11RenderEngine;
+begin
+  Result := EngineSetting;
+end;
+
+procedure W11SetRenderEngine(Value: TW11RenderEngine);
+begin
+  if Value = EngineSetting then Exit;
+  EngineSetting := Value;
+  { text is measured with the engine it is drawn with }
+  FreeAndNil(Measurer);
+end;
+
+function W11RenderEngineInUse: TW11RenderEngine;
+begin
+  if (EngineSetting <> reGdiPlus) and TW11D2DEngine.Available then
+    Result := reDirect2D
+  else
+    Result := reGdiPlus;
+end;
+
+constructor TW11PaintEngine.Create(DC: HDC; Bits: Pointer; Width, Height: Integer);
+begin
+  inherited Create;
+  FDC := DC;
+  FBits := Bits;
+  FWidth := Width;
+  FHeight := Height;
+end;
+
+class function TW11PaintEngine.Available: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TW11PaintEngine.Clear(Color: TW11Color);
+begin
+end;
+
+procedure TW11PaintEngine.SetClips(const Clips: TW11Clips);
+begin
+end;
+
+procedure TW11PaintEngine.FillRect(const R: TRect; Color: TW11Color);
+begin
+end;
+
+procedure TW11PaintEngine.FillPath(Path: TW11Path; Color: TW11Color);
+begin
+end;
+
+procedure TW11PaintEngine.StrokePath(Path: TW11Path; const Stroke: TW11Stroke);
+begin
+end;
+
+procedure TW11PaintEngine.FillPathBitmap(Path: TW11Path; Bitmap: TBitmap; Scale, DX, DY: Single);
+begin
+end;
+
+procedure TW11PaintEngine.Text(const S: WideString; const R: TRect; const Font: TW11FontSpec;
+  Color: TW11Color; HAlign: TW11HAlign; VAlign: TW11VAlign; Flags: TW11TextFlags);
+begin
+end;
+
+function TW11PaintEngine.TextSize(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer): TSize;
+begin
+  Result.cx := 0;
+  Result.cy := Font.Height;
+end;
+
+procedure TW11PaintEngine.Flush;
+begin
+  GdiFlush;
+end;
+
+procedure TW11PaintEngine.Release;
+begin
+  Flush;
+end;
+
+{ ---- TW11Path ---- }
+
+function TW11Path.GetCmd(Index: Integer): TW11PathCmd;
+begin
+  Result := FCmds[Index];
+end;
+
+procedure TW11Path.Add(Op: TW11PathOp; X, Y, RX, RY, StartAngle, SweepAngle: Single);
+begin
+  if FCount = Length(FCmds) then
+    SetLength(FCmds, FCount * 2 + 8);
+  FCmds[FCount].Op := Op;
+  FCmds[FCount].X := X;
+  FCmds[FCount].Y := Y;
+  FCmds[FCount].RX := RX;
+  FCmds[FCount].RY := RY;
+  FCmds[FCount].StartAngle := StartAngle;
+  FCmds[FCount].SweepAngle := SweepAngle;
+  Inc(FCount);
+end;
+
+procedure TW11Path.Clear;
+begin
+  FCount := 0;
+end;
+
+procedure TW11Path.MoveTo(X, Y: Single);
+begin
+  Add(poMove, X, Y, 0, 0, 0, 0);
+end;
+
+procedure TW11Path.LineTo(X, Y: Single);
+begin
+  Add(poLine, X, Y, 0, 0, 0, 0);
+end;
+
+procedure TW11Path.ArcTo(CX, CY, RX, RY, StartAngle, SweepAngle: Single);
+begin
+  Add(poArc, CX, CY, RX, RY, StartAngle, SweepAngle);
+end;
+
+procedure TW11Path.CloseFigure;
+begin
+  Add(poClose, 0, 0, 0, 0, 0, 0);
+end;
+
+procedure TW11Path.Assign(Source: TW11Path; DX, DY: Single);
+var
+  I: Integer;
+begin
+  if Length(FCmds) < Source.FCount then
+    SetLength(FCmds, Source.FCount);
+  for I := 0 to Source.FCount - 1 do
+  begin
+    FCmds[I] := Source.FCmds[I];
+    if FCmds[I].Op <> poClose then
+    begin
+      FCmds[I].X := FCmds[I].X + DX;
+      FCmds[I].Y := FCmds[I].Y + DY;
+    end;
+  end;
+  FCount := Source.FCount;
+end;
+
 { ---- TW11Painter ---- }
 
+var
+  NextClipId: Cardinal = 0;
+
 constructor TW11Painter.Create(AWidth, AHeight: Integer);
+begin
+  CreateFor(AWidth, AHeight, reAuto);
+end;
+
+constructor TW11Painter.CreateFor(AWidth, AHeight: Integer; Engine: TW11RenderEngine);
 var
   Info: TBitmapInfo;
-  Generic: TGpStringFormat;
 begin
   inherited Create;
   if AWidth < 1 then AWidth := 1;
   if AHeight < 1 then AHeight := 1;
   FWidth := AWidth;
   FHeight := AHeight;
+  FPath := TW11Path.Create;
+  FClipPaths := TList.Create;
   FillChar(Info, SizeOf(Info), 0);
   Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
   Info.bmiHeader.biWidth := AWidth;
@@ -413,59 +691,58 @@ begin
   Info.bmiHeader.biCompression := BI_RGB;
   FDC := CreateCompatibleDC(0);
   FBitmap := CreateDIBSection(FDC, Info, DIB_RGB_COLORS, FBits, 0, 0);
-  if FBitmap = 0 then Exit;
-  FOldBitmap := SelectObject(FDC, FBitmap);
-  if not GdipReady then Exit;
-  if GdipCreateBitmapFromScan0(AWidth, AHeight, AWidth * 4, PixelFormat32bppPARGB, FBits,
-    FGpBitmap) <> GpOk then Exit;
-  if GdipGetImageGraphicsContext(FGpBitmap, FGraphics) <> GpOk then
-  begin
-    FGraphics := nil;
-    Exit;
-  end;
-  GdipSetSmoothingMode(FGraphics, SmoothingModeAntiAlias);
-  GdipSetPixelOffsetMode(FGraphics, PixelOffsetModeHalf);
-  GdipSetTextRenderingHint(FGraphics, TextRenderingHintAntiAliasGridFit);
-  if GdipStringFormatGetGenericTypographic(Generic) = GpOk then
-    GdipCloneStringFormat(Generic, FFormat);
+  if FBitmap <> 0 then
+    FOldBitmap := SelectObject(FDC, FBitmap)
+  else
+    FBits := nil;
+  if FBits = nil then
+    FEngine := TW11PaintEngine.Create(FDC, nil, AWidth, AHeight)
+  else if ((Engine = reAuto) and (W11RenderEngineInUse = reDirect2D)) or
+    ((Engine = reDirect2D) and TW11D2DEngine.Available) then
+    FEngine := TW11D2DEngine.Create(FDC, FBits, AWidth, AHeight)
+  else
+    FEngine := TW11GdipEngine.Create(FDC, FBits, AWidth, AHeight);
 end;
 
 destructor TW11Painter.Destroy;
+var
+  I: Integer;
 begin
+  FEngine.Free;
   if FCanvas <> nil then
   begin
     FCanvas.Handle := 0;
     FCanvas.Free;
   end;
-  ReleaseGraphics;
   if FBitmap <> 0 then
   begin
     SelectObject(FDC, FOldBitmap);
     DeleteObject(FBitmap);
   end;
   DeleteDC(FDC);
+  for I := 0 to FClipPaths.Count - 1 do
+    TW11Path(FClipPaths[I]).Free;
+  FClipPaths.Free;
+  FPath.Free;
   inherited Destroy;
 end;
 
-procedure TW11Painter.ReleaseGraphics;
+function TW11Painter.GetDCHandle: HDC;
 begin
-  if FFont <> nil then GdipDeleteFont(FFont);
-  FFont := nil;
-  if FFormat <> nil then GdipDeleteStringFormat(FFormat);
-  FFormat := nil;
-  if FGraphics <> nil then GdipDeleteGraphics(FGraphics);
-  FGraphics := nil;
-  if FGpBitmap <> nil then GdipDisposeImage(FGpBitmap);
-  FGpBitmap := nil;
+  FEngine.Flush;
+  Result := FDC;
+end;
+
+function TW11Painter.GetBits: Pointer;
+begin
+  FEngine.Flush;
+  Result := FBits;
 end;
 
 procedure TW11Painter.SetOrigin(X, Y: Integer);
 begin
   FOriginX := X;
   FOriginY := Y;
-  if FGraphics = nil then Exit;
-  GdipResetWorldTransform(FGraphics);
-  GdipTranslateWorldTransform(FGraphics, X, Y, MatrixOrderAppend);
 end;
 
 procedure TW11Painter.MoveOrigin(DX, DY: Integer);
@@ -478,115 +755,124 @@ var
   N: Integer;
 begin
   N := Length(FStates);
-  SetLength(FStates, N + 3);
-  FStates[N] := Cardinal(FOriginX);
-  FStates[N + 1] := Cardinal(FOriginY);
-  FStates[N + 2] := 0;
-  if FGraphics <> nil then
-    GdipSaveGraphics(FGraphics, FStates[N + 2]);
+  SetLength(FStates, N + 1);
+  FStates[N].OriginX := FOriginX;
+  FStates[N].OriginY := FOriginY;
+  FStates[N].Clips := Copy(FClips);
 end;
 
 procedure TW11Painter.Restore;
 var
   N: Integer;
 begin
-  N := Length(FStates) - 3;
+  N := Length(FStates) - 1;
   if N < 0 then Exit;
-  if FGraphics <> nil then
-    GdipRestoreGraphics(FGraphics, FStates[N + 2]);
-  FOriginX := Integer(FStates[N]);
-  FOriginY := Integer(FStates[N + 1]);
+  FOriginX := FStates[N].OriginX;
+  FOriginY := FStates[N].OriginY;
+  FClips := FStates[N].Clips;
   SetLength(FStates, N);
-end;
-
-function TW11Painter.Brush(Color: TW11Color): TGpBrush;
-begin
-  if GdipCreateSolidFill(Color, Result) <> GpOk then
-    Result := nil;
-end;
-
-function TW11Painter.Pen(Color: TW11Color; Width: Single): TGpPen;
-begin
-  if GdipCreatePen1(Color, Width, UnitPixel, Result) <> GpOk then
-    Result := nil;
+  FEngine.SetClips(FClips);
 end;
 
 procedure TW11Painter.Clear(Color: TW11Color);
 begin
-  if FGraphics <> nil then
-    GdipGraphicsClear(FGraphics, Color);
+  FEngine.Clear(Color);
+end;
+
+procedure TW11Painter.AddClip(const R: TRect; Path: TW11Path);
+var
+  N: Integer;
+begin
+  Inc(NextClipId);
+  N := Length(FClips);
+  SetLength(FClips, N + 1);
+  FClips[N].Id := NextClipId;
+  FClips[N].Rect := R;
+  FClips[N].Path := Path;
+  FEngine.SetClips(FClips);
 end;
 
 procedure TW11Painter.ClipRect(const R: TRect);
+var
+  B: TRect;
 begin
-  if FGraphics <> nil then
-    GdipSetClipRect(FGraphics, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, CombineModeIntersect);
+  B := R;
+  OffsetRect(B, FOriginX, FOriginY);
+  AddClip(B, nil);
 end;
 
 procedure TW11Painter.ClipRoundRect(const R: TRect; Radius: Single);
 var
-  P: TGpPath;
+  P: TW11Path;
 begin
-  P := RoundRectPath(R, 0, Radius, Radius, Radius, Radius);
-  if P = nil then Exit;
-  GdipSetClipPath(FGraphics, P, CombineModeIntersect);
-  GdipDeletePath(P);
+  if not RoundRectPath(R, 0, Radius, Radius, Radius, Radius) then Exit;
+  { the clip keeps its path until the painter goes: a saved state may bring it back }
+  P := TW11Path.Create;
+  FClipPaths.Add(P);
+  P.Assign(FPath, 0, 0);
+  AddClip(Rect(0, 0, 0, 0), P);
 end;
 
 procedure TW11Painter.ResetClip;
 begin
-  if FGraphics <> nil then
-    GdipResetClip(FGraphics);
+  FClips := nil;
+  FEngine.SetClips(FClips);
 end;
 
 procedure TW11Painter.FillRect(const R: TRect; Color: TW11Color);
 var
-  B: TGpBrush;
+  B: TRect;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) then Exit;
-  B := Brush(Color);
-  GdipFillRectangle(FGraphics, B, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top);
-  GdipDeleteBrush(B);
+  if Color shr 24 = 0 then Exit;
+  B := R;
+  OffsetRect(B, FOriginX, FOriginY);
+  FEngine.FillRect(B, Color);
 end;
 
-{ A rectangle with rounded corners, R inset by Inset on every side; a radius of
-  0 is a square corner. }
-function TW11Painter.RoundRectPath(const R: TRect; Inset, RTL, RTR, RBR, RBL: Single): TGpPath;
+{ FPath becomes R, in the bitmap's coordinates, inset by Inset on every side, with rounded
+  corners (a radius of 0 is a square corner); False when nothing is left of R. }
+function TW11Painter.RoundRectPath(const R: TRect; Inset, RTL, RTR, RBR, RBL: Single): Boolean;
 var
   X, Y, W, H, M: Single;
-
-  procedure Corner(CX, CY, Radius, Start: Single);
-  begin
-    if Radius > 0 then
-      GdipAddPathArc(Result, CX, CY, Radius * 2, Radius * 2, Start, 90)
-    else
-      GdipAddPathLine(Result, CX, CY, CX, CY);
-  end;
-
 begin
-  Result := nil;
-  if FGraphics = nil then Exit;
-  X := R.Left + Inset;
-  Y := R.Top + Inset;
+  FPath.Clear;
+  X := FOriginX + R.Left + Inset;
+  Y := FOriginY + R.Top + Inset;
   W := R.Right - R.Left - 2 * Inset;
   H := R.Bottom - R.Top - 2 * Inset;
-  if (W <= 0) or (H <= 0) then Exit;
+  Result := (W > 0) and (H > 0);
+  if not Result then Exit;
   M := W / 2;
   if H / 2 < M then M := H / 2;
   if RTL > M then RTL := M;
   if RTR > M then RTR := M;
   if RBR > M then RBR := M;
   if RBL > M then RBL := M;
-  if GdipCreatePath(FillModeAlternate, Result) <> GpOk then
-  begin
-    Result := nil;
-    Exit;
-  end;
-  if RTL > 0 then Corner(X, Y, RTL, 180) else Corner(X, Y, 0, 0);
-  if RTR > 0 then Corner(X + W - 2 * RTR, Y, RTR, 270) else Corner(X + W, Y, 0, 0);
-  if RBR > 0 then Corner(X + W - 2 * RBR, Y + H - 2 * RBR, RBR, 0) else Corner(X + W, Y + H, 0, 0);
-  if RBL > 0 then Corner(X, Y + H - 2 * RBL, RBL, 90) else Corner(X, Y + H, 0, 0);
-  GdipClosePathFigure(Result);
+  if RTL > 0 then FPath.ArcTo(X + RTL, Y + RTL, RTL, RTL, 180, 90) else FPath.LineTo(X, Y);
+  if RTR > 0 then FPath.ArcTo(X + W - RTR, Y + RTR, RTR, RTR, 270, 90) else FPath.LineTo(X + W, Y);
+  if RBR > 0 then FPath.ArcTo(X + W - RBR, Y + H - RBR, RBR, RBR, 0, 90) else FPath.LineTo(X + W, Y + H);
+  if RBL > 0 then FPath.ArcTo(X + RBL, Y + H - RBL, RBL, RBL, 90, 90) else FPath.LineTo(X, Y + H);
+  FPath.CloseFigure;
+end;
+
+{ FPath becomes the ellipse round (CX, CY), in the bitmap's coordinates. }
+procedure TW11Painter.EllipsePath(CX, CY, RX, RY: Single);
+begin
+  FPath.Clear;
+  FPath.ArcTo(CX, CY, RX, RY, 0, 360);
+  FPath.CloseFigure;
+end;
+
+procedure TW11Painter.StrokeFPath(Width: Single; Color: TW11Color; Cap: TW11StrokeCap; Dash, Gap: Single);
+var
+  S: TW11Stroke;
+begin
+  S.Width := Width;
+  S.Color := Color;
+  S.Cap := Cap;
+  S.Dash := Dash;
+  S.Gap := Gap;
+  FEngine.StrokePath(FPath, S);
 end;
 
 procedure TW11Painter.FillRoundRect(const R: TRect; Radius: Single; Color: TW11Color);
@@ -595,38 +881,20 @@ begin
 end;
 
 procedure TW11Painter.FillRoundRect(const R: TRect; RTL, RTR, RBR, RBL: Single; Color: TW11Color);
-var
-  P: TGpPath;
-  B: TGpBrush;
 begin
   if Color shr 24 = 0 then Exit;
-  P := RoundRectPath(R, 0, RTL, RTR, RBR, RBL);
-  if P = nil then Exit;
-  B := Brush(Color);
-  GdipFillPath(FGraphics, B, P);
-  GdipDeleteBrush(B);
-  GdipDeletePath(P);
+  if RoundRectPath(R, 0, RTL, RTR, RBR, RBL) then
+    FEngine.FillPath(FPath, Color);
 end;
 
 procedure TW11Painter.StrokeDashedRoundRect(const R: TRect; Radius, Width, Dash, Gap: Single; Color: TW11Color);
 var
-  P: TGpPath;
-  Pn: TGpPen;
   H: Single;
-  Pattern: array[0..1] of Single;
 begin
   if (Color shr 24 = 0) or (Width <= 0) then Exit;
   H := Width / 2;
-  P := RoundRectPath(R, H, Radius - H, Radius - H, Radius - H, Radius - H);
-  if P = nil then Exit;
-  Pn := Pen(Color, Width);
-  { GDI+ measures the pattern in pen widths }
-  Pattern[0] := Dash / Width;
-  Pattern[1] := Gap / Width;
-  GdipSetPenDashArray(Pn, @Pattern[0], 2);
-  GdipDrawPath(FGraphics, Pn, P);
-  GdipDeletePen(Pn);
-  GdipDeletePath(P);
+  if RoundRectPath(R, H, Radius - H, Radius - H, Radius - H, Radius - H) then
+    StrokeFPath(Width, Color, scFlat, Dash, Gap);
 end;
 
 procedure TW11Painter.StrokeRoundRect(const R: TRect; Radius, Width: Single; Color: TW11Color);
@@ -637,234 +905,132 @@ end;
 procedure TW11Painter.StrokeRoundRect(const R: TRect; RTL, RTR, RBR, RBL, Width: Single;
   Color: TW11Color);
 var
-  P: TGpPath;
-  Pn: TGpPen;
   H: Single;
 begin
   if Color shr 24 = 0 then Exit;
   H := Width / 2;
-  P := RoundRectPath(R, H, RTL - H, RTR - H, RBR - H, RBL - H);
-  if P = nil then Exit;
-  Pn := Pen(Color, Width);
-  GdipDrawPath(FGraphics, Pn, P);
-  GdipDeletePen(Pn);
-  GdipDeletePath(P);
+  if RoundRectPath(R, H, RTL - H, RTR - H, RBR - H, RBL - H) then
+    StrokeFPath(Width, Color, scFlat);
 end;
 
 procedure TW11Painter.FillEllipse(const R: TRect; Color: TW11Color);
-var
-  B: TGpBrush;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) then Exit;
-  B := Brush(Color);
-  GdipFillEllipse(FGraphics, B, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top);
-  GdipDeleteBrush(B);
+  if (Color shr 24 = 0) or (R.Right <= R.Left) or (R.Bottom <= R.Top) then Exit;
+  EllipsePath(FOriginX + (R.Left + R.Right) / 2, FOriginY + (R.Top + R.Bottom) / 2, (R.Right - R.Left) / 2,
+    (R.Bottom - R.Top) / 2);
+  FEngine.FillPath(FPath, Color);
 end;
 
 procedure TW11Painter.FillEllipseF(CX, CY, Radius: Single; Color: TW11Color);
-var
-  B: TGpBrush;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) or (Radius <= 0) then Exit;
-  B := Brush(Color);
-  GdipFillEllipse(FGraphics, B, CX - Radius, CY - Radius, Radius * 2, Radius * 2);
-  GdipDeleteBrush(B);
+  if (Color shr 24 = 0) or (Radius <= 0) then Exit;
+  EllipsePath(FOriginX + CX, FOriginY + CY, Radius, Radius);
+  FEngine.FillPath(FPath, Color);
 end;
 
 procedure TW11Painter.StrokeEllipse(const R: TRect; Width: Single; Color: TW11Color);
 var
-  Pn: TGpPen;
-  H: Single;
+  RX, RY: Single;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) then Exit;
-  H := Width / 2;
-  Pn := Pen(Color, Width);
-  GdipDrawEllipse(FGraphics, Pn, R.Left + H, R.Top + H, R.Right - R.Left - Width, R.Bottom - R.Top - Width);
-  GdipDeletePen(Pn);
+  if Color shr 24 = 0 then Exit;
+  RX := (R.Right - R.Left - Width) / 2;
+  RY := (R.Bottom - R.Top - Width) / 2;
+  if (RX <= 0) or (RY <= 0) then Exit;
+  EllipsePath(FOriginX + (R.Left + R.Right) / 2, FOriginY + (R.Top + R.Bottom) / 2, RX, RY);
+  StrokeFPath(Width, Color, scFlat);
 end;
 
 procedure TW11Painter.StrokeArc(const R: TRect; StartAngle, SweepAngle, Width: Single; Color: TW11Color);
 var
-  Pn: TGpPen;
-  H: Single;
+  RX, RY: Single;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) or (SweepAngle = 0) then Exit;
-  H := Width / 2;
-  Pn := Pen(Color, Width);
-  GdipSetPenStartCap(Pn, LineCapRound);
-  GdipSetPenEndCap(Pn, LineCapRound);
-  GdipDrawArc(FGraphics, Pn, R.Left + H, R.Top + H, R.Right - R.Left - Width, R.Bottom - R.Top - Width,
-    StartAngle, SweepAngle);
-  GdipDeletePen(Pn);
+  if (Color shr 24 = 0) or (SweepAngle = 0) then Exit;
+  RX := (R.Right - R.Left - Width) / 2;
+  RY := (R.Bottom - R.Top - Width) / 2;
+  if (RX <= 0) or (RY <= 0) then Exit;
+  FPath.Clear;
+  FPath.ArcTo(FOriginX + (R.Left + R.Right) / 2, FOriginY + (R.Top + R.Bottom) / 2, RX, RY, StartAngle,
+    SweepAngle);
+  StrokeFPath(Width, Color, scRound);
 end;
 
 procedure TW11Painter.Line(X1, Y1, X2, Y2, Width: Single; Color: TW11Color);
-var
-  Pn: TGpPen;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) then Exit;
-  Pn := Pen(Color, Width);
-  GdipDrawLine(FGraphics, Pn, X1, Y1, X2, Y2);
-  GdipDeletePen(Pn);
+  if Color shr 24 = 0 then Exit;
+  FPath.Clear;
+  FPath.MoveTo(FOriginX + X1, FOriginY + Y1);
+  FPath.LineTo(FOriginX + X2, FOriginY + Y2);
+  StrokeFPath(Width, Color, scFlat);
 end;
 
 procedure TW11Painter.Polyline(const Points: array of TW11PointF; Width: Single; Color: TW11Color);
 var
-  Pn: TGpPen;
+  I: Integer;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) or (Length(Points) < 2) then Exit;
-  Pn := Pen(Color, Width);
-  GdipSetPenStartCap(Pn, LineCapRound);
-  GdipSetPenEndCap(Pn, LineCapRound);
-  GdipDrawLines(FGraphics, Pn, @Points[0], Length(Points));
-  GdipDeletePen(Pn);
+  if (Color shr 24 = 0) or (Length(Points) < 2) then Exit;
+  FPath.Clear;
+  FPath.MoveTo(FOriginX + Points[0].X, FOriginY + Points[0].Y);
+  for I := 1 to High(Points) do
+    FPath.LineTo(FOriginX + Points[I].X, FOriginY + Points[I].Y);
+  StrokeFPath(Width, Color, scRound);
 end;
 
 procedure TW11Painter.FillPolygon(const Points: array of TW11PointF; Color: TW11Color);
 var
-  B: TGpBrush;
+  I: Integer;
 begin
-  if (FGraphics = nil) or (Color shr 24 = 0) or (Length(Points) < 3) then Exit;
-  B := Brush(Color);
-  GdipFillPolygon(FGraphics, B, @Points[0], Length(Points), FillModeAlternate);
-  GdipDeleteBrush(B);
+  if (Color shr 24 = 0) or (Length(Points) < 3) then Exit;
+  FPath.Clear;
+  FPath.MoveTo(FOriginX + Points[0].X, FOriginY + Points[0].Y);
+  for I := 1 to High(Points) do
+    FPath.LineTo(FOriginX + Points[I].X, FOriginY + Points[I].Y);
+  FPath.CloseFigure;
+  FEngine.FillPath(FPath, Color);
 end;
 
 procedure TW11Painter.FillSector(CX, CY, ROuter, RInner, StartAngle, SweepAngle: Single; Color: TW11Color);
-var
-  Pts: array of TW11PointF;
-  N, I, K: Integer;
-  A: Single;
 begin
-  if (SweepAngle = 0) or (ROuter <= 0) then Exit;
-  { a point every 3 degrees or so, at least two per side }
-  N := Ceil(Abs(SweepAngle) / 3) + 1;
-  if N < 2 then N := 2;
-  if RInner > 0 then SetLength(Pts, N * 2) else SetLength(Pts, N + 1);
-  for I := 0 to N - 1 do
-  begin
-    A := (StartAngle + SweepAngle * I / (N - 1)) * Pi / 180;
-    Pts[I].X := CX + ROuter * Cos(A);
-    Pts[I].Y := CY + ROuter * Sin(A);
-  end;
+  if (Color shr 24 = 0) or (SweepAngle = 0) or (ROuter <= 0) then Exit;
+  CX := FOriginX + CX;
+  CY := FOriginY + CY;
+  FPath.Clear;
+  FPath.ArcTo(CX, CY, ROuter, ROuter, StartAngle, SweepAngle);
   if RInner > 0 then
-    for I := 0 to N - 1 do
-    begin
-      K := N - 1 - I;
-      A := (StartAngle + SweepAngle * K / (N - 1)) * Pi / 180;
-      Pts[N + I].X := CX + RInner * Cos(A);
-      Pts[N + I].Y := CY + RInner * Sin(A);
-    end
+    FPath.ArcTo(CX, CY, RInner, RInner, StartAngle + SweepAngle, -SweepAngle)
   else
-  begin
-    Pts[N].X := CX;
-    Pts[N].Y := CY;
-  end;
-  FillPolygon(Pts, Color);
+    FPath.LineTo(CX, CY);
+  FPath.CloseFigure;
+  FEngine.FillPath(FPath, Color);
 end;
 
-function TW11Painter.SelectFont(const Spec: TW11FontSpec): Boolean;
-var
-  LF: TLogFontA;
-  DC: HDC;
+procedure TW11Painter.FillPath(Path: TW11Path; Color: TW11Color);
 begin
-  Result := False;
-  if FGraphics = nil then Exit;
-  if (FFont <> nil) and SameSpec(Spec, FFontSpec) then
-  begin
-    Result := True;
-    Exit;
-  end;
-  if FFont <> nil then GdipDeleteFont(FFont);
-  FFont := nil;
-  FillChar(LF, SizeOf(LF), 0);
-  LF.lfHeight := -Spec.Height;
-  LF.lfWeight := Spec.Weight;
-  LF.lfItalic := Ord(Spec.Italic);
-  LF.lfCharSet := DEFAULT_CHARSET;
-  LF.lfQuality := ANTIALIASED_QUALITY;
-  if (Spec.Weight > FW_MEDIUM) and (Spec.Weight < FW_BOLD) and (SemiboldFace(Spec.Name) <> '') then
-  begin
-    { GDI+ knows regular and bold only: a semibold face is a family of its own }
-    StrPLCopy(LF.lfFaceName, SemiboldFace(Spec.Name), LF_FACESIZE - 1);
-    LF.lfWeight := FW_NORMAL;
-  end
-  else
-    StrPLCopy(LF.lfFaceName, Spec.Name, LF_FACESIZE - 1);
-  DC := GetDC(0);
-  try
-    if GdipCreateFontFromLogfontA(DC, @LF, FFont) <> GpOk then
-    begin
-      { not a TrueType face (MS Sans Serif ...): the Windows 11 text font }
-      StrPLCopy(LF.lfFaceName, 'Segoe UI', LF_FACESIZE - 1);
-      if GdipCreateFontFromLogfontA(DC, @LF, FFont) <> GpOk then
-        FFont := nil;
-    end;
-  finally
-    ReleaseDC(0, DC);
-  end;
-  FFontSpec := Spec;
-  Result := FFont <> nil;
+  if (Path = nil) or (Color shr 24 = 0) then Exit;
+  FPath.Assign(Path, FOriginX, FOriginY);
+  FEngine.FillPath(FPath, Color);
 end;
 
-procedure TW11Painter.PrepareFormat(HAlign: TW11HAlign; VAlign: TW11VAlign; Flags: TW11TextFlags);
-const
-  H: array[TW11HAlign] of Integer = (StringAlignmentNear, StringAlignmentCenter, StringAlignmentFar);
-  V: array[TW11VAlign] of Integer = (StringAlignmentNear, StringAlignmentCenter, StringAlignmentFar);
-var
-  F: Integer;
+procedure TW11Painter.StrokePath(Path: TW11Path; Width: Single; Color: TW11Color);
 begin
-  GdipSetStringFormatAlign(FFormat, H[HAlign]);
-  GdipSetStringFormatLineAlign(FFormat, V[VAlign]);
-  if wtEllipsis in Flags then
-    GdipSetStringFormatTrimming(FFormat, StringTrimmingEllipsisCharacter)
-  else
-    GdipSetStringFormatTrimming(FFormat, StringTrimmingNone);
-  F := StringFormatFlagsMeasureTrailingSpaces;
-  if not (wtWrap in Flags) then
-    F := F or StringFormatFlagsNoWrap;
-  GdipSetStringFormatFlags(FFormat, F);
+  if (Path = nil) or (Color shr 24 = 0) or (Width <= 0) then Exit;
+  FPath.Assign(Path, FOriginX, FOriginY);
+  StrokeFPath(Width, Color, scFlat);
 end;
 
 procedure TW11Painter.Text(const S: WideString; const R: TRect; const Font: TW11FontSpec;
   Color: TW11Color; HAlign: TW11HAlign; VAlign: TW11VAlign; Flags: TW11TextFlags);
 var
-  Layout: TGpRectF;
-  B: TGpBrush;
+  B: TRect;
 begin
-  if (S = '') or (FFormat = nil) or (Color shr 24 = 0) or not SelectFont(Font) then Exit;
-  PrepareFormat(HAlign, VAlign, Flags);
-  Layout.X := R.Left;
-  Layout.Y := R.Top;
-  Layout.Width := R.Right - R.Left;
-  Layout.Height := R.Bottom - R.Top;
-  B := Brush(Color);
-  GdipDrawString(FGraphics, PWideChar(S), Length(S), FFont, Layout, FFormat, B);
-  GdipDeleteBrush(B);
+  if (S = '') or (Color shr 24 = 0) then Exit;
+  B := R;
+  OffsetRect(B, FOriginX, FOriginY);
+  FEngine.Text(S, B, Font, Color, HAlign, VAlign, Flags);
 end;
 
 function TW11Painter.TextSize(const S: WideString; const Font: TW11FontSpec; MaxWidth: Integer): TSize;
-var
-  Layout, Box: TGpRectF;
-  Flags: TW11TextFlags;
 begin
-  Result.cx := 0;
-  Result.cy := Font.Height;
-  if (FFormat = nil) or not SelectFont(Font) then Exit;
-  if MaxWidth > 0 then Flags := [wtWrap] else Flags := [];
-  PrepareFormat(whLeft, wvTop, Flags);
-  Layout.X := 0;
-  Layout.Y := 0;
-  Layout.Width := MaxWidth;
-  Layout.Height := 0;
-  FillChar(Box, SizeOf(Box), 0);
-  if S = '' then
-    GdipMeasureString(FGraphics, 'X', 1, FFont, Layout, FFormat, Box, nil, nil)
-  else
-    GdipMeasureString(FGraphics, PWideChar(S), Length(S), FFont, Layout, FFormat, Box, nil, nil);
-  if S <> '' then
-    Result.cx := Trunc(Box.Width + 0.999);
-  Result.cy := Trunc(Box.Height + 0.999);
+  Result := FEngine.TextSize(S, Font, MaxWidth);
 end;
 
 procedure TW11Painter.Glyph(Code: Word; const R: TRect; Size: Integer; Color: TW11Color);
@@ -876,7 +1042,7 @@ begin
   if Code = 0 then Exit;
   SetLength(S, 1);
   S[1] := WideChar(Code);
-  { GDI+ cuts a string at its layout box, and a glyph's advance can be wider than Size (the folder):
+  { text is clipped to its layout box, and a glyph's advance can be wider than Size (the folder):
     the glyph is centred on R's centre in a box of at least twice its size }
   CX := (R.Left + R.Right) div 2;
   CY := (R.Top + R.Bottom) div 2;
@@ -891,7 +1057,7 @@ end;
 procedure TW11Painter.DrawImage(Images: TCustomImageList; Index, X, Y: Integer; Enabled: Boolean);
 begin
   if (Images = nil) or (Index < 0) or (Index >= Images.Count) then Exit;
-  GdiFlush;
+  FEngine.Flush;
   Images.Draw(Self.CanvasFor, FOriginX + X, FOriginY + Y, Index, Enabled);
 end;
 
@@ -908,13 +1074,10 @@ end;
 procedure TW11Painter.FillGraphic(Graphic: TGraphic; const R: TRect; Round: Boolean; Radius: Single);
 var
   Bmp: TBitmap;
-  Img: TGpBitmap;
-  Brush: TGpBrush;
-  Path: TGpPath;
   W, H: Integer;
   S: Single;
 begin
-  if (FGraphics = nil) or (Graphic = nil) or Graphic.Empty then Exit;
+  if (Graphic = nil) or Graphic.Empty then Exit;
   W := R.Right - R.Left;
   H := R.Bottom - R.Top;
   if (W <= 0) or (H <= 0) then Exit;
@@ -924,34 +1087,16 @@ begin
     Bmp.Width := Graphic.Width;
     Bmp.Height := Graphic.Height;
     Bmp.Canvas.Draw(0, 0, Graphic);
-    if GdipCreateBitmapFromScan0(Bmp.Width, Bmp.Height, -Bmp.Width * 4, PixelFormat32bppRGB,
-      Bmp.ScanLine[0], Img) <> GpOk then Exit;
-    try
-      if GdipCreateTexture(Img, WrapModeClamp, Brush) <> GpOk then Exit;
-      try
-        { cover R: the larger of the two scales, centred }
-        S := W / Bmp.Width;
-        if H / Bmp.Height > S then S := H / Bmp.Height;
-        GdipScaleTextureTransform(Brush, S, S, MatrixOrderAppend);
-        GdipTranslateTextureTransform(Brush, R.Left + (W - Bmp.Width * S) / 2, R.Top + (H - Bmp.Height * S) / 2,
-          MatrixOrderAppend);
-        if Round then
-          GdipFillEllipse(FGraphics, Brush, R.Left, R.Top, W, H)
-        else
-        begin
-          Path := RoundRectPath(R, 0, Radius, Radius, Radius, Radius);
-          if Path <> nil then
-          begin
-            GdipFillPath(FGraphics, Brush, Path);
-            GdipDeletePath(Path);
-          end;
-        end;
-      finally
-        GdipDeleteBrush(Brush);
-      end;
-    finally
-      GdipDisposeImage(Img);
-    end;
+    if (Bmp.Width = 0) or (Bmp.Height = 0) then Exit;
+    { cover R: the larger of the two scales, centred }
+    S := W / Bmp.Width;
+    if H / Bmp.Height > S then S := H / Bmp.Height;
+    if Round then
+      EllipsePath(FOriginX + R.Left + W / 2, FOriginY + R.Top + H / 2, W / 2, H / 2)
+    else if not RoundRectPath(R, 0, Radius, Radius, Radius, Radius) then
+      Exit;
+    FEngine.FillPathBitmap(FPath, Bmp, S, FOriginX + R.Left + (W - Bmp.Width * S) / 2,
+      FOriginY + R.Top + (H - Bmp.Height * S) / 2);
   finally
     Bmp.Free;
   end;
@@ -960,6 +1105,7 @@ end;
 procedure TW11Painter.DrawIcon(Icon: HICON; const R: TRect);
 begin
   if Icon = 0 then Exit;
+  FEngine.Flush;
   { DrawIconEx blends an icon with an alpha channel into the premultiplied pixels }
   DrawIconEx(FDC, FOriginX + R.Left, FOriginY + R.Top, Icon, R.Right - R.Left, R.Bottom - R.Top, 0, 0,
     DI_NORMAL);
@@ -969,7 +1115,7 @@ function TW11Painter.Pixel(X, Y: Integer): TW11Color;
 begin
   Result := 0;
   if (FBits = nil) or (X < 0) or (Y < 0) or (X >= FWidth) or (Y >= FHeight) then Exit;
-  GdiFlush;
+  FEngine.Flush;
   Result := PCardinal(Cardinal(FBits) + Cardinal((Y * FWidth + X) * 4))^;
 end;
 
@@ -992,6 +1138,7 @@ begin
   if (FBits = nil) or (BX < 0) or (BY < 0) or (BX >= FWidth) or (BY >= FHeight) then Exit;
   K := Round(Coverage * 255);
   if K <= 0 then Exit;
+  FEngine.Flush;
   Px := PCardinal(Cardinal(FBits) + Cardinal((BY * FWidth + BX) * 4));
   if K >= 255 then
     Px^ := $FF000000 or (Argb and $00FFFFFF)
@@ -1001,6 +1148,20 @@ begin
     Px^ := ((Cardinal(K) * 255 + (D shr 24) * Cardinal(255 - K)) div 255) shl 24 or (Mix(16) shl 16) or
       (Mix(8) shl 8) or Mix(0);
   end;
+end;
+
+function W11EllipsePoint(CX, CY, RX, RY, Angle: Single): TW11PointF;
+var
+  C, S, R: Double;
+begin
+  C := Cos(Angle * Pi / 180);
+  S := Sin(Angle * Pi / 180);
+  if (RX <= 0) or (RY <= 0) then
+    R := 0
+  else
+    R := 1 / Sqrt(Sqr(C / RX) + Sqr(S / RY));
+  Result.X := CX + R * C;
+  Result.Y := CY + R * S;
 end;
 
 { How much of the pixel centred on (PX, PY) lies inside R rounded by Radius. }
@@ -1036,7 +1197,7 @@ var
 
 begin
   if (FBits = nil) or (Length(Pixels) < W * H) then Exit;
-  GdiFlush;
+  FEngine.Flush;
   for Row := 0 to H - 1 do
   begin
     DY := FOriginY + Y + Row;
@@ -1104,8 +1265,7 @@ var
 
 begin
   if FBits = nil then Exit;
-  ReleaseGraphics;
-  GdiFlush;
+  FEngine.Release;
   P := FBits;
   for I := 0 to FWidth * FHeight - 1 do
   begin
@@ -1124,9 +1284,8 @@ var
 begin
   if (FBits = nil) or (OverWhite = nil) or (OverWhite.FBits = nil) or (OverWhite.FWidth <> FWidth) or
     (OverWhite.FHeight <> FHeight) then Exit;
-  ReleaseGraphics;
-  OverWhite.ReleaseGraphics;
-  GdiFlush;
+  FEngine.Release;
+  OverWhite.FEngine.Release;
   PB := FBits;
   PW := OverWhite.FBits;
   for I := 0 to FWidth * FHeight - 1 do
@@ -1155,8 +1314,7 @@ end;
 
 procedure TW11Painter.Draw(DC: HDC; X, Y: Integer);
 begin
-  ReleaseGraphics;
-  GdiFlush;
+  FEngine.Release;
   BitBlt(DC, X, Y, FWidth, FHeight, FDC, 0, 0, SRCCOPY);
 end;
 
@@ -1164,5 +1322,4 @@ initialization
 
 finalization
   FreeAndNil(Measurer);
-  FreeAndNil(SemiboldFaces);
 end.

@@ -411,6 +411,8 @@ procedure UIAlphaDraw(DC: HDC; Bmp: HBITMAP; X, Y, W, H, SrcX, SrcY, Opacity: In
 { the colours of a docked view's caption: Active (the keyboard is in its group) those of
   Windows' title bars, else a quiet grey bar with the face's text }
 procedure UITitleColors(out Back, Fore: TColor; Active: Boolean = True);
+{ the colours Windows draws a window's title bar in, Active or inactive: its ground and its text }
+procedure UIWindowTitleColors(out Back, Fore: TColor; Active: Boolean);
 { a caption in R: the bar with the title, the pin (Pinned: the group is docked; else it hides at
   the edge) and the close box }
 procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string; Pinned: Boolean;
@@ -3374,58 +3376,70 @@ begin
 end;
 
 var
-  { the title bars' colours as UITitleColors last read them from the registry (TitleRead), and
-    when: the captions and the chosen tabs paint many times a second while the dock is resized }
+  { the title bars' colours as UIWindowTitleColors last read them from the registry (TitleRead),
+    active and inactive, and when: the captions and the chosen tabs paint many times a second while
+    the dock is resized }
   TitleRead: Boolean;
   TitleReadTick: Cardinal;
-  TitleBack, TitleFore: TColor;
+  TitleBack, TitleFore: array[Boolean] of TColor;
 
 const
   TitleKeepMs = 500;          // the colours read are used again for so long
 
-{ The colours of the title bars of Windows: the accent colour when Settings show it on title bars
-  (DWM ColorPrevalence = 1, AccentColor: $AABBGGRR - a TColor in its low three bytes), else
-  white; the text white on a dark bar, black on a light one. Read again when TitleKeepMs have
-  passed since the last reading, and at once after a change of the colours (TMenuLook: the main
-  window's WM_SETTINGCHANGE, WM_DWMCOLORIZATIONCOLORCHANGED ...): a caption that repaints shows a
-  colour the user has just changed. }
-procedure UITitleColors(out Back, Fore: TColor; Active: Boolean);
+{ The colours Windows draws the title bars in. Active: the accent colour when Settings show it on
+  title bars (DWM ColorPrevalence = 1, AccentColor: $AABBGGRR - a TColor in its low three bytes), else
+  white; the text white on a dark bar, black on a light one. Inactive: with the accent shown, the
+  inactive colour the user gave (AccentColorInactive), else white; the text 40 per cent of black on a
+  light bar (#999999 on white: measured on Windows 11, also on AccentColorInactive's #D8D8D8),
+  of white on a dark one. Read again when TitleKeepMs have passed since the last reading, and at once
+  after a change of the colours (TMenuLook: the main window's WM_SETTINGCHANGE,
+  WM_DWMCOLORIZATIONCOLORCHANGED ...): a caption that repaints shows a colour the user has just
+  changed. }
+procedure UIWindowTitleColors(out Back, Fore: TColor; Active: Boolean);
 var
   K: HKEY;
-  Prevalence, Accent, Size: DWORD;
-  Ok: Boolean;
+  Prevalence, Accent, Inactive, Size: DWORD;
+  HasAccent, HasInactive: Boolean;
 begin
-  if not Active then
+  if not TitleRead or (GetTickCount - TitleReadTick >= TitleKeepMs) then
+  begin
+    HasAccent := False;
+    HasInactive := False;
+    if RegOpenKeyEx(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\DWM', 0, KEY_READ, K) = ERROR_SUCCESS then
+    try
+      Size := SizeOf(DWORD);
+      if (RegQueryValueEx(K, 'ColorPrevalence', nil, nil, PByte(@Prevalence), @Size) = ERROR_SUCCESS) and
+        (Prevalence <> 0) then
+      begin
+        Size := SizeOf(DWORD);
+        HasAccent := RegQueryValueEx(K, 'AccentColor', nil, nil, PByte(@Accent), @Size) = ERROR_SUCCESS;
+        Size := SizeOf(DWORD);
+        HasInactive := RegQueryValueEx(K, 'AccentColorInactive', nil, nil, PByte(@Inactive), @Size) = ERROR_SUCCESS;
+      end;
+    finally
+      RegCloseKey(K);
+    end;
+    if HasAccent then TitleBack[True] := TColor(Accent and $FFFFFF) else TitleBack[True] := clWindow;
+    if UIIsDark(TitleBack[True]) then TitleFore[True] := clWhite else TitleFore[True] := clBlack;
+    if HasInactive then TitleBack[False] := TColor(Inactive and $FFFFFF) else TitleBack[False] := clWindow;
+    if UIIsDark(TitleBack[False]) then TitleFore[False] := UIBlend(clWhite, TitleBack[False], 40)
+    else TitleFore[False] := UIBlend(clBlack, TitleBack[False], 40);
+    TitleReadTick := GetTickCount;
+    TitleRead := True;
+  end;
+  Back := TitleBack[Active];
+  Fore := TitleFore[Active];
+end;
+
+procedure UITitleColors(out Back, Fore: TColor; Active: Boolean);
+begin
+  if Active then
+    UIWindowTitleColors(Back, Fore, True)
+  else
   begin
     Back := UIBlend(clBtnShadow, clBtnFace, 25);
     Fore := clBtnText;
-    Exit;
   end;
-  if TitleRead and (GetTickCount - TitleReadTick < TitleKeepMs) then
-  begin
-    Back := TitleBack;
-    Fore := TitleFore;
-    Exit;
-  end;
-  Ok := False;
-  if RegOpenKeyEx(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\DWM', 0, KEY_READ, K) = ERROR_SUCCESS then
-  try
-    Size := SizeOf(DWORD);
-    if (RegQueryValueEx(K, 'ColorPrevalence', nil, nil, PByte(@Prevalence), @Size) = ERROR_SUCCESS) and
-      (Prevalence <> 0) then
-    begin
-      Size := SizeOf(DWORD);
-      Ok := RegQueryValueEx(K, 'AccentColor', nil, nil, PByte(@Accent), @Size) = ERROR_SUCCESS;
-    end;
-  finally
-    RegCloseKey(K);
-  end;
-  if Ok then Back := TColor(Accent and $FFFFFF) else Back := clWindow;
-  if UIIsDark(Back) then Fore := clWhite else Fore := clBlack;
-  TitleBack := Back;
-  TitleFore := Fore;
-  TitleReadTick := GetTickCount;
-  TitleRead := True;
 end;
 
 const

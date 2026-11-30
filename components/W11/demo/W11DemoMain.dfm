@@ -21,6 +21,23 @@ object W11DemoForm: TW11DemoForm
     Width = 1100
     Height = 48
     Subtitle = 'Delphi 7'
+    object cbTitleEngine: TW11ComboBox
+      Left = 772
+      Top = 8
+      Width = 170
+      Height = 32
+      Hint = 'The drawing engine of the whole gallery: switch it on any page'
+      Anchors = [akTop, akRight]
+      ItemIndex = 0
+      Items.Strings = (
+        'Engine: Automatic'
+        'Engine: GDI+'
+        'Engine: Direct2D')
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      OnChange = cbTitleEngineChange
+    end
   end
   object Nav: TW11NavigationView
     Left = 0
@@ -1034,9 +1051,35 @@ object W11DemoForm: TW11DemoForm
           OnChange = cbAccentChange
         end
       end
-      object cardAbout: TW11Card
+      object cardEngine: TW11Card
         Left = 32
         Top = 364
+        Width = 760
+        Height = 72
+        object tbEngine: TW11TextBlock
+          Left = 16
+          Top = 26
+          Width = 460
+          Height = 20
+          Caption = 'Drawing engine'
+        end
+        object cbEngine: TW11ComboBox
+          Left = 504
+          Top = 20
+          Width = 240
+          Height = 32
+          ItemIndex = 0
+          Items.Strings = (
+            'Automatic'
+            'GDI+'
+            'Direct2D')
+          TabOrder = 0
+          OnChange = cbEngineChange
+        end
+      end
+      object cardAbout: TW11Card
+        Left = 32
+        Top = 452
         Width = 760
         Height = 72
         object tbAbout: TW11TextBlock

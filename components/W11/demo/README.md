@@ -55,7 +55,7 @@ control.
 | Busy, empty and metrics | a busy overlay over a card (with Cancel) or the whole window for three seconds, an empty state, metric tiles with sparklines, a year's heat map (click a day) |
 | Swatches, glyphs and layouts | colour swatches that set the accent colour (the **+** picks one of your own), a standard `TToolBar` drawn from a glyph image list, an adaptive layout (narrower than 1100 pixels, the second card goes) |
 | Standard VCL controls | the VCL's own controls on the backdrop - a tool bar, a button, check boxes, radio buttons, a label, an edit, a combo box, a group box, a panel, and on a card a list box, a memo, a list view, a tree view, a track bar, a progress bar, a date picker, a static text -, composed by TW11Window; the switch at the top shows them without |
-| Settings | the theme (system, light, dark), the backdrop (none, Mica, Mica Alt, Acrylic), the accent colour |
+| Settings | the theme (system, light, dark), the backdrop (none, Mica, Mica Alt, Acrylic), the accent colour, the drawing engine (also in the title bar, on every page: Automatic - Direct2D and DirectWrite where Windows has them -, GDI+, Direct2D) |
 
 The menu button at the top of the pane compacts it to icons; hints then name the items. The pages scroll in the pane (the wheel) when the window is too low for them all. Change
 Windows' own mode or accent colour while the demo runs: it follows.

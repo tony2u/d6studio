@@ -120,7 +120,7 @@ AutoIncBuild=0
 MajorVer=1
 MinorVer=1
 Release=0
-Build=1
+Build=2
 Debug=0
 PreRelease=0
 Special=0
@@ -154,7 +154,7 @@ Item0=..\dcu
 [Version Info Keys]
 CompanyName=
 FileDescription=D7 Studio
-FileVersion=1.1.0.1
+FileVersion=1.1.0.2
 InternalName=D7Studio
 LegalCopyright=
 LegalTrademarks=
