@@ -630,6 +630,43 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 - `Run-LoadGate.ps1` → `gate-7`：68 包 58 same-ok / 10 same-fail / **0 regression**；
 - 补丁回放：`patch\Update2` 180 个文件（117 delta + 63 new）应用到干净副本，清单 SHA 全部吻合。
 
+### 11.13 Phase 3 起步：IDE 对 D6 编译到 128/217 个单元（2026-11-30）
+
+**A. 方法与工具**
+
+`tools/port/Compile-IdeUnits.ps1` 逐单元编译 `.dpr` 里列出的 217 个单元（共享输出目录，依赖按需编译），每单元报第一个错误。这样不必被工程的第一个 fatal 卡住，可以看到"这一层还缺什么"，修一个再跑一轮。
+
+**B. 补丁（RTL）新增的 D7 成员（都是追加声明，见 11.12）**
+
+| 单元 | 追加 | 谁需要 |
+|---|---|---|
+| `StrUtils.pas` | `PosEx`（自带实现） | IDE 16 处 |
+| `Messages.pas` | `WM_THEMECHANGED` | IDE 主题重绘 |
+| `Windows.pas` | `ICON_SMALL2`、`CS_DROPSHADOW` | 窗体小图标、提示窗阴影 |
+| `CommCtrl.pas` | `TBSTYLE_EX_DOUBLEBUFFER` | 工具栏双缓冲 |
+
+全部走 `tools/merge/D6-Fixups.ps1`（第 4–6 组，幂等、`-Check`）；`rtl60` 导出 4777 → 4778（+`Strutils::PosEx`），`tools/pkg/export-baseline/rtl.txt` 同步（121 个新增）。五包重建 `C:\build\d6all-07` 全 `ExportOK`，加载门 `gate-8` 仍是 58 same-ok / 10 same-fail / **0 regression**，补丁回放与编译门全过。
+
+**C. IDE 侧为 D6 做的改动（`source\`）**
+
+| 改动 | 位置 | 原因 |
+|---|---|---|
+| 新单元 `SdCompat.pas`（`ValueFromIndex`） | 21 个单元加入 uses，45 处 `X.ValueFromIndex[I]` → `ValueFromIndex(X, I)` | `TStrings.ValueFromIndex` 是 D7 成员，不能加进 D6 的类 |
+| 去掉 `ParentBackground := False` ×3 | `SdDiffPane`、`SdOtaPalette`、`SdUI` | D6 的控件本来就用自身 Color 填充 |
+| 去掉 `csParentBackground` ×5 | `SdDock`（4）、`SdTabStrip`（1）；`SdFormDesigner` 的读取分支简化为"全部重画" | D6 无此 ControlStyle 位 |
+| `TFormatSettings` → 临时设置全局 `DecimalSeparator` | `SdCompBar`（`UsageText`/`UsageTime`） | D6 无 `TFormatSettings` |
+| `TStrings.NameValueSeparator` → `'='` | `SdCompBar`（2 处） | D6 的分隔符固定 |
+| `RegisterComponents/NoIcon/NonActiveX` 钩子去掉数组参数的 `const` | `SdDesignHost` | D6 `Classes.pas` 的这三个变量没有 `const`（D7 加了） |
+| `IDesigner60` 从 `TFormDesigner` 的实现列表里去掉 | `SdFormDesigner` | D6 的 designide 只有 `IDesigner` |
+
+结果：可编译单元 **35 → 128**（共 217）。
+
+**D. 下一个阻塞点**
+
+89 个单元全部卡在 `IOTAHighlightServices`（`SdOtaHighlight.pas` 实现它，438 行；`SdOtaServices`/`SdOtaModules` 都要用）。这是 D7 专有的 OTA 高亮接口，按计划要**砍掉**：从 `.dpr` 摘除该单元、`SdOtaServices` 去掉 `FHighlight`、`SdSciEdit` 改为只用自己的高亮器、`SdEditorOptionsFrame` 去掉专家高亮器列表。
+
+`TFormatSettings` 对**用户工程**仍是缺口（IDE 已绕开）；是否给 `SysUtils` 补一套 D7 兼容的 `TFormatSettings` 及其 `Format`/`StrToFloat` 重载，留待 Phase 3 之后决定（重载会增加解析歧义风险）。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

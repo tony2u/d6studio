@@ -14,6 +14,17 @@
 #   3. Rtl\Sys\getmem.inc    - Delphi 6 takes FastMM4's Delphi 7+ path, because
 #                              this fork's System.pas carries the D7 memory
 #                              manager interface and TRuntimeError (PLAN 11.9).
+#   4. Rtl\Common\StrUtils.pas - PosEx, which D7 has and D6 does not (the IDE
+#                              uses it 16 times, and so do projects written for
+#                              D7). Appended, with an implementation of its own.
+#   5. Rtl\Win\Messages.pas  - WM_THEMECHANGED, which D7 has and D6 does not
+#                              (the IDE watches it to repaint themed views).
+#                              Appended only, like every declaration added here.
+#   6. Rtl\Win\Windows.pas, Rtl\Win\CommCtrl.pas - ICON_SMALL2, CS_DROPSHADOW
+#                              and TBSTYLE_EX_DOUBLEBUFFER, which D7 has and D6
+#                              does not (the IDE asks for the small icon of a
+#                              form, gives a hint window its shadow and paints
+#                              toolbars double-buffered).
 #
 # Every edit is skipped when its marker is already present, so the script is
 # idempotent and can run after each merge. The text it writes uses the line
@@ -194,9 +205,143 @@ else {
   Report 'getmem.inc: Delphi 6 defined BCB6OrDelphi7AndUp' $true
 }
 
+# ---------------------------------------------------------------------------
+# 4. StrUtils.pas: PosEx
+
+$strUtils = Join-Path $SourceRoot 'Rtl\Common\StrUtils.pas'
+if (-not (Test-Path -LiteralPath $strUtils)) { throw "Missing: $strUtils" }
+$text = Read-Source $strUtils
+if ($text.Contains('function PosEx(const SubStr, S: string; Offset: Cardinal = 1): Integer;')) {
+  Report 'StrUtils.pas: PosEx' $false
+}
+else {
+  $nl = Get-Newline $text
+  $decl = @(
+    '{ Modernization addition: PosEx, which D7 has and D6 does not. Appended only:'
+    '  no existing declaration of this unit has been changed. }'
+    'function PosEx(const SubStr, S: string; Offset: Cardinal = 1): Integer;'
+  ) -join $nl
+  $block = $decl + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "StrUtils.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+
+  # the body, before the unit's final 'end.'
+  $impl = @(
+    'function PosEx(const SubStr, S: string; Offset: Cardinal): Integer;'
+    'var'
+    '  I, J, Last: Integer;'
+    'begin'
+    '  Result := 0;'
+    '  if Offset = 0 then Exit;'
+    '  if Offset = 1 then'
+    '  begin'
+    '    Result := Pos(SubStr, S);'
+    '    Exit;'
+    '  end;'
+    '  if SubStr = '''' then Exit;'
+    '  Last := Length(S) - Length(SubStr) + 1;'
+    '  I := Integer(Offset);'
+    '  while I <= Last do'
+    '  begin'
+    '    J := 1;'
+    '    while (J <= Length(SubStr)) and (S[I + J - 1] = SubStr[J]) do'
+    '      Inc(J);'
+    '    if J > Length(SubStr) then'
+    '    begin'
+    '      Result := I;'
+    '      Exit;'
+    '    end;'
+    '    Inc(I);'
+    '  end;'
+    'end;'
+  ) -join $nl
+  $endMatch = [regex]::Match($text, '(?m)^end\.\s*$')
+  if (-not $endMatch.Success) { throw "StrUtils.pas: cannot find the final 'end.'" }
+  $text = $text.Substring(0, $endMatch.Index) + $impl + $nl + $nl + $text.Substring($endMatch.Index)
+  Write-Source $strUtils $text
+  Report 'StrUtils.pas: appended PosEx' $true
+}
+
+# ---------------------------------------------------------------------------
+# 5. Messages.pas: WM_THEMECHANGED
+
+$messages = Join-Path $SourceRoot 'Rtl\Win\Messages.pas'
+if (-not (Test-Path -LiteralPath $messages)) { throw "Missing: $messages" }
+$text = Read-Source $messages
+if ([regex]::IsMatch($text, '\bWM_THEMECHANGED\b')) {
+  Report 'Messages.pas: WM_THEMECHANGED' $false
+}
+else {
+  $nl = Get-Newline $text
+  $lines = @(
+    '{ Modernization addition: WM_THEMECHANGED of WinUser.h - D6''s Messages.pas'
+    '  predates it. Appended only: no existing declaration above has been changed. }'
+    'const'
+    '  {$EXTERNALSYM WM_THEMECHANGED}'
+    '  WM_THEMECHANGED     = $031A;'
+  )
+  $block = ($lines -join $nl) + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "Messages.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+  Write-Source $messages $text
+  Report 'Messages.pas: appended WM_THEMECHANGED' $true
+}
+
+# ---------------------------------------------------------------------------
+# 6. Windows.pas / CommCtrl.pas: the Win32 constants D7 has and D6 does not
+
+$text = Read-Source $windowsPas
+if ([regex]::IsMatch($text, '\bICON_SMALL2\b')) {
+  Report 'Windows.pas: ICON_SMALL2/CS_DROPSHADOW' $false
+}
+else {
+  $nl = Get-Newline $text
+  $lines = @(
+    '{ Modernization additions: ICON_SMALL2 of winuser.h (WM_GETICON''s second'
+    '  small icon) and CS_DROPSHADOW of winuser.h - D6''s Windows.pas predates'
+    '  them. Appended only: no existing declaration above has been changed. }'
+    'const'
+    '  {$EXTERNALSYM ICON_SMALL2}'
+    '  ICON_SMALL2               = 2;'
+    '  {$EXTERNALSYM CS_DROPSHADOW}'
+    '  CS_DROPSHADOW             = $00020000;     { Drop shadow effect on a window }'
+  )
+  $block = ($lines -join $nl) + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "Windows.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+  Write-Source $windowsPas $text
+  Report 'Windows.pas: appended ICON_SMALL2 and CS_DROPSHADOW' $true
+}
+
+$commCtrl = Join-Path $SourceRoot 'Rtl\Win\CommCtrl.pas'
+if (-not (Test-Path -LiteralPath $commCtrl)) { throw "Missing: $commCtrl" }
+$text = Read-Source $commCtrl
+if ([regex]::IsMatch($text, '\bTBSTYLE_EX_DOUBLEBUFFER\b')) {
+  Report 'CommCtrl.pas: TBSTYLE_EX_DOUBLEBUFFER' $false
+}
+else {
+  $nl = Get-Newline $text
+  $lines = @(
+    '{ Modernization addition: TBSTYLE_EX_DOUBLEBUFFER of CommCtrl.h - D6''s'
+    '  CommCtrl.pas predates it. Appended only: no existing declaration above'
+    '  has been changed. }'
+    'const'
+    '  {$EXTERNALSYM TBSTYLE_EX_DOUBLEBUFFER}'
+    '  TBSTYLE_EX_DOUBLEBUFFER   = $00000080;     { Double buffer the toolbar }'
+  )
+  $block = ($lines -join $nl) + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "CommCtrl.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+  Write-Source $commCtrl $text
+  Report 'CommCtrl.pas: appended TBSTYLE_EX_DOUBLEBUFFER' $true
+}
+
 Write-Output ''
-if ($changes.Count -eq 0) {
-  Write-Output 'D6 fixups: nothing to do'
+if ($changes.Count -eq 0) {  Write-Output 'D6 fixups: nothing to do'
   exit 0
 }
 if ($Check) {

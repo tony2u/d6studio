@@ -72,6 +72,7 @@
 +__fastcall Utf8mode::Utf16OffsetToUtf8(const System::AnsiString, int)
 +__fastcall Utf8mode::Utf8OffsetToUtf16(const System::AnsiString, int)
 +__fastcall Utf8mode::Utf8OffsetToWide(const System::WideString, int)
++__fastcall Strutils::PosEx(const System::AnsiString, const System::AnsiString, unsigned int)
 +__fastcall Utf8mode::Utf8SequenceLength(char)
 +__fastcall Utf8mode::Utf8ShimsInstalled()
 +__fastcall Utf8mode::WideOffsetToUtf8(const System::WideString, int)
