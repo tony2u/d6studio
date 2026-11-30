@@ -810,6 +810,57 @@ Fatal: Invalid compiler directive: 'HRESULT_COMPAT'
 
 2b 主题（`ParentBackground` 旁表 + 追加函数；已确认 80 个 DFM 里被删的 122 行全是 `ParentBackground = False`，即 D7 下的默认值，删掉不改外观→2b 不是靠它们）；品牌与文案；安装器 + 干净 VM。
 
+### 11.17 2b 主题：先立“三路对比”的量尺，再动 VCL（2026-12-01）
+
+**A. 差距是可以量出来的**
+
+新增两件工具，把同一份 `tests/uitest/uilook.dpr`（无 DFM，代码建窗体：菜单栏、TPanel、TButton、TCheckBox、TEdit、扁平 TSpeedButton、TTreeView）编三次并截图：
+
+```
+.\tools\port\Test-VclLook.ps1 -Name borland -UnitDir 'C:\Program Files (x86)\Borland\Delphi6\Lib'
+.\tools\port\Test-VclLook.ps1 -Name patched -UnitDir C:\build\d6all-13\vcl -BplDir C:\build\d6all-13\vcl
+.\tools\port\Test-VclLook.ps1 -Name d7 -Dcc32 'C:\Program Files (x86)\Borland\Delphi7\Bin\dcc32.exe'
+```
+
+结论（截图 `C:\build\vcllook\uilook-*.png`）：**Borland VCL 与打了补丁的 VCL 现在一模一样（都是 Win2000 风格）；真正的 D7 VCL 是现代外观**（扁平面板/按钮、菜单栏黑字白底）。所以 2b 的目标很明确：把 D7 VCL 的主题绘制分支补回被裁剪的地方。
+
+被裁剪的量（`ThemeServices` 出现次数，ours vs D7）：
+
+| 单元 | ours | D7 |
+|---|---|---|
+| ComCtrls | 2 | 30 |
+| Buttons | 3 | 20 |
+| Grids | 0 | 13 |
+| StdCtrls | 1 | 11 |
+| Controls | 1 | 9 |
+| DBCtrls | 0 | 5 |
+| ActnMan | 0 | 3 |
+| ExtCtrls / Forms / Menus / Tabs | 0 | 2 each |
+
+**B. 第一次尝试（Menus.pas）与它暴露的问题**
+
+把 D7 `Menus.pas` 的 `WinXP` 分支（`clMenuBar` 菜单栏底色、`clMenuHighlight` 选中色、XP 下不再画 3D 边框/复选位图）原样补回，`dcc32` 通过、`vcl` 导出不变（6448 / +109）。
+
+但 `uilook` 上出现回归：**菜单栏只画出第一项**（“File” 在、“Edit” 不在）。排查记录：
+
+- 不是截图太早：把等待从 0.7 s 提到 2.5 s，未改动的 VCL 两个项目都正常（这条教训与 11.16 的 Messages 相同，截图要等）。
+- 不是编译问题：`work\src` 恢复后重编，`vcl60.bpl` 回到 1,391,104 字节（与 d6all-09 完全一致），改动后是 1,391,616。
+- 真正的 D7 里同样的代码不会跑：普通菜单（无图像、无自绘处理）由 Windows 自己画菜单栏，`TMenuItem.AdvancedDrawItem` 只在 owner-draw 菜单上被调。**我们的补丁 VCL 现在让菜单栏走了 owner-draw**，所以这段代码跑了、并在我们的环境里只画出一项。
+
+下一步的第一件事就是查 `TMenu` 为什么 owner-draw（这同时解释了我们的菜单栏字色/底色与 D7 不同的根因），有了结论再恢复 Menus，而不是硬贴。
+
+**C. 备份/回滚手段（重要）**
+
+`work\` 不入 git，改坏的源文件可从补丁里精确还原：`patch\Update2\Delta\<path>.delta` 是对 **D6 原文件**的 msdelta，用 `ApplyDeltaW(0, 原文件, delta, 目标)` 即可得到当前补丁的源文件，SHA 与 `manifest.txt` 一致。本次据此还原了 `Source\Vcl\Menus.pas`（`f147c8ef…`，109,572 字节）。
+
+**D. 2b 的施工顺序（下一轮开始）**
+
+1. 查清 `TMenu` 的 owner-draw 判定（`IsOwnerDraw`/`UpdateItems`）与 D7 的差异，修好后恢复 `Menus.pas`。
+2. `Buttons.pas`（20 处）：`TCustomButton.Paint` 的 `tbPushButton*` 分支、`TSpeedButton.Paint` 的 `ttb*` 分支、`TButtonGlyph` 的偏移。缺的 `FMouseInControl` **不能加字段**（DCU 兼容）→ 用“旁表 + 追加函数”提供 hover 状态（PLAN 11.11 的第二种手段）。
+3. `StdCtrls.pas`（11）、`ComCtrls.pas`（30）、`ExtCtrls.pas`（2，`TPanel` 的 `csParentBackground`）、`Grids.pas`（13）、`DBCtrls.pas`（5）、`ActnMan.pas`（3）、`Tabs.pas`（2）。
+4. 需要 `ParentBackground`/`csParentBackground` 时：`TControlStyle` 末尾追加枚举成员（集合仍是 3 字节）、`TWinControl.ParentBackground` 用样式位实现（不加字段）、`WM_ERASEBKGND`/`CMINVALIDATE` 用 `ThemeServices.DrawParentBackground`。
+5. 每一步都跑 `Build-RtlPackages.ps1`（`ExportOK` 必须全 True）+ `Test-VclLook.ps1` 三路截图对比 + IDE 冒烟（`Test-IdeStart.ps1`），任何导出/外观回退即停。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
