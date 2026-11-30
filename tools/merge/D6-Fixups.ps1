@@ -316,6 +316,29 @@ else {
   Report 'Windows.pas: appended ICON_SMALL2 and CS_DROPSHADOW' $true
 }
 
+# 6b. Windows.pas: CF_DIBV5 (kept apart, so a tree fixed before it existed gets it)
+
+$text = Read-Source $windowsPas
+if ([regex]::IsMatch($text, '\bCF_DIBV5\b')) {
+  Report 'Windows.pas: CF_DIBV5' $false
+}
+else {
+  $nl = Get-Newline $text
+  $lines = @(
+    '{ Modernization addition: CF_DIBV5 of winuser.h - D6''s Windows.pas stops at'
+    '  CF_DIB. Appended only: no existing declaration above has been changed. }'
+    'const'
+    '  {$EXTERNALSYM CF_DIBV5}'
+    '  CF_DIBV5                  = 17;            { BITMAPV5HEADER clipboard format }'
+  )
+  $block = ($lines -join $nl) + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "Windows.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+  Write-Source $windowsPas $text
+  Report 'Windows.pas: appended CF_DIBV5' $true
+}
+
 $commCtrl = Join-Path $SourceRoot 'Rtl\Win\CommCtrl.pas'
 if (-not (Test-Path -LiteralPath $commCtrl)) { throw "Missing: $commCtrl" }
 $text = Read-Source $commCtrl

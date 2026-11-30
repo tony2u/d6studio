@@ -104,6 +104,7 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('{$WRITEABLECONST OFF}')
 [void]$sb.AppendLine('{$LONGSTRINGS ON}')
 [void]$sb.AppendLine('{$EXTENDEDSYNTAX ON}')
+[void]$sb.AppendLine('{$LIBSUFFIX ''60''}')
 [void]$sb.AppendLine('')
 if ($requires.Count -gt 0) {
   [void]$sb.AppendLine('requires')

@@ -130,7 +130,7 @@ $summary = New-Object System.Collections.Generic.List[object]
 foreach ($pkg in $Packages) {
   $pkgDir = Join-Path $OutDir $pkg
   if (-not (Test-Path -LiteralPath $pkgDir)) { New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null }
-  $dpk = Join-Path $pkgDir "$pkg`60.dpk"
+  $dpk = Join-Path $pkgDir "$pkg.dpk"
   $bpl = Find-RuntimeBpl $pkg
 
   $genArgs = @{
