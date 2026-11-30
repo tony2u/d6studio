@@ -1620,15 +1620,13 @@ begin
   end;
 end;
 
+{ Whether a row's property holds its default value (the value is shown in the
+  normal font, not bold, under Bold non-default). Delphi 7 asks IProperty70 for
+  it; Delphi 6's IProperty has no such method and nothing else can tell, so a
+  value here always counts as the default - Bold non-default never bolds. }
 function TPropGrid.RowIsDefault(Row: TInspRow): Boolean;
-var
-  P70: IProperty70;
 begin
   Result := True;
-  try
-    if Supports(Row.Prop, IProperty70, P70) then Result := P70.IsDefault;
-  except
-  end;
 end;
 
 procedure TPropGrid.RefreshValues;

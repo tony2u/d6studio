@@ -341,8 +341,7 @@ type
   end;
 
   { the source editor of a module's source file }
-  TSdOtaSourceEditor = class(TInterfacedObject, IOTAEditor, IOTASourceEditor, IOTAEditBuffer60,
-    IOTAEditBuffer, ISdOtaFile)
+  TSdOtaSourceEditor = class(TInterfacedObject, IOTAEditor, IOTASourceEditor, IOTAEditBuffer, ISdOtaFile)
   private
     FModule: TSdOtaModule;
     FModuleRef: IOTAModule;
@@ -412,8 +411,7 @@ type
     function GetStatusBar: TStatusBar;
   end;
 
-  TSdOtaEditView = class(TInterfacedObject, IOTAEditView40, IOTAEditView, IOTAEditActions60,
-    IOTAEditActions, ISdOtaFile)
+  TSdOtaEditView = class(TInterfacedObject, IOTAEditView40, IOTAEditView, IOTAEditActions, ISdOtaFile)
   private
     FBuffer: TSdOtaSourceEditor;
     FBufferRef: IOTAEditBuffer;
@@ -697,7 +695,7 @@ type
   end;
 
   { the options of a source file type (Tools | Editor Options | Source Options) and the general ones }
-  TSdOtaBufferOptions = class(TSdOtaFileTypeOptions, IOTABufferOptions60, IOTABufferOptions)
+  TSdOtaBufferOptions = class(TSdOtaFileTypeOptions, IOTABufferOptions)
   private
     procedure Changed;
   public
@@ -743,7 +741,7 @@ type
     procedure SetShowTab(Value: Boolean);
   end;
 
-  TSdOtaEditOptions = class(TSdOtaFileTypeOptions, IOTAEditOptions60, IOTAEditOptions)
+  TSdOtaEditOptions = class(TSdOtaFileTypeOptions, IOTAEditOptions)
   private
     FUpdating: Integer;
     procedure Changed;

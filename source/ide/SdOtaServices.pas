@@ -35,7 +35,7 @@ unit SdOtaServices;
 
 interface
 
-uses
+uses SdOtaD7,
   Windows, SysUtils, Classes, Controls, Forms, Graphics, Menus, ActnList, ImgList, ComCtrls,
   StdCtrls, ToolsAPI, SdOtaCore, SdOtaModules, SdOtaDebug, SdProject, SdSciEdit, SdEditorPage,
   SdMessageView, SdKeymaps;
@@ -279,8 +279,7 @@ type
     function GetGroupName: string;
   end;
 
-  TSdOtaMessages = class(TSdOtaService, IOTAMessageServices40, IOTAMessageServices50,
-    IOTAMessageServices60, IOTAMessageServices)
+  TSdOtaMessages = class(TSdOtaService, IOTAMessageServices40, IOTAMessageServices)
   private
     FGroups: TList;                  // TSdOtaMessageGroup, Build first (the view's order) ...
     FGroupRefs: TInterfaceList;      // ... their references

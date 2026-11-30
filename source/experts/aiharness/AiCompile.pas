@@ -38,7 +38,7 @@ unit AiCompile;
 
 interface
 
-uses
+uses SdOtaD7,
   AiCore;
 
 procedure AddCompileTools(List: TAiToolList);

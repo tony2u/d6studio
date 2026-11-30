@@ -661,20 +661,41 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 结果：可编译单元 **35 → 128**（共 217）。
 
-**D. 已消除的阻塞点（本轮）**
+**D. 已消除的阻塞点**
 
-| 阻塞 | 处理 | 可编译单元 |
-|---|---|---|
-| `IOTAHighlightServices`（`SdOtaHighlight.pas`，438 行） | 整单元删除：`.dpr`、`SdOtaServices`（`FHighlight`）、`SdSciEdit`（去掉 `SciTokenizerFor` 钩子，样式因此总是纯文本）、`SdEditorOptionsFrame`（专家高亮器列表） | 128 |
-| `IOTADebuggerServices60` / `IOTAThread50/60` / `IOTAProcess60` | 改为实现 D6 的 `IOTADebuggerServices`/`IOTAThread`/`IOTAProcess`；删掉 D6 没有的 `TLogItemType`、`TOTAThreadContext`、`TOTAXMMRegs` 方法 | 128 |
-| `IOTACodeInsight*`、`IOTAToolsFilter*` | 新增 `SdOtaD7.pas`：把 D7 ToolsAPI 里这两组声明（含 `IOTACodeInsightManager` 等）原样放进来，只给 IDE 自己用（D6 专家包看不到）。IDE 的补全与编译输出过滤完整保留 | 129 |
-| `IOTAServices60`、`IOTAEditorServices60` | 它们就是 D6 的 `IOTAServices`/`IOTAEditorServices`（GUID 相同），类直接实现 D6 的名字；D7 多出的方法留作类方法 | 129 |
+| 阻塞 | 处理 |
+|---|---|
+| `IOTAHighlightServices`（`SdOtaHighlight.pas`，438 行） | 整单元删除；编辑器只用 Lexilla |
+| `IOTADebuggerServices60` / `IOTAThread50/60` / `IOTAProcess60` | 实现 D6 的 `IOTADebuggerServices`/`IOTAThread`/`IOTAProcess`，删掉 D6 没有的 `TLogItemType`、`TOTAThreadContext`、`TOTAXMMRegs` |
+| `IOTACodeInsight*`、`IOTAToolsFilter*`、`IOTAMessageGroup`、`IOTAMessageNotifier`、`TOTAMessageKind` | `SdOtaD7.pas`：D7 ToolsAPI 里这些声明的原样副本，只给 IDE 自己用。IDE 的补全、消息视图分组、编译输出过滤完整保留（D6 专家看不到这些接口） |
+| `IOTAServices60`、`IOTAEditorServices60` | 就是 D6 的 `IOTAServices`/`IOTAEditorServices`（GUID 相同），直接实现 D6 的名字 |
+| `IOTAEditBuffer60`/`IOTAEditActions60`/`IOTABufferOptions60`/`IOTAEditOptions60` | 同上：D6 的同名接口就是这些 60 修订，去掉重复实现 |
+| `CF_DIBV5` | 补丁 `Windows.pas` 追加（`D6-Fixups.ps1` 6b） |
+| `IProperty70.IsDefault` | `SdObjInsp.RowIsDefault` 恒为真（D6 的 `IProperty` 问不出来），"加粗非默认值"因此不生效 |
+| `sInternetToolBar`/`sCORBAToolBar` | 用字面量（D6 的 ToolsAPI 只到 `sDesktopToolBar`） |
 
-**E. 下一个阻塞点**
+**E. 217/217 个单元全部编译通过**
 
-`IOTAMessageGroup`：D6 的 `IOTAMessageServices` 没有消息组（D7 的 50/60 修订才有）。IDE 的消息视图按组显示编译输出与专家消息，需要决定：让 `TSdOtaMessages` 实现 D6 的 `IOTAMessageServices`（组相关方法变成类方法，只有 IDE 自己调用，专家拿不到组），或给 `SdOtaD7` 补声明并把对外接口收敛到 D6 的方法集。
+`tools/port/Compile-IdeUnits.ps1` 现在报 `units: 217 compiled: 217 failed: 0`。
 
-`TFormatSettings` 对**用户工程**仍是缺口（IDE 已绕开）；是否给 `SysUtils` 补一套 D7 兼容的 `TFormatSettings` 及其 `Format`/`StrToFloat` 重载，留待 Phase 3 之后决定（重载会增加解析歧义风险）。
+**F. 可运行的 EXE（`tools/port/Build-Ide.ps1`）**
+
+链接阶段发现一个关键问题：`New-DpkFromBpl.ps1` 生成的是 `rtl60.dpk` + `package rtl;`，所以 dcc32 写出的 `.dcp` 里记的是 `rtl.bpl`，而文件叫 `rtl60.bpl` —— 用 `-LUrtl` 链接出来的程序导入的是不存在的 `rtl.bpl`。改为 `rtl.dpk` + `{$LIBSUFFIX '60'}` 后，`.dcp` 与 Borland 的一样记 `rtl60.bpl`。
+
+另一个坑：D6 的 dcc32 在"DCU 与包同时在搜索路径上"时**优先用 DCU**，于是第一次链接把 RTL/VCL 静态链进了 EXE（EXE 里一套 System，designide60.bpl 又带一套），程序启动后 0 CPU、没有窗口。`Build-Ide.ps1` 因此：
+
+- 单元路径 = 源码目录 + `_pkgs`（五个包的 `.dcp` + `designide.dcp`）+ `_units`（不属于任何包的 DCU：`ShLwApi`/`BCrypt`/…/`ActnMan`/`dblookup`），**不含 `Lib`**；
+- 在工作目录放一个 `dcc32.cfg`，屏蔽 Delphi 自带那个把未打补丁的 `Lib` 加进路径的 cfg；
+- 先用 brcc32 由 `D7StudioRes.rc` 生成 `D7StudioRes.res`。
+
+结果：`D7Studio.exe` 5,293,056 字节，导入 `rtl60.bpl`/`vcl60.bpl`/`designide60.bpl`；旁边放上 patched 的五个 BPL + `designide60.bpl` + `borlndmm.dll` + Scintilla 两个 DLL，启动后主窗口出现（`title='D7 Studio'`，CPU 0.38 s）。
+
+**G. 下一步**
+
+- 让 IDE 真正可用：菜单/工具栏/设计器/编辑器逐个冒烟（现在只验证了"起得来"）。
+- `SdTarget.pas`（D6 的注册表根、`LIBSUFFIX`、`.dof` 版本、包名）还没做，`SdDelphiDir` 仍读 `Delphi\7.0`。
+- 2b 主题绘制与 `ParentBackground` 旁表仍未做（11.12 C）。
+- 安装器（Phase 5）与干净 VM 测试。
 
 ## 12. 下一步（RTL/VCL 完成之后）
 

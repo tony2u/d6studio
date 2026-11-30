@@ -2253,9 +2253,11 @@ function TOtaMainHost.ToolBar(const Name: string): TToolBar;
 var
   C: TComponent;
 begin
+  { D6's ToolsAPI names the custom, standard, debug, view and desktop tool bars;
+    Delphi 7's adds the Internet and CORBA ones - here as their names }
   if SameText(Name, sCustomToolBar) or SameText(Name, sStandardToolBar) or SameText(Name, sDebugToolBar) or
-    SameText(Name, sViewToolBar) or SameText(Name, sDesktopToolBar) or SameText(Name, sInternetToolBar) or
-    SameText(Name, sCORBAToolBar) then
+    SameText(Name, sViewToolBar) or SameText(Name, sDesktopToolBar) or
+    SameText(Name, 'InternetToolBar') or SameText(Name, 'CORBAToolBar') then
     Result := FMain.MainBar
   else
   begin

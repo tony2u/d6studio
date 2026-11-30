@@ -398,6 +398,27 @@ type
     function FindFilter(const Name: string): IUnknown;
   end;
 
+  { Delphi 7's message groups (IOTAMessageServices60): the Messages view shows a
+    tab per group. Delphi 6's IOTAMessageServices has no groups - it is Delphi
+    7's IOTAMessageServices50 -, so the IDE keeps the groups for its own message
+    view and offers a D6 expert the D6 interface. }
+  IOTAMessageGroup = interface(IUnknown)
+    ['{233F4508-6022-4DDF-B6D3-D2108BAF80DB}']
+    function GetGroupName: string;
+    property Name: string read GetGroupName;
+  end;
+
+  IOTAMessageNotifier = interface(IOTANotifier)
+    ['{FDCB2ED4-B89C-4D00-B0DB-19562951CDBB}']
+    procedure MessageGroupAdded(const Group: IOTAMessageGroup);
+    procedure MessageGroupDeleted(const Group: IOTAMessageGroup);
+  end;
+
+  { Delphi 7's kinds of compiler message (IOTAMessageServices.AddCompilerMessage).
+    Delphi 6 has no compiler messages in its message services; the IDE's own
+    build filter adds them. }
+  TOTAMessageKind = (otamkHint, otamkWarn, otamkError, otamkFatal, otamkInfo);
+
 implementation
 
 end.
