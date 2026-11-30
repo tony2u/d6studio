@@ -24,7 +24,6 @@ object ExceptRangeDlg: TExceptRangeDlg
     BevelOuter = bvNone
     ParentColor = True
     TabOrder = 0
-    ParentBackground = False
     object LowLabel: TLabel
       Left = 12
       Top = 12
@@ -63,7 +62,6 @@ object ExceptRangeDlg: TExceptRangeDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     object lnFooter: TShape
       Left = 0

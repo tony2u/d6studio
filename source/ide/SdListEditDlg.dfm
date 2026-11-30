@@ -211,7 +211,6 @@ object ListEditDlg: TListEditDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 9
     DesignSize = (
       448

@@ -53,7 +53,6 @@ object VarEntryDlg: TVarEntryDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     object lnFooter: TShape
       Left = 0

@@ -84,7 +84,6 @@ inherited RefactoringsView: TRefactoringsView
     BorderWidth = 1
     Color = clBtnShadow
     TabOrder = 2
-    ParentBackground = False
   end
   object Checks: TImageList
     Width = 20

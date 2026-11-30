@@ -24,7 +24,6 @@ object AppBuilder: TMainForm
     Height = 29
     Align = alTop
     BevelOuter = bvNone
-    ParentBackground = False
     PopupMenu = ToolbarsPopup
     TabOrder = 0
     object MainBar: TToolBar
@@ -216,7 +215,6 @@ object AppBuilder: TMainForm
     Height = 633
     Align = alClient
     BevelOuter = bvNone
-    ParentBackground = False
     TabOrder = 2
     object CenterPanel: TPanel
       Left = 0
@@ -225,7 +223,6 @@ object AppBuilder: TMainForm
       Height = 256
       BevelOuter = bvNone
       Color = clWindow
-      ParentBackground = False
       TabOrder = 0
     end
     object MessageList: TListBox

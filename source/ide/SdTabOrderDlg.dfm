@@ -77,7 +77,6 @@ object TabOrderDlg: TTabOrderDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 3
     DesignSize = (
       307

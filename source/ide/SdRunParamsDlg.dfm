@@ -210,7 +210,6 @@ object RunParamsDlg: TRunParamsDlg
         Width = 507
         Height = 339
         BevelOuter = bvNone
-        ParentBackground = True
         TabOrder = 0
         object frGroupBox1: TGroupBox
           Left = 9
@@ -233,7 +232,6 @@ object RunParamsDlg: TRunParamsDlg
             Width = 471
             Height = 93
             BevelOuter = bvNone
-            ParentBackground = False
             TabOrder = 1
             object lvSystemVars: TListView
               Left = 0
@@ -332,7 +330,6 @@ object RunParamsDlg: TRunParamsDlg
     Width = 539
     Height = 51
     BevelOuter = bvNone
-    ParentBackground = False
     TabOrder = 1
     object lnFooter: TShape
       Left = 0

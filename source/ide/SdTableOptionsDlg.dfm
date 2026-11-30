@@ -180,7 +180,6 @@ object TableOptionsDlg: TTableOptionsDlg
         BevelOuter = bvLowered
         Color = clBlack
         TabOrder = 11
-        ParentBackground = False
       end
     end
     object tsColumns: TTabSheet
@@ -317,7 +316,6 @@ object TableOptionsDlg: TTableOptionsDlg
           BevelOuter = bvLowered
           Color = clBlack
           TabOrder = 6
-          ParentBackground = False
         end
       end
       object xGroupBox4: TGroupBox
@@ -417,7 +415,6 @@ object TableOptionsDlg: TTableOptionsDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     object lnFooter: TShape
       Left = 0

@@ -30,7 +30,6 @@ object GitHistoryView: TGitHistoryView
     Align = alTop
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 0
     OnResize = TopBarResize
     object ScopeLabel: TLabel
@@ -112,7 +111,6 @@ object GitHistoryView: TGitHistoryView
     BorderStyle = bsSingle
     Color = clWindow
     Ctl3D = False
-    ParentBackground = False
     ParentCtl3D = False
     TabOrder = 1
     OnResize = ListPanelResize
@@ -162,7 +160,6 @@ object GitHistoryView: TGitHistoryView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     object InfoPanel: TPanel
       Left = 0
@@ -175,7 +172,6 @@ object GitHistoryView: TGitHistoryView
       BorderWidth = 4
       Color = clWindow
       Ctl3D = False
-      ParentBackground = False
       ParentCtl3D = False
       TabOrder = 0
       object InfoMemo: TMemo
@@ -198,7 +194,6 @@ object GitHistoryView: TGitHistoryView
       Align = alTop
       BevelOuter = bvNone
       Color = clBtnFace
-      ParentBackground = False
       TabOrder = 1
     end
     object FilesList: TListBox
@@ -226,7 +221,6 @@ object GitHistoryView: TGitHistoryView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 3
     DesignSize = (
       632

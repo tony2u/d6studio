@@ -1315,6 +1315,7 @@ type
     FExpVersion: Integer;       // ... the TextVersion of the text it shows (-1: none)
     FExpFilled: Boolean;        // it shows a Pascal unit: the next one keeps its nodes' state
     FClosing: Boolean;
+    FSetup: Boolean;            // FormCreate ran to its end: the DFM was read and everything is there
     FRestart: Boolean;          // closing to start again (a new UI font): D7Studio.dpr starts the EXE
     FUpdateCheck: TSdUpdateCheck; // the check for updates that runs, nil when none
     FUpdateFound: Boolean;      // it found a newer release: its dialog shows once the window is idle and enabled
@@ -3609,6 +3610,7 @@ begin
     until then. The first idle does it again for what was made meanwhile. }
   UIReduceFlicker(Self);
   UpdateActionStates;
+  FSetup := True;
 end;
 
 { the commands of Delphi's menus that are not built (no OnExecute) are disabled: the VCL's
@@ -5144,6 +5146,15 @@ destructor TMainForm.Destroy;
 var
   I: Integer;
 begin
+  { a DFM that could not be read (a property or a component Delphi 6 does not know) stops
+    the constructor before FormCreate ran: the form was never set up, and nothing below is
+    there to undo. Its own components go, then the exception on its way out is the one the
+    user must see, not a second one from here. }
+  if not FSetup then
+  begin
+    inherited Destroy;
+    Exit;
+  end;
   FClosing := True;
   SdHistory.OnHistoryChanged := nil;
   { the experts first, while everything they hold on to is there: their wizards are told
@@ -5152,11 +5163,16 @@ begin
   OtaHost := nil;
   FCustomize.Free;                           // it holds the bars' window procedures
   Screen.OnActiveControlChange := nil;
-  AppEvents.OnShowHint := nil;
-  AppEvents.OnIdle := nil;
-  AppEvents.OnActivate := nil;
-  AppEvents.OnHint := nil;
-  AppEvents.OnException := nil;             // AppException uses the form
+  { a constructor that stopped before the DFM made it - its exception is on its way out -
+    has no AppEvents, and the form must still go }
+  if AppEvents <> nil then
+  begin
+    AppEvents.OnShowHint := nil;
+    AppEvents.OnIdle := nil;
+    AppEvents.OnActivate := nil;
+    AppEvents.OnHint := nil;
+    AppEvents.OnException := nil;             // AppException uses the form
+  end;
   DesignEnv.OnSelectionChanged := nil;
   DesignEnv.OnModified := nil;
   DesignEnv.OnStructureChanged := nil;

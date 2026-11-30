@@ -101,21 +101,27 @@ $unitPath = ($dirs | Select-Object -Unique) -join ';'
 
 # dcc32 reads a dcc32.cfg from the current folder and from its own: Delphi 6's
 # own cfg would put the *unpatched* Lib on the unit path, whose DCUs then win
-# over the packages
-$cfg = Join-Path $OutDir 'dcc32.cfg'
+# over the packages. The program's `in 'ide\...pas'` paths are relative to the
+# current folder, not to the .dpr, so the compiler runs in the source folder
+# where it also reads the cfg.
+$cfg = Join-Path $SourceDir 'dcc32.cfg'
+# DCUs that an earlier per-unit compile left beside the sources would be taken
+# for up-to-date and linked instead of what this build compiles
+Get-ChildItem -LiteralPath $SourceDir -Recurse -File -Filter '*.dcu' |
+  Remove-Item -Force
 Set-Content -LiteralPath $cfg -Value ('-u"' + (Join-Path $OutDir '_none') + '"') -Encoding ASCII
 
 $resPath = $OutDir + ';' + (Join-Path $SourceDir '..') + ';' + (Join-Path $Delphi 'Lib')
 $pkgList = ($Packages + 'designide') -join ';'
-$dccArgs = @('-B', '-Q', "-LU$pkgList",
+$dccArgs = @('-B', '-Q', '-GD', "-LU$pkgList",
   "-N$OutDir", "-E$OutDir", "-U$unitPath", "-I$unitPath", "-R$resPath", $Project)
 
-Push-Location $OutDir
+Push-Location $SourceDir
 try {
   $log = & $dcc @dccArgs 2>&1
   $code = $LASTEXITCODE
 }
-finally { Pop-Location }
+finally { Pop-Location; Remove-Item -LiteralPath $cfg -Force -ErrorAction SilentlyContinue }
 
 $errors = @($log | Select-String -Pattern 'Fatal:|Error:' | ForEach-Object { $_.Line })
 $exe = Join-Path $OutDir ([IO.Path]::GetFileNameWithoutExtension($Project) + '.exe')
@@ -125,5 +131,34 @@ if ($code -ne 0 -or $errors.Count -gt 0 -or -not (Test-Path -LiteralPath $exe)) 
 }
 
 Write-Output ("IDE built: {0} ({1:N0} bytes)" -f $exe, (Get-Item -LiteralPath $exe).Length)
-Write-Output ("  run it with the patched run-time packages and designide60.bpl beside it:")
-Write-Output ("  {0}\*.bpl" -f $OutDir)
+
+# 4. the files the program needs beside it: the packages it links (the loader finds
+#    a package in the EXE's folder before the PATH, where Delphi 6's - and C++
+#    Builder 6's, which ship the same names - older packages sit), the compiler's
+#    memory manager DLL and the editor's DLLs. A missing one does not fail the
+#    start: the loader silently takes another copy from the PATH.
+$copied = @()
+foreach ($pkg in $Packages) {
+  $bpl = Join-Path (Join-Path $CompiledDir $pkg) ($pkg + '60.bpl')
+  if (-not (Test-Path -LiteralPath $bpl)) { throw "Missing run-time package: $bpl" }
+  Copy-Item -LiteralPath $bpl -Destination $OutDir -Force
+  $copied += (Split-Path -Leaf $bpl)
+}
+foreach ($name in 'designide60.bpl', 'borlndmm.dll') {
+  $src = Join-Path $d6Bin $name
+  if (-not (Test-Path -LiteralPath $src)) { throw "Missing: $src" }
+  Copy-Item -LiteralPath $src -Destination $OutDir -Force
+  $copied += $name
+}
+foreach ($name in 'Scintilla.dll', 'Lexilla.dll') {
+  $src = Join-Path (Join-Path $repoRoot 'scintilla') $name
+  if (Test-Path -LiteralPath $src) {
+    Copy-Item -LiteralPath $src -Destination $OutDir -Force
+    $copied += $name
+  }
+}
+# borlndmm.dll is Delphi 6's own, unless the extra units were built against another
+$extraMm = Join-Path $ExtraDir 'borlndmm.dll'
+if (Test-Path -LiteralPath $extraMm) { Copy-Item -LiteralPath $extraMm -Destination $OutDir -Force }
+
+Write-Output ("  beside it: " + ($copied -join ', '))

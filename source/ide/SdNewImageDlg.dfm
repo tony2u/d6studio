@@ -185,7 +185,6 @@ object NewImageDlg: TNewImageDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 13
     DesignSize = (
       346

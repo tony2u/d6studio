@@ -151,7 +151,6 @@ object TransEditDlg: TToolPropertiesDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 8
     object lnFooter: TShape
       Left = 0

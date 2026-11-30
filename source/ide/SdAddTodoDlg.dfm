@@ -104,7 +104,6 @@ object AddTodoDlg: TAddTodoDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 5
     object lnFooter: TShape
       Left = 0

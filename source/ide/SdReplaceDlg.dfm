@@ -176,7 +176,6 @@ object ReplaceDlg: TReplaceDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 6
     object lnFooter: TShape
       Left = 0

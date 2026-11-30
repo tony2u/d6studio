@@ -143,7 +143,6 @@ object CodeTemplatesDlg: TCodeTemplatesDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 6
     DesignSize = (
       484

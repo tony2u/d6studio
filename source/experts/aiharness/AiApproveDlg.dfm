@@ -89,7 +89,6 @@ object AiApproveDialog: TAiApproveDialog
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     DesignSize = (
       680

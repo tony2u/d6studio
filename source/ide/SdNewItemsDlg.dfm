@@ -43,7 +43,6 @@ object NewItemsDlg: TNewItemsDlg
       BevelOuter = bvNone
       ParentColor = True
       TabOrder = 0
-      ParentBackground = False
       object RReference: TRadioButton
         Left = 151
         Top = 6
@@ -115,7 +114,6 @@ object NewItemsDlg: TNewItemsDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     DesignSize = (
       521

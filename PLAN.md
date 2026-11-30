@@ -692,10 +692,61 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 **G. 下一步**
 
-- `SdTarget.pas`（`source\ide`）：D6 的注册表键 `Software\Borland\Delphi\6.0`、默认目录、`DelphiLibSuffix = '60'`、`designide60`/`coreide60`、编译器名、`.dof` 的 `ProjectFileVersion = '6.0'`。`SdDelphiDir`（注册表键/默认目录）、`AiCompileCore`（注册表）、`BugCore`（崩溃报告的模块表）、`SdDesignHost`（`coreide60.bpl` 的 Frames 位图、`vcldesigner60.bpl` 的存在性检查）、`SdOtaEditWindow`（`coreide60`）、`SdProject`（新工程的 `.dof` 版本）都已改用它。218/218 单元编译、IDE 起得来。
-- 让 IDE 真正可用：菜单/工具栏/设计器/编辑器逐个冒烟（现在只验证了"起得来"）。
+- ~~`SdTarget.pas`~~：已完成（见 11.14）。
+- 让 IDE 真正可用：菜单/工具栏/设计器/编辑器逐个冒烟。
 - 2b 主题绘制与 `ParentBackground` 旁表仍未做（11.12 C）。
 - 安装器（Phase 5）与干净 VM 测试。
+
+### 11.14 IDE 真的起来了（2026-12-01）：构建缓存、DFM 的 D7 属性、启动冒烟
+
+**A. 上一轮"IDE 起得来"是误判**
+
+之前只看"进程存活 + `MainWindowTitle`"，实际抓到的是启动错误框的标题。真实情况是每次启动都弹：
+
+```
+D7 Studio could not start.
+EAccessViolation: Access violation at address 00639731 ... Write of address 00000090
+```
+
+`SdCrashLog` 把异常记在 EXE 旁的 `error.log`，栈是 `TMainForm.Destroy` 里 `AppEvents.OnShowHint := nil`（`AppEvents = nil`），调用者是 `Forms.TApplication.CreateForm` —— 构造函数抛异常后 VCL 释放了半成品窗体，析构函数却假定 `FormCreate` 已经跑完，于是用一个"次生"AV 盖住了真正的错误。
+
+**B. `Build-Ide.ps1` 一直在用旧 DCU（真凶）**
+
+- dpr 里的 `unit in 'ide\Xxx.pas'` 路径是相对**当前目录**解析的，而脚本在 `OutDir` 里跑 dcc32 → 找不到源码，就退回去按单元路径找 `.dcu`；
+- `Compile-IdeUnits.ps1` 曾在 `source\` 旁留下 218 个 `.dcu`（5:12），比源码新，于是 `-B` 也没用，链接的一直是旧代码；
+- 于是"改了源码、EXE 没变"：加了 nil 保护，崩溃地址一字不差。
+
+修法（已改 `Build-Ide.ps1`）：
+
+1. 编译前删掉 `source\` 下的所有 `.dcu`（它们是构建产物，已被 `.gitignore` 忽略）；
+2. `dcc32` 在 `$SourceDir` 里运行（`in 'ide\…'` 才能解析），`dcc32.cfg` 屏蔽文件也放在那里，用完删除；
+3. 构建结束后自动把运行时依赖拷进输出目录：五个 patched BPL、`designide60.bpl`、`borlndmm.dll`、`Scintilla.dll`、`Lexilla.dll`——漏拷不会报错，只会静默从 `PATH`（本机有 Delphi 7、C++Builder 6、`SysWOW64` 的一整套 60 包）加载别的副本。
+
+**C. DFM 里的 D7 属性让窗体读不出来**
+
+修好重建后，真正的异常露出来了：
+
+```
+EReadError: Error reading ToolRow.ParentBackground: Property ParentBackground does not exist
+```
+
+正是 11.12 里为 DCU 兼容而从 VCL 删掉的 `ParentBackground`（D7 的）。110 个 `.dfm` 里有 80 个写了它（共 122 行），已全部删除。这是 2b 的入口：主题绘制要用"旁表 + 追加函数"把效果找回来，DFM 里不能再出现这个属性。
+
+**D. 半成品窗体的析构**
+
+`TMainForm` 加 `FSetup: Boolean`：`FormCreate` 最后一行置 `True`；`Destroy` 开头 `if not FSetup then begin inherited Destroy; Exit; end;`。DFM 读失败时不再用次生 AV 盖住 `EReadError`，用户看到的就是真正的原因。
+
+**E. 冒烟结果（`tools/port/Test-IdeStart.ps1`，可截图）**
+
+- 空启动：主窗体 `TMainForm 'D7 Studio'`，停靠视图齐全（Code Explorer、Components、Project Manager、Object Inspector、File Explorer…），菜单/工具栏/状态栏正常，中间是启动图。
+- `D7Studio.exe C:\build\idetest\Project1.dpr`：标题 `D7 Studio - Project1`，窗体设计器画出 `TForm1` + `Button1`（虚线网格），Code Explorer 列出 `TForm1`/`Variables/Constants`/`Uses`，Object Inspector 列出属性，底部 Messages 等标签齐全。**2a 基本可用。**
+
+**F. 冒烟暴露的遗留问题**
+
+1. 启动会弹 `TUpdateDlg`「Update D7 Studio」——更新检查指向的是 D7 Studio 的发布渠道，D6 版要改成自己的渠道或关掉。
+2. 启动加载 Borland 的设计包时，`dclclxstd60`/`dclclxdb60` 报 `ERegisterActionsException: Invalid action registration`（`visualclx60.bpl` 的 `Qactnlist.RegisterActions`），弹框两次。CLX 与 VCL IDE 无关，考虑不加载 `dclclx*`。
+3. 主题（2b）未做：工具栏按钮、面板边框仍是 D6 原样。
+
 
 ## 12. 下一步（RTL/VCL 完成之后）
 

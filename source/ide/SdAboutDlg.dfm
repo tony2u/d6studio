@@ -149,7 +149,6 @@ object AboutDlg: TAboutDlg
     Height = 300
     BevelOuter = bvNone
     Color = clWindow
-    ParentBackground = False
     TabOrder = 0
   end
   object mmLicense: TMemo
@@ -188,7 +187,6 @@ object AboutDlg: TAboutDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     DesignSize = (
       520

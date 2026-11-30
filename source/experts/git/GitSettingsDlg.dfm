@@ -112,7 +112,6 @@ object GitSettingsDialog: TGitSettingsDialog
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 3
     object FooterLine: TShape
       Left = 0

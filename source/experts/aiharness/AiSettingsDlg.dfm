@@ -284,7 +284,6 @@ object AiSettingsDialog: TAiSettingsDialog
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 11
     object FooterLine: TShape
       Left = 0

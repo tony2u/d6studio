@@ -30,7 +30,6 @@ object GitChangesView: TGitChangesView
     Align = alTop
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 0
     OnResize = TopBarResize
     object BranchLabel: TLabel
@@ -148,7 +147,6 @@ object GitChangesView: TGitChangesView
     BorderWidth = 6
     Color = clWindow
     Ctl3D = False
-    ParentBackground = False
     ParentCtl3D = False
     TabOrder = 1
     object MessageMemo: TMemo
@@ -170,7 +168,6 @@ object GitChangesView: TGitChangesView
       Align = alRight
       BevelOuter = bvNone
       Color = clWindow
-      ParentBackground = False
       TabOrder = 1
       object CommitButton: TButton
         Left = 2
@@ -219,7 +216,6 @@ object GitChangesView: TGitChangesView
     BorderStyle = bsSingle
     Color = clWindow
     Ctl3D = False
-    ParentBackground = False
     ParentCtl3D = False
     TabOrder = 3
     Visible = False
@@ -253,7 +249,6 @@ object GitChangesView: TGitChangesView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 4
     DesignSize = (
       352

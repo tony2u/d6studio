@@ -122,7 +122,6 @@ object CustomizeDlg: TCustomizeDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     DesignSize = (
       424

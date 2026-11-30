@@ -137,7 +137,6 @@ object PackageAddDlg: TPackageAddDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     DesignSize = (
       555

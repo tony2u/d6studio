@@ -21,7 +21,6 @@ object GitDiffView: TGitDiffView
     Align = alTop
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 0
     OnResize = TopBarResize
     object InfoLabel: TLabel
@@ -122,7 +121,6 @@ object GitDiffView: TGitDiffView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     DesignSize = (
       632

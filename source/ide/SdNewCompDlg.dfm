@@ -145,7 +145,6 @@ object NewCompDlg: TNewCompDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 7
     object lnFooter: TShape
       Left = 0

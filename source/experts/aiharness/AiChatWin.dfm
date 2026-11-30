@@ -30,7 +30,6 @@ object AiChatWindow: TAiChatWindow
     Align = alTop
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 0
     OnResize = TopBarResize
     object MainBar: TToolBar
@@ -113,7 +112,6 @@ object AiChatWindow: TAiChatWindow
     BorderWidth = 6
     Color = clWindow
     Ctl3D = False
-    ParentBackground = False
     ParentCtl3D = False
     TabOrder = 1
     object Input: TMemo
@@ -136,7 +134,6 @@ object AiChatWindow: TAiChatWindow
       Align = alRight
       BevelOuter = bvNone
       Color = clWindow
-      ParentBackground = False
       TabOrder = 1
       object SendButton: TButton
         Left = 2
@@ -157,7 +154,6 @@ object AiChatWindow: TAiChatWindow
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     DesignSize = (
       452

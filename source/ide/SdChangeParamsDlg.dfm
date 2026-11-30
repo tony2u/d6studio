@@ -198,7 +198,6 @@ object ChangeParamsDlg: TChangeParamsDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 11
     object lnFooter: TShape
       Left = 0

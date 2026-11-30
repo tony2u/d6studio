@@ -45,7 +45,6 @@ object ScaleDlg: TScaleDlg
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 1
     object lnFooter: TShape
       Left = 0

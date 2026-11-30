@@ -26,7 +26,6 @@ object OptionsDlg: TOptionsDlg
     Anchors = [akLeft, akTop, akBottom]
     BevelOuter = bvNone
     Color = clWindow
-    ParentBackground = False
     TabOrder = 0
     object PageTree: TTreeView
       Left = 12
@@ -61,7 +60,6 @@ object OptionsDlg: TOptionsDlg
     Anchors = [akLeft, akTop, akRight]
     BevelOuter = bvNone
     Color = clWindow
-    ParentBackground = False
     TabOrder = 3
     object lblSection: TLabel
       Left = 12
@@ -109,7 +107,6 @@ object OptionsDlg: TOptionsDlg
     BevelOuter = bvNone
     TabOrder = 1
     ParentColor = True
-    ParentBackground = False
   end
   object pnlFooter: TPanel
     Left = 0
@@ -119,7 +116,6 @@ object OptionsDlg: TOptionsDlg
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     DesignSize = (
       859

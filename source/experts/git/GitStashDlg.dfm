@@ -46,7 +46,6 @@ object GitStashDialog: TGitStashDialog
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    ParentBackground = False
     TabOrder = 2
     object FooterLine: TShape
       Left = 0
