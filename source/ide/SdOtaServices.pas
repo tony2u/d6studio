@@ -148,7 +148,7 @@ type
     function Root: TSdIDEServices;
   end;
 
-  TSdOtaGeneral = class(TSdOtaService, IOTAServices50, IOTAServices60, IOTAServices)
+  TSdOtaGeneral = class(TSdOtaService, IOTAServices50, IOTAServices)
   private
     FNotifiers: TSdNotifierList;
   public
@@ -244,7 +244,7 @@ type
     function SaveFile(const FileName: string): Boolean;
   end;
 
-  TSdOtaEditorServices = class(TSdOtaService, IOTAEditorServices60, IOTAEditorServices)
+  TSdOtaEditorServices = class(TSdOtaService, IOTAEditorServices)
   public
     function GetEditOptions: IOTAEditOptions; overload;
     function GetEditBufferIterator(out Iterator: IOTAEditBufferIterator): Boolean;

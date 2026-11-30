@@ -48,7 +48,7 @@ unit SdOtaCodeInsight;
 
 interface
 
-uses
+uses SdOtaD7,
   Windows, Messages, SysUtils, Classes, Graphics, ToolsAPI, SdOtaCore, SdEditorPage,
   SdCompletion;
 

@@ -14,7 +14,7 @@ unit SdCompletion;
 
 interface
 
-uses
+uses SdOtaD7,
   Windows, Messages, SysUtils, Classes, Graphics, Controls, StdCtrls,
   SdUI, SdSciEdit, SdCodeInsight, SdHints, SdEditorThemes, SdDocComment;
 

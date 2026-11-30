@@ -25,7 +25,7 @@ unit SdOtaToolsFilter;
 
 interface
 
-uses
+uses SdOtaD7,
   SysUtils, Classes, ToolsAPI, SdOtaCore;
 
 type
