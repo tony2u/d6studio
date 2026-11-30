@@ -1,0 +1,93 @@
+{**********************************************************}
+{                                                          }
+{     D7 Studio                                            }
+{                                                          }
+{     Copyright (c) 2026 iznoguuud                         }
+{     Licensed under the MIT License: see LICENSE.txt      }
+{                                                          }
+{**********************************************************}
+
+package W11Components;
+
+{ The Windows 11 components, run-time part: controls drawn in the style of
+  Windows 11 (WinUI 3) for Delphi 7 programs - window backdrop and title bar,
+  theme, buttons, text fields, lists, navigation, containers. README.md tells
+  how to install and use them, and how to write controls of one's own. }
+
+{$ALIGN 8}
+{$ASSERTIONS OFF}
+{$BOOLEVAL OFF}
+{$DEBUGINFO ON}
+{$EXTENDEDSYNTAX ON}
+{$IMPORTEDDATA ON}
+{$IOCHECKS ON}
+{$LOCALSYMBOLS ON}
+{$LONGSTRINGS ON}
+{$OPENSTRINGS ON}
+{$OPTIMIZATION ON}
+{$OVERFLOWCHECKS OFF}
+{$RANGECHECKS OFF}
+{$REFERENCEINFO ON}
+{$SAFEDIVIDE OFF}
+{$STACKFRAMES OFF}
+{$TYPEDADDRESS OFF}
+{$VARSTRINGCHECKS ON}
+{$WRITEABLECONST OFF}
+{$MINENUMSIZE 1}
+{$IMAGEBASE $400000}{$DESCRIPTION 'Windows 11 Components'}
+{$RUNONLY}
+{$IMPLICITBUILD OFF}
+
+requires
+  rtl,
+  vcl;
+
+contains
+  W11Gdip in 'W11Gdip.pas',
+  W11Paint in 'W11Paint.pas',
+  W11Theme in 'W11Theme.pas',
+  W11Visuals in 'W11Visuals.pas',
+  W11Controls in 'W11Controls.pas',
+  W11Scroll in 'W11Scroll.pas',
+  W11Text in 'W11Text.pas',
+  W11Lists in 'W11Lists.pas',
+  W11Menus in 'W11Menus.pas',
+  W11Buttons in 'W11Buttons.pas',
+  W11Range in 'W11Range.pas',
+  W11Edits in 'W11Edits.pas',
+  W11Navigation in 'W11Navigation.pas',
+  W11Containers in 'W11Containers.pas',
+  W11Status in 'W11Status.pas',
+  W11Pickers in 'W11Pickers.pas',
+  W11Collections in 'W11Collections.pas',
+  W11Layout in 'W11Layout.pas',
+  W11Dialogs in 'W11Dialogs.pas',
+  W11Compose in 'W11Compose.pas',
+  W11Window in 'W11Window.pas',
+  W11Charts in 'W11Charts.pas',
+  W11Color in 'W11Color.pas',
+  W11Tokens in 'W11Tokens.pas',
+  W11Flyouts in 'W11Flyouts.pas',
+  W11Shell in 'W11Shell.pas',
+  W11Panels in 'W11Panels.pas',
+  W11Media in 'W11Media.pas',
+  W11DataGrid in 'W11DataGrid.pas',
+  W11TextInput in 'W11TextInput.pas',
+  W11DateRange in 'W11DateRange.pas',
+  W11Paging in 'W11Paging.pas',
+  W11StatusBar in 'W11StatusBar.pas',
+  W11Split in 'W11Split.pas',
+  W11Commands in 'W11Commands.pas',
+  W11Glyphs in 'W11Glyphs.pas',
+  W11Adaptive in 'W11Adaptive.pas',
+  W11FontPicker in 'W11FontPicker.pas',
+  W11Masked in 'W11Masked.pas',
+  W11Duration in 'W11Duration.pas',
+  W11TreeList in 'W11TreeList.pas',
+  W11Timeline in 'W11Timeline.pas',
+  W11PropertyGrid in 'W11PropertyGrid.pas',
+  W11Accordion in 'W11Accordion.pas',
+  W11Feedback in 'W11Feedback.pas',
+  W11Metrics in 'W11Metrics.pas';
+
+end.

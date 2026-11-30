@@ -1,0 +1,344 @@
+# Delphi 6 Studio（d6studio）：可行性评估与实施计划
+
+> 结论先行：**可行**。它不是"从零写一个 IDE"，而是"把 d7studio 的 23 万行 IDE 源码 + RTL/VCL 现代化补丁，移植到 Delphi 6 / 编译器 14.0，同时守住 D6 的二进制兼容"。
+> 难度 **中高**，现实工作量约 **100 人日**（乐观 70，保守 140）。
+> 真正的风险不在"能不能编译"，而在两处硬约束：**D6 的 VCL 类布局不能变**（否则 designide60.bpl / dcl*60.bpl / 第三方 DCU 全部失效），以及 **D6 根本没有主题子系统**（Themes / UxTheme / XPMan 都不存在）。
+> 本文件只做评估与计划，不含实现代码。
+
+---
+
+## 0. 已确定的决策（2026-11-30）
+
+| # | 问题 | 决定 |
+|---|---|---|
+| 1 | 范围 | **IDE + 完整补丁**（D6 用户项目同样现代化） |
+| 2 | D6 基线 | **仅 Update 2 英文**，与当前开发机一致 |
+| 3 | 视觉标准 | **先 2a（功能可用），再 2b（移植 D7 主题绘制）；最终版必须完成 2b** |
+| 4 | 专家兼容 | **只保证 D6 OTA 子集** |
+| 5 | 代码组织 | **独立 fork**，单独维护，代码放在 `d6studio\` |
+| 6 | 交付形态 | 与 d7studio 一致（EXE + 补丁安装器 + 可还原）；**安装器要能在干净虚拟机里测试** |
+
+由此确定的四个直接结论：
+1. `d6studio\` 是独立代码树（从 d7studio 复制一份后独立演进），不回头追 d7studio 的更新；上游修复按需手工挑选。
+2. 补丁只需一个变体（`Update2`，英文），但安装器仍必须**只读注册表定位 D6、按 SHA-256 识别文件、失败即恢复**，并能在干净 VM 上从零安装与还原。
+3. 主题必须做完 2b，因此 VCL 补丁不能停在"能编译"，WP2 不能压缩。
+4. fork 已建立：2026-11-30 将 d7studio 全量复制到 `d6studio\`（875 个文件、26.5 MB，含源码/补丁/组件/文档），后续只在此树演进；本 PLAN.md 保留在树根。
+
+---
+
+## 1. 目标与边界
+
+### 1.1 交付物
+
+| 编号 | 交付物 | 说明 |
+|---|---|---|
+| D1 | `d6studio.exe` | 现代 IDE：Scintilla 编辑器、代码洞察、调试器、表单设计器、组件面板、Git、AI、导入/迁移等（继承 d7studio 功能集） |
+| D2 | Delphi 6 的 RTL/VCL 现代化补丁 | 形式同 d7studio/patch：只含 delta + 新单元，就地打补丁，可还原；对 D6 Update 2 变体做 SHA-256 识别 |
+| D3 | 安装器 / 卸载器 / 还原脚本 | 与 d7studio 同构（Elevated PowerShell + 备份/回滚） |
+| D4 | 文档 | 现代化特性说明、与 D6 的差异、开发者须知、补丁审计方法 |
+
+### 1.2 非目标
+
+- 不做 64 位、不做跨平台、不做 CLX。
+- 不追求与 D7Studio 100% 功能等价：D7 专有的 OTA 接口/Code Insight 扩展在 D6 上按 D6 ToolsAPI 裁剪。
+- 不重新实现设计器；继续复用 Borland 的 `designide60.bpl` + `dcl*60.bpl`（这是 D6 上唯一可行的设计器路线）。
+
+### 1.3 硬约束（决定了整个技术路线）
+
+1. **ABI 冻结**：运行期 VCL 必须与 `designide60.bpl`、`dcl*60.bpl`、以及用户已有的第三方 DCU/BPL 二进制兼容。等价于：
+   - 不得给已有 VCL 类**增加字段**（`TCustomForm`、`TApplication`、`TCustomComboBox`、`TPageControl`、`TToolBar`、`TCustomPanel`、`TStrings`、`TThread`、ActnMan 各类……）；
+   - 不得改变已有方法的签名、调用约定、虚方法顺序；
+   - 只能"追加"：新方法、新属性、新枚举成员（集合仍 ≤32 位）、新单元、新导出。
+2. **运行时 VCL 必须唯一**：`designide60.bpl` 链接的是 `vcl60.bpl`。IDE 若静态链接自己的 VCL 副本，设计器会在"另一个 VCL"上工作，RTTI/`is`/DFM 流式全部错乱。所以**必须就地替换 `rtl60/vcl60/...` 运行时包**，与 d7studio 的做法一致。换句话说：补丁不是"给用户项目的增值项"，而是 IDE 能运行的前提。
+3. **补丁不得携带 Borland 代码**：只能发 delta（在用户本机用自己的文件还原），沿用 d7studio 的合规模型。
+
+---
+
+## 2. 现状取证（已量化的事实）
+
+以下全部在本机实测（D6 Update 2 + 已被 d7studio 打补丁的 D7 Update 1）。
+
+### 2.1 两套源码的规模
+
+| 项 | Delphi 6 | Delphi 7（已现代化） |
+|---|---|---|
+| Source 下 `.pas` | 549 | 709 |
+| 主题相关（Themes/UxTheme/XPMan） | **无** | 有（Themes 1816 行、UxTheme 3226 行） |
+| `TFrame` / `DoubleBuffered` / `WorkareaRect` / `UTF8Encode` | 有 | 有 |
+| 编译器内建 `UInt64` | **无** | 有（编译器级，非 System.pas 声明） |
+| 运行时包 | `rtl60/vcl60/vclx60/dbrtl60/vcldb60`（SysWOW64） | `*70`（Bin） |
+
+### 2.2 d7studio 的补丁可移植性（关键可行性证据）
+
+d7studio 的补丁只改 38 个 Borland 文件。把这 38 个文件的"现代化改动"用三方合并打到 D6 源文件上（base = D7 原版，ours = D7 现代化版，theirs = D6 版）：
+
+| 指标 | 数值 |
+|---|---|
+| 冲突块总数 | **30** |
+| 冲突最多的文件 | ActnMan 5、System 4、Tabs 3、CheckLst 3、StdCtrls 3、Forms 2、ComCtrls 2 |
+| 零冲突文件 | UrlMon、Outline、ImgList 等 |
+| 冲突占合并后行数比例 | < 0.5%（如 ComCtrls 21,269 行仅 2 处） |
+
+即：**D7 的 6.0→7.0 演进与现代化的改动几乎是正交的**，补丁可以搬。冲突集中在"两边都动过的段落"，可逐个手工裁决。
+
+参考量级：
+- D6→D7 原始差异（38 文件）：**+12,322 / −5,179 行**（SysUtils +5,786/−2,595、System +954/−1,105、ActnMan +1,424/−380、Classes +784/−368、ComCtrls +611/−155）。
+- D7 原版→D7 现代化版：**+22,867 / −1,594 行**（其中 getmem.inc +12,445、ShlObj +1,746、ImgList +1,396、CommCtrl +1,256、Dialogs +947）。
+
+### 2.3 ToolsAPI / 设计包
+
+| 项 | 数值 | 含义 |
+|---|---|---|
+| ToolsAPI 接口数 | D6 **100** / D7 **127** | D7 是超集，D6 无独有接口 |
+| D7 独有接口 | **27**（IOTAServices60、IOTAEditorServices60、IOTACodeInsight*、IOTAHighlighter、IOTAMessageServices50/60、IOTAThread60、IOTAToolsFilter* …） | 全部是"追加型"，可裁剪 |
+| IDE 从 designide70 导入的符号 | 251 | — |
+| 这 251 个里 designide60 缺的 | **8**（6 个是 D7 新增 Code Insight 接口类型 + `Vcleditors.RegActions/UnRegActions`） | 设计器 API 基本齐备 |
+| IDE 从 vcl70 导入的符号 | 822（缺 14） | 缺的全是 Themes/DPI（主题子系统） |
+| IDE 从 rtl70 导入的符号 | 699（缺 38） | TFormatSettings、Variants 内部例程、UxTheme、Utf8Mode、TStrings.NameValueSeparator/GetValueFromIndex、StrUtils.PosEx |
+| designide 单元（IDE 用了 16 个） | designide60 全部具备（DesignIntf、DesignEditors、Proxies、ComponentDesigner、PicEdit、DeskUtil、DeskForm、DockForm、DesignWindows、DesignMenus、IStreams、EditIntf、FileIntf、Events、ExptIntf、ToolIntf、ToolsAPI、VCLeditors） | 设计器路线成立 |
+| coreide 导出 | coreide60 **10,074** / coreide70 **10,524** | 专家兼容所需的 `GetTextAtLine`、`GetAttributeAtPos`、`MarkLinesDirty`、`EdRefresh`、`TIVCSClient`、`TCompilerOptions`、`TResEntry` 在 coreide60 中都存在 |
+
+### 2.4 IDE 源码对 D7 的依赖面（很小）
+
+| 依赖项 | 数量 | 备注 |
+|---|---|---|
+| `Themes` 单元 | 12 个文件 | — |
+| `ThemeServices` 调用 | 20 处 | 设计器绘制、边框等 |
+| `UxTheme` 单元 | 3 个文件 | — |
+| `XPMan` 引用 | 2 处（仅字符串/注释） | 换成 ModernMan 逻辑 |
+| DFM 里的 `ParentBackground` | **122 行 / 80 个 DFM** | D6 VCL 无此属性 → 唯一真正的 DFM 阻塞项 |
+| DFM 里其他 D6 缺失属性 | **0** | `DesignSize`/`TextHeight` 在 D6 也由 `DefineProperties` 提供 |
+| DFM 里 D7 专有 VCL 类 | **0** | 159 个类全部在 D6 中存在 |
+| `UInt64`（IDE 源码） | 2 处 | 编译器级缺失 |
+| `TFormatSettings` | 1 处（SdCompBar） | — |
+| `NameValueSeparator` | 2 处 | — |
+| 27 个 D7 专有 OTA 接口的使用 | 每个 1–2 行，最多 38 行（IOTAMessageGroup） | 可条件裁剪 |
+
+### 2.5 与版本无关、可直接复用的部分
+
+- **Scintilla 集成**：`Scintilla.dll` + `Lexilla.dll`（预编译 32 位）与 Delphi 版本无关。
+- **UTF-8 编译技巧**：`dcc32u8.exe` 与 `dcc32.exe` **字节完全相同**，只是旁边多了 `dcc32u8.exe.manifest`（`activeCodePage=UTF-8`）。D6 照做即可。
+- **FastMM4**：源码有 `VER140 / Delphi6` 分支（`BCB6OrDelphi6AndUp`），D6 可编译。
+- **manifest 单元**：ModernMan/ModernManUtf8 只有 26/33 行，纯资源；D6 可直接用。
+- **UxTheme.pas**：用 D6 编译器实测 **0 错误**编译通过；Themes.pas 只差 `ShellScaling.dcu`。
+- **IDE 主体**：设计器宿主、编辑器、调试器、专家、W11 组件、Git、AI 等约 23 万行中的 **95%+ 可原样复用**。
+
+---
+
+## 3. 可行性逐项判定
+
+| 问题 | 判定 | 依据 |
+|---|---|---|
+| IDE 源码能在 D6 编译？ | **能** | D7 专有 API 的接触面约 100–200 行；其余是 D6 已有的 RTL/VCL API |
+| 设计器能复用 Borland 设计包？ | **能（待 spike 确认行为差异）** | designide60 具备全部 16 个所需单元；缺的 8 个符号是 D7 追加项 |
+| RTL/VCL 现代化能移植？ | **能** | 三方合并仅 30 处冲突；补丁以"追加"为主 |
+| UTF-8 模式能实现？ | **能** | dcc32u8 技巧与 Utf8Mode shim 与版本无关；D6 有 UTF8Encode |
+| 每显示器 DPI 能实现？ | **能，但有边界** | 只能在"不改类布局"的前提下做；designide60 的对话框由 VCL 创建，会跟随缩放，但 Borland 手绘/固定尺寸的部分可能模糊 |
+| 补丁/安装器能做？ | **能，但要自己写生成器** | d7studio 只发布了 `patch.ps1`（应用/还原），**生成器 `build.ps1` 未随仓库发布**，需要重写 delta 生成 + 包重编译流水线 |
+| 第三方专家能跑？ | **大概率能，需实测** | D6 OTA 是子集；coreide60 具备关键导出；CnWizards/GExperts 的 D6 版用的是 D6 OTA |
+
+---
+
+## 4. 坑（按严重程度分级）
+
+### P0 — 会直接毁掉路线
+
+**P0-1 给 VCL 类加字段 = 全线崩塌**
+D7 相对 D6 在核心类上加了字段（实测）：`TCustomForm` +`FScreenSnap/FSnapBuffer`、`TApplication` +`FModalLevel/FOnModalBegin/FOnModalEnd`、`TCustomComboBox` +`FAutoCloseUp`、`TPageControl` +`FInSetActivePage`、`TToolBar` +`FTransparentSet/FHideClippedButtons`、`TCustomPanel` +`FParentBackgroundSet`、`TStrings` +`FNameValueSeparator`、`TThread` +`FSynchronize`、`TCustomActionManager` +10 个字段……
+**影响**：`designide60.bpl` 里 `TCustomForm`/`TPanel` 的子类按旧偏移放自己的字段 → 内存错乱；D6 自带的 dcl 包同理。
+**对策**：
+- 只允许追加方法与属性；主题/DPI 需要的"状态"用三种手段替代：①既有 `FControlStyle` 集合位（`csParentBackground`/`csNeedsBorderPaint` 追加到枚举尾部，集合仍是 4 字节，**布局不变**）；②侧表（`TObject → 状态` 的哈希/列表，d7studio 已用 `TFrameDpiTracker` 侧对象做过同类事）；③全局/每窗口表。
+- 建立"ABI 守门"检查：每次构建后对比补丁前后 `rtl60/vcl60` 的**类实例大小与 VMT 布局**（可用 `tdump` + 自写比对），任何字段变化即失败。
+
+**P0-2 D6 没有主题子系统**
+D6 完全没有 `Themes.pas`/`UxTheme.pas`/`XPMan.pas`；而 IDE 12 个单元用 `Themes`、20 处 `ThemeServices`、122 行 DFM `ParentBackground`。
+**影响**：不解决就编译不过；勉强删掉则界面回到 D6 的经典外观，且 DFM 流式报 "Property ParentBackground does not exist"。
+**对策**（分两步，见 WP2）：
+- 2a 功能优先：把 D7 的 `UxTheme.pas`（3,226 行，已证 D6 可编译）+ `Themes.pas` 子集移植为新单元；`TWinControl.ParentBackground` 属性用控制样式位实现（无字段）；`stored` 用函数比较默认值，保证 `ParentBackground = False` 仍会被写回 DFM。
+- 2b 视觉还原：把 D7 VCL 的主题绘制分支（Menus/ToolBar/PageControl/TreeView/ListView/Buttons/Panel）按需移植。
+
+**P0-3 编译器没有 `UInt64`**
+D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里有 **57 行**使用（Windows.pas、WindowsEx.pas、DwmApi.pas、ToolsAPI.pas）。
+**影响**：WindowsEx（10,052 行）大量指针/句柄/尺寸运算，直接替换可能引入无符号语义错误。
+**对策**：`UInt64 → Int64`（数值域内）或 `NativeUInt`；逐处审查比较、移位、除法；必要时拆成两个 32 位。写一组单元测试覆盖边界。
+
+### P1 — 会显著增加工作量或限制功能
+
+**P1-1 OTA 版本差**：27 个 D7 专有接口；否则 `ToolsAPI.pas` 一旦"升级"成 D7 版，`designide60.bpl`（用 D6 ToolsAPI 编译）会 QueryInterface 到错位的 vtable。
+**对策**：`ToolsAPI.pas` 保持 D6 原版声明（GUID 与方法顺序一字不改）；IDE 需要的扩展接口放到私有单元，不进入 `ToolsAPI`；IDE 的 OTA 对象只在 D6 接口上对外暴露。D7 专有实现（`IOTACodeInsightViewer`、`IOTAHighlighter`、`IOTAMessageServices50/60` 等）用 `{$IFDEF}` 整体裁掉，功能上对应"D6 专家看不到这些扩展"。
+
+**P1-2 designide60 与 designide70 的行为差异**：D7Studio 的设计器深度依赖 `Proxies.ChangeToProxyClass`、`IDesigner`、设计通知、属性编辑器注册。D6 的 designide60 是更早的版本（缺 8 个符号，其中 `Vcleditors.RegActions` 是 IDE 的 `InstallIdeHooks` 直接引用的）。
+**对策**：**已由 S2 关闭主要风险**——d7studio 并不使用 Borland 的 `TDesigner`，而是自己实现 `IDesigner`；它真正依赖的是 `Proxies.CreateSubClass/ChangeToProxyClass`（proxy 类缓存）、设计包注册与 DFM 流式，这三项在 D6 上实测可用。剩余：`RegActions/UnRegActions` 改为条件编译（D6 上跳过 IDE 动作注册），并逐项处理缺的 8 个符号。
+
+**P1-3 包名/路径/注册表的硬编码**：`Software\Borland\Delphi\7.0`、`designide70.bpl`、`dclstd70/dcldb70/dclsmp70`、`coreide70.bpl`、`LIBSUFFIX '70'`、`.dof` 的 `FileVersion=7.0`、bugreport 的 `rtl70/vcl70/...`、Debug DCU 路径 `$(DELPHI)\Lib\Debug`、`FramesBitmapModule`。
+**对策**：抽出 `SdTarget.pas`（约 30 处常量），一处切换；`coreide60.bpl` 的 frames 位图资源名要单独核对。
+
+**P1-4 编译器集成差异（14.0 vs 15.0）**：`-V`（TD32）、`-B`、`-$D`、`-LU`、包编译、`.dof/.cfg` 写法、警告编号（H2xxx 集合不同）、输出消息格式。
+**对策**：S4 已确认 `dcc32 -?` 帮助文本除版本号外逐字节相同、错误消息格式相同；包编译、`-B/-LU` 与警告编号在 WP1 首日建一条最小测试线复核，消息解析仍按版本分支。
+
+**P1-5 调试器符号**：IDE 自带 TD32 解析（`SdDbgTD32`）。D6 的 `dcc32 -V` 产生的 TD32 段/版本可能与 D7 不同。
+**对策**：S3 已静态确认 D6 与 D7 的 EXE 尾部都是 `FB09` 签名；M1 时用真实 D6 工程复测 `SdDbgTD32` 的解析路径，不兼容再补版本分支。
+
+**P1-6 设计包加载**：D6 的 46 个 `dcl*60.bpl` 要在打了补丁的 `vcl60` 上加载；`PACKAGEINFO` 格式相同，但包内可能检查 VCL 版本，或按资源名取位图。
+**对策**：逐个加载冒烟，记录失败清单；必要时跳过个别包。
+
+**P1-7 补丁生成器与"包重建"流水线缺失**：d7studio 仓库只发布应用脚本，`build.ps1` 不在其中；而 Borland 也没有提供 `rtl60/vcl60` 的 `.dpk`（D6 安装目录里只有 Demo 的包工程）。
+**对策**：照 d7studio 的构建模型自写：①用 `CreateDeltaW` 生成 delta（已实测可逐字节复现 d7studio 的 delta）；②从 Borland BPL 读包元数据（description / unit 列表 / requires / 加载地址）生成 `.dpk`，未改动的单元直接链接 Borland 的 DCU；③生成 manifest；④把"重编译后的包导出表 ⊇ Borland 导出表"作为构建门禁（`tdump -ee` 比对）。
+
+### P2 — 中等
+
+- **D6 语言方言**：`$WARN` 分组、可能的 `Exit(x)`、字符串 `case` 等零星不兼容；D6 编译器会一次性暴露，量级预计 <100 处。
+- **包间内存管理**：D6 用 `ShareMem/borlndmm.dll`；替换成 FastMM 版 `borlndmm.dll` 时，必须保持 Borland 的全部导出，且 `rtl60.bpl` 的内存管理器导出不变。
+- **UTF-8 shim 覆盖面**：`Utf8Mode` 要对进程内**所有** Delphi 模块（含 designide60/dcl*60）改 IAT，需逐包验证；老系统（< Win10 1903）自动退化。
+- **DPI 的边界**：`designide60` 的对话框会跟着我们的 VCL 缩放（它们是 `TForm`），但属性编辑器等手绘/固定行高的部分可能不随 DPI 变。
+- **补丁变体**：D6 有 Update 1/2、语言版本（英/德/法/日）、以及不同 SKU 的文件差异；SHA-256 变体表要重建，安装器要能识别并拒绝未知变体。
+- **32/64 位系统**：D6 的运行时包可能装在 `System32`（32 位系统）或 `SysWOW64`（64 位系统），两处都要处理。
+
+### P3 — 低
+
+- 667 处 "Delphi 7" 文本（绝大多数是注释）。
+- 图标/位图/模板等资源里的 D7 痕迹。
+- 文档与帮助链接。
+
+---
+
+## 5. 工作量估算
+
+> 以"熟悉 Delphi/VCL 与 d7studio 代码库"的 1 名工程师计；含测试但不含产品化包装。
+
+| WP | 内容 | 人日 | 不确定度 |
+|---|---|---|---|
+| WP0 | 基线 + 5 个 spike（designide60、dcc32 14.0、TD32、包加载、构建流水线） | 5 | 低 |
+| WP1 | RTL 补丁移植：Windows/Messages/CommCtrl/ShlObj/ShellAPI/CommDlg/WinSvc/UrlMon/ActiveX/Ole2/WinInet/Nsapi、System/SysUtils/Classes/Variants、FastMM、新单元（WindowsEx/ShellScaling/Utf8Mode/DwmApi/ShLwApi/BCrypt/WtsApi32/PowrProf/UserEnv/WinSock2）、UInt64 改造、重编译 `rtl60/dbrtl60` 并校验导出表 | 15 | 中 |
+| WP2 | VCL 补丁移植：Controls/Forms/StdCtrls/ComCtrls/Buttons/CheckLst/ExtCtrls/Grids/DBCtrls/DBGrids/FileCtrl/Outline/Tabs/ImgList/Menus/Dialogs/Clipbrd/ActnMan/Graphics；主题子系统（UxTheme + Themes + ModernMan）；ParentBackground；DPI 缩放；重编译 `vcl60/vclx60/vcldb60` | 20 | 中高 |
+| WP3 | IDE 源码 D6 化：OTA 裁剪、D7 API 替换、`SdTarget` 参数化（包名/注册表/后缀/.dof/coreide）、编译器集成、调试器、代码洞察、导入/模板/更新器 | 18 | 中 |
+| WP4 | 设计器与设计包集成：designide60/dcl*60 加载、proxy 表单、组件面板、属性编辑器、设计通知、专家冒烟 | 10 | 高 |
+| WP5 | 补丁与安装器：delta 生成器、包重编译流水线、`Update2` 变体/SHA 表、回滚、SysWOW64、卸载、VM 可测 | 8 | 中 |
+| WP6 | QA + 文档：Win10/11、D6 Update 2、locale、200%/150% DPI、第三方 expert、回归 | 12 | 中 |
+| — | 缓冲（约 22%） | 19 | — |
+| **合计** | | **≈ 108 人日** | |
+
+换算：1 人 **5 个月**左右；2 人并行 **2.5–3 个月**（WP1/WP2 可并行，WP3 依赖 WP1 的 Windows/RTL 单元，WP4 依赖 WP2）。
+
+里程碑：
+- **M1（WP0–WP3 结束）**：`d6studio.exe` 能启动、编辑/保存/编译/运行一个 D6 控制台工程（暂无设计器）。
+- **M2（WP4 结束）**：表单设计器 + 组件面板可用，D6 第三方专家（CnWizards 等）冒烟通过。
+- **M3（WP5–WP6 结束）**：安装包 + 补丁 + 还原 + 文档，在干净的 D6 Update 2 上从零安装成功。
+
+---
+
+## 6. 实施计划（阶段、交付物、验收）
+
+### Phase 0 — 预研 spike（5 人日）｜门禁 G0
+
+| Spike | 内容 | 状态 | 结论 |
+|---|---|---|---|
+| S1 | D6 编译现代化新单元 + 关键 RTL 文件的最小集 | 部分完成 | `UxTheme.pas` 用 D6 编译 **0 错误**；`WindowsEx.pas` 卡在 `UInt64`/`LONG_PTR` 等 6 个标识符（即 P0-3，已列入 WP1）；`Themes.pas` 只差 `ShellScaling.dcu`（依赖顺序问题，非阻塞） |
+| S2 | 宿主加载 `designide60.bpl` + `dclstd60.bpl`，走 proxy 类/设计器路径 | **通过（关键）** | D6 控制台宿主以 `-LUrtl;vcl;designide` 编译：designide60 静态加载成功、`LoadPackage('dclstd60.bpl')` 成功；`TForm`/`TButton` 创建与父子关系正常；`Proxies.CreateSubClass` + `ChangeToProxyClass`（d7studio 用于 frame 的同一模式）在 `TButton` 与 `TFrame` 上均生效，第二个实例正确变成缓存的 proxy 类；`GetComponentEditor` 返回非 nil；`WriteComponent` + `ObjectBinaryToText` 能流式出 `object Form1: TForm1`。唯一失败是"把普通子类当 proxy 类"的非法用法（AV，属预期） |
+| S3 | D6 `dcc32 -V` 产物能否被 `SdDbgTD32` 解析 | **通过（静态）** | D6 与 D7 的 EXE 尾部都是 `FB09` TD32 签名（`SdDbgTD32` 首先校验的就是它）；运行时解析待 IDE 编译后复测 |
+| S4 | D6 `dcc32` 命令行/输出/包编译实测 | **通过** | `dcc32 -?` 帮助文本除版本号外**逐字节相同**；错误消息格式相同（`File(line) Error: ...`） |
+| S5 | msdelta 生成/应用 | **通过（关键）** | 用 `CreateDeltaW(FileTypeSet=RAW, 0, 0, src, tgt, nil, nil, zeroGlobalOptions, nil, 0, deltaPath)` 重新生成 `Lib\Buttons.dcu` 的 delta，**与 d7studio 发布的 delta 逐字节相同**（7749 字节），`ApplyDeltaW` 回放后哈希一致 |
+
+> G0 判据：**五项全部通过**（S3 为静态通过，运行时复测放到 IDE 能编译之后）。S2 证明的正是 d7studio 实际依赖的路径——它不用 Borland 的 `TDesigner`，而是自己实现 `IDesigner`，但依赖 designide 的 proxy 类机制、设计包注册与 DFM 流式，这些在 D6 上均可用。
+> 结论：Phase 0 关闭，可以进入 WP1；fork 已就位（`d6studio\`）。
+> 仍需在后续阶段盯住的两项：重编译 `rtl60/vcl60` 的"导出表 ⊇ Borland"（S5 只证明了 delta 生成），以及 `Utf8Mode` 的 IAT shim（见第 9 节）。
+
+### Phase 1 — RTL 补丁（15 人日）
+- 三方合并 38 个文件中的 RTL 部分，裁决 30 处冲突里的 RTL 项（System 4、getmem.inc 1、Messages 1、CommDlg 1、ShlObj 1）。
+- `UInt64` 57 处改造 + 单测。
+- 新单元编译：WindowsEx、ShellScaling、Utf8Mode、DwmApi、ShLwApi、BCrypt、WtsApi32、PowrProf、UserEnv、WinSock2、FastMM4。
+- 重编译 `rtl60.bpl`、`dbrtl60.bpl`，**导出表 ⊇ Borland**，并用 D6 原版 `dcl*60.bpl` 加载验证。
+- 验收：`tdump` 导出对比通过；`Utf8Mode` 在 Win10 1903+ 生效；老系统退化正常。
+
+### Phase 2 — VCL 补丁（20 人日）
+- 2a（先做，约 8 人日）：UxTheme + Themes 子集 + `ParentBackground` + `csParentBackground/csNeedsBorderPaint` + 让 DFM 能流式；`vcl60.bpl` 可重编译、可被 `designide60` 加载。
+- 2b（约 7 人日）：主题绘制（Menus/ToolBar/PageControl/Tree/List/Buttons/Panel）。
+- 2c（约 5 人日）：DPI 缩放（Forms/Controls + 控件尺寸），**不得新增字段**。
+- 验收：D6 原版 dcl 包加载无错；IDE 的 122 个 DFM 全部能流式；200% DPI 下窗体缩放正确。
+
+### Phase 3 — IDE 移植（18 人日）
+- 先"能启动"：切断 D7 专有 OTA、`SdTarget` 参数化、编译器集成、编辑器可读写。
+- 再"能跑"：编译/运行/错误列表/代码洞察。
+- 最后"能调试"：TD32/断点/求值。
+- 验收：M1。
+
+### Phase 4 — 设计器与设计包（10 人日）
+- designide60 proxy 表单、设计通知、组件面板（PACKAGEINFO + 位图）、属性编辑器、`RegisterActionsProc` 条件化、coreide60 的 4 个编辑器例程与 `TIVCSClient` 兼容。
+- 验收：M2；组件面板拖放、双击事件、DFM 保存/加载、第三方 expert 加载。
+
+### Phase 5 — 补丁与安装器（8 人日）
+- 写 delta 生成器（msdelta P/Invoke）、清单、变体探测、回滚、SysWOW64、`-Check/-Restore`。
+- 验收：干净 D6 Update 2 上安装 → IDE 启动 → 还原 → D6 恢复原状（SHA 一致）。
+
+### Phase 6 — QA 与发布（12 人日）
+- 矩阵：Win10 21H2/22H2、Win11；D6 Update 2 英文；100/150/200% DPI；单/多显示器；UTF-8 模式开/关。
+- 第三方：CnWizards、GExperts（D6 版）、常见组件包的 DCU 链接。
+- 文档：现代化说明（对齐 MODERNIZATION.md）、差异与已知问题、补丁审计指南。
+
+---
+
+## 7. 技术路线（已选定：方案 B）
+
+| 方案 | 做法 | 优点 | 缺点 | 结论 |
+|---|---|---|---|---|
+| **B（已选）** | 复制 d7studio 为 `d6studio`，独立演进 | 改动自由；不必为保持双目标而到处条件编译，D6 化可以一次做彻底 | d7studio 的后续修复要手工挑选；两棵树会漂移 | ✅ 2026-11-30 决策，fork 已建立 |
+| A | 单一代码树 + `{$IFDEF D6STUDIO}` 目标开关 | 上游修复可合并；一套测试 | 23 万行里长期维护两套分支，移植期每一步都要双目标验证 | ❌ 未采用 |
+| C | 重写 IDE | — | 10 人年级别 | ❌ |
+
+实现约定（方案 B）：
+- 直接在副本上改，不背 `{$IFDEF D6STUDIO}` 的长期负担；D7 专有单元整段删除或替换。
+- 仍保留一个 `SdTarget.pas`（或等价单元）集中 D6 常量：包名、注册表根、`LIBSUFFIX`、`.dof` 版本、编译器名、RTL 模块名表，便于测试替换与将来复盘。
+- 补丁侧：`patch/` 下改为 D6 的 `Update2`（单一变体），`patch.ps1` 与 manifest 结构保持同构，只换文件名与哈希。
+- d7studio 的后续修复以"补丁/提交说明"形式手工挑选，不做自动 merge。
+- 名字层面：源码里 `D7Studio` / `designide70` / `coreide70` 等硬编码统一在 WP3 一次性改为 D6 值（清单见 P1-3），不提前零散改。
+
+---
+
+## 8. 决策记录（2026-11-30，已确认）
+
+| # | 问题 | 决定 |
+|---|---|---|
+| 1 | 范围 | IDE + 完整补丁（D6 用户项目也现代化） |
+| 2 | D6 基线 | 仅 Update 2 英文 |
+| 3 | 视觉标准 | 先 2a，再 2b；最终版必须完成 D7 主题绘制移植 |
+| 4 | 专家兼容 | 只保证 D6 OTA 子集 |
+| 5 | 代码组织 | 独立 fork（`d6studio\`），单独维护 |
+| 6 | 交付形态 | 与 d7studio 一致；安装器需可在干净虚拟机中测试 |
+
+> 仍然开放、但不阻塞 Phase 1 的两项：第三方专家（CnWizards/GExperts D6 版）的冒烟清单，以及安装器在 VM 中的测试基线镜像（Win10 22H2 + 干净 D6 Update 2）。
+
+---
+
+## 9. 未关闭项（Phase 0 之后的剩余风险）
+
+| # | 项目 | 状态 | 关闭时机 |
+|---|---|---|---|
+| 1 | designide60 的 `Proxies` / 设计包行为 | **已关闭**（S2：designide60 加载、dclstd60 加载、proxy 类缓存、组件编辑器、DFM 流式全部通过） | — |
+| 2 | `dcc32` 14.0 命令行/消息格式 | **基本关闭**（S4：帮助文本除版本号外逐字节相同、错误格式相同）；包编译与 `-B/-LU` 细节在 WP1 首日复核 | WP1 |
+| 3 | D6 TD32 是否被 `SdDbgTD32` 接受 | **静态通过**（S3：EXE 尾部同为 `FB09`）；运行时解析在 M1 复测 | M1 |
+| 4 | 补丁后 VCL 上 `dcl*60.bpl` 的加载 | 未测（需要先有打补丁的 `vcl60`） | Phase 2 |
+| 5 | 重编译 `rtl60/vcl60` 的导出表超集 | 未测。delta 生成已证明（S5 逐字节复现 d7studio 的 delta），但"从 BPL 元数据生成包项目、只链接未改动 DCU、导出表 ⊇ Borland"整条流水线要等 WP1 | Phase 1/2 |
+| 6 | `Utf8Mode` 的 IAT shim 对 Borland 包的安全性 | 未测 | Phase 1 |
+
+> 追加一个 Phase 0 才发现的事实：Borland 没有随 D6 提供 `rtl60/vcl60` 的 `.dpk` 工程（`Delphi6` 下只有 Demo 的 dpk）。d7studio 的做法是从 Borland BPL 里读**包元数据**（description、unit 列表、requires、加载地址）生成包工程，未改动的单元直接链接 Borland 的 DCU。D6 的构建器必须照此实现，这不是可选项。
+
+---
+
+## 10. 附录：关键数据出处
+
+| 结论 | 证据 |
+|---|---|
+| 38 个补丁文件、30 处冲突 | `git merge-file --diff3`（D7 原版为 base，D7 现代化版/D6 版为两侧） |
+| D6 无 `UInt64` | `dcc32` 14.0 编译 modernized `Windows.pas` 报 `Undeclared identifier: 'UInt64'` |
+| D6 无主题 | `Delphi6\Source` 无 `Themes.pas`/`UxTheme.pas`/`XPMan.pas` |
+| `UxTheme.pas` 可在 D6 编译 | 实测 3,471 行 / 0 错误 |
+| designide60 缺 8 个符号 | `tdump -ee` 导出对比（251 个导入符号） |
+| coreide60 具备专家例程 | `tdump -ee`（10,074 导出，含 4 个编辑器例程） |
+| DFM 仅缺 `ParentBackground` | 187 个属性名全量比对 + `DefineProperties` 核实 |
+| `dcc32u8` 与 `dcc32` 同哈希 | SHA-256 相同，差异只在 `.manifest` |
+| FastMM4 支持 D6 | 源码 `{$ifdef ver140} Delphi6` 与 `BCB6OrDelphi6AndUp` |
+| 补丁生成器未发布 | `patch/README.md` 指向 `build.ps1`，仓库/压缩包内均无该文件 |
+| delta 可逐字节复现 | `CreateDeltaW(RAW, 0, 0, src, tgt, nil, nil, zeroGlobalOptions, nil, 0, out)` 对 `Lib\Buttons.dcu` 生成的 delta 与 d7studio 发布件 SHA 相同（7749 字节） |
+| designide60 可被 D6 宿主使用 | S2：`-LUrtl;vcl;designide` 宿主加载 designide60 + dclstd60，`CreateSubClass/ChangeToProxyClass` 缓存、`GetComponentEditor`、`WriteComponent` 全部通过 |
+| Borland 不提供 rtl/vcl 的 `.dpk` | `Delphi6` 树内只有 Demo 的包工程；包工程必须由 BPL 元数据生成 |
+| 包元数据可读、内容已导出 | `GetPackageInfo` 实测：rtl60 = 76 units（无 requires）、vcl60 = 35（requires rtl60）、dbrtl60 = 7、vcldb60 = 10、vclx60 = 10；清单见 `tests/spikes/s6/packages.txt` |
