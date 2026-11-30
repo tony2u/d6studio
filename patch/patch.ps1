@@ -1,64 +1,66 @@
 <#
-  Applies the modernized RTL/VCL to an installed Delphi 7, and takes it back. modern\build.ps1
-  copies this script into modern\out\Patch, the folder it runs from, which holds the patch in two
-  variants, each built from the same sources on its own Delphi 7 at Update 1's level: Update1\ for
-  Borland's Delphi 7 with Update 1, Update1b\ for a Delphi 7 with Update 1 whose RTL/VCL binaries
-  differ from Borland's. Each variant's folder holds:
-    manifest.txt        a line per file of Bin, Lib and Source (lines that begin with ";" are
-                        comments):
-                          delta|<path below Delphi 7's folder>|<SHA-256 of that Delphi 7's file>|<SHA-256>|<size>
+  Applies the modernized RTL/VCL to an installed Delphi 6, and takes it back.
+  tools\pkg\Build-Patch.ps1 writes the patch this script runs from. It has one variant,
+  Update2\, made from Borland's Delphi 6 with Update 2 (the only 6.0 the modernisation is for).
+  Each variant's folder holds:
+    manifest.txt        a line per file of Bin, Lib, Source and the 32-bit system folder (lines
+                        that begin with ";" are comments):
+                          delta|<path below Delphi 6's folder>|<SHA-256 of that Delphi 6's file>|<SHA-256>|<size>
                           new|<path>||<SHA-256>|<size>
-    Delta\<path>.delta  what makes the file from that Delphi 7's (Windows' msdelta.dll)
-    New\<path>          a file Delphi 7 does not have
-  D7 Studio's Setup runs it too: -Check before its wizard, the patch as it installs, -Restore as
+                        A path of System\<name> is the 32-bit system folder's (SysWOW64).
+    Delta\<path>.delta  what makes the file from that Delphi 6's (Windows' msdelta.dll)
+    New\<path>          a file Delphi 6 does not have
+  D6 Studio's Setup runs it too: -Check before its wizard, the patch as it installs, -Restore as
   it uninstalls.
 
-  Usage:  powershell -File patch.ps1 [-Delphi <Delphi 7 folder>] [-Check | -Restore]
-    (none)    the patch. Before Delphi 7 changes, its six run-time packages must have Update 1's
+  Usage:  powershell -File patch.ps1 [-Delphi <Delphi 6 folder>] [-Check | -Restore]
+    (none)    the patch. Before Delphi 6 changes, its five run-time packages must have Update 2's
               versions, and every file a delta applies to must be, byte for byte, the file of
-              one variant's Delphi 7 - that variant is applied -, and every file the patch installs
-              is made in a temporary folder and must have the manifest's SHA-256. Then each file of
-              Delphi 7 it replaces is backed up, and the files are copied. A copy that fails puts
-              Delphi 7 back. Over an earlier patch, that one is taken back once the new files are
-              made, then the new one is applied.
-    -Check    the checks and the making only: Delphi 7 does not change.
+              the variant's Delphi 6 - and every file the patch installs is made in a temporary
+              folder and must have the manifest's SHA-256. Then each file of Delphi 6 it replaces
+              is backed up, and the files are copied. A copy that fails puts Delphi 6 back. Over
+              an earlier patch, that one is taken back once the new files are made, then the new
+              one is applied.
+    -Check    the checks and the making only: Delphi 6 does not change.
     -Restore  takes the patch back: the backed-up files are copied back, the files the patch
               added are deleted, and so are the folders it created when they are empty.
-  The installation: -Delphi; else, for the copy in <Delphi 7>\D7Studio, that Delphi 7; else
-  RootDir of HKCU / HKLM \Software\Borland\Delphi\7.0. Writing there usually needs an elevated
+  The installation: -Delphi; else, for the copy in <Delphi 6>\D6Studio, that Delphi 6; else
+  RootDir of HKCU / HKLM \Software\Borland\Delphi\6.0. Writing there usually needs an elevated
   PowerShell (Program Files).
 
-  The six run-time packages that Borland's installer put into the 32-bit system folder (SysWOW64)
-  are patched there too: Windows searches that folder before the PATH, so a program outside
-  Delphi 7's Bin would load them, not the patched ones in Bin. patch.txt and the backup name such a
-  file System\<name>.
+  Delphi 6's installer put the run-time packages into the 32-bit system folder (SysWOW64) and not
+  into Bin, so the manifest names them System\<name> and they are patched there. Windows searches
+  that folder before the PATH, so every program - and the IDE - loads the patched ones.
 
-  What it keeps in <Delphi 7>\D7Studio - D7 Studio's Setup keeps its own files there the same way:
-    Backup\<path>   each file of Delphi 7 that the patch replaced, as it was (System\<name>: one of
+  What it keeps in <Delphi 6>\D6Studio - D6 Studio's Setup keeps its own files there the same way:
+    Backup\<path>   each file of Delphi 6 that the patch replaced, as it was (System\<name>: one of
                     the 32-bit system folder)
-    new-files.txt   the files Delphi 7 did not have, a path below its folder each: those the patch
-                    added and those Setup added
+    new-files.txt   the files Delphi 6 did not have, a path below its folder each (or System\<name>):
+                    those the patch added and those Setup added
     patch.txt       what the patch installed, a path each, and the folders it created (with a
                     trailing backslash): what -Restore takes back
     patch.ps1       a copy of this script, which takes the patch back without the patch folder
   A file is backed up only once: never when the backup has it or new-files.txt lists it, so an
-  earlier patch's or Setup's files are never taken for Delphi 7's. Delphi 7's own file at a path is
+  earlier patch's or Setup's files are never taken for Delphi 6's. Delphi 6's own file at a path is
   the backup's, else its folder's unless new-files.txt lists it, else - for Bin - the backup's
-  System\<name>, else the one in the 32-bit system folder, where Delphi 7's installer puts the
+  System\<name>, else the one in the 32-bit system folder, where Delphi 6's installer puts the
   run-time packages.
 
-  It refuses while a program runs from Delphi 7's Bin, and -Restore refuses while D7 Studio is
+  It refuses while a program runs from Delphi 6's Bin, and -Restore refuses while D6 Studio is
   installed (it runs on the modernized run-time packages: its uninstaller takes the patch back).
 
-  Exit codes: 0 done (also: nothing to take back); 1 refused or failed, Delphi 7 not changed (or
-  put back); 2 Delphi 7 could not be put back completely - the files are named, what is left is
-  kept in <Delphi 7>\D7Studio, and -Restore can be run again.
+  Exit codes: 0 done (also: nothing to take back); 1 refused or failed, Delphi 6 not changed (or
+  put back); 2 Delphi 6 could not be put back completely - the files are named, what is left is
+  kept in <Delphi 6>\D6Studio, and -Restore can be run again.
   Every run that ends with 0 writes "patch.ps1: done" as its last line. A caller takes exit code 0
   as success only with that line: a powershell.exe that does not run scripts (Wine's) also ends
   with 0.
 #>
 param(
   [string]$Delphi = '',
+  # the 32-bit system folder the manifest's System\<name> files are in: the
+  # platform's (SysWOW64). A test can point it at a copy; nothing else should.
+  [string]$SystemFolder = '',
   [switch]$Check,
   [switch]$Restore
 )
@@ -85,7 +87,7 @@ function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm
 
 function New-PathSet { New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase) }
 
-# the lines of a list file written by this script or by D7 Studio's Setup (ANSI, a path each)
+# the lines of a list file written by this script or by D6 Studio's Setup (ANSI, a path each)
 function Read-List([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
   @([IO.File]::ReadAllLines($Path, [Text.Encoding]::Default) | Where-Object { $_ })
@@ -124,38 +126,42 @@ try {
   if ($Check -and $Restore) { Stop-Patch 1 @('-Check and -Restore exclude each other.') }
 
   # ---- the installation ----
-  if (-not $Delphi -and (Split-Path $patchDir -Leaf) -eq 'D7Studio') {
+  if (-not $Delphi -and (Split-Path $patchDir -Leaf) -eq 'D6Studio') {
     $parent = Split-Path $patchDir
     if (Test-Path -LiteralPath (Join-Path $parent 'Bin\dcc32.exe')) { $Delphi = $parent }
   }
   if (-not $Delphi) {
-    foreach ($k in 'HKCU:\Software\Borland\Delphi\7.0', 'HKLM:\SOFTWARE\WOW6432Node\Borland\Delphi\7.0', 'HKLM:\SOFTWARE\Borland\Delphi\7.0') {
+    foreach ($k in 'HKCU:\Software\Borland\Delphi\6.0', 'HKLM:\SOFTWARE\WOW6432Node\Borland\Delphi\6.0', 'HKLM:\SOFTWARE\Borland\Delphi\6.0') {
       $r = (Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue).RootDir
       if ($r) { $Delphi = $r; break }
     }
   }
-  if (-not $Delphi) { Stop-Patch 1 @('No Delphi 7 installation was found (RootDir of HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE\Software\Borland\Delphi\7.0): pass -Delphi <folder>.') }
+  if (-not $Delphi) { Stop-Patch 1 @('No Delphi 6 installation was found (RootDir of HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE\Software\Borland\Delphi\6.0): pass -Delphi <folder>.') }
   $Delphi = $Delphi.TrimEnd('\')
   $bin = Join-Path $Delphi 'Bin'
-  if (-not (Test-Path -LiteralPath (Join-Path $bin 'dcc32.exe'))) { Stop-Patch 1 @("$Delphi is not a Delphi 7 folder: it has no Bin\dcc32.exe.") }
-  "Delphi 7: $Delphi"
+  if (-not (Test-Path -LiteralPath (Join-Path $bin 'dcc32.exe'))) { Stop-Patch 1 @("$Delphi is not a Delphi 6 folder: it has no Bin\dcc32.exe.") }
+  "Delphi 6: $Delphi"
 
-  $studio = Join-Path $Delphi 'D7Studio'
+  $studio = Join-Path $Delphi 'D6Studio'
   $backup = Join-Path $studio 'Backup'
   $newList = Join-Path $studio 'new-files.txt'
   $patchList = Join-Path $studio 'patch.txt'
   $selfCopy = Join-Path $studio 'patch.ps1'
-  $systemX86 = [Environment]::GetFolderPath('SystemX86')
+  $systemX86 = if ($SystemFolder) {
+    if (-not (Test-Path -LiteralPath $SystemFolder -PathType Container)) { Stop-Patch 1 @("$SystemFolder is not a folder.") }
+    (Resolve-Path -LiteralPath $SystemFolder).Path
+  }
+  else { [Environment]::GetFolderPath('SystemX86') }
 
-  # D7 Studio installed by its Setup: its uninstaller in D7Studio\ and its EXE in Bin
-  $setupInstalled = (Test-Path -LiteralPath (Join-Path $bin 'D7Studio.exe')) -and
+  # D6 Studio installed by its Setup: its uninstaller in D6Studio\ and its EXE in Bin
+  $setupInstalled = (Test-Path -LiteralPath (Join-Path $bin 'D6Studio.exe')) -and
     @(Get-ChildItem -LiteralPath $studio -Filter 'unins*.exe' -File -ErrorAction SilentlyContinue).Count -gt 0
   $patched = Test-Path -LiteralPath $patchList -PathType Leaf
   if ($setupInstalled -and -not $patched) {
-    Stop-Patch 1 @('D7 Studio is installed by a Setup that patched Delphi 7 itself: uninstall it (Windows'' Settings, Apps) first.')
+    Stop-Patch 1 @('D6 Studio is installed by a Setup that patched Delphi 6 itself: uninstall it (Windows'' Settings, Apps) first.')
   }
   if ($Restore -and $setupInstalled) {
-    Stop-Patch 1 @('D7 Studio is installed: it runs on the modernized run-time packages. Its uninstaller (Windows'' Settings, Apps) takes the patch back.')
+    Stop-Patch 1 @('D6 Studio is installed: it runs on the modernized run-time packages. Its uninstaller (Windows'' Settings, Apps) takes the patch back.')
   }
 
   # the programs that run from Bin: their run-time packages could not be replaced
@@ -163,11 +169,11 @@ try {
     $running = @(Get-CimInstance Win32_Process -Property ExecutablePath -ErrorAction SilentlyContinue |
       Where-Object { $_.ExecutablePath -and ((Split-Path $_.ExecutablePath) -eq $bin) } |
       ForEach-Object { Split-Path $_.ExecutablePath -Leaf } | Sort-Object -Unique)
-    if ($running.Count) { Stop-Patch 1 (@("These programs run from $bin`:") + $running + 'Close them, then run the patch again. Delphi 7 was not changed.') }
+    if ($running.Count) { Stop-Patch 1 (@("These programs run from $bin`:") + $running + 'Close them, then run the patch again. Delphi 6 was not changed.') }
   }
 
   # the file a path of patch.txt names: System\<name> is the 32-bit system folder's, the others are
-  # below Delphi 7's folder
+  # below Delphi 6's folder
   function Get-Target([string]$Rel) {
     if ($Rel -match '^System\\(.+)$') { return Join-Path $systemX86 $Matches[1] }
     Join-Path $Delphi $Rel
@@ -182,7 +188,7 @@ try {
       if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
       $probe = Join-Path $d ('d7x-patch-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.tmp')
       try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force }
-      catch { Stop-Patch 1 @("$d cannot be written: run the patch from an elevated PowerShell (Run as administrator). Delphi 7 was not changed.") }
+      catch { Stop-Patch 1 @("$d cannot be written: run the patch from an elevated PowerShell (Run as administrator). Delphi 6 was not changed.") }
     }
   }
 
@@ -229,7 +235,7 @@ try {
     Remove-EmptyFolders $backup
     if ($added.Count) { Write-List $newList $added.ToArray() }
     elseif (Test-Path -LiteralPath $newList) { Remove-Item -LiteralPath $newList -Force }
-    "Taken back: $back file(s) of Delphi 7 copied back from the backup, $deleted file(s) the patch added deleted"
+    "Taken back: $back file(s) of Delphi 6 copied back from the backup, $deleted file(s) the patch added deleted"
     $script:restoreFailed = $failed
     if ($failed.Count) {
       # what is left to take back, for a later -Restore
@@ -243,36 +249,39 @@ try {
   }
   function Stop-NotRestored([string]$Intro) {
     Stop-Patch 2 (@($Intro) + (Limit-List @($script:restoreFailed | ForEach-Object { Get-Target $_ })) +
-      "Delphi 7's files are kept in $backup and patch.txt there lists them: close the programs that use them and run patch.ps1 -Restore again.")
+      "Delphi 6's files are kept in $backup and patch.txt there lists them: close the programs that use them and run patch.ps1 -Restore again.")
   }
 
   if ($Restore) {
-    if (-not $patched) { "Delphi 7 holds no patch of this script: nothing to take back"; $Done; exit 0 }
+    if (-not $patched) { "Delphi 6 holds no patch of this script: nothing to take back"; $Done; exit 0 }
     Test-Running
     Test-Writable -System:(@(Read-List $patchList | Where-Object { $_ -match '^System\\' }).Count -gt 0)
     Restore-Patch
     if ($script:restoreFailed.Count) { Stop-NotRestored 'These files could not be put back:' }
-    "Delphi 7 is as it was before the patch ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
+    "Delphi 6 is as it was before the patch ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
     $Done
     exit 0
   }
 
-  # ---- the patch: the variants' manifest.txt ----
+  # ---- the patch: the variant's manifest.txt ----
+  # Delphi 6 has a single 6.0 that the modernisation is made for: Update 2. (The
+  # variant mechanism is D7 Studio's; it stays so that a variant can be added
+  # the same way, but there is one here.)
   $variants = @(
-    [pscustomobject]@{ Name = 'Update1'; Title = "Borland's Delphi 7 with Update 1" }
-    [pscustomobject]@{ Name = 'Update1b'; Title = 'Delphi 7 with Update 1 (variant Update1b)' }
+    [pscustomobject]@{ Name = 'Update2'; Title = "Borland's Delphi 6 with Update 2" }
   )
   foreach ($v in $variants) {
     $v | Add-Member Dir (Join-Path $patchDir $v.Name)
     $manifest = Join-Path $v.Dir 'manifest.txt'
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
-      Stop-Patch 1 @("$patchDir holds no complete patch ($($v.Name)\manifest.txt): run the copy of patch.ps1 in modern\out\Patch, which modern\build.ps1 writes.")
+      Stop-Patch 1 @("$patchDir holds no complete patch ($($v.Name)\manifest.txt): run tools\pkg\Build-Patch.ps1, which writes it.")
     }
     $list = New-Object System.Collections.Generic.List[object]
     foreach ($l in [IO.File]::ReadAllLines($manifest)) {
       if (-not $l.Trim() -or $l.StartsWith(';')) { continue }
       $f = $l.Split('|')
-      if ($f.Count -ne 5 -or $f[0] -notin 'delta', 'new' -or $f[1] -notmatch '^(Bin|Lib|Source)\\' -or $f[1] -match '\.\.|:' -or
+      if ($f.Count -ne 5 -or $f[0] -notin 'delta', 'new' -or $f[1] -notmatch '^(Bin|Lib|Source|System)\\' -or $f[1] -match '\.\.|:' -or
+          ($f[1] -match '^System\\' -and $f[1] -notmatch '^System\\[^\\]+$') -or
           $f[3] -notmatch '^[0-9a-f]{64}$' -or ($f[0] -eq 'delta' -and $f[2] -notmatch '^[0-9a-f]{64}$')) {
         Stop-Patch 1 @("${manifest}: not a line of the patch: $l")
       }
@@ -284,11 +293,19 @@ try {
   $added = New-PathSet
   foreach ($l in (Read-List $newList)) { [void]$added.Add($l) }
 
-  # Delphi 7's own file at Rel: the backup's, else its folder's unless new-files.txt lists it,
-  # else - for Bin - the 32-bit system folder's; $null when there is none
+  # Delphi 6's own file at Rel: the backup's, else its folder's unless new-files.txt lists it,
+  # else - for Bin - the 32-bit system folder's, where Delphi 6 keeps the run-time packages;
+  # $null when there is none
   function Find-Original([string]$Rel) {
     $p = Join-Path $backup $Rel
     if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    if ($Rel -match '^System\\([^\\]+)$') {
+      if (-not $added.Contains($Rel)) {
+        $p = Join-Path $systemX86 $Matches[1]
+        if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+      }
+      return $null
+    }
     $p = Join-Path $Delphi $Rel
     if (-not $added.Contains($Rel) -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
     if ($Rel -match '^Bin\\([^\\]+)$') {
@@ -301,26 +318,26 @@ try {
   }
 
   # ---- the checks ----
-  # the six run-time packages: Delphi 7 Update 1's file versions (Update 1's readme_upd1.txt;
-  # vcldb70 7.0.8.3 is the Delphi 7.1 Database supplemental's, readme_db_upd1.txt)
-  $update1 = [ordered]@{
-    rtl70 = @('7.0.8.1'); vcl70 = @('7.0.8.1'); vclx70 = @('7.0.4.453'); dbrtl70 = @('7.0.8.2')
-    vcldb70 = @('7.0.8.1', '7.0.8.3'); vclactnband70 = @('7.0.4.453')
+  # the five run-time packages: Delphi 6 Update 2's file versions (read from the build on the
+  # install the patch was made from; Update 2 is the only 6.0 the modernisation is for)
+  $update2 = [ordered]@{
+    rtl60 = @('6.0.6.243'); vcl60 = @('6.0.6.240'); dbrtl60 = @('6.0.6.240')
+    vcldb60 = @('6.0.6.240'); vclx60 = @('6.0.6.163')
   }
   $problems = New-Object System.Collections.Generic.List[string]
-  foreach ($name in $update1.Keys) {
-    $path = Find-Original "Bin\$name.bpl"
-    if (-not $path) { $problems.Add("$name.bpl: Delphi 7's is neither in $bin nor in $systemX86"); continue }
+  foreach ($name in $update2.Keys) {
+    $path = Find-Original "System\$name.bpl"
+    if (-not $path) { $problems.Add("$name.bpl: Delphi 6's is not in $systemX86"); continue }
     $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
     $version = '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart
     if ($v.CompanyName -ne 'Borland Software Corporation') { $problems.Add("${path}: no version information of Borland's") }
-    elseif ($version -notin $update1[$name]) { $problems.Add("${path}: version $version, Update 1's is " + ($update1[$name] -join ' or ')) }
+    elseif ($version -notin $update2[$name]) { $problems.Add("${path}: version $version, Update 2's is " + ($update2[$name] -join ' or ')) }
   }
   if ($problems.Count) {
-    Stop-Patch 1 (@("The run-time packages of Delphi 7 are not Delphi 7 Update 1's:") + $problems +
-      "The modernized run-time packages and units are made from Update 1's (Delphi 7.1, build 8.1) and replace only those: install Delphi 7 Update 1 first. Delphi 7 was not changed.")
+    Stop-Patch 1 (@("The run-time packages of Delphi 6 are not Delphi 6 Update 2's:") + $problems +
+      "The modernized run-time packages and units are made from Update 2's and replace only those: install Delphi 6 Update 2 first. Delphi 6 was not changed.")
   }
-  # the variant: every file one of its deltas applies to is that variant's Delphi 7's, as shipped
+  # the variant: every file its deltas apply to is that variant's Delphi 6's, as shipped
   $hashes = @{}
   $variant = $null
   $closest = $null
@@ -337,9 +354,9 @@ try {
     if (-not $closest -or $mismatch.Count -lt $closest.Mismatch.Count) { $closest = $v }
   }
   if (-not $variant) {
-    Stop-Patch 1 (@("Delphi 7's files are those of none of the Delphi 7 Update 1 builds the patch is made for. These differ from the files of variant $($closest.Name):") +
+    Stop-Patch 1 (@("Delphi 6's files are not the files of the Delphi 6 Update 2 the patch is made for. These differ:") +
       (Limit-List $closest.Mismatch.ToArray()) +
-      "The modernized files are made from those files, each as shipped, and their differences. Delphi 7 was not changed.")
+      "The modernized files are made from those files, each as shipped, and their differences. Delphi 6 was not changed.")
   }
   $entries = $variant.Entries
   $deltas = @($entries | Where-Object { $_.Kind -eq 'delta' })
@@ -353,7 +370,7 @@ try {
     if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { $problems.Add("$src`: missing") }
     elseif ($e.Kind -eq 'new' -and (Get-Sha256 $src) -ne $e.Hash) { $problems.Add("$src`: not the file manifest.txt names") }
   }
-  if ($problems.Count) { Stop-Patch 1 (@("The patch in $patchDir is not complete:") + (Limit-List $problems.ToArray()) + 'Delphi 7 was not changed.') }
+  if ($problems.Count) { Stop-Patch 1 (@("The patch in $patchDir is not complete:") + (Limit-List $problems.ToArray()) + 'Delphi 6 was not changed.') }
 
   # ---- the modernized files, made in a temporary folder ----
   if (-not ('D7xPatchDelta' -as [type])) {
@@ -376,29 +393,19 @@ public static class D7xPatchDelta {
     $e.Source = $made
   }
   if ($problems.Count) {
-    Stop-Patch 1 (@("The modernized files could not be made from these files of Delphi 7 and their deltas:") + (Limit-List $problems.ToArray()) + 'Delphi 7 was not changed.')
+    Stop-Patch 1 (@("The modernized files could not be made from these files of Delphi 6 and their deltas:") + (Limit-List $problems.ToArray()) + 'Delphi 6 was not changed.')
   }
-  "Made and checked: the $($deltas.Count) files from Delphi 7's and their deltas"
+  "Made and checked: the $($deltas.Count) files from Delphi 6's and their deltas"
 
-  # the files of Bin that Delphi 7 keeps in the 32-bit system folder (Borland's installer puts the
-  # run-time packages there, and Windows looks there before the PATH): patched there too
-  $systemEntries = New-Object System.Collections.Generic.List[object]
-  foreach ($e in $entries) {
-    if ($e.Rel -notmatch '^Bin\\([^\\]+)$') { continue }
-    $name = $Matches[1]
-    $own = (Test-Path -LiteralPath (Join-Path $Delphi $e.Rel) -PathType Leaf) -and -not $added.Contains($e.Rel)
-    if ($own) { continue }
-    if ((Test-Path -LiteralPath (Join-Path $backup "System\$name") -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $systemX86 $name) -PathType Leaf)) {
-      $systemEntries.Add([pscustomobject]@{ Kind = $e.Kind; Rel = "System\$name"; BaseHash = $e.BaseHash; Hash = $e.Hash; Source = $e.Source })
-    }
-  }
-  foreach ($e in $systemEntries) { $entries.Add($e) }
-  if ($systemEntries.Count) { "Also for $systemX86, where Delphi 7 keeps them: " + (($systemEntries | ForEach-Object { $_.Rel.Substring(7) }) -join ', ') }
+  # the files the manifest puts in the 32-bit system folder, where Delphi 6's installer put the
+  # run-time packages (Windows looks there before the PATH, so every program loads them)
+  $systemEntries = @($entries | Where-Object { $_.Rel -match '^System\\' })
+  if ($systemEntries.Count) { "Also for $systemX86, where Delphi 6 keeps them: " + (($systemEntries | ForEach-Object { $_.Rel.Substring(7) }) -join ', ') }
 
   if ($Check) {
     Test-Writable -System:($systemEntries.Count -gt 0)
-    if ($patched) { "Delphi 7 holds an earlier patch, which the patch would take back first" }
-    "Check passed: Delphi 7 can be patched; it was not changed ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
+    if ($patched) { "Delphi 6 holds an earlier patch, which the patch would take back first" }
+    "Check passed: Delphi 6 can be patched; it was not changed ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
     $Done
     exit 0
   }
@@ -448,9 +455,9 @@ public static class D7xPatchDelta {
     }
     Remove-Item -LiteralPath $patchList, $selfCopy -Force -ErrorAction SilentlyContinue
     if (-not $hadStudio) { Remove-EmptyFolders $studio }
-    Stop-Patch 1 @("Delphi 7's files could not be backed up to $backup`: $why", 'Delphi 7 was not changed.')
+    Stop-Patch 1 @("Delphi 6's files could not be backed up to $backup`: $why", 'Delphi 6 was not changed.')
   }
-  "Backed up: $($savedNow.Count) file(s) of Delphi 7 to $backup; $($addedNow.Count) file(s) Delphi 7 does not have"
+  "Backed up: $($savedNow.Count) file(s) of Delphi 6 to $backup; $($addedNow.Count) file(s) Delphi 6 does not have"
 
   # ---- the files ----
   $copied = 0
@@ -466,11 +473,11 @@ public static class D7xPatchDelta {
   catch {
     $why = "$current could not be written: $($_.Exception.Message)"
     Restore-Patch
-    if ($script:restoreFailed.Count) { Stop-NotRestored "$why`r`nDelphi 7 could not be put back: these files are not Delphi 7's:" }
-    Stop-Patch 1 @($why, 'Delphi 7 was put back as it was.')
+    if ($script:restoreFailed.Count) { Stop-NotRestored "$why`r`nDelphi 6 could not be put back: these files are not Delphi 6's:" }
+    Stop-Patch 1 @($why, 'Delphi 6 was put back as it was.')
   }
   $where = if ($systemEntries.Count) { " and $systemX86" } else { '' }
-  "Patched: $copied file(s) in $Delphi\Bin, Lib and Source$where ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
+  "Patched: $copied file(s) in $Delphi$where ({0:N1} s)" -f $sw.Elapsed.TotalSeconds
   "patch.ps1 -Restore (also $selfCopy -Restore) takes the patch back"
   $Done
   exit 0

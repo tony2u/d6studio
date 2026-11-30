@@ -1,28 +1,35 @@
 # Build-PatchResources.ps1
 #
-# Compiles the resource scripts that d6studio adds (not the ones d7studio
-# already ships) into the binary files the installer ships:
+# Compiles the resource scripts whose .res the patch installs into
+# work\res\Lib, where the package and unit builds find them:
 #
-#   patch\Update1\New\Source\Vcl\<name>.rc + .manifest
-#     -> patch\Update1\New\Lib\<name>.res
-#
-# Delphi 7's Lib has WindowsXP.res, which XPMan.pas links with {$R
-# WindowsXP.res}; Delphi 6's Lib does not, so d6studio supplies its own. The
-# .rc and the manifest it points at are ours, so the patch ships no Borland
-# file: brcc32 builds the .res from them.
+#   WindowsXP.res   XPMan.pas links it with {$R WindowsXP.res}. Delphi 7's Lib
+#                   has it, Delphi 6's does not. The .rc and the manifest are
+#                   ours (tools\pkg\resources), so the patch ships no Borland
+#                   file: brcc32 builds the .res from them.
+#   ModernMan.res,  the units the modernisation adds for the manifest
+#   ModernManUtf8.res
+#                   (ModernMan.pas has {$R ModernMan.res}). The .rc and the
+#                   manifest are part of the new sources (work\src\Source\Vcl,
+#                   from Delphi 7), so the patch ships them as sources too and
+#                   the .res is built from them here.
 #
 # brcc32 writes no timestamp into a .res, so the output is reproducible; the
-# SHA-256 and size that go into patch\Update1\manifest.txt are those of the
-# file this script writes.
+# SHA-256 and size that go into patch\Update2\manifest.txt are those of the
+# files this script writes.
 #
 # Example:
 #   .\Build-PatchResources.ps1
 #   .\Build-PatchResources.ps1 -Check     # report stale/missing outputs
 
 param(
-  [string]$ResSrc = (Join-Path $PSScriptRoot '..\..\patch\Update1\New\Source\Vcl'),
-  [string]$OutDir = (Join-Path $PSScriptRoot '..\..\patch\Update1\New\Lib'),
-  [string[]]$Names = @('WindowsXP'),
+  # directories searched for <name>.rc (and its .manifest), in order
+  [string[]]$ResSrcs = @(
+    (Join-Path $PSScriptRoot 'resources'),
+    (Join-Path $PSScriptRoot '..\..\work\src\Source\Vcl')
+  ),
+  [string]$OutDir = (Join-Path $PSScriptRoot '..\..\work\res\Lib'),
+  [string[]]$Names = @('WindowsXP', 'ModernMan', 'ModernManUtf8'),
   [string]$Brcc32,
   [switch]$Check
 )
@@ -38,20 +45,26 @@ if (-not $Brcc32) {
 }
 if (-not $Brcc32 -or -not (Test-Path -LiteralPath $Brcc32)) { throw 'brcc32.exe not found; pass -Brcc32' }
 
-$ResSrc = (Resolve-Path -LiteralPath $ResSrc).Path
+$ResSrcs = @($ResSrcs | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+if ($ResSrcs.Count -eq 0) { throw 'No resource source directory found' }
+if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 
 $stale = 0
 foreach ($name in $Names) {
-  $rc = Join-Path $ResSrc "$name.rc"
-  if (-not (Test-Path -LiteralPath $rc)) { throw "Missing: $rc" }
+  $rc = $null
+  foreach ($d in $ResSrcs) {
+    $c = Join-Path $d "$name.rc"
+    if (Test-Path -LiteralPath $c) { $rc = $c; break }
+  }
+  if (-not $rc) { throw "Missing $name.rc in: $($ResSrcs -join ', ')" }
   $res = Join-Path $OutDir "$name.res"
 
   if ($Check) {
     $isStale = $true
     if (Test-Path -LiteralPath $res) {
       $resTime = (Get-Item -LiteralPath $res).LastWriteTimeUtc
-      $srcTime = ($rc, (Join-Path $ResSrc "$name.manifest") |
+      $srcTime = ($rc, (Join-Path (Split-Path -Parent $rc) "$name.manifest") |
         Where-Object { Test-Path -LiteralPath $_ } |
         ForEach-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } |
         Measure-Object -Maximum).Maximum
@@ -62,7 +75,8 @@ foreach ($name in $Names) {
     continue
   }
 
-  Push-Location -LiteralPath $ResSrc
+  $srcDir = Split-Path -Parent $rc
+  Push-Location -LiteralPath $srcDir
   try {
     $log = & $Brcc32 "$name.rc" 2>&1 | Out-String
     $code = $LASTEXITCODE
@@ -72,11 +86,11 @@ foreach ($name in $Names) {
   }
   if ($code -ne 0) { throw ("brcc32 failed for {0}.rc:`n{1}" -f $name, $log) }
 
-  $built = Join-Path $ResSrc "$name.res"
+  $built = Join-Path $srcDir "$name.res"
   if (-not (Test-Path -LiteralPath $built)) { throw "brcc32 did not write $built" }
   Move-Item -LiteralPath $built -Destination $res -Force
   $hash = (Get-FileHash -LiteralPath $res -Algorithm SHA256).Hash.ToLowerInvariant()
-  Write-Output ("built        {0,-16} {1,6} bytes  sha256 {2}" -f "$name.res", (Get-Item -LiteralPath $res).Length, $hash)
+  Write-Output ("built        {0,-20} {1,6} bytes  sha256 {2}" -f "$name.res", (Get-Item -LiteralPath $res).Length, $hash)
 }
 
 if ($Check) {

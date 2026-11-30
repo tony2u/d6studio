@@ -80,6 +80,16 @@ $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 $srcDirs = Get-ChildItem -LiteralPath $SourceRoot -Recurse -Directory |
   Select-Object -ExpandProperty FullName
 
+# nothing compiled in the source tree: such a .dcu is in the unit path, and the
+# packages would link it instead of compiling the unit, silently (dcc32 writes
+# one next to System.pas when it compiles SysConst/Types for -Y, for instance).
+$stray = @(Get-ChildItem -LiteralPath $SourceRoot -Recurse -Include *.dcu, *.dcp, *.bpl -File |
+  Select-Object -ExpandProperty FullName)
+if ($stray.Count -gt 0) {
+  throw ("Compiled files in the source tree (they would be linked instead of the sources):`n  " +
+    (($stray | Select-Object -First 10) -join "`n  "))
+}
+
 $defines = @()
 if ($Defines.Count -gt 0) { $defines = @('-D' + ($Defines -join ';')) }
 

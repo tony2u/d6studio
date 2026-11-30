@@ -1,0 +1,13 @@
+// WindowsXP.res - the manifest XPMan.pas links in with {$R WindowsXP.res}.
+//
+// Delphi 7 ships this resource in its Lib; Delphi 6 does not, so d6studio
+// builds it from this file and installs it as Lib\WindowsXP.res. The manifest
+// asks Windows for the common controls 6 (the visual styles) and is the same
+// one Delphi 7's resource carries, so a D6 project that uses XPMan produces
+// the same executable resource as it would under Delphi 7.
+//
+// Rebuild: tools\pkg\Build-PatchResources.ps1
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+1 24 "WindowsXP.manifest"
