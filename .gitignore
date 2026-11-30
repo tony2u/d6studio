@@ -1,0 +1,13 @@
+# build outputs of dcc32 and of the package rebuild
+*.dcu
+*.dcp
+*.bpl
+*.exe
+*.map
+*.tds
+*.log
+*.drc
+
+# scratch build trees
+/_build/
+/out/

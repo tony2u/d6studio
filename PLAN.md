@@ -314,10 +314,10 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 | # | 项目 | 状态 | 关闭时机 |
 |---|---|---|---|
 | 1 | designide60 的 `Proxies` / 设计包行为 | **已关闭**（S2：designide60 加载、dclstd60 加载、proxy 类缓存、组件编辑器、DFM 流式全部通过） | — |
-| 2 | `dcc32` 14.0 命令行/消息格式 | **基本关闭**（S4：帮助文本除版本号外逐字节相同、错误格式相同）；包编译与 `-B/-LU` 细节在 WP1 首日复核 | WP1 |
+| 2 | `dcc32` 14.0 命令行/消息格式 | **已关闭**（S4：帮助文本除版本号外逐字节相同、错误格式相同；WP1 已实跑 5 个包的 `-B/-U/-R/-E/-N` 全流程） | — |
 | 3 | D6 TD32 是否被 `SdDbgTD32` 接受 | **静态通过**（S3：EXE 尾部同为 `FB09`）；运行时解析在 M1 复测 | M1 |
 | 4 | 补丁后 VCL 上 `dcl*60.bpl` 的加载 | 未测（需要先有打补丁的 `vcl60`） | Phase 2 |
-| 5 | 重编译 `rtl60/vcl60` 的导出表超集 | 未测。delta 生成已证明（S5 逐字节复现 d7studio 的 delta），但"从 BPL 元数据生成包项目、只链接未改动 DCU、导出表 ⊇ Borland"整条流水线要等 WP1 | Phase 1/2 |
+| 5 | 重编译 `rtl60/vcl60` 的导出表超集 | **已关闭**（WP1：从 BPL 元数据生成包工程，5 个包全部 link 成功；vcl/dbrtl/vcldb/vclx 导出集合与 Borland **完全相同**，rtl 少 41 个 Update 2 专有符号，见第 11 节裁决） | — |
 | 6 | `Utf8Mode` 的 IAT shim 对 Borland 包的安全性 | 未测 | Phase 1 |
 
 > 追加一个 Phase 0 才发现的事实：Borland 没有随 D6 提供 `rtl60/vcl60` 的 `.dpk` 工程（`Delphi6` 下只有 Demo 的 dpk）。d7studio 的做法是从 Borland BPL 里读**包元数据**（description、unit 列表、requires、加载地址）生成包工程，未改动的单元直接链接 Borland 的 DCU。D6 的构建器必须照此实现，这不是可选项。
@@ -342,3 +342,58 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 | designide60 可被 D6 宿主使用 | S2：`-LUrtl;vcl;designide` 宿主加载 designide60 + dclstd60，`CreateSubClass/ChangeToProxyClass` 缓存、`GetComponentEditor`、`WriteComponent` 全部通过 |
 | Borland 不提供 rtl/vcl 的 `.dpk` | `Delphi6` 树内只有 Demo 的包工程；包工程必须由 BPL 元数据生成 |
 | 包元数据可读、内容已导出 | `GetPackageInfo` 实测：rtl60 = 76 units（无 requires）、vcl60 = 35（requires rtl60）、dbrtl60 = 7、vcldb60 = 10、vclx60 = 10；清单见 `tests/spikes/s6/packages.txt` |
+
+---
+
+## 11. WP1 进展（2026-11-30）：RTL/VCL 重建流水线已跑通
+
+### 11.1 工具
+
+| 工具 | 作用 |
+|---|---|
+| `tools/pkg/New-DpkFromBpl.ps1` | 按 `packages.txt` 生成 `.dpk`：unit 列表 + `requires`（BPL 名去掉 `60.bpl` 即包名） |
+| `tools/pkg/Build-RtlPackages.ps1` | 按 `rtl → vcl → dbrtl → vcldb → vclx` 顺序编译，自动比对导出表，产出 `*-missing-exports.txt` |
+| `tests/compat/LoadPkgs.dpr` | 逐包 `LoadPackage`，带日志（`/log=`，默认 exe 目录）、关崩溃弹窗 |
+| `tests/compat/Run-LoadGate.ps1` | 原版运行时 vs 重建运行时各跑一遍同一批包，只报"原版通过、重建失败" |
+
+生成 `.dpk` 的两处细节：
+- `System`、`SysInit` **必须**排除：编译器自带，写进 `contains` 会报 `Cannot use reserved unit name 'System'`。
+- `flags = 03` 的条目就是包自身（`rtl`/`vcl`/…），不是单元，跳过。
+
+### 11.2 D6 `dcc32` 的两个坑（已规避）
+
+1. **`.bpl` 和 `<包名>.dcp` 写到当前目录**，`-E` 对它们无效；`-E/-N` 指向的目录还必须预先存在。→ 每次编译都 `Push-Location` 到包输出目录。
+2. **包接口按当前目录优先解析**：仓库根残留一个自建的 `rtl.dcp` 时，会以 `Bad packaged unit format: ...\lib\rtl.dcp.Windows` 失败。→ 构建目录必须干净（`rtl60.bpl`/`rtl.dcp` 已从仓库根清掉）。
+
+另外 `-R` 必须指向 `Delphi6\Lib`：`Controls.res`、`Buttons.res`、`ExtDlgs.res`、`DBCTRLs.res`、`DBGrids.res`、`Tabs.res`、`Outline.res`、`FileCtrl.res`、`MPlayer.res` 都在那里，缺了会以 `File not found: 'CONTROLS.RES'` 报错（BPL 仍会生成，但资源没进去）。
+
+### 11.3 结果：5 个包全部 link 成功，导出表对齐
+
+| 包 | Borland 导出 | 重建导出 | 缺 | 多 |
+|---|---:|---:|---:|---:|
+| rtl60 | 4698 | 4657 | 41 | 0 |
+| vcl60 | 6339 | 6339 | 0 | 0 |
+| dbrtl60 | 1314 | 1314 | 0 | 0 |
+| vcldb60 | 931 | 931 | 0 | 0 |
+| vclx60 | 617 | 617 | 0 | 0 |
+
+旁证：BPL 体积略小（`vcl60` 1,324,544 vs 1,326,080），DCU 体积稳定 **+50 字节**（`Classes` +57），差值正好是内嵌源文件路径字符串——说明重建几乎逐字节还原了 Borland 的编译结果。资源也已嵌入（DCU 体积与 `Lib\*.dcu` 对齐）。
+
+### 11.4 rtl 少的那 41 个导出：判为可接受
+
+- 全部来自 `Variants`(16) / `VarUtils`(22) / `SysConst`(3)，即 **RTL Update 2** 新增的变体比较与错误机制（`VarIsError`、`NullCompareRule`、`VarAdd`、`_SInvalidVarNullOp` …）。
+- 本机 `rtl60.bpl` 是 6.0.6.243（2003-01-30），而 `Source\Rtl\Sys\Variants.pas`、`Lib\*.dcu`、`rtl.dcp` 全是 6.0.6.240（2002-02-15）——**Update 2 只换了运行时二进制，没随附源码/DCU/DCP**，D6 源码里根本没有这些符号。
+- 可达性核查：`rtl.dcp`/`vcl.dcp`/`designide.dcp` 与 68 个 `Bin\*.bpl` 中均无这些名字 → 用户代码在编译期也引用不到（DCP 中不存在），加载期也没有任何包导入它们。
+- 结论：接受该偏差。要补只能从 Update 2 二进制反推，不值当。
+
+### 11.5 加载兼容性门（新增，已自动化）
+
+`Run-LoadGate.ps1` 对 68 个 Borland 包各跑两遍（各自独立进程 + 独立日志），判据是"原版能加载、重建不能 = 回归"：
+
+- **58 same-ok**、**10 same-fail**、**0 regression**。
+- 10 个 same-fail 为 `coreide / dbx / dclbde / dclunidac / delphiclxide / delphihtm / dfm / direct / rc` + `delphide60`（挂起），用 Borland 原版运行时同样失败——与重建无关（多为依赖缺失或需 IDE 上下文）。
+- `delphide60.bpl` 在裸宿主里 `LoadPackage` 会一直不返回（两边一致），说明它必须由 IDE 启动流程加载；超时后日志停在 `calling LoadPackage ...`，可用于定位。
+
+### 11.6 下一步
+
+进入内容修改（38 文件三方合并 + `UInt64` 57 处 + 新单元），每次改动后跑 `Build-RtlPackages.ps1` + `Run-LoadGate.ps1` 双门，另加 `Lib\*.dcu` 的 delta 回放校验。

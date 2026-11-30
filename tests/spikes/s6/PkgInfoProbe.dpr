@@ -14,7 +14,7 @@ var
 procedure InfoProc(const Name: string; NameType: TNameType; Flags: Byte; Param: Pointer);
 begin
   case NameType of
-    ntContainsUnit:    Writeln(Current, '|unit|', Name);
+    ntContainsUnit:    Writeln(Current, '|unit|', IntToHex(Flags, 2), '|', Name);
     ntRequiresPackage: Writeln(Current, '|requires|', Name);
     ntDcpBpiName:      Writeln(Current, '|dcp|', Name);
   end;
