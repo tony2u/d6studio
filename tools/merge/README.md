@@ -49,15 +49,29 @@ D6 的 RTL/VCL 与 D7 差了一代，d7studio 又是在 D7 源码上做的现代
 .\D6-Fixups.ps1 -Check     # 只检查，有缺口时退出码 1
 ```
 
-它补三处：
+它补四处：
 
 | 文件 | 补什么 | 为什么 |
 |---|---|---|
 | `Rtl\Win\Windows.pas` | 追加 `CSTR_*`、`SM_CX/CYFOCUSBORDER`、`INT_PTR`..`ULONGLONG` | D7 有、D6 没有；`ULONGLONG = Int64`（D6 无无符号 64 位类型，尺寸/布局相同） |
+| `Rtl\Win\Windows.pas` | 追加 `WS_EX_COMPOSITED` | D7 有、D6 没有；`TPageControl` 的 `WMEraseBkGnd` 用它 |
 | `Rtl\Win\WindowsEx.pas` | `UInt64` → `Int64` | 同上；这些字段只被赋值或传出，不做算术 |
 | `Rtl\Sys\getmem.inc` | 给 `Delphi6` 也定义 `BCB6OrDelphi7AndUp` | 否则 FastMM4 走 D6 老分支，自己定义 `reOutOfMemory`/`reInvalidPtr`，与 `TRuntimeError` 枚举成员撞名（PLAN 11.9） |
 
 脚本对同一份合并结果产物是**逐字节可重现**的（同一段文本、同样的换行符），所以补丁里不会出现“换行符不同”的假改动。
+
+## 合并之后的 VCL 专用修补
+
+VCL 还有一类缺口：D7 的新代码取过来了，但“D7 有、D6 没有”的声明没取过来（三方合并把它当成了 ours 未改）。这类统一由 `VCL-Fixups.ps1` 补，**每次 VCL 合并完都要跑**：
+
+```powershell
+.\VCL-Fixups.ps1            # 逐项补齐（已有标记就跳过，可重复跑）
+.\VCL-Fixups.ps1 -Check     # 只检查，有缺口时退出码 1
+```
+
+现在补五处：`ComCtrls.pas` 的 `ComCtlVersionIE6` 和 `UxTheme`；`StdCtrls.pas` 的 `TCustomStaticText.Transparent`（含 `TStaticText` 的 published 属性）；`Forms.pas` 重复的 `SetLayeredWindowAttributes` 变量；`ImgList.pas` 的 `CopyImages` 保留 D6 签名。每项的来龙去脉见 PLAN 11.10 B。
+
+**未脚本化的部分**：22 处冲突 hunk 的裁决（`Resolve-Conflict.ps1 -Take ...`）和少手工补全的片段（例如 `Buttons.pas` 被截断的 `if Transparent` 分支）目前只记在 PLAN 11.7/11.8，重跑合并时要按记录重做。
 
 ## 合并完必须过的门
 

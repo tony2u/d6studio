@@ -1,0 +1,124 @@
+; Accepted vcl60.bpl export differences (Build-RtlPackages.ps1 checks these).
+; "-<name>" = Borland exports it, the rebuild does not; "+<name>" = the rebuild adds it.
+;
+; Nothing is missing: every export of Borland's vcl60.bpl (6.0.6.240) is still there, so
+; the design-time packages and third-party DCUs keep binding. The 112 additions are the
+; modernization's public API, all of it new to D6 -
+;   Themes (the whole unit, with XPMan), the DPI helpers of Controls/Forms/ImgList,
+;   the Common Item Dialog entry points of Dialogs (TaskMessageDlg*),
+;   TCustomStaticText.Transparent, and the switches the new code reads
+;   (UseLatestCommonDialogs, PerMonitorDpiScaling, MainFormOnTaskbar, ...).
+; See PLAN.md 11.10.
+
++__fastcall Controls::DropDownListPos(const Types::TRect&, int, int, int)
++__fastcall Controls::GetControlDpi(Controls::TControl *)
++__fastcall Controls::GetSystemMetricForControl(int, Classes::TComponent *)
++__fastcall Controls::MonitorWorkAreaAt(const Types::TPoint&)
++__fastcall Controls::NotifyDpiChanged(Controls::TControl *, int, int)
++__fastcall Controls::RegisterDpiScaleHook(System::TMetaClass *, void __fastcall (*)(Controls::TControl *, int, int))
++__fastcall Controls::ScaleControlForDpi(Controls::TControl *, int, int)
++__fastcall Controls::ScaleDpiRect(const Types::TRect&, int, int)
++__fastcall Controls::ScaleDpiValue(int, int, int)
++__fastcall Controls::ScaleForDpi(int, Controls::TControl *)
++__fastcall Dialogs::ExecuteFolderDialog(const System::AnsiString, System::AnsiString&, bool&)
++__fastcall Dialogs::TaskMessageDlg(const System::AnsiString, const System::AnsiString, Dialogs::TMsgDlgType, System::Set<Dialogs::TMsgDlgBtn, 0, 10>, int)
++__fastcall Dialogs::TaskMessageDlgPos(const System::AnsiString, const System::AnsiString, Dialogs::TMsgDlgType, System::Set<Dialogs::TMsgDlgBtn, 0, 10>, int, int, int)
++__fastcall Dialogs::TaskMessageDlgPosHelp(const System::AnsiString, const System::AnsiString, Dialogs::TMsgDlgType, System::Set<Dialogs::TMsgDlgBtn, 0, 10>, int, int, int, const System::AnsiString)
++__fastcall Forms::GetMonitorDpi(Forms::TMonitor *)
++__fastcall Forms::ScaleFormForDpi(Forms::TCustomForm *, int, Types::TRect *)
++__fastcall Imglist::AddImageListResolution(Imglist::TCustomImageList *, Graphics::TBitmap *)
++__fastcall Imglist::ClearImageListResolutions(Imglist::TCustomImageList *)
++__fastcall Imglist::DrawBitmapForDpi(Graphics::TCanvas *, Graphics::TBitmap *, int, int, int, Graphics::TColor)
++__fastcall Imglist::ImageListSizeAtDpi(Imglist::TCustomImageList *, int)
++__fastcall Imglist::IsImageListDpiScaled(Imglist::TCustomImageList *)
++__fastcall Imglist::LoadImageListResolutions(Imglist::TCustomImageList *, unsigned int, const System::AnsiString)
++__fastcall Imglist::ResampleBGRA(Imglist::TBGRA[268435456] *, int, int, Imglist::TBGRA[268435456] *, int, int)
++__fastcall Imglist::ResampleBitmap(Graphics::TBitmap *, int, int)
++__fastcall Imglist::ScaleImageListForDpi(Imglist::TCustomImageList *, int, int)
++__fastcall Stdctrls::TCustomStaticText::CNCtlColorStatic(Messages::TWMCtlColor&)
++__fastcall Stdctrls::TCustomStaticText::GetTransparent()
++__fastcall Stdctrls::TCustomStaticText::SetTransparent(const bool)
++__fastcall Themes::Finalization()
++__fastcall Themes::GetThemePaintDpi()
++__fastcall Themes::initialization()
++__fastcall Themes::SetThemePaintDpi(int)
++__fastcall Themes::ThemeServices()
++__fastcall Themes::TThemeServices::~TThemeServices()
++__fastcall Themes::TThemeServices::ApplyThemeChange()
++__fastcall Themes::TThemeServices::ColorToRGB(Graphics::TColor, Themes::TThemedElementDetails *)
++__fastcall Themes::TThemeServices::ContentRect(unsigned int, const Themes::TThemedElementDetails&, const Types::TRect&)
++__fastcall Themes::TThemeServices::DoOnThemeChange()
++__fastcall Themes::TThemeServices::DrawEdge(unsigned int, const Themes::TThemedElementDetails&, const Types::TRect&, unsigned int, unsigned int, Types::TRect *)
++__fastcall Themes::TThemeServices::DrawElement(unsigned int, const Themes::TThemedElementDetails&, const Types::TRect&, Types::TRect *)
++__fastcall Themes::TThemeServices::DrawIcon(unsigned int, const Themes::TThemedElementDetails&, const Types::TRect&, unsigned int, int)
++__fastcall Themes::TThemeServices::DrawParentBackground(unsigned int, unsigned int, Themes::TThemedElementDetails *, bool, Types::TRect *)
++__fastcall Themes::TThemeServices::DrawText(unsigned int, const Themes::TThemedElementDetails&, const System::WideString, const Types::TRect&, unsigned int, unsigned int)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedButton)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedClock)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedComboBox)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedEdit)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedExplorerBar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedHeader)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedListview)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedMenu)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedPage)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedProgress)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedRebar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedScrollBar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedSpin)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedStartPanel)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedStatus)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTab)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTaskBand)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTaskBar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedToolBar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedToolTip)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTrackBar)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTrayNotify)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedTreeview)
++__fastcall Themes::TThemeServices::GetElementDetails(Themes::TThemedWindow)
++__fastcall Themes::TThemeServices::GetTheme(Themes::TThemedElement)
++__fastcall Themes::TThemeServices::GetThemesEnabled()
++__fastcall Themes::TThemeServices::HasTransparentParts(const Themes::TThemedElementDetails&)
++__fastcall Themes::TThemeServices::PaintBorder(Controls::TWinControl *, bool)
++__fastcall Themes::TThemeServices::TThemeServices()
++__fastcall Themes::TThemeServices::UnloadThemeData()
++__fastcall Themes::TThemeServices::UpdateThemes()
++__tpdsc__ Themes::TThemedButton
++__tpdsc__ Themes::TThemedClock
++__tpdsc__ Themes::TThemedComboBox
++__tpdsc__ Themes::TThemedEdit
++__tpdsc__ Themes::TThemedElement
++__tpdsc__ Themes::TThemedExplorerBar
++__tpdsc__ Themes::TThemedHeader
++__tpdsc__ Themes::TThemedListview
++__tpdsc__ Themes::TThemedMenu
++__tpdsc__ Themes::TThemedPage
++__tpdsc__ Themes::TThemedProgress
++__tpdsc__ Themes::TThemedRebar
++__tpdsc__ Themes::TThemedScrollBar
++__tpdsc__ Themes::TThemedSpin
++__tpdsc__ Themes::TThemedStartPanel
++__tpdsc__ Themes::TThemedStatus
++__tpdsc__ Themes::TThemedTab
++__tpdsc__ Themes::TThemedTaskBand
++__tpdsc__ Themes::TThemedTaskBar
++__tpdsc__ Themes::TThemedToolBar
++__tpdsc__ Themes::TThemedToolTip
++__tpdsc__ Themes::TThemedTrackBar
++__tpdsc__ Themes::TThemedTrayNotify
++__tpdsc__ Themes::TThemedTreeview
++__tpdsc__ Themes::TThemedWindow
++__tpdsc__ Themes::TThemeServices
++Buttons::ButtonGlyphDpiScaling
++Comctrls::DoubleBufferedViews
++Comctrls::ExplorerThemeViews
++Controls::DpiChangeTarget
++Dialogs::UseLatestCommonDialogs
++Forms::MainFormOnTaskbar
++Forms::PerMonitorDpiScaling
++Forms::ScaleRuntimeFrames
++Forms::SetLayeredWindowAttributes
++Imglist::ImageListDpiScaling
++Themes::ThemeServicesClass
++Themes::TThemeServices::

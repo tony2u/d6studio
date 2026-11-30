@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# compiled artifacts: never subject to eol conversion
+*.res binary
+*.dcu binary
+*.dcp binary
+*.bpl binary

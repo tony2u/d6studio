@@ -30,6 +30,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 
+# the D6 root, which the child processes see as %DELPHI% (see Invoke-Package)
+$delphiRoot = Split-Path -Parent $DelphiBin
+
 function Prepare-Dir([string]$dir, [string[]]$runtimeBpls) {
   if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
   New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -50,6 +53,10 @@ function Invoke-Package {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $psi.CreateNoWindow = $true
+  # dclite60 (ITE) resolves %DELPHI%\Bin while it registers and puts up a modal
+  # "not a valid translator" dialog when DELPHI is missing, which would look
+  # like a hang. The IDE sets DELPHI; the gate has to do it too.
+  $psi.EnvironmentVariables['DELPHI'] = $delphiRoot
 
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $proc = [System.Diagnostics.Process]::Start($psi)

@@ -134,11 +134,17 @@ foreach ($pkg in $Packages) {
   & $gen @genArgs | Out-Null
 
   # out dirs first so a package's dependencies resolve to the .dcp we just
-  # built, then the source tree for the units listed in 'contains'
+  # built, then the source tree for the units listed in 'contains'. All the
+  # package dirs that exist are used, not just the ones in -Packages: building
+  # vcl alone must still resolve 'requires rtl' to our rtl.dcp, never to
+  # <root>\Lib\rtl60.dcp (whose units predate this fork's changes).
   $builtDirs = @()
-  foreach ($p in $Packages) {
+  foreach ($p in @('rtl', 'vcl', 'dbrtl', 'vcldb', 'vclx')) {
     $d = Join-Path $OutDir $p
     if (Test-Path -LiteralPath $d) { $builtDirs += $d }
+  }
+  if ($pkg -ne 'rtl' -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'rtl\rtl.dcp'))) {
+    throw "No rtl.dcp in $OutDir - build rtl into this OutDir first (-Packages rtl)"
   }
   $unitPath = (@($stageDir) + $builtDirs + $srcDirs) -join ';'
 

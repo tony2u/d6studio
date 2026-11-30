@@ -5,10 +5,10 @@
 #
 #   1. Rtl\Win\Windows.pas   - the constants and integer types that D7 has and
 #                              D6 does not: CSTR_*, SM_*FOCUSBORDER, INT_PTR ..
-#                              ULONGLONG. D6 has no unsigned 64-bit type, so
-#                              ULONGLONG is Int64 (same size and layout; only
-#                              the sign of arithmetic differs and nothing in
-#                              the RTL/VCL does arithmetic on it).
+#                              ULONGLONG, WS_EX_COMPOSITED. D6 has no unsigned
+#                              64-bit type, so ULONGLONG is Int64 (same size and
+#                              layout; only the sign of arithmetic differs and
+#                              nothing in the RTL/VCL does arithmetic on it).
 #   2. Rtl\Win\WindowsEx.pas - UInt64 -> Int64, for the same reason; the fields
 #                              are only ever assigned to or passed out.
 #   3. Rtl\Sys\getmem.inc    - Delphi 6 takes FastMM4's Delphi 7+ path, because
@@ -119,6 +119,35 @@ else {
   $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
   Write-Source $windowsPas $text
   Report 'Windows.pas: appended CSTR_*/SM_*FOCUSBORDER/INT_PTR..ULONGLONG' $true
+}
+
+# ---------------------------------------------------------------------------
+# 1b. Windows.pas: WS_EX_COMPOSITED
+#
+# The merge keeps D6's window-style constants (they are unchanged between the
+# D7 base and d7studio's D7), so the one constant the modernization needs is
+# added here. Kept apart from the block above so that a tree fixed before this
+# step existed still gets it.
+
+$text = Read-Source $windowsPas
+if ([regex]::Matches($text, '\bWS_EX_COMPOSITED\b').Count -gt 0) {
+  Report 'Windows.pas: WS_EX_COMPOSITED' $false
+}
+else {
+  $nl = Get-Newline $text
+  $lines = @(
+    '{ Modernization addition: WS_EX_COMPOSITED of WinUser.h - D6''s Windows.pas'
+    '  predates it. Appended only: no existing declaration above has been changed. }'
+    'const'
+    '  {$EXTERNALSYM WS_EX_COMPOSITED}'
+    '  WS_EX_COMPOSITED          = $02000000;      { Paint children bottom-up }'
+  )
+  $block = ($lines -join $nl) + $nl + $nl
+  $m = [regex]::Match($text, "(?m)^implementation\s*$")
+  if (-not $m.Success) { throw "Windows.pas: cannot find the 'implementation' line" }
+  $text = $text.Substring(0, $m.Index) + $block + $text.Substring($m.Index)
+  Write-Source $windowsPas $text
+  Report 'Windows.pas: appended WS_EX_COMPOSITED' $true
 }
 
 # ---------------------------------------------------------------------------

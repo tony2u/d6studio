@@ -488,3 +488,58 @@ D6 缺而 d7studio 用到的符号，补在 `Windows.pas` 的 “Modernization a
 - DCU 兼容性实测：Borland 预编译的 `SysUtils.dcu`/`Classes.dcu` 与补丁版 `System.dcu` 静态链进同一个 EXE 可编译、可运行，没有 “compiled with a different version of System”——D6 的 DCU 版本校验不会因 `System` 接口变大而失效，意味着只发 DCU 的第三方库（非包）仍可用。
 - 待办（打包阶段）：正式发补丁时按 Borland 的开关编（断言关、release 不带调试信息），并像 d7studio 那样再编一套 `Lib\Debug`；本节产物是开发构建（默认开关），尺寸/哈希不作发布基线。`patch\Update1\New\Bin\FastMM_FullDebugMode.dll` 在 d7studio 是 58,880 字节，我们这套开关下 109,568，届时一并核对。
 - 可重现性：`work\` 是 gitignore 的派生目录，所以“手工补的 D6 专用改动”已固化成 `tools\merge\D6-Fixups.ps1`（幂等，`-Check` 只检查）：`Windows.pas` 的追加块、`WindowsEx.pas` 的 `UInt64 → Int64`、`getmem.inc` 的 `Delphi6 → BCB6OrDelphi7AndUp`。验证办法是“先把改动剥掉、再跑脚本、比对 SHA-256”，三份文件都逐字节回到当前状态；脚本沿用文件原有的换行符，不会在补丁里制造假改动。
+
+### 11.10 VCL 合并收尾：vcl60.bpl 重建通过、加载门 0 regression（2026-11-30）
+
+20 个单元、22 处冲突裁决之后，vcl 进入“按编译错误修合并产物”阶段。这里既有真缺口，也有自己工具链的假错误，分开记：
+
+**A. 工具链假错误（先修脚本，否则会改错地方）**
+
+`Build-RtlPackages.ps1 -Packages vcl` 单独跑时，`-U` 里只有 `vcl` 目录，`vcl60.dpk` 的 `requires rtl` 就从 `Delphi6\Lib\rtl60.dcp`（Borland 原版）解析，于是 `ShlObj`/`Windows` 都是旧的：报 `IShellItem`、`CLSID_FileOpenDialog` 未声明，甚至把 `Dialogs.pas` 报成 `'END' expected but 'FINALLY' found`。修法：
+
+- `-U` 里放**所有已存在**的包目录（rtl/vcl/dbrtl/vcldb/vclx），不再只放 `-Packages` 列出的；
+- 非 rtl 包若 `<OutDir>` 里没有 `rtl.dcp` 直接报错，不允许悄悄退回 Borland 的 rtl。
+
+改完后 `-Packages vcl` 只报真实错误。
+
+**B. VCL 合并缺口（`tools\merge\VCL-Fixups.ps1`，幂等，`-Check` 只检查）**
+
+| # | 文件 | 改动 | 原因 |
+|---|---|---|---|
+| 1 | `Vcl\ComCtrls.pas` | 补 `ComCtlVersionIE6 = $00060000` | 合并保留了 D6 的旧常量块（IE3..IE5），却取了 D7 的 `ViewsComCtl6`；`Themes.pas` 也经 `ComCtrls` 读它 |
+| 2 | `Vcl\ComCtrls.pas` | 实现段 uses 加 `UxTheme` | `SetExplorerViewTheme` 用 D7 的 `SetWindowTheme` |
+| 3 | `Vcl\StdCtrls.pas` | 给 `TCustomStaticText` 补 `CNCtlColorStatic`/`SetTransparent`/`GetTransparent`、protected `Transparent`，`TStaticText` published 它，构造里去 `csOpaque` | D7 基础特性，D6 没有；合并取了 D7 实现却没取声明。方法非虚、属性落在 `ControlStyle`，**不新增字段、不改 VMT** |
+| 4 | `Vcl\Forms.pas` | 删实现段重复的 `SetLayeredWindowAttributes` 变量 | D7 在 interface 声明（已由合并带入），D6 的实现段变量就成了 redeclared |
+| 5 | `Vcl\ImgList.pas` | `CopyImages` 去掉 D7 的 `Index` 过滤 | D7 把签名改成 `CopyImages(Value; Index = -1)`；改签名会破坏按 D6 头文件编译的 dcl/第三方后代，所以保留 D6 签名、照 D6 语义复制全部图像 |
+| 6 | `Rtl\Win\Windows.pas` | （在 `D6-Fixups.ps1`）追加 `WS_EX_COMPOSITED` | D7 有、D6 没有；`TPageControl` 的 `WMEraseBkGnd` 用它 |
+
+**C. `WindowsXP.res`（D6 没有，必须自带）**
+
+`XPMan.pas` 有 `{$R WindowsXP.res}`。D7 的 `Lib\WindowsXP.res` 是 Borland 文件，不能直接发；改为自制 `patch\Update1\New\Source\Vcl\WindowsXP.{rc,manifest}`（标准 comctl32 6 manifest），由 `tools\pkg\Build-PatchResources.ps1` 调 `brcc32` 生成 `patch\Update1\New\Lib\WindowsXP.res`（628 B，确定性输出），打包时作为 `new|Lib\WindowsXP.res` 安装，编译 `XPMan.pas` 时把 `patch\Update1\New\Lib` 加进 `-R`。
+
+**D. 结果**
+
+| 项 | 结果 |
+|---|---|
+| vcl60.bpl | 构建成功，0 error |
+| 导出 | 6339 → 6451，**缺 0**，多 112 |
+| 白名单 | `tools/pkg/export-baseline/vcl.txt`（112 条 `+`，无 `-`） |
+| 加载门 | 68 包：58 same-ok / 10 same-fail / **0 regression** |
+
+多的 112 全是现代化的新公开 API：`Themes`/`XPMan` 整单元、`Controls/Forms/ImgList` 的 DPI helper、`Dialogs` 的 Common Item Dialog 入口（`TaskMessageDlg*`）、`TCustomStaticText.Transparent`，以及新开关（`UseLatestCommonDialogs`、`PerMonitorDpiScaling`、`MainFormOnTaskbar` 等）。**没有任何 D6 原有导出消失**，所以 `designide60.bpl`、`dcl*.bpl`、第三方 DCU 的绑定不受影响（加载门实测）。
+
+**E. 加载门的两个环境坑**
+
+1. `dclite60.bpl`（ITE）在注册时会读 `%DELPHI%\Bin\dfm60.bpl`；进程里没有 `DELPHI` 时它弹一个模态 “This package is not a valid translator” 对话框，表现为 60 s TIMEOUT。`Run-LoadGate.ps1` 现在给子进程设 `DELPHI = <Delphi 根目录>`（`$DelphiBin` 的父目录），与 IDE 启动时一致。基线/重建两边都设，判据仍只看 regression。
+2. 基线那一轮若先跑成功，会留下 ITE 状态；先清掉 `%APPDATA%\DITE` 再跑即可复现干净结果。
+
+**F. `LoadPkgs.exe` 诊断增强（为 “Out of Memory” 这类报告）**
+
+同一进程里每次加载都记：异常类/消息/`ExceptAddr` 及所在模块（`VirtualQuery` + `GetModuleFileName`，给出 `模块+偏移`）、`LoadPackage` 返回 0 时的 `GetLastError`、加载前后 `GlobalMemoryStatus` + `GetProcessMemoryInfo`（可用/总物理与虚拟、工作集、私有字节）+ RTL 堆、失败时的完整模块列表（exe/dll/bpl + 基址）、`DELPHI` 与 `borlndmm.dll`/`FastMM_FullDebugMode.dll` 是否已加载。宿主自身（加载之外）的异常也会记成 `HOST FAIL ...` 并以退出码 3 结束，不再留下 Delphi 运行时错误框（门会把它当成 TIMEOUT）。判断 “Out of Memory” 时看被加载包那行的 `before/after` 与 `FAIL ... at 模块+偏移`：是宿主地址空间（32 位 2 GB）耗尽，还是包内某个模块抛出。
+
+**G. 下一步**
+
+- 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
+- 包命名核对（已确认）：D6 的编译期包文件是 `Lib\rtl.dcp`、`Lib\vcl.dcp`（无 `60` 后缀），运行期才是 `SysWOW64\rtl60.bpl`；构建输出已与之一致，`d7studio` 的补丁同样打 `Lib\rtl.dcp`/`Lib\vcl.dcp`；
+- 补丁构建器把 `patch\Update1\manifest.txt` 按新树重算（含 `WindowsXP.res`、Themes/XPMan 的 `new|` 条目）；
+- 安装器与干净 VM 测试。
