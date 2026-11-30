@@ -797,9 +797,18 @@ Fatal: Invalid compiler directive: 'HRESULT_COMPAT'
 
 导入 D6 设置与拒绝导入（全默认）两种情况都能编译运行；导入仍是推荐路径（搜索路径、选项来自用户的 D6）。
 
-**D. 下一项**
+**D. 编辑器与错误路径**
 
-编辑器输入/撤销的冒烟；2b 主题（`ParentBackground` 旁表 + 追加函数）；品牌与文案；安装器 + 干净 VM。
+- `tools/port/Test-IdeEditor.ps1`：打开源文件 → 找到 `TEditControl`（`SdSciEdit` 的 Scintilla 窗口类名，不是 `Scintilla`）→ `WM_GETTEXT` 读到全文 451 字符 → `WM_CHAR` 打 17 个字符的标记（插入成功）→ `SCI_UNDO`(2176) 还原（回到 451，标记消失）。编辑器输入/撤销双通。
+- 错误路径（`C:\build\idetest2`，`BogusCall(1);`）：F9 后 `TCompileDlg` 报 “Errors: 1”；关掉后 **Messages** 列出
+  `[Error] Unit1.pas(29): Undeclared identifier: 'BogusCall'` 与
+  `[Fatal Error] Project1.dpr(5): Could not compile used unit 'Unit1.pas'`，
+  编辑区把第 29 行高亮成红条，状态栏 `Compile failed: 2 errors`、光标 `29:1`。
+- 教训：截图要在编译结束后多等几秒——列表是随后填的，早拍会看到空面板。
+
+**E. 下一项**
+
+2b 主题（`ParentBackground` 旁表 + 追加函数；已确认 80 个 DFM 里被删的 122 行全是 `ParentBackground = False`，即 D7 下的默认值，删掉不改外观→2b 不是靠它们）；品牌与文案；安装器 + 干净 VM。
 
 ## 12. 下一步（RTL/VCL 完成之后）
 
