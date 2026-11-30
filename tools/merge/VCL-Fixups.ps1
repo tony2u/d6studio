@@ -13,11 +13,13 @@
 #      (ViewsComCtl6); Themes.pas reads the constant through ComCtrls too.
 #   2. Vcl\ComCtrls.pas - UxTheme in the implementation uses. SetWindowTheme,
 #      used by SetExplorerViewTheme, comes from UxTheme.pas in D7.
-#   3. Vcl\StdCtrls.pas - the Transparent support of TCustomStaticText (and
+#   3. Vcl\StdCtrls.pas - D7's Transparent support of TCustomStaticText (and
 #      TStaticText): D7 has it, D6 does not, so the merge kept D6's class
 #      declaration while taking the D7 bodies (CNCtlColorStatic, SetTransparent,
-#      GetTransparent). The methods are non-virtual and the property sits on
-#      ControlStyle, so the class layout and VMT do not change.
+#      GetTransparent). Adding the declarations back would change the class,
+#      and Delphi 6 then rejects every DCU compiled against the original
+#      ("compiled with a different version of StdCtrls.TCustomStaticText"), so
+#      the bodies go too: TStaticText stays D6's Win32 STATIC control.
 #   4. Vcl\Forms.pas - the implementation var SetLayeredWindowAttributes: D7
 #      declares it in the interface (next to TSetLayeredWindowAttributes), and
 #      the merge brought that declaration in, so D6's implementation var is a
@@ -27,14 +29,15 @@
 #      signature. D6 keeps its signature - changing a method's parameters would
 #      break the dcl/third-party descendants compiled against D6 - so the body
 #      copies every image, as D6 always did.
-#   6. Vcl\Controls.pas - the theme basics of D7 that d7studio did not change
-#      and the merge therefore could not bring: the two control styles
-#      csNeedsBorderPaint and csParentBackground, TWinControl.ParentBackground,
-#      the parent-drawn background in WMEraseBkgnd, the invalidation of
-#      csParentBackground children and the themed border in WMNCPaint. These
-#      are stock D7 code, ported verbatim. TControlStyle grows from 17 to 19
-#      members, i.e. it is still three bytes, so TControl's size does not
-#      change; ParentBackground is a ControlStyle bit, not a field.
+#   6. Vcl\ActnMan.pas - D6 has no TActionBarStyleList and no
+#      TCustomActionBarColorMap (both D7 additions), and its GetImageSize has
+#      another shape. The hunks of d7studio's ActnMan patch sit inside the D7
+#      code around them, so taking the D7 side of the conflicts pulled that
+#      code in. Only d7studio's own edits stay (the DPI scaling of the items'
+#      image sizes and of the bars' spaces); the D7-only declarations,
+#      SetDropPoint/CMItemDropPoint and the ColorMap drawing go back to D6's.
+#      (D6 keeps ActionBands in dclact60.bpl, D7 in vclactnband70.bpl, so
+#      nothing else of the patch compiles this unit either way.)
 #
 # Every edit is skipped when its marker is already present, so the script is
 # idempotent and can run after each merge. The text it writes uses the line
@@ -141,47 +144,92 @@ else {
 }
 
 # ---------------------------------------------------------------------------
-# 3. StdCtrls.pas: TCustomStaticText.Transparent
+# 3. StdCtrls.pas: no TCustomStaticText.Transparent
 
 $stdCtrls = Join-Path $SourceRoot 'Vcl\StdCtrls.pas'
 if (-not (Test-Path -LiteralPath $stdCtrls)) { throw "Missing: $stdCtrls" }
 $text = Read-Source $stdCtrls
-if ([regex]::IsMatch($text, 'procedure CNCtlColorStatic\(var Message: TWMCtlColorStatic\)')) {
+if (-not [regex]::IsMatch($text, 'TCustomStaticText\.CNCtlColorStatic')) {
   Report 'StdCtrls.pas: TCustomStaticText.Transparent' $false
 }
 else {
   $nl = Get-Newline $text
 
-  # the declarations, beside the other private setters of TCustomStaticText
-  $pat = '(    procedure SetShowAccelChar\(Value: Boolean\);[^\r\n]*\r?\n)(  protected)'
-  $ins = '$1' +
-    '    procedure CNCtlColorStatic(var Message: TWMCtlColorStatic); message CN_CTLCOLORSTATIC;' + $nl +
-    '    procedure SetTransparent(const Value: Boolean);' + $nl +
-    '    function GetTransparent: Boolean;' + $nl +
-    '$2'
-  $text = Replace-Once $text $pat $ins 'StdCtrls.pas TCustomStaticText declarations'
-  Report 'StdCtrls.pas: TCustomStaticText message/setters' $true
+  # the declarations, the protected property and the published one
+  $old = @(
+    '    procedure SetShowAccelChar(Value: Boolean);'
+    '    procedure CNCtlColorStatic(var Message: TWMCtlColorStatic); message CN_CTLCOLORSTATIC;'
+    '    procedure SetTransparent(const Value: Boolean);'
+    '    function GetTransparent: Boolean;'
+  ) -join $nl
+  $text = Replace-Literal $text $old '    procedure SetShowAccelChar(Value: Boolean);' 'StdCtrls.pas TCustomStaticText declarations'
 
-  # the protected property, with D7's default
-  $pat = '(    property ShowAccelChar: Boolean read FShowAccelChar write SetShowAccelChar\r?\n      default True;\r?\n)(  public)'
-  $ins = '$1' +
-    '    property Transparent: Boolean read GetTransparent write SetTransparent' + $nl +
-    '      default True;' + $nl +
-    '$2'
-  $text = Replace-Once $text $pat $ins 'StdCtrls.pas TCustomStaticText property'
-  Report 'StdCtrls.pas: TCustomStaticText.Transparent property' $true
+  $old = @(
+    '    property ShowAccelChar: Boolean read FShowAccelChar write SetShowAccelChar'
+    '      default True;'
+    '    property Transparent: Boolean read GetTransparent write SetTransparent'
+    '      default True;'
+  ) -join $nl
+  $text = Replace-Literal $text $old (@(
+    '    property ShowAccelChar: Boolean read FShowAccelChar write SetShowAccelChar'
+    '      default True;'
+  ) -join $nl) 'StdCtrls.pas TCustomStaticText property'
 
-  # transparent by default: csOpaque starts out cleared, as in D7
-  $pat = '(  ControlStyle := \[csCaptureMouse, csClickEvents, csSetCaption,\r?\n    )csOpaque, (csReplicatable, csDoubleClicks\];)'
-  $text = Replace-Once $text $pat '$1$2' 'StdCtrls.pas TCustomStaticText.Create'
-  Report 'StdCtrls.pas: TStaticText transparent by default' $true
+  $old = @(
+    '    property TabStop;'
+    '    property Transparent;'
+  ) -join $nl
+  $text = Replace-Literal $text $old '    property TabStop;' 'StdCtrls.pas TStaticText published'
 
-  # and published on TStaticText, as in D7
-  $pat = '(  TStaticText = class\(TCustomStaticText\)\r?\n  published\r?\n[\s\S]*?    property TabStop;\r?\n)(    property Visible;)'
-  $text = Replace-Once $text $pat ('$1' + '    property Transparent;' + $nl + '$2') 'StdCtrls.pas TStaticText published'
-  Report 'StdCtrls.pas: TStaticText.Transparent published' $true
+  # csOpaque back: D6's Create sets it, D7's clears it to start transparent
+  $old = @(
+    '  ControlStyle := [csCaptureMouse, csClickEvents, csSetCaption,'
+    '    csReplicatable, csDoubleClicks];'
+  ) -join $nl
+  $text = Replace-Literal $text $old (@(
+    '  ControlStyle := [csCaptureMouse, csClickEvents, csSetCaption,'
+    '    csOpaque, csReplicatable, csDoubleClicks];'
+  ) -join $nl) 'StdCtrls.pas TCustomStaticText.Create'
+
+  # the bodies, between SetShowAccelChar and the DPI hooks
+  $old = @(
+    'procedure TCustomStaticText.CNCtlColorStatic('
+    '  var Message: TWMCtlColorStatic);'
+    'begin'
+    '  with ThemeServices do'
+    '    if ThemesEnabled and Transparent then'
+    '    begin'
+    '      SetBkMode(Message.ChildDC, Windows.TRANSPARENT);'
+    '      DrawParentBackground(Handle, Message.ChildDC, nil, False);'
+    '      { Return an empty brush to prevent Windows from overpainting what we just have created. }'
+    '      Message.Result := GetStockObject(NULL_BRUSH);'
+    '    end'
+    '    else'
+    '      inherited;'
+    'end;'
+    ''
+    'procedure TCustomStaticText.SetTransparent(const Value: Boolean);'
+    'begin'
+    '  if Transparent <> Value then'
+    '  begin'
+    '    if Value then'
+    '      ControlStyle := ControlStyle - [csOpaque]'
+    '    else'
+    '      ControlStyle := ControlStyle + [csOpaque];'
+    '    Invalidate;'
+    '  end;'
+    'end;'
+    ''
+    'function TCustomStaticText.GetTransparent: Boolean;'
+    'begin'
+    '  Result := not (csOpaque in ControlStyle);'
+    'end;'
+    ''
+  ) -join $nl
+  $text = Replace-Literal $text $old '' 'StdCtrls.pas TCustomStaticText bodies'
 
   Write-Source $stdCtrls $text
+  Report 'StdCtrls.pas: removed D7''s TCustomStaticText.Transparent' $true
 }
 
 # ---------------------------------------------------------------------------
@@ -222,181 +270,189 @@ else {
 }
 
 # ---------------------------------------------------------------------------
-# 6. Controls.pas: the D7 theme basics (ParentBackground, csNeedsBorderPaint)
+# 6. ActnMan.pas: D6's ActionBands, with d7studio's DPI scaling only
 
-$controls = Join-Path $SourceRoot 'Vcl\Controls.pas'
-if (-not (Test-Path -LiteralPath $controls)) { throw "Missing: $controls" }
-$text = Read-Source $controls
-if ([regex]::IsMatch($text, 'csParentBackground in FControlStyle')) {
-  Report 'Controls.pas: D7 parent background and themed border' $false
+$actnMan = Join-Path $SourceRoot 'Vcl\ActnMan.pas'
+if (-not (Test-Path -LiteralPath $actnMan)) { throw "Missing: $actnMan" }
+$text = Read-Source $actnMan
+if (-not [regex]::IsMatch($text, '\bTActionBarStyleList\b')) {
+  Report 'ActnMan.pas: D6 action bands with DPI scaling' $false
 }
 else {
   $nl = Get-Newline $text
 
-  # 6a. the two control styles (still 19 members, still three bytes)
-  $old = @(
-    '  TControlStyle = set of (csAcceptsControls, csCaptureMouse,'
-    '    csDesignInteractive, csClickEvents, csFramed, csSetCaption, csOpaque,'
-    '    csDoubleClicks, csFixedWidth, csFixedHeight, csNoDesignVisible,'
-    '    csReplicatable, csNoStdEvents, csDisplayDragImage, csReflector,'
-    '    csActionClient, csMenuEvents);'
-  ) -join $nl
-  $new = @(
-    '  { Modernization: the two control styles of D7. csParentBackground lets'
-    '    TWinControl.WMEraseBkgnd have the parent draw the background, so a'
-    '    themed control (TPageControl, TToolBar) sits on its parent''s themed'
-    '    background; csNeedsBorderPaint has TWinControl.WMNCPaint draw the'
-    '    themed border. Two more members keep the set at three bytes, so the'
-    '    size and layout of TControl do not change. }'
-    '  TControlStyle = set of (csAcceptsControls, csCaptureMouse,'
-    '    csDesignInteractive, csClickEvents, csFramed, csSetCaption, csOpaque,'
-    '    csDoubleClicks, csFixedWidth, csFixedHeight, csNoDesignVisible,'
-    '    csReplicatable, csNoStdEvents, csDisplayDragImage, csReflector,'
-    '    csActionClient, csMenuEvents, csNeedsBorderPaint, csParentBackground);'
-  ) -join $nl
-  $text = Replace-Literal $text $old $new 'Controls.pas TControlStyle'
-
-  # 6b/6c/6d. the property of TWinControl (a ControlStyle bit, no field)
+  # 7a. Themes came in with the D7 ColorMap drawing; D6's unit does not use it
   $text = Replace-Literal $text `
-    ('    function GetHandle: HWnd;') `
-    ('    function GetHandle: HWnd;' + $nl + '    function GetParentBackground: Boolean;') `
-    'Controls.pas TWinControl.GetParentBackground'
-  $text = Replace-Literal $text `
-    ('    function SetImeCompositionWindow(Font: TFont; XPos, YPos: Integer): Boolean;') `
-    (@(
-      '    function SetImeCompositionWindow(Font: TFont; XPos, YPos: Integer): Boolean;'
-      '    { Modernization: D7 declares this virtual so that TCustomPanel can'
-      '      react; descendants compiled against D6 carry a TWinControl VMT'
-      '      without that slot, so here it is not virtual. The setter already'
-      '      invalidates, which is all the property itself needs. }'
-      '    procedure SetParentBackground(Value: Boolean);'
-    ) -join $nl) `
-    'Controls.pas TWinControl.SetParentBackground'
-  $text = Replace-Literal $text `
-    (@(
-      '    property ImeName: TImeName read FImeName write FImeName;'
-      '    property ParentCtl3D: Boolean read FParentCtl3D write SetParentCtl3D default True;'
-    ) -join $nl) `
-    (@(
-      '    property ImeName: TImeName read FImeName write FImeName;'
-      '    property ParentBackground: Boolean read GetParentBackground write SetParentBackground;'
-      '    property ParentCtl3D: Boolean read FParentCtl3D write SetParentCtl3D default True;'
-    ) -join $nl) `
-    'Controls.pas TWinControl.ParentBackground property'
+    'uses Consts, Dialogs, CommCtrl, GraphUtil, Math, ActnMenus, Themes;' `
+    'uses Consts, Dialogs, CommCtrl, GraphUtil, Math, ActnMenus;' `
+    'ActnMan.pas implementation uses'
+  Report 'ActnMan.pas: implementation uses without Themes' $true
 
-  # 6e. WMEraseBkgnd: let the parent draw the background when themed
+  # 7b. DrawBackground: D6 paints the brush itself (D7's ColorMap is not in D6)
   $old = @(
-    'procedure TWinControl.WMEraseBkgnd(var Message: TWMEraseBkgnd);'
-    'begin'
-    '  { Only erase background if we''re not doublebuffering or painting to memory. }'
-    '  if not FDoubleBuffered or'
-    '     (TMessage(Message).wParam = TMessage(Message).lParam) then'
-    '    FillRect(Message.DC, ClientRect, FBrush.Handle);'
-    '  Message.Result := 1;'
-    'end;'
-  ) -join $nl
-  $new = @(
-    'procedure TWinControl.WMEraseBkgnd(var Message: TWMEraseBkgnd);'
-    'begin'
-    '  with ThemeServices do'
-    '  if ThemesEnabled and Assigned(Parent) and (csParentBackground in FControlStyle) then'
-    '    begin'
-    '      { Get the parent to draw its background into the control''s background. }'
-    '      DrawParentBackground(Handle, Message.DC, nil, False);'
-    '    end'
-    '    else'
-    '    begin'
-    '      { Only erase background if we''re not doublebuffering or painting to memory. }'
-    '      if not FDoubleBuffered or'
-    '         (TMessage(Message).wParam = TMessage(Message).lParam) then'
-    '        FillRect(Message.DC, ClientRect, FBrush.Handle);'
-    '    end;'
-    ''
-    '  Message.Result := 1;'
-    'end;'
-  ) -join $nl
-  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.WMEraseBkgnd'
-
-  # 6f. CMInvalidate: invalidate the themed children that draw the parent
-  $old = @(
-    'procedure TWinControl.CMInvalidate(var Message: TMessage);'
-    'begin'
-    '  if HandleAllocated then'
-    '  begin'
-    '    if Parent <> nil then Parent.Perform(CM_INVALIDATE, 1, 0);'
-    '    if Message.WParam = 0 then'
-    '      InvalidateRect(FHandle, nil, not (csOpaque in ControlStyle));'
-    '  end;'
-    'end;'
-  ) -join $nl
-  $new = @(
-    'procedure TWinControl.CMInvalidate(var Message: TMessage);'
+    'procedure TCustomActionControl.DrawBackground(var PaintRect: TRect);'
+    'const'
+    '  BrushStyle: array[Boolean] of TBrushStyle = (bsSolid, bsClear);'
     'var'
-    '  I: Integer;'
+    '  { the themed parent background of D7 needs the rectangle }'
+    '  ARect: TRect;'
     'begin'
-    '  if HandleAllocated then'
+    '  if Assigned(ActionBar) and Assigned(ActionClient) and'
+    '     (not ActionBar.ActionClient.HasBackground or'
+    '     (ActionBar.ActionClient.HasBackground and'
+    '     (ActionBar.ActionClient.BackgroundLayout in [blLeftBanner, blRightBanner]))) and'
+    '     ThemeServices.ThemesEnabled and (Canvas.Brush.Color = ActionBar.ColorMap.Color) then'
     '  begin'
-    '    if Parent <> nil then Parent.Perform(CM_INVALIDATE, 1, 0);'
-    '    if Message.WParam = 0 then'
-    '    begin'
-    '      InvalidateRect(FHandle, nil, not (csOpaque in ControlStyle));'
-    '      { Invalidate child windows which use the parentbackground when themed }'
-    '      if ThemeServices.ThemesEnabled then'
-    '        for I := 0 to ControlCount - 1 do'
-    '          if csParentBackground in Controls[I].ControlStyle then'
-    '            Controls[I].Invalidate;'
-    '    end;'
-    '  end;'
-    'end;'
+    '    ARect := BoundsRect;'
+    '    ThemeServices.DrawParentBackground(ActionBar.Handle, Canvas.Handle, nil, False, @ARect);'
+    '    Canvas.Font.Handle := 0;  // Hack: reset the font because it gets destroyed'
+    '    Canvas.Font := Font;'
+    '  end'
+    '  else'
+    '    Canvas.Brush.Style := BrushStyle[FTransparent and not FSelected];'
   ) -join $nl
-  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.CMInvalidate'
+  $new = @(
+    'procedure TCustomActionControl.DrawBackground(var PaintRect: TRect);'
+    'const'
+    '  BrushStyle: array[Boolean] of TBrushStyle = (bsSolid, bsClear);'
+    'begin'
+    '  if csDesigning in ComponentState then'
+    '    Canvas.Brush.Style := BrushStyle[FTransparent]'
+    '  else'
+    '    Canvas.Brush.Style := BrushStyle[FTransparent and not FSelected];'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'ActnMan.pas TCustomActionControl.DrawBackground'
+  Report 'ActnMan.pas: D6 DrawBackground' $true
 
-  # 6g. WMNCPaint: the themed border of csNeedsBorderPaint
+  # 7c. DrawText: the font colours live on D7's ColorMap too
   $old = @(
-    '  inherited;'
-    'end;'
-    ''
-    'function TWinControl.FindChildControl(const ControlName: string): TControl;'
+    '      Canvas.Brush.Style := bsClear;'
+    '      Canvas.Font.Color := ActionBar.ColorMap.FontColor;'
+    '      // Hack: Themes delete the font so it must be reassigned'
+    '      // Occurs when there is a gradient background on the ActionBand'
+    '      if ThemeServices.ThemesEnabled then'
+    '        Canvas.Font := Self.Font;'
+    '      if not ActionBar.DesignMode then'
+    '        if Enabled or (not Enabled and Selected) then'
+    '        begin'
+    '          if Selected then'
+    '            Canvas.Font.Color := ActionBar.ColorMap.SelectedFontColor;'
+    '          if not Enabled then'
+    '            Canvas.Font.Color := ActionBar.ColorMap.DisabledFontColor;'
+    '        end;'
+    '      if ActionBar.DesignMode or (Enabled or (not Enabled and Selected)) then'
+    '        DrawText(TextRect, Flags, Caption)'
+    '      else'
+    '        DrawText(TextRect, Flags, Caption);'
   ) -join $nl
   $new = @(
-    '  inherited;'
-    ''
-    '  if ThemeServices.ThemesEnabled and (csNeedsBorderPaint in ControlStyle) then'
-    '    ThemeServices.PaintBorder(Self, False);'
-    'end;'
-    ''
-    'function TWinControl.FindChildControl(const ControlName: string): TControl;'
+    '      if Assigned(ActionClient) then'
+    '        DrawText(TextRect, Flags, ActionClient.Caption)'
+    '      else'
+    '        DrawText(TextRect, Flags, Caption);'
   ) -join $nl
-  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.WMNCPaint'
+  $text = Replace-Literal $text $old $new 'ActnMan.pas TCustomActionControl.DrawText'
+  Report 'ActnMan.pas: D6 DrawText' $true
 
-  # 6h. the getter and setter, next to the other TWinControl methods
-  $old = 'end;' + $nl + $nl + '{ TGraphicControl }'
-  $new = @(
-    'end;'
+  # 7d. GetImageSize: D6's shape (one condition, not D7's two-branch rewrite),
+  #     with d7studio's DPI-aware image size
+  $old = @(
+    'function TCustomActionControl.GetImageSize: TPoint;'
     ''
-    'function TWinControl.GetParentBackground: Boolean;'
-    'begin'
-    '  Result := csParentBackground in ControlStyle;'
-    'end;'
-    ''
-    'procedure TWinControl.SetParentBackground(Value: Boolean);'
-    'begin'
-    '  if ParentBackground <> Value then'
+    '  { Modernization: during a DPI change the size the list''s images get for the'
+    '    new DPI. The form scales its image lists after its controls, and a size'
+    '    taken with the old images stayed: from 144 to 96 DPI an item measured the'
+    '    new 16 px text against the old 24 px images and was 32 px high, not 24. }'
+    '  function ListImageSize(Images: TCustomImageList): TPoint;'
     '  begin'
-    '    if Value then'
-    '      ControlStyle := ControlStyle + [csParentBackground]'
+    '    if DpiChangeTarget <> 0 then'
+    '      Result := ImageListSizeAtDpi(Images, DpiChangeTarget)'
     '    else'
-    '      ControlStyle := ControlStyle - [csParentBackground];'
-    '    Invalidate;'
+    '      Result := Point(Images.Width, Images.Height);'
+    '  end;'
+    ''
+    'begin'
+    '  Result := Point(0,0);'
+    '  if not HasGlyph or not ActionClient.ShowGlyph then Exit;'
+    '  if not ActionClient.ActionClients.SmallIcons then'
+    '    Result := Point(32, 32)'
+    '  else'
+    '  begin'
+    '    if Assigned(ActionClient.Action) then'
+    '    begin'
+    '      if Assigned(ActionClient.Action.ActionList) and'
+    '         Assigned(ActionClient.Action.ActionList.Images) then'
+    '        Result := ListImageSize(ActionClient.Action.ActionList.Images);'
+    '    end'
+    '    else if Assigned(ActionClient.OwningCollection.ActionManager.Images) then'
+    '      Result := ListImageSize(ActionClient.OwningCollection.ActionManager.Images);'
+    '  end'
+    '  else'
+    '    { Modernization: the large icons'' room at the DPI of the form }'
+    '    Result := Point(ScaleForDpi(32, Self), ScaleForDpi(32, Self));'
+    'end;'
+  ) -join $nl
+  $new = @(
+    'function TCustomActionControl.GetImageSize: TPoint;'
+    'var'
+    '  ActionList: TCustomActionList;'
+    ''
+    '  { Modernization: during a DPI change the size the list''s images get for the'
+    '    new DPI. The form scales its image lists after its controls, and a size'
+    '    taken with the old images stayed: from 144 to 96 DPI an item measured the'
+    '    new 16 px text against the old 24 px images and was 32 px high, not 24. }'
+    '  function ListImageSize(Images: TCustomImageList): TPoint;'
+    '  begin'
+    '    if DpiChangeTarget <> 0 then'
+    '      Result := ImageListSizeAtDpi(Images, DpiChangeTarget)'
+    '    else'
+    '      Result := Point(Images.Width, Images.Height);'
+    '  end;'
+    ''
+    'begin'
+    '  Result := Point(0,0);'
+    '  if not HasGlyph or not ActionClient.ShowGlyph then Exit;'
+    '  if not ActionClient.ActionClients.SmallIcons then'
+    '    { Modernization: the large icons'' room at the DPI of the form }'
+    '    Result := Point(ScaleForDpi(32, Self), ScaleForDpi(32, Self))'
+    '  else'
+    '  begin'
+    '    ActionList := nil;'
+    '    if Action is TContainedAction then'
+    '      ActionList := TContainedAction(Action).ActionList;'
+    '    if Assigned(ActionList) and Assigned(ActionList.Images) then'
+    '      Result := ListImageSize(ActionList.Images);'
     '  end;'
     'end;'
-    ''
-    '{ TGraphicControl }'
   ) -join $nl
-  $text = Replace-Literal $text $old $new 'Controls.pas Get/SetParentBackground'
+  $text = Replace-Literal $text $old $new 'ActnMan.pas TCustomActionControl.GetImageSize'
+  Report 'ActnMan.pas: D6-shaped DPI-aware GetImageSize' $true
 
-  Write-Source $controls $text
-  Report 'Controls.pas: D7 parent background and themed border' $true
+  # 7e. SetDropPoint and CMItemDropPoint are D7's; so is TActionBarStyleList
+  $pat = 'procedure TCustomActionControl\.SetDropPoint\(Value: Boolean\);[\s\S]*?\r?\n\r?\n(?=\{ ---- Modernization: DPI scaling)'
+  $text = Replace-Once $text $pat '' 'ActnMan.pas D7-only action style methods'
+  Report 'ActnMan.pas: dropped SetDropPoint, CMItemDropPoint, TActionBarStyleList' $true
+
+  # 7f. the initialization: D7 also reset ActionBarStyles and registered the
+  #     colour map, neither of which D6 has
+  $old = @(
+    'initialization'
+    '  RegisterDpiScaleHook(TCustomActionControl, ScaleActionControlSpaces);'
+    '  RegisterDpiScaleHook(TCustomActionBar, ScaleActionBarSpaces);'
+    '  ActionBarStyles := nil;'
+    '  GroupDescendentsWith(TCustomActionBarColorMap, TControl);'
+    'end.'
+  ) -join $nl
+  $new = @(
+    'initialization'
+    '  RegisterDpiScaleHook(TCustomActionControl, ScaleActionControlSpaces);'
+    '  RegisterDpiScaleHook(TCustomActionBar, ScaleActionBarSpaces);'
+    'end.'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'ActnMan.pas initialization'
+  Report 'ActnMan.pas: initialization without D7 action styles' $true
+
+  Write-Source $actnMan $text
 }
 
 Write-Output ''

@@ -2,13 +2,13 @@
 ; "-<name>" = Borland exports it, the rebuild does not; "+<name>" = the rebuild adds it.
 ;
 ; Nothing is missing: every export of Borland's vcl60.bpl (6.0.6.240) is still there, so
-; the design-time packages and third-party DCUs keep binding. The 114 additions are the
+; the design-time packages and third-party DCUs keep binding. The 109 additions are the
 ; modernization's public API, all of it new to D6 -
 ;   Themes (the whole unit, with XPMan), the DPI helpers of Controls/Forms/ImgList,
 ;   the Common Item Dialog entry points of Dialogs (TaskMessageDlg*),
-;   TWinControl.ParentBackground (D7's theme basics, ControlStyle bits only),
-;   TCustomStaticText.Transparent, and the switches the new code reads
-;   (UseLatestCommonDialogs, PerMonitorDpiScaling, MainFormOnTaskbar, ...).
+;   the switches the new code reads (UseLatestCommonDialogs, PerMonitorDpiScaling,
+;   MainFormOnTaskbar, ...). No existing declaration changed: a class with a member
+;   added or removed makes Delphi 6 reject every DCU compiled against the original.
 ; See PLAN.md 11.10.
 
 +__fastcall Controls::DropDownListPos(const Types::TRect&, int, int, int)
@@ -21,8 +21,6 @@
 +__fastcall Controls::ScaleDpiRect(const Types::TRect&, int, int)
 +__fastcall Controls::ScaleDpiValue(int, int, int)
 +__fastcall Controls::ScaleForDpi(int, Controls::TControl *)
-+__fastcall Controls::TWinControl::GetParentBackground()
-+__fastcall Controls::TWinControl::SetParentBackground(bool)
 +__fastcall Dialogs::ExecuteFolderDialog(const System::AnsiString, System::AnsiString&, bool&)
 +__fastcall Dialogs::TaskMessageDlg(const System::AnsiString, const System::AnsiString, Dialogs::TMsgDlgType, System::Set<Dialogs::TMsgDlgBtn, 0, 10>, int)
 +__fastcall Dialogs::TaskMessageDlgPos(const System::AnsiString, const System::AnsiString, Dialogs::TMsgDlgType, System::Set<Dialogs::TMsgDlgBtn, 0, 10>, int, int, int)
@@ -38,9 +36,6 @@
 +__fastcall Imglist::ResampleBGRA(Imglist::TBGRA[268435456] *, int, int, Imglist::TBGRA[268435456] *, int, int)
 +__fastcall Imglist::ResampleBitmap(Graphics::TBitmap *, int, int)
 +__fastcall Imglist::ScaleImageListForDpi(Imglist::TCustomImageList *, int, int)
-+__fastcall Stdctrls::TCustomStaticText::CNCtlColorStatic(Messages::TWMCtlColor&)
-+__fastcall Stdctrls::TCustomStaticText::GetTransparent()
-+__fastcall Stdctrls::TCustomStaticText::SetTransparent(const bool)
 +__fastcall Themes::Finalization()
 +__fastcall Themes::GetThemePaintDpi()
 +__fastcall Themes::initialization()

@@ -567,6 +567,69 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 - 未改源文件的单元，DCU **尺寸与 Borland 完全相同**（只差时间戳/版本哈希这两个内部常量）；
 - 这正是 DCU 发货策略（只发改过/新增的单元）能成立的前提。
 
+### 11.12 DCU 兼容性的真正规则：只能追加，不能改既有声明（2026-11-30）
+
+**A. 发现**
+
+打补丁后的 `Lib` 与 Borland 自己的 DCU 混用时，`uses Forms, Printers` 编译失败：
+`Unit Printers was compiled with a different version of Forms.Application`。
+这不是 BPL/VMT 的问题，而是 DCU 的**逐符号版本校验**：dcc32 加载一个 DCU 时，
+会核对它记录的每个被引用符号的声明哈希；只要那个符号的声明变了，就拒绝。
+
+实测（同一 dcc32、同一包装配开关）：
+
+| 变体 | 结果 |
+|---|---|
+| D6 原版 `Classes.pas` 原样重编，覆盖 `Lib\Classes.dcu` | `uses Classes, IniFiles` 正常 |
+| `TStringList` 只加一个私有字段 | `Unit IniFiles was compiled with a different version of Classes.TStringList`；`Forms` 同样失败 |
+| interface 尾部只加一个顶层 `const` | 正常 |
+
+所以约束分三层，越往下越严：
+
+- **BPL/运行期**：不新增字段、不改 VMT、不改签名（`designide60.bpl`、`dcl*.bpl`、第三方 BPL 的二进制布局）；
+- **DCU/编译期**：既有声明**一个成员都不能增删改** —— 加一个非虚方法、一个 property 也不行，
+  否则所有用 D6 原版编译出来的 DCU（Borland 的 VCL、`dcl*`、第三方组件）全部失配；
+- **允许**：在 interface 顶层**追加**新声明（常量、类型、函数、变量），位置不限
+  （`ComCtrls` 的 `ComCtlVersionIE6`、`System.pas` 的 FastMM4 API 都是中间插入，实测无影响）。
+
+**B. d7studio 本来就是这么做的**
+
+把 `Delphi7\Source`（已打补丁）与 `Delphi7\D7Studio\Backup\Source` 逐单元比对：
+36 个改过的单元，interface 全部是「原文 + 尾部追加」，只有 `System.pas` 例外
+（它只做顶层插入，无删除、无修改）。这正是 d7studio 的 DCU 能与 Borland 的
+`Printers.dcu`、第三方 DCU 混用的原因。
+
+**C. 本 fork 的修正**
+
+11.11 的「D7 主题基础回填」违反了这条规则，已撤销：
+
+| 位置 | 处理 |
+|---|---|
+| `TControlStyle` 末尾的 `csNeedsBorderPaint, csParentBackground` | 撤销（枚举成员变化即哈希变化） |
+| `TWinControl.Get/SetParentBackground`、`property ParentBackground` | 撤销 |
+| `WMEraseBkgnd` / `CMInvalidate` / `WMNCPaint` 的 D7 主题代码 | 回到 D6 原样 |
+| `TCustomStaticText.Transparent`（D7 属性 + `CNCtlColorStatic`/getter/setter） | 撤销，`TStaticText` 回到 D6 的 Win32 STATIC |
+
+`VCL-Fixups.ps1` 第 3 组从「补声明」改成「删 D7 实现」，第 6 组（主题基础）整组删除；
+`vcl` 导出 6453 → 6448（少 5 个），`tools/pkg/export-baseline/vcl.txt` 同步删掉这 5 个 `+`（109 个新增）。
+
+**后果（Phase 2b 的设计约束）**：主题绘制需要「父控件画背景」时，不能用
+`ParentBackground` 属性或 `ControlStyle` 位；只能放**旁表**（Controls 实现段的私有表 +
+追加的查询/设置函数），D7 代码里对 `ParentBackground` 的调用改为调用这些函数。
+`TStaticText` 在主题背景上保持不透明（D6 本来如此），记为已知限制。
+
+**D. 新门禁**
+
+`tests/compat/Run-CompileGate.ps1`：对打好补丁的 D6 副本，用 5 组单元各编一个小程序
+（`Forms+Printers`、整组 VCL、新单元、`XPMan`、`ModernMan`）；任一组失败即说明 `Lib` 里
+某个 DCU 与其余不兼容。
+
+- 旧补丁：5/5 失败（`Forms.Application`）；
+- 修正后：5/5 通过；
+- `Build-RtlPackages.ps1` → `C:\build\d6all-05`：五包 **ExportOK=True**（vcl 缺 0 / 多 109）；
+- `Run-LoadGate.ps1` → `gate-7`：68 包 58 same-ok / 10 same-fail / **0 regression**；
+- 补丁回放：`patch\Update2` 180 个文件（117 delta + 63 new）应用到干净副本，清单 SHA 全部吻合。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
