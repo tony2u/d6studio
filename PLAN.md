@@ -466,3 +466,25 @@ D6 缺而 d7studio 用到的符号，补在 `Windows.pas` 的 “Modernization a
 - 为了能逐步验证，`Run-LoadGate.ps1` 改成“只覆盖真正重建的包，其余仍用 Borland 的”，因此 rtl 单独重建也能跑完整门。
 
 **VCL 侧暂缓**：VCL 那 22 处冲突属 Phase 2（主题/DPI），期间把 `work\src\Source\Vcl` 还原成 D6 原样，保证 vcl60 仍可编译参与加载门。裁决脚本可随时重放。
+
+### 11.9 System.pas 真正重建：FastMM4 进 rtl60.bpl（2026-11-30）
+
+11.8 第 465 行那句“所有包都在 FastMM4 上跑过”不准确：那时包链接的仍是 `Lib\System.dcu`，`getmem.inc` 只是被换掉了，没有编进去。要让 `rtl60.bpl`（以及将来的 `Lib\System.dcu` delta）真的带 FastMM4，必须自己编译 `System.pas`。两个坑：
+
+1. **`dcc32 -Y` 只能用在 `System.pas` 上**。不加 `-Y` 编 `System.pas` 报 `Cannot use reserved unit name 'System'`；加了 `-Y` 再编普通单元会假错（`UrlMon.pas(17) Error: Identifier expected but end of file found`）。所以改“两阶段”：先 `-Y` 单独编出 `System.dcu`（连带 `SysInit.dcu`）到 `<out>\_system`，再把这个目录放在 `-U` 最前面编包。实测 `-U` 里先出现的 `System.dcu` 优先于 `<root>\Lib\System.dcu`，两阶段成立。
+2. **`getmem.inc` 的版本分支**。FastMM4 对 D6 不定义 `BCB6OrDelphi7AndUp`（`{$ifndef Delphi6}`），于是自己 `reOutOfMemory = 1; reInvalidPtr = 2;`，与 D6 `System.pas` 里 `TRuntimeError` 的枚举成员重名（`Identifier redeclared`），随后 `Error(reOutOfMemory)` 又变成 Integer 对不上 `TRuntimeError`（D7 走 D7+ 分支，没这问题）。修法：在 `getmem.inc` 版本判定处为 `Delphi6` 也定义 `BCB6OrDelphi7AndUp`（已加注释），让 D6 走与 D7 完全相同的分支——本 fork 的 `System.pas` 已并入 D7 的内存管理器接口（`TMemoryManagerState`/`GetMemoryManagerState`）。`Delphi7AndUp`/`BDS2006AndUp` 不受影响。
+
+结果（`C:\build\d6rtl-02`）：
+
+| 包 | 导出 orig/new | 缺 | 多 |
+|---|---|---|---|
+| rtl60 | 4698 / 4777 | 41 | 120 |
+| vcl60 / dbrtl60 / vcldb60 / vclx60 | 不变 | 0 | 0 |
+
+- 多的 120 = 11.8 的 111 个新增单元导出 + 9 个 FastMM4 内存管理器 API（`GetMemoryManagerState`、`GetMemoryMap`、`Register/UnregisterExpectedMemoryLeak`、`AttemptToUseSharedMemoryManager`、`ShareMemoryManager`、`KeepMemoryAtUnload`、`ReportMemoryLeaksOnShutdown`、`TChunkStatus`）。
+- 导出白名单已落盘：`tools/pkg/export-baseline/rtl.txt`（`-name` 允许缺失、`+name` 允许新增）。`Build-RtlPackages.ps1` 现在只接受白名单内的差异，其余判失败（新增 `ExportOK` 列）。
+- 加载门（5 包全部带 FastMM4 `System`）：68 包 **58 same-ok / 10 same-fail / 0 regression**，与 11.8 持平。
+- `borlndmm.dll`、`FastMM_FullDebugMode.dll` 现在能编了（此前 `borlndmm.dpr` 因 `TMemoryManagerState` 未声明失败）：`C:\build\units-02`，19,456 / 109,568 字节。它们必须用带 `System.dcu` 的目录编（`-U <stage>;<Lib>;...`），否则取到 Borland 的 `System.dcu`。
+- DCU 兼容性实测：Borland 预编译的 `SysUtils.dcu`/`Classes.dcu` 与补丁版 `System.dcu` 静态链进同一个 EXE 可编译、可运行，没有 “compiled with a different version of System”——D6 的 DCU 版本校验不会因 `System` 接口变大而失效，意味着只发 DCU 的第三方库（非包）仍可用。
+- 待办（打包阶段）：正式发补丁时按 Borland 的开关编（断言关、release 不带调试信息），并像 d7studio 那样再编一套 `Lib\Debug`；本节产物是开发构建（默认开关），尺寸/哈希不作发布基线。`patch\Update1\New\Bin\FastMM_FullDebugMode.dll` 在 d7studio 是 58,880 字节，我们这套开关下 109,568，届时一并核对。
+- 可重现性：`work\` 是 gitignore 的派生目录，所以“手工补的 D6 专用改动”已固化成 `tools\merge\D6-Fixups.ps1`（幂等，`-Check` 只检查）：`Windows.pas` 的追加块、`WindowsEx.pas` 的 `UInt64 → Int64`、`getmem.inc` 的 `Delphi6 → BCB6OrDelphi7AndUp`。验证办法是“先把改动剥掉、再跑脚本、比对 SHA-256”，三份文件都逐字节回到当前状态；脚本沿用文件原有的换行符，不会在补丁里制造假改动。

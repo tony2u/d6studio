@@ -40,6 +40,25 @@ D6 的 RTL/VCL 与 D7 差了一代，d7studio 又是在 D7 源码上做的现代
 
 `Resolve-Conflict.ps1` 用 Latin-1 读写，hunk 之外的每个字节（包括 8 位字符和换行符）原样保留。
 
+## 合并之后的 D6 专用修补
+
+三方合并只能把 d7studio 的改动搬到 D6 上，带不过来“D7 有、D6 没有”的东西，也处理不了 D6 独有的编译约束。这些统一由 `D6-Fixups.ps1` 补，**每次合并完都要跑**：
+
+```powershell
+.\D6-Fixups.ps1            # 逐项补齐（已有标记就跳过，可重复跑）
+.\D6-Fixups.ps1 -Check     # 只检查，有缺口时退出码 1
+```
+
+它补三处：
+
+| 文件 | 补什么 | 为什么 |
+|---|---|---|
+| `Rtl\Win\Windows.pas` | 追加 `CSTR_*`、`SM_CX/CYFOCUSBORDER`、`INT_PTR`..`ULONGLONG` | D7 有、D6 没有；`ULONGLONG = Int64`（D6 无无符号 64 位类型，尺寸/布局相同） |
+| `Rtl\Win\WindowsEx.pas` | `UInt64` → `Int64` | 同上；这些字段只被赋值或传出，不做算术 |
+| `Rtl\Sys\getmem.inc` | 给 `Delphi6` 也定义 `BCB6OrDelphi7AndUp` | 否则 FastMM4 走 D6 老分支，自己定义 `reOutOfMemory`/`reInvalidPtr`，与 `TRuntimeError` 枚举成员撞名（PLAN 11.9） |
+
+脚本对同一份合并结果产物是**逐字节可重现**的（同一段文本、同样的换行符），所以补丁里不会出现“换行符不同”的假改动。
+
 ## 合并完必须过的门
 
 ```powershell
@@ -49,4 +68,4 @@ D6 的 RTL/VCL 与 D7 差了一代，d7studio 又是在 D7 源码上做的现代
 .\tests\compat\Run-LoadGate.ps1 -RebuiltDir C:\build\d6rtl -OutDir C:\build\gate
 ```
 
-判据：导出表“缺 0、多 ⊆ 白名单”，加载门 `0 regression`。
+判据：导出表“缺 0、多 ⊆ 白名单”（`tools\pkg\export-baseline\*.txt`，构建脚本的 `ExportOK` 列），加载门 `0 regression`。

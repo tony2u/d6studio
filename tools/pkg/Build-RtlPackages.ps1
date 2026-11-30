@@ -83,6 +83,34 @@ $srcDirs = Get-ChildItem -LiteralPath $SourceRoot -Recurse -Directory |
 $defines = @()
 if ($Defines.Count -gt 0) { $defines = @('-D' + ($Defines -join ';')) }
 
+# System.pas has to be compiled first, on its own: dcc32 refuses a unit named
+# System unless -Y says "this file *is* System" (and with -Y set, other units do
+# not compile). Its System.dcu then goes in front of every unit path, which is
+# how the packages below pick it up instead of <root>\Lib\System.dcu - the
+# patched System.pas carries FastMM4 (getmem.inc), so it must not be skipped.
+# SysInit, which System.pas is compiled with, lands in the same directory.
+$stageDir = Join-Path $OutDir '_system'
+if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
+New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+$systemPas = $null
+foreach ($d in $srcDirs) {
+  $c = Join-Path $d 'System.pas'
+  if (Test-Path -LiteralPath $c -PathType Leaf) { $systemPas = Get-Item -LiteralPath $c; break }
+}
+if (-not $systemPas) { throw "System.pas not found under $SourceRoot" }
+$stagePath = ($srcDirs -join ';')
+Write-Output "=== compiling System (stage: $stageDir) ==="
+Push-Location $stageDir
+try {
+  $stageLog = & $Dcc32 -B -Q -Y "-N$stageDir" "-U$stagePath" "-I$stagePath" $systemPas.FullName 2>&1 | Out-String
+  $stageExit = $LASTEXITCODE
+}
+finally { Pop-Location }
+if ($stageExit -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $stageDir 'System.dcu'))) {
+  Write-Output ($stageLog -split "`r?`n" | Select-Object -Last 20)
+  throw 'System.pas did not compile'
+}
+
 if ($ResourceDirs.Count -eq 0) { $ResourceDirs = @(Join-Path (Split-Path -Parent $SourceRoot) 'Lib') }
 $resPath = ($ResourceDirs | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }) -join ';'
 if (-not $resPath) { throw 'No resource directory found: ' + ($ResourceDirs -join ', ') }
@@ -112,7 +140,7 @@ foreach ($pkg in $Packages) {
     $d = Join-Path $OutDir $p
     if (Test-Path -LiteralPath $d) { $builtDirs += $d }
   }
-  $unitPath = (($builtDirs + $srcDirs) -join ';')
+  $unitPath = (@($stageDir) + $builtDirs + $srcDirs) -join ';'
 
   $dccArgs = @('-B', '-Q', "-E$pkgDir", "-N$pkgDir", "-O$pkgDir", "-I$unitPath", "-U$unitPath", "-R$resPath")
   $dccArgs += $defines
@@ -134,12 +162,13 @@ foreach ($pkg in $Packages) {
   $outputBpl = Join-Path $pkgDir "$pkg`60.bpl"
 
   $entry = [pscustomobject]@{
-    Package  = $pkg
-    Built    = (Test-Path -LiteralPath $outputBpl)
-    ExitCode = $dccExit
-    Errors   = $errors.Count
-    Missing  = $null
-    Extra    = $null
+    Package   = $pkg
+    Built     = (Test-Path -LiteralPath $outputBpl)
+    ExitCode  = $dccExit
+    Errors    = $errors.Count
+    Missing   = $null
+    Extra     = $null
+    ExportOK  = $null
   }
 
   if ($errors.Count -gt 0 -or $dccExit -ne 0) {
@@ -163,13 +192,48 @@ foreach ($pkg in $Packages) {
         -Value ($extra | Sort-Object) -Encoding utf8
     }
     Write-Output ("    exports: orig={0} new={1} missing={2} extra={3}" -f $orig.Count, $new.Count, $missing.Count, $extra.Count)
+
+    # Accepted differences, one per line in export-baseline\<pkg>.txt:
+    # "-<name>" for a Borland export the rebuild does not have, "+<name>" for
+    # one it adds. Only those are allowed - any other difference fails the
+    # build, so a new unit or a changed declaration cannot slip through.
+    $baselineFile = Join-Path $PSScriptRoot "export-baseline\$pkg.txt"
+    $allowedMissing = @()
+    $allowedExtra = @()
+    if (Test-Path -LiteralPath $baselineFile) {
+      foreach ($line in (Get-Content -LiteralPath $baselineFile)) {
+        $t = $line.Trim()
+        if (-not $t -or $t.StartsWith(';')) { continue }
+        if ($t.StartsWith('-')) { $allowedMissing += $t.Substring(1) }
+        elseif ($t.StartsWith('+')) { $allowedExtra += $t.Substring(1) }
+        else { throw "Bad line in ${baselineFile}: $line" }
+      }
+    }
+    $unexpected = @()
+    $unexpected += @($missing | Where-Object { $allowedMissing -notcontains $_ } | ForEach-Object { "-$_" })
+    $unexpected += @($extra | Where-Object { $allowedExtra -notcontains $_ } | ForEach-Object { "+$_" })
+    $noLongerMissing = @($allowedMissing | Where-Object { $missing -notcontains $_ })
+    $noLongerExtra = @($allowedExtra | Where-Object { $extra -notcontains $_ })
+    $entry.ExportOK = ($unexpected.Count -eq 0)
+    if ($unexpected.Count -gt 0) {
+      Set-Content -LiteralPath (Join-Path $OutDir "$pkg-unexpected-exports.txt") `
+        -Value ($unexpected | Sort-Object) -Encoding utf8
+      Write-Output ("    UNEXPECTED export differences ({0}); see {1}-unexpected-exports.txt" -f $unexpected.Count, $pkg)
+      $unexpected | Sort-Object | Select-Object -First 10 | ForEach-Object { Write-Output "      $_" }
+    }
+    if ($noLongerMissing.Count -gt 0) {
+      Write-Output ("    note: {0} symbol(s) the baseline lists as missing are back" -f $noLongerMissing.Count)
+    }
+    if ($noLongerExtra.Count -gt 0) {
+      Write-Output ("    note: {0} symbol(s) the baseline lists as extra are gone" -f $noLongerExtra.Count)
+    }
   }
 
   $summary.Add($entry)
 }
 
 Write-Output ''
-$summary | Format-Table Package, Built, ExitCode, Errors, Missing, Extra -AutoSize | Out-String -Width 80
+$summary | Format-Table Package, Built, ExitCode, Errors, Missing, Extra, ExportOK -AutoSize | Out-String -Width 80
 
-$failed = @($summary | Where-Object { -not $_.Built -or $_.Errors -gt 0 -or $_.ExitCode -ne 0 })
+$failed = @($summary | Where-Object { -not $_.Built -or $_.Errors -gt 0 -or $_.ExitCode -ne 0 -or $_.ExportOK -eq $false })
 if ($failed.Count -gt 0) { exit 1 }

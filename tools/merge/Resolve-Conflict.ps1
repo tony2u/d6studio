@@ -59,7 +59,7 @@ if ($start -lt 0) {
 
 $sep = -1; $bsep = -1; $end = -1
 for ($i = $start + 1; $i -lt $lines.Count; $i++) {
-  if ($bsep -lt 0 -and $lines[$i] -match '^\|\|\|\|\|\|\|\| ') { $bsep = $i; continue }
+  if ($bsep -lt 0 -and $lines[$i] -match '^\|{7} ') { $bsep = $i; continue }
   if ($lines[$i] -match '^=======\r?$') { $sep = $i; continue }
   if ($lines[$i] -match '^>>>>>>> ') { $end = $i; break }
 }
@@ -68,6 +68,11 @@ if ($sep -lt 0 -or $end -lt 0) { throw "Malformed conflict at line $($start+1) o
 $oursEnd = if ($bsep -ge 0) { $bsep } else { $sep }
 $ours = @($lines[($start + 1)..($oursEnd - 1)])
 $theirs = @($lines[($sep + 1)..($end - 1)])
+
+# a conflict marker inside either side means the hunk was parsed wrong (this
+# happened with a miscounted '|||||||' pattern): refuse to write a broken file
+$bad = @($ours + $theirs | Where-Object { $_ -match '^(\<{7}|={7}|>{7}|\|{7})' })
+if ($bad.Count -gt 0) { throw "Refusing to resolve $File hunk ${Hunk}: marker inside a side" }
 
 $pick = switch ($Take) {
   'D6' { $ours }

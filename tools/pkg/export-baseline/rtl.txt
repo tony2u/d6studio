@@ -1,0 +1,172 @@
+; Accepted rtl60.bpl export differences (Build-RtlPackages.ps1 -ExportBaseline checks these).
+; "-<name>" = Borland exports it, the rebuild does not; "+<name>" = the rebuild adds it.
+;
+; The 41 missing ones are RTL Update 2 symbols (Variants/VarUtils/SysConst) that the
+; installed rtl60.bpl (6.0.6.243) has and this source tree (6.0.6.240) does not; no
+; shipped package imports them. See PLAN.md 11.6.
+
+-__fastcall Variants::VarAsError(long)
+-__fastcall Variants::VarInvalidNullOp()
+-__fastcall Variants::VarIsError(const System::Variant&, long&)
+-__fastcall Variants::VarIsError(const System::Variant&)
+-__fastcall Variants::VarRangeCheckError(const unsigned short, const unsigned short)
+-__stdcall Varutils::VarAdd(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarAnd(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarBoolFromStr(const System::WideString, int, int, unsigned short&)
+-__stdcall Varutils::VarBstrFromBool(unsigned short, int, int, System::WideString&)
+-__stdcall Varutils::VarBstrFromCy(System::Currency, int, int, System::WideString&)
+-__stdcall Varutils::VarBstrFromDate(System::TDateTime, int, int, System::WideString&)
+-__stdcall Varutils::VarCmp(const TVarData&, const TVarData&, int, unsigned int)
+-__stdcall Varutils::VarCyFromStr(const System::WideString, unsigned int, int, System::Currency&)
+-__stdcall Varutils::VarDateFromStr(const System::WideString, unsigned int, int, System::TDateTime&)
+-__stdcall Varutils::VarDiv(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarI4FromStr(const System::WideString, int, int, int&)
+-__stdcall Varutils::VariantChangeTypeEx(TVarData&, const TVarData&, int, unsigned short, unsigned short)
+-__stdcall Varutils::VarIDiv(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarMod(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarMul(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarNeg(const TVarData&, TVarData&)
+-__stdcall Varutils::VarNot(const TVarData&, TVarData&)
+-__stdcall Varutils::VarOr(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarR4FromStr(const System::WideString, int, int, float&)
+-__stdcall Varutils::VarR8FromStr(const System::WideString, int, int, double&)
+-__stdcall Varutils::VarSub(const TVarData&, const TVarData&, TVarData&)
+-__stdcall Varutils::VarXor(const TVarData&, const TVarData&, TVarData&)
+-__tpdsc__ Variants::EVariantInvalidNullOpError
+-__tpdsc__ Variants::EVariantRangeCheckError
+-__tpdsc__ Variants::TBooleanToStringRule
+-__tpdsc__ Variants::TNullCompareRule
+-Sysconst::_SInvalidVarNullOp
+-Sysconst::_SVarTypeRangeCheck1
+-Sysconst::_SVarTypeRangeCheck2
+-Variants::BooleanToStringRule
+-Variants::EVariantInvalidNullOpError::
+-Variants::EVariantRangeCheckError::
+-Variants::NullAsStringValue
+-Variants::NullEqualityRule
+-Variants::NullMagnitudeRule
+-Variants::NullStrictConvert
+
+; The extras are the new units (Utf8Mode, UxTheme, WindowsEx, DwmApi, ShellScaling)
+; and the FastMM4 memory-manager API that the patched System.pas makes public.
+
++__fastcall System::AttemptToUseSharedMemoryManager()
++__fastcall System::GetMemoryManagerState(System::TMemoryManagerState&)
++__fastcall System::GetMemoryMap(System::TChunkStatus *)
++__fastcall System::RegisterExpectedMemoryLeak(void *)
++__fastcall System::ShareMemoryManager()
++__fastcall System::UnregisterExpectedMemoryLeak(void *)
++__fastcall Utf8mode::CodePageToWide(const System::AnsiString, unsigned int)
++__fastcall Utf8mode::CreateWindowUtf8(unsigned int, char *, char *, unsigned int, int, int, int, int, unsigned int, unsigned int, unsigned int, void *, void *)
++__fastcall Utf8mode::Finalization()
++__fastcall Utf8mode::HasNonAscii(char *, int)
++__fastcall Utf8mode::initialization()
++__fastcall Utf8mode::InitializeUtf8Mode()
++__fastcall Utf8mode::InstallUtf8Shims(unsigned int)
++__fastcall Utf8mode::InstallUtf8ShimsForModules()
++__fastcall Utf8mode::IsUtf8Mode()
++__fastcall Utf8mode::IsValidUtf8(char *, int)
++__fastcall Utf8mode::IsValidUtf8(const System::AnsiString)
++__fastcall Utf8mode::LegacyToAnsi(const System::AnsiString, unsigned int)
++__fastcall Utf8mode::SystemLegacyCodePage()
++__fastcall Utf8mode::Utf16OffsetToUtf8(const System::AnsiString, int)
++__fastcall Utf8mode::Utf8OffsetToUtf16(const System::AnsiString, int)
++__fastcall Utf8mode::Utf8OffsetToWide(const System::WideString, int)
++__fastcall Utf8mode::Utf8SequenceLength(char)
++__fastcall Utf8mode::Utf8ShimsInstalled()
++__fastcall Utf8mode::WideOffsetToUtf8(const System::WideString, int)
++__fastcall Utf8mode::WideToCodePage(const System::WideString, unsigned int)
++__fastcall Uxtheme::BufferedPaintMakeOpaque(unsigned int, Types::TRect *)
++__fastcall Uxtheme::Finalization()
++__fastcall Uxtheme::FreeThemeLibrary()
++__fastcall Uxtheme::initialization()
++__fastcall Uxtheme::InitThemeLibrary()
++__fastcall Uxtheme::SetWindowThemeNonClientAttributes(unsigned int, unsigned int, unsigned int)
++__fastcall Uxtheme::UseThemes()
++__stdcall Activex::CoCreateStandardMalloc(int, System::DelphiInterface<IMalloc>&)
++__stdcall Activex::CoHasStrongExternalConnections(System::DelphiInterface<System::IInterface>)
++__stdcall Activex::StgOpenLayoutDocfile(wchar_t *, int, int, System::DelphiInterface<IStorage>&)
++__stdcall Activex::VarI4FromInt(int, int&)
++__stdcall Uxtheme::BeginBufferedAnimation(unsigned int, unsigned int, const Types::TRect&, unsigned int, _BP_PAINTPARAMS *, const _BP_ANIMATIONPARAMS&, unsigned int&, unsigned int&)
++__stdcall Uxtheme::BeginBufferedPaint(unsigned int, const Types::TRect&, unsigned int, _BP_PAINTPARAMS *, unsigned int&)
++__stdcall Uxtheme::BeginPanningFeedback(unsigned int)
++__stdcall Uxtheme::BufferedPaintClear(unsigned int, Types::TRect *)
++__stdcall Uxtheme::BufferedPaintInit()
++__stdcall Uxtheme::BufferedPaintRenderAnimation(unsigned int, unsigned int)
++__stdcall Uxtheme::BufferedPaintSetAlpha(unsigned int, Types::TRect *, unsigned char)
++__stdcall Uxtheme::BufferedPaintStopAllAnimations(unsigned int)
++__stdcall Uxtheme::BufferedPaintUnInit()
++__stdcall Uxtheme::DrawThemeParentBackgroundEx(unsigned int, unsigned int, unsigned int, Types::TRect *)
++__stdcall Uxtheme::DrawThemeTextEx(unsigned int, unsigned int, int, int, wchar_t *, int, unsigned int, Types::TRect *, _DTTOPTS&)
++__stdcall Uxtheme::EndBufferedAnimation(unsigned int, int)
++__stdcall Uxtheme::EndBufferedPaint(unsigned int, int)
++__stdcall Uxtheme::EndPanningFeedback(unsigned int, int)
++__stdcall Uxtheme::GetBufferedPaintBits(unsigned int, tagRGBQUAD *&, int&)
++__stdcall Uxtheme::GetBufferedPaintDC(unsigned int)
++__stdcall Uxtheme::GetBufferedPaintTargetDC(unsigned int)
++__stdcall Uxtheme::GetBufferedPaintTargetRect(unsigned int, Types::TRect&)
++__stdcall Uxtheme::GetThemeAnimationProperty(unsigned int, int, int, int, void *, unsigned int, unsigned int&)
++__stdcall Uxtheme::GetThemeAnimationTransform(unsigned int, int, int, unsigned int, void *, unsigned int, unsigned int&)
++__stdcall Uxtheme::GetThemeBitmap(unsigned int, int, int, int, unsigned int, unsigned int&)
++__stdcall Uxtheme::GetThemeStream(unsigned int, int, int, int, void *&, unsigned int&, unsigned int)
++__stdcall Uxtheme::GetThemeTimingFunction(unsigned int, int, void *, unsigned int, unsigned int&)
++__stdcall Uxtheme::GetThemeTransitionDuration(unsigned int, int, int, int, int, unsigned int&)
++__stdcall Uxtheme::IsCompositionActive()
++__stdcall Uxtheme::OpenThemeDataEx(unsigned int, wchar_t *, unsigned int)
++__stdcall Uxtheme::OpenThemeDataForDpi(unsigned int, wchar_t *, unsigned int)
++__stdcall Uxtheme::SetWindowThemeAttribute(unsigned int, int, void *, unsigned int)
++__stdcall Uxtheme::UpdatePanningFeedback(unsigned int, int, int, int)
++__tpdsc__ PROPERTYORIGIN
++__tpdsc__ System::TChunkStatus
++__tpdsc__ THEMESIZE
++System::KeepMemoryAtUnload
++System::ReportMemoryLeaksOnShutdown
++Utf8mode::DfmCodePage
++Utf8mode::LegacyTextCodePage
++Uxtheme::CloseThemeData
++Uxtheme::DrawThemeBackground
++Uxtheme::DrawThemeEdge
++Uxtheme::DrawThemeIcon
++Uxtheme::DrawThemeParentBackground
++Uxtheme::DrawThemeText
++Uxtheme::EnableThemeDialogTexture
++Uxtheme::EnableTheming
++Uxtheme::GetCurrentThemeName
++Uxtheme::GetThemeAppProperties
++Uxtheme::GetThemeBackgroundContentRect
++Uxtheme::GetThemeBackgroundExtent
++Uxtheme::GetThemeBackgroundRegion
++Uxtheme::GetThemeBool
++Uxtheme::GetThemeColor
++Uxtheme::GetThemeDocumentationProperty
++Uxtheme::GetThemeEnumValue
++Uxtheme::GetThemeFilename
++Uxtheme::GetThemeFont
++Uxtheme::GetThemeInt
++Uxtheme::GetThemeIntList
++Uxtheme::GetThemeMargins
++Uxtheme::GetThemeMetric
++Uxtheme::GetThemePartSize
++Uxtheme::GetThemePosition
++Uxtheme::GetThemePropertyOrigin
++Uxtheme::GetThemeRect
++Uxtheme::GetThemeString
++Uxtheme::GetThemeSysBool
++Uxtheme::GetThemeSysColor
++Uxtheme::GetThemeSysColorBrush
++Uxtheme::GetThemeSysFont
++Uxtheme::GetThemeSysInt
++Uxtheme::GetThemeSysSize
++Uxtheme::GetThemeSysString
++Uxtheme::GetThemeTextExtent
++Uxtheme::GetThemeTextMetrics
++Uxtheme::GetWindowTheme
++Uxtheme::HitTestThemeBackground
++Uxtheme::IsAppThemed
++Uxtheme::IsThemeActive
++Uxtheme::IsThemeBackgroundPartiallyTransparent
++Uxtheme::IsThemeDialogTextureEnabled
++Uxtheme::IsThemePartDefined
++Uxtheme::OpenThemeData
++Uxtheme::SetThemeAppProperties
++Uxtheme::SetWindowTheme
