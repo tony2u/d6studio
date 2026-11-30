@@ -26,7 +26,11 @@ param(
   [Parameter(Mandatory = $true)][string]$OutFile,
   # The compiler links these into every module/package by itself; listing them
   # in 'contains' makes dcc32 report "Cannot use reserved unit name 'System'".
-  [string[]]$Exclude = @('System', 'SysInit')
+  [string[]]$Exclude = @('System', 'SysInit'),
+  # Units that do not exist in Borland's package: the modernisation adds
+  # UxTheme/Utf8Mode/... to rtl (in Delphi 7 they live in rtl70.bpl too), so
+  # they are appended after the units read from the metadata.
+  [string[]]$ExtraUnits = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,13 +60,18 @@ foreach ($line in $lines) {
   }
 }
 
+foreach ($u in $ExtraUnits) {
+  if ($units.Name -notcontains $u) {
+    $units.Add([pscustomobject]@{ Name = $u; Flags = '00' })
+  }
+}
+
 # index source files once (case-insensitive; Delphi unit names are)
 $index = @{}
 Get-ChildItem -LiteralPath $SourceRoot -Recurse -File -Filter '*.pas' | ForEach-Object {
   $key = $_.BaseName.ToLowerInvariant()
   if (-not $index.ContainsKey($key)) { $index[$key] = $_.FullName }
 }
-
 $missing = @()
 foreach ($u in $units) {
   $key = $u.Name.ToLowerInvariant()

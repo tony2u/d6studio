@@ -428,3 +428,41 @@ RTL 部分共 8 处，分布与规模：
 
 其余 22 处属 Phase 2（VCL）：`ActnMan` 5、`CheckLst` 3、`StdCtrls` 3、`Tabs` 3、`ComCtrls` 2、`Forms` 2、`Buttons`/`Controls`/`Grids`/`Menus` 各 1。
 `UxTheme.pas`、`Themes.pas` 在 D6 侧没有对应源文件，作为新增单元处理（Phase 2）。
+
+### 11.8 WP1 第一段完成：RTL 8 处冲突已裁决，rtl60 重建并通过加载门（2026-11-30）
+
+新增工具 `tools/merge/Resolve-Conflict.ps1`：按 hunk 号取 `D6` / `D7` / `Both`（D6 在前）一侧，文件用 Latin-1 往返，保证 hunk 之外的字节与 CRLF 完全不动。裁决时**从最大编号倒着裁**，否则前面的 hunk 消失会让后面的编号前移。
+
+| 单元 | hunk | 裁决 | 理由 |
+|---|---:|---|---|
+| `Rtl\Sys\getmem.inc` | 1 | 整文件取 d7studio | d7studio 把分配器整体换成 FastMM4 4.993（40 KB → 454 KB / 12785 行），没有逐行可裁的公共部分 |
+| `Rtl\Sys\System.pas` | 1 | **Both** | D6 的 `{$IFDEF LINUX}` 调试器解锁块 + d7studio 的 `{$IFDEF MSWINDOWS}` FastMM4 声明块，互不冲突 |
+| | 2、3 | **D7** | `Utf8ToUnicode` 整体重写：d7studio 版同时支持 `Dest = nil` 的计数模式、代理对（4 字节 UTF-8）和严格校验，是 D6 实现的超集 |
+| | 4 | **D7** | 初始化处加 `StartMemoryManager`（FastMM4），D6 原本删掉的 `_setlocale` 只在 LINUX 分支 |
+| `Rtl\Win\CommDlg.pas` | 1 | **D7** | 只多出 `PrintDlgEx/A/W`（Windows 2000 打印属性表），D6 无冲突语义 |
+| `Rtl\Win\Messages.pas` | 1 | **D7** | d7studio 新增 `TWMPrint`、`WM_TOUCH/GESTURE/POINTER/CLIPBOARDUPDATE` 等消息记录 |
+| `Rtl\Win\ShlObj.pas` | 1 | **D7** | d7studio 整段换成现代 shell API（1252 行），D6 侧本就没有这段 |
+
+D6 缺而 d7studio 用到的符号，补在 `Windows.pas` 的 “Modernization additions” 区块（只追加）：
+`CSTR_LESS_THAN/EQUAL/GREATER_THAN`、`SM_CXFOCUSBORDER`/`SM_CYFOCUSBORDER`；
+`ULONGLONG` 声明为 `Int64`（D6 无无符号 64 位类型，尺寸/布局相同）。
+`WindowsEx.pas` 里 53 处 `UInt64` 同理改为 `Int64`（全是 Win32 结构字段与 out 参数，不做算术）。
+
+**新增单元入包**：`tools/pkg/extra-units.txt` 声明 `rtl|UxTheme`、`Utf8Mode`、`WindowsEx`、`DwmApi`、`ShellScaling`。
+依据是把 `PkgInfoProbe` 跑在已装的 D7 上：这 5 个正好在 `rtl70.bpl` 里，`Themes`/`XPMan` 在 `vcl70.bpl` 里，而 `ShLwApi`/`BCrypt`/`PowrProf`/`UserEnv`/`WinSock2`/`WtsApi32`/`ModernMan*` 不属于任何包（只发 DCU）。D6 侧照此放置。
+
+**双门结果**（`-SourceRoot work\src\Source`）：
+
+| 包 | 导出 orig/new | 缺 | 多 |
+|---|---|---:|---:|
+| rtl60 | 4698 / 4768 | 41 | 111 |
+| vcl60 | 6339 / 6339 | 0 | 0 |
+| dbrtl60 | 1314 / 1314 | 0 | 0 |
+| vcldb60 | 931 / 931 | 0 | 0 |
+| vclx60 | 617 / 617 | 0 | 0 |
+
+- 多的 111 个全是新增单元的导出（UxTheme/WindowsEx/DwmApi/ShellScaling/Utf8Mode），属预期；后续要落成白名单，改由“缺 0、多 ⊆ 白名单”判定。
+- 加载门：68 包 **58 same-ok / 10 same-fail / 0 regression**。这一轮所有包都在 FastMM4 分配器上跑过（`System` 的 `GetMem` 已换），没有出现新的加载失败。
+- 为了能逐步验证，`Run-LoadGate.ps1` 改成“只覆盖真正重建的包，其余仍用 Borland 的”，因此 rtl 单独重建也能跑完整门。
+
+**VCL 侧暂缓**：VCL 那 22 处冲突属 Phase 2（主题/DPI），期间把 `work\src\Source\Vcl` 还原成 D6 原样，保证 vcl60 仍可编译参与加载门。裁决脚本可随时重放。

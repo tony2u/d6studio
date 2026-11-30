@@ -138,15 +138,25 @@ $runtime = @('rtl', 'vcl', 'dbrtl', 'vcldb', 'vclx') |
 Prepare-Dir $baseDir $runtime
 
 # --- candidate: the rebuilt ones -----------------------------------------
+# Only the packages that were actually rebuilt are replaced; the rest stay
+# Borland's. That makes the gate usable after every step (an rtl-only rebuild
+# still gets exercised through Borland's vcl60, dbrtl60, ...).
 $newDir = Join-Path $OutDir 'rebuilt'
-$rebuilt = Get-ChildItem (Join-Path $RebuiltDir '*\*60.bpl') |
-  Select-Object -ExpandProperty FullName
-if (@($rebuilt).Count -eq 0) { throw "No rebuilt BPLs under $RebuiltDir" }
-Prepare-Dir $newDir $rebuilt
+$rebuilt = @(Get-ChildItem (Join-Path $RebuiltDir '*\*60.bpl') |
+  Select-Object -ExpandProperty FullName)
+if ($rebuilt.Count -eq 0) { throw "No rebuilt BPLs under $RebuiltDir" }
+$remaining = @($runtime | Where-Object {
+    $name = [IO.Path]::GetFileName($_)
+    -not ($rebuilt | Where-Object { [IO.Path]::GetFileName($_) -eq $name })
+  })
+Prepare-Dir $newDir ($remaining + $rebuilt)
 
 Write-Output "host: $hostExe"
 Write-Output ("baseline runtime: " + (($runtime | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', '))
 Write-Output ("rebuilt runtime:  " + (($rebuilt | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', '))
+if ($remaining.Count -gt 0) {
+  Write-Output ("from Borland:     " + (($remaining | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', '))
+}
 Write-Output ("logs:             " + $logsDir)
 Write-Output ''
 

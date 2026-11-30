@@ -1,0 +1,21 @@
+# Units the modernisation adds to a runtime package.
+#
+# Borland's BPL metadata (tests/spikes/s6/packages.txt) can only describe the
+# units that were in the shipped binary, so anything new has to be listed here.
+# The placement mirrors Delphi 7, where the same units live in rtl70.bpl /
+# vcl70.bpl (checked with PkgInfoProbe on the installed 7):
+#
+#   rtl70.bpl : UxTheme, Utf8Mode, WindowsEx, DwmApi, ShellScaling
+#   vcl70.bpl : Themes, XPMan
+#
+# The remaining new units (ShLwApi, BCrypt, PowrProf, UserEnv, WinSock2,
+# WtsApi32, ModernMan*) are not part of any package in Delphi 7 either: they
+# ship as .dcu only and are linked into whatever uses them.
+#
+# format: <package>|<unit>
+
+rtl|UxTheme
+rtl|Utf8Mode
+rtl|WindowsEx
+rtl|DwmApi
+rtl|ShellScaling

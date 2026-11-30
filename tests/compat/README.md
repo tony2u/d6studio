@@ -20,6 +20,20 @@
 
 `Run-LoadGate.ps1` 退出码：`0` = 无回归，`1` = 有回归。
 
+运行在**工作源树**上时，显式指定源根和资源目录（资源仍是 Borland 的）：
+
+```powershell
+.\tools\pkg\Build-RtlPackages.ps1 -OutDir C:\build\d6rtl `
+  -SourceRoot .\work\src\Source `
+  -ResourceDirs 'C:\Program Files (x86)\Borland\Delphi6\Lib'
+```
+
+只重建部分包也能跑加载门：候选目录里缺的运行时包会用 Borland 原版补上，
+所以 `-Packages rtl` 的结果也能完整过一遍 68 个包。
+
+新增单元（`UxTheme`、`Utf8Mode` …）写在 `tools/pkg/extra-units.txt`，
+格式 `<包>|<单元>`；它们不在 Borland 的包元数据里，必须单独声明。
+
 ## LoadPkgs.exe（日志）
 
 `Run-LoadGate.ps1` 会把 `LoadPkgs.dpr` 编译成 `LoadPkgs.exe` 并用它逐包加载。

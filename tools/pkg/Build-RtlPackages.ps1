@@ -24,6 +24,9 @@ param(
   # VCL units pull their bitmaps from Lib\*.res (Controls.res, Buttons.res, ...)
   [string[]]$ResourceDirs,
   [string[]]$Defines = @(),
+  # units added on top of what Borland's package metadata lists
+  # (see tools/pkg/extra-units.txt)
+  [string]$ExtraUnitsFile,
   [switch]$SkipExportCompare
 )
 
@@ -35,6 +38,21 @@ if (-not (Test-Path -LiteralPath $UnitsFile)) { throw "Missing unit metadata: $U
 
 $gen = Join-Path $PSScriptRoot 'New-DpkFromBpl.ps1'
 if (-not (Test-Path -LiteralPath $gen)) { throw "Missing generator: $gen" }
+
+if (-not $ExtraUnitsFile) { $ExtraUnitsFile = Join-Path $PSScriptRoot 'extra-units.txt' }
+$extraByPkg = @{}
+if (Test-Path -LiteralPath $ExtraUnitsFile) {
+  foreach ($line in (Get-Content -LiteralPath $ExtraUnitsFile)) {
+    $t = $line.Trim()
+    if (-not $t -or $t.StartsWith('#')) { continue }
+    $p = $t.Split('|')
+    if ($p.Count -lt 2) { throw "Bad line in ${ExtraUnitsFile}: $line" }
+    if (-not $extraByPkg.ContainsKey($p[0])) {
+      $extraByPkg[$p[0]] = New-Object System.Collections.Generic.List[string]
+    }
+    $extraByPkg[$p[0]].Add($p[1])
+  }
+}
 
 function Find-RuntimeBpl([string]$pkg) {
   $fileName = "$pkg" + '60.bpl'
@@ -77,7 +95,15 @@ foreach ($pkg in $Packages) {
   $dpk = Join-Path $pkgDir "$pkg`60.dpk"
   $bpl = Find-RuntimeBpl $pkg
 
-  & $gen -Name $pkg -Bpl $bpl -UnitsFile $UnitsFile -SourceRoot $SourceRoot -OutFile $dpk | Out-Null
+  $genArgs = @{
+    Name        = $pkg
+    Bpl         = $bpl
+    UnitsFile   = $UnitsFile
+    SourceRoot  = $SourceRoot
+    OutFile     = $dpk
+  }
+  if ($extraByPkg.ContainsKey($pkg)) { $genArgs.ExtraUnits = $extraByPkg[$pkg].ToArray() }
+  & $gen @genArgs | Out-Null
 
   # out dirs first so a package's dependencies resolve to the .dcp we just
   # built, then the source tree for the units listed in 'contains'
