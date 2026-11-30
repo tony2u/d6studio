@@ -661,9 +661,18 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 结果：可编译单元 **35 → 128**（共 217）。
 
-**D. 下一个阻塞点**
+**D. 已消除的阻塞点（本轮）**
 
-89 个单元全部卡在 `IOTAHighlightServices`（`SdOtaHighlight.pas` 实现它，438 行；`SdOtaServices`/`SdOtaModules` 都要用）。这是 D7 专有的 OTA 高亮接口，按计划要**砍掉**：从 `.dpr` 摘除该单元、`SdOtaServices` 去掉 `FHighlight`、`SdSciEdit` 改为只用自己的高亮器、`SdEditorOptionsFrame` 去掉专家高亮器列表。
+| 阻塞 | 处理 | 可编译单元 |
+|---|---|---|
+| `IOTAHighlightServices`（`SdOtaHighlight.pas`，438 行） | 整单元删除：`.dpr`、`SdOtaServices`（`FHighlight`）、`SdSciEdit`（去掉 `SciTokenizerFor` 钩子，样式因此总是纯文本）、`SdEditorOptionsFrame`（专家高亮器列表） | 128 |
+| `IOTADebuggerServices60` / `IOTAThread50/60` / `IOTAProcess60` | 改为实现 D6 的 `IOTADebuggerServices`/`IOTAThread`/`IOTAProcess`；删掉 D6 没有的 `TLogItemType`、`TOTAThreadContext`、`TOTAXMMRegs` 方法 | 128 |
+| `IOTACodeInsight*`、`IOTAToolsFilter*` | 新增 `SdOtaD7.pas`：把 D7 ToolsAPI 里这两组声明（含 `IOTACodeInsightManager` 等）原样放进来，只给 IDE 自己用（D6 专家包看不到）。IDE 的补全与编译输出过滤完整保留 | 129 |
+| `IOTAServices60`、`IOTAEditorServices60` | 它们就是 D6 的 `IOTAServices`/`IOTAEditorServices`（GUID 相同），类直接实现 D6 的名字；D7 多出的方法留作类方法 | 129 |
+
+**E. 下一个阻塞点**
+
+`IOTAMessageGroup`：D6 的 `IOTAMessageServices` 没有消息组（D7 的 50/60 修订才有）。IDE 的消息视图按组显示编译输出与专家消息，需要决定：让 `TSdOtaMessages` 实现 D6 的 `IOTAMessageServices`（组相关方法变成类方法，只有 IDE 自己调用，专家拿不到组），或给 `SdOtaD7` 补声明并把对外接口收敛到 D6 的方法集。
 
 `TFormatSettings` 对**用户工程**仍是缺口（IDE 已绕开）；是否给 `SysUtils` 补一套 D7 兼容的 `TFormatSettings` 及其 `Format`/`StrToFloat` 重载，留待 Phase 3 之后决定（重载会增加解析歧义风险）。
 
