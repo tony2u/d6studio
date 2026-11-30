@@ -322,7 +322,7 @@ implementation
 
 uses
   SdSciDefs, SdSciLexDefs, SdEditorOptions, SdEncoding, SdDesignHost, SdFormSrc,
-  SdPasLex, SdPageFileSystem, SdOtaHighlight, SdOtaSpeedSettings, SdKeymaps, SdOtaEditWindow, SdResImage,
+  SdPasLex, SdPageFileSystem, SdOtaSpeedSettings, SdKeymaps, SdOtaEditWindow, SdResImage,
   SdOtaServices, Dialogs;
 
 var
@@ -773,11 +773,9 @@ type
     function GetExtensions: string;
     function GetOptionsName: string;
     function GetOptionsIDString: string;
-    function GetSyntaxHighlighter: IOTAHighlighter;
     function GetOptionsIndex: Integer;
     procedure SetExtensions(const Value: string);
     procedure SetOptionsName(const Value: string);
-    procedure SetSyntaxHighlighter(const Value: IOTAHighlighter);
   end;
 
   { the lines an expert follows through the edits of a buffer }
@@ -4754,12 +4752,6 @@ begin
   Result := FID;
 end;
 
-{ the highlighter of the file type's ID (Delphi's LookupHighlighter); nil: none of that ID }
-function TSdOtaEditOptions.GetSyntaxHighlighter: IOTAHighlighter;
-begin
-  if FT >= 0 then Result := OtaHighlighterOfID(EditorOptions.FileTypes[FT].Highlighter) else Result := nil;
-end;
-
 function TSdOtaEditOptions.GetOptionsIndex: Integer;
 begin
   Result := FT;
@@ -4776,16 +4768,6 @@ procedure TSdOtaEditOptions.SetOptionsName(const Value: string);
 begin
   if FT < 0 then Exit;
   EditorOptions.FileTypes[FT].Name := Value;
-  Changed;
-end;
-
-{ Delphi's: the highlighter's ID kept (nil: none) - an expert adds it to the highlight services
-  first; the editors of the type take it (EditorOptionsChanged) }
-procedure TSdOtaEditOptions.SetSyntaxHighlighter(const Value: IOTAHighlighter);
-begin
-  if FT < 0 then Exit;
-  if Value = nil then EditorOptions.FileTypes[FT].Highlighter := NoHighlighter
-  else EditorOptions.FileTypes[FT].Highlighter := Value.GetIDString;
   Changed;
 end;
 

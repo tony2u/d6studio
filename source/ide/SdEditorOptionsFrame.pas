@@ -750,15 +750,12 @@ begin
   end;
 end;
 
-{ the highlighter box: D7 Studio's highlighters, then those experts registered (IOTAHighlightServices).
-  The service lists Delphi's built-in highlighters too; only those whose lines an expert's code
-  styles (SciTokenizerFor) are added - the built-ins beyond D7 Studio's own colour nothing }
+{ the highlighter box: D7 Studio's own highlighters. (Delphi 7 also listed the ones experts
+  registered, through IOTAHighlightServices; Delphi 6's Open Tools API has no highlighter
+  service, so there are none to list.) }
 procedure TEditorOptionsFrame.FillHighlighters;
 var
   I: Integer;
-  HS: IOTAHighlightServices;
-  H: IOTAHighlighter;
-  ID, Name: string;
 begin
   if FHighlighterIDs = nil then FHighlighterIDs := TStringList.Create;
   FHighlighterIDs.Clear;
@@ -768,22 +765,6 @@ begin
     cmbxSyntaxHighlighter.Items.Add(Highlighters[I].Name);
     FHighlighterIDs.Add(Highlighters[I].ID);
   end;
-  if not Supports(BorlandIDEServices, IOTAHighlightServices, HS) then Exit;
-  for I := 0 to HS.GetHighlighterCount - 1 do
-    try
-      H := HS.GetHighlighter(I);
-      if H = nil then Continue;
-      ID := H.GetIDString;
-      Name := H.GetName;
-      if (ID <> '') and (FHighlighterIDs.IndexOf(ID) < 0) and Assigned(SciTokenizerFor) and
-        (SciTokenizerFor(ID) <> nil) then
-      begin
-        cmbxSyntaxHighlighter.Items.Add(Name);
-        FHighlighterIDs.Add(ID);
-      end;
-    except
-      { an expert's highlighter that cannot answer is not offered }
-    end;
 end;
 
 { the item of highlighter ID; an ID the box does not have (an expert's highlighter not loaded now) is

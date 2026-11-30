@@ -135,7 +135,7 @@ implementation
 uses
   Messages, Registry, Contnrs, TypInfo, Variants, ExptIntf, SdDesignHost, SdSettings, SdDelphiDir, SdEnvOptions,
   SdEditorThemes, SdEditorOptions, SdIcons,
-  SdFileNames, SdOtaDesktop, SdFormDesigner, SdOtaToDo, SdOtaCodeInsight, SdOtaHighlight, SdOtaSpeedSettings,
+  SdFileNames, SdOtaDesktop, SdFormDesigner, SdOtaToDo, SdOtaCodeInsight, SdOtaSpeedSettings,
   SdOtaToolsFilter, SdOtaRecord, SdOtaFileSystems, SdPageFileSystem, SdUI, SdOtaLegacy, SdOtaEditWindow,
   SdTypeLib, Utf8Mode;
 
@@ -512,7 +512,6 @@ type
     FDebugger: TSdOtaDebuggerServices;
     FToDo: TSdOtaToDoServices;
     FCodeInsight: TSdOtaCodeInsightServices;
-    FHighlight: TSdOtaHighlightServices;
     FToolsFilter: TSdOtaToolsFilter;
     FOldActiveFormChange: TNotifyEvent;
     procedure ActiveFormChange(Sender: TObject);
@@ -572,8 +571,6 @@ begin
   FServices.Add(FToDo);
   FCodeInsight := TSdOtaCodeInsightServices.Create(Self);
   FServices.Add(FCodeInsight);
-  FHighlight := TSdOtaHighlightServices.Create(Self);
-  FServices.Add(FHighlight);
   { kept, not offered: Delphi 7's BorlandIDEServices has no IOTAToolsFilter }
   FToolsFilter := TSdOtaToolsFilter.Create(Self);
   FOldActiveFormChange := Screen.OnActiveFormChange;
@@ -4399,7 +4396,6 @@ begin
   Services.FDebugger.DropModule(Module);
   Services.FToDo.DropModule(Module);
   Services.FCodeInsight.DropModule(Module);
-  Services.FHighlight.DropModule(Module);
   Services.FToolsFilter.DropModule(Module);
   SpeedSettings.DropModule(Module);
   OtaModules.DropModule(Module);
@@ -4449,7 +4445,6 @@ begin
     Services.FKeyboard.FBindings.AddModules(Mods);
     Services.FToDo.AddModules(Mods);
     Services.FCodeInsight.AddModules(Mods);
-    Services.FHighlight.AddModules(Mods);
     Services.FToolsFilter.AddModules(Mods);
     Services.FModules.FFileSystems.AddModules(Mods);
     SpeedSettings.AddModules(Mods);
@@ -4480,11 +4475,10 @@ begin
     { the experts' highlighters, tools filters and speed settings told Destroyed, while their
       packages are there }
     try
-      Services.FHighlight.Shutdown;
       Services.FToolsFilter.Shutdown;
       SpeedSettings.Shutdown;
     except
-      OtaCaught('highlighters, tools filters and speed settings at exit', False);
+      OtaCaught('tools filters and speed settings at exit', False);
     end;
     try
       DesignHost.UnloadAtExit(Mods);
@@ -4524,9 +4518,9 @@ begin
   for I := 0 to Services.FWizards.FWizards.Count - 1 do
     if Services.FWizards.FWizards[I] <> nil then Inc(N);
   Result := Format('wizards=%d menu=%d experts=%d bindings=%d notifiers=%d groups=%s ' +
-    'highlighters=%s filters=%s filesystems=%d rec=%s speed=%s',
+    'filters=%s filesystems=%d rec=%s speed=%s',
     [N, Services.FWizards.FActions.Count, Experts.Count, Services.FKeyboard.BindingCount,
-     Services.FGeneral.FNotifiers.Active, Services.FMessages.DebugText, Services.FHighlight.DebugText,
+     Services.FGeneral.FNotifiers.Active, Services.FMessages.DebugText,
      Services.FToolsFilter.DebugText, Services.FModules.FFileSystems.Active,
      Services.FKeyboard.RecordDebugText, SpeedSettings.DebugText]);
 end;

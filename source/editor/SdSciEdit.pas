@@ -165,18 +165,20 @@ type
   TSciDirectFunc = function(Ptr: Pointer; Msg: Cardinal; W: Cardinal; L: Integer): Integer; cdecl;
 
   { slNone: plain text (a file no language claims); slExpert: the lines are styled by an
-    expert's highlighter of the file's source file type (TSciTokenizer, SciTokenizerFor); the
-    others a lexer of Lexilla's (SciLanguages in the implementation: the lexer, the extensions,
-    the words, the line comment). Code insight, the block structure and smart indent are
-    Pascal's only; the others are highlighted and folded. }
+    expert's highlighter of the file's source file type - Delphi 7's Open Tools API has that,
+    Delphi 6's does not, so this build never produces it (the member stays so that the other
+    members keep their values); the others a lexer of Lexilla's (SciLanguages in the
+    implementation: the lexer, the extensions, the words, the line comment). Code insight, the
+    block structure and smart indent are Pascal's only; the others are highlighted and folded. }
   TSciLanguage = (slNone, slPascal, slDfm, slExpert, slCpp, slCSharp, slResource, slIdl, slXml,
     slHtml, slIni, slSql, slBatch, slMake, slMarkdown);
 
-  { a syntax highlighter of the Open Tools API as the editor calls it (SdOtaHighlight): one line
-    at a time - its bytes without the line break, at most 1024 of them -, and the class the line
-    before it ended in (0 for the first line). Tokenize gives each byte a code: ToolsAPI's
-    atWhiteSpace .. atScripts, the elements of the Color page; LineClass the class the line ends
-    in. Neither raises. }
+  { a syntax highlighter of the Open Tools API: one line at a time - its bytes without the line
+    break, at most 1024 of them -, and the class the line before it ended in (0 for the first
+    line). Tokenize gives each byte a code: ToolsAPI's atWhiteSpace .. atScripts, the elements of
+    the Color page; LineClass the class the line ends in. Neither raises. (Delphi 6's Open Tools
+    API has no highlighter service, so this build has no expert highlighters: the editor styles
+    through Lexilla's lexers.) }
   TSciTokenizer = class
   public
     procedure Tokenize(StartClass: Byte; Line: PChar; Len: Word; Codes: PByte); virtual; abstract;
@@ -1095,9 +1097,6 @@ var
   { a clipboard message of the editor's window - WM_CUT, WM_COPY, WM_PASTE, WM_CLEAR - before it runs
     (SdOtaServices: an expert's AddMenuCommand); True: handled }
   SciMenuCommandHook: function(Ed: TSciEdit; const Command: string): Boolean = nil;
-  { the expert's highlighter of a source file type's highlighter ID (SdOtaHighlight); nil: none -
-    the file's extension chooses the lexer. The tokenizer is asked for again at each use. }
-  SciTokenizerFor: function(const HighlighterID: string): TSciTokenizer = nil;
   { the keystroke macro being recorded (SdOtaServices, Delphi's rule): MacroKeyStart - a key comes
     to the editor (True: a macro records - MacroKeyEnd follows when the key was handled, Add: it
     goes into the macro: the editor handled it - the key mapping, an expert's binding, a menu's
@@ -3015,23 +3014,14 @@ const
     eePlainText, eePlainText, eePlainText, eePlainText, eePlainText, eePlainText, eePlainText,
     eePlainText);
 
-{ The lines from the first one not styled yet to the one of EndPos, styled by the file type's
-  highlighter as Delphi 7's editor kernel asks it: each line with the class the line before it
-  ended in (Scintilla's line state), its bytes without the line break. Scintilla styles again
-  from the first changed place at every change, so the lines below an edit follow it - Delphi's
-  "until the class is the same again". Without a highlighter (an expert's package went) the
-  text is plain. }
+{ The lines from the first one not styled yet to the one of EndPos, as Delphi 7's editor kernel
+  asks an expert's highlighter for them. Delphi 6's Open Tools API has no highlighter service and
+  this build never reports slExpert, so the text is styled plain here - kept, because the file
+  type's language may name one of Delphi's own highlighters. }
 procedure TSciEdit.StyleNeeded(EndPos: Integer);
 var
-  T: TSciTokenizer;
   L, First, Last, Lines, S, E, N, Next: Integer;
-  Cls: Byte;
-  P: PChar;
-  Nul: Char;
-  Codes: array[0..MaxTokenLine - 1] of Byte;
 begin
-  Nul := #0;
-  if Assigned(SciTokenizerFor) then T := SciTokenizerFor(FFileType.Highlighter) else T := nil;
   Lines := LineCount;
   First := LineFromPos(Sci(SCI_GETENDSTYLED));
   Last := LineFromPos(EndPos);
@@ -3042,16 +3032,10 @@ begin
     if L + 1 < Lines then Next := PosFromLine(L + 1) else Next := TextLength;
     N := E - S;
     if N > MaxTokenLine then N := MaxTokenLine;
-    if L = 0 then Cls := 0 else Cls := Byte(Sci(SCI_GETLINESTATE, L - 1));
-    FillChar(Codes, SizeOf(Codes), CodePlainText);
-    if N > 0 then P := PChar(Sci(SCI_GETRANGEPOINTER, S, N)) else P := @Nul;
-    if (T <> nil) and (N > 0) then T.Tokenize(Cls, P, N, @Codes[0]);
-    { the class before the styles are set: P points into the text Scintilla keeps }
-    if T <> nil then Cls := T.LineClass(Cls, P, N) else Cls := 0;
     Sci(SCI_STARTSTYLING, S);
-    if N > 0 then Sci(SCI_SETSTYLINGEX, N, Integer(@Codes[0]));
+    if N > 0 then Sci(SCI_SETSTYLING, N, CodePlainText);
     if Next - S - N > 0 then Sci(SCI_SETSTYLING, Next - S - N, CodePlainText);
-    Sci(SCI_SETLINESTATE, L, Cls);
+    Sci(SCI_SETLINESTATE, L, 0);
   end;
 end;
 
@@ -7935,12 +7919,12 @@ begin
   ApplyOptions;
 end;
 
-{ the language of the file: an expert's highlighter of its source file type (Source Options);
-  else the one of its extension - also when the type names one of Delphi's own highlighters }
+{ the language of the file: the one of its extension - also when the type names one of
+  Delphi's own highlighters. (Delphi 7 could take it from an expert's highlighter of the source
+  file type; Delphi 6's Open Tools API has none.) }
 function TSciEdit.FileLanguage: TSciLanguage;
 begin
-  if Assigned(SciTokenizerFor) and (SciTokenizerFor(FFileType.Highlighter) <> nil) then Result := slExpert
-  else Result := LanguageFromFileName(FTypeFile);
+  Result := LanguageFromFileName(FTypeFile);
 end;
 
 procedure TSciEdit.SetupLexer;

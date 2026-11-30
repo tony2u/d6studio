@@ -37,7 +37,7 @@ uses
   Windows, SysUtils, Classes, TlHelp32, ToolsAPI, SdOtaCore, SdDbgEngine, SdDebuggerOptions, SdDebugUI;
 
 type
-  TSdOtaDebuggerServices = class(TAggregatedObject, IOTADebuggerServices60, IOTADebuggerServices)
+  TSdOtaDebuggerServices = class(TAggregatedObject, IOTADebuggerServices)
   private
     FNotifiers: TSdNotifierList;
     FBPIds: TList;                    // the breakpoints seen last (Ids) ...
@@ -67,7 +67,8 @@ type
     procedure Hook;
     { the IDE ends: the notifiers still registered are told Destroyed }
     procedure Shutdown;
-    { IOTADebuggerServices60 }
+    { IOTADebuggerServices: Delphi 6's revision - the same methods as Delphi 7's
+      IOTADebuggerServices60 }
     function AddNotifier(const Notifier: IOTADebuggerNotifier): Integer;
     procedure AttachProcess(Pid: Integer; const RemoteHost: string = '');
     procedure CreateProcess(const ExeName, Args: string; const RemoteHost: string = '');
@@ -88,8 +89,6 @@ type
       AProcess: IOTAProcess): IOTABreakpoint;
     procedure RemoveNotifier(Index: Integer);
     procedure SetCurrentProcess(Process: IOTAProcess);
-    { IOTADebuggerServices }
-    procedure LogString(const LogStr: string; LogItemType: TLogItemType); overload;
   end;
 
 implementation
@@ -162,7 +161,7 @@ type
     function GetModuleName: string;
   end;
 
-  TSdOtaThread = class(TInterfacedObject, IOTAThread50, IOTAThread60, IOTAThread)
+  TSdOtaThread = class(TInterfacedObject, IOTAThread)
   private
     FId: Cardinal;
     FSession: Integer;
@@ -184,7 +183,7 @@ type
     destructor Destroy; override;
     property Notifiers: TSdNotifierList read FNotifiers;
     property Id: Cardinal read FId;
-    { IOTAThread50 }
+    { IOTAThread: Delphi 6 has no IOTAThread50/60 revisions - the methods below are theirs }
     function AddNotifier(const Notifier: IOTAThreadNotifier): Integer;
     function Evaluate(const ExprStr: string; ResultStr: PChar; ResultStrSize: LongWord;
       out CanModify: Boolean; AllowSideEffects: Boolean; FormatSpecifiers: PChar;
@@ -201,11 +200,6 @@ type
     function GetOSThreadID: LongWord;
     function GetState: TOTAThreadState;
     procedure RemoveNotifier(Index: Integer);
-    { IOTAThread60 }
-    function GetOTAThreadContext: TOTAThreadContext;
-    { IOTAThread }
-    function GetOTAXMMRegisters(var OTAXMMRegs: TOTAXMMRegs): Boolean;
-    procedure SetOTAXMMRegisters(NewOTAXMMRegs: TOTAXMMRegs);
   end;
 
   TSdOtaProcessModule = class(TInterfacedObject, IOTAProcessModule)
@@ -237,7 +231,7 @@ type
     procedure RemoveNotifier(Index: Integer);
   end;
 
-  TSdOtaProcess = class(TInterfacedObject, IOTAProcess60, IOTAProcess)
+  TSdOtaProcess = class(TInterfacedObject, IOTAProcess)
   private
     FSession: Integer;
     FPid: Cardinal;
@@ -263,7 +257,7 @@ type
     { the session ended: its threads and modules are gone }
     procedure Ended;
     procedure DropModule(Module: HMODULE);
-    { IOTAProcess60 }
+    { IOTAProcess: Delphi 6 has no IOTAProcess60 revision - the methods below are its }
     function AddNotifier(const Notifier: IOTAProcessNotifier): Integer;
     function GetCurrentThread: IOTAThread;
     function GetThreadCount: Integer;
@@ -1002,22 +996,6 @@ begin
     else
       Result := tsNone;
     end;
-end;
-
-function TSdOtaThread.GetOTAThreadContext: TOTAThreadContext;
-begin
-  Result := GetContext;
-end;
-
-{ Delphi 7 has no XMM registers to give either (False) }
-function TSdOtaThread.GetOTAXMMRegisters(var OTAXMMRegs: TOTAXMMRegs): Boolean;
-begin
-  FillChar(OTAXMMRegs, SizeOf(OTAXMMRegs), 0);
-  Result := False;
-end;
-
-procedure TSdOtaThread.SetOTAXMMRegisters(NewOTAXMMRegs: TOTAXMMRegs);
-begin
 end;
 
 { ---------------------------------------------------------------- TSdOtaProcessModule }
@@ -1841,17 +1819,6 @@ end;
 procedure TSdOtaDebuggerServices.LogString(const LogStr: string);
 begin
   if HostCtl <> nil then HostCtl.AddLog(LogStr);
-end;
-
-{ in the colours of the Event Log's kind of message (Debugger Options | Event Log), shown when it
-  shows that kind }
-procedure TSdOtaDebuggerServices.LogString(const LogStr: string; LogItemType: TLogItemType);
-const
-  Kinds: array[TLogItemType] of TEventKind = (ekComment, ekOutput, ekWindow, ekWindow, ekProcess, ekProcess,
-    ekProcess, ekBreakpoint, ekBreakpoint, ekBreakpoint, ekProcess, ekProcess, ekThread, ekThread, ekModule,
-    ekModule, ekProcess);
-begin
-  if HostCtl <> nil then HostCtl.AddLogAs(LogStr, Kinds[LogItemType]);
 end;
 
 function TSdOtaDebuggerServices.NewBP(Settings: TDbgBreakpoint): IOTABreakpoint;

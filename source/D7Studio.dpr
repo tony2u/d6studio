@@ -244,7 +244,6 @@ uses
   SdOtaViews in 'ide\SdOtaViews.pas',
   SdOtaToDo in 'ide\SdOtaToDo.pas',
   SdOtaCodeInsight in 'ide\SdOtaCodeInsight.pas',
-  SdOtaHighlight in 'ide\SdOtaHighlight.pas',
   SdOtaSpeedSettings in 'ide\SdOtaSpeedSettings.pas',
   SdOtaToolsFilter in 'ide\SdOtaToolsFilter.pas',
   SdOtaRecord in 'ide\SdOtaRecord.pas',
