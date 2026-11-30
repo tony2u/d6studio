@@ -11,7 +11,9 @@
 
 param(
   [Parameter(Mandatory = $true)][string]$Dir,
-  [int]$Seconds = 30
+  [int]$Seconds = 30,
+  # answer the first-start question with No: the settings stay D6 Studio's own defaults
+  [switch]$Decline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -94,7 +96,12 @@ for ($i = 0; $i -lt ($Seconds * 2) -and -not $p.HasExited; $i++) {
       [void][SdImport]::Answer($h, 7); Write-Output 'restart: No'; $answered++
     }
     elseif ($cls -eq '#32770' -and $body -like '*Import the settings*') {
-      [void][SdImport]::Answer($h, 6); Write-Output 'import offered: Yes'; $answered++
+      if ($Decline) {
+        [void][SdImport]::Answer($h, 7); Write-Output 'import offered: No'; $answered++
+        $imported = $true           # nothing more to answer
+      } else {
+        [void][SdImport]::Answer($h, 6); Write-Output 'import offered: Yes'; $answered++
+      }
     }
     elseif ($cls -like 'TImport*') {
       Write-Output ("import dialog: " + $body.Substring(0, [Math]::Min(160, $body.Length)))

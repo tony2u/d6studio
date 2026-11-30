@@ -772,6 +772,35 @@ EReadError: Error reading ToolRow.ParentBackground: Property ParentBackground do
 
 编辑器打字、F9 编译运行冒烟；2b 主题（`ParentBackground` 旁表 + 追加函数）；品牌与文案（标题、`AppTitle`、导入提示里的“Delphi 7”）；安装器 + 干净 VM。
 
+### 11.16 F9 编译并运行（2026-12-01）
+
+**A. 关键 bug：`.cfg` 里写入了 D7 的逐条警告开关**
+
+第一次 F9 只得到 `TCompileDlg`「There are errors. Errors: 1」。用 dcc32 手工复现：
+
+```
+Fatal: Invalid compiler directive: 'HRESULT_COMPAT'
+```
+
+`SdProject` 把 D7 的 48 个警告标识符写成 `-W+IDENT`。D6 的 dcc32 没有逐条警告开关（`dcc32 -?`：`-H` = 输出提示，`-W` = 输出警告，就这两个），拿到 `-W+HRESULT_COMPAT` 这种一律 Fatal（48 个里只有 6 个 `SYMBOL_*`/`UNIT_*` 恰好能过）。
+
+修法：`SdTarget.CompilerHasWarningSwitches = False`，`SdProject` 的 `.cfg` 写入器据此跳过那段（`.dof` 里仍然保留这些设置，将来 D7 版代码不用改）。
+
+**B. 新工具**
+
+- `tools/port/Import-IdeSettings.ps1`：模拟用户首次启动——回答“导入 Delphi 设置”为 Yes，在 `TImportDelphiDlg` 里按 Import，重启询问回答 No（`-Decline` 则回答 No 做对比）。**注意**：导入的是 D6 的选项/搜索路径，用户的 D6 项目要靠它；只按窗口标题匹配 MessageBox 不行（问题文本在 static 里、按钮标题随系统语言变），改用 `WM_COMMAND` + `IDYES/IDNO`。
+- `tools/port/Test-IdeRun.ps1`：开工程 → 等设计器 → 前台按 F9（键盘不在前台时回退到 `Run` 菜单项的 `WM_COMMAND`；菜单是自绘的，取不到文字，Run 菜单位于菜单栏第 6 项、其首项是 Run）→ 报告 `.exe`、`[Running]` 标题、子进程窗口。
+
+**C. 结果**
+
+`Project1.dpr` 编译出 400 KB 的 EXE，IDE 标题变 `D7 Studio - Project1 [Running]`，Event Log 出现 `Process Start: ... Base Address: $00A50000`，状态栏 `Running.`，子进程 `Project1.exe` 的 `TForm1` + `Button1` 显示出来——**2a 的“编辑→编译→运行”闭环通了**。
+
+导入 D6 设置与拒绝导入（全默认）两种情况都能编译运行；导入仍是推荐路径（搜索路径、选项来自用户的 D6）。
+
+**D. 下一项**
+
+编辑器输入/撤销的冒烟；2b 主题（`ParentBackground` 旁表 + 追加函数）；品牌与文案；安装器 + 干净 VM。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
