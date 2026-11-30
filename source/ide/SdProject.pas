@@ -2694,12 +2694,15 @@ begin
     end;
     { Application | Target file extension }
     if Trim(OptStr(ThemeSection, 'TargetExt', '')) <> '' then L.Add('-TX' + TargetExt);
-    { Compiler Messages: each warning on or off (-W+IDENT / -W-IDENT: dcc32 and dcc64 alike) }
-    for I := Low(CompilerWarnings) to High(CompilerWarnings) do
-    begin
-      V := OptInt('Compiler', CompilerWarnings[I].Key, Ord(WarningOnByDefault(CompilerWarnings[I])));
-      if V <> 0 then L.Add('-W+' + CompilerWarnings[I].Ident) else L.Add('-W-' + CompilerWarnings[I].Ident);
-    end;
+    { Compiler Messages: Delphi 7's dcc32 takes one switch per warning (-W+IDENT / -W-IDENT);
+      Delphi 6's only has -W for warnings in general (the -W+ above), and refuses those with
+      "Invalid compiler directive": its warnings are the compiler's own, not each switchable }
+    if CompilerHasWarningSwitches then
+      for I := Low(CompilerWarnings) to High(CompilerWarnings) do
+      begin
+        V := OptInt('Compiler', CompilerWarnings[I].Key, Ord(WarningOnByDefault(CompilerWarnings[I])));
+        if V <> 0 then L.Add('-W+' + CompilerWarnings[I].Ident) else L.Add('-W-' + CompilerWarnings[I].Ident);
+      end;
     { without -E the program would be written next to the scratch copy of the project source }
     if CfgFile <> '' then PathOpt('E', FolderArg(OutputDir))
     else PathOpt('E', PlatformDirOpt(Self, 'OutputDir'));
