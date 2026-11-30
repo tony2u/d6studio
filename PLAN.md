@@ -748,6 +748,30 @@ EReadError: Error reading ToolRow.ParentBackground: Property ParentBackground do
 3. 主题（2b）未做：工具栏按钮、面板边框仍是 D6 原样。
 
 
+### 11.15 启动无弹框、组件面板恢复（414 个组件），2026-12-01
+
+**A. 启动噪音的清零**
+
+1. **更新检查**：`SdTarget.UpdateChannel = ''`（本 Build 没有自己的发布渠道）。`SdUpdate.UpdateRepository` 改为取它，`UpdateCheckDue` 先看 `HasUpdateChannel`，没有渠道就永不联网；`Help | Check for Updates` 给出明确提示而不是“检查失败”。将来有了仓库，只改 `SdTarget` 一处。
+2. **CLX 设计包**：`SdDesignHost` 新增 `IsClxPackage`，`LoadInstalledPackages` 跳过 `dclclx*`（`ERegisterActionsException` 来自 `visualclx60.bpl` 的 `Qactnlist.RegisterActions`，VCL 宿主接不住）；用户手工添加时给出对应错误文案。
+3. **Borland 自有 IDE 扩展包的 D6 名单**：`SdSettings.SkipPackages` 从 D7 名字（`dclsmpedit70`…）改为 D6 名字，并加入 `dclite`（翻译环境）。`dclite60` 的 `IOTAIDENotifier` 每次文件通知都调 `coreide60.bpl` 的 `Docmodul.FindDocModule`，宿主里必 AV（`error.log` 曾记录 `Iteproject.IsProject`）。
+4. **`%DELPHI%`**：`SdDelphiDir` 的 `initialization` 设置进程环境变量 `DELPHI` = `DelphiRoot`。`itecore60` 把注册表里的 `$(DELPHI)\Bin\DFM60.bpl` 展开成 `%DELPHI%\Bin\dfm60.bpl` 再走环境变量，没有它启动就报 “This package is not a valid translator”。
+5. 工具：`Build-Ide.ps1` 把 dcc32 的 `2>&1` 逐行转成字符串（`ErrorRecord` 没有 `.Line`，以前错误行会被吞掉、只剩 exit code）；`Test-IdeStart.ps1` 现在会打印它关掉的 `TMessageForm`（以前静默关掉，错误因此看不见）。
+
+结果：空启动与开 `Project1.dpr` 都是**零弹框、无 error.log**。
+
+**B. 组件面板（2a 的关键缺口）**
+
+面板只有 “Frames” 一项。查证方式：临时用 `D6S_PALETTEDEBUG` 让 `TDesignHost` 导出页面/条目/`ClassGroupOf`，条目其实都在（窗口前 180 个、延迟包加载后 415 个），但 `Offered` 全为 False。
+
+根因是 **D6 与 D7 对 `ClassGroupOf` 的语义不同**：D7 返回“组自己的类”，D6 返回“该组里第一个注册的类”（`TRegGroups.GroupedWith` 取 `FClassList[0]`）。按 D7 写的 `G = nil / TPersistent / Controls.TControl` 判断在 D6 上恒假。VCL 有两个组（`TPersistent` 默认组、`Controls.pas` 的 `StartClassGroup(TControl)` 组），CLX 有自己同名但不同的 `TControl` 组。
+
+修法：`ClassInFormGroup` 改为“与 `ClassGroupOf(TPersistent)` 或 `ClassGroupOf(Controls.TControl)` 的返回值相同”，即属于 VCL 那两组、排除 CLX 组。修后 414/415 显示（唯一被隐的是 `TMidasPageProducer`，D6 调色板布局本来就把它标成 Hidden）。
+
+**C. 下一项**
+
+编辑器打字、F9 编译运行冒烟；2b 主题（`ParentBackground` 旁表 + 追加函数）；品牌与文案（标题、`AppTitle`、导入提示里的“Delphi 7”）；安装器 + 干净 VM。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

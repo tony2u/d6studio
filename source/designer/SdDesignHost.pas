@@ -531,7 +531,11 @@ begin
   if IsFrames then Result := Caption else Result := ComponentClass.ClassName;
 end;
 
-{ a class of the class group of the VCL or of none (TPersistent's, the first group of Classes) }
+{ a class of one of the VCL's class groups - TPersistent's (the first group of Classes) and the
+  one Controls.pas starts for its TControl - and not of CLX's, started by QControls for its own
+  TControl, whose components a VCL form cannot take. Delphi 6's ClassGroupOf answers with the
+  first class registered in the class's group (TMenuItem, TComponent ...), not with the group's
+  own class as Delphi 7's did, so the groups' own answers are compared with }
 function ClassInFormGroup(C: TClass): Boolean;
 var
   G: TPersistentClass;
@@ -539,7 +543,8 @@ begin
   Result := True;
   if (C = nil) or not C.InheritsFrom(TPersistent) then Exit;
   G := ClassGroupOf(TPersistentClass(C));
-  Result := (G = nil) or (G = TPersistent) or (G = Controls.TControl);
+  Result := (G = nil) or (G = ClassGroupOf(TPersistent)) or
+    (G = ClassGroupOf(TPersistentClass(Controls.TControl)));
 end;
 
 function TPaletteItem.InFormGroup: Boolean;
