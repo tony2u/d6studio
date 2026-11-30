@@ -8,6 +8,12 @@
 *.log
 *.drc
 
+# ... except the patch's New\ files: the DCUs of the units the modernisation
+# adds, compiled from its own sources (they are what Delphi 6 does not have,
+# not Borland's)
+!patch/*/New/Lib/*.dcu
+!patch/*/New/Lib/Debug/*.dcu
+
 # scratch build trees
 /_build/
 /out/
