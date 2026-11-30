@@ -323,4 +323,11 @@ begin
   end;
 end;
 
+initialization
+  { Borland's packages and some of their registry values name files as %DELPHI%\Bin\... (the
+    Translation Environment's translators, DFM60.bpl and RC60.bpl, are loaded that way) and
+    expand them from the process's environment: Delphi's own IDE runs with DELPHI set, so this
+    one does too - before any package loads }
+  SetEnvironmentVariable('DELPHI', PChar(ExcludeTrailingPathDelimiter(DelphiRoot)));
+
 end.

@@ -163,7 +163,7 @@ procedure WriteExpertList(List: TStrings);
 implementation
 
 uses
-  Windows, WindowsEx, Registry, SdFileNames, SdCrashLog, SdDelphiDir;
+  Windows, WindowsEx, Registry, SdTarget, SdFileNames, SdCrashLog, SdDelphiDir;
 
 const
   EncodingSection = 'Encodings';   // <file name, lower case>=<encoding> chosen by the user (EncodingKey)
@@ -709,9 +709,12 @@ const
   KnownPackagesKey = 'Known Packages';
   DisabledPackagesKey = 'Disabled Packages';
   { packages that only extend Borland's IDE itself: its editor's script and Emacs bindings, the
-    diagram view, the SQL Explorer, and the copies of others Borland's IDE keeps for itself }
-  SkipPackages: array[0..5] of string = (
-    'dclsmpedit70', 'dclemacsedit70', 'designdgm70', 'dbx70', 'dcldbx70x', 'dclocx70x');
+    diagram view, the SQL Explorer, the Translation Environment (its translators call the IDE
+    core, which a host does not have), and the copies of others Borland's IDE keeps for itself }
+  SkipPackages: array[0..6] of string = (
+    'dclsmpedit' + DelphiLibSuffix, 'dclemacsedit' + DelphiLibSuffix,
+    'designdgm' + DelphiLibSuffix, 'dbx' + DelphiLibSuffix, 'dclite' + DelphiLibSuffix,
+    'dcldbx' + DelphiLibSuffix + 'x', 'dclocx' + DelphiLibSuffix + 'x');
 
 function IsSkippedPackage(const FileName: string): Boolean;
 var

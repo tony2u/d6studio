@@ -9272,6 +9272,15 @@ end;
 procedure TMainForm.CheckForUpdates(Manual: Boolean);
 begin
   if FUpdateCheck <> nil then Exit;
+  if not HasUpdateChannel then
+  begin
+    { a build with no feed of its own (D6 Studio): nothing to ask, and no silent failure }
+    if Manual then
+      MessageBox(Handle, PChar(Format('%s has no update feed of its own.'#13#10#13#10 +
+        'Get a new build from where this one came from.', [AppTitle])), AppTitle,
+        MB_OK or MB_ICONINFORMATION);
+    Exit;
+  end;
   if not Manual then
   begin
     if not UpdateCheckDue then Exit;

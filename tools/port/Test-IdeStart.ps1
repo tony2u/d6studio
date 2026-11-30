@@ -115,7 +115,7 @@ for ($i = 0; $i -lt 8 -and -not $p.HasExited; $i++) {
   $m = [SdWin]::FindMessageForm($pid32)
   if ($d -eq [IntPtr]::Zero -and $m -eq [IntPtr]::Zero) { break }
   if ($d -ne [IntPtr]::Zero) { Write-Output ("dialog: " + [SdWin]::Describe($d)); [SdWin]::PressOk($d) }
-  if ($m -ne [IntPtr]::Zero) { [SdWin]::PressOk($m) }
+  if ($m -ne [IntPtr]::Zero) { Write-Output ("message: " + [SdWin]::Describe($m)); [SdWin]::PressOk($m) }
   Start-Sleep -Seconds 3
   $p.Refresh()
 }

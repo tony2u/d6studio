@@ -294,6 +294,15 @@ begin
   end;
 end;
 
+{ Borland's CLX (Qt) design packages (dclclxstd60, dclclxdb60): their Register registers the
+  CLX actions into visualclx's action lists, which a VCL program cannot take
+  (ERegisterActionsException), and CLX forms are not what this IDE designs. Left out of the
+  list it loads, and refused when a user adds one }
+function IsClxPackage(const FileName: string): Boolean;
+begin
+  Result := Copy(LowerCase(ExtractFileName(FileName)), 1, 6) = 'dclclx';
+end;
+
 { SysUtils' InitializePackage refused the package for a unit another loaded package contains
   (EPackageError, SDuplicatePackageUnit): raised before any of its units ran. Told by the
   resource string's fixed parts, in order, so a translated RTL is matched too }
@@ -1738,6 +1747,13 @@ begin
     if not Result.Loaded and not LoadEntry(Result) then Error := Result.Error;
     Exit;
   end;
+  if IsClxPackage(FileName) then
+  begin
+    Error := ExtractFileName(FileName) + ' is a CLX (Qt) package: this IDE designs VCL forms ' +
+      'and cannot register its actions.';
+    Result := nil;
+    Exit;
+  end;
   if IsSkippedPackage(FileName) then
   begin
     Error := ExtractFileName(FileName) + ' extends the Borland IDE itself and cannot work in D7 Studio.';
@@ -1826,13 +1842,13 @@ var
   FileName: string;
 begin
   Names.Clear;
-  Names.Add(DelphiBin + 'dclstd70.bpl=Borland Standard Components');
-  Names.Add(DelphiBin + 'dcldb70.bpl=Borland Database Components');
-  Names.Add(DelphiBin + 'dclsmp70.bpl=Borland Sample Components');
+  Names.Add(DelphiBin + 'dclstd' + DelphiLibSuffix + '.bpl=Borland Standard Components');
+  Names.Add(DelphiBin + 'dcldb' + DelphiLibSuffix + '.bpl=Borland Database Components');
+  Names.Add(DelphiBin + 'dclsmp' + DelphiLibSuffix + '.bpl=Borland Sample Components');
   for I := Names.Count - 1 downto 0 do
   begin
     FileName := ExpandDelphiMacros(Names.Names[I]);
-    if IsSkippedPackage(FileName) then Names.Delete(I)
+    if IsSkippedPackage(FileName) or IsClxPackage(FileName) then Names.Delete(I)
     else Names[I] := FileName + '=' + ValueFromIndex(Names, I);
   end;
 end;
@@ -1862,7 +1878,7 @@ begin
       SeedPackages(Names);
     { the standard package first: other packages depend on its registrations }
     for I := 0 to Names.Count - 1 do
-      if Pos('dclstd70', LowerCase(Names.Names[I])) > 0 then
+      if Pos('dclstd' + DelphiLibSuffix, LowerCase(Names.Names[I])) > 0 then
       begin
         Names.Move(I, 0);
         Break;
@@ -1873,6 +1889,12 @@ begin
       if FileName = '' then Continue;
       Enabled := FileName[1] <> '-';
       if not Enabled then Delete(FileName, 1, 1);
+      if IsClxPackage(FileName) then
+      begin
+        { in Delphi's list, but this IDE designs VCL forms: its registration would raise }
+        Log(ExtractFileName(FileName) + ': a CLX package, not loaded');
+        Continue;
+      end;
       if FindPackage(FileName) <> nil then Continue;
       E := AddEntry(FileName, ValueFromIndex(Names, I), Enabled);
       if Enabled then LoadEntry(E);

@@ -118,7 +118,7 @@ $dccArgs = @('-B', '-Q', '-GD', "-LU$pkgList",
 
 Push-Location $SourceDir
 try {
-  $log = & $dcc @dccArgs 2>&1
+  $log = & $dcc @dccArgs 2>&1 | ForEach-Object { "$_" }
   $code = $LASTEXITCODE
 }
 finally { Pop-Location; Remove-Item -LiteralPath $cfg -Force -ErrorAction SilentlyContinue }

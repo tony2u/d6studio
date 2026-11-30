@@ -22,10 +22,12 @@ unit SdUpdate;
 interface
 
 uses
-  Windows, SysUtils, Classes, SdHttp;
+  Windows, SysUtils, Classes, SdHttp, SdTarget;
 
 const
-  UpdateRepository = 'iznoguuud/d7studio';
+  { the public repository that publishes this IDE's releases: SdTarget.UpdateChannel,
+    which is empty in a build that has no feed of its own (D6 Studio) }
+  UpdateRepository = UpdateChannel;
   UpdateReleasesUrl = 'https://api.github.com/repos/' + UpdateRepository + '/releases?per_page=100';
   UpdateSection = 'Updates';          // D7Studio.ini: LastCheck (the option: [Environment] CheckForUpdates)
 
@@ -97,6 +99,9 @@ function UpdateFolder: string;
 procedure RemoveUpdateFolder;
 { the automatic check: on in Environment Options, not the test instance's, and not done today }
 function UpdateCheckDue: Boolean;
+{ the build has a repository to check (SdTarget.UpdateChannel is not empty): a build
+  without one never goes online, and the command says so }
+function HasUpdateChannel: Boolean;
 { the automatic check succeeded today }
 procedure UpdateCheckDone;
 { starts the setup (it asks for elevation itself); False when it could not be started }
@@ -620,9 +625,14 @@ begin
   Result := FormatDateTime('yyyy-mm-dd', Date);
 end;
 
+function HasUpdateChannel: Boolean;
+begin
+  Result := UpdateRepository <> '';
+end;
+
 function UpdateCheckDue: Boolean;
 begin
-  Result := EnvOptions.CheckForUpdates and not UITestMode and
+  Result := HasUpdateChannel and EnvOptions.CheckForUpdates and not UITestMode and
     (Settings.ReadString(UpdateSection, 'LastCheck', '') <> Today);
 end;
 

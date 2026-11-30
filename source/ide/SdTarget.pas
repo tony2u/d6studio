@@ -48,6 +48,11 @@ const
     Projects write 6.0) }
   ProjectFileVersion = '6.0';
 
+  { the repository (GitHub's "owner/name") this IDE's own updates come from: empty
+    when the build has no feed of its own, and then nothing is checked at start-up
+    and Help | Check for Updates says that there is nothing to check }
+  UpdateChannel = '';
+
 implementation
 
 end.
