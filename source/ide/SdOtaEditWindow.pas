@@ -36,7 +36,7 @@ unit SdOtaEditWindow;
 
 interface
 
-uses
+uses SdTarget,
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, ComCtrls, Menus, SdSciEdit;
 
 type
@@ -108,7 +108,7 @@ uses
 {$R *.dfm}
 
 const
-  CoreIdeName = 'coreide70.bpl';
+  CoreIdeName = CoreIdePackage;
   { TCustomEditControl's routines experts call (unit Editors of coreide70) }
   SGetTextAtLine = '@Editors@TCustomEditControl@GetTextAtLine$qqri';
   SGetAttributeAtPos = '@Editors@TCustomEditControl@GetAttributeAtPos$qqrrx9Ek@TEdPosrit2oo';
@@ -401,7 +401,7 @@ begin
     E := TheEditor.Edit;
     if E <> nil then Result := EdLine(E, LineNum - 1);
   except
-    on X: Exception do OtaError(X, 'coreide70 GetTextAtLine');
+    on X: Exception do OtaError(X, 'coreide GetTextAtLine');
   end;
 end;
 
@@ -419,7 +419,7 @@ begin
     V := (BorlandIDEServices as IOTAEditorServices).TopView;
     if V <> nil then V.GetAttributeAtPos(EdPos, IncludeMargin, Element, LineFlag);
   except
-    on X: Exception do OtaError(X, 'coreide70 GetAttributeAtPos');
+    on X: Exception do OtaError(X, 'coreide GetAttributeAtPos');
   end;
 end;
 

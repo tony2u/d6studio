@@ -20,7 +20,7 @@ unit AiCompileCore;
 
 interface
 
-uses
+uses SdTarget,
   Windows, SysUtils, Classes, Contnrs;
 
 type
@@ -328,7 +328,7 @@ begin
     R := TRegistry.Create(KEY_READ);
     try
       R.RootKey := Roots[I];
-      if R.OpenKeyReadOnly('Software\Borland\Delphi\7.0') then
+      if R.OpenKeyReadOnly(DelphiKeyPath) then
       begin
         Result := R.ReadString('RootDir');
         R.CloseKey;

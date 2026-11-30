@@ -17,7 +17,7 @@ unit SdDesignHost;
 
 interface
 
-uses
+uses SdTarget,
   SdCompat,
   Windows, SysUtils, Classes, Graphics, Controls, Forms, ActnList, DB,
   TypInfo, DesignIntf, DesignEditors, VCLEditors, ToolsAPI, ExptIntf, PicEdit, SdDesignEnv;
@@ -1848,7 +1848,7 @@ begin
   Initialize;
   { Delphi's VCL designer package: the Menu Designer and its component and property editors.
     It belongs to the designer and is not part of the list the user manages. }
-  FileName := DelphiBin + 'vcldesigner70.bpl';
+  FileName := DelphiBin + 'vcldesigner' + DelphiLibSuffix + '.bpl';
   if FileExists(FileName) and (FindPackage(FileName) = nil) then
   begin
     E := AddEntry(FileName, 'Delphi VCL Designer', True);
@@ -1935,7 +1935,7 @@ begin
 end;
 
 const
-  FramesBitmapModule = 'coreide70.bpl';
+  FramesBitmapModule = CoreIdePackage;
   FramesBitmapName = 'NESTEDFRAME';
 
 { The Frames tool's image as Delphi 7 shows it: its bitmap in the installed Delphi 7's IDE

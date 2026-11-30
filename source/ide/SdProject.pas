@@ -14,7 +14,7 @@ unit SdProject;
 
 interface
 
-uses
+uses SdTarget,
   SdCompat,
   Windows, SysUtils, Classes, IniFiles, Contnrs, Forms, SdEncoding;
 
@@ -2579,7 +2579,7 @@ begin
     FreeAndNil(FDefaultOptions);
     Exit;
   end;
-  if not FDof.SectionExists('FileVersion') then FDof.WriteString('FileVersion', 'Version', '7.0');
+  if not FDof.SectionExists('FileVersion') then FDof.WriteString('FileVersion', 'Version', ProjectFileVersion);
   WriteSystemIniFile(FDof);
   WriteCfg;
   { renamed in memory (Rename): its resources go to the new name too }

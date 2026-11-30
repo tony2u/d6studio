@@ -34,7 +34,7 @@ unit BugCore;
 
 interface
 
-uses
+uses SdTarget,
   SdCompat,
   Classes;
 
@@ -61,8 +61,8 @@ const
   StackShown = 6;            // the frames of the top of the stack that tell two errors apart
   MapSlack = 10 / (24 * 60); // a map and its module from one build: written within 10 minutes
   LOCALE_SNAME = $5C;
-  RuntimeModules: array[0..5] of string = ('rtl70.bpl', 'vcl70.bpl', 'vclx70.bpl', 'designide70.bpl',
-    'coreide70.bpl', 'borlndmm.dll');
+  RuntimeModules: array[0..5] of string = ('rtl60.bpl', 'vcl60.bpl', 'vclx60.bpl', 'designide60.bpl',
+    'coreide60.bpl', 'borlndmm.dll');
 
 type
   TBugFrame = record

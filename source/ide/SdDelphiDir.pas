@@ -20,7 +20,7 @@ unit SdDelphiDir;
 
 interface
 
-uses
+uses SdTarget,
   SdCompat,
   Classes;
 
@@ -84,10 +84,6 @@ implementation
 
 uses
   Windows, Registry, SysUtils;
-
-const
-  { Delphi 7's key, the user's and the machine's }
-  DelphiKeyPath = 'Software\Borland\Delphi\7.0';
 
 var
   Root: string;
@@ -157,7 +153,7 @@ begin
     else
     begin
       Root := InstalledDelphi;
-      if Root = '' then Root := 'C:\Program Files (x86)\Borland\Delphi7';
+      if Root = '' then Root := DefaultDelphiRoot;
     end;
     Root := IncludeTrailingPathDelimiter(Root);
   end;

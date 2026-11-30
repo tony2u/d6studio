@@ -692,8 +692,8 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 **G. 下一步**
 
+- `SdTarget.pas`（`source\ide`）：D6 的注册表键 `Software\Borland\Delphi\6.0`、默认目录、`DelphiLibSuffix = '60'`、`designide60`/`coreide60`、编译器名、`.dof` 的 `ProjectFileVersion = '6.0'`。`SdDelphiDir`（注册表键/默认目录）、`AiCompileCore`（注册表）、`BugCore`（崩溃报告的模块表）、`SdDesignHost`（`coreide60.bpl` 的 Frames 位图、`vcldesigner60.bpl` 的存在性检查）、`SdOtaEditWindow`（`coreide60`）、`SdProject`（新工程的 `.dof` 版本）都已改用它。218/218 单元编译、IDE 起得来。
 - 让 IDE 真正可用：菜单/工具栏/设计器/编辑器逐个冒烟（现在只验证了"起得来"）。
-- `SdTarget.pas`（D6 的注册表根、`LIBSUFFIX`、`.dof` 版本、包名）还没做，`SdDelphiDir` 仍读 `Delphi\7.0`。
 - 2b 主题绘制与 `ParentBackground` 旁表仍未做（11.12 C）。
 - 安装器（Phase 5）与干净 VM 测试。
 
