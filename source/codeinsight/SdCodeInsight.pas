@@ -18,6 +18,7 @@ unit SdCodeInsight;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdCIEngine, SdExplorerEdit, SdPasCheck, SdDocComment;
 
 const
@@ -6260,7 +6261,7 @@ begin
       PathUnits(FromFile, Files);
       for I := 0 to Files.Count - 1 do
       begin
-        U := FEng.LoadFile(Files.ValueFromIndex[I]);
+        U := FEng.LoadFile(ValueFromIndex(Files, I));
         if (U = nil) or U.IsProgram then Continue;
         S := U.IntfSyms.Find(Name);
         if S = nil then Continue;

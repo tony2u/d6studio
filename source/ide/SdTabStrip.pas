@@ -305,7 +305,7 @@ end;
 constructor TSdTabStrip.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption, csParentBackground];
+  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption];
   FTabs := TStringList.Create;
   FTabs.OnChange := TabsChanged;
   FTabIndex := -1;

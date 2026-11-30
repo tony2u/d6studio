@@ -156,8 +156,8 @@ begin
   FDivider := TPanel.Create(Self);
   FDivider.BevelOuter := bvNone;
   FDivider.Color := clBtnShadow;
-  { under themes a panel takes its parent's background, which would hide Color }
-  FDivider.ParentBackground := False;
+  { D6's VCL has no ParentBackground: a panel always fills with its own Color,
+    which is what the divider is painted in }
   FDivider.Visible := False;
   FDivider.Parent := Self;
 end;

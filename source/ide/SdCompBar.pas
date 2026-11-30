@@ -386,10 +386,37 @@ end;
 const
   Gap = 2;                    // between the category box and the list
 
+{ the numbers of the usage list (TSdComponentBar.Used): '.' as the decimal
+  separator, whatever the user's locale has. D6 has no TFormatSettings, so
+  the global DecimalSeparator is what the two helpers below set for the call. }
+
+{ "count;time" for the usage list, with '.' as the decimal separator }
+function UsageText(const Count: Integer; const When: TDateTime): string;
 var
-  { the numbers of the usage list (TSdComponentBar.Used): '.' as the decimal separator, whatever
-    the user's locale has }
-  UsageFormat: TFormatSettings;
+  Old: Char;
+begin
+  Old := DecimalSeparator;
+  DecimalSeparator := '.';
+  try
+    Result := Format('%d;%.6f', [Count, When]);
+  finally
+    DecimalSeparator := Old;
+  end;
+end;
+
+{ the time of a usage list entry written with '.' }
+function UsageTime(const Text: string): TDateTime;
+var
+  Old: Char;
+begin
+  Old := DecimalSeparator;
+  DecimalSeparator := '.';
+  try
+    Result := StrToFloatDef(Text, 0);
+  finally
+    DecimalSeparator := Old;
+  end;
+end;
 
 
 { ---------------------------------------------------------------- the list's hook }
@@ -573,11 +600,11 @@ begin
   FUsedIndex.Clear;
   for I := 0 to FUsed.Count - 1 do
   begin
-    P := AnsiPos(FUsed.NameValueSeparator, FUsed[I]);
+    P := AnsiPos('=', FUsed[I]);
     if P > 0 then FUsedIndex.AddObject(Copy(FUsed[I], 1, P - 1), TObject(I));
   end;
   for I := 0 to FUsed.Count - 1 do
-    if AnsiPos(FUsed.NameValueSeparator, FUsed[I]) = 0 then FUsedIndex.AddObject(FUsed[I], TObject(I));
+    if AnsiPos('=', FUsed[I]) = 0 then FUsedIndex.AddObject(FUsed[I], TObject(I));
   FUsedStale := False;
 end;
 
@@ -601,7 +628,7 @@ begin
     Exit;
   end;
   Count := StrToIntDef(Copy(V, 1, P - 1), 1);
-  Last := StrToFloatDef(Copy(V, P + 1, MaxInt), 0, UsageFormat);
+  Last := UsageTime(Copy(V, P + 1, MaxInt));
 end;
 
 procedure TSdComponentBar.MarkUsed(Cls: TComponentClass);
@@ -613,7 +640,7 @@ begin
   UsageOf(Cls.ClassName, Count, Last);
   I := FUsed.IndexOf(Cls.ClassName);
   if I >= 0 then FUsed.Delete(I);
-  FUsed.Values[Cls.ClassName] := Format('%d;%.6f', [Count + 1, Now], UsageFormat);
+  FUsed.Values[Cls.ClassName] := UsageText(Count + 1, Now);
   if FSortMode in [csRecentlyUsed, csMostUsed] then Refill;
   if FClassic then List.Invalidate;
 end;
@@ -1172,9 +1199,5 @@ begin
   if SelectedClass <> nil then S := SelectedClass.ClassName else S := '';
   Result := Format('%s|%s|%d|%s', [Category.Text, FFilter, List.Items.Count, S]);
 end;
-
-initialization
-  GetLocaleFormatSettings(LOCALE_USER_DEFAULT, UsageFormat);
-  UsageFormat.DecimalSeparator := '.';
 
 end.

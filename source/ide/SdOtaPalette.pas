@@ -175,7 +175,7 @@ begin
   inherited Create;
   FPages := TList.Create;
   FHost := TPanel.Create(Form);
-  FHost.ParentBackground := False;
+  { no ParentBackground in D6's VCL: the panel fills with its own Color }
   FHost.Visible := False;
   FHost.Parent := Form;
   FTabs := TTabControl.Create(Form);

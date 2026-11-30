@@ -21,6 +21,7 @@ unit SdUnitIndex;
 interface
 
 uses
+  SdCompat,
   Classes, SdCodeInsight, SdCodeLens;
 
 type
@@ -121,7 +122,7 @@ begin
   First := True;
   while (FFiles <> nil) and (FNext < FFiles.Count) and (First or (GetTickCount - T0 < Budget)) do
   begin
-    F := FFiles.ValueFromIndex[FNext];
+    F := ValueFromIndex(FFiles, FNext);
     Inc(FNext);
     First := False;
     Key := NormName(F);

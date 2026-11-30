@@ -18,6 +18,7 @@ unit SdDesignHost;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, Graphics, Controls, Forms, ActnList, DB,
   TypInfo, DesignIntf, DesignEditors, VCLEditors, ToolsAPI, ExptIntf, PicEdit, SdDesignEnv;
 
@@ -356,17 +357,17 @@ end;
 
 { --- registration hooks (plain procedures required by the RTL/VCL) --- }
 
-procedure HookRegisterComponents(const Page: string; const ComponentClasses: array of TComponentClass);
+procedure HookRegisterComponents(const Page: string; ComponentClasses: array of TComponentClass);
 begin
   if DesignHost <> nil then DesignHost.AddComponents(Page, ComponentClasses);
 end;
 
-procedure HookRegisterNoIcon(const ComponentClasses: array of TComponentClass);
+procedure HookRegisterNoIcon(ComponentClasses: array of TComponentClass);
 begin
   if DesignHost <> nil then DesignHost.AddNoIcon(ComponentClasses);
 end;
 
-procedure HookRegisterNonActiveX(const ComponentClasses: array of TComponentClass; AxRegType: TActiveXRegType);
+procedure HookRegisterNonActiveX(ComponentClasses: array of TComponentClass; AxRegType: TActiveXRegType);
 begin
 end;
 
@@ -951,7 +952,7 @@ begin
     for I := 0 to Vals.Count - 1 do
     begin
       Classes := '';
-      Items := PaletteEntries(Vals.ValueFromIndex[I]);
+      Items := PaletteEntries(ValueFromIndex(Vals, I));
       try
         for K := 0 to Items.Count - 1 do Classes := Classes + Items.Names[K] + ';';
       finally
@@ -1014,7 +1015,7 @@ var
     Items := PaletteEntries(Old.Values[Name]);
     try
       for J := 0 to Items.Count - 1 do
-        if not Known(Items.Names[J]) then Value := Value + Items.ValueFromIndex[J] + ';';
+        if not Known(Items.Names[J]) then Value := Value + ValueFromIndex(Items, J) + ';';
     finally
       Items.Free;
     end;
@@ -1033,7 +1034,7 @@ begin
       ReadDelphiValues(PaletteKey, Old);
       for I := 0 to Old.Count - 1 do
       begin
-        Items := PaletteEntries(Old.ValueFromIndex[I]);
+        Items := PaletteEntries(ValueFromIndex(Old, I));
         try
           for K := 0 to Items.Count - 1 do
             if Entries.IndexOfName(Items.Names[K]) < 0 then Entries.Add(Items[K]);
@@ -1183,7 +1184,7 @@ begin
       for I := 0 to Cfg.Count - 1 do
       begin
         if (Cfg.Names[I] = '') or (Cfg.Names[I][1] = '.') then Continue;
-        Names := SplitLayout(Cfg.ValueFromIndex[I]);
+        Names := SplitLayout(ValueFromIndex(Cfg, I));
         try
           Hidden := LayoutHiddenPage(Cfg.Names[I]);
           if Hidden <> '' then
@@ -1832,7 +1833,7 @@ begin
   begin
     FileName := ExpandDelphiMacros(Names.Names[I]);
     if IsSkippedPackage(FileName) then Names.Delete(I)
-    else Names[I] := FileName + '=' + Names.ValueFromIndex[I];
+    else Names[I] := FileName + '=' + ValueFromIndex(Names, I);
   end;
 end;
 
@@ -1873,7 +1874,7 @@ begin
       Enabled := FileName[1] <> '-';
       if not Enabled then Delete(FileName, 1, 1);
       if FindPackage(FileName) <> nil then Continue;
-      E := AddEntry(FileName, Names.ValueFromIndex[I], Enabled);
+      E := AddEntry(FileName, ValueFromIndex(Names, I), Enabled);
       if Enabled then LoadEntry(E);
     end;
   finally

@@ -35,6 +35,7 @@ unit BugCore;
 interface
 
 uses
+  SdCompat,
   Classes;
 
 type
@@ -857,7 +858,7 @@ begin
       for I := 0 to L.Count - 1 do
       begin
         F := L.Names[I];
-        Desc := L.ValueFromIndex[I];
+        Desc := ValueFromIndex(L, I);
         Enabled := Copy(F, 1, 1) <> '-';
         if not Enabled then Delete(F, 1, 1);
         if FileExists(F) then S := FileFacts(F) else S := F + ' (missing)';

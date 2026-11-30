@@ -157,10 +157,10 @@ begin
 end;
 
 { The editor and the page bar cover the page, and the page clips them out: its own erase never
-  shows. But a frame takes its ground from its parent (csParentBackground), and so does what lies
-  on the frame with its parent's ground (a panel: DrawThemeParentBackground, WM_ERASEBKGND then
-  WM_PRINTCLIENT): the page's ground, clWindow - not what a buffer held before (the main tool
-  bar's buttons showed under the editor's). The page bar paints its own }
+  shows. But a frame asks its parent for the ground here (in D6's VCL a control fills with its
+  own Color, so the frame paints this ground itself): the page's ground, clWindow - not what a
+  buffer held before (the main tool bar's buttons showed under the editor's). The page bar paints
+  its own }
 procedure TSdResPage.PaintGround(DC: HDC);
 begin
   UIFill(DC, ClientRect, clWindow);

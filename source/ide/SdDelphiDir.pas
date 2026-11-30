@@ -21,6 +21,7 @@ unit SdDelphiDir;
 interface
 
 uses
+  SdCompat,
   Classes;
 
 { the folder of Delphi's files with a trailing backslash: the installed Delphi 7's folder,
@@ -288,7 +289,7 @@ begin
       Reg.GetValueNames(Old);
       for I := 0 to Old.Count - 1 do Reg.DeleteValue(Old[I]);
       for I := 0 to List.Count - 1 do
-        if List.Names[I] <> '' then Reg.WriteString(List.Names[I], List.ValueFromIndex[I]);
+        if List.Names[I] <> '' then Reg.WriteString(List.Names[I], ValueFromIndex(List, I));
     except
       Result := False;
     end;

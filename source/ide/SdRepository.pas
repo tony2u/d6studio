@@ -31,6 +31,7 @@ unit SdRepository;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, IniFiles;
 
 type
@@ -252,7 +253,7 @@ begin
       It.FValues.Assign(Keys);
       for K := 0 to It.FValues.Count - 1 do
         if IsPathKey(It.FValues.Names[K]) then
-          It.FValues[K] := It.FValues.Names[K] + '=' + ExpandDelphiMacros(It.FValues.ValueFromIndex[K]);
+          It.FValues[K] := It.FValues.Names[K] + '=' + ExpandDelphiMacros(ValueFromIndex(It.FValues, K));
       FItems.Add(It);
       if (It.IsForm or It.IsProject) and (It.Values['Page'] <> '') and (FPages.IndexOf(It.Values['Page']) < 0) then
         FPages.Add(It.Values['Page']);

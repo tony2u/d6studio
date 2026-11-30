@@ -32,6 +32,7 @@ unit SdOtaModules;
 interface
 
 uses
+  SdCompat,
   { ActiveX before TypInfo: both declare TTypeKind, the API means TypInfo's }
   Windows, ActiveX, SysUtils, Classes, Controls, Forms, TypInfo, ComCtrls, Variants, ToolsAPI,
   DesignIntf, SdOtaCore, SdSciEdit, SdEditorPage, SdProject, SdProjectGroup, SdFormDesigner, SdFileNames;
@@ -5921,7 +5922,7 @@ var
   I: Integer;
 begin
   P.Dof.EraseSection(KeysSection);
-  for I := 0 to L.Count - 1 do P.SetOptStr(KeysSection, L.Names[I], L.ValueFromIndex[I]);
+  for I := 0 to L.Count - 1 do P.SetOptStr(KeysSection, L.Names[I], ValueFromIndex(L, I));
 end;
 
 { an expert changed the list of Values['Keys'] in place }

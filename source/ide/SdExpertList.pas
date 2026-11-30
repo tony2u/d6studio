@@ -19,6 +19,7 @@ unit SdExpertList;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, Controls, Forms, ComCtrls, ActnList;
 
 type
@@ -117,7 +118,7 @@ begin
   try
     FList.Items.Clear;
     ReadExpertList(L);
-    for I := 0 to L.Count - 1 do AddRow(L.Names[I], L.ValueFromIndex[I], Integer(L.Objects[I]));
+    for I := 0 to L.Count - 1 do AddRow(L.Names[I], ValueFromIndex(L, I), Integer(L.Objects[I]));
   finally
     FList.Items.EndUpdate;
     FFilling := False;

@@ -1842,7 +1842,7 @@ end;
   its text came: it flickered }
 procedure UIPageStatus(Status: TWinControl);
 begin
-  TWinControlAccess(Status).ParentBackground := False;
+  { no ParentBackground in D6's VCL: the control fills with its own Color }
   Status.DoubleBuffered := True;
   UITopBorder(Status, 0);
   Status.Height := Status.Height + 1;

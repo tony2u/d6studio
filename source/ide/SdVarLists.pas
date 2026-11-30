@@ -16,6 +16,7 @@ unit SdVarLists;
 interface
 
 uses
+  SdCompat,
   SysUtils, Classes, ComCtrls, ActnList;
 
 type
@@ -93,7 +94,7 @@ begin
     begin
       It := List.Items.Add;
       It.Caption := Values.Names[I];
-      It.SubItems.Add(Values.ValueFromIndex[I]);
+      It.SubItems.Add(ValueFromIndex(Values, I));
     end;
     List.AlphaSort;
   finally

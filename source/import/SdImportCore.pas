@@ -29,6 +29,7 @@ unit SdImportCore;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, IniFiles;
 
 type
@@ -282,7 +283,7 @@ begin
     if not Result then
       for I := 0 to Lines.Count - 1 do
         if (Cur.IndexOfName(Lines.Names[I]) < 0) or
-          (Cur.Values[Lines.Names[I]] <> Lines.ValueFromIndex[I]) then
+          (Cur.Values[Lines.Names[I]] <> ValueFromIndex(Lines, I)) then
         begin
           Result := True;
           Break;
@@ -290,7 +291,7 @@ begin
     if not Result then Exit;
     StudioSettings.EraseSection(Section);
     for I := 0 to Lines.Count - 1 do
-      StudioSettings.WriteString(Section, Lines.Names[I], Lines.ValueFromIndex[I]);
+      StudioSettings.WriteString(Section, Lines.Names[I], ValueFromIndex(Lines, I));
     Inc(SettingsChanged);
   finally
     Cur.Free;

@@ -19,6 +19,7 @@ unit SdEnvOptionsFrame;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
   CheckLst, ActnList, SdEnvOptions, SdVarLists, SdExpertList, SdMetrics;
 
@@ -817,7 +818,7 @@ begin
     for I := 0 to L.Count - 1 do
     begin
       if (L.Names[I] = '') or (L.Names[I][1] = '.') then Continue;
-      C.Text := LayoutItems(L.ValueFromIndex[I]);
+      C.Text := LayoutItems(ValueFromIndex(L, I));
       PageName := LayoutHiddenPage(L.Names[I]);
       if PageName <> '' then
       begin
@@ -854,7 +855,7 @@ begin
     Result := Result + FPages[I] + '=' + S + #13#10;
     H := '';
     for J := 0 to FHidden.Count - 1 do
-      if SameText(FHidden.ValueFromIndex[J], FPages[I]) then H := H + FHidden.Names[J] + ';';
+      if SameText(ValueFromIndex(FHidden, J), FPages[I]) then H := H + FHidden.Names[J] + ';';
     if H <> '' then Result := Result + FPages[I] + HiddenSuffix + '=' + H + #13#10;
   end;
   Result := '.Order=' + Order + #13#10 + Result;
@@ -895,7 +896,7 @@ begin
       ToolListBox.Items.Assign(L);
       { the components taken off this page, greyed }
       for J := 0 to FHidden.Count - 1 do
-        if SameText(FHidden.ValueFromIndex[J], PageListBox.Items[PageListBox.ItemIndex]) then
+        if SameText(ValueFromIndex(FHidden, J), PageListBox.Items[PageListBox.ItemIndex]) then
           ToolListBox.Items.Add(FHidden.Names[J]);
     end
     else
@@ -1020,7 +1021,7 @@ begin
     if K >= 0 then
     begin
       { a hidden one comes back onto its page }
-      Page := FHidden.ValueFromIndex[K];
+      Page := ValueFromIndex(FHidden, K);
       FHidden.Delete(K);
       K := FPages.IndexOf(Page);
       if K < 0 then K := FPages.AddObject(Page, TStringList.Create);
@@ -1060,7 +1061,7 @@ begin
   if not InputDialog(Self, 'Rename Page', 'Page name:', S) or (Trim(S) = '') then Exit;
   if not PageNameFree(TForm(GetParentForm(Self)), FPages, Trim(S), K) then Exit;
   for J := 0 to FHidden.Count - 1 do
-    if SameText(FHidden.ValueFromIndex[J], FPages[K]) then FHidden[J] := FHidden.Names[J] + '=' + Trim(S);
+    if SameText(ValueFromIndex(FHidden, J), FPages[K]) then FHidden[J] := FHidden.Names[J] + '=' + Trim(S);
   FPages[K] := Trim(S);
   FPaletteChanged := True;
   FillPages(K + 1);

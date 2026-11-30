@@ -22,6 +22,7 @@ unit SdProjOptionsFrame;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
   CheckLst, Grids, Mask, Buttons, ActnList, Menus, SdProject;
 
@@ -866,7 +867,7 @@ begin
       MessageBox(GetParentForm(Self).Handle, 'This package registers no components.', PChar(FTitle), MB_OK or MB_ICONINFORMATION);
       Exit;
     end;
-    for I := 0 to L.Count - 1 do L[I] := L.Names[I] + '   (' + L.ValueFromIndex[I] + ')';
+    for I := 0 to L.Count - 1 do L[I] := L.Names[I] + '   (' + ValueFromIndex(L, I) + ')';
     ComponentListDialog(Self, PackageCaption(E) + ' Components', L, '');
   finally
     L.Free;
@@ -1037,7 +1038,7 @@ begin
     for I := 0 to Keys.Count - 1 do
     begin
       ValueGrid.Cells[0, I + 1] := Keys.Names[I];
-      ValueGrid.Cells[1, I + 1] := Keys.ValueFromIndex[I];
+      ValueGrid.Cells[1, I + 1] := ValueFromIndex(Keys, I);
     end;
     IncludeVerInfoClick(nil);
     { Packages }

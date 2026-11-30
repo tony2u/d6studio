@@ -39,6 +39,7 @@ uses
   SysUtils,
   Classes,
   Forms,
+  SdCompat in 'ide\SdCompat.pas',
   SdMain in 'ide\SdMain.pas' {AppBuilder},
   SdCheckImages in 'ide\SdCheckImages.pas',
   SdUI in 'ide\SdUI.pas',

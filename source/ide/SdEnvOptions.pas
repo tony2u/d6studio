@@ -18,6 +18,7 @@ unit SdEnvOptions;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, Graphics, SdMetrics;
 
 type
@@ -625,7 +626,7 @@ begin
       K := List.IndexOfName(OriginalVars.Names[I]);
       if K >= 0 then
       begin
-        if OriginalVars.ValueFromIndex[I] = '' then List.Delete(K)
+        if ValueFromIndex(OriginalVars, I) = '' then List.Delete(K)
         else List[K] := OriginalVars[I];
       end;
     end;
@@ -643,8 +644,8 @@ begin
     Name := OriginalVars.Names[I];
     if VarOverrides.IndexOfName(Name) < 0 then
     begin
-      if OriginalVars.ValueFromIndex[I] = '' then SetEnvironmentVariable(PChar(Name), nil)
-      else SetEnvironmentVariable(PChar(Name), PChar(OriginalVars.ValueFromIndex[I]));
+      if ValueFromIndex(OriginalVars, I) = '' then SetEnvironmentVariable(PChar(Name), nil)
+      else SetEnvironmentVariable(PChar(Name), PChar(ValueFromIndex(OriginalVars, I)));
       OriginalVars.Delete(I);
     end;
   end;
@@ -654,7 +655,7 @@ begin
     if Name = '' then Continue;
     if OriginalVars.IndexOfName(Name) < 0 then
       OriginalVars.Add(Name + '=' + GetEnvironmentVariable(Name));
-    SetEnvironmentVariable(PChar(Name), PChar(VarOverrides.ValueFromIndex[I]));
+    SetEnvironmentVariable(PChar(Name), PChar(ValueFromIndex(VarOverrides, I)));
   end;
 end;
 

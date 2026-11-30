@@ -31,6 +31,7 @@ unit SdFormatter;
 interface
 
 uses
+  SdCompat,
   SysUtils, Classes, StrUtils, SdPasLex;
 
 type
@@ -531,7 +532,7 @@ begin
     L.Text := StringReplace(Changes, ';', #13#10, [rfReplaceAll]);
     for I := 0 to L.Count - 1 do
       if Trim(L[I]) <> '' then
-        if FmtOptionByKey(Trim(L.Names[I]), F) and FmtValueFromText(F, L.ValueFromIndex[I], V) then O[F] := V
+        if FmtOptionByKey(Trim(L.Names[I]), F) and FmtValueFromText(F, ValueFromIndex(L, I), V) then O[F] := V
         else Result := False;
   finally
     L.Free;

@@ -15,6 +15,7 @@ unit SdProject;
 interface
 
 uses
+  SdCompat,
   Windows, SysUtils, Classes, IniFiles, Contnrs, Forms, SdEncoding;
 
 type
@@ -904,7 +905,7 @@ begin
     Table := VBegin(S, WideString(Format('%.4x%.4x', [Lang, CP])), 0, 1);
     for I := 0 to Keys.Count - 1 do
     begin
-      Value := IdeTextToWide(Keys.ValueFromIndex[I]);    // the options' text (the grid's), not the version's code page
+      Value := IdeTextToWide(ValueFromIndex(Keys, I));    // the options' text (the grid's), not the version's code page
       Item := VBegin(S, ToWide(Keys.Names[I], CP_ACP), Length(Value) + 1, 1);
       S.Write(PWideChar(Value)^, (Length(Value) + 1) * 2);
       VEnd(S, Item);
@@ -1132,7 +1133,7 @@ begin
     begin
       Project.Dof.EraseSection(VersionKeysSection);
       for I := 0 to Keys.Count - 1 do
-        Project.Dof.WriteString(VersionKeysSection, Keys.Names[I], Keys.ValueFromIndex[I]);
+        Project.Dof.WriteString(VersionKeysSection, Keys.Names[I], ValueFromIndex(Keys, I));
       Changed := True;
     end;
     if Changed then WriteSystemIniFile(Project.Dof);

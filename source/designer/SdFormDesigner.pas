@@ -208,7 +208,7 @@ type
     Left, Base: Integer;
   end;
 
-  TFormDesigner = class(TObject, IInterface, IDesignerNotify, IDesignerHook, IDesigner60, IDesigner, ISdZoomView)
+  TFormDesigner = class(TObject, IInterface, IDesignerNotify, IDesignerHook, IDesigner, ISdZoomView)
   private
     FRoot: TComponent;
     FForm: TSdDesignForm;
@@ -5957,9 +5957,8 @@ end;
 { A designed control moved, changed its size or its place in the z-order, came or went
   (WM_WINDOWPOSCHANGED). Windows copies a moved window's pixels: the ground a control shows (a
   themed button's margin, a check box, a group box) would still be the one of its old place - it
-  paints again, with its controls when its ground is its parent's (csParentBackground). And a
-  control of the form lying over its old or its new place shows other ground now
-  (PlainOverSiblings): it paints again too. }
+  paints again. And a control of the form lying over its old or its new place shows other ground
+  now (PlainOverSiblings): it paints again too. }
 procedure TFormDesigner.GroundChanged(W: TWinControl; Flags: UINT);
 var
   A, R, Now: TRect;
@@ -5967,15 +5966,13 @@ var
   C: TWinControl;
   Moved: Boolean;
 
-  { a control whose ground is its parent's draws it when it is erased, with its controls; any
-    other one draws all of itself when painted - erased first on the screen, a themed button
-    showed its ground without its face for a moment while it was dragged }
+  { a control draws all of itself when painted (D6's VCL has no
+    csParentBackground, so none ever draws its parent's ground when erased):
+    erased first on the screen, a themed button showed its ground without its
+    face for a moment while it was dragged }
   procedure Repaint(Ctl: TWinControl);
   begin
-    if csParentBackground in Ctl.ControlStyle then
-      RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN)
-    else
-      RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
+    RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
   end;
 
 begin

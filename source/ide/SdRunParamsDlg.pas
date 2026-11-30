@@ -19,6 +19,7 @@ unit SdRunParamsDlg;
 interface
 
 uses
+  SdCompat,
   SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls,
   ComCtrls, ActnList, SdProject, SdVarLists;
 
@@ -269,7 +270,7 @@ begin
       begin
         Project.Dof.EraseSection(EnvSection);
         for I := 0 to L.Count - 1 do
-          Project.Dof.WriteString(EnvSection, L.Names[I], L.ValueFromIndex[I]);
+          Project.Dof.WriteString(EnvSection, L.Names[I], ValueFromIndex(L, I));
       end;
       Project.SaveOptions;
       if R = mrYes then

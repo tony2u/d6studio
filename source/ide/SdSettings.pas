@@ -14,6 +14,7 @@ unit SdSettings;
 interface
 
 uses
+  SdCompat,
   Types, SysUtils, Classes, Graphics, IniFiles, SdEncoding;
 
 type
@@ -461,7 +462,7 @@ begin
         Name := Keys.Names[K];
         if (Length(Name) > Length(Index)) and (Copy(Name, Length(Name) - Length(Index) + 1, MaxInt) = Index) and
           not (Name[Length(Name) - Length(Index)] in ['0'..'9']) then
-          Kept.Add(Copy(Name, 1, Length(Name) - Length(Index)) + IntToStr(N) + '=' + Keys.ValueFromIndex[K]);
+          Kept.Add(Copy(Name, 1, Length(Name) - Length(Index)) + IntToStr(N) + '=' + ValueFromIndex(Keys, K));
       end;
       Inc(N);
     end;
@@ -469,7 +470,7 @@ begin
     begin
       Settings.EraseSection(Transfer);
       Settings.WriteInteger(Transfer, 'Count', N);
-      for I := 0 to Kept.Count - 1 do Settings.WriteString(Transfer, Kept.Names[I], Kept.ValueFromIndex[I]);
+      for I := 0 to Kept.Count - 1 do Settings.WriteString(Transfer, Kept.Names[I], ValueFromIndex(Kept, I));
     end;
   finally
     Kept.Free;
@@ -759,7 +760,7 @@ begin
     begin
       F := ExpandDelphiMacros(Known.Names[I]);
       if (F = '') or IsSkippedPackage(F) then Continue;
-      F := F + '=' + PackageDescription(F, Known.ValueFromIndex[I]);
+      F := F + '=' + PackageDescription(F, ValueFromIndex(Known, I));
       if IndexOfPackage(Disabled, ExpandDelphiMacros(Known.Names[I])) >= 0 then F := '-' + F;
       Names.Add(F);
     end;
@@ -801,7 +802,7 @@ begin
       else if Used[K] = '' then
       begin
         Used[K] := Known.Names[I];
-        NewKnown.Add(Known.Names[I] + '=' + Files.ValueFromIndex[K]);
+        NewKnown.Add(Known.Names[I] + '=' + ValueFromIndex(Files, K));
       end;
     end;
     { the new ones at the end }
@@ -818,7 +819,7 @@ begin
       if (IndexOfPackage(Removed, F) < 0) and (IndexOfPackage(Files, F) < 0) then NewDisabled.Add(Disabled[I]);
     end;
     for K := 0 to Entries.Count - 1 do
-      if Copy(Entries[K], 1, 1) = '-' then NewDisabled.Add(Used[K] + '=' + Files.ValueFromIndex[K]);
+      if Copy(Entries[K], 1, 1) = '-' then NewDisabled.Add(Used[K] + '=' + ValueFromIndex(Files, K));
     WriteDelphiValues(KnownPackagesKey, NewKnown);
     WriteDelphiValues(DisabledPackagesKey, NewDisabled);
   finally
@@ -862,7 +863,7 @@ begin
     ReadExpertList(L);
     for I := 0 to L.Count - 1 do
     begin
-      F := ExpandDelphiMacros(L.ValueFromIndex[I]);
+      F := ExpandDelphiMacros(ValueFromIndex(L, I));
       if (Integer(L.Objects[I]) and ExpertEnabled <> 0) and (F <> '') and (Files.IndexOf(F) < 0) then Files.Add(F);
     end;
   finally

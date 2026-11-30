@@ -1011,7 +1011,7 @@ end;
 constructor TSdDockStatus.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption, csParentBackground];
+  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption];
   Height := UIDockTabHeight;
   Buffered := True;
   RedrawWhole := True;
@@ -1035,7 +1035,7 @@ constructor TSdDockSizer.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FDock := AOwner as TSdDock;
-  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption, csParentBackground];
+  ControlStyle := ControlStyle + [csOpaque] - [csAcceptsControls, csSetCaption];
   Buffered := True;
   Cursor := crHSplit;                             // FEdge deLeft
 end;
@@ -1380,7 +1380,7 @@ end;
 constructor TSdDockHost.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  ControlStyle := ControlStyle + [csAcceptsControls, csOpaque] - [csSetCaption, csParentBackground];
+  ControlStyle := ControlStyle + [csAcceptsControls, csOpaque] - [csSetCaption];
   Color := clBtnFace;
 end;
 
@@ -1396,7 +1396,7 @@ constructor TSdDock.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   { csAcceptsControls: WS_CLIPCHILDREN - the dock paints the gaps between its children only }
-  ControlStyle := ControlStyle + [csAcceptsControls, csOpaque] - [csSetCaption, csParentBackground];
+  ControlStyle := ControlStyle + [csAcceptsControls, csOpaque] - [csSetCaption];
   Color := clBtnFace;
   FAreas := TList.Create;
   FPanels := TList.Create;

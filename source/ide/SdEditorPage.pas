@@ -16,6 +16,7 @@ unit SdEditorPage;
 interface
 
 uses
+  SdCompat,
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
   TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
@@ -1225,7 +1226,7 @@ begin
   if FPage.FPlacedUnits <> nil then
   begin
     I := FPage.FPlacedUnits.IndexOfName(OldName);
-    if I >= 0 then FPage.FPlacedUnits[I] := NewName + '=' + FPage.FPlacedUnits.ValueFromIndex[I];
+    if I >= 0 then FPage.FPlacedUnits[I] := NewName + '=' + ValueFromIndex(FPage.FPlacedUnits, I);
   end;
   if IDE <> nil then IDE.ComponentRenamed(FPage, OldName, NewName);
 end;
@@ -2486,7 +2487,7 @@ begin
   if FDesigner <> nil then Root := FDesigner.Root else Root := nil;
   for I := 0 to FPlacedUnits.Count - 1 do
     if (Root = nil) or (Root.FindComponent(FPlacedUnits.Names[I]) <> nil) then
-      Units.Add(FPlacedUnits.ValueFromIndex[I]);
+      Units.Add(ValueFromIndex(FPlacedUnits, I));
 end;
 
 procedure TEditorPage.AddPlacedUnits;

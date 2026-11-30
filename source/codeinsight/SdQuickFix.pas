@@ -29,6 +29,7 @@ unit SdQuickFix;
 interface
 
 uses
+  SdCompat,
   Classes, SdCodeInsight, SdRefactor;
 
 type
@@ -253,7 +254,7 @@ begin
       Found.Add(UpperCase(It^.Name) + '=' + Format('%d', [D]) + It^.Name);
     end;
     { the nearest first, then by name }
-    for I := 0 to Found.Count - 1 do Found[I] := Found.ValueFromIndex[I];
+    for I := 0 to Found.Count - 1 do Found[I] := ValueFromIndex(Found, I);
     Found.Sort;
     for I := 0 to Found.Count - 1 do
     begin

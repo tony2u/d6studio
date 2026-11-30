@@ -21,6 +21,7 @@ unit SdDocComment;
 interface
 
 uses
+  SdCompat,
   Classes;
 
 type
@@ -448,7 +449,7 @@ begin
     for I := 0 to L.Count - 1 do
     begin
       if Result <> '' then Result := Result + #13#10;
-      Result := Result + L.Names[I] + ': ' + L.ValueFromIndex[I];
+      Result := Result + L.Names[I] + ': ' + ValueFromIndex(L, I);
     end;
   finally
     L.Free;

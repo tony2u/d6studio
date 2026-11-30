@@ -17,6 +17,7 @@ unit SdMain;
 interface
 
 uses
+  SdCompat,
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
   Menus, ActnList, AppEvnts, ShellAPI, IniFiles, Clipbrd, SdDock, SdFileNames,
   SdUI, SdIcons, SdSettings, SdCrashLog, SdCompBar, SdTabStrip, SdSciEdit, SdEncoding, SdCodeInsight, SdFormSrc,
@@ -14455,7 +14456,7 @@ var
   begin
     K := Known.IndexOfName(ACls);
     if K >= 0 then
-      V := Known.ValueFromIndex[K]
+      V := ValueFromIndex(Known, K)
     else
     begin
       if DesignHost.FindComponentClass(ACls) <> nil then V := '-'
@@ -20314,11 +20315,11 @@ begin
     for I := 0 to L.Count - 1 do
     begin
       Names.Add(L.Names[I]);
-      if SameEncoding(EncodingFromListValue(L.ValueFromIndex[I]), P.Encoding) then Idx := I;
+      if SameEncoding(EncodingFromListValue(ValueFromIndex(L, I)), P.Encoding) then Idx := I;
     end;
     if Sender = aReopenEncoding then Title := 'Reopen with Encoding' else Title := 'Convert to Encoding';
     if not ListDialog(Self, Title, Names, Idx) then Exit;
-    E := EncodingFromListValue(L.ValueFromIndex[Idx]);
+    E := EncodingFromListValue(ValueFromIndex(L, Idx));
     if Sender = aReopenEncoding then
     begin
       if P.Modified and (MessageBox(Handle, PChar(Format('%s has unsaved changes. Read it again from ' +
