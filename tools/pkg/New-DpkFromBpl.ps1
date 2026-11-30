@@ -119,8 +119,13 @@ if ($requires.Count -gt 0) {
 [void]$sb.AppendLine('contains')
 $first = $true
 foreach ($u in $units) {
+  # No "in '<path>'" on purpose: dcc32 writes the name of the source file into
+  # the .dcu, and with an explicit path that is this machine's absolute path
+  # (Borland's .dcu say just 'Math.pas'). Resolved through -U instead, the unit
+  # is found by the same search the compiler uses for everything else and the
+  # .dcu records the bare name, like Borland's build does.
   $sep = if ($first) { '  ' } else { ', ' }
-  [void]$sb.AppendLine("$sep$($u.Name) in '$($u.Path)'")
+  [void]$sb.AppendLine("$sep$($u.Name)")
   $first = $false
 }
 [void]$sb.AppendLine('  ;')

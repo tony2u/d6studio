@@ -27,6 +27,14 @@
 #      signature. D6 keeps its signature - changing a method's parameters would
 #      break the dcl/third-party descendants compiled against D6 - so the body
 #      copies every image, as D6 always did.
+#   6. Vcl\Controls.pas - the theme basics of D7 that d7studio did not change
+#      and the merge therefore could not bring: the two control styles
+#      csNeedsBorderPaint and csParentBackground, TWinControl.ParentBackground,
+#      the parent-drawn background in WMEraseBkgnd, the invalidation of
+#      csParentBackground children and the themed border in WMNCPaint. These
+#      are stock D7 code, ported verbatim. TControlStyle grows from 17 to 19
+#      members, i.e. it is still three bytes, so TControl's size does not
+#      change; ParentBackground is a ControlStyle bit, not a field.
 #
 # Every edit is skipped when its marker is already present, so the script is
 # idempotent and can run after each merge. The text it writes uses the line
@@ -83,6 +91,17 @@ function Replace-Once([string]$text, [string]$pattern, [string]$replacement, [st
   $n = ([regex]::Matches($text, $pattern)).Count
   if ($n -ne 1) { throw ("{0}: anchor matched {1} time(s): {2}" -f $where, $n, $pattern) }
   return [regex]::Replace($text, $pattern, $replacement)
+}
+
+# The same for a literal anchor: the ported D7 code is full of regex
+# metacharacters, so it is matched and inserted as plain text.
+function Replace-Literal([string]$text, [string]$old, [string]$new, [string]$where) {
+  $i = $text.IndexOf($old, [StringComparison]::Ordinal)
+  if ($i -lt 0) { throw ("{0}: anchor not found: {1}" -f $where, ($old -split "`r?`n")[0]) }
+  if ($text.IndexOf($old, $i + $old.Length, [StringComparison]::Ordinal) -ge 0) {
+    throw ("{0}: anchor found more than once: {1}" -f $where, ($old -split "`r?`n")[0])
+  }
+  return $text.Substring(0, $i) + $new + $text.Substring($i + $old.Length)
 }
 
 # ---------------------------------------------------------------------------
@@ -200,6 +219,184 @@ else {
   $text = Replace-Once $text $pat $ins 'ImgList.pas CopyImages Index parameter'
   Write-Source $imgList $text
   Report 'ImgList.pas: CopyImages drops D7''s Index filter' $true
+}
+
+# ---------------------------------------------------------------------------
+# 6. Controls.pas: the D7 theme basics (ParentBackground, csNeedsBorderPaint)
+
+$controls = Join-Path $SourceRoot 'Vcl\Controls.pas'
+if (-not (Test-Path -LiteralPath $controls)) { throw "Missing: $controls" }
+$text = Read-Source $controls
+if ([regex]::IsMatch($text, 'csParentBackground in FControlStyle')) {
+  Report 'Controls.pas: D7 parent background and themed border' $false
+}
+else {
+  $nl = Get-Newline $text
+
+  # 6a. the two control styles (still 19 members, still three bytes)
+  $old = @(
+    '  TControlStyle = set of (csAcceptsControls, csCaptureMouse,'
+    '    csDesignInteractive, csClickEvents, csFramed, csSetCaption, csOpaque,'
+    '    csDoubleClicks, csFixedWidth, csFixedHeight, csNoDesignVisible,'
+    '    csReplicatable, csNoStdEvents, csDisplayDragImage, csReflector,'
+    '    csActionClient, csMenuEvents);'
+  ) -join $nl
+  $new = @(
+    '  { Modernization: the two control styles of D7. csParentBackground lets'
+    '    TWinControl.WMEraseBkgnd have the parent draw the background, so a'
+    '    themed control (TPageControl, TToolBar) sits on its parent''s themed'
+    '    background; csNeedsBorderPaint has TWinControl.WMNCPaint draw the'
+    '    themed border. Two more members keep the set at three bytes, so the'
+    '    size and layout of TControl do not change. }'
+    '  TControlStyle = set of (csAcceptsControls, csCaptureMouse,'
+    '    csDesignInteractive, csClickEvents, csFramed, csSetCaption, csOpaque,'
+    '    csDoubleClicks, csFixedWidth, csFixedHeight, csNoDesignVisible,'
+    '    csReplicatable, csNoStdEvents, csDisplayDragImage, csReflector,'
+    '    csActionClient, csMenuEvents, csNeedsBorderPaint, csParentBackground);'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'Controls.pas TControlStyle'
+
+  # 6b/6c/6d. the property of TWinControl (a ControlStyle bit, no field)
+  $text = Replace-Literal $text `
+    ('    function GetHandle: HWnd;') `
+    ('    function GetHandle: HWnd;' + $nl + '    function GetParentBackground: Boolean;') `
+    'Controls.pas TWinControl.GetParentBackground'
+  $text = Replace-Literal $text `
+    ('    function SetImeCompositionWindow(Font: TFont; XPos, YPos: Integer): Boolean;') `
+    (@(
+      '    function SetImeCompositionWindow(Font: TFont; XPos, YPos: Integer): Boolean;'
+      '    { Modernization: D7 declares this virtual so that TCustomPanel can'
+      '      react; descendants compiled against D6 carry a TWinControl VMT'
+      '      without that slot, so here it is not virtual. The setter already'
+      '      invalidates, which is all the property itself needs. }'
+      '    procedure SetParentBackground(Value: Boolean);'
+    ) -join $nl) `
+    'Controls.pas TWinControl.SetParentBackground'
+  $text = Replace-Literal $text `
+    (@(
+      '    property ImeName: TImeName read FImeName write FImeName;'
+      '    property ParentCtl3D: Boolean read FParentCtl3D write SetParentCtl3D default True;'
+    ) -join $nl) `
+    (@(
+      '    property ImeName: TImeName read FImeName write FImeName;'
+      '    property ParentBackground: Boolean read GetParentBackground write SetParentBackground;'
+      '    property ParentCtl3D: Boolean read FParentCtl3D write SetParentCtl3D default True;'
+    ) -join $nl) `
+    'Controls.pas TWinControl.ParentBackground property'
+
+  # 6e. WMEraseBkgnd: let the parent draw the background when themed
+  $old = @(
+    'procedure TWinControl.WMEraseBkgnd(var Message: TWMEraseBkgnd);'
+    'begin'
+    '  { Only erase background if we''re not doublebuffering or painting to memory. }'
+    '  if not FDoubleBuffered or'
+    '     (TMessage(Message).wParam = TMessage(Message).lParam) then'
+    '    FillRect(Message.DC, ClientRect, FBrush.Handle);'
+    '  Message.Result := 1;'
+    'end;'
+  ) -join $nl
+  $new = @(
+    'procedure TWinControl.WMEraseBkgnd(var Message: TWMEraseBkgnd);'
+    'begin'
+    '  with ThemeServices do'
+    '  if ThemesEnabled and Assigned(Parent) and (csParentBackground in FControlStyle) then'
+    '    begin'
+    '      { Get the parent to draw its background into the control''s background. }'
+    '      DrawParentBackground(Handle, Message.DC, nil, False);'
+    '    end'
+    '    else'
+    '    begin'
+    '      { Only erase background if we''re not doublebuffering or painting to memory. }'
+    '      if not FDoubleBuffered or'
+    '         (TMessage(Message).wParam = TMessage(Message).lParam) then'
+    '        FillRect(Message.DC, ClientRect, FBrush.Handle);'
+    '    end;'
+    ''
+    '  Message.Result := 1;'
+    'end;'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.WMEraseBkgnd'
+
+  # 6f. CMInvalidate: invalidate the themed children that draw the parent
+  $old = @(
+    'procedure TWinControl.CMInvalidate(var Message: TMessage);'
+    'begin'
+    '  if HandleAllocated then'
+    '  begin'
+    '    if Parent <> nil then Parent.Perform(CM_INVALIDATE, 1, 0);'
+    '    if Message.WParam = 0 then'
+    '      InvalidateRect(FHandle, nil, not (csOpaque in ControlStyle));'
+    '  end;'
+    'end;'
+  ) -join $nl
+  $new = @(
+    'procedure TWinControl.CMInvalidate(var Message: TMessage);'
+    'var'
+    '  I: Integer;'
+    'begin'
+    '  if HandleAllocated then'
+    '  begin'
+    '    if Parent <> nil then Parent.Perform(CM_INVALIDATE, 1, 0);'
+    '    if Message.WParam = 0 then'
+    '    begin'
+    '      InvalidateRect(FHandle, nil, not (csOpaque in ControlStyle));'
+    '      { Invalidate child windows which use the parentbackground when themed }'
+    '      if ThemeServices.ThemesEnabled then'
+    '        for I := 0 to ControlCount - 1 do'
+    '          if csParentBackground in Controls[I].ControlStyle then'
+    '            Controls[I].Invalidate;'
+    '    end;'
+    '  end;'
+    'end;'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.CMInvalidate'
+
+  # 6g. WMNCPaint: the themed border of csNeedsBorderPaint
+  $old = @(
+    '  inherited;'
+    'end;'
+    ''
+    'function TWinControl.FindChildControl(const ControlName: string): TControl;'
+  ) -join $nl
+  $new = @(
+    '  inherited;'
+    ''
+    '  if ThemeServices.ThemesEnabled and (csNeedsBorderPaint in ControlStyle) then'
+    '    ThemeServices.PaintBorder(Self, False);'
+    'end;'
+    ''
+    'function TWinControl.FindChildControl(const ControlName: string): TControl;'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'Controls.pas TWinControl.WMNCPaint'
+
+  # 6h. the getter and setter, next to the other TWinControl methods
+  $old = 'end;' + $nl + $nl + '{ TGraphicControl }'
+  $new = @(
+    'end;'
+    ''
+    'function TWinControl.GetParentBackground: Boolean;'
+    'begin'
+    '  Result := csParentBackground in ControlStyle;'
+    'end;'
+    ''
+    'procedure TWinControl.SetParentBackground(Value: Boolean);'
+    'begin'
+    '  if ParentBackground <> Value then'
+    '  begin'
+    '    if Value then'
+    '      ControlStyle := ControlStyle + [csParentBackground]'
+    '    else'
+    '      ControlStyle := ControlStyle - [csParentBackground];'
+    '    Invalidate;'
+    '  end;'
+    'end;'
+    ''
+    '{ TGraphicControl }'
+  ) -join $nl
+  $text = Replace-Literal $text $old $new 'Controls.pas Get/SetParentBackground'
+
+  Write-Source $controls $text
+  Report 'Controls.pas: D7 parent background and themed border' $true
 }
 
 Write-Output ''

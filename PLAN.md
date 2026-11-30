@@ -537,7 +537,37 @@ D6 缺而 d7studio 用到的符号，补在 `Windows.pas` 的 “Modernization a
 
 同一进程里每次加载都记：异常类/消息/`ExceptAddr` 及所在模块（`VirtualQuery` + `GetModuleFileName`，给出 `模块+偏移`）、`LoadPackage` 返回 0 时的 `GetLastError`、加载前后 `GlobalMemoryStatus` + `GetProcessMemoryInfo`（可用/总物理与虚拟、工作集、私有字节）+ RTL 堆、失败时的完整模块列表（exe/dll/bpl + 基址）、`DELPHI` 与 `borlndmm.dll`/`FastMM_FullDebugMode.dll` 是否已加载。宿主自身（加载之外）的异常也会记成 `HOST FAIL ...` 并以退出码 3 结束，不再留下 Delphi 运行时错误框（门会把它当成 TIMEOUT）。判断 “Out of Memory” 时看被加载包那行的 `before/after` 与 `FAIL ... at 模块+偏移`：是宿主地址空间（32 位 2 GB）耗尽，还是包内某个模块抛出。
 
-**G. 下一步**
+### 11.11 主题基础回填（`ParentBackground`/`csNeedsBorderPaint`）与 bare 单元名（2026-11-30）
+
+**A. 为什么需要回填 D7 的“未改动代码”**
+
+`VCL-Fixups.ps1` 的背景决定了它只能补“D7 相对 D7-studio 快照没动过、而 D6 没有”的东西：三方合并把 D7 当 base，d7studio 没改的行就等同“ours”，D6 缺声明时合并只会保留删除。主题绘制（2b）要用 `TWinControl.ParentBackground` 和两个控制风格位，而这两样在 D7 里属于 Borland 原始代码、d7studio 没碰，所以合并阶段静默丢掉了。这是第 6 组 fixup：
+
+| 位置 | 改动 |
+|---|---|
+| `TControlStyle` | 末尾追加 `csNeedsBorderPaint, csParentBackground`（17 → 19 个成员，**仍是 3 字节**，`TControl` 尺寸不变） |
+| `TWinControl` | `GetParentBackground`、`SetParentBackground`、`property ParentBackground`（落在 `ControlStyle` 位，**不新增字段**） |
+| `TWinControl.WMEraseBkgnd` | 主题启用且父窗口存在时 `ThemeServices.DrawParentBackground` |
+| `TWinControl.CMInvalidate` | 勾选 `csParentBackground` 子控件重绘 |
+| `TWinControl.WMNCPaint` | `csNeedsBorderPaint` 时 `ThemeServices.PaintBorder` |
+
+**B. `SetParentBackground` 故意不声明为 `virtual`（与 D7 不同）**
+
+D7 写的是 `procedure SetParentBackground(Value: Boolean); virtual;`，并让 `TCustomPanel` 等后代 override。按 D6 头文件编译的第三方后代 VMT 里没有这个槽位：对一个第三方 `TWinControl` 后代调用基类虚方法，会读到 VMT 末尾之外 → AV（而且这类控件是常见容器）。改成非虚只影响“想要 override”的类，而 D6 的 `ExtCtrls` 根本没有这个 override（它不在合并集合里，仍是 Borland 版），所以实际行为无损失。loader 门与 68 包加载实测通过。
+
+**C. 导出白名单**
+
+vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`）。两条新导出加进 `tools/pkg/export-baseline/vcl.txt`，其余 112 条不变。`C:\build\d6all-03` 是这一版：rtl/vcl/dbrtl/vcldb/vclx 五包 **ExportOK=True**（dbrtl/vcldb/vclx 导出与 Borland 逐一相同）。
+
+**D. `New-DpkFromBpl.ps1`：生成的 `.dpk` 用 bare 单元名**
+
+`dcc32` 把**源文件名**写进 `.dcu`。`New-DpkFromBpl.ps1` 原来把 BPL 里记录的单元写成 `<Unit> in '<绝对路径>'`，编译出来的 DCU 里就记着本机路径（`C:\Program Files (x86)\Borland\Delphi6\Source\...`），与 Borland 的 `Math.pas` 不一样，补丁一装上去就成了“来源不明”。改成只写单元名、让 `-U` 去解析之后：
+
+- `.dcu` 里记的是 bare 名（`Math.pas`），与 Borland 一致；
+- 未改源文件的单元，DCU **尺寸与 Borland 完全相同**（只差时间戳/版本哈希这两个内部常量）；
+- 这正是 DCU 发货策略（只发改过/新增的单元）能成立的前提。
+
+## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
 - 包命名核对（已确认）：D6 的编译期包文件是 `Lib\rtl.dcp`、`Lib\vcl.dcp`（无 `60` 后缀），运行期才是 `SysWOW64\rtl60.bpl`；构建输出已与之一致，`d7studio` 的补丁同样打 `Lib\rtl.dcp`/`Lib\vcl.dcp`；
