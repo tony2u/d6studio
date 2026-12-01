@@ -16,7 +16,7 @@ interface
 
 const
   { D7 Studio's public repository: its releases and its issues }
-  RepositoryUrl = 'https://github.com/iznoguuud/d7studio';
+  RepositoryUrl = 'https://github.com/iznoguuud/d6studio';
 
 { "Windows 11 25H2 (build 26200.7171), x64": the real version (no manifest's compatibility
   answer), Windows 11 being 10.0 from build 22000 on, and the machine Windows runs on }

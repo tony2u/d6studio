@@ -1,5 +1,5 @@
 [FileVersion]
-Version=7.0
+Version=6.0
 
 [Compiler]
 A=8
@@ -162,4 +162,5 @@ OriginalFilename=D6Studio.exe
 ProductName=D7 Studio
 ProductVersion=1.0.0.0
 Comments=
+
 

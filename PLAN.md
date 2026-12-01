@@ -1014,6 +1014,32 @@ Build-RtlPackages.ps1 (d6all-30) → Build-ExtraUnits.ps1 → Build-DebugUnits.p
 
 这是下一轮的第一件事（`patch\` 在 git 里，回放 SHA 必须全对）。
 
+### 11.22 品牌：D7 → D6 全量替换（2026-12-01）
+
+**A. 界面文案（173 处）**
+
+用一个小解析器（区分注释/字符串/DFM 值）只替换**用户可见的字符串**：`'D7 Studio'`→`'D6 Studio'`、`'Delphi 7'`→`'Delphi 6'`。注释保持历史原样。覆盖 IDE、两个专家（AI/Git）、bugreport、`D6StudioRes.rc` 的版本信息。
+
+坑：DFM 里长文本是**跨字面量拼接**的（`'…Borland Del' + 'phi 7, is …'`），整词匹配不到。用一个“把 `+` 连接的字面量拼起来再找”的检查器抓出来，改成 `'phi 6, …'`（About 对话框那句）。
+
+**B. 产品标识（291 处 + 9 个文件）**
+
+- 程序 `D7Studio.exe` → **`D6Studio.exe`**（`source\D6Studio.dpr`，`git mv` 同时改了 `.dof`、`.res`、`.ico`、`.manifest`、`.mnf`、`.default.ini`、`D6StudioGroup.bpg`、`D6StudioRes.rc`）；
+- 设置文件 `D6Studio.ini`、注册表 `Software\D6Studio`（专家各自 `Software\D6AiHarness`、`Software\D6GitExpert`）；
+- 环境变量 `D6S_*`（`D6S_HOME`/`D6S_DELPHI`/`D6S_DELPHIKEY`/`D6S_DELPHIFILES`/`D6S_GUIDES`/`D6S_POS`/`D6S_STARTSHOT`/`D6S_SPLASHSHOT`）与窗口属性 `D6SCloaked`/`D6SMenuProc`；
+- 临时目录、HTTP User-Agent、`D6Studio.dof` 的 `[FileVersion] Version=6.0`；
+- **版本信息**：`D6Studio.res` 里的 VERSIONINFO 是 UTF-16，`'D7 Studio'`→`'D6 Studio'`、`'D7Studio'`→`'D6Studio'` 等长替换（字节数不变，资源布局安全）——EXE 属性现在是 `D6 Studio` / `D6Studio.exe`；
+- About 里的仓库链接改成 `github.com/iznoguuud/d6studio`（如仓库名不同，改 `SdAboutDlg.dfm` 与 `SdSysInfo.RepositoryUrl` 两处）。
+
+`SdOtaD7.pas` **不改名**：它存放的是 Delphi 7 的 Open Tools API 声明，名字说的是 API 版本。
+
+**C. 验证（`C:\build\ide-34`）**
+
+- 标题 `D6 Studio` / `D6 Studio - Project1`；设置文件 `D6Studio.ini`；
+- About：`D6 Studio / for Delphi 6 / for Borland Delphi 6 …` + 新仓库链接；
+- 首次启动对话框：`Import the settings of Delphi 6 that D6 Studio keeps apart …`；
+- F9 编译运行 `Project1` 正常；`Test-IdeStart/Test-IdeRun/Import-IdeSettings/Test-IdeEditor` 全部改用 `D6Studio.exe` 与 `D6S_*`。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

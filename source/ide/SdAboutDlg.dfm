@@ -72,8 +72,8 @@ object AboutDlg: TAboutDlg
     Width = 172
     Height = 15
     Cursor = crHandPoint
-    Hint = 'https://github.com/iznoguuud/d7studio'
-    Caption = 'github.com/iznoguuud/d7studio'
+    Hint = 'https://github.com/iznoguuud/d6studio'
+    Caption = 'github.com/iznoguuud/d6studio'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clHotLight
     Font.Height = -12
@@ -159,7 +159,7 @@ object AboutDlg: TAboutDlg
     Anchors = [akLeft, akTop, akRight]
     Lines.Strings = (
       'D6 Studio, an integrated development environment for Borland Del' +
-        'phi 7, is released under the MIT License (LICENSE.txt). Parts ma' +
+        'phi 6, is released under the MIT License (LICENSE.txt). Parts ma' +
         'de by others keep their own licenses: Scintilla and Lexilla, its' +
         ' editing component (Copyright Neil Hodgson; its Scintilla.dll with changes of its own), under their own lic' +
         'ense; FastMM4, the memory manager of the modernized RTL (Copyrig' +
@@ -214,3 +214,5 @@ object AboutDlg: TAboutDlg
     end
   end
 end
+
+
