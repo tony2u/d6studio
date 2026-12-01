@@ -69,6 +69,7 @@ begin
   Position := poScreenCenter;
   ClientWidth := 520;
   ClientHeight := 320;
+  Color := clSkyBlue;
   Font.Name := 'Segoe UI';
   Font.Size := 9;
 

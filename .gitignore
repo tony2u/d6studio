@@ -23,3 +23,6 @@
 
 # the resource brcc32 makes from D7StudioRes.rc at each build
 source/D7StudioRes.RES
+
+tests/uitest/*.res
+

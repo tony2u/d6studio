@@ -897,6 +897,42 @@ Delphi 7 的 VCL：ThemesAvailable=TRUE  ThemesEnabled=FALSE
 
 实现 `ParentBackground`（`TControlStyle` 末尾追加 `csParentBackground`，`WM_ERASEBKGND` 用 `ThemeServices.DrawParentBackground`），然后给 `TSpeedButton`/`TMenuItem` 做 hover 旁表，每步跑 `Test-VclLook.ps1`（`p` vs `d7` 逐像素）+ IDE 冒烟。
 
+### 11.19 关键约束：VCL 的**类接口**不能动（designide 会拒绝），2b 要换实现方式（2026-12-01）
+
+**A. 实测**
+
+按 11.11 的设想给 `TWinControl` 加了 `GetParentBackground`/`SetParentBackground` 和 `property ParentBackground`（`TControlStyle` 末尾加 `csParentBackground`/`csNeedsBorderPaint`），`Build-RtlPackages.ps1` 五包仍 `ExportOK=True`，但 IDE 编不过：
+
+```
+ide\SdOtaD7.pas(26) Fatal: Never-build package 'designide' must be recompiled
+```
+
+`designide60.bpl` 是 Borland 2001 年的二进制，它记录的依赖单元接口与改过的 `Controls.dcu` 不符，dcc32 直接拒绝链接。
+
+进一步确认：
+- 只加 `TControlStyle` 成员 + 类方法 + 属性 → 拒绝；
+- 去掉类型成员、只留类方法与属性 → 仍拒绝（`d6all-20` → `ide-25` 同样失败）；
+- 恢复 `Controls.pas`/`ExtCtrls.pas` 到补丁原样 → 立即恢复（`d6all-22` 全 `ExportOK`，`ide-26` 构建成功）。
+
+**结论**：`designide` 使用的 VCL 单元，其**类声明（成员、属性、类型定义）一个字节都不能变**；“interface 顶层追加”（新单元、单元级函数）才行——`Themes` 单元、Controls 的 DPI 辅助函数都属于这一类，所以之前没暴露。
+
+**B. 那 2b 的 `ParentBackground` 怎么做**
+
+- 状态放“旁表”：`TPanel` 之类要透明时，实例登记在一张 `TList` 里（放 `Controls` 的 **implementation**，或放新单元 `SdVclTheme.pas`），**不加字段、不加属性、不改 `TControlStyle`**；
+- 绘制放 implementation：
+  - `TWinControl.WMEraseBkgnd`（实现内）查旁表 → `ThemeServices.DrawParentBackground`；
+  - `TCustomPanel.Paint`（ExtCtrls 实现内）查旁表 → 不填自己的 `Color`；
+- 对外 API 用**单元级函数**（新单元）：`SdVclTheme.SetParentBackground(Control, Boolean)` / `ParentBackground(Control)`；
+- DFM 里的 `ParentBackground = True` 无法流式读取（没有属性）→ 只能等以后用 DFM 读取钩子或 IDE 自己的导入处理；IDE 自己的 80 个 DFM 早已删掉这些行，不受影响。
+
+**C. 已验证可用的部分（已回退到安全状态）**
+
+`ParentBackground` 的完整实现（含 `TControlStyle`、属性、`WMEraseBkgnd`、`CMInvalidate`、`TCustomPanel.Paint` 守卫）在 `uilook` 上**确实做到了面板透明**（父窗体天蓝色透出，与真正的 D7 一致），只是它让 IDE 无法链接 designide。实现代码记在本次提交的说明里，下一轮按 B 的旁表方案重做。
+
+**D. 下一步**
+
+`SdVclTheme.pas`（旁表 + 单元级 API）+ Controls/ExtCtrls 的实现内调用；然后 `TSpeedButton` 的 hot 状态同样用旁表；每步 `Test-VclLook.ps1`（`p` vs `d7`）+ `Build-Ide.ps1` 双向验证（后者是本次发现的守门员）。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
