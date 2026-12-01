@@ -11,6 +11,16 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Setup**: D6 Studio's Setup (`installer\D6Studio.iss`, Inno Setup 6) installs it into an
+  installed Delphi 6 with Update 2 and patches that Delphi 6's RTL and VCL in place, with the
+  patch's own `patch.ps1`. It adds the AI assistant and Git experts and the Windows 11 components
+  to Delphi 6's installed packages, their units to its library path, the demos to its `Demos`, and
+  `dcc32u8.exe`; its Components page leaves any of them out. It puts Microsoft's WinHelp viewer in
+  Windows' stub's place. Uninstalling gives Delphi 6 its own files back, and keeps files that were
+  there before. `tools\release\Make-Installer.ps1` builds it, `Make-Release.ps1` packs a release.
+
 ## [1.1.0.2] - 2026-11-30
 
 ### Added
