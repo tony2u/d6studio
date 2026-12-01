@@ -933,6 +933,42 @@ ide\SdOtaD7.pas(26) Fatal: Never-build package 'designide' must be recompiled
 
 `SdVclTheme.pas`（旁表 + 单元级 API）+ Controls/ExtCtrls 的实现内调用；然后 `TSpeedButton` 的 hot 状态同样用旁表；每步 `Test-VclLook.ps1`（`p` vs `d7`）+ `Build-Ide.ps1` 双向验证（后者是本次发现的守门员）。
 
+### 11.20 2b：`ParentBackground` 用旁表实现，IDE 照常链接（2026-12-01）
+
+**A. 做法（遵守 11.19 的约束）**
+
+新单元 `Source\Vcl\SdVclTheme.pas`（vcl 包，`tools/pkg/extra-units.txt` 里登记 `vcl|SdVclTheme`）：
+
+```
+procedure SetParentBackground(Control: TWinControl; Value: Boolean);
+function  ParentBackground(Control: TWinControl): Boolean;
+procedure Forget(Control: TWinControl);      // TWinControl.Destroy 调用
+```
+控制实例存一张 `TList` 旁表；**不加字段、不加属性、不改 `TControlStyle`**。
+
+接线（都只在 implementation）：
+- `Controls.pas`：`WMEraseBkgnd` 查旁表 → `ThemeServices.DrawParentBackground`；`TWinControl.Destroy` 先 `Forget`（表里不会留下悬空指针）；
+- `ExtCtrls.pas`：`TCustomPanel.Paint` 查旁表 → 主题开且登记了就不填自己的 `Color`。
+
+**B. 验证**
+
+- `Build-RtlPackages.ps1`（`C:\build\d6all-26`）五包 `ExportOK=True`，`vcl` 导出 6450（+114：新增单元的 5 个导出已进基线）；
+- **`Build-Ide.ps1` 成功**（`C:\build\ide-27`）——11.19 的 designide 关卡通过，这条正是上次失败的地方；
+- `uilook` 加 `-DSDBUILD`（用 `SdVclTheme.SetParentBackground` 代替 D7 的属性）：面板变透明、父窗体天蓝色透出，与 D7 构建并排基本一致。
+
+**C. 仍然存在的可见差异（下一步的清单）**
+
+同一张图上，补丁 vs D7：
+1. `TCheckBox` 自己画白底（D7 主题下透明）→ StdCtrls 的主题分支；
+2. `TPageControl`/`TTabSheet` 的底色（我们偏父窗体色，D7 是白）；
+3. `TPanel` 的斜边框（D7 主题下是一道细线）→ ExtCtrls 里 bevel 的主题分支。
+
+这三处都在**实现**里，可以按同一模式继续。
+
+**D. 工具**
+
+`Test-VclLook.ps1` 新增 `-Define`（如 `-Define SDBUILD`）；`uilook.dpr` 用 `{$IFDEF SDBUILD}` 决定用哪个 API，因此同一份源码既能编到 D7 VCL 也能编到补丁 VCL。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

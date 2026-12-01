@@ -21,3 +21,4 @@ rtl|DwmApi
 rtl|ShellScaling
 vcl|Themes
 vcl|XPMan
+vcl|SdVclTheme

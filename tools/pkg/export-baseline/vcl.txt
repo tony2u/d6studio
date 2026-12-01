@@ -120,3 +120,8 @@
 +Imglist::ImageListDpiScaling
 +Themes::ThemeServicesClass
 +Themes::TThemeServices::
++__fastcall Sdvcltheme::Forget(Controls::TWinControl *)
++__fastcall Sdvcltheme::ParentBackground(Controls::TWinControl *)
++__fastcall Sdvcltheme::SetParentBackground(Controls::TWinControl *, bool)
++__fastcall Sdvcltheme::initialization()
++__fastcall Sdvcltheme::Finalization()

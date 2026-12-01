@@ -13,7 +13,10 @@ program uilook;
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, Buttons,
-  ExtCtrls, Menus, ComCtrls, Grids, ImgList;
+  ExtCtrls, Menus, ComCtrls, Grids, ImgList
+  { the patched VCL's unit for Delphi 7's ParentBackground, which it cannot have as a property
+    (PLAN 11.19): built with -DSDBUILD it uses that, else Delphi 7's property }
+  {$IFDEF SDBUILD}, SdVclTheme{$ENDIF};
 
 { the manifest Delphi 7's new projects carry (Runtime themes): without it Windows gives a
   program no visual styles, and both VCLs then draw the classic look }
@@ -128,6 +131,14 @@ begin
   Panel.SetBounds(8, 42, 504, 44);
   Panel.BevelOuter := bvRaised;
   Panel.Caption := '';
+  { the parent draws the panel's background: with themes on, the form's colour shows through
+    (the panel's own Color is white, so a white panel means the flag did not take) }
+  Panel.Color := clWhite;
+  {$IFDEF SDBUILD}
+  SdVclTheme.SetParentBackground(Panel, True);
+  {$ELSE}
+  Panel.ParentBackground := True;
+  {$ENDIF}
 
   Button := TButton.Create(Self);
   Button.Parent := Panel;

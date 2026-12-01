@@ -20,6 +20,8 @@ param(
   [string]$OutRoot = 'C:\build\vcllook',
   [string]$Dcc32 = 'C:\Program Files (x86)\Borland\Delphi6\Bin\dcc32.exe',
   [string]$Source,
+  # conditional symbols for the compiler (-D): SDBUILD builds against the patched VCL
+  [string[]]$Define = @(),
   [switch]$Keep
 )
 
@@ -50,7 +52,9 @@ if ((Test-Path -LiteralPath $rc) -and (Test-Path -LiteralPath $brcc)) {
   try { cmd /c ('"' + $brcc + '" -fo"' + [IO.Path]::ChangeExtension($Source, '.res') + '" "' + (Split-Path -Leaf $rc) + '"') | Out-Null } finally { Pop-Location }
 }
 
-$cmd = '"' + $Dcc32 + '" -B -LUrtl;vcl ' + $unitArg + ' -N"' + $outDir + '" -E"' + $outDir + '" "' + $srcName + '"'
+$defArg = ''
+foreach ($d in $Define) { $defArg += ' -D' + $d }
+$cmd = '"' + $Dcc32 + '" -B -LUrtl;vcl ' + $unitArg + $defArg + ' -N"' + $outDir + '" -E"' + $outDir + '" "' + $srcName + '"'
 Push-Location $srcDir
 try { $log = cmd /c $cmd 2>&1 } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { $log | Select-Object -Last 10; throw "Compile failed ($LASTEXITCODE)" }
@@ -114,4 +118,5 @@ $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose(); $g.Dispose()
 Write-Output ("shot: " + $shot + " (" + $w + " x " + $hh + ")")
 if (-not $Keep) { Stop-Process -Id $p.Id -Force }
+
 
