@@ -959,13 +959,23 @@ procedure Forget(Control: TWinControl);      // TWinControl.Destroy 调用
 **C. 仍然存在的可见差异（下一步的清单）**
 
 同一张图上，补丁 vs D7：
-1. `TCheckBox` 自己画白底（D7 主题下透明）→ StdCtrls 的主题分支；
+1. ~~`TCheckBox` 自己画白底~~ → 已修（见 D）；
 2. `TPageControl`/`TTabSheet` 的底色（我们偏父窗体色，D7 是白）；
 3. `TPanel` 的斜边框（D7 主题下是一道细线）→ ExtCtrls 里 bevel 的主题分支。
 
-这三处都在**实现**里，可以按同一模式继续。
+**D. 复选/单选的透明背景（本轮已修）**
 
-**D. 工具**
+D7 在 `TButtonControl.CNCtlColorStatic`/`WMEraseBkGnd` 里做（主题开时用 `DrawParentBackground` + `NULL_BRUSH`），但 Delphi 6 的 `TButtonControl` **没有这两个消息方法**，而类不能再加成员（11.19）。做法：在**已有的** `TButtonControl.WndProc`（只改实现）里先拦：
+
+```
+CN_CTLCOLORSTATIC → ThemeServices.DrawParentBackground(Handle, HDC(wParam), nil, False);
+                    Result := GetStockObject(NULL_BRUSH); Exit
+WM_ERASEBKGND     → Result := 1; Exit        // 背景已在上面画好
+```
+
+结果：`uilook` 里 CheckBox 的背景变成父面板的天蓝色（与 D7 一致）；`d6all-27` 五包 `ExportOK`（vcl 6450/+114）、`ide-28` 构建并开工程正常。
+
+**E. 工具**
 
 `Test-VclLook.ps1` 新增 `-Define`（如 `-Define SDBUILD`）；`uilook.dpr` 用 `{$IFDEF SDBUILD}` 决定用哪个 API，因此同一份源码既能编到 D7 VCL 也能编到补丁 VCL。
 
