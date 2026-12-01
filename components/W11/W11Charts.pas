@@ -301,23 +301,42 @@ const
   { series colours after the accent: green, magenta, orange, teal, purple (WinUI's chart hues) }
   SeriesHues: array[0..4] of TW11Color = ($FF0F7B0F, $FFC239B3, $FFCA5010, $FF038387, $FF8764B8);
 
+{ Delphi 6's SysUtils has no TFormatSettings: a number's text with '.' as the decimal
+  separator, whatever the locale, for the Values string }
+function DotFloatText(V: Double): string;
+var
+  S: string;
+begin
+  S := FloatToStr(V);
+  if DecimalSeparator <> '.' then
+    S := StringReplace(S, DecimalSeparator, '.', [rfReplaceAll]);
+  Result := S;
+end;
+
+function DotTextToFloat(const S: string; out V: Double): Boolean;
+var
+  T: string;
+begin
+  T := S;
+  if DecimalSeparator <> '.' then
+    T := StringReplace(T, '.', DecimalSeparator, [rfReplaceAll]);
+  Result := TryStrToFloat(T, V);
+end;
+
 function W11ParseValues(const S: string): TW11DoubleArray;
 var
   I, Start: Integer;
   Part: string;
   V: Double;
-  Fmt: TFormatSettings;
 begin
   Result := nil;
-  GetLocaleFormatSettings(0, Fmt);
-  Fmt.DecimalSeparator := '.';
   Start := 1;
   for I := 1 to Length(S) + 1 do
     if (I > Length(S)) or (S[I] in [',', ';', ' ', #9, #13, #10]) then
     begin
       Part := Trim(Copy(S, Start, I - Start));
       Start := I + 1;
-      if (Part <> '') and TryStrToFloat(Part, V, Fmt) then
+      if (Part <> '') and DotTextToFloat(Part, V) then
       begin
         SetLength(Result, Length(Result) + 1);
         Result[High(Result)] := V;
@@ -485,15 +504,12 @@ procedure TW11ChartSeries.SetValues(const AValues: array of Double);
 var
   I: Integer;
   S: string;
-  Fmt: TFormatSettings;
 begin
-  GetLocaleFormatSettings(0, Fmt);
-  Fmt.DecimalSeparator := '.';
   S := '';
   for I := 0 to High(AValues) do
   begin
     if I > 0 then S := S + ', ';
-    S := S + FloatToStr(AValues[I], Fmt);
+    S := S + DotFloatText(AValues[I]);
   end;
   SetData(S);
 end;
@@ -727,7 +743,6 @@ var
   J, N: Integer;
   F: TW11FontSpec;
   S: string;
-  Fmt: TFormatSettings;
 begin
   if FSeries.Count = 0 then Exit;
   Total := PieTotal(Self);
@@ -758,18 +773,17 @@ begin
   end;
   if (FKind <> ckDonut) or (Inner < Scale(24)) then Exit;
   { the donut's centre: the total, or the slice under the mouse }
-  GetLocaleFormatSettings(0, Fmt);
   F := TextFont(txSubtitle);
   if (Hot >= 0) and (Hot < N) then
   begin
-    S := FloatToStrF(FSeries[0].Values[Hot], ffGeneral, 6, 0, Fmt);
+    S := FloatToStrF(FSeries[0].Values[Hot], ffGeneral, 6, 0);
     P.Text(W11Wide(S), Rect(Round(CX - Inner), Round(CY) - F.Height, Round(CX + Inner), Round(CY) + 2), F,
       Palette.TextPrimary, whCenter, wvBottom, []);
     S := SliceCaption(Hot);
   end
   else
   begin
-    S := FloatToStrF(Total, ffGeneral, 6, 0, Fmt);
+    S := FloatToStrF(Total, ffGeneral, 6, 0);
     P.Text(W11Wide(S), Rect(Round(CX - Inner), Round(CY) - F.Height, Round(CX + Inner), Round(CY) + 2), F,
       Palette.TextPrimary, whCenter, wvBottom, []);
     S := FSeries[0].Caption;
@@ -970,18 +984,16 @@ procedure TW11Chart.CMHintShow(var Msg: TCMHintShow);
 var
   S, J: Integer;
   Cat: string;
-  Fmt: TFormatSettings;
 begin
   if PointAt(Msg.HintInfo.CursorPos.X, Msg.HintInfo.CursorPos.Y, S, J) then
   begin
-    GetLocaleFormatSettings(0, Fmt);
     if J < FCategories.Count then Cat := FCategories[J] + ': ' else Cat := '';
     Msg.HintInfo.HintStr := Series[S].Caption;
     if Msg.HintInfo.HintStr <> '' then Msg.HintInfo.HintStr := Msg.HintInfo.HintStr + ' - ';
-    Msg.HintInfo.HintStr := Msg.HintInfo.HintStr + Cat + FloatToStr(Series[S].Values[J], Fmt);
+    Msg.HintInfo.HintStr := Msg.HintInfo.HintStr + Cat + FloatToStr(Series[S].Values[J]);
     if IsPie and (PieTotal(Self) > 0) then
       Msg.HintInfo.HintStr := Msg.HintInfo.HintStr + Format(' (%s %%)',
-        [FloatToStrF(Math.Max(0, Series[S].Values[J]) / PieTotal(Self) * 100, ffFixed, 15, 1, Fmt)]);
+        [FloatToStrF(Math.Max(0, Series[S].Values[J]) / PieTotal(Self) * 100, ffFixed, 15, 1)]);
     Msg.HintInfo.CursorRect := Rect(Msg.HintInfo.CursorPos.X - 4, Msg.HintInfo.CursorPos.Y - 4,
       Msg.HintInfo.CursorPos.X + 4, Msg.HintInfo.CursorPos.Y + 4);
   end

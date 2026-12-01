@@ -283,7 +283,7 @@ begin
   Check(FileExists(FUnit) and FileExists(ChangeFileExt(FUnit, '.dfm')), 'the unit and its form were written');
   Check(FileExists(FFolder + 'DemoAF.xyz'), 'the additional file its text names was written');
   Check(FileExists(FFolder + 'DemoAF.notes.txt') = not IdeIsDelphi7,
-    'the one the creator names: written (Delphi 7 writes it not)');
+    'the one the creator names: written (Delphi 6 writes it not)');
 end;
 procedure TModuleDataTests.Objects;
 var
@@ -507,7 +507,7 @@ procedure TToolsFilterTests.Register;
 var
   Plain: IOTANotifier;
 begin
-  Check(not Supports(BorlandIDEServices, IOTAToolsFilter, FTF), 'BorlandIDEServices has no IOTAToolsFilter (Delphi 7''s)');
+  Check(not Supports(BorlandIDEServices, IOTAToolsFilter, FTF), 'BorlandIDEServices has no IOTAToolsFilter (Delphi 6''s)');
   Check(not Supports(BorlandIDEServices, IOTAToolsFilter60), '... nor IOTAToolsFilter60');
   if FTF = nil then Exit;
   FFilter := TDemoToolsFilter.Create(TestFilterName);
@@ -699,7 +699,7 @@ begin
   O := Pascal;
   if not Check(O <> nil, 'the Pascal options') then Exit;
   FCount := O.SpeedSettingCount;
-  Check(FCount >= 6, 'SpeedSettingCount: Delphi 7''s six at least', IntToStr(FCount));
+  Check(FCount >= 6, 'SpeedSettingCount: Delphi 6''s six at least', IntToStr(FCount));
   if FCount < 6 then Exit;
   S := '';
   Want := '';
@@ -708,7 +708,7 @@ begin
     S := S + O.SpeedSettings[I].Name + ';';
     Want := Want + Names[I] + ';';
   end;
-  Expect('Delphi 7''s speed settings in its order', S, Want);
+  Expect('Delphi 6''s speed settings in its order', S, Want);
   Expect('their display names are Delphi''s', O.SpeedSettings[4].DisplayName, 'Visual Studio (TM) emulation');
 end;
 
@@ -862,7 +862,7 @@ var
   S, Want: string;
 begin
   if not Check(Supports(BorlandIDEServices, IOTAHighlightServices, HS), 'IOTAHighlightServices') then Exit;
-  if not Check(HS.HighlighterCount >= 10, 'Delphi 7''s ten highlighters at least', IntToStr(HS.HighlighterCount)) then Exit;
+  if not Check(HS.HighlighterCount >= 10, 'Delphi 6''s ten highlighters at least', IntToStr(HS.HighlighterCount)) then Exit;
   S := '';
   Want := '';
   for I := 0 to 9 do
@@ -871,7 +871,7 @@ begin
     S := S + ';';
     Want := Want + IDs[I] + ';';
   end;
-  Expect('their IDs in Delphi 7''s order', S, Want);
+  Expect('their IDs in Delphi 6''s order', S, Want);
 end;
 
 procedure THighlightTests.Register;
@@ -934,7 +934,7 @@ var
 begin
   HS := BorlandIDEServices as IOTAHighlightServices;
   FIndex := HS.AddHighlighter(FHlIntf);
-  ExpectInt('added again: AddHighlighter gives its index (Delphi 7: 0)', FIndex, IdeValue(0, FCount));
+  ExpectInt('added again: AddHighlighter gives its index (Delphi 6: 0)', FIndex, IdeValue(0, FCount));
   Check((HS.HighlighterCount = FCount + 1) and (HS.Highlighter[FCount] = FHlIntf), '... it is at the end, where it was');
   ExpectInt('the file is coloured again', Attr(1, 1), atReservedWord);
   ExpectInt('... the comment over two lines too', Attr(4, 1), atComment);
@@ -1133,7 +1133,7 @@ begin
     Want := Format('GetTempFileName(%s); GetBackupFileName(%s); IsReadonly(%s); IsReadonly(%s); ' +
       'GetFileStream(%s,create); DeleteFile(%s); FileExists(%s); RenameFile(%s,%s); FileAge(%s)',
       [N, N, N, B, T, N, T, T, N, N]);
-  Expect('Delphi 7''s order of calls (Editors.WriteEditorStream)', JoinLines(FFS.Log), Want);
+  Expect('Delphi 6''s order of calls (Editors.WriteEditorStream)', JoinLines(FFS.Log), Want);
   if Backup then Expect('the backup has the text of before', FFS.Content(B), 'hello');
 end;
 procedure TFileSystemTests.SetFileSystem;
@@ -1142,7 +1142,7 @@ var
 begin
   M := Modules.FindModule(TestFSFile);
   if not Check(M <> nil, 'the file is a module') then Exit;
-  if D6StudioOnly('an unknown file system: Delphi 7''s module is broken afterwards (an access violation)') then
+  if D6StudioOnly('an unknown file system: Delphi 6''s module is broken afterwards (an access violation)') then
   begin
     try
       M.FileSystem := 'nope';
@@ -1395,7 +1395,7 @@ begin
   L := TStringList.Create;
   try
     RecordItems(R6, L);
-    Expect('Append of a record: its command stays a command (Delphi 7: the characters of its name)',
+    Expect('Append of a record: its command stays a command (Delphi 6: the characters of its name)',
       L.CommaText, IdeText(CharItems('LineStart') + ',k0000005A', 'cLineStart,k0000005A'));
   finally
     L.Free;
@@ -1403,7 +1403,7 @@ begin
   K.SetPlaybackObject(R6);
   K.ResumePlayback;
   Pump(300);
-  Expect('a command played by its name: LineStart, then Z (Delphi 7 types the name)', BufferLine(FFile, 2),
+  Expect('a command played by its name: LineStart, then Z (Delphi 6 types the name)', BufferLine(FFile, 2),
     IdeText('aLineStartZc', 'Zac'));
   B.Undo;
   Expect('one undo step takes a whole playback back', BufferLine(FFile, 2), 'ac');
@@ -1446,7 +1446,7 @@ begin
   K := Keyboard;
   Own := TDemoOwnRecord.Create;
   K.SetPlaybackObject(Own);
-  Check(SameModule(K.CurrentPlayback, FRec3), 'an expert''s own IOTARecord is ignored (Delphi 7''s)');
+  Check(SameModule(K.CurrentPlayback, FRec3), 'an expert''s own IOTARecord is ignored (Delphi 6''s)');
 end;
 
 { Record Macro and the keys of the code editor: the IDE's record of the keyboard services - the
@@ -1504,7 +1504,7 @@ begin
   L := TStringList.Create;
   try
     Check(RecordItems(K.CurrentRecord, L), 'the record is written to a stream');
-    Expect('the characters typed, the menu command as a command (Delphi 7: the characters of its name), ' +
+    Expect('the characters typed, the menu command as a command (Delphi 6: the characters of its name), ' +
       'the key that types none - not the commands that started and stopped it', L.CommaText,
       IdeText('k00000068,k00000069,' + CharItems(mcClipClear) + ',k00880025',
       'k00000068,k00000069,c' + mcClipClear + ',k00880025'));
@@ -1614,7 +1614,7 @@ begin
   M.AddCustomMessage(P, FGroup);
   M.ShowMessageView(FGroup);
   ExpectInt('the view keeps the message and its children', DemoMessagesAlive - FAlive, 3);
-  if not D6StudioOnly('the rows of D7 Studio''s Messages view (a list box; Delphi 7''s is a tree view)') then Exit;
+  if not D6StudioOnly('the rows of D6 Studio''s Messages view (a list box; Delphi 6''s is a tree view)') then Exit;
   FList := FindIdeWindow('TListBox', 'SELFTEST-MS parent');
   if not Check(FList <> 0, 'the group''s list in the Messages view') then Exit;
   ExpectInt('one row: the children are closed when added (Delphi''s tree)', Rows, 1);

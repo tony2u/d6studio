@@ -521,11 +521,9 @@ procedure TCompileTool.Report;
 var
   Msgs: TAiCompilerMessages;
   Services: IOTAMessageServices;
-  Group: IOTAMessageGroup;
   B: TStringList;
   I, Errors, Warnings, Hints: Integer;
   M: TAiCompilerMessage;
-  Ref: Pointer;
   Tail: string;
 begin
   Msgs := TAiCompilerMessages.Create;
@@ -538,17 +536,18 @@ begin
     Hints := Msgs.CountOf('Hint');
     if FInput.Bool('show_in_ide', True) then
     begin
+      { Delphi 6's three Tools API has no message groups: its tool messages are cleared and
+        written as they come (Delphi 7's GetGroup/AddMessageGroup/ClearMessageGroup are not
+        here) }
       Services := BorlandIDEServices as IOTAMessageServices;
-      Group := Services.GetGroup(GroupName);
-      if Group = nil then Group := Services.AddMessageGroup(GroupName);
-      Services.ClearMessageGroup(Group);
+      Services.ClearToolMessages;
       if (FExitCode = 0) and (Msgs.Count = 0) then
-        Services.AddTitleMessage('AI Harness: ' + ExtractFileName(FProjFile) + ' compiled without messages.', Group)
+        Services.AddTitleMessage('AI Harness: ' + ExtractFileName(FProjFile) + ' compiled without messages.')
       else
         for I := 0 to Msgs.Count - 1 do
         begin
           M := Msgs[I];
-          Services.AddToolMessage(M.FileName, M.Kind + ': ' + M.Text, 'AI', M.Line, 1, nil, Ref, Group);
+          Services.AddToolMessage(M.FileName, M.Kind + ': ' + M.Text, 'AI', M.Line, 1);
         end;
     end;
     if FExitCode = 0 then

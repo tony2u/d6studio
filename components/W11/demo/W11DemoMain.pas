@@ -826,7 +826,7 @@ end;
 
 procedure TW11DemoForm.scAbout2Click(Sender: TObject);
 begin
-  scAbout2.Description := 'Windows 11 Components for Delphi 7';
+  scAbout2.Description := 'Windows 11 Components for Delphi 6';
 end;
 
 procedure TW11DemoForm.btnPaneClick(Sender: TObject);

@@ -839,13 +839,13 @@ begin
   W.CopyTo(View.CharPosToPos(CharPos(4, 5)));
   W.Insert('Y');
   W := nil;
-  ExpectText('a writer''s text at the block''s end: after it (Delphi 7: no longer valid)', Block.Text, IdeText('', T1Text));
+  ExpectText('a writer''s text at the block''s end: after it (Delphi 6: no longer valid)', Block.Text, IdeText('', T1Text));
   MakeT1;
   W := Buffer.CreateUndoableWriter;
   W.CopyTo(View.CharPosToPos(CharPos(5, 0)));
   W.Insert('V');
   W := nil;
-  ExpectText('a writer''s text far from the block (Delphi 7: no longer valid)', Block.Text, IdeText('', T1Text));
+  ExpectText('a writer''s text far from the block (Delphi 6: no longer valid)', Block.Text, IdeText('', T1Text));
   MakeT1;
   Place.Move(5, 1);
   Place.InsertText('U');
@@ -856,7 +856,7 @@ begin
   W.Insert('Z');
   W := nil;
   ExpectText('a writer''s text at the start: before the block', Line(2), '  Zabc def');
-  ExpectText('... the block (Delphi 7: no longer valid)', Block.Text, IdeText('', T1Text));
+  ExpectText('... the block (Delphi 6: no longer valid)', Block.Text, IdeText('', T1Text));
 end;
 { Visible := False hides the block and keeps its ends; Visible := True shows it again }
 procedure TBlockTests.T15;
@@ -1067,7 +1067,7 @@ begin
   ExpectCursor('MoveRelative(2, 3)', 3, 4);
   Raw(1, 1);
   Place.MoveReal(4, 3);
-  ExpectCursor('MoveReal(4, 3) (Delphi 7: the row stays)', IdeValue(1, 4), 3);
+  ExpectCursor('MoveReal(4, 3) (Delphi 6: the row stays)', IdeValue(1, 4), 3);
   Place.Save;
   Place.Move(1, 1);
   Place.Restore;
@@ -1089,7 +1089,7 @@ var
   B: IOTAEditBuffer;
   V: IOTAEditView;
 begin
-  if not D6StudioOnly('a UTF-8 file (D7 Studio''s UTF-8 mode)') then Exit;
+  if not D6StudioOnly('a UTF-8 file (D6 Studio''s UTF-8 mode)') then Exit;
   F := Dir + 'BlockUtf8.txt';
   WriteTextFile(F, #$EF#$BB#$BF + Utf8Text);
   if not Check((BorlandIDEServices as IOTAActionServices).OpenFile(F), 'OpenFile of a UTF-8 file') then Exit;

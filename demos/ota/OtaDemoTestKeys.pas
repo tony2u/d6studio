@@ -376,7 +376,7 @@ begin
   ExpectInt('a sequence of three keys', FThreeCalls, 1);
   { Delphi 7 eats the key after a sequence of three: it reaches no binding (measured) }
   Key(Ord('H'), [ssCtrl, ssAlt]);
-  ExpectInt('the key after it (Delphi 7: eaten)', FShiftCalls, IdeValue(0, 1));
+  ExpectInt('the key after it (Delphi 6: eaten)', FShiftCalls, IdeValue(0, 1));
 end;
 
 { kfImplicitShift binds no Shift form of a letter (Delphi 7's: measured) }
@@ -401,7 +401,7 @@ begin
   Key(Ord('N'), [ssCtrl]);
   { Delphi 7 calls it twice: as the VCL hands the key to the editor and as the window gets it
     (measured); D7 Studio once }
-  ExpectInt('Ctrl+N reached the expert''s binding (Delphi 7: twice)', FUnhCalls, IdeValue(2, 1));
+  ExpectInt('Ctrl+N reached the expert''s binding (Delphi 6: twice)', FUnhCalls, IdeValue(2, 1));
   Expect('after krUnhandled the IDE''s Ctrl+N did not run: the line is unchanged', Line(7), Before);
 end;
 
@@ -427,7 +427,7 @@ end;
 procedure TKeyTests.RemovedLater;
 begin
   Key(Ord('Q'), [ssCtrl, ssAlt]);
-  ExpectInt('the removed binding is gone (Delphi 7: called still)', FRemoverCalls, IdeValue(2, 1));
+  ExpectInt('the removed binding is gone (Delphi 6: called still)', FRemoverCalls, IdeValue(2, 1));
   ExpectInt('the older binding has the key', FOlderCalls, 2);
 end;
 

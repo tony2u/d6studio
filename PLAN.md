@@ -1136,6 +1136,53 @@ D7 的 `TPageControl.WMEraseBkGnd` 在非 `tsTabs` 样式下用控件自己的�
 - `components/W11` 与 `demos/modern` 在 D6 补丁上的实际编译/运行尚未验证（文档已按 D6 写）。
 - Setup 及其文档描述的行为随 Phase 5 落地。
 
+### 11.25 D6 专家、W11 组件与 Setup（2026-12-01）
+
+**A. 专家在 D6 ToolsAPI 下编译**
+
+- `AiCompile.pas`：D6 的 `IOTAMessageServices` 没有消息分组（`GetGroup`/`AddMessageGroup`/`ClearMessageGroup`），改用 `ClearToolMessages`、`AddTitleMessage`、`AddToolMessage(File, Kind + ': ' + Text, 'AI', Line, 1)`（`TCompileTool.Report`）。
+- `AiSelfTest.pas`：D6 的 `CheckSynchronize` 没有超时参数，`CheckSynchronize(10)` → `CheckSynchronize`。
+- `AiIde.pas`/`AiOptionTools.pas`：D6 没有 `GetRootDirectory`/`GetBinDirectory`，改用 `SdTarget.DelphiKeyPath` 的 `RootDir`（回退 EXE 的文件夹）。
+- `tools\pkg\Build-RtlPackages.ps1`：加 `-Z`（D6 的 dcc32 默认写 “Never-build package requires always-build package” 的依赖；`-Z` 让它按 D6 IDE 的默认方式标记包）。
+- 产物：`AiHarness.bpl`（380416 字节）、`GitExpert.bpl`（278528），均用 `dcc32 -LUrtl;vcl;designide` 编过，D6 Studio 加载后 `View | AI Assistant`/`Git` 可用（模块检查）。
+
+**B. Windows 11 组件**
+
+- `W11Components.dpk`/`dclW11Components.dpk` 在 D6（补丁的 rtl/vcl）上编译通过；`.bpl`/`.dcp`/48 个单元 `.dcu`。
+- 去掉 D6 没有的 `TFormatSettings`/`GetLocaleFormatSettings`：`W11Charts.pas` 与 `W11PropertyGrid.pas` 改用本地的 “以 `.` 为小数点的文本” 转换。
+- `W11Demo` 用 D6 构建并启动（`Windows 11 Components` 窗口，PrintWindow 截图正常）。
+
+**C. bugreport**
+
+- `source\bugreport.dpr` 用 D6 构建（`C:\build\bugreport\bugreport.exe`，69120 字节），在无崩溃日志的文件夹运行得到 “no errors logged”，退出码 0。
+
+**D. Setup（Phase 5）**
+
+新增：
+
+- `installer\D6Studio.iss`（Inno Setup 6）：把 D6 Studio 装进 Delphi 6 的 `Bin`，专家与 W11 包进 `Projects\Bpl`（写 Delphi 6 的 `Known Packages`），W11 单元进 `Components\W11`（追加 `Library\Search Path`），三个 demo 进 `Demos`，文档进 `Bin`；`dcc32u8.exe` 用硬链接（失败则复制）从 `dcc32.exe` 生成；同时安装 Microsoft 的 WinHelp 查看器（`installer\redist\winhelp`）。
+- 补丁在 `PrepareToInstall` 里先 `patch.ps1 -Check` 再应用；`ssPostInstall` 里装 UTF-8 编译器、WinHelp、库路径、去掉本次未选组件；安装失败时 `DeinitializeSetup` 用 `patch.ps1 -Restore` 回滚；卸载时 `-Restore -Setup`（`patch.ps1` 新增 `-Setup`，允许卸载器在自身文件还在时回滚）。
+- `installer\inuse.ps1`：用 Restart Manager 列出占用五个运行时包的进程（安装/卸载前要求关闭；静默模式不循环）。
+- `installer\winhelp.ps1`：Windows Resource Protection 拦住 `winhlp32.exe` 时取得所有权、复制、再把所有者设回 TrustedInstaller；卸载时同样恢复备份。
+- `installer\static\dcc32u8.exe.manifest`、`installer\redist\winhelp`（Microsoft KB917607 的文件，52 个）。
+- `tools\release\Make-Installer.ps1`：从 `ide-39`、`bugreport`、专家、W11、demos、patch 组装 `installer\payload`，生成 `payload-files.iss`（每个文件带备份），再调用 `ISCC.exe`；`dist\D6Studio-1.1.0.2-setup.exe`。
+
+**E. 验证**
+
+在 `C:\build\d6-applied`（未打补丁的 D6 副本）+ `C:\build\sys-applied`（SysWOW64 副本）上，用 `/Delphi=`、`/SystemFolder=`、`/WinHelp=no` 静默安装/卸载：
+
+- 安装：`-Check` 通过、186 文件补丁应用、文件/注册表/库路径/专家包写入；D6 Studio 启动（标题 `D6 Studio`），加载 `AiHarness`、`GitExpert`、`W11Components`、`dclW11Components`。
+- 覆盖安装：保留 `D6Studio.ini`，未选的 AI 组件被移除，其余保留。
+- 卸载：186 文件回滚（`Utf8Mode.pas` 消失、`sys-applied` 包恢复原大小），`Bin`/`Projects\Bpl`/`Components\W11`/`Demos` 文件删除，`Known Packages` 与 `Search Path` 条目删除，`D6Studio` 文件夹清空删除。
+- 安装前已存在的 `Bin\README.md` 在卸载后恢复原内容（`Backup\Replaced`）。
+- WinHelp：在有 Resource Protection 的 `winhlp32.exe` 上，`winhelp.ps1` 成功取得所有权并复制；卸载删除本次新增的 MUI，保留原有文件。
+
+**F. 待办**
+
+- 在干净 Windows 10/11 VM（无 D7 Studio 装过的 WinHelp 查看器）上完整试装，确认 `winhlp32.exe` 的替换/回滚与 Delphi 6 的帮助；
+- Setup 的“另一个 D6 Studio”分支（用它的卸载器移除后继续）尚未在真实旧版安装上跑过；
+- 更新 `README.md` 的仓库结构（`installer\`、`tools\release\`）与 `installer\README.md`。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

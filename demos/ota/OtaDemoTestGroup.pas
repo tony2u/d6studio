@@ -627,7 +627,7 @@ begin
   if FOther = nil then Exit;
   CafeUnit := '';
   Before := FOther.GetModuleCount;
-  if D6StudioOnly('a unit in a folder beyond ASCII (D7 Studio''s UTF-8 mode)') and SystemCharE9(Ch) then
+  if D6StudioOnly('a unit in a folder beyond ASCII (D6 Studio''s UTF-8 mode)') and SystemCharE9(Ch) then
   begin
     ForceDirectories(Dir + 'Caf' + Ch);
     CafeUnit := Dir + 'Caf' + Ch + '\OtaGroupCafe.pas';
@@ -734,7 +734,7 @@ begin
     ExpectInt('... not told Destroyed', Note.Destroys, 0);
     Check(M.CloseModule(True), 'CloseModule of the removed project');
     M := nil;
-    ExpectInt('... now told Destroyed (Delphi 7: twice)', Note.Destroys, IdeValue(2, 1));
+    ExpectInt('... now told Destroyed (Delphi 6: twice)', Note.Destroys, IdeValue(2, 1));
     Check(Modules.FindModule(FRenamed) = nil, '... no module any more');
   end;
   Check(SameModule(GetActiveProject, FFirst), 'the test project is the active one');
@@ -875,7 +875,7 @@ begin
     except
       on E: EIntfCastError do Owned := IdeIsDelphi7;
     end;
-    Check(Owned, '... the group''s (Delphi 7: EIntfCastError, its bug)');
+    Check(Owned, '... the group''s (Delphi 6: EIntfCastError, its bug)');
   end;
   Check((BorlandIDEServices as IOTAActionServices).OpenFile(FPkgUnit), 'its unit opened');
   U := Modules.FindModule(FPkgUnit);

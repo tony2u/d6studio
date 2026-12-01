@@ -967,7 +967,7 @@ end;
 { IOTAProjectResource.CreateEntry: an RCDATA resource the program can read (FindResource) }
 procedure TDemoExpert.AddResource(Sender: TObject);
 const
-  Data = 'Written by the D7 Studio OTA demo';
+  Data = 'Written by the D6 Studio OTA demo';
 var
   P: IOTAProject;
   R: IOTAProjectResource;
@@ -1832,7 +1832,7 @@ end;
 
 procedure TDemoMenuWizard.Execute;
 begin
-  MessageDlg('The D7 Studio Open Tools API demo.'#13#10#13#10 +
+  MessageDlg('The D6 Studio Open Tools API demo.'#13#10#13#10 +
     'Menu OTA Demo: one command per service of BorlandIDEServices; To-Do and Code Insight: the' +
     ' To-Do List''s and code insight''s services.'#13#10 +
     'View | OTA Demo Window: a dockable tool window (TDockableForm).'#13#10 +

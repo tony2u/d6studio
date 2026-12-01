@@ -771,7 +771,7 @@ begin
   S := BorlandIDEServices as IOTAServices;
   Expect('GetProductIdentifier', S.GetProductIdentifier, 'Delphi');
   Expect('GetActiveDesignerType', S.GetActiveDesignerType, 'dfm');
-  Check(Pos('\Software\', S.GetBaseRegistryKey) = 1, 'GetBaseRegistryKey is a key under \Software, a backslash first (Delphi 7''s)',
+  Check(Pos('\Software\', S.GetBaseRegistryKey) = 1, 'GetBaseRegistryKey is a key under \Software, a backslash first (Delphi 6''s)',
     S.GetBaseRegistryKey);
   Check(DirectoryExists(S.GetRootDirectory), 'GetRootDirectory exists', S.GetRootDirectory);
   Check(DirectoryExists(S.GetBinDirectory), 'GetBinDirectory exists', S.GetBinDirectory);
@@ -804,7 +804,7 @@ begin
   for I := 0 to Length(Names) - 1 do
     if SameText(Names[I].Name, 'LibraryPath') then HasLib := True;
   Check(HasLib, 'the option names hold LibraryPath');
-  ExpectInt('Delphi 7''s environment option names', Length(Names), 198);
+  ExpectInt('Delphi 6''s environment option names', Length(Names), 198);
   Check(Named(Names, 'SourceOptionIDString') and Named(Names, 'BoldFont') and not Named(Names, 'ObjInspBackgroundColor'),
     'its Source Options and the Color page''s element are among them, later Delphis'' colours not');
   Check(VarToStr(E.Values['LibraryPath']) <> '', 'LibraryPath has a value');
@@ -826,7 +826,7 @@ begin
   Check((VarType(V) = varInteger) and (Integer(V) > 0), 'GridSizeX is a number', VarToStr(V));
   V := E.Values['CodeCompleteDelay'];
   Check((VarType(V) = varInteger) and (Integer(V) >= 1) and (Integer(V) <= 15),
-    'CodeCompleteDelay in tenths of a second (Delphi 7''s slider)', VarToStr(V));
+    'CodeCompleteDelay in tenths of a second (Delphi 6''s slider)', VarToStr(V));
   Expect('SourceOptionIDString', VarToStr(E.Values['SourceOptionIDString']), 'Borland.EditOptions.Pascal');  V := E.Values['NoSuchOption.SelfTest'];
   Check(VarIsEmpty(V) or (VarToStr(V) = ''), 'an unknown option has no value');
 end;
@@ -898,7 +898,7 @@ begin
   Index := W.AddWizard(Keep);
   Check(Index >= 0, 'AddWizard gives an index');
   W.RemoveWizard(Index);
-  ExpectInt('RemoveWizard does not tell the wizard Destroyed (Delphi 7''s)', Wiz.Destroys, 0);
+  ExpectInt('RemoveWizard does not tell the wizard Destroyed (Delphi 6''s)', Wiz.Destroys, 0);
 end;
 
 procedure TServiceTests.Packages;
@@ -980,12 +980,12 @@ var
 begin
   IA := Watch(Dir + 'CloseA.txt', 'a', NA);
   Check((BorlandIDEServices as IOTAActionServices).CloseFile(Dir + 'CloseA.txt'), 'CloseFile of a text file');
-  ExpectInt('... its module notifier told Destroyed (Delphi 7: twice)', NA.Destroys, IdeValue(2, 1));
+  ExpectInt('... its module notifier told Destroyed (Delphi 6: twice)', NA.Destroys, IdeValue(2, 1));
   IB := Watch(Dir + 'CloseB.txt', 'b', NB);
   M := Modules.FindModule(Dir + 'CloseB.txt');
   Check((M <> nil) and M.CloseModule(False), 'CloseModule(False) of an unmodified text file');
   M := nil;
-  ExpectInt('... its module notifier told Destroyed (Delphi 7: twice)', NB.Destroys, IdeValue(2, 1));
+  ExpectInt('... its module notifier told Destroyed (Delphi 6: twice)', NB.Destroys, IdeValue(2, 1));
   S := TStringList.Create;
   try
     S.Text := 'object FormC: TFormC'#13#10'  Left = 3100'#13#10'  Top = 100'#13#10'  Width = 200'#13#10 +
@@ -1001,7 +1001,7 @@ begin
   M := nil;
   { Delphi 7 told it once in one run, twice in another (measured) }
   Check((NC.Destroys = 1) or (IdeIsDelphi7 and (NC.Destroys = 2)),
-    '... its module notifier told Destroyed (Delphi 7: once or twice)', IntToStr(NC.Destroys));
+    '... its module notifier told Destroyed (Delphi 6: once or twice)', IntToStr(NC.Destroys));
   DeleteFile(Dir + 'CloseA.txt');
   DeleteFile(Dir + 'CloseB.txt');
   DeleteFile(Dir + 'CloseC.pas');
@@ -1165,7 +1165,7 @@ begin
   Check(M.CloseModule(True), 'CloseModule(True)');
   M := nil;
   { Delphi 7 tells a file's module notifiers twice; D7 Studio once }
-  ExpectInt('the module notifier was told Destroyed (Delphi 7: twice)', FNotifier.Destroys, IdeValue(2, 1));
+  ExpectInt('the module notifier was told Destroyed (Delphi 6: twice)', FNotifier.Destroys, IdeValue(2, 1));
   Check(Modules.FindModule(FNotes) = nil, 'the closed file is no module any more');
   FNotifierIntf := nil;           // the module took its notifier along
 end;
@@ -1206,7 +1206,7 @@ var
 begin
   O := GetActiveProject.ProjectOptions;
   Names := O.GetOptionNames;
-  ExpectInt('GetOptionNames: Delphi 7''s 243', Length(Names), 243);
+  ExpectInt('GetOptionNames: Delphi 6''s 243', Length(Names), 243);
   Check(O.Values['HintFlag'] = True, 'HintFlag (Show hints) reads True');
   ExpectInt('StackSize: the minimum stack size', O.Values['StackSize'], 16384);
   Check(O.Values['DebugInfo'] = False, 'DebugInfo (TD32 information in the program) reads False');

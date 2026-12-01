@@ -448,7 +448,7 @@ begin
     while S.Busy and (GetTickCount - Start < 20000) do
     begin
       Application.ProcessMessages;
-      CheckSynchronize(10);
+      CheckSynchronize;
     end;
     S.DrainEvents;
     CheckD(not S.Busy, 'session ended', '');

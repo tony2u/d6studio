@@ -3,7 +3,7 @@ object MainForm: TMainForm
   Top = 100
   ClientHeight = 571
   ClientWidth = 984
-  Caption = 'ModernDemo - the modernized Delphi 7 RTL/VCL'
+  Caption = 'ModernDemo - the modernized Delphi 6 RTL/VCL'
   Constraints.MinWidth = 1000
   Constraints.MinHeight = 610
   Color = 15987699

@@ -317,12 +317,12 @@ end;
 
 function TLegacyAbout.GetAuthor: string;
 begin
-  Result := 'D7 Studio';
+  Result := 'D6 Studio';
 end;
 
 function TLegacyAbout.GetComment: string;
 begin
-  Result := 'Delphi 1-3''s expert API in D7 Studio';
+  Result := 'Delphi 1-3''s expert API in D6 Studio';
 end;
 
 function TLegacyAbout.GetPage: string;
@@ -361,7 +361,7 @@ procedure TLegacyAbout.Execute;
 begin
   Inc(AboutRuns);
   if not LegacyUnattended then
-    MessageDlg('OTA Legacy: experts of Delphi 1-3 (ExptIntf, ToolIntf, EditIntf) in D7 Studio.', mtInformation,
+    MessageDlg('OTA Legacy: experts of Delphi 1-3 (ExptIntf, ToolIntf, EditIntf) in D6 Studio.', mtInformation,
       [mbOK], 0);
 end;
 

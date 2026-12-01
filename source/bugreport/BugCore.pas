@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,28 +9,28 @@
 
 unit BugCore;
 
-{ bugreport.exe's work: D7 Studio's crash log (error.log, SdCrashLog) read back and written as a
+{ bugreport.exe's work: D6 Studio's crash log (error.log, SdCrashLog) read back and written as a
   report for an issue.
 
   An entry of the log is a line "yyyy-mm-dd hh:nn:ss  [<version>]  <context>  <class>: <message>"
-  (the version of D7 Studio that logged it - older entries have none -; the message may go on over
+  (the version of D6 Studio that logged it - older entries have none -; the message may go on over
   more lines), then its call stack, a line per frame "  <module> <offset>  <symbol>"
   (the offset from the module's base, hex; the symbol a procedure of the program's map with
   "(<file>:<line>)", or an export "<name> + <hex>", or none), then an empty line.
 
   The report:
-  - the system: D7 Studio's version, Windows, the code pages, the monitors and their DPI, Delphi
-    7's folder, whether the modernized RTL/VCL is applied, the run-time packages D7 Studio loads;
-  - the design packages and DLL experts Delphi 7 has installed (D7 Studio shares its lists);
+  - the system: D6 Studio's version, Windows, the code pages, the monitors and their DPI, Delphi
+    6's folder, whether the modernized RTL/VCL is applied, the run-time packages D6 Studio loads;
+  - the design packages and DLL experts Delphi 6 has installed (D6 Studio shares its lists);
   - the modules of the call stacks: where they are, their versions, their maps;
   - the errors grouped - the same class, message (addresses aside) and top of the stack -, newest
     first, each with its count, the versions that logged it and the call stack of its newest
     entry: a frame the log left without a symbol is resolved from the module's map when the map is
-    of the module's build and the module was not built after the error - for D7 Studio itself,
+    of the module's build and the module was not built after the error - for D6 Studio itself,
     when the error's version is the installed one; a frame with a source line shows the lines
     around it when the source is found;
   - the log's entries themselves.
-  The report is UTF-8 (with a BOM): the log is D7 Studio's text, UTF-8. }
+  The report is UTF-8 (with a BOM): the log is D6 Studio's text, UTF-8. }
 
 interface
 
@@ -40,7 +40,7 @@ uses SdTarget,
 
 type
   TBugReportOptions = record
-    LogFile: string;        // D7 Studio's error.log
+    LogFile: string;        // D6 Studio's error.log
     OutFile: string;        // the report
     SourceDirs: TStrings;   // more folders to find sources in, with their subfolders; nil: none
     Last: Integer;          // only the newest Last entries of the log; 0: all
@@ -79,7 +79,7 @@ type
   public
     Time: TDateTime;
     TimeText: string;
-    Version: string;         // D7 Studio's version that logged it; '' not logged
+    Version: string;         // D6 Studio's version that logged it; '' not logged
     Context, ExClass, Msg: string;
     Frames: array of TBugFrame;
     Raw: TStringList;        // the entry's lines in the log
@@ -413,8 +413,8 @@ begin
   FSrcPaths := TStringList.Create;
   FSrcCache := TStringList.Create;
   FSrcCache.Sorted := True;
-  { where the modules of the stacks are looked for: D7 Studio's folder, Delphi 7's Bin and its
-    packages' folder, the folders of Delphi 7's packages and experts }
+  { where the modules of the stacks are looked for: D6 Studio's folder, Delphi 6's Bin and its
+    packages' folder, the folders of Delphi 6's packages and experts }
   AddDir(FLogDir);
   if FStudioExe <> '' then AddDir(ExtractFilePath(FStudioExe));
   AddDir(DelphiBin);
@@ -534,7 +534,7 @@ begin
 end;
 
 { what two entries of one error share: the class, the message without addresses, the top of the
-  stack - a frame of D7 Studio's program (StudioName) with the entry's version, as the same offset
+  stack - a frame of D6 Studio's program (StudioName) with the entry's version, as the same offset
   in two builds is other code }
 function GroupKey(E: TBugEntry; const StudioName: string): string;
 var
@@ -644,14 +644,14 @@ begin
   end;
 end;
 
-{ the module is D7 Studio's program beside the log, whose version the entries name }
+{ the module is D6 Studio's program beside the log, whose version the entries name }
 function TBugReport.IsStudio(M: TBugModule): Boolean;
 begin
   Result := (FStudioExe <> '') and SameText(M.FileName, FStudioExe);
 end;
 
 { every frame the log left without a symbol or a line: from its module's map - unless the module
-  was built after the error, or the error was logged by another version of D7 Studio than the one
+  was built after the error, or the error was logged by another version of D6 Studio than the one
   beside the log, when the offsets belong to another build }
 procedure TBugReport.Resolve;
 var
@@ -719,8 +719,8 @@ begin
   end;
 end;
 
-{ the folders of sources, the first holding a file name winning: the ones given, D7 Studio's
-  sources beside the folder of the log or of bugreport.exe (bin\..\source), Delphi 7's Source }
+{ the folders of sources, the first holding a file name winning: the ones given, D6 Studio's
+  sources beside the folder of the log or of bugreport.exe (bin\..\source), Delphi 6's Source }
 procedure TBugReport.IndexSources;
 var
   I: Integer;
@@ -807,7 +807,7 @@ begin
     end;
   Field('Delphi 6', DelphiRoot);
   Field('delphi32.exe', FileFacts(FindOnPath(DelphiBin, 'delphi32.exe')));
-  { the modernized RTL/VCL: D7 Studio's Setup and patch.ps1 list the files they patched }
+  { the modernized RTL/VCL: D6 Studio's Setup and patch.ps1 list the files they patched }
   F := DelphiRoot + 'D6Studio\patch.txt';
   if FileExists(F) then
   begin
@@ -930,7 +930,7 @@ begin
     else AddFmt('        %5d  %s', [I, Lines[I - 1]]);
 end;
 
-{ the group's different contexts (Versions False) or versions of D7 Studio (True), oldest first,
+{ the group's different contexts (Versions False) or versions of D6 Studio (True), oldest first,
   "a; b"; an empty one as Empty }
 function DistinctText(G: TBugGroup; Versions: Boolean; const Empty: string): string;
 var

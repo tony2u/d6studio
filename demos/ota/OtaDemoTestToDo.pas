@@ -322,7 +322,7 @@ begin
   else
   begin
     Svc.UpdateList;
-    ExpectInt('UpdateList before the To-Do List was first shown asked no manager (Delphi 7''s list ' +
+    ExpectInt('UpdateList before the To-Do List was first shown asked no manager (Delphi 6''s list ' +
       'collects once its window was made)', ToDoCallCount(ManagerName + '.', FMark), 0);
     ExpectInt('... GetItemCount: none', Svc.GetItemCount, 0);
   end;
@@ -351,7 +351,7 @@ begin
       if SameModule(X, FManager.Item(K) as INTAToDoItem) then Inc(Same);
   end;
   ExpectInt('GetItem gives the expert''s own item objects', Same, 3);
-  ExpectInt('Modified is never sent to the notifiers (Delphi 7''s list sends it nowhere)',
+  ExpectInt('Modified is never sent to the notifiers (Delphi 6''s list sends it nowhere)',
     ToDoCallCount('Notifier.Modified'), 0);
 end;
 
@@ -380,7 +380,7 @@ begin
   if not Check((BorlandIDEServices as IOTAActionServices).OpenFile(FOwnFile), 'OpenFile of a unit with a TODO') then Exit;
   DemoShowFile := FOwnFile;
   if not Check(OpenToDoView, 'the action ViewToDoListCommand (View | To-Do List)') then Exit;
-  if D6StudioOnly('D7 Studio''s To-Do List view') then Check(View <> nil, 'D7 Studio''s To-Do List (TodoList) is there');
+  if D6StudioOnly('D6 Studio''s To-Do List view') then Check(View <> nil, 'D6 Studio''s To-Do List (TodoList) is there');
   WaitFor(OwnListed, 'the open unit''s TODO is an item of kind $Source with the file as its module', 15);
 end;
 
@@ -407,7 +407,7 @@ procedure TToDoTests.Rows;
 var
   It: TListItem;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   It := Row('Demo one');
   if not Check(It <> nil, 'the view has the row "Demo one"') then Exit;
   if It.SubItems.Count >= 2 then Expect('its Module column: GetModuleName as given', It.SubItems[1], DemoToDoModule);
@@ -429,7 +429,7 @@ end;
   CanDelete }
 procedure TToDoTests.States;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   if Choose('Demo three') then
   begin
     MenuStates;
@@ -451,7 +451,7 @@ procedure TToDoTests.CheckBox;
 var
   It: TListItem;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   It := Row('Demo one');
   if not Check(It <> nil, 'the row "Demo one"') then Exit;
   FMark := ToDoCalls.Count;
@@ -465,7 +465,7 @@ procedure TToDoTests.Checked;
 var
   It: TListItem;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   FWaitText := 'Demo one';
   WaitFor(RowThere, 'the list collected again', 10);
   It := Row('Demo one');
@@ -477,7 +477,7 @@ procedure TToDoTests.EditItem;
 var
   A: TAction;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   if not Choose('Demo one') then Exit;
   MenuStates;
   A := Act('aTodoEdit');
@@ -491,14 +491,14 @@ end;
 
 procedure TToDoTests.Edited;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   Check(Row('Demo one (edited)') <> nil, 'the row shows the item''s new text');
   Check(Row('Demo one') = nil, 'the old text is gone');
 end;
 
 procedure TToDoTests.DoubleClick;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   if not Choose('Demo one (edited)') then Exit;
   FMark := ToDoCalls.Count;
   if Assigned(View.OnDblClick) then View.OnDblClick(View);
@@ -510,7 +510,7 @@ procedure TToDoTests.ShowItem;
 var
   Key: Word;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   if not Choose('Demo two') then Exit;
   FMark := ToDoCalls.Count;
   Key := VK_RETURN;
@@ -523,7 +523,7 @@ procedure TToDoTests.DeleteItem;
 var
   A: TAction;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   if not Choose('Demo three') then Exit;
   MenuStates;
   A := Act('aTodoDelete');
@@ -539,7 +539,7 @@ end;
 
 procedure TToDoTests.Deleted;
 begin
-  if not D6StudioOnly('D7 Studio''s To-Do List view') then Exit;
+  if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   ExpectInt('GetItemCount: one item less', Svc.GetItemCount, FBase - 1);
   ExpectInt('the demo has two items', DemoItems, FDemoCount);
 end;
@@ -668,7 +668,7 @@ begin
   P := GroupProject(FOtherFile, G);
   Check((P <> nil) and (G.ActiveProject <> nil) and SameText(G.ActiveProject.FileName, FOtherFile),
     'the project opened is the active one');
-  ExpectInt('no ProjectChanged for the change (Delphi 7 calls it on no expert''s manager)',
+  ExpectInt('no ProjectChanged for the change (Delphi 6 calls it on no expert''s manager)',
     ToDoCallCount(ManagerName + '.ProjectChanged', FMark), 0);
   P := GroupProject(Test.Values['Project'], G);
   if not Check(P <> nil, 'the self-test''s project is in the group') then Exit;

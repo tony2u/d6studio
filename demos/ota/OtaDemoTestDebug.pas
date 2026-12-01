@@ -399,7 +399,7 @@ begin
   except
     on EListError do Raised := True;
   end;
-  Check(Raised, 'NewSourceBreakpoint while no process runs raises EListError (Delphi 7''s)');
+  Check(Raised, 'NewSourceBreakpoint while no process runs raises EListError (Delphi 6''s)');
   ToggleAt(Line);
   Result := SourceBkptAt(Line);
 end;
@@ -550,7 +550,7 @@ begin
   Check(FProcesses.ThreadsCreated >= 1, 'ThreadCreated for them', IntToStr(FProcesses.ThreadsCreated));
   Check(FProcesses.ModulesCreated >= 3, 'ProcessModuleCreated for the program and its packages',
     IntToStr(FProcesses.ModulesCreated));
-  ExpectInt('Verified is not told (Delphi 7''s)', FLoopCounter.Verifies, 0);
+  ExpectInt('Verified is not told (Delphi 6''s)', FLoopCounter.Verifies, 0);
   { the breakpoint's trigger at both passes, the program standing }
   ExpectInt('Trigger at each hit', FLoopCounter.Triggers, 2);
   if FLoopCounter.Values.Count = 2 then
@@ -575,7 +575,7 @@ begin
   { evaluate and modify }
   Check(EvalIn(FThread, 'FCounter', S, A, Sz, V, CM) = erOK, 'Evaluate(FCounter)', S);
   Expect('its value', S, '2');
-  ExpectInt('ResultVal: 0 (Delphi 7''s)', V, 0);
+  ExpectInt('ResultVal: 0 (Delphi 6''s)', V, 0);
   ExpectInt('ResultSize', Sz, 4);
   Check(A <> 0, 'ResultAddr: the field''s address');
   Check(CM, 'CanModify: a field');
@@ -588,7 +588,7 @@ begin
   Check(not CM, 'CanModify: an expression is no variable');
   Check(EvalIn(FThread, 'FCounter', S, A, Sz, V, CM) = erOK, 'Evaluate(FCounter) before Modify', S);
   Check(FThread.Modify('10', PChar(StringOfChar(#0, 256)), 256, R) = erOK, 'Modify(10)');
-  ExpectInt('Modify''s ResultVal: 0 (Delphi 7''s)', R, 0);
+  ExpectInt('Modify''s ResultVal: 0 (Delphi 6''s)', R, 0);
   Check(EvalIn(FThread, 'FCounter', S, A, Sz, V, CM) = erOK, 'Evaluate(FCounter) after Modify', S);
   Expect('the new value', S, '10');
   { the pass count: Delphi 7's DecPassCount and ResetPassCount }
@@ -652,7 +652,7 @@ begin
     except
       on EAbort do Raised := True;
     end;
-    Check(Raised, 'NewAddressBreakpoint on the code of a line raises EAbort (Delphi 7''s)');
+    Check(Raised, 'NewAddressBreakpoint on the code of a line raises EAbort (Delphi 6''s)');
     TwiceLine := LineWith(EditorText(SourceEditorOf((BorlandIDEServices as IOTAModuleServices).FindModule(Test.Values['Unit']))),
       'MARK-TWICE');
     Check(HasSourceBkptAt(TwiceLine), '... and makes a source breakpoint on the line (MARK-TWICE)');
@@ -784,7 +784,7 @@ begin
   ExpectInt('ProcessModuleDestroyed for every module', FProcesses.ModulesDestroyed, FProcesses.ModulesCreated);
   Check(FProcesses.ExeModule = nil, 'the program''s module is gone with its ProcessModuleDestroyed');
   if (FOldProcess <> nil) and
-    D6StudioOnly('the objects of an ended session answer empty (Delphi 7''s may not be held then)') then
+    D6StudioOnly('the objects of an ended session answer empty (Delphi 6''s may not be held then)') then
   begin
     ExpectInt('the ended process has no threads', FOldProcess.GetThreadCount, 0);
     if FOldThread <> nil then

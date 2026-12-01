@@ -98,6 +98,7 @@ Setup installs the first four, the notices and the license into Delphi 6's `Bin`
   yourself, a patched Delphi 6 compiles the two packages
   ([components/W11/README.md](components/W11/README.md)).
 - `screenshots\` - the pictures at the top of this page, full size.
+- `installer\` - Setup's sources: `D6Studio.iss` (Inno Setup 6), the scripts it runs (`inuse.ps1`, `winhelp.ps1`), Microsoft's WinHelp viewer it installs (`redist\winhelp`), and `tools\release\Make-Installer.ps1`, which assembles the payload from a build and compiles the Setup. `installer\README.md` tells how.
 - `scintilla\` - the code editor's component as Setup installs it beside `D6Studio.exe`: `Scintilla.dll`, built from
   Scintilla's source with D6 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and
   Scintilla's `License.txt`.

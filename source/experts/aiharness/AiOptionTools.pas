@@ -298,8 +298,7 @@ procedure AddEnvironment(B: TStrings; ListAll: Boolean);
 begin
   B.Add('Environment options of ' + IdeName + ' (Tools | Environment Options):');
   try
-    B.Add('  Delphi''s folder, $(DELPHI) in paths: ' +
-      ExcludeTrailingPathDelimiter((BorlandIDEServices as IOTAServices).GetRootDirectory));
+    B.Add('  Delphi''s folder, $(DELPHI) in paths: ' + DelphiRootFolder);
   except
     { an IDE without it }
   end;

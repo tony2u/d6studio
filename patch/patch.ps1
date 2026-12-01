@@ -13,7 +13,7 @@
   D6 Studio's Setup runs it too: -Check before its wizard, the patch as it installs, -Restore as
   it uninstalls.
 
-  Usage:  powershell -File patch.ps1 [-Delphi <Delphi 6 folder>] [-Check | -Restore]
+  Usage:  powershell -File patch.ps1 [-Delphi <Delphi 6 folder>] [-Check | -Restore] [-Setup]
     (none)    the patch. Before Delphi 6 changes, its five run-time packages must have Update 2's
               versions, and every file a delta applies to must be, byte for byte, the file of
               the variant's Delphi 6 - and every file the patch installs is made in a temporary
@@ -26,7 +26,8 @@
               added are deleted, and so are the folders it created when they are empty.
   The installation: -Delphi; else, for the copy in <Delphi 6>\D6Studio, that Delphi 6; else
   RootDir of HKCU / HKLM \Software\Borland\Delphi\6.0. Writing there usually needs an elevated
-  PowerShell (Program Files).
+  PowerShell (Program Files). -Setup is for D6 Studio's uninstaller, which runs -Restore before
+  its own files are gone.
 
   Delphi 6's installer put the run-time packages into the 32-bit system folder (SysWOW64) and not
   into Bin, so the manifest names them System\<name> and they are patched there. Windows searches
@@ -62,7 +63,10 @@ param(
   # platform's (SysWOW64). A test can point it at a copy; nothing else should.
   [string]$SystemFolder = '',
   [switch]$Check,
-  [switch]$Restore
+  [switch]$Restore,
+  # D6 Studio's uninstaller runs -Restore while its own files are still in place (its
+  # uninstaller in <Delphi 6>\D6Studio and D6Studio.exe in Bin): -Setup tells this script so
+  [switch]$Setup
 )
 $ErrorActionPreference = 'Stop'
 
@@ -160,7 +164,7 @@ try {
   if ($setupInstalled -and -not $patched) {
     Stop-Patch 1 @('D6 Studio is installed by a Setup that patched Delphi 6 itself: uninstall it (Windows'' Settings, Apps) first.')
   }
-  if ($Restore -and $setupInstalled) {
+  if ($Restore -and $setupInstalled -and -not $Setup) {
     Stop-Patch 1 @('D6 Studio is installed: it runs on the modernized run-time packages. Its uninstaller (Windows'' Settings, Apps) takes the patch back.')
   }
 

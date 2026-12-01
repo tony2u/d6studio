@@ -158,7 +158,7 @@ foreach ($pkg in $Packages) {
   }
   $unitPath = (@($stageDir) + $builtDirs + $srcDirs) -join ';'
 
-  $dccArgs = @('-B', '-Q', "-E$pkgDir", "-N$pkgDir", "-O$pkgDir", "-I$unitPath", "-U$unitPath", "-R$resPath")
+  $dccArgs = @('-B', '-Q', '-Z', "-E$pkgDir", "-N$pkgDir", "-O$pkgDir", "-I$unitPath", "-U$unitPath", "-R$resPath")
   $dccArgs += $defines
   $dccArgs += $dpk
 

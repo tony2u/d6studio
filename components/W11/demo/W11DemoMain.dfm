@@ -20,7 +20,7 @@ object W11DemoForm: TW11DemoForm
     Top = 0
     Width = 1100
     Height = 48
-    Subtitle = 'Delphi 7'
+    Subtitle = 'Delphi 6'
     object cbTitleEngine: TW11ComboBox
       Left = 772
       Top = 8
@@ -1088,7 +1088,7 @@ object W11DemoForm: TW11DemoForm
           Width = 700
           Height = 40
           Caption = 
-            'Windows 11 Components for Delphi 7, part of D7 Studio. MIT licen' +
+            'Windows 11 Components for Delphi 6, part of D6 Studio. MIT licen' +
             'se.'
           Foreground = tcSecondary
           WordWrap = True
@@ -1263,7 +1263,7 @@ object W11DemoForm: TW11DemoForm
               Caption = 'Projects'
             end
             item
-              Caption = 'Delphi 7'
+              Caption = 'Delphi 6'
             end>
           TabOrder = 0
           OnItemClick = Breadcrumb1ItemClick
@@ -4876,7 +4876,7 @@ object W11DemoForm: TW11DemoForm
         Top = 24
         Width = 760
         Height = 56
-        Caption = 'Windows 11 for Delphi 7'
+        Caption = 'Windows 11 for Delphi 6'
         TextStyle = txTitleLarge
       end
       object tbHomeText: TW11TextBlock

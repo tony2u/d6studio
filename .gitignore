@@ -26,3 +26,15 @@ source/D6StudioRes.RES
 
 tests/uitest/*.res
 
+
+# Setup's payload and its output (tools\release\Make-Installer.ps1 makes them)
+/installer/payload/
+/installer/payload-files.iss
+/dist/
+
+# Microsoft's WinHelp viewer ships in the Setup: keep its executable
+!installer/redist/winhelp/winhlp32.exe
+
+# the icons' resources brcc32 makes at each expert build
+source/experts/aiharness/AiIcons.res
+source/experts/git/GitIcons.res

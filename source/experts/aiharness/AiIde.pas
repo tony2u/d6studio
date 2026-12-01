@@ -35,6 +35,8 @@ function ArgPath(Input: TJson; const Name: string): string;
 { FileName relative to the active project's folder when it lies inside it }
 function DisplayPath(const FileName: string): string;
 
+{ Delphi's folder (the IDE's RootDir); '' when unknown }
+function DelphiRootFolder: string;
 { Delphi's Bin folder (dcc32) }
 function DelphiBinFolder: string;
 { the IDE's library path (Environment Options), $(DELPHI) and $(variables) expanded }
@@ -132,7 +134,7 @@ begin
   except
     Exit;
   end;
-  Root := ExcludeTrailingPathDelimiter((BorlandIDEServices as IOTAServices).GetRootDirectory);
+  Root := ExcludeTrailingPathDelimiter(DelphiRootFolder);
   { $(DELPHI) is Delphi's folder; any other $(NAME) an environment variable }
   P := Pos('$(', S);
   while P > 0 do
@@ -148,9 +150,26 @@ begin
   Result := S;
 end;
 
+function DelphiRootFolder: string;
+var
+  M: array[0..MAX_PATH] of Char;
+  Dir: string;
+begin
+  { Delphi 7's IOTAServices had GetRootDirectory; Delphi 6's has not, so the registry's
+    RootDir (the IDE's own key), else the IDE's EXE in <Delphi>\Bin }
+  Result := ExcludeTrailingPathDelimiter(DelphiRootFromRegistry);
+  if Result <> '' then Exit;
+  if GetModuleFileName(0, M, SizeOf(M)) > 0 then
+  begin
+    Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(M));
+    if SameText(ExtractFileName(Dir), 'Bin') then Result := ExtractFileDir(Dir);
+  end;
+end;
+
 function DelphiBinFolder: string;
 begin
-  Result := (BorlandIDEServices as IOTAServices).GetBinDirectory;
+  Result := DelphiRootFolder;
+  if Result <> '' then Result := IncludeTrailingPathDelimiter(Result) + 'Bin';
   if (Result = '') or not FileExists(IncludeTrailingPathDelimiter(Result) + 'dcc32.exe') then
   begin
     Result := DelphiRootFromRegistry;

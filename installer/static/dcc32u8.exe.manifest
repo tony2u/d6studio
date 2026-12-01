@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- dcc32u8.exe, Delphi 6's dcc32.exe under another name, runs with UTF-8 as its code page
+     (Windows 10 1903 and later): it turns the UTF-8 text of a program that runs in UTF-8 into
+     UTF-16 right - resource strings, WideString literals -, where dcc32.exe decodes it with the
+     system code page. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

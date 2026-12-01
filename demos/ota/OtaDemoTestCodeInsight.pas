@@ -424,7 +424,7 @@ begin
   Svc.SetQueryContext(nil, nil);
   Check(Current = nil, 'SetQueryContext(nil, nil): no current manager');
   Svc.GetViewer(Viewer);
-  Check(Viewer = nil, '... no viewer before a list has been shown (Delphi 7''s)');
+  Check(Viewer = nil, '... no viewer before a list has been shown (Delphi 6''s)');
 end;
 
 { C6: Ctrl+Space as an expert asks for it (csCodeList or csManual), the caret after "Re" }
@@ -483,7 +483,7 @@ begin
   InOrder(['OnEditorKey(#13) -> Close False, Accept True', 'Done(True)', 'SymbolList.Clear']);
   Expect('Enter accepted: no new line, the symbol in place of the word', Line(3), 'Red');
   Check(not ListOpen, 'the list is closed');
-  ExpectInt('the viewer keeps its rows (Delphi 7''s)', ViewerCount, 1);
+  ExpectInt('the viewer keeps its rows (Delphi 6''s)', ViewerCount, 1);
   Check(Current = nil, 'no current manager after Done');
 end;
 
@@ -557,7 +557,7 @@ end;
 procedure TCITests.ParamIndex;
 begin
   { Delphi 7 asked for neither in its runs on a desktop of their own: D7 Studio's order }
-  if not D6StudioOnly('the parameter hint''s anchor and index (not measured in Delphi 7)') then Exit;
+  if not D6StudioOnly('the parameter hint''s anchor and index (not measured in Delphi 6)') then Exit;
   InOrder(['HandlesFile', 'AllowCodeInsight(#1)', 'GetCodeInsightType(#1', 'InvokeParameterCodeInsight(itManual) -> True',
     'GetParameterList', 'ParamList.GetParamDelimiter', 'ParamList.GetProcedureCount', 'ParamList.GetProcedureParamsText(0)',
     'ParamList.GetProcedureParamsText(1)', 'ParameterCodeInsightAnchorPos(4:5)']);
@@ -571,7 +571,7 @@ end;
 procedure TCITests.ParamsClose;
 begin
   Key(VK_ESCAPE, [], #27);
-  if not D6StudioOnly('Esc and the parameter hint (not measured in Delphi 7)') then
+  if not D6StudioOnly('Esc and the parameter hint (not measured in Delphi 6)') then
   begin
     Svc.CancelCodeInsightProcessing;
     Exit;
@@ -621,7 +621,7 @@ end;
 
 procedure TCITests.Browse;
 begin
-  if not D6StudioOnly('the mouse and the tips of D7 Studio''s editor (Scintilla''s positions)') then Exit;
+  if not D6StudioOnly('the mouse and the tips of D6 Studio''s editor (Scintilla''s positions)') then Exit;
   FMark := CICalls.Count;
   ClickAt(EditorWindow, 4, 2);
   InOrder(['AllowCodeInsight(#2)', 'GetCodeInsightType(#2', 'GotoDefinition(-1) Mix -> True 2']);
@@ -648,7 +648,7 @@ end;
 { E14: a word without a definition - "Unable to locate file" in the status bar }
 procedure TCITests.BrowseFail;
 begin
-  if not D6StudioOnly('the mouse and the tips of D7 Studio''s editor (Scintilla''s positions)') then Exit;
+  if not D6StudioOnly('the mouse and the tips of D6 Studio''s editor (Scintilla''s positions)') then Exit;
   FMark := CICalls.Count;
   ClickAt(EditorWindow, 4, 11);
   Check(CICallIndex('GotoDefinition(-1) Blue -> False', FMark) >= 0, 'Ctrl+click on "Blue": GotoDefinition fails');
@@ -669,7 +669,7 @@ var
   Wnd: HWND;
   N: array[0..63] of Integer;
 begin
-  if not D6StudioOnly('the mouse and the tips of D7 Studio''s editor (Scintilla''s positions)') then Exit;
+  if not D6StudioOnly('the mouse and the tips of D6 Studio''s editor (Scintilla''s positions)') then Exit;
   Wnd := EditorWindow;
   if not Check(Wnd <> 0, 'the editor') then Exit;
   FMark := CICalls.Count;
@@ -746,7 +746,7 @@ begin
   P.Col := 9;
   Buffer(FUnit).TopView.CursorPos := P;
   (Buffer(FUnit).TopView as IOTAEditActions).CodeCompletion(csCodeList or csManual);
-  WaitFor(ListOpen, 'D7 Studio''s own list (the Pascal manager)', 10);
+  WaitFor(ListOpen, 'D6 Studio''s own list (the Pascal manager)', 10);
 end;
 
 procedure TCITests.PascalOff;
@@ -762,7 +762,7 @@ begin
   Check(KibitzShown, 'the open list: a window TCodeCompleteListView named KibitzWindow, visible, of the IDE''s process');
   Check(SameModule(Current, Svc.GetCodeInsightManager(PascalIndex)), 'GetCurrentCodeInsightManager: the Pascal manager');
   Svc.CancelCodeInsightProcessing;
-  Check(not ListOpen, 'CancelCodeInsightProcessing closes D7 Studio''s own list too: the window experts find is hidden');
+  Check(not ListOpen, 'CancelCodeInsightProcessing closes D6 Studio''s own list too: the window experts find is hidden');
   Svc.GetCodeInsightManager(PascalIndex).SetEnabled(False);
   (Buffer(FUnit).TopView as IOTAEditActions).CodeCompletion(csCodeList or csManual);
 end;
@@ -804,10 +804,10 @@ begin
       Format('%s %d', [F, L]));
     { Delphi 7's Pascal manager gave no hint and kept its rows after Clear in its runs }
     H := M.GetHintText(14, 5);
-    if D6StudioOnly('GetHintText of the Pascal manager (Delphi 7''s gave none in its runs)') then
+    if D6StudioOnly('GetHintText of the Pascal manager (Delphi 6''s gave none in its runs)') then
       Check(Pos('WriteDemo', H) > 0, 'GetHintText of a call of it', H);
     SL.Clear;
-    if D6StudioOnly('Clear of the Pascal manager''s list (Delphi 7''s kept its rows in its runs)') then
+    if D6StudioOnly('Clear of the Pascal manager''s list (Delphi 6''s kept its rows in its runs)') then
       ExpectInt('Clear', SL.Count, 0);
   finally
     Svc.SetQueryContext(nil, nil);
@@ -853,7 +853,7 @@ begin
   Svc.RemoveCodeInsightManager(FIndex);
   FDemoB := nil;
   { D7 Studio closes the list of a removed manager, on purpose; Delphi 7's stays open }
-  if D6StudioOnly('the list of a removed manager closes (Delphi 7''s stays open)') then
+  if D6StudioOnly('the list of a removed manager closes (Delphi 6''s stays open)') then
     Check(not ListOpen, 'the manager of the list removed: the list closed')
   else
     Svc.CancelCodeInsightProcessing;

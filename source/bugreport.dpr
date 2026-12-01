@@ -22,7 +22,7 @@ program bugreport;
     -Last <n>            only the newest n entries of the log
     -Source <folder>     another folder of sources for the frames' lines, with its subfolders
                          (more than one: repeat it); D6 Studio's source\ beside bin\ and Delphi
-                         7's Source are always searched
+                         6's Source are always searched
     -Context <n>         source lines shown before and after a frame's line (default 3; -1: none)
     -Open                open the report when it is written
     -NoOpen              do not open it, also with a console of its own

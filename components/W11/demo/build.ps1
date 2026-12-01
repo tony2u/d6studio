@@ -1,21 +1,21 @@
-<#
-  Builds the gallery of the Windows 11 components, bin\W11Demo.exe, with the installed Delphi 7's dcc32: the modernized RTL/VCL
-  must be installed there (D7 Studio's Setup, or the patch's patch.ps1). The program is built
-  with the run-time packages rtl and vcl, which Windows finds in Delphi 7's Bin through the PATH; the Windows 11
-  components are compiled into it from their sources (.., the folder above this one) or, where D7 Studio's Setup
-  installed the demo (Delphi 7's Demos\W11Demo), from their units in Delphi 7's Components\W11.
+﻿<#
+  Builds the gallery of the Windows 11 components, bin\W11Demo.exe, with the installed Delphi 6's dcc32: the modernized RTL/VCL
+  must be installed there (D6 Studio's Setup, or the patch's patch.ps1). The program is built
+  with the run-time packages rtl and vcl, which Windows finds in Delphi 6's Bin through the PATH; the Windows 11
+  components are compiled into it from their sources (.., the folder above this one) or, where D6 Studio's Setup
+  installed the demo (Delphi 6's Demos\W11Demo), from their units in Delphi 6's Components\W11.
 
   Usage:  .\build.ps1 [-Run]
 #>
 param([switch]$Run)
 $ErrorActionPreference = 'Stop'
 $root = $null
-foreach ($key in 'HKCU:\Software\Borland\Delphi\7.0', 'HKLM:\SOFTWARE\WOW6432Node\Borland\Delphi\7.0',
-                 'HKLM:\SOFTWARE\Borland\Delphi\7.0') {
+foreach ($key in 'HKCU:\Software\Borland\Delphi\6.0', 'HKLM:\SOFTWARE\WOW6432Node\Borland\Delphi\6.0',
+                 'HKLM:\SOFTWARE\Borland\Delphi\6.0') {
   $p = Get-ItemProperty $key -ErrorAction SilentlyContinue
   if ($p -and $p.RootDir -and (Test-Path (Join-Path $p.RootDir 'Bin\dcc32.exe'))) { $root = $p.RootDir; break }
 }
-if (-not $root) { throw 'no Delphi 7 (RootDir of Software\Borland\Delphi\7.0 with Bin\dcc32.exe)' }
+if (-not $root) { throw 'no Delphi 6 (RootDir of Software\Borland\Delphi\6.0 with Bin\dcc32.exe)' }
 if (-not (Test-Path (Join-Path $root 'Lib\ShellScaling.dcu'))) {
   throw "the modernized RTL/VCL is not installed in $root (its Lib has no ShellScaling.dcu)"
 }

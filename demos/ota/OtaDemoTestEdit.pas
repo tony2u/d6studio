@@ -389,7 +389,7 @@ begin
   ExpectPos('... the cursor after the match', 2, 10);
   V.Block.Reset;
   P.Move(4, 10);
-  if D6StudioOnly('Search backward (Delphi 7''s finds nothing backward)') then
+  if D6StudioOnly('Search backward (Delphi 6''s finds nothing backward)') then
   begin
     Check(P.Search('alpha', True, False, True, sdBackward, Err), 'Search backward in the whole file finds "alpha"');
     ExpectPos('... the cursor at the match''s start', 1, 1);
@@ -493,7 +493,7 @@ begin
   W.Insert('inserted line'#13#10);
   W := nil;
   ExpectInt('a line inserted at its start moves the tracked line down', T.LineNum[I], 3);
-  ExpectInt('LineChanged calls (Delphi 7: three steps)', FLines.Changes, IdeValue(3, 1));
+  ExpectInt('LineChanged calls (Delphi 6: three steps)', FLines.Changes, IdeValue(3, 1));
   Check((FLines.LastNew = 3) and (FLines.LastData = 42), 'the last LineChanged: to line 3, its data 42',
     Format('LineChanged(%d, %d, %d)', [FLines.LastOld, FLines.LastNew, FLines.LastData]));
   C.Line := 3;
@@ -705,7 +705,7 @@ begin
   if FLines <> nil then
     { Delphi 7 tells a line tracker's notifiers nothing as the file closes (measured); D7 Studio
       tells them Destroyed once, as every notifier }
-    ExpectInt('the line tracker''s notifier was told Destroyed (Delphi 7: not)', FLines.Destroys, IdeValue(0, 1));
+    ExpectInt('the line tracker''s notifier was told Destroyed (Delphi 6: not)', FLines.Destroys, IdeValue(0, 1));
   FLinesIntf := nil;
 end;
 

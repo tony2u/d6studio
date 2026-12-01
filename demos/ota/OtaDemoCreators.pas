@@ -269,7 +269,7 @@ end;
 
 function TDemoFormWizard.GetAuthor: string;
 begin
-  Result := 'D7 Studio';
+  Result := 'D6 Studio';
 end;
 
 function TDemoFormWizard.GetComment: string;

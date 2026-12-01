@@ -703,7 +703,7 @@ begin
   Check(Pos('\Software\', ToolServices.GetBaseRegistryKey) = 1, 'GetBaseRegistryKey is a key under \Software',
     ToolServices.GetBaseRegistryKey);
   Check(Pos('\Software\Borland\', ToolServices.GetBaseRegistryKey) = 1,
-    'GetBaseRegistryKey is Delphi 7''s key (D7 Studio shares it)', ToolServices.GetBaseRegistryKey);
+    'GetBaseRegistryKey is Delphi 6''s key (D6 Studio shares it)', ToolServices.GetBaseRegistryKey);
   R := ToolServices.GetFormBounds(btCustomModule);
   ExpectInt('GetFormBounds(btCustomModule) width', R.Right - R.Left, 215);
   R := ToolServices.GetFormBounds(btForm);
@@ -855,12 +855,12 @@ begin
   Help := FindItem((BorlandIDEServices as INTAServices).MainMenu.Items, 'HelpMenu');
   if not Check(Help <> nil, 'the Help menu') then Exit;
   Anchor := FindItem(Help, 'HelpProgGuideSeparater');
-  if not Check(Anchor <> nil, 'Delphi 7''s HelpProgGuideSeparater') then Exit;
+  if not Check(Anchor <> nil, 'Delphi 6''s HelpProgGuideSeparater') then Exit;
   Check(Anchor.Visible, '... shown while the menu has experts'' items');
   It := FindItem(Help, 'D6Studio_OtaLegacy_About');
   if not Check(It <> nil, 'the About expert''s item, named after its ID') then Exit;
   ExpectInt('... the newest expert right after the anchor', It.MenuIndex, Anchor.MenuIndex + 1);
-  ExpectInt('... Delphi 7''s help context', It.HelpContext, 4520);
+  ExpectInt('... Delphi 6''s help context', It.HelpContext, 4520);
   DllItem := FindItem(Help, 'D6Studio_OtaLegacyDll');
   if DllItem <> nil then
     ExpectInt('the DLL''s expert (registered before) below it', DllItem.MenuIndex, It.MenuIndex + 1)
@@ -917,7 +917,7 @@ begin
   Check(SameText(ToolServices.GetProjectName, FProject), 'GetProjectName', ToolServices.GetProjectName);
   if LegacyUnattended then
     Check(BoxAnswered('Cannot find resource file: ' + ChangeFileExt(FProject, '.res')),
-      'the project made without its .res: Delphi 7''s "Cannot find resource file ... Recreated."');
+      'the project made without its .res: Delphi 6''s "Cannot find resource file ... Recreated."');
   Check(FileExists(ChangeFileExt(FProject, '.dof')), 'the Ex creator''s option file was written');
   Check(Heard('file fnProjectOpening ' + FProject), 'the add-in heard fnProjectOpening');
   Check(Heard('file fnProjectOpened ' + FProject), '... fnProjectOpened');
@@ -973,7 +973,7 @@ begin
   M2 := ToolServices.GetFormModuleInterface('LegacyForm');
   Check(M2 = FModule, 'GetFormModuleInterface');
   if M2 <> nil then M2.Free;
-  Check(FModule.GetFormInterface = nil, 'GetFormInterface is nil, as in Delphi 7');
+  Check(FModule.GetFormInterface = nil, 'GetFormInterface is nil, as in Delphi 6');
   Check(not FModule.IsProjectModule, 'IsProjectModule of a unit');
   FNotes := TTestModuleNotifier.Create;
   Check(FModule.AddNotifier(FNotes), 'AddNotifier');
@@ -994,7 +994,7 @@ begin
     Check(E.LinesInBuffer > 10, 'LinesInBuffer');
     T := EditorText(E);
     Check(Pos('TLegacyForm = class(TForm)', T) > 0, 'the reader reads the creator''s source');
-    Check(E.BufferModified, 'a new unit: modified, written when it is saved (Delphi 7''s)');
+    Check(E.BufferModified, 'a new unit: modified, written when it is saved (Delphi 6''s)');
     P := Pos('implementation', T) - 1;
     FNotes.Codes.Clear;
     W := E.CreateUndoableWriter;
@@ -1062,7 +1062,7 @@ begin
       E.SetBlockVisible(True);
       ExpectInt('SetBlockStart / GetBlockStart', E.GetBlockStart.CharIndex, 0);
       ExpectInt('SetBlockAfter / GetBlockAfter', E.GetBlockAfter.CharIndex, 4);
-      Check(not E.GetBlockVisible, 'GetBlockVisible: False without Persistent blocks (Delphi 7''s)');
+      Check(not E.GetBlockVisible, 'GetBlockVisible: False without Persistent blocks (Delphi 6''s)');
       E.SetBlockVisible(False);
     finally
       V.Free;
@@ -1234,7 +1234,7 @@ begin
   FNotes.Codes.Clear;
   Check(FModule.Close, 'Close');
   Check(FNotes.Codes.IndexOf('ncModuleDeleted') >= 0, 'ncModuleDeleted', FNotes.Codes.CommaText);
-  Check(FNotes.Codes.IndexOf('ComponentRenamed') < 0, 'ComponentRenamed is never called (Delphi 7)');
+  Check(FNotes.Codes.IndexOf('ComponentRenamed') < 0, 'ComponentRenamed is never called (Delphi 6)');
   E := FModule.GetEditorInterface;
   Check(E = nil, 'the interface of a module that went answers nil');
   if E <> nil then E.Free;

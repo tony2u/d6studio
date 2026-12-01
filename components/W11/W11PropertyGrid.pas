@@ -260,22 +260,22 @@ const
   WM_W11ENDEDIT = WM_APP + $0711;
   SubValue = 1;
 
-{ '.' as the decimal separator, whatever the user's locale: the numbers kept as text. }
-function DotFormat: TFormatSettings;
-begin
-  GetLocaleFormatSettings(LOCALE_USER_DEFAULT, Result);
-  Result.DecimalSeparator := '.';
-  Result.ThousandSeparator := #0;
-end;
-
+{ '.' as the decimal separator, whatever the user's locale: the numbers kept as text.
+  Delphi 6's SysUtils has no TFormatSettings, so the text is converted both ways here. }
 function TextToNumber(const S: string): Double;
+var
+  T: string;
 begin
-  Result := StrToFloatDef(Trim(S), 0, DotFormat);
+  T := Trim(S);
+  if DecimalSeparator <> '.' then T := StringReplace(T, '.', DecimalSeparator, [rfReplaceAll]);
+  Result := StrToFloatDef(T, 0);
 end;
 
 function NumberToText(V: Double): string;
 begin
-  Result := FloatToStr(V, DotFormat);
+  Result := FloatToStr(V);
+  if DecimalSeparator <> '.' then
+    Result := StringReplace(Result, DecimalSeparator, '.', [rfReplaceAll]);
 end;
 
 function TextToBool(const S: string): Boolean;

@@ -52,7 +52,7 @@ end;
 
 function TLegacyDllExpert.GetAuthor: string;
 begin
-  Result := 'D7 Studio';
+  Result := 'D6 Studio';
 end;
 
 function TLegacyDllExpert.GetComment: string;
