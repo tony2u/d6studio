@@ -1180,8 +1180,18 @@ D7 的 `TPageControl.WMEraseBkGnd` 在非 `tsTabs` 样式下用控件自己的�
 **F. 待办**
 
 - 在干净 Windows 10/11 VM（无 D7 Studio 装过的 WinHelp 查看器）上完整试装，确认 `winhlp32.exe` 的替换/回滚与 Delphi 6 的帮助；
-- Setup 的“另一个 D6 Studio”分支（用它的卸载器移除后继续）尚未在真实旧版安装上跑过；
-- 更新 `README.md` 的仓库结构（`installer\`、`tools\release\`）与 `installer\README.md`。
+- Setup 的“另一个 D6 Studio”分支（用它的卸载器移除后继续）尚未在真实旧版安装上跑过。
+
+### 11.26 首次真实安装（2026-12-01）
+
+用户在真实机器上运行 `D6Studio-1.1.0.2-setup.exe` 完成安装并做了测试，暂未发现问题。此前在副本上的安装/覆盖安装/卸载验证仍然有效；WinHelp 的 Resource Protection 路径已在真实 `%WINDIR%` 上被 `winhelp.ps1` 走过。
+
+发布产物（`tools\release\Make-Release.ps1`）：
+
+- `dist\D6Studio-1.1.0.2-setup.exe`（SHA-256 `6fd10313…e382d`）与 `.sha256`；
+- `dist\D6Studio-1.1.0.2.zip`（git HEAD 的树，`d6studio-1.1.0.2\` 前缀，894 项）与 `.sha256`。
+
+**仍未验证**：干净 VM（无任何 D7/D6 Studio 安装过的 WinHelp 查看器）上的 WinHelp 替换/回滚；“另一个 D6 Studio”分支。
 
 ## 12. 下一步（RTL/VCL 完成之后）
 
