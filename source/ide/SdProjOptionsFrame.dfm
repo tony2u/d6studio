@@ -273,7 +273,7 @@ object ProjOptionsFrame: TProjOptionsFrame
           TabOrder = 1
           OnChange = cbPlatformChange
           Items.Strings = (
-            '32-bit Windows (Win32) - Delphi 7 dcc32'
+            '32-bit Windows (Win32) - Delphi 6 dcc32'
             '64-bit Windows (Win64) - RAD Studio dcc64')
         end
         object cbTargetWindows: TComboBox

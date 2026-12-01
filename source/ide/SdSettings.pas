@@ -520,7 +520,7 @@ begin
     except
       on E: Exception do
       begin
-        LogException(E, 'the experts'' settings copied into Delphi 7''s key', ErrorLogFile);
+        LogException(E, 'the experts'' settings copied into Delphi 6''s key', ErrorLogFile);
         Ok := False;
       end;
     end;
@@ -531,7 +531,7 @@ begin
   end;
   if not Ok then
   begin
-    LogMessage('the experts'' settings copied into Delphi 7''s key', 'a key could not be copied: tried again at the next start',
+    LogMessage('the experts'' settings copied into Delphi 6''s key', 'a key could not be copied: tried again at the next start',
       ErrorLogFile);
     Exit;
   end;

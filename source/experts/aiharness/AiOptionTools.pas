@@ -607,7 +607,7 @@ begin
     'compiler switch is 1 on, 0 off), True or False, or text (folders and paths separated by ";", conditional ' +
     'defines separated by ";"). Read the option first and give the whole new value: to add a folder or a define, ' +
     'keep the ones it has. Lists and sets (the version information''s keys) cannot be set. The user is asked to ' +
-    'approve it. The IDE writes the project''s options files (.dof, .cfg) itself - D7 Studio at once, Delphi 7 ' +
+    'approve it. The IDE writes the project''s options files (.dof, .cfg) itself - D6 Studio at once, Delphi 6 ' +
     'when the project is saved -, and compile_project uses the options from there.';
 end;
 
@@ -682,8 +682,8 @@ begin
     Res.Fail(IdeToUtf8(Format('The IDE kept %s = %s.', [N, Now])));
     Exit;
   end;
-  Res.Ok(IdeToUtf8(Format('%s of %s is now %s (it was %s). D7 Studio writes the project''s options at once; ' +
-    'Delphi 7 when the project is saved (File | Save All).', [N, ExtractFileName(P.FileName), Now, Was])), 'set');
+  Res.Ok(IdeToUtf8(Format('%s of %s is now %s (it was %s). D6 Studio writes the project''s options at once; ' +
+    'Delphi 6 when the project is saved (File | Save All).', [N, ExtractFileName(P.FileName), Now, Was])), 'set');
 end;
 
 end.

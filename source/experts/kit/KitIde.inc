@@ -1,18 +1,18 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
 {                                                          }
 {**********************************************************}
 
-{ The IDE experts' access to the IDE through Delphi 7's Open Tools API (source\experts\kit: the AI
+{ The IDE experts' access to the IDE through Delphi 6's Open Tools API (source\experts\kit: the AI
   harness's unit AiIde, the Git expert's GitIde) - standard ToolsAPI only, so it works in D7
-  Studio and in Delphi 7's own IDE: projects, open modules, editor buffers (read with
+  Studio and in Delphi 6's own IDE: projects, open modules, editor buffers (read with
   IOTAEditReader, changed with an undoable IOTAEditWriter), the state of the code editor. Call it
   in the IDE's main thread.
-  Editor text is in the IDE's code page (UTF-8 in D7 Studio's UTF-8 mode); buffer positions are
+  Editor text is in the IDE's code page (UTF-8 in D6 Studio's UTF-8 mode); buffer positions are
   0-based offsets into that text, as the reader and the writer count them.
   Also an expert's self-test in the IDE: TKitSelfTest.
   The unit (interface: uses Windows, SysUtils, Classes, Forms, ExtCtrls, ToolsAPI and the expert's
@@ -32,7 +32,7 @@ function ProjectFolder(P: IOTAProject): string;
 procedure ProjectFiles(P: IOTAProject; L: TStrings);
 
 function FindModuleOf(const FileName: string): IOTAModule;
-{ the file of module M's editor Index; '' when the IDE gives no editor there (Delphi 7's may not) }
+{ the file of module M's editor Index; '' when the IDE gives no editor there (Delphi 6's may not) }
 function KitEditorFile(M: IOTAModule; Index: Integer): string;
 function SourceEditorOf(Module: IOTAModule; const FileName: string): IOTASourceEditor;
 function FormEditorOf(Module: IOTAModule): IOTAFormEditor;
@@ -41,7 +41,7 @@ function FindSourceEditor(const FileName: string): IOTASourceEditor;
 { the file opened in the IDE when it is not open yet (KitOpenFile); nil when it cannot be }
 function OpenSourceEditor(const FileName: string): IOTASourceEditor;
 { a file opened in the IDE as its text and shown: a project, package or project group file through a
-  module creator of the existing file, owned by no project (a module of its text in Delphi 7's IDE
+  module creator of the existing file, owned by no project (a module of its text in Delphi 6's IDE
   too) - IOTAActionServices.OpenFile opens those as projects, in a group of their own -, any other
   file with OpenFile; False: not opened }
 function KitOpenFile(const FileName: string): Boolean;
@@ -257,7 +257,7 @@ type
   end;
 
   { a module creator of an existing file: the IDE opens it as a module of its text, shown, in no
-    project. The text is the creator's: Delphi 7 shows a text creator's existing file with the text
+    project. The text is the creator's: Delphi 6 shows a text creator's existing file with the text
     NewImplSource gives and does not read the file - with none, an empty module }
   TKitFileCreator = class(TInterfacedObject, IOTACreator, IOTAModuleCreator)
   private
@@ -363,7 +363,7 @@ begin
   if M = nil then Exit;
   for J := 0 to M.GetModuleFileCount - 1 do
   begin
-    { Delphi 7's IDE may give no editor for an index }
+    { Delphi 6's IDE may give no editor for an index }
     E := M.GetModuleFileEditor(J);
     if (E <> nil) and E.Modified then
     begin
@@ -397,7 +397,7 @@ end;
 
 function EditorText(E: IOTASourceEditor): string;
 const
-  { Delphi 7's edit reader takes the count as 16 bits: 65536 reads nothing, 32768 returns 32768
+  { Delphi 6's edit reader takes the count as 16 bits: 65536 reads nothing, 32768 returns 32768
     whatever the text's length; up to 16384 it reads what is there }
   Chunk = 16384;
 var

@@ -52,7 +52,7 @@ function GetConsoleProcessList(List: PDWORD; Count: DWORD): DWORD; stdcall;
 procedure Usage;
 begin
   Writeln('bugreport [<error.log>] [-Out <file>] [-Last <n>] [-Source <folder>] [-Context <n>] [-Open | -NoOpen]');
-  Writeln('  Makes a bug report (bugreport.txt) of D7 Studio''s crash log (error.log).');
+  Writeln('  Makes a bug report (bugreport.txt) of D6 Studio''s crash log (error.log).');
 end;
 
 { the console is this program's alone: it was started from Explorer, and the window closes with it -

@@ -308,7 +308,7 @@ end;
 
 function TCompileTool.Description: string;
 begin
-  Result := 'Compiles a project (the active one by default) with Delphi 7''s command-line compiler and returns its ' +
+  Result := 'Compiles a project (the active one by default) with Delphi 6''s command-line compiler and returns its ' +
     'errors, warnings and hints with file and line. It compiles what the editor holds, unsaved changes included, ' +
     'and writes the program and the .dcu files to a scratch folder: the project''s own output folders and files ' +
     'are not touched. Call it after you change code to check the change, and fix what it reports.';

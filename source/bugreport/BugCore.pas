@@ -788,8 +788,8 @@ var
   CP: Cardinal;
 begin
   Heading('System');
-  if FStudioExe <> '' then Field('D7 Studio', FileFacts(FStudioExe))
-  else Field('D7 Studio', '(D7Studio.exe not found beside the log)');
+  if FStudioExe <> '' then Field('D6 Studio', FileFacts(FStudioExe))
+  else Field('D6 Studio', '(D7Studio.exe not found beside the log)');
   Field('Windows', WindowsDescription);
   CP := SystemEncoding.CodePage;
   S := Format('%d for programs', [CP]);
@@ -805,7 +805,7 @@ begin
       if Primary then S := S + ', primary';
       Field(Format('Monitor %d', [I + 1]), S);
     end;
-  Field('Delphi 7', DelphiRoot);
+  Field('Delphi 6', DelphiRoot);
   Field('delphi32.exe', FileFacts(FindOnPath(DelphiBin, 'delphi32.exe')));
   { the modernized RTL/VCL: D7 Studio's Setup and patch.ps1 list the files they patched }
   F := DelphiRoot + 'D7Studio\patch.txt';
@@ -835,7 +835,7 @@ begin
     S := FileFacts(F);
     if (F <> '') and (Dir <> '') and SameText(ExtractFilePath(F), Dir) and
       not SameText(Dir, DelphiBin) then
-      S := S + ' - beside D7Studio.exe: loaded before Delphi 7''s';
+      S := S + ' - beside D7Studio.exe: loaded before Delphi 6''s';
     Field(RuntimeModules[I], S);
   end;
 end;
@@ -851,7 +851,7 @@ begin
   L := TStringList.Create;
   try
     if not SettingsPackages(L) then
-      Add('  Design packages: Borland''s standard ones (Delphi 7 lists none)')
+      Add('  Design packages: Borland''s standard ones (Delphi 6 lists none)')
     else
     begin
       Add('  Design packages:');
@@ -965,7 +965,7 @@ begin
   begin
     Heading('Errors');
     if FileExists(FOptions.LogFile) then Add('  The log holds no error.')
-    else Add('  There is no log: D7 Studio has logged no error.');
+    else Add('  There is no log: D6 Studio has logged no error.');
     Exit;
   end;
   Heading(Format('Errors: %d, %d different (the newest first)', [FEntries.Count, FGroups.Count]));
@@ -1024,7 +1024,7 @@ begin
     for K := 0 to Length(E.Frames) - 1 do Module(E.Frames[K].Module);
   end;
   Resolve;
-  Add('D7 Studio - bug report');
+  Add('D6 Studio - bug report');
   Add('======================');
   Add('');
   Field('Made', FormatDateTime(CrashTimeFormat, Now));

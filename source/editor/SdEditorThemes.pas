@@ -168,7 +168,7 @@ const
   DelphiInsightBackKey = 'InsightBackgroundColor';
 
   { the section of a theme file }
-  ThemeFileSection = 'D7 Studio Editor Theme';
+  ThemeFileSection = 'D6 Studio Editor Theme';
   ThemeFileExt = 'd7theme';
   { the key of a theme's name in its section (a theme file's, the settings') }
   ThemeNameKey = 'Name';

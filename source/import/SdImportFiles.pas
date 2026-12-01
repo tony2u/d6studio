@@ -37,7 +37,7 @@ function HasOwnFile(const Own, DelphiName, Title: string): Boolean;
 begin
   Result := FileExists(SettingsDir + '\' + Own);
   if not Result then
-    Say(Format('%s: D7 Studio has no %s of its own and takes Delphi 7''s Bin\%s', [Title, Own, DelphiName]));
+    Say(Format('%s: D6 Studio has no %s of its own and takes Delphi 6''s Bin\%s', [Title, Own, DelphiName]));
 end;
 
 { an ini file of Delphi 7's Bin merged into D7 Studio's own (Own beside D7Studio.ini): Delphi 7's
@@ -73,13 +73,13 @@ begin
     end;
     if Changed = 0 then
     begin
-      Say(Title + ': D7 Studio has Delphi 7''s already');
+      Say(Title + ': D6 Studio has Delphi 6''s already');
       Exit;
     end;
     Dst.GetStrings(L);
     WriteTextFile(SettingsDir + '\' + Own, L.Text);
     Inc(SettingsChanged);
-    Say(Format('%s\%s: %d values of Delphi 7 (%s)', [SettingsDir, Own, Changed, Title]));
+    Say(Format('%s\%s: %d values of Delphi 6 (%s)', [SettingsDir, Own, Changed, Title]));
   finally
     L.Free;
     Keys.Free;
@@ -98,7 +98,7 @@ begin
   Part('Files (default project options, message hints)');
   if not DirectoryExists(DelphiRoot) then
   begin
-    Say('Delphi 7''s folder is not there: no files to import');
+    Say('Delphi 6''s folder is not there: no files to import');
     Exit;
   end;
   if Wanted('files.projectoptions') then
@@ -117,7 +117,7 @@ begin
     FindClose(F);
   end;
   if N > 0 then
-    Say(Format('Delphi 7''s desktops (%s) are not imported: D7 Studio lays out its views differently', [Names]));
+    Say(Format('Delphi 6''s desktops (%s) are not imported: D6 Studio lays out its views differently', [Names]));
 end;
 
 end.

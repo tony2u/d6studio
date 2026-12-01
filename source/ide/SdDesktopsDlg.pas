@@ -221,7 +221,7 @@ end;
 
 procedure TDesktopsDlg.aResetExecute(Sender: TObject);
 begin
-  if not Ask('Replace the layout on screen with D7 Studio''s default layout?') then Exit;
+  if not Ask('Replace the layout on screen with D6 Studio''s default layout?') then Exit;
   FHandlers.Reset;
   ModalResult := mrOk;
 end;

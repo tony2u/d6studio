@@ -437,7 +437,7 @@ begin
       else J.SkipValue;
     if (Draft = 'true') or (Pre = 'true') or (Tag = '') then Exit;
     if Tag[1] in ['v', 'V'] then R.Version := Copy(Tag, 2, MaxInt) else R.Version := Tag;
-    if R.Title = '' then R.Title := 'D7 Studio ' + R.Version;
+    if R.Title = '' then R.Title := 'D6 Studio ' + R.Version;
     for I := 0 to Assets.Count - 1 do
       if SameText(Copy(Assets.Names[I], 1, 9), 'D7Studio-') and
         SameText(Copy(Assets.Names[I], Length(Assets.Names[I]) - 9, 10), '-setup.exe') then

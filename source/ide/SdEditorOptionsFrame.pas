@@ -1000,7 +1000,7 @@ var
   I: Integer;
 begin
   FileName := '';
-  if not BrowseFile('Import Theme', 'D7 Studio editor themes (*.' + ThemeFileExt + ')|*.' + ThemeFileExt +
+  if not BrowseFile('Import Theme', 'D6 Studio editor themes (*.' + ThemeFileExt + ')|*.' + ThemeFileExt +
     '|All files (*.*)|*.*', FileName, bfOpen) then Exit;
   try
     if not ImportTheme(FileName, T) then
@@ -1049,7 +1049,7 @@ begin
   for I := 1 to Length(FileName) do
     if FileName[I] in ['\', '/', ':', '*', '?', '"', '<', '>', '|'] then FileName[I] := '_';
   FileName := FileName + '.' + ThemeFileExt;
-  if not BrowseFile('Export Theme', 'D7 Studio editor themes (*.' + ThemeFileExt + ')|*.' + ThemeFileExt,
+  if not BrowseFile('Export Theme', 'D6 Studio editor themes (*.' + ThemeFileExt + ')|*.' + ThemeFileExt,
     FileName, bfSave, ThemeFileExt) then Exit;
   try
     ExportTheme(FileName, T);

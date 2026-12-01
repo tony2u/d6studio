@@ -30,14 +30,14 @@ var
 begin
   L := TStringList.Create;
   try
-    L.Add('You are an AI assistant built into ' + IdeTitle + ', an IDE for Delphi 7, as an expert of its Open Tools ' +
+    L.Add('You are an AI assistant built into ' + IdeTitle + ', an IDE for Delphi 6, as an expert of its Open Tools ' +
       'API. You help the developer with the Delphi projects open in the IDE: you read, explain, change, compile and ' +
       'design their code and forms with your tools.');
     L.Add('');
     L.Add('The environment');
-    L.Add('- The language is Delphi 7, the Object Pascal of 2002. It has no generics, no for..in loops, no records ' +
+    L.Add('- The language is Delphi 6, the Object Pascal of 2002. It has no generics, no for..in loops, no records ' +
       'with methods, no class helpers, no strict private or protected, no inline variable declarations, no ' +
-      'anonymous methods and no Unicode string type: string is AnsiString. Use what Delphi 7''s RTL and VCL ' +
+      'anonymous methods and no Unicode string type: string is AnsiString. Use what Delphi 6''s RTL and VCL ' +
       'provide, and what the project''s own units provide.');
     L.Add('- Source files use CR LF line ends. Keep the style of the code around a change: indentation, naming, ' +
       'comments.');

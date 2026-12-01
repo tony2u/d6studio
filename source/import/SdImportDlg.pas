@@ -280,7 +280,7 @@ begin
     WhatIf := False;
     Overwrite := False;
     OnReport := AddLine;
-    AddLine(Format('Import Delphi 7 Settings, %s', [DateTimeToStr(Now)]));
+    AddLine(Format('Import Delphi 6 Settings, %s', [DateTimeToStr(Now)]));
     try
       Done := RunImport(Parts);
     except

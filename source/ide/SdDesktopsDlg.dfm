@@ -133,7 +133,7 @@ object DesktopsDlg: TDesktopsDlg
     end
     object aReset: TAction
       Caption = 'Rese&t Layout'
-      Hint = 'Show D7 Studio'#39's default layout and close'
+      Hint = 'Show D6 Studio'#39's default layout and close'
       OnExecute = aResetExecute
     end
     object aDebug: TAction

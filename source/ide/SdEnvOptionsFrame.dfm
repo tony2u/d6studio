@@ -94,7 +94,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Top = 18
           Width = 202
           Height = 22
-          Hint = 'Once a day at start-up, look for a newer release of D7 Studio on GitHub (Help | Check for Updates looks at any time)'
+          Hint = 'Once a day at start-up, look for a newer release of D6 Studio on GitHub (Help | Check for Updates looks at any time)'
           Caption = 'C&heck for updates at start-up'
           TabOrder = 0
         end
@@ -223,7 +223,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Top = 20
           Width = 205
           Height = 23
-          Hint = 'The font of the user interface; it takes effect when D7 Studio starts again'
+          Hint = 'The font of the user interface; it takes effect when D6 Studio starts again'
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 0
@@ -234,7 +234,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Top = 20
           Width = 72
           Height = 23
-          Hint = 'The size of the user interface font; it takes effect when D7 Studio starts again'
+          Hint = 'The size of the user interface font; it takes effect when D6 Studio starts again'
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 1
@@ -1285,7 +1285,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Width = 620
         Height = 19
         AutoSize = False
-        Caption = 'DLL e&xperts (a checked one loads when D7 Studio or Delphi 7 starts):'
+        Caption = 'DLL e&xperts (a checked one loads when D6 Studio or Delphi 6 starts):'
         FocusControl = lvExperts
       end
       object lblExpertsNote: TLabel
@@ -1295,7 +1295,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Height = 30
         AutoSize = False
         Caption =
-          'Delphi 7 shares this list. A change takes effect at the next start. ' +
+          'Delphi 6 shares this list. A change takes effect at the next start. ' +
           'Remove takes an expert off the list; its file stays. Drop DLL files on the list to add them.'
         WordWrap = True
       end
@@ -1368,7 +1368,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Height = 30
         AutoSize = False
         Caption = 
-          'D7 Studio'#39's own settings (Delphi 7 has no Components view). Its ' +
+          'D6 Studio'#39's own settings (Delphi 6 has no Components view). Its ' +
           'categories and their components are arranged on the Palette page' +
           '.'
         WordWrap = True

@@ -1840,7 +1840,7 @@ begin
     begin
       if Back then What := 'undone' else What := 'redone';
       MessageBox(GetParentForm(Self).Handle, PChar('The unit was edited where the designer changed it: the ' +
-        'change of the form cannot be ' + What + '.'), 'D7 Studio', MB_OK or MB_ICONINFORMATION);
+        'change of the form cannot be ' + What + '.'), 'D6 Studio', MB_OK or MB_ICONINFORMATION);
       Exit;
     end;
     if Back then LoadAncestors(Step.FormBefore, Anc) else LoadAncestors(Step.FormAfter, Anc);

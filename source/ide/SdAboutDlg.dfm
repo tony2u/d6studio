@@ -4,7 +4,7 @@ object AboutDlg: TAboutDlg
   ActiveControl = btnOK
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
-  Caption = 'About D7 Studio'
+  Caption = 'About D6 Studio'
   ClientHeight = 470
   ClientWidth = 520
   Color = clWindow
@@ -24,7 +24,7 @@ object AboutDlg: TAboutDlg
     Top = 12
     Width = 150
     Height = 48
-    Caption = 'D7 Studio'
+    Caption = 'D6 Studio'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
     Font.Height = -36
@@ -37,7 +37,7 @@ object AboutDlg: TAboutDlg
     Top = 60
     Width = 85
     Height = 21
-    Caption = 'for Delphi 7'
+    Caption = 'for Delphi 6'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
     Font.Height = -16
@@ -107,7 +107,7 @@ object AboutDlg: TAboutDlg
     Top = 279
     Width = 44
     Height = 15
-    Caption = 'Delphi 7'
+    Caption = 'Delphi 6'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clGrayText
     Font.Height = -12
@@ -158,7 +158,7 @@ object AboutDlg: TAboutDlg
     Height = 83
     Anchors = [akLeft, akTop, akRight]
     Lines.Strings = (
-      'D7 Studio, an integrated development environment for Borland Del' +
+      'D6 Studio, an integrated development environment for Borland Del' +
         'phi 7, is released under the MIT License (LICENSE.txt). Parts ma' +
         'de by others keep their own licenses: Scintilla and Lexilla, its' +
         ' editing component (Copyright Neil Hodgson; its Scintilla.dll with changes of its own), under their own lic' +
@@ -170,7 +170,7 @@ object AboutDlg: TAboutDlg
         'che License, Version 2.0 (THIRD-PARTY-NOTICES.md); Microsoft'#39's W' +
         'indows Help program (WinHlp32), which Setup installs, under Micr' +
         'osoft'#39's terms. Delphi and Borland are trademarks of their owners' +
-        ' (today Embarcadero Technologies, Inc.). D7 Studio is not affili' +
+        ' (today Embarcadero Technologies, Inc.). D6 Studio is not affili' +
         'ated with, endorsed or sponsored by them, and contains none of B' +
         'orland'#39's files.')
     ParentColor = True

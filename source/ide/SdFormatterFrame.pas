@@ -450,7 +450,7 @@ begin
   if Name = '' then Exit;
   if FmtIsBuiltinPreset(Name) then
   begin
-    MessageBox(GetParentForm(Self).Handle, PChar(Format('%s is a preset of D7 Studio and cannot be overwritten. Choose ' +
+    MessageBox(GetParentForm(Self).Handle, PChar(Format('%s is a preset of D6 Studio and cannot be overwritten. Choose ' +
       'another name.', [Name])), 'Formatter Options', MB_OK or MB_ICONWARNING);
     Exit;
   end;

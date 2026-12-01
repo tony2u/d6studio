@@ -133,8 +133,8 @@ type
 
 function DepPolicyText: string;
 const
-  Names: array[0..3] of string = ('always off', 'always on: on for D7 Studio too', 'opt-in: off for D7 Studio',
-    'opt-out: D7 Studio turns it off for itself');
+  Names: array[0..3] of string = ('always off', 'always on: on for D6 Studio too', 'opt-in: off for D6 Studio',
+    'opt-out: D6 Studio turns it off for itself');
 var
   GetPolicy: TGetSystemDEPPolicy;
   P: Integer;

@@ -393,7 +393,7 @@ begin
   if (Code = 225) or (Code = 226) or (Pos('virus', LowerCase(ErrorText)) > 0) or
     ((Exe <> '') and not FileExists(Exe)) then
     Result := #13#10#13#10'The executable was blocked or removed, most likely by Windows Security or ' +
-      'another antivirus product. Newly compiled Delphi 7 programs are a common false positive: ' +
+      'another antivirus product. Newly compiled Delphi 6 programs are a common false positive: ' +
       'add the project''s output folder to the antivirus exclusions and compile again.';
 end;
 

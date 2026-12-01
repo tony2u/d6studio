@@ -608,7 +608,7 @@ begin
           rkManifest:
             begin
               It.IdeManifest := IsIdeManifest(Data(It));
-              if It.IdeManifest then D := 'D7 Studio''s (Project | Options | Application)'
+              if It.IdeManifest then D := 'D6 Studio''s (Project | Options | Application)'
               else D := BytesText(It.Size);
             end;
         else

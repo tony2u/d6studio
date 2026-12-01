@@ -327,16 +327,16 @@ begin
     CloseHandle(PI.hProcess);
   end
   else
-    MessageBox(0, PChar('D7 Studio could not start again.'#13#10#13#10 + SysErrorMessage(GetLastError)),
-      'D7 Studio', MB_OK or MB_ICONERROR);
+    MessageBox(0, PChar('D6 Studio could not start again.'#13#10#13#10 + SysErrorMessage(GetLastError)),
+      'D6 Studio', MB_OK or MB_ICONERROR);
 end;
 
 procedure StartupError(E: Exception);
 begin
   TSplashForm.Finish;
   LogException(E, 'startup', ErrorLogFile);
-  MessageBox(0, PChar('D7 Studio could not start.'#13#10#13#10 + E.ClassName + ': ' + E.Message),
-    'D7 Studio', MB_OK or MB_ICONERROR);
+  MessageBox(0, PChar('D6 Studio could not start.'#13#10#13#10 + E.ClassName + ': ' + E.Message),
+    'D6 Studio', MB_OK or MB_ICONERROR);
 end;
 
 { a file of the command line or the last project, opened once the main window is there: what
@@ -354,8 +354,8 @@ begin
       if not(E is EAbort) then
       begin
         LogException(E, 'startup', ErrorLogFile);
-        MessageBox(MainForm.Handle, PChar('D7 Studio could not open ' + FileName + #13#10#13#10 +
-          E.ClassName + ': ' + E.Message), 'D7 Studio', MB_OK or MB_ICONERROR);
+        MessageBox(MainForm.Handle, PChar('D6 Studio could not open ' + FileName + #13#10#13#10 +
+          E.ClassName + ': ' + E.Message), 'D6 Studio', MB_OK or MB_ICONERROR);
       end;
     end;
   end;
@@ -376,7 +376,7 @@ begin
     if not UIThemesAvailable(Reason) then
     begin
       if GetEnvironmentVariable('D7S_POS') = '' then
-        MessageBox(0, PChar('D7 Studio cannot run on this system.'#13#10#13#10 + Reason), 'D7 Studio',
+        MessageBox(0, PChar('D6 Studio cannot run on this system.'#13#10#13#10 + Reason), 'D6 Studio',
           MB_OK or MB_ICONERROR);
       EndProcess(2);
     end;
@@ -390,7 +390,7 @@ begin
     { every hint in D7 Studio's look, the VCL's too }
     InstallHintWindow;
     Application.Initialize;
-    Application.Title := 'D7 Studio';
+    Application.Title := 'D6 Studio';
     { the start-up screen, as Delphi 7's, while the packages load and the main window is made }
     TSplashForm.Start;
     DesignHost.LoadInstalledPackages;
@@ -470,7 +470,7 @@ begin
   begin
     if not RunUpdateSetup(MainForm.UpdateSetup) then
       MessageBox(0, PChar('The setup of the update could not be started:'#13#10 + MainForm.UpdateSetup +
-        #13#10#13#10 + SysErrorMessage(GetLastError)), 'D7 Studio', MB_OK or MB_ICONERROR);
+        #13#10#13#10 + SysErrorMessage(GetLastError)), 'D6 Studio', MB_OK or MB_ICONERROR);
   end
   else if MainForm.RestartWanted then StartAgain;
   EndProcess(0);

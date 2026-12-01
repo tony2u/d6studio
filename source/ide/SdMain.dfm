@@ -3,7 +3,7 @@ object AppBuilder: TMainForm
   Top = 153
   Width = 1000
   Height = 740
-  Caption = 'D7 Studio'
+  Caption = 'D6 Studio'
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -11791,13 +11791,13 @@ object AppBuilder: TMainForm
     end
     object aCheckUpdates: TAction
       Caption = 'Check for &Updates...'
-      Hint = 'Check for a newer release of D7 Studio'
+      Hint = 'Check for a newer release of D6 Studio'
       ImageIndex = 251
       OnExecute = ActTools
     end
     object aBugReport: TAction
       Caption = 'Create &Bug Report...'
-      Hint = 'Write a report of the errors D7 Studio logged, for an issue on GitHub'
+      Hint = 'Write a report of the errors D6 Studio logged, for an issue on GitHub'
       ImageIndex = 252
       OnExecute = ActTools
     end
@@ -12569,8 +12569,8 @@ object AppBuilder: TMainForm
     end
     object aImportDelphiSettings: TAction
       Category = 'Tools'
-      Caption = '&Import Delphi 7 Settings...'
-      Hint = 'Import the settings of Delphi 7 that D7 Studio keeps apart'
+      Caption = '&Import Delphi 6 Settings...'
+      Hint = 'Import the settings of Delphi 6 that D6 Studio keeps apart'
       ImageIndex = 257
       OnExecute = ActTools
     end

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -8,13 +8,13 @@
 {**********************************************************}
 
 { The look of the IDE experts' windows (source\experts\kit: the AI harness's unit AiUI, the Git expert's
-  GitUI), after D7 Studio's views: the view's ground clBtnFace with
+  GitUI), after D6 Studio's views: the view's ground clBtnFace with
   its tool bar on it, the content in a flat 1 px frame in clBtnShadow, tool buttons with a square box
   in a tint of the accent colour, the IDE's fonts and icons, the status line at the foot of D7
-  Studio's view. D7 Studio's own routines (SdUI) are in its EXE and the experts also load in Delphi
+  Studio's view. D6 Studio's own routines (SdUI) are in its EXE and the experts also load in Delphi
   7's IDE, so they are written here again for them.
   - TKitWindowHook: a control's window procedure taken over, given back when the hook goes;
-  - KitFlatToolBar: a tool bar drawn as D7 Studio's; KitLayoutBarLabel: a label in its row;
+  - KitFlatToolBar: a tool bar drawn as D6 Studio's; KitLayoutBarLabel: a label in its row;
     KitCommandIcons: the commands' images - the IDE's, else glyphs of the icon font;
     KitGlyphIcons: the glyphs alone;
   - KitFlatFrame, KitPaintFrame: the flat 1 px frame of a window with WS_BORDER; KitFlatEdit;
@@ -23,7 +23,7 @@
   - the IDE's icons: KitIdeImages, KitIdeActionImage (by the names of Delphi's actions);
   - KitGlyphImages: an image list from glyphs of Segoe Fluent Icons / Segoe MDL2 Assets;
   - KitCueText: a hint text in an empty memo;
-  - KitViewStatus: a line in the status line of D7 Studio's view;
+  - KitViewStatus: a line in the status line of D6 Studio's view;
   - KitDrawDiffLine: a line of a diff, on the ground of its kind;
   - KitFindMenuItem: a menu's item by its name, in any submenu;
   - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats.
@@ -149,7 +149,7 @@ type
     function HasSelection: Boolean;
     procedure ScrollToEnd;
     { the font of Mono text, the text there included (its sizes keep their SizeDelta), the reader's
-      place kept. The view takes the editor's (KitCodeFont) when D7 Studio's notice comes
+      place kept. The view takes the editor's (KitCodeFont) when D6 Studio's notice comes
       (KitEditorOptionsMessage) and when its window is made (a window that did not exist missed it) }
     procedure SetCodeFont(const Name: string; Size: Integer);
     property CodeFontName: string read FCodeFontName write SetCodeFontName;
@@ -175,16 +175,16 @@ function KitBlend(A, B: TColor; Percent: Integer): TColor;   // Percent of A, th
 function KitAccent: TColor;                                   // text in the accent colour
 function KitFormat(Color: TColor): TKitTextFormat;             // a plain format of that colour
 
-{ Bar drawn in D7 Studio's style: no erase, double-buffered, the box of a button under the
+{ Bar drawn in D6 Studio's style: no erase, double-buffered, the box of a button under the
   pointer, pressed or checked; the bar draws the image }
 procedure KitFlatToolBar(Bar: TToolBar);
 
-{ Control, a window with WS_BORDER, framed by the flat 1 px line of D7 Studio's views (a TPanel
+{ Control, a window with WS_BORDER, framed by the flat 1 px line of D6 Studio's views (a TPanel
   has WS_BORDER with BorderStyle bsSingle and Ctl3D False) }
 procedure KitFlatFrame(Control: TWinControl);
 { the flat frame over Windows' own black one of a WS_BORDER window, after its WM_NCPAINT }
 procedure KitPaintFrame(Wnd: HWND);
-{ an edit or a combo box framed by the same flat line instead of the theme's frame (D7 Studio's
+{ an edit or a combo box framed by the same flat line instead of the theme's frame (D6 Studio's
   UIFlatBorder) }
 procedure KitFlatEdit(Control: TWinControl);
 
@@ -193,12 +193,12 @@ procedure KitFlatEdit(Control: TWinControl);
   it, gets another parent (a view docked or floated), and a new list box has no range }
 procedure KitListRange(List: TCustomListBox; Width: Integer);
 
-{ the IDE's UI font: its main window's (D7 Studio's UI font, Delphi 7's own) }
+{ the IDE's UI font: its main window's (D6 Studio's UI font, Delphi 6's own) }
 procedure KitIdeFont(Font: TFont);
 { the font of the IDE's code editor (IOTAEditOptions); Consolas 10 when it cannot be read }
 procedure KitCodeFont(out Name: string; out Size: Integer);
-{ the notice D7 Studio sends every window of the IDE when options were applied
-  (RegisterWindowMessage('D7Studio.EditorOptionsChanged')); Delphi 7's IDE sends none }
+{ the notice D6 Studio sends every window of the IDE when options were applied
+  (RegisterWindowMessage('D7Studio.EditorOptionsChanged')); Delphi 6's IDE sends none }
 function KitEditorOptionsMessage: UINT;
 { Msg is that notice (never WM_NULL, also when the message could not be registered) }
 function KitIsEditorOptionsMessage(Msg: UINT): Boolean;
@@ -216,7 +216,7 @@ function KitIdeActionImage(const Name: string): Integer;
 { the icon font of this Windows ('' when there is none) }
 function KitIconFont: string;
 { Images (16 x 16) made of the icon font's glyphs Codes, in Color - for a ground of Ground where
-  comctl32 is older than 6 and draws no alpha (Delphi 7's IDE); False without an icon font }
+  comctl32 is older than 6 and draws no alpha (Delphi 6's IDE); False without an icon font }
 function KitGlyphImages(Images: TCustomImageList; const Codes: array of Word; Color: TColor;
   Ground: TColor = clBtnFace): Boolean;
 
@@ -229,9 +229,9 @@ function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
 { a dialog in the IDE's font (KitUseIdeFont), its edits and combo boxes flat (KitFlatEdit); a body
   designed in clWindow takes the dialogs' colour of the IDE (KitDialogColor) }
 procedure KitPrepareDialog(Form: TCustomForm);
-{ the body of the dialogs: D7 Studio's Dialog background ([UI] DialogBackground of its D7Studio.ini,
+{ the body of the dialogs: D6 Studio's Dialog background ([UI] DialogBackground of its D7Studio.ini,
   beside the IDE's program or in D7S_HOME): the window colour, else the button face; the window
-  colour in an IDE without that file (Delphi 7) }
+  colour in an IDE without that file (Delphi 6) }
 function KitDialogColor: TColor;
 { a section of a dialog: its heading in the accent colour, its flat rule from 8 px after the heading
   to where the rule ends in the .dfm }
@@ -258,7 +258,7 @@ procedure KitGlyphIcons(Actions: TCustomActionList; const Bars: array of TToolBa
 { Images (16 x 16) of the cells Cells of the expert's bitmap resource ResName (RCDATA: a 32-bit bitmap
   with straight alpha, one row of 16 x 16 cells - the images in the order of their
   recipes); Grey: greyed as Visual Studio greys a disabled image. With
-  alpha where comctl32 6 blends it (D7 Studio), else blended onto clBtnFace and masked (Delphi 7's
+  alpha where comctl32 6 blends it (D6 Studio), else blended onto clBtnFace and masked (Delphi 6's
   IDE, comctl32 5). False when there is no such resource or it lacks a cell }
 function KitBitmapImages(Images: TCustomImageList; const ResName: string; const Cells: array of Integer;
   Grey: Boolean): Boolean;
@@ -268,9 +268,9 @@ procedure KitBitmapIcons(Actions: TCustomActionList; const Bars: array of TToolB
   const Menus: array of TMenu; const ResName: string; const Cells: array of Integer;
   Images, DisabledImages: TCustomImageList);
 
-{ S in the status line of D7 Studio's view that holds Form, whose parent answers the registered
+{ S in the status line of D6 Studio's view that holds Form, whose parent answers the registered
   message D7Studio.ExpertViewStatus (SdOtaViews); '' takes the line away. False where the parent
-  does not answer (Delphi 7's dock sites, a floating form): the form shows a line of its own there }
+  does not answer (Delphi 6's dock sites, a floating form): the form shows a line of its own there }
 function KitViewStatus(Form: TCustomForm; const S: string): Boolean;
 
 { a view that shows Shown in place of Hidden keeps the keyboard: when it is in Hidden (or in one of
@@ -386,7 +386,7 @@ type
     procedure Hook(var Message: TMessage); override;
   end;
 
-{ the accent box of D7 Studio's tool buttons: square, a tint of the accent colour on Ground (light
+{ the accent box of D6 Studio's tool buttons: square, a tint of the accent colour on Ground (light
   under the pointer, Strong when pressed or checked) in a 1 px edge of the accent colour darkened }
 procedure DrawAccent(DC: HDC; const R: TRect; Ground: TColor; Strong: Boolean);
 const
@@ -684,7 +684,7 @@ begin
   end;
 end;
 
-{ a message of D7 Studio's, registered when first needed (Msg keeps it) }
+{ a message of D6 Studio's, registered when first needed (Msg keeps it) }
 function RegisteredMessage(var Msg: UINT; const Name: string): UINT;
 begin
   if Msg = 0 then Msg := RegisterWindowMessage(PChar(Name));
@@ -705,7 +705,7 @@ begin
 end;
 
 type
-  { a form's controls in the editor's font (KitUseIdeFont), given its font again when D7 Studio's
+  { a form's controls in the editor's font (KitUseIdeFont), given its font again when D6 Studio's
     notice comes and when the form's window is made (a window that did not exist missed the notice);
     a control that goes leaves the list }
   TCodeFontFollow = class(TKitWindowHook)
@@ -880,7 +880,7 @@ const
   { ... and the pixels a glyph covers less than this (of 255) }
   GlyphKeyCoverage = 48;
 
-{ comctl32 6 (a manifest asks for it: D7 Studio) blends an image list's alpha; Delphi 7's IDE runs on
+{ comctl32 6 (a manifest asks for it: D6 Studio) blends an image list's alpha; Delphi 6's IDE runs on
   comctl32 5, which draws none (transparent pixels came out black) }
 function ListAlpha: Boolean;
 begin
@@ -1708,7 +1708,7 @@ var
   Name: string;
   Size: Integer;
 begin
-  { D7 Studio applied its options: the code in the editor's font as it is now }
+  { D6 Studio applied its options: the code in the editor's font as it is now }
   if KitIsEditorOptionsMessage(Message.Msg) then
   begin
     KitCodeFont(Name, Size);

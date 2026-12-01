@@ -188,7 +188,7 @@ uses
 
 const
   IndexName = 'history.txt';
-  IndexHead = 'D7 Studio file history 1';
+  IndexHead = 'D6 Studio file history 1';
   MaxRoutineText = 8 * 1024 * 1024;     // a larger text: no routines named (the block structure's limit)
 
 function FileTimeToInt64(const T: TFileTime): Int64;

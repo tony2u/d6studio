@@ -2,7 +2,7 @@ object SplashForm: TSplashForm
   Left = 300
   Top = 200
   BorderStyle = bsNone
-  Caption = 'D7 Studio'
+  Caption = 'D6 Studio'
   ClientHeight = 300
   ClientWidth = 480
   Color = clWhite
@@ -26,7 +26,7 @@ object SplashForm: TSplashForm
     Top = 147
     Width = 140
     Height = 21
-    Caption = 'for Delphi 7'
+    Caption = 'for Delphi 6'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = 6381921
     Font.Height = -16

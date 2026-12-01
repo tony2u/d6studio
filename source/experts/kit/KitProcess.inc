@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -55,7 +55,7 @@ const
   CREATE_UNICODE_ENVIRONMENT = $00000400;
   PipeSize = 1024 * 1024;
 
-{ job objects (Windows 2000 and later; Delphi 7's Windows unit has none) }
+{ job objects (Windows 2000 and later; Delphi 6's Windows unit has none) }
 function CreateJobObjectW(lpJobAttributes: PSecurityAttributes; lpName: PWideChar): THandle; stdcall;
   external kernel32 name 'CreateJobObjectW';
 function AssignProcessToJobObject(hJob, hProcess: THandle): BOOL; stdcall;
@@ -156,7 +156,7 @@ begin
     Items[J + 1] := S;
     Names[J + 1] := Name;
   end;
-  { built as bytes: Delphi 7 copies a WideString at every concatenation }
+  { built as bytes: Delphi 6 copies a WideString at every concatenation }
   B := TKitStringBuilder.Create;
   try
     for I := 0 to N - 1 do
@@ -278,7 +278,7 @@ begin
     Job := CreateJobObjectW(nil, nil);
     if Job <> 0 then Flags := Flags or CREATE_SUSPENDED;
     { CreateProcessW may write into the command line: a copy of its own (WideStrings are never
-      shared in Delphi 7) }
+      shared in Delphi 6) }
     Cmd := CommandLine;
     if not CreateProcessW(nil, PWideChar(Cmd), nil, nil, True, Flags, EnvPtr, DirPtr, SI.StartupInfo, PI) then
       RaiseLastOSError;

@@ -2104,7 +2104,7 @@ uses
 {$R *.dfm}
 
 const
-  AppTitle = 'D7 Studio';
+  AppTitle = 'D6 Studio';
   BT_MESSAGES = 0;
   BT_SEARCH = 1;
   BT_BREAKS = 2;
@@ -5064,7 +5064,7 @@ begin
     NewSize := Settings.ReadInteger('UI', 'FontSize', 0);
     if (not SameText(NewName, OldName) or (NewSize <> OldSize)) and
       (not SameText(NewName, UIFontOverride) or (NewSize <> UIFontSizeOverride)) then
-      OfferRestart('The user interface font takes effect when D7 Studio starts again. Restart now?');
+      OfferRestart('The user interface font takes effect when D6 Studio starts again. Restart now?');
   end;
 end;
 
@@ -5080,7 +5080,7 @@ end;
 procedure TMainForm.ImportDelphiSettings;
 begin
   if TImportDelphiDlg.Execute(Self, ExtractFilePath(ParamStr(0)), SettingsDir) then
-    OfferRestart('Delphi 7''s settings are imported: D7 Studio uses them when it starts again. Restart now?');
+    OfferRestart('Delphi 6''s settings are imported: D6 Studio uses them when it starts again. Restart now?');
 end;
 
 procedure TMainForm.OfferImportAtFirstStart;
@@ -5093,8 +5093,8 @@ begin
   SaveSettings;
   { the test instance is never asked: its settings are the tests' }
   if GetEnvironmentVariable('D7S_HOME') <> '' then Exit;
-  if MessageBox(Handle, 'Import the settings of Delphi 7 that D7 Studio keeps apart - its options, colours, ' +
-    'key mapping, Tools menu and history?'#13#10#13#10'Tools | Import Delphi 7 Settings does it later too.',
+  if MessageBox(Handle, 'Import the settings of Delphi 6 that D6 Studio keeps apart - its options, colours, ' +
+    'key mapping, Tools menu and history?'#13#10#13#10'Tools | Import Delphi 6 Settings does it later too.',
     AppTitle, MB_YESNO or MB_ICONQUESTION) = IDYES then
     ImportDelphiSettings;
 end;
@@ -9319,7 +9319,7 @@ begin
   Report := SettingsDir + 'bugreport.txt';
   if not FileExistsU(Exe) then
   begin
-    MessageBox(Handle, PChar(Format('%s is missing: install D7 Studio again.', [Exe])), AppTitle,
+    MessageBox(Handle, PChar(Format('%s is missing: install D6 Studio again.', [Exe])), AppTitle,
       MB_OK or MB_ICONERROR);
     Exit;
   end;
@@ -9345,7 +9345,7 @@ end;
 
 procedure TMainForm.UpdateCheckFailed(const Error: string);
 begin
-  MessageBox(Handle, PChar('D7 Studio could not check for updates.'#13#10#13#10 + Error), AppTitle,
+  MessageBox(Handle, PChar('D6 Studio could not check for updates.'#13#10#13#10 + Error), AppTitle,
     MB_OK or MB_ICONERROR);
 end;
 
@@ -9378,11 +9378,11 @@ begin
   else if C.Manual then
   begin
     { nothing newer: the running version is the latest release's, or a build newer than it }
-    if not C.HasRelease then Msg := 'No release of D7 Studio with a setup was found.'
+    if not C.HasRelease then Msg := 'No release of D6 Studio with a setup was found.'
     else if CompareVersions(CurrentVersion, C.Release.Version) > 0 then
-      Msg := Format('This D7 Studio (%s) is newer than the latest release (%s).', [CurrentVersion, C.Release.Version])
+      Msg := Format('This D6 Studio (%s) is newer than the latest release (%s).', [CurrentVersion, C.Release.Version])
     else
-      Msg := Format('You have the latest version of D7 Studio (%s).', [CurrentVersion]);
+      Msg := Format('You have the latest version of D6 Studio (%s).', [CurrentVersion]);
     MessageBox(Handle, PChar(Msg), AppTitle, MB_OK or MB_ICONINFORMATION);
   end;
 end;
@@ -11806,7 +11806,7 @@ begin
   Result := ConvertText(Name, IdeEncoding, E, Text, Lost) and not Lost;
   if not Result then
     MessageBox(Handle, PChar(Format('%s cannot name %s: it is in %s, which has no character for some of ' +
-      'that name - Delphi 7 could not read it there either. Move the file, or convert %0:s to UTF-8 ' +
+      'that name - Delphi 6 could not read it there either. Move the file, or convert %0:s to UTF-8 ' +
       '(File | Convert to Encoding): only the UTF-8 compiler builds the project then.',
       [ExtractFileName(SourceFile), Name, EncodingName(E)])), AppTitle, MB_OK or MB_ICONERROR);
 end;
@@ -12369,8 +12369,8 @@ begin
 end;
 
 const
-  ResDeskSection = 'D7 Studio Resources';    // the .dsk's section of the resources' pages
-  PkgDeskSection = 'D7 Studio Package Editors';   // ... of the package editors and the packages beside the group
+  ResDeskSection = 'D6 Studio Resources';    // the .dsk's section of the resources' pages
+  PkgDeskSection = 'D6 Studio Package Editors';   // ... of the package editors and the packages beside the group
 
 { the package editors in the desktop - as Delphi keeps each package's window there
   (TPackageFormHandler.SaveModuleForms) -, in a section of D7 Studio's own: per editor view|shown|
@@ -14032,7 +14032,7 @@ begin
     begin
       Args := Trim(Args + ' "' + CompileTarget(P, Notes, Utf8, Utf8Dcc, HighText) + '"');
       if HighText then
-        AddMessage(Format('[Warning] %s: Delphi 7''s Bin has no dcc32u8.exe, the UTF-8 compiler D7 Studio''s ' +
+        AddMessage(Format('[Warning] %s: Delphi 6''s Bin has no dcc32u8.exe, the UTF-8 compiler D6 Studio''s ' +
           'Setup puts there - text beyond ASCII in resource strings and WideString literals comes out garbled',
           [ExtractFileName(P.FileName)]), nil);
       { what the sources dcc32 is given hold that it cannot take: its first messages }
@@ -15899,7 +15899,7 @@ begin
   if not AskSaveName('New ' + Kind + ' - Save Project As', ProjectFilter(Ext = 'dpk'), Ext, FileName) then Exit;
   ProjName := ChangeFileExt(ExtractFileName(FileName), '');
   if IsUnicodePath(FileName) then
-    MessageBox(Handle, 'The folder of a project must have a name Delphi 7 can use (the characters of ' +
+    MessageBox(Handle, 'The folder of a project must have a name Delphi 6 can use (the characters of ' +
       'the system code page, or a drive with short names).', AppTitle, MB_OK or MB_ICONERROR)
   else if not IsValidIdent(ProjName) then
     MessageBox(Handle, 'The project name must be a valid identifier.', AppTitle, MB_OK or MB_ICONERROR)
@@ -18548,8 +18548,8 @@ begin
   Dir := ExtractFileDir(PackageFile);
   Result := DirWritable(Dir);
   if not Result then
-    MessageBox(Wnd, PChar(Format('D7 Studio cannot write to %s, the folder of %s.'#13#10#13#10'Choose a package in ' +
-      'a folder you can write to (or a new package there), or run D7 Studio as administrator.',
+    MessageBox(Wnd, PChar(Format('D6 Studio cannot write to %s, the folder of %s.'#13#10#13#10'Choose a package in ' +
+      'a folder you can write to (or a new package there), or run D6 Studio as administrator.',
       [Dir, ExtractFileName(PackageFile)])), AppTitle, MB_OK or MB_ICONERROR);
 end;
 

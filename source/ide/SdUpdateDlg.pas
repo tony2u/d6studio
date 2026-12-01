@@ -149,7 +149,7 @@ begin
   else
   begin
     lblStatus.Caption := 'The download failed.';
-    MessageBox(Handle, PChar('The update could not be downloaded.'#13#10#13#10 + Error), 'D7 Studio',
+    MessageBox(Handle, PChar('The update could not be downloaded.'#13#10#13#10 + Error), 'D6 Studio',
       MB_OK or MB_ICONERROR);
   end;
 end;
@@ -162,9 +162,9 @@ begin
   D := TUpdateDlg.Create(AOwner);
   try
     D.FRelease := Release;
-    D.lblTitle.Caption := Format('D7 Studio %s is available.', [Release.Version]);
-    D.lblInfo.Caption := Format('You have version %s. Update downloads the setup, closes D7 Studio and ' +
-      'starts the setup, which updates D7 Studio and keeps its settings.', [CurrentVersion]);
+    D.lblTitle.Caption := Format('D6 Studio %s is available.', [Release.Version]);
+    D.lblInfo.Caption := Format('You have version %s. Update downloads the setup, closes D6 Studio and ' +
+      'starts the setup, which updates D6 Studio and keeps its settings.', [CurrentVersion]);
     D.mmNotes.Lines.Text := MarkdownToText(Release.Notes);
     D.btnReleasePage.Enabled := UIIsUrl(Release.PageUrl);
     Result := D.ShowModal = mrOk;

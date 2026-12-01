@@ -1761,7 +1761,7 @@ begin
   end;
   if IsSkippedPackage(FileName) then
   begin
-    Error := ExtractFileName(FileName) + ' extends the Borland IDE itself and cannot work in D7 Studio.';
+    Error := ExtractFileName(FileName) + ' extends the Borland IDE itself and cannot work in D6 Studio.';
     Result := nil;
     Exit;
   end;

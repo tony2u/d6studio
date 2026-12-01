@@ -293,7 +293,7 @@ begin
   Check(V.RowIndex(ggUntracked, '') >= 0, 'the Untracked Files group');
   { the status line: in D7 Studio's view's strip, in an IDE without one (Delphi 7's) the view's own }
   Check(V.StatusPanel.Visible = not KitViewStatus(V, V.StatusLabel.Caption),
-    'the status line is the view''s strip in D7 Studio, else its own', V.StatusLabel.Caption);
+    'the status line is the view''s strip in D6 Studio, else its own', V.StatusLabel.Caption);
   Check(not V.EmptyPanel.Visible and V.ChangesList.Visible, 'the list shows');
 
   { stage every untracked file through their group, then commit }

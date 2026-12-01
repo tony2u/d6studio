@@ -465,7 +465,7 @@ function Win64PackageDir: string;
 const
   { the project options of D7 Studio in the .dof (not Delphi 7 keys: a section of their own):
     "Enable runtime themes", the DPI awareness and the target platform }
-  ThemeSection = 'D7 Studio';
+  ThemeSection = 'D6 Studio';
   ThemeKey = 'ThemeManifest';
   { Target Windows (TSdProject.TargetWindows): Utf8CodePage=1 Windows 10 1903 or later (the
     default), WindowsXP=1 Windows XP or later, neither Windows Vista or later }
@@ -1168,7 +1168,7 @@ end;
 
 const
   RT_MANIFEST_ID = 24;
-  ManifestMark = 'added by D7 Studio';
+  ManifestMark = 'added by D6 Studio';
   ManifestComment = '<!-- ' + ManifestMark + ' (Project | Options | Application) -->';
 
 { Delphi 7 reads the project's .res itself (coreide70's Resutils.TResEntry.LoadFromStream) and,
@@ -3514,7 +3514,7 @@ begin
       Line := Toks.T[I].Line;
       AsIs := True;
       Warnings.Add(Format('%s(%d) Warning: Character not in the system code page (%s): the file is ' +
-        'compiled as its UTF-8 bytes, as Delphi 7 reads it', [FileName, Line, EncodingShortName(SystemEncoding)]));
+        'compiled as its UTF-8 bytes, as Delphi 6 reads it', [FileName, Line, EncodingShortName(SystemEncoding)]));
     end;
   finally
     Toks.Free;

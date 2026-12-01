@@ -756,7 +756,7 @@ var
 begin
   if FPane.Diff = nil then Exit;
   if (FHistory.Count = 0) then
-    S := 'No versions yet: D7 Studio keeps one at every save of the file.'
+    S := 'No versions yet: D6 Studio keeps one at every save of the file.'
   else
   begin
     S := Described(FFrom) + ' -> ' + Described(FTo);

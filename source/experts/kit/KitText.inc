@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 { Text helpers of the IDE experts (source\experts\kit: the AI harness's unit AiText, the Git expert's
   GitText). The experts keep text as UTF-8 - the wire format of the model APIs, git's output; the
-  IDE's strings are in the process code page (CP_ACP): UTF-8 in D7 Studio's UTF-8 mode, the system
-  code page in Delphi 7's IDE. The conversions here go through WideString with explicit code pages,
+  IDE's strings are in the process code page (CP_ACP): UTF-8 in D6 Studio's UTF-8 mode, the system
+  code page in Delphi 6's IDE. The conversions here go through WideString with explicit code pages,
   so they are right in both. Files on disk are read with their encoding detected (BOM, valid UTF-8,
   else the system code page) and written back in it. Text is built with TKitStringBuilder, which
-  doubles its capacity: Delphi 7's TStringStream and repeated concatenation copy the whole text at
+  doubles its capacity: Delphi 6's TStringStream and repeated concatenation copy the whole text at
   every step.
   Also the experts' settings in the registry (KitReadRegString, KitWriteRegString) and a code
   address as module + offset (KitAddrInfo).
@@ -54,7 +54,7 @@ function Utf8ToIde(const S: string): string;
 { the system's ANSI code page of programs without a UTF-8 manifest (never 65001): the code page
   of source files without a BOM and of dcc32 }
 function SystemCodePage: Cardinal;
-{ the process runs with UTF-8 as its ANSI code page (D7 Studio's UTF-8 mode) }
+{ the process runs with UTF-8 as its ANSI code page (D6 Studio's UTF-8 mode) }
 function ProcessIsUtf8: Boolean;
 { IDE string <-> the system code page (the compiler's) }
 function IdeToSystem(const S: string): string;

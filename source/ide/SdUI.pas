@@ -630,7 +630,7 @@ begin
   InitThemeLibrary;
   if (Win32Platform <> VER_PLATFORM_WIN32_NT) or (Win32MajorVersion < 5) or
     (Win32MajorVersion = 5) and (Win32MinorVersion < 1) then
-    Reason := 'This version of Windows has no visual styles. D7 Studio needs Windows XP or later.'
+    Reason := 'This version of Windows has no visual styles. D6 Studio needs Windows XP or later.'
   else if not ThemeServices.ThemesAvailable then
     Reason := 'The visual styles of Windows are not available to this program.'
   else if not ThemeServices.ThemesEnabled then

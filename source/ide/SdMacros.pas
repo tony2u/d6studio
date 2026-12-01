@@ -29,7 +29,7 @@ uses
 const
   MacroSection = 'Macros';            // the section of D7Studio.ini and of a macro file
   MacroFileExt = '.d7macros';
-  MacroFileFilter = 'D7 Studio macros (*.d7macros)|*.d7macros|Any file (*.*)|*.*';
+  MacroFileFilter = 'D6 Studio macros (*.d7macros)|*.d7macros|Any file (*.*)|*.*';
 
 type
   TSdMacro = class
