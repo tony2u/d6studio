@@ -1,9 +1,9 @@
 # AI Harness
 
-An AI assistant for the Delphi 7 IDE, built as an Open Tools API expert (a design-time package).
+An AI assistant for the Delphi 6 IDE, built as an Open Tools API expert (a design-time package).
 It works with the code open in the IDE: it reads and searches it, edits it in the editor, compiles
-it, and changes forms in the designer. It uses only Delphi 7's standard ToolsAPI, so it loads in
-D7 Studio and in Delphi 7's own IDE.
+it, and changes forms in the designer. It uses only Delphi 6's standard ToolsAPI, so it loads in
+D6 Studio and in Delphi 6's own IDE.
 
 The model backend is abstract (`TAiBackend`). The backends:
 - **Claude**, through Anthropic's Messages API;
@@ -13,12 +13,12 @@ The model backend is abstract (`TAiBackend`). The backends:
 
 ## Installing
 
-1. Build and install the package in Delphi 7's IDE or in D7 Studio: open `AiHarness.dpk` (File | Open)
+1. Build and install the package in Delphi 6's IDE or in D6 Studio: open `AiHarness.dpk` (File | Open)
    and choose **Install** in the package editor. The package requires `rtl`, `vcl` and `designide`, and
    names its images' resource script, `AiIcons.rc`; if the IDE reports `AiIcons.res` missing, run
    `brcc32 AiIcons.rc` in the package's folder first.
-2. D7 Studio's Setup does this already: it installs `AiHarness.bpl` into Delphi 7's `Projects\Bpl` and lists
-   it in `D6Studio.ini`, where D7 Studio loads it.
+2. D6 Studio's Setup does this already: it installs `AiHarness.bpl` into Delphi 6's `Projects\Bpl` and lists
+   it in `D6Studio.ini`, where D6 Studio loads it.
 3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows.
 4. **Settings...** in the window. **Provider** chooses the backend (so does the box at the right end
    of the window's tool bar); each provider keeps its own values:
@@ -46,7 +46,7 @@ The model backend is abstract (`TAiBackend`). The backends:
    | OpenAI-compatible endpoint | typed | typed | optional | Chat Completions or Responses |
 
    The key is kept encrypted for your Windows account (DPAPI). It is stored under the IDE's
-   registry key, in `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0\AI Harness` - D7 Studio shares Delphi 7's,
+   registry key, in `HKEY_CURRENT_USER\Software\Borland\Delphi\6.0\AI Harness` - D6 Studio shares Delphi 6's,
    so the setting is the same in both IDEs.
 
    Without a saved key, the provider's environment variable (the table's) is used.
@@ -63,11 +63,11 @@ The model backend is abstract (`TAiBackend`). The backends:
 
 ## Using it
 
-- **The window looks like the IDE's own views** (in D7 Studio: its floating and docked panels).
+- **The window looks like the IDE's own views** (in D6 Studio: its floating and docked panels).
   Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
-  shows images of its own (IntelliJ's, as D7 Studio's; the IDE's icons are not used), with the provider box at the row's right end, in line with the conversation's frame. The conversation and the input box
+  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider box at the row's right end, in line with the conversation's frame. The conversation and the input box
   below it, with its Send button, lie in flat 1 px frames; the dialogs' boxes are flat too. The text is in the IDE's
-  font, code in the code editor's font (its Editor Options; in D7 Studio a change there shows at once,
+  font, code in the code editor's font (its Editor Options; in D6 Studio a change there shows at once,
   also in the code already in the transcript).
 - **The provider box** at the right end of the tool bar lists the providers, each with the model of
   its settings (`Claude (Anthropic API) · claude-opus-5-5`). The next message goes to the one you
@@ -113,8 +113,8 @@ The model backend is abstract (`TAiBackend`). The backends:
 - The status line counts the tokens of the chat (`1,800 in, 110 out, 2,400 cached`). It also shows
   a rough cost and how full the model's context window is after the last answer (`context 1%`: the
   last request's prompt and its answer). The cost comes from list prices that can change (Claude,
-  OpenAI), or from what OpenRouter reports for each request; the local servers' models show none. In D7 Studio
-  it is the status line at the foot of the view, as the Project Manager's. In Delphi 7 the window
+  OpenAI), or from what OpenRouter reports for each request; the local servers' models show none. In D6 Studio
+  it is the status line at the foot of the view, as the Project Manager's. In Delphi 6 the window
   has a status line of its own, with a meter of the context window; its hint gives the numbers
   (`12,345 of 1,000,000 tokens`). At 80% the transcript says once what comes next.
 - **Long chats are summarized.** When a request's prompt reaches *Summarize at* tokens, the model
@@ -182,18 +182,18 @@ The model backend is abstract (`TAiBackend`). The backends:
 | `AiClaude` | The Claude backend |
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
 | `AiCompat` | The OpenAI-compatible providers: OpenRouter, Ollama, LM Studio, a custom endpoint |
-| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, Delphi 7's folder |
+| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, Delphi 6's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
 | `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler |
 | `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools` | The tools |
 | `AiPrompt` | The system prompt and the IDE's state sent with each message |
 | `AiHost` | The settings (registry) and the sessions made from them |
 | `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg` | The window and the dialogs |
-| `AiUI` | Their look, after D7 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
+| `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
 | `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in |
 | `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop |
 | `AiSelfTest` | The self-test in the IDE (on the kit's `TKitSelfTest`) |
-| `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D7 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |
+| `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D6 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |
 
 `AiText`, `AiUI`, `AiProcess` and the first part of `AiIde` are code the IDE experts share with
 the Git expert (`..\git`): their units compile the include files of `..\kit` under this package's names
@@ -201,8 +201,8 @@ the Git expert (`..\git`): their units compile the include files of `..\kit` und
 ...); a change there changes both experts.
 
 **Images.** The window shows its own images, never the IDE's. `KitBitmapIcons` (`..\kit\KitUI.inc`)
-makes the image lists from the resource `AIICONS`: with alpha where comctl32 6 blends it (D7 Studio),
-else blended onto the tool bar's ground with a mask (Delphi 7's IDE runs on comctl32 5). A disabled
+makes the image lists from the resource `AIICONS`: with alpha where comctl32 6 blends it (D6 Studio),
+else blended onto the tool bar's ground with a mask (Delphi 6's IDE runs on comctl32 5). A disabled
 command's image is greyed as Visual Studio greys it. The images are
 made from the IntelliJ icons (`..\..\THIRD-PARTY-NOTICES.md` has their licence).
 
@@ -376,20 +376,20 @@ And, where the server differs, it overrides:
   that does not answer;
 - `ServerCompaction`: the server summarizes (Responses' `context_management`).
 
-## In Delphi 7's own IDE
+## In Delphi 6's own IDE
 
-The harness works in Delphi 7's own IDE as well as in D7 Studio (checked on 2026-11-24). Builds from
+The harness works in Delphi 6's own IDE as well as in D6 Studio (checked on 2026-11-24). Builds from
 before that day do not work there: files open in the editor read as empty (`read_file`,
 `edit_file`, `search_code` and `compile_project` go wrong), and the tool bar shows only New
-Chat, Stop and Continue. If you use an older `AiHarness.bpl` in Delphi 7, build and install it
+Chat, Stop and Continue. If you use an older `AiHarness.bpl` in Delphi 6, build and install it
 again.
 
 ## Limits
 
 - Event handlers are not set by the form tools: they need code in the unit.
 - `set_project_option` sets numbers, flags and text; not the version information's keys (a list).
-  The IDE writes the project's options files: D7 Studio at once, Delphi 7 when the project is saved
-  (File | Save All). `compile_project` reads the project's `.cfg`, so in Delphi 7 a changed option
+  The IDE writes the project's options files: D6 Studio at once, Delphi 6 when the project is saved
+  (File | Save All). `compile_project` reads the project's `.cfg`, so in Delphi 6 a changed option
   reaches it only after that save.
 - `compile_project` compiles the unsaved changes of the project's units, the ones the project file
   names, and of their forms. Other files with unsaved changes (include files, units found on the
@@ -410,5 +410,5 @@ again.
 - A tool runs in the IDE's main thread at its next chance, also inside the IDE's own nested message
   loops (a dialog, a compile in progress). After Allow all in this chat, no dialog stands between
   the call and the change.
-- In Delphi 7's IDE, which works in the system code page, characters that the code page lacks become
-  `?`. D7 Studio, which works in UTF-8, keeps them.
+- In Delphi 6's IDE, which works in the system code page, characters that the code page lacks become
+  `?`. D6 Studio, which works in UTF-8, keeps them.

@@ -1,18 +1,18 @@
 # ModernDemo
 
-A Delphi 7 program that shows what the modernized RTL/VCL adds (`MODERNIZATION.md`, in the patch and in Delphi 7's `Bin` once D7 Studio is installed): one window in the
+A Delphi 6 program that shows what the modernized RTL/VCL adds (`MODERNIZATION.md`, in the patch and in Delphi 6's `Bin` once D6 Studio is installed): one window in the
 style of Windows 11's Settings - a sidebar of five areas (Display, Unicode, Dialogs, Look, System),
 each page a few cards, and the activity at the bottom.
 
 ## Build and run
 
-- It needs Delphi 7 with the modernized RTL/VCL installed - D7 Studio's Setup, or
+- It needs Delphi 6 with the modernized RTL/VCL installed - D6 Studio's Setup, or
   the patch's `patch.ps1` - and Windows 10 1903 or later for all of it (per-monitor DPI awareness
   V2, UTF-8 as the code page). Its icons are Windows' stock icons.
-- D7 Studio's Setup installs it into Delphi 7's `Demos\ModernDemo`.
-- `.\build.ps1 -Run` builds `bin\ModernDemo.exe` with the installed Delphi 7's dcc32, with the
-  run-time packages `rtl` and `vcl` (Delphi 7's `Bin` on the `PATH`), and starts it. Or open
-  `ModernDemo.dpr` in D7 Studio or Delphi 7.
+- D6 Studio's Setup installs it into Delphi 6's `Demos\ModernDemo`.
+- `.\build.ps1 -Run` builds `bin\ModernDemo.exe` with the installed Delphi 6's dcc32, with the
+  run-time packages `rtl` and `vcl` (Delphi 6's `Bin` on the `PATH`), and starts it. Or open
+  `ModernDemo.dpr` in D6 Studio or Delphi 6.
 
 ## What to try
 
@@ -63,7 +63,7 @@ For icons of your own program, from your own pictures, see "Images for every siz
 
 - Sizes set in code are 96-DPI sizes only while the form is at 96 DPI: scale them with
   `ScaleForDpi(Value, Control)`, which takes the DPI of the control's form.
-- A control made in code and put on a form is not scaled then (Delphi 7's behaviour); sizes it
+- A control made in code and put on a form is not scaled then (Delphi 6's behaviour); sizes it
   computes in its constructor are the system DPI's. Make them when they are used, or on
   `CM_DPICHANGED` - `DemoGauge` does both.
 - `OnShow` comes before the VCL scales a form for the monitor it is shown on: a monitor whose scale
@@ -76,10 +76,10 @@ For icons of your own program, from your own pictures, see "Images for every siz
 - A label on a tool bar gets the slot of a separator, as high as the buttons: give it `AutoSize =
   False`, a width and `Layout = tlCenter`, or its text sits at the top.
 - In UTF-8 mode `Length` counts bytes. Keep text beyond ASCII in the form file (as the Unicode page
-  does) or in resources: Delphi 7 compiles a source file in the system code page.
+  does) or in resources: Delphi 6 compiles a source file in the system code page.
 - A page control whose `Style` is `tsButtons` or `tsFlatButtons` draws no background behind a
   themed check box or button on its pages: they can show what was painted there before. The demo's
   pages are plain panels, shown one at a time.
 - The cards are `TPanel`s whose `Tag` is 1: `DemoMain` declares a class `TPanel` of its own before
   the form, which paints such a panel as a card - the form's panels are of that class, and the form
-  file stays readable by any Delphi 7.
+  file stays readable by any Delphi 6.

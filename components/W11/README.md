@@ -1,6 +1,6 @@
-# Windows 11 Components for Delphi 7
+# Windows 11 Components for Delphi 6
 
-100 components that give a Delphi 7 program the look of a native Windows 11 application: the
+100 components that give a Delphi 6 program the look of a native Windows 11 application: the
 window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent colour,
 and controls drawn as WinUI 3 draws them - buttons, menus, check boxes, toggle switches, text fields,
 pickers, lists, trees, a data grid, a property grid, sliders, ratings, progress, a navigation pane,
@@ -33,15 +33,15 @@ Contents:
 
 ## 1. Requirements
 
-* **Delphi 7 patched with the modernized RTL/VCL** (D7 Studio's Setup, or `patch.ps1` of its patch:
+* **Delphi 6 patched with the modernized RTL/VCL** (D6 Studio's Setup, or `patch.ps1` of its patch:
   see `MODERNIZATION.md`). The components use units the patch adds - `DwmApi`, `ShellScaling`,
-  `Utf8Mode` - and its per-monitor DPI scaling of the VCL. A stock Delphi 7 cannot compile them.
+  `Utf8Mode` - and its per-monitor DPI scaling of the VCL. A stock Delphi 6 cannot compile them.
 * **Windows 11** for everything; Windows 10 shows the controls and the themes but no backdrop and
   no rounded window corners (the attributes are simply refused). Direct2D and DirectWrite, which
   draw the controls, are part of Windows 7 and later (Vista with its Platform Update); without them
   the controls draw with GDI+, part of every Windows since XP (section 7, "Drawing engines").
 * A program built with them should carry the modern manifest - `ModernManUtf8` (or `ModernMan`)
-  first in its `uses` clause, or D7 Studio's default manifest - for Common Controls 6 (the text
+  first in its `uses` clause, or D6 Studio's default manifest - for Common Controls 6 (the text
   fields' placeholder), per-monitor DPI awareness, and the layered windows of the VCL's own controls
   on a backdrop (Windows 8 and later; section 6).
 
@@ -56,26 +56,26 @@ The source lies in this folder:
 | `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, drawn from the icon font |
 | `demo\` | W11Demo, the gallery (section 3) |
 
-**D7 Studio's Setup installs them** (its Components page, *Windows 11 components*, on by default):
-`W11Components.bpl`, its `W11Components.dcp` and `dclW11Components.bpl` in Delphi 7's
-`Projects\Bpl`, the design-time package added to Delphi 7's installed packages; the units' `.dcu`
-files in Delphi 7's `Components\W11`, which Setup adds to Delphi 7's library path; and the demo in
-Delphi 7's `Demos\W11Demo`. The four palette pages are there at the next start of D7 Studio or
-Delphi 7, and programs compile against the components with or without run-time packages. Leaving
-them out of a later update, or uninstalling D7 Studio, takes all of it out again.
+**D6 Studio's Setup installs them** (its Components page, *Windows 11 components*, on by default):
+`W11Components.bpl`, its `W11Components.dcp` and `dclW11Components.bpl` in Delphi 6's
+`Projects\Bpl`, the design-time package added to Delphi 6's installed packages; the units' `.dcu`
+files in Delphi 6's `Components\W11`, which Setup adds to Delphi 6's library path; and the demo in
+Delphi 6's `Demos\W11Demo`. The four palette pages are there at the next start of D6 Studio or
+Delphi 6, and programs compile against the components with or without run-time packages. Leaving
+them out of a later update, or uninstalling D6 Studio, takes all of it out again.
 
-To build them yourself, open the two `.dpk` files in D7 Studio or Delphi 7 and compile them (**Project |
+To build them yourself, open the two `.dpk` files in D6 Studio or Delphi 6 and compile them (**Project |
 Compile**), the run-time package first: the design-time package needs its `W11Components.dcp`. By
-default Delphi 7 puts the `.bpl` and `.dcp` files into its `Projects\Bpl` and the `.dcu` files
+default Delphi 6 puts the `.bpl` and `.dcp` files into its `Projects\Bpl` and the `.dcu` files
 beside the sources (**Project | Options | Directories/Conditionals** changes that).
 
 To install what you built (Setup does it for its own build):
 
-1. Copy `W11Components.bpl` into a folder on the `PATH` - Delphi 7's `Projects\Bpl` is the usual one -
+1. Copy `W11Components.bpl` into a folder on the `PATH` - Delphi 6's `Projects\Bpl` is the usual one -
    so that the IDE and the programs built with run-time packages find it.
 2. **Component | Install Packages | Add...** and choose `dclW11Components.bpl`. The pages
-   **W11 Input**, **W11 Collections**, **W11 Status** and **W11 Layout** appear in the Components view (D7 Studio) or
-   the palette (Delphi 7).
+   **W11 Input**, **W11 Collections**, **W11 Status** and **W11 Layout** appear in the Components view (D6 Studio) or
+   the palette (Delphi 6).
 3. Add this folder (or the folder of the `.dcu` files) to **Tools | Environment Options | Library |
    Library path**, so that programs compile against the units.
 

@@ -1,40 +1,40 @@
 # Git
 
-Git for the Delphi 7 IDE, built as an Open Tools API expert (a design-time package). It shows the
+Git for the Delphi 6 IDE, built as an Open Tools API expert (a design-time package). It shows the
 changes of the active project's repository and commits them, switches and makes branches, fetches,
 pulls and pushes, stashes, and shows the history, diffs and blame. It runs `git.exe` of Git for
-Windows and uses only Delphi 7's standard ToolsAPI, so it loads in D7 Studio and in Delphi 7's own
+Windows and uses only Delphi 6's standard ToolsAPI, so it loads in D6 Studio and in Delphi 6's own
 IDE.
 
 ## Installing
 
 1. Install Git for Windows (git 2.26 or later; 2.53 was tested).
-2. Build and install the package in Delphi 7's IDE or in D7 Studio: open `GitExpert.dpk` (File | Open)
+2. Build and install the package in Delphi 6's IDE or in D6 Studio: open `GitExpert.dpk` (File | Open)
    and choose **Install** in the package editor. The package requires `rtl`, `vcl` and `designide`, and
    names its images' resource script, `GitIcons.rc`; if the IDE reports `GitIcons.res` missing, run
    `brcc32 GitIcons.rc` in the package's folder first.
-3. D7 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 7's `Projects\Bpl` and lists
-   it in `D6Studio.ini`, where D7 Studio loads it.
+3. D6 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 6's `Projects\Bpl` and lists
+   it in `D6Studio.ini`, where D6 Studio loads it.
 4. **View | Git** opens the Git view, **View | Git History** the history.
 
 The expert finds `git.exe` on the PATH, else in Git for Windows' folder (its registry key, the
 Program Files folders). **Settings...** in the Git view's menu names another one. The settings are
-under the IDE's registry key, in `Git`: `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0\Git` - D7 Studio shares Delphi 7's,
+under the IDE's registry key, in `Git`: `HKEY_CURRENT_USER\Software\Borland\Delphi\6.0\Git` - D6 Studio shares Delphi 6's,
 so the settings are the same in both IDEs.
 
 ## Using it
 
-The views look like the IDE's own (in D7 Studio: its docked and floating panels): the dock's caption
+The views look like the IDE's own (in D6 Studio: its docked and floating panels): the dock's caption
 bar, a tool bar on the view's grey ground with flat buttons, the content in flat 1 px frames, and the
-status line at the foot of the view. In Delphi 7 each view has a status line of its own. Every button
+status line at the foot of the view. In Delphi 6 each view has a status line of its own. Every button
 shows the image of its command - Fetch, Pull, Push, Branch, Stash ... from JetBrains' IntelliJ
-icons, as D7 Studio's icons -, greyed as
+icons, as D6 Studio's icons -, greyed as
 Visual Studio greys it when the command is not available. Each button's hint names it.
 
 The repository is the one that holds the active project's folder. With no project open, it is the one
 that holds the file in the code editor. Every view follows the active project. So do the code
 editor's Git commands and View | Git History while no view is shown: the expert looks for the
-repository again when the project's folder changes (Delphi 7 hides the views when it opens another
+repository again when the project's folder changes (Delphi 6 hides the views when it opens another
 project).
 
 ### The Git view
@@ -105,7 +105,7 @@ the list and says why in the status line.
 
 ### Git Diff and blame
 
-- **A diff**, in the code editor's font; in D7 Studio a change of it in Editor Options shows at once,
+- **A diff**, in the code editor's font; in D6 Studio a change of it in Editor Options shows at once,
   with the rows and the line-number columns sized again. Each file has its name, notes (new, deleted,
   renamed, binary) and hunks:
   - a hunk's header is on a shade;
@@ -162,12 +162,12 @@ the IDE stays usable during a fetch or a long log.
   so going down the history quickly reads only what is shown.
 
 **Images.** `KitBitmapIcons` (`..\kit\KitUI.inc`) makes the image lists from the resource: with alpha
-where comctl32 6 blends it (D7 Studio), else blended onto the tool bar's ground with a mask (Delphi 7's
+where comctl32 6 blends it (D6 Studio), else blended onto the tool bar's ground with a mask (Delphi 6's
 IDE runs on comctl32 5). A disabled command's image is greyed as Visual Studio greys it. The images are
 made from the IntelliJ icons (`..\..\THIRD-PARTY-NOTICES.md` has their licence).
 
 **Text.** git's names and messages are UTF-8, and the views draw them as Unicode. The lines of a file
-in a diff or blame are UTF-8 when they are valid UTF-8, else in the system code page, as Delphi 7
+in a diff or blame are UTF-8 when they are valid UTF-8, else in the system code page, as Delphi 6
 writes its sources. The editor's text goes to git in the encoding of the file on disk, so a diff or
 blame of unsaved text compares the right bytes.
 
@@ -176,18 +176,18 @@ once, 0.8 s after the last one, and only while a view shows (else when the next 
 seen before a refresh started is in what that refresh reads, so a command's own writes to `.git` do
 not read the status twice. A status that did not change leaves the list as it is.
 
-## In Delphi 7's own IDE
+## In Delphi 6's own IDE
 
-The expert works in Delphi 7's own IDE as well as in D7 Studio (checked on 2026-11-24). Builds from
+The expert works in Delphi 6's own IDE as well as in D6 Studio (checked on 2026-11-24). Builds from
 before that day do not work there:
 - the expert crashed with an access violation when it looked at the IDE's open files around a commit
-  or a command that rewrites the work tree: Delphi 7 gives no editor for some of a module's files;
-- after Delphi 7 opened another project, which hides the views, the editor's Git commands and View |
+  or a command that rewrites the work tree: Delphi 6 gives no editor for some of a module's files;
+- after Delphi 6 opened another project, which hides the views, the editor's Git commands and View |
   Git History still worked on the repository of the project before;
-- before 2026-11-23 a file open in Delphi 7's editor read as empty (code shared with the AI harness),
+- before 2026-11-23 a file open in Delphi 6's editor read as empty (code shared with the AI harness),
   so the diff and the blame of an open file compared an empty text.
 
-If you use an older `GitExpert.bpl` in Delphi 7, build and install it again.
+If you use an older `GitExpert.bpl` in Delphi 6, build and install it again.
 
 ## Limits
 
@@ -198,5 +198,5 @@ If you use an older `GitExpert.bpl` in Delphi 7, build and install it again.
   staged.
 - The diff is unified (one column), not side by side.
 - One command runs at a time: a long fetch holds back a diff until it ends.
-- In Delphi 7's IDE, which works in the system code page, names that the code page lacks show as `?`
+- In Delphi 6's IDE, which works in the system code page, names that the code page lacks show as `?`
   in the message box, the history and the dialogs. The lists draw them as they are.

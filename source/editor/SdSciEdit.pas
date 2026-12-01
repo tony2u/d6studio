@@ -1512,7 +1512,7 @@ const
     { HTML: its tags and attributes all as unknown ones (the same colours), scripts' words list 1 }
     (Lexer: 'hypertext'; Exts: ' .html .htm .xhtml .hta .asp .aspx '; Words: '|' + JavaScriptWords;
       Comment: ''; NoCase: True; Folds: True),
-    (Lexer: 'props'; Exts: ' .ini .dof .dsk .cfg .dro .inf .reg .conf .properties .d7theme ';
+    (Lexer: 'props'; Exts: ' .ini .dof .dsk .cfg .dro .inf .reg .conf .properties .d6theme ';
       Words: ''; Comment: ';'; NoCase: True; Folds: True),
     (Lexer: 'sql'; Exts: ' .sql '; Words: SqlWords; Comment: '--'; NoCase: True; Folds: True),
     (Lexer: 'batch'; Exts: ' .bat .cmd '; Words: BatchWords; Comment: 'rem '; NoCase: True;

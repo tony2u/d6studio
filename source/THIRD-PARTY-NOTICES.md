@@ -2,7 +2,7 @@
 
 ## IntelliJ Platform icons
 
-D7 Studio's icons (`icons.bmp`, `icons32.bmp`) and the icons of its experts
+D6 Studio's icons (`icons.bmp`, `icons32.bmp`) and the icons of its experts
 (`experts\aiharness\AiIcons.bmp`, `experts\git\GitIcons.bmp`) are made from JetBrains' IntelliJ
 Platform icons of the new UI - the SVG files of `platform/icons/src/expui` in the
 [intellij-community](https://github.com/JetBrains/intellij-community) repository
@@ -18,7 +18,7 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the speci
 permissions and limitations under the License.
 
 **Changes**: the icons were rendered into 16 x 16 and 32 x 32 bitmaps; some were recoloured, scaled,
-moved or combined with each other and with badges. The icons that are not JetBrains' are D7 Studio's own drawings in their style.
+moved or combined with each other and with badges. The icons that are not JetBrains' are D6 Studio's own drawings in their style.
 
 The NOTICE file of intellij-community:
 

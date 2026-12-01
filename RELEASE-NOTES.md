@@ -1,11 +1,11 @@
-# D7 Studio release notes
+# D6 Studio release notes
 
-What changed in each version of D7 Studio: the IDE and its experts, the modernized RTL/VCL that
-Setup patches into Delphi 7, and Setup itself. The newest version comes first. The version is the
+What changed in each version of D6 Studio: the IDE and its experts, the modernized RTL/VCL that
+Setup patches into Delphi 6, and Setup itself. The newest version comes first. The version is the
 one *Help ▸ About* shows and the setup's file name carries.
 
 Each version lists its changes under *Added*, *Changed*, *Fixed* and *Removed*; every item begins
-with the part it concerns. What D7 Studio's IDE has that Delphi 7's does not is in
+with the part it concerns. What D6 Studio's IDE has that Delphi 6's does not is in
 [FEATURES.md](source/FEATURES.md), the modernized RTL/VCL in [MODERNIZATION.md](source/MODERNIZATION.md), and
 installing in [README.md](source/README.md).
 
@@ -31,14 +31,14 @@ installing in [README.md](source/README.md).
 
 - **IDE**: The Desktops dialog is redesigned: one list of the saved desktops - the one on screen in bold and marked
   *(shown)*, the debug desktop *(debug)* -, with *Apply*, *Save As...*, *Update*, *Rename...*, *Delete...* and *Reset
-  Layout* (D7 Studio's default layout) beside it and *Use while debugging* under it. Saving under a name that is
+  Layout* (D6 Studio's default layout) beside it and *Use while debugging* under it. Saving under a name that is
   taken asks first, as do *Update*, *Delete...* and *Reset Layout*. *Set Debug Desktop...* says *(none)* for no debug
   desktop, as the title bar's desktops box does when no desktop is chosen.
 - **IDE**: The Desktops button has its own place at the right end of the tool bar row, where it stays unless the
   title bar shows the desktops box. It opens the Desktops dialog, and its arrow drops the list of the saved desktops and *View ▸ Desktops*' commands, the
   same menu as the title bar's desktops box. *View ▸ Toolbars ▸ Customize* no longer offers it, and a customized
   tool bar that had it loses it.
-- **Code editor**: The *Clean Uses* refactoring leaves Delphi 7's own units (its RTL, VCL and packages) as they are:
+- **Code editor**: The *Clean Uses* refactoring leaves Delphi 6's own units (its RTL, VCL and packages) as they are:
   it no longer offers to remove them or move them to the implementation section. The faded unused-unit hints already
   skip them.
 - **Components**: With Direct2D, text is laid out as Windows 11's own controls lay it out - semibold weights, the
@@ -62,42 +62,42 @@ installing in [README.md](source/README.md).
 ### Fixed
 
 - **IDE**: With Borland's CLX components installed, a component editor that looks up a VCL class by its name could
-  get CLX's class of the same name: UniDAC's connection editor failed with an access violation. D7 Studio keeps the
-  VCL's classes first, as Delphi 7 does for a VCL form, and the Components view no longer offers CLX's components
+  get CLX's class of the same name: UniDAC's connection editor failed with an access violation. D6 Studio keeps the
+  VCL's classes first, as Delphi 6 does for a VCL form, and the Components view no longer offers CLX's components
   for the VCL forms it designs.
 - **IDE**: *Component | Install Packages* refuses a run-time only package such as `vclx70.bpl`, which only programs
   use. A package that could not be loaded because another loaded package contains one of its units no longer makes
-  every later *Add...* fail until D7 Studio restarts.
+  every later *Add...* fail until D6 Studio restarts.
 
 ## [1.1.0.0] - 2026-11-29
 
 ### Added
 
-- **Components**: 100 Windows 11 components for Delphi 7: VCL controls drawn as WinUI 3 draws them - buttons, text, masked
+- **Components**: 100 Windows 11 components for Delphi 6: VCL controls drawn as WinUI 3 draws them - buttons, text, masked
   and font fields, date, time, duration and colour pickers, lists, trees and tree lists, data and property grids, a
   timeline, a navigation pane, menus, command bars, dialogs, cards, an accordion, charts and more - with the window's
   Mica backdrop and title bar and light and dark themes that follow Windows; the task bar's progress, thumbnail buttons
   and jump list, Windows 11's icons as an image list for the VCL's own controls and a layout that follows the window's
   width; on four palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout), and the W11Demo gallery. On a
   form with a Windows 11 backdrop the VCL's own controls are composed with it and keep their text. Setup installs
-  them: their packages into `Projects\Bpl`, the design-time one added to Delphi 7's installed packages, their units
-  into `Components\W11` on Delphi 7's library path, the gallery into `Demos\W11Demo`. Their sources are in the
+  them: their packages into `Projects\Bpl`, the design-time one added to Delphi 6's installed packages, their units
+  into `Components\W11` on Delphi 6's library path, the gallery into `Demos\W11Demo`. Their sources are in the
   repository's `components\W11` folder.
 
 ### Changed
 
 - **Setup**: A new Components page lists the AI assistant, Git and the Windows 11 components, each on by default; what
   is left out is not installed, and an update without a part that was installed takes it out again.
-- **IDE**: D7 Studio turns Windows' Data Execution Prevention off for itself where Windows lets a program do so, as
+- **IDE**: D6 Studio turns Windows' Data Execution Prevention off for itself where Windows lets a program do so, as
   older design packages and experts may run code they make in memory. *Help ▸ Create Bug Report* names Windows' DEP
   policy.
-- **IDE**: The crash log, `error.log`, notes D7 Studio's version with every error, and *Help ▸ Create Bug Report*
+- **IDE**: The crash log, `error.log`, notes D6 Studio's version with every error, and *Help ▸ Create Bug Report*
   shows which versions logged each error. An error logged before an update is no longer read against the new version's
   map, and its source lines carry a note that they may have moved.
 
 ### Fixed
 
-- **Setup**: An update or an uninstallation while a program outside Delphi 7's `Bin` had Delphi 7's run-time packages
+- **Setup**: An update or an uninstallation while a program outside Delphi 6's `Bin` had Delphi 6's run-time packages
   loaded - a program built with run-time packages - stopped half-way, as the packages could not be replaced. Setup and
   the uninstaller now name such programs too and wait until they are closed, before anything changes.
 - **IDE**: A file opened in the background while no file was shown - by an expert that opens a project's units, or by
@@ -134,15 +134,15 @@ installing in [README.md](source/README.md).
 
 ### Fixed
 
-- **Setup**: Users can write to Delphi 7's `Lib` and `Projects` folders, as to its `Bin`, so that *Component ▸
-  Install Component* and package builds work without administrator rights: Delphi 7's default user package
+- **Setup**: Users can write to Delphi 6's `Lib` and `Projects` folders, as to its `Bin`, so that *Component ▸
+  Install Component* and package builds work without administrator rights: Delphi 6's default user package
   (`Lib\dclusr.dpk`) and the packages' output folder (`Projects\Bpl`) are there. Uninstalling puts the folders'
   permissions back.
 - **IDE**: *Component ▸ Install Component* and the package editor's *Add* say which folder they cannot write to,
   before they change anything, instead of failing with an error.
 - **IDE**: With Borland's Integrated Translation Environment (`dclite70`) installed, the design packages loaded after
-  it - Devart's UniDAC among them - put their components on the palette again, and D7 Studio's AI and Git experts load.
-  Loading it brought Delphi 7's own IDE core into play, which took over the calls packages make to register their
+  it - Devart's UniDAC among them - put their components on the palette again, and D6 Studio's AI and Git experts load.
+  Loading it brought Delphi 6's own IDE core into play, which took over the calls packages make to register their
   components and desktop windows.
 
 ## [1.0.9.2] - 2026-11-29
@@ -175,14 +175,14 @@ installing in [README.md](source/README.md).
   always black.
 - **Code editor**: The tip over an error that Error Insight underlines shows that error's message, and the tip over
   faded unused code shows that code's hint. Before, they showed the file's first error or hint.
-- **IDE**: Design packages in Delphi 7's `Bin` folder that add to the IDE's menus - Borland's Integrated Translation
-  Environment, or a vendor's package its installer put there - load once the main window is there, as in Delphi 7.
+- **IDE**: Design packages in Delphi 6's `Bin` folder that add to the IDE's menus - Borland's Integrated Translation
+  Environment, or a vendor's package its installer put there - load once the main window is there, as in Delphi 6.
   Before, they loaded earlier and could fail; such a failure could also keep other packages' components off the
-  palette and stop D7 Studio's AI and Git experts from loading.
+  palette and stop D6 Studio's AI and Git experts from loading.
 - **Experts**: An expert's menu icons are drawn with their transparent colour left out also when the expert names that
   colour the way Windows' palette functions do (Devart's UniDAC menu showed its icons on a pink square).
 - **RTL/VCL**: A page control whose tabs are buttons (`Style` `tsButtons` or `tsFlatButtons`) draws the background of
-  its pages again while the visual styles are on. Wizards that hide their tabs that way - Delphi 7's XML Data Binding
+  its pages again while the visual styles are on. Wizards that hide their tabs that way - Delphi 6's XML Data Binding
   wizard, Devart's UniDAC Migration Wizard - showed their check boxes and radio buttons on black, with older content
   showing through.
 
@@ -234,7 +234,7 @@ installing in [README.md](source/README.md).
 
 - **Code editor**: comments as documentation in the code tips - the tip of a name, a new tip beside the completion
   list's chosen item and the parameter hint show the comment that describes the declaration: the comment above it
-  (Delphi 7's own units included), one after it on its line, or a `///` XML doc comment with its summary, result and
+  (Delphi 6's own units included), one after it on its line, or a `///` XML doc comment with its summary, result and
   parameters. *Editor Options ▸ Code Insight ▸ Show comments in tips* turns it off.
 - **IDE**: *Search ▸ Replace in Files* (Shift+Ctrl+H) replaces a text or a regular expression in the project's files,
   the open files or a folder; the changes show first in the *Refactorings* view and nothing changes before *Apply*.
@@ -307,11 +307,11 @@ installing in [README.md](source/README.md).
 
 ### Added
 
-- **IDE**: *Tools ▸ Import Delphi 7 Settings...* takes what D7 Studio keeps apart from Delphi 7 - Environment, Editor
+- **IDE**: *Tools ▸ Import Delphi 6 Settings...* takes what D6 Studio keeps apart from Delphi 6 - Environment, Editor
   and Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters, the default
-  project options, the Tools menu, the history lists and recent files - from Delphi 7, one way, chosen in a tree of
-  groups, parts and tools; D7 Studio then offers to restart. A new installation offers it once at its first start.
-- **IDE**: *Tools ▸ Environment Options ▸ Experts* manages the DLL experts, which D7 Studio and Delphi 7 share: a check
+  project options, the Tools menu, the history lists and recent files - from Delphi 6, one way, chosen in a tree of
+  groups, parts and tools; D6 Studio then offers to restart. A new installation offers it once at its first start.
+- **IDE**: *Tools ▸ Environment Options ▸ Experts* manages the DLL experts, which D6 Studio and Delphi 6 share: a check
   box loads or keeps each one, a column tells whether it is loaded, failed to load, loads at the next start or has lost
   its file; *Add...* (or DLLs dropped on the list) takes only real experts, *Remove* takes one off the list and leaves
   its file, *Move Up* / *Move Down* set the order they load in. A change takes effect at the next start.
@@ -320,24 +320,24 @@ installing in [README.md](source/README.md).
 
 ### Changed
 
-- **IDE**: D7 Studio shares Delphi 7's list of installed design packages and DLL experts, its library paths (search,
+- **IDE**: D6 Studio shares Delphi 6's list of installed design packages and DLL experts, its library paths (search,
   browsing, package output), its environment variables, its palette arrangement (the pages' order, components moved
-  or taken off), its Object Repository, its code templates, its menu templates and its component templates (Delphi 7's
+  or taken off), its Object Repository, its code templates, its menu templates and its component templates (Delphi 6's
   own files: a template made in either IDE is in both), and the experts' own settings (an expert set up in one IDE is
-  set up in the other; what D7 Studio kept of them before is carried over once). A component package, expert or
-  library folder installed in Delphi 7 - by its installer or in Delphi 7's IDE - is there at D7 Studio's next start,
-  with no migration, and a change made in D7 Studio is made in Delphi 7 too.
+  set up in the other; what D6 Studio kept of them before is carried over once). A component package, expert or
+  library folder installed in Delphi 6 - by its installer or in Delphi 6's IDE - is there at D6 Studio's next start,
+  with no migration, and a change made in D6 Studio is made in Delphi 6 too.
 - **IDE**: in every view's menu the places to put the view - *Dock Left* ... *Dock in Editor Area*, *Floating* - are
   in a *Dock* submenu.
-- **Setup**: the AI assistant and Git experts are registered in Delphi 7's installed packages, so Delphi 7's own IDE
+- **Setup**: the AI assistant and Git experts are registered in Delphi 6's installed packages, so Delphi 6's own IDE
   loads them as well; uninstalling takes them out again.
-- **Demos**: the OTA demo's self-test of Delphi 1-3's expert API expects the experts' registry key to be Delphi 7's,
-  which D7 Studio now shares.
+- **Demos**: the OTA demo's self-test of Delphi 1-3's expert API expects the experts' registry key to be Delphi 6's,
+  which D6 Studio now shares.
 
 ### Removed
 
-- **Setup**: `migrate.exe`, its *Migrate from Delphi 7* entry in the Tools menu and the migration on Setup's last page:
-  *Tools ▸ Import Delphi 7 Settings...* takes their place, and an update deletes an earlier version's `migrate.exe`.
+- **Setup**: `migrate.exe`, its *Migrate from Delphi 6* entry in the Tools menu and the migration on Setup's last page:
+  *Tools ▸ Import Delphi 6 Settings...* takes their place, and an update deletes an earlier version's `migrate.exe`.
 
 ## [1.0.6.4] - 2026-11-28
 
@@ -345,7 +345,7 @@ installing in [README.md](source/README.md).
 
 - **IDE**: a design package that cannot be loaded, or whose registration fails, is recorded in `error.log`, so *Help ▸
   Create Bug Report* shows why its components are missing. Before, such a package stayed listed and checked with no
-  trace of the error. Design packages that Delphi 7 lists as *(Untitled)* show their own description.
+  trace of the error. Design packages that Delphi 6 lists as *(Untitled)* show their own description.
 
 ## [1.0.6.3] - 2026-11-28
 
@@ -356,7 +356,7 @@ installing in [README.md](source/README.md).
 
 ### Fixed
 
-- **Sources**: `source\D6Studio.dpr` builds in Delphi 7's IDE: the sources now carry its project options
+- **Sources**: `source\D6Studio.dpr` builds in Delphi 6's IDE: the sources now carry its project options
   (`D6Studio.dof`), which build it with runtime packages - without them the compiler stopped at "File not found:
   'DesignIntf.dcu'".
 
@@ -441,7 +441,7 @@ installing in [README.md](source/README.md).
   play it repeatedly - a number of times, or until the end of the file -, all of it one undo step. Every recording is
   kept in the new *Macro Library* view (*View ▸ Macro Library*) and from one start to the next: choose a macro there
   to make it the one Shift+Ctrl+P plays; rename, delete and reorder macros, and export them to or import them from
-  `.d7macros` files (also by dropping such files on the list).
+  `.d6macros` files (also by dropping such files on the list).
 
 ### Changed
 
@@ -483,8 +483,8 @@ installing in [README.md](source/README.md).
 - **IDE**: a hidden view that has slid out from the window's edge can be resized: drag its inner edge, marked by a
   thin line. When you pin it again, it docks at that size.
 - **IDE**: *Help ▸ Create Bug Report...* writes `bugreport.txt` and opens it, ready to attach to an issue on GitHub:
-  the errors in `error.log`, grouped, each with its call stack (procedures and lines from D7 Studio's map, and the
-  source lines around them when the sources are at hand), your Windows, monitors and code page, Delphi 7 and its
+  the errors in `error.log`, grouped, each with its call stack (procedures and lines from D6 Studio's map, and the
+  source lines around them when the sources are at hand), your Windows, monitors and code page, Delphi 6 and its
   patch, and the design packages and experts in use. **Setup** installs `bugreport.exe`, which does the same from the
   command line (`bugreport -?`).
 
@@ -510,7 +510,7 @@ installing in [README.md](source/README.md).
 
 - **Form designer**: closing a form while one of its editor windows was open (the action list, collection or menu
   editor ...) could end in an access violation.
-- **IDE**: in the trees with check boxes - the Watch List and *Migrate from Delphi 7* - the frame of the chosen item
+- **IDE**: in the trees with check boxes - the Watch List and *Migrate from Delphi 6* - the frame of the chosen item
   is whole: the check box's cell hid its left edge.
 - **Code editor**: with *Cursor beyond EOF* on, the minimap's box of the lines in view no longer shrinks or
   disappears when the code is scrolled past its last line.
@@ -558,7 +558,7 @@ installing in [README.md](source/README.md).
   *Copy Lines...* a number of lines from the selected one (also code and memory beyond what the pane shows), *Copy
   All*, *Open in Editor*, and *Go to Address...* (Ctrl+G).
 - **Form designer**: *Hide Non-Visual Components* on the designer's tool bar and in the *Edit* menu hides or shows
-  the non-visual components' tiles on every form; it is Delphi 7's *Environment Options ▸ Designer ▸ Show
+  the non-visual components' tiles on every form; it is Delphi 6's *Environment Options ▸ Designer ▸ Show
   non-visual components* the other way round, which now works.
 - **IDE**: boxes that take a file or folder name - in Tool Properties, Run Parameters, Install Component, New
   Component, Import Type Library and the directories of Project and Environment Options - complete the name as you
@@ -635,12 +635,12 @@ installing in [README.md](source/README.md).
 
 ### Added
 
-- **Setup**: installs two demos into Delphi 7's `Demos` folder: `ModernDemo`, a tour of the
+- **Setup**: installs two demos into Delphi 6's `Demos` folder: `ModernDemo`, a tour of the
   modernized RTL/VCL - per-monitor DPI, Unicode, the current dialogs and look, the Windows API -, and
   `OtaDemo`, the Open Tools API demo. Uninstalling removes them.
 - **Demos**: ModernDemo, in the style of Windows 11's Settings: a sidebar of five areas, each a page of
   cards, Windows' stock icons drawn at each size, a layout that follows the window. The OTA demo, which
-  exercises the Open Tools API in D7 Studio and in Delphi 7's IDE - Delphi 7's experts in a package
+  exercises the Open Tools API in D6 Studio and in Delphi 6's IDE - Delphi 6's experts in a package
   and in a DLL, Delphi 1-3's expert API and a version control manager -, is part of the demos too.
 - **RTL/VCL**: an image list can hold its images drawn at more than one size - 20, 24 and 32 pixels
   for 16-pixel images - and show the ones drawn for the display scale instead of enlarging the
@@ -680,14 +680,14 @@ installing in [README.md](source/README.md).
 ### Changed
 
 - **IDE**: *File ▸ New ▸ Console Application* links the project's resource file (`{$R *.res}`), so a
-  console program gets its icon and D7 Studio's manifest like any other program.
+  console program gets its icon and D6 Studio's manifest like any other program.
 
 ### Fixed
 
-- **IDE**: programs built by D7 Studio are per-monitor V2 DPI aware by default, so their text stays
+- **IDE**: programs built by D6 Studio are per-monitor V2 DPI aware by default, so their text stays
   sharp on a monitor scaled above 100 %. Before, their manifest had no DPI awareness and Windows
   stretched their windows there, blurring them. The next compile of a project updates its manifest.
-- **IDE**: the manifest D7 Studio gives a program now also declares Windows Vista to 11
+- **IDE**: the manifest D6 Studio gives a program now also declares Windows Vista to 11
   compatibility, `asInvoker` and long paths, as `ModernMan`'s does. Windows no longer reports
   version 6.2 to such programs, no longer redirects their writes into Program Files and HKLM to
   the VirtualStore, and no longer asks for elevation because of a program's name.
@@ -695,17 +695,17 @@ installing in [README.md](source/README.md).
   own, the warning in *Messages* names only what the project's options ask for and that manifest
   does not declare. Before, it named the UTF-8 code page even when the manifest declared it.
 - **IDE**: a program whose project source does not link its resource file (`{$R *.res}`) gets no
-  manifest from D7 Studio, and *Messages* now says so at every build, with what the options ask for
+  manifest from D6 Studio, and *Messages* now says so at every build, with what the options ask for
   that it therefore does not get and how to give it a manifest. Before, nothing was said.
 - **IDE**: a program's sources are compiled in the code page the program runs in, which its
   manifest decides: in the system code page when it has no manifest, or one of its own without
   UTF-8. Before, the default *Target Windows* compiled them for UTF-8 anyway, and their text beyond
   ASCII showed garbled.
 - **IDE**: a program that links a manifest of its own in another resource file no longer also gets
-  D7 Studio's, which Windows used in its place.
+  D6 Studio's, which Windows used in its place.
 - **RTL/VCL**: the manifests of `ModernMan` and `ModernManUtf8` are language-neutral. A program
-  that links another manifest as well - one D7 Studio wrote into the project's `.res`, compiled in
-  Delphi 7's IDE - now gets the compiler's "Duplicate resource(s)" message, where Windows silently
+  that links another manifest as well - one D6 Studio wrote into the project's `.res`, compiled in
+  Delphi 6's IDE - now gets the compiler's "Duplicate resource(s)" message, where Windows silently
   used the other manifest.
 - **Code editor**: Pascal code no longer turns all into the reserved words' colour from a line
   ending in a reserved word (`finally`, `begin`, `try` ...) to the end of the file. It could happen
@@ -716,8 +716,8 @@ installing in [README.md](source/README.md).
 ### Fixed
 
 - **RTL/VCL**: pressing Alt no longer erases buttons, check boxes and radio buttons, leaving only
-  the underlines of their access keys - in D7 Studio's dialogs and in programs built with the
-  modernized VCL. It was a bug of Delphi 7's VCL with the visual styles.
+  the underlines of their access keys - in D6 Studio's dialogs and in programs built with the
+  modernized VCL. It was a bug of Delphi 6's VCL with the visual styles.
 
 ## [1.0.2.1] - 2026-11-26
 
@@ -733,11 +733,11 @@ installing in [README.md](source/README.md).
 
 ### Added
 
-- **IDE**: *Help ▸ Check for Updates...* looks for a newer release of D7 Studio on GitHub, and D7
+- **IDE**: *Help ▸ Check for Updates...* looks for a newer release of D6 Studio on GitHub, and D6
   Studio also looks once a day when it starts (*Tools ▸ Environment Options ▸ Preferences ▸ Check
   for updates at start-up*, on by default). When there is one, a dialog shows its release notes;
-  *Update* downloads its setup, checks it against the release's SHA-256, closes D7 Studio - asking
-  about unsaved files as usual - and starts the setup, which updates D7 Studio in place and keeps
+  *Update* downloads its setup, checks it against the release's SHA-256, closes D6 Studio - asking
+  about unsaved files as usual - and starts the setup, which updates D6 Studio in place and keeps
   its settings.
 
 ## [1.0.1.1] - 2026-11-26
@@ -761,10 +761,10 @@ The first release.
 
 ### Added
 
-- **IDE**: an IDE for Delphi 7 projects in one main window. The code editor and the form designer
+- **IDE**: an IDE for Delphi 6 projects in one main window. The code editor and the form designer
   are its pages, and every tool view docks in tabbed groups, with auto hide, floating groups and
-  desktops. It keeps Delphi 7's menus, default keys and key mappings, option pages and dialogs; it
-  compiles with Delphi 7's compiler and loads Delphi 7's design packages and experts, Delphi 1-3's
+  desktops. It keeps Delphi 6's menus, default keys and key mappings, option pages and dialogs; it
+  compiles with Delphi 6's compiler and loads Delphi 6's design packages and experts, Delphi 1-3's
   experts and version control managers included.
 - **IDE**: the look of the running Windows - visual styles, flat menus and tool bars, modern icons,
   light and dark themes - and UTF-8 as its code page, so captions, property values and file names
@@ -773,7 +773,7 @@ The first release.
   coloured by kind, code folding, a navigation bar, multiple carets, highlighting of brackets,
   blocks and names, markers on the scroll bar, typing aids and zoom. Every unit has a class
   diagram, and every file a history of its versions, compared with the current text.
-- **Code insight**: Error Insight in Delphi 7's compiler's words, completion while you type, tips
+- **Code insight**: Error Insight in Delphi 6's compiler's words, completion while you type, tips
   coloured as code, and value tips as trees while the program is stopped.
 - **Formatter**: *Format Source* and *Format Project Sources* with RAD Studio's formatter options
   and presets; a result that would not keep every token changes nothing.
@@ -789,51 +789,51 @@ The first release.
   newest RAD Studio's compiler.
 - **Debugger**: Local Variables and the Watch List open objects and records as trees, and the debug
   views keep what you opened from one stop to the next.
-- **Experts**: experts' windows dock like D7 Studio's own views, and unloading an expert package is
-  safe. Two experts of D7 Studio's own: the AI assistant (*View ▸ AI Assistant*), a chat that
+- **Experts**: experts' windows dock like D6 Studio's own views, and unloading an expert package is
+  safe. Two experts of D6 Studio's own: the AI assistant (*View ▸ AI Assistant*), a chat that
   reads, edits and compiles the code and changes forms, asking before every change; and Git
   (*View ▸ Git*, *View ▸ Git History*): the changes, history, diffs and blame of the project's
   repository.
-- **migrate**: carries an existing Delphi 7 configuration - options, packages, experts, tools and
-  environment variables - into D7 Studio's settings, from Setup's last page or the *Tools* menu.
-- **RTL/VCL**: Delphi 7 Update 1's RTL and VCL, modernized and binary compatible: existing DCUs and
+- **migrate**: carries an existing Delphi 6 configuration - options, packages, experts, tools and
+  environment variables - into D6 Studio's settings, from Setup's last page or the *Tools* menu.
+- **RTL/VCL**: Delphi 6 Update 2's RTL and VCL, modernized and binary compatible: existing DCUs and
   packages still link and load. UTF-8 as a program's code page (`ModernManUtf8`); per-monitor DPI
   awareness V2 (`ModernMan`); the Common Item Dialog, task dialogs, the modern folder picker and
   Explorer's list and tree views; placement on every monitor; the Windows API up to Windows 11;
-  FastMM4 as the memory manager; fixes of Delphi 7 bugs.
-- **Setup**: installs into an installed Delphi 7 with Update 1 and patches its RTL/VCL in place
+  FastMM4 as the memory manager; fixes of Delphi 6 bugs.
+- **Setup**: installs into an installed Delphi 6 with Update 2 and patches its RTL/VCL in place
   from differences only, after checking every file it patches; it backs up what it replaces, and
-  uninstalling gives Delphi 7 its own files back. A newer setup updates D7 Studio in place and keeps
-  its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 7's help on
+  uninstalling gives Delphi 6 its own files back. A newer setup updates D6 Studio in place and keeps
+  its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 6's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...HEAD
-[1.1.0.2]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...v1.1.0.2
-[1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1
-[1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0
-[1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3
-[1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2
-[1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1
-[1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0
-[1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0
-[1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0
-[1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4
-[1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3
-[1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2
-[1.0.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.0...v1.0.6.1
-[1.0.6.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.1...v1.0.6.0
-[1.0.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.0...v1.0.5.1
-[1.0.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.4.1...v1.0.5.0
-[1.0.4.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.4.0...v1.0.4.1
-[1.0.4.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.4...v1.0.4.0
-[1.0.3.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.3...v1.0.3.4
-[1.0.3.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.2...v1.0.3.3
-[1.0.3.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.1...v1.0.3.2
-[1.0.3.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.0...v1.0.3.1
-[1.0.3.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.2...v1.0.3.0
-[1.0.2.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.1...v1.0.2.2
-[1.0.2.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.0...v1.0.2.1
-[1.0.2.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.1.1...v1.0.2.0
-[1.0.1.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.1.0...v1.0.1.1
-[1.0.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.0.0...v1.0.1.0
-[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
+[Unreleased]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.2...HEAD
+[1.1.0.2]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.1...v1.1.0.2
+[1.1.0.1]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.0...v1.1.0.1
+[1.1.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.3...v1.1.0.0
+[1.0.9.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.2...v1.0.9.3
+[1.0.9.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.1...v1.0.9.2
+[1.0.9.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.0...v1.0.9.1
+[1.0.9.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.8.0...v1.0.9.0
+[1.0.8.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.7.0...v1.0.8.0
+[1.0.7.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.4...v1.0.7.0
+[1.0.6.4]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.3...v1.0.6.4
+[1.0.6.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.2...v1.0.6.3
+[1.0.6.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.1...v1.0.6.2
+[1.0.6.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.0...v1.0.6.1
+[1.0.6.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.5.1...v1.0.6.0
+[1.0.5.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.5.0...v1.0.5.1
+[1.0.5.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.4.1...v1.0.5.0
+[1.0.4.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.4.0...v1.0.4.1
+[1.0.4.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.4...v1.0.4.0
+[1.0.3.4]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.3...v1.0.3.4
+[1.0.3.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.2...v1.0.3.3
+[1.0.3.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.1...v1.0.3.2
+[1.0.3.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.0...v1.0.3.1
+[1.0.3.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.2...v1.0.3.0
+[1.0.2.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.1...v1.0.2.2
+[1.0.2.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.0...v1.0.2.1
+[1.0.2.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.1.1...v1.0.2.0
+[1.0.1.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.1.0...v1.0.1.1
+[1.0.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.0.0...v1.0.1.0
+[1.0.0.0]: https://github.com/iznoguuud/d6studio/releases/tag/v1.0.0.0

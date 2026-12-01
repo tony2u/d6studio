@@ -98,7 +98,7 @@ UnitOutputDir=..\dcu
 PackageDLLOutputDir=
 PackageDCPOutputDir=
 SearchPath=
-Packages=rtl;vcl;vclx;vcldb;dbrtl;designide;vclactnband
+Packages=rtl;vcl;vclx;vcldb;dbrtl;designide
 Conditionals=
 DebugSourceDirs=
 UsePackages=1
@@ -129,7 +129,7 @@ DLL=0
 Locale=1033
 CodePage=1252
 
-[D7 Studio]
+[D6 Studio]
 DebugDCUs=0
 ObjNamespaces=0
 ObjExportAll=0
@@ -153,13 +153,13 @@ Item0=..\dcu
 
 [Version Info Keys]
 CompanyName=
-FileDescription=D7 Studio
+FileDescription=D6 Studio
 FileVersion=1.1.0.2
 InternalName=D6Studio
 LegalCopyright=
 LegalTrademarks=
 OriginalFilename=D6Studio.exe
-ProductName=D7 Studio
+ProductName=D6 Studio
 ProductVersion=1.0.0.0
 Comments=
 

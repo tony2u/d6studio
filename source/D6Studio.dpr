@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 program D6Studio;
 
-{ D7 Studio - an IDE for Delphi 7 projects.
+{ D6 Studio - an IDE for Delphi 6 projects.
   D6Studio.exe [project.dpr | file.pas ...]
 
   The project opens in Delphi 7 as it is: D6Studio.dof holds the options (run-time packages,

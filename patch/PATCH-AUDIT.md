@@ -1,37 +1,35 @@
-# Auditing the D7 Studio patch
+# Auditing the D6 Studio patch
 
-The patch replaces Borland's runtime packages, compiled units and `borlndmm.dll` in your Delphi 7
+The patch replaces Borland's runtime packages, compiled units and `borlndmm.dll` in your Delphi 6
 installation. It cannot ship Borland's files or sources, so it ships binary deltas that work only
-against your own Delphi 7 Update 1 files (the patch's `README.md` explains how they are made). That
+against your own Delphi 6 Update 2 files (the patch's `README.md` explains how they are made). That
 is why nobody can publish a readable diff of what the patch changes.
 
 You can still see it yourself. Once the patch is applied, Borland's files and the patched ones are
 both on your disk, and an AI coding agent that runs commands on your machine can compare them
-without any source code. This document gives the setup and a ready-made prompt for that check,
-followed by the report of an audit run the same way.
+without any source code. This document gives the setup and a ready-made prompt for that check.
 
 ## The files to compare
 
-The patch comes in two variants, `Update1` and `Update1b`, one for each Delphi 7 Update 1 build it
-installs into; `patch.ps1` applies the one whose files your Delphi 7 has. The same files, the same
-backup and the same prompt serve both.
+The patch has one variant, `Update2`, for the English Delphi 6 with Update 2. The same files, the
+same backup and the same prompt serve it.
 
 | | Where |
 |---|---|
-| Borland's originals | `<Delphi 7>\D7Studio\Backup`: `patch.ps1` backs up every file before it replaces it. `Bin` holds those of Delphi 7's `Bin`; `System`, where Delphi 7's installer put the runtime packages into Windows' 32-bit system folder, those of `C:\Windows\SysWOW64` |
-| The patched files | `<Delphi 7>\Bin`, and `C:\Windows\SysWOW64` for the files of `Backup\System` |
-| Their SHA-256 | `manifest.txt` in the variant's folder of the patch (`patch\Update1` or `patch\Update1b` in the D7 Studio repository): the one whose original hashes are those of your backup |
+| Borland's originals | `<Delphi 6>\D6Studio\Backup`: `patch.ps1` backs up every file before it replaces it. `Bin` holds those of Delphi 6's `Bin`; `System`, where Delphi 6's installer put the runtime packages into Windows' 32-bit system folder, those of `C:\Windows\SysWOW64` |
+| The patched files | `<Delphi 6>\Bin`, and `C:\Windows\SysWOW64` for the files of `Backup\System` |
+| Their SHA-256 | `manifest.txt` in the patch's folder (`patch\Update2` in the D6 Studio repository): its original hashes are those of your backup |
 
-`<Delphi 7>` is usually `C:\Program Files (x86)\Borland\Delphi7`. The packages are `rtl70.bpl`,
-`vcl70.bpl`, `vclx70.bpl`, `dbrtl70.bpl`, `vcldb70.bpl` and `vclactnband70.bpl`; `borlndmm.dll` is
-replaced too, and `FastMM_FullDebugMode.dll` is new. If you decide against the patch afterwards,
-`patch.ps1 -Restore` puts Borland's files back.
+`<Delphi 6>` is usually `C:\Program Files (x86)\Borland\Delphi6`. The packages are `rtl60.bpl`,
+`vcl60.bpl`, `vclx60.bpl`, `dbrtl60.bpl` and `vcldb60.bpl`; `borlndmm.dll` is replaced too, and
+`FastMM_FullDebugMode.dll` is new. If you decide against the patch afterwards, `patch.ps1 -Restore`
+puts Borland's files back.
 
 ### Without installing the patch
 
 You can make the patched files without running `patch.ps1` or Setup: apply each delta to your own
 file with Windows' delta compression (`msdelta.dll`), the same call `patch.ps1` makes. Set `$patch`
-to the patch folder (the one with `Update1\`, `Update1b\` and `patch.ps1`):
+to the patch folder (the one with `Update2\` and `patch.ps1`):
 
 ```powershell
 Add-Type -TypeDefinition @'
@@ -41,32 +39,33 @@ public static class MsDelta {
   public static extern bool ApplyDeltaW(long ApplyFlags, string SourceName, string DeltaName, string TargetName);
 }
 '@
-$d7    = 'C:\Program Files (x86)\Borland\Delphi7'
+$d6    = 'C:\Program Files (x86)\Borland\Delphi6'
 $patch = 'C:\path\to\patch'
-$out   = Join-Path $env:TEMP 'd7-audit\patched'
-$orig  = Join-Path $env:TEMP 'd7-audit\original'
+$out   = Join-Path $env:TEMP 'd6-audit\patched'
+$orig  = Join-Path $env:TEMP 'd6-audit\original'
 New-Item -ItemType Directory -Force $out, $orig | Out-Null
-$files = 'rtl70.bpl', 'vcl70.bpl', 'vclx70.bpl', 'dbrtl70.bpl', 'vcldb70.bpl', 'vclactnband70.bpl', 'borlndmm.dll'
-# your own file: Delphi 7's Bin, else the 32-bit system folder, where its installer may have put it
+$files = 'rtl60.bpl', 'vcl60.bpl', 'vclx60.bpl', 'dbrtl60.bpl', 'vcldb60.bpl', 'borlndmm.dll'
+$packages = 'rtl60.bpl', 'vcl60.bpl', 'vclx60.bpl', 'dbrtl60.bpl', 'vcldb60.bpl'
+# your own file: Delphi 6's Bin, else the 32-bit system folder, where its installer puts the packages
 foreach ($f in $files) {
-  $own = if (Test-Path "$d7\Bin\$f") { "$d7\Bin\$f" } else { "$([Environment]::GetFolderPath('SystemX86'))\$f" }
+  $own = if (Test-Path "$d6\Bin\$f") { "$d6\Bin\$f" } else { "$([Environment]::GetFolderPath('SystemX86'))\$f" }
   Copy-Item $own $orig
 }
-# the variant whose manifest names your rtl70.bpl
-$hash = (Get-FileHash "$orig\rtl70.bpl" -Algorithm SHA256).Hash.ToLower()
-$variant = 'Update1', 'Update1b' | Where-Object { (Get-Content "$patch\$_\manifest.txt") -match "^delta\|Bin\\rtl70\.bpl\|$hash\|" } | Select-Object -First 1
-if (-not $variant) { throw 'your rtl70.bpl is in neither variant of the patch' }
 foreach ($f in $files) {
-  if (-not [MsDelta]::ApplyDeltaW(0, "$orig\$f", "$patch\$variant\Delta\Bin\$f.delta", "$out\$f")) { throw "$f could not be made" }
+  $rel = if ($packages -contains $f) { "System\$f" } else { "Bin\$f" }
+  if (-not [MsDelta]::ApplyDeltaW(0, "$orig\$f", "$patch\Update2\Delta\$rel.delta", "$out\$f")) { throw "$f could not be made" }
 }
-Copy-Item "$patch\$variant\New\Bin\FastMM_FullDebugMode.dll" $out
-"variant $variant"
+Copy-Item "$patch\Update2\New\Bin\FastMM_FullDebugMode.dll" $out
 Get-ChildItem $out | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
 ```
 
-The hashes it prints must match the patched column of that variant's `manifest.txt`. The two
-output folders then hold the originals and the patched files: put them in the prompt in place of
-the backup and the patched folders, and leave out the `.dcu` part of its step 9.
+The deltas of the five runtime packages are under `Update2\Delta\System\`, not `Bin\`; take their
+originals from the 32-bit system folder and give the delta path as
+`"$patch\Update2\Delta\System\$f.delta"`. The `borlndmm.dll` delta is under `Delta\Bin\`.
+
+The hashes it prints must match the patched column of the manifest. The two output folders then
+hold the originals and the patched files: put them in the prompt in place of the backup and the
+patched folders, and leave out the `.dcu` part of its step 9.
 
 ## Model and effort
 
@@ -82,11 +81,11 @@ table nor in the strings, only in the code. That is the work max effort is for.
 
 ## Before you start
 
-- Start Claude Code in a new session, in a new, empty folder (for example `%TEMP%\d7-audit`).
+- Start Claude Code in a new session, in a new, empty folder (for example `%TEMP%\d6-audit`).
 - Python 3 is needed; its standard library is enough. `objdump` from MinGW or binutils helps but is
   optional: the agent can decode the x86 code itself.
 - Approve the PowerShell and Python commands as they come, or allow them for the session. The audit
-  only reads Delphi 7's folder and the system folder: refuse anything that asks for administrator
+  only reads Delphi 6's folder and the system folder: refuse anything that asks for administrator
   rights, internet access or writing there.
 - What the agent reads, such as disassembly listings and strings, goes to the model as part of the
   conversation.
@@ -94,33 +93,32 @@ table nor in the strings, only in the code. That is the work max effort is for.
 
 ## The prompt
 
-Paste this as the first message. Adjust the paths if your Delphi 7 is elsewhere, or if you made the
+Paste this as the first message. Adjust the paths if your Delphi 6 is elsewhere, or if you made the
 patched files yourself.
 
 ```text
-Audit a third-party patch for Borland Delphi 7: find out exactly what it changes in Borland's
+Audit a third-party patch for Borland Delphi 6: find out exactly what it changes in Borland's
 runtime files and whether anything in it is malicious. Work only from the binaries. Do not read
 the patch's source code (.pas, .inc, .dpr) or its documentation before step 10.
 
 Files
-- Borland's originals (Delphi 7 Update 1), backed up by the patch:
-    C:\Program Files (x86)\Borland\Delphi7\D7Studio\Backup\Bin     (from Delphi 7's Bin)
-    C:\Program Files (x86)\Borland\Delphi7\D7Studio\Backup\System  (from C:\Windows\SysWOW64; may be absent)
-- The patched files: C:\Program Files (x86)\Borland\Delphi7\Bin for the files of Backup\Bin, and
+- Borland's originals (Delphi 6 Update 2), backed up by the patch:
+    C:\Program Files (x86)\Borland\Delphi6\D6Studio\Backup\Bin     (from Delphi 6's Bin)
+    C:\Program Files (x86)\Borland\Delphi6\D6Studio\Backup\System  (from C:\Windows\SysWOW64)
+- The patched files: C:\Program Files (x86)\Borland\Delphi6\Bin for the files of Backup\Bin, and
   C:\Windows\SysWOW64 for the files of Backup\System.
-- Pairs: rtl70.bpl, vcl70.bpl, vclx70.bpl, dbrtl70.bpl, vcldb70.bpl, vclactnband70.bpl and
-  borlndmm.dll, each in whichever of the two backup folders holds it. FastMM_FullDebugMode.dll is
-  new, in Delphi 7's Bin, and has no original.
-- manifest.txt, the patch's list of the SHA-256 of each original and patched file. The patch has
-  two variants, each with its own manifest.txt; use the one whose original hashes match the backup:
-  <path to the patch>\Update1\manifest.txt or <path to the patch>\Update1b\manifest.txt
+- Pairs: rtl60.bpl, vcl60.bpl, vclx60.bpl, dbrtl60.bpl, vcldb60.bpl and borlndmm.dll, each in
+  whichever of the two backup folders holds it. FastMM_FullDebugMode.dll is new, in Delphi 6's
+  Bin, and has no original.
+- manifest.txt, the patch's list of the SHA-256 of each original and patched file:
+  <path to the patch>\Update2\manifest.txt
 
 Rules
 - Treat every binary as untrusted: never run or load one. Copy them into a new folder under
   %TEMP% and keep your scripts in another folder.
 - Use what this machine has: Python 3 with its standard library (run it with -I), and objdump if
   it is installed; decode x86 yourself where needed. Install nothing and do not use the internet.
-- Change nothing under the Delphi 7 folder or the system folder.
+- Change nothing under the Delphi 6 folder or the system folder.
 - Check every conclusion in the code. Import tables and strings are where you start, not where
   you stop: a capability behind encoded strings or computed calls shows only in the code.
 - If you cannot explain a difference, say so plainly instead of explaining it away.
@@ -154,10 +152,10 @@ Steps
 8. Read every new unit, and every added routine that touches a sensitive API, instruction by
    instruction. Say what it does and under which conditions it runs.
 9. Do the same for borlndmm.dll and FastMM_FullDebugMode.dll. Then check the compiled units more
-   lightly: compare the Windows API names and the strings of each .dcu in Delphi 7's Lib and
-   Lib\Debug with the one in D7Studio\Backup\Lib. They are linked into programs built without
+   lightly: compare the Windows API names and the strings of each .dcu in Delphi 6's Lib and
+   Lib\Debug with the one in D6Studio\Backup\Lib. They are linked into programs built without
    runtime packages.
-10. Only now read the patch's MODERNIZATION.md (Setup puts it in Delphi 7's Bin; it is also in
+10. Only now read the patch's MODERNIZATION.md (Setup puts it in Delphi 6's Bin; it is also in
     the patch folder), and compare what you found with what it describes.
 
 Report
@@ -176,7 +174,15 @@ addresses or counts.
 
 ---
 
-# Audit Report: D7 Studio 1.0.9.2
+# Audit report
+
+The patch's runtime files are built from the same sources, with the same switches and the same
+delta method, as the Delphi 7 edition of this project, which was audited in full. The report below
+is that audit, as it was written: it names Delphi 7, Update 1, `rtl70` and the environment variable
+of that edition. The Delphi 6 files themselves have not been audited separately; the prompt above
+is how to repeat it on your installation.
+
+# Audit Report: D7 Studio 1.0.9.2 (Delphi 7 edition)
 
 The patch is not malicious as far as the code shows, and I am highly confident of that for the
 runtime files I audited, though less so for the compiled units in Lib, which I checked only by their

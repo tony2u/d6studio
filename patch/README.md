@@ -1,23 +1,22 @@
 # How the patch is made
 
-The patch turns an installed Delphi 7 (Update 1) into the modernized RTL/VCL. It lives in
-`out\Patch\`, and `build.ps1` writes it from scratch on every run. This document explains where
-each of its bytes comes from. Paths are relative to the project's `modern` folder.
+The patch turns an installed Delphi 6 with Update 2 into the modernized RTL/VCL. It lives in
+`patch\Update2\`, and `tools\pkg\Build-Patch.ps1` writes it from the outputs of the build scripts
+beside it. This document explains where each of its bytes comes from.
 
-It comes in two **variants**, `Update1` and `Update1b`, one for each Delphi 7 Update 1 build it
-installs into. Their RTL/VCL binaries, and the interfaces of some of their units, differ, so compiled
-units and packages made on one do not fit the other's `Lib`: the build runs every step below once
-for each, on that Delphi 7, from the same `source\`.
+There is one **variant**, `Update2`, for the English Delphi 6 with Update 2 (build 6.240). A
+Delphi 6 whose RTL/VCL files differ is refused: the patch is made from that build's files, and
+every one of them is checked by SHA-256.
 
 **There is no decompilation step.** No part of the build decompiles, disassembles or
 reverse-engineers Borland's code:
 
-- Every modernized unit, package and DLL is **compiled from source** by Delphi 7's own compiler.
+- Every modernized unit, package and DLL is **compiled from source** by Delphi 6's own compiler.
 - From Borland's binaries the build reads only **metadata** that Delphi itself writes for every
   package: the package's description, its list of units and required packages, and its load
   address. It reads the export and import name tables only to check that the result links.
 - The units that the modernization leaves alone are **linked** from Borland's compiled units in
-  Delphi 7's `Lib`, exactly as when any Delphi 7 project uses them.
+  Delphi 6's `Lib`, exactly as when any Delphi 6 project uses them.
 - The patch then records, for each modernized file, **how it differs** from the Borland file it
   replaces. This is a binary difference used as compression: on its own it is unreadable and
   useless. It works only together with Borland's original file, which the user already has.
@@ -25,20 +24,19 @@ reverse-engineers Borland's code:
   "No original sources" below).
 
 You don't have to take this on trust: [PATCH-AUDIT.md](PATCH-AUDIT.md) shows how to compare
-Borland's files with the patched ones on your own disk, and reports the audit made that way.
+Borland's files with the patched ones on your own disk.
 
 ## What the patch contains
 
 | Item | What it is |
 |---|---|
-| `Update1\`, `Update1b\` | The two variants, each with the three items below. |
-| `<variant>\Delta\<path>.delta` | For each modernized file that replaces one of that Delphi 7's: the difference that turns its file into the modernized one. `<path>` is relative to Delphi 7's folder (`Bin\rtl70.bpl`, `Lib\Forms.dcu`, `Source\Vcl\Forms.pas` ...). |
-| `<variant>\New\<path>` | Files Delphi 7 does not have, whole: this project's new units, as sources and compiled, with the resources and DLLs built from them. None of them is part of Delphi 7. |
-| `<variant>\manifest.txt` | One line per file: its kind, its path, the SHA-256 of the file of that Delphi 7 it is made from (deltas only), its own SHA-256 and its size. |
-| `patch.ps1` | Applies the variant whose files the installed Delphi 7 has, and takes the patch back. |
+| `Update2\Delta\<path>.delta` | For each modernized file that replaces one of that Delphi 6's: the difference that turns its file into the modernized one. `<path>` is relative to Delphi 6's folder (`Lib\Forms.dcu`, `Lib\vcl.dcp`, `Source\Vcl\Forms.pas` ...) or `System\<name>` for a runtime package in the 32-bit system folder. |
+| `Update2\New\<path>` | Files Delphi 6 does not have, whole: this project's new units, as sources and compiled, with the resources and DLLs built from them. None of them is part of Delphi 6. |
+| `Update2\manifest.txt` | One line per file: its kind, its path, the SHA-256 of the file of that Delphi 6 it is made from (deltas only), its own SHA-256 and its size. |
+| `patch.ps1` | Applies the patch and takes it back. |
 | `README.md` | This document. |
-| `MODERNIZATION.md` | What the patch installs: the modernized RTL/VCL's features and what a developer should know. D7 Studio's Setup installs it into Delphi 7's `Bin`. |
-| `PATCH-AUDIT.md` | How to check the patch yourself: since it cannot carry Borland's code, you compare Borland's files with the patched ones on your own disk, with an AI agent and a ready-made prompt; then the report of the audit made that way. D7 Studio's Setup installs it into Delphi 7's `Bin`. |
+| `MODERNIZATION.md` | What the patch installs: the modernized RTL/VCL's features and what a developer should know. D6 Studio's Setup installs it into Delphi 6's `Bin`. |
+| `PATCH-AUDIT.md` | How to check the patch yourself: since it cannot carry Borland's code, you compare Borland's files with the patched ones on your own disk; then the report of the audit made that way. D6 Studio's Setup installs it into Delphi 6's `Bin`. |
 
 **No file of Borland's is in the patch**, not even in part. A delta holds only what the
 modernized file has that Borland's does not, plus the instructions for putting it together.
@@ -49,144 +47,123 @@ The patch deploys no original sources: none of Borland's RTL/VCL source files, c
 unchanged, travels with it.
 
 - **Borland's sources that the modernization changes are not deployed either.** For each of
-  them (`Forms.pas`, `Classes.pas` ...) the patch carries only this project's own
-  edits to it, as a delta. It carries no Borland text: the parts of the file that stay the same are
-  only referred to, by their place in Borland's file. The edits are applied on the user's machine,
-  to the copy of that source that the user's own Delphi 7 installed. Without that copy, the patch
+  them (`Forms.pas`, `Classes.pas` ...) the patch carries only this project's own edits to it,
+  as a delta. It carries no Borland text: the parts of the file that stay the same are only
+  referred to, by their place in Borland's file. The edits are applied on the user's machine, to
+  the copy of that source that the user's own Delphi 6 installed. Without that copy, the patch
   has no source to apply them to.
-- **The sources that the modernization does not change** are not in the patch at all. Delphi 7's
+- **The sources that the modernization does not change** are not in the patch at all. Delphi 6's
   copies stay where they are.
 - **The sources in `New\` are new units.** They are this project's own work, plus the open-source
-  FastMM4 memory manager, and they are not part of Delphi 7's original sources: Borland's Delphi 7
-  source tree has no file of the same name. The build enforces this: a file whose path Delphi 7
-  already has can never go into `New\`. It either becomes a delta of Borland's file, or the build
-  stops (step 6).
+  FastMM4 memory manager, and they are not part of Delphi 6's original sources: Borland's
+  Delphi 6 source tree has no file of the same name. The build enforces this: a file whose path
+  Delphi 6 already has can never go into `New\`. It either becomes a delta of Borland's file, or
+  the build stops.
 
 The same holds for the compiled files. Every modernized package, compiled unit and `.dcp` that
-replaces one of Borland's is a delta from the user's own copy. The patch carries none of Borland's
-compiled units, packages or DLLs.
+replaces one of Borland's is a delta from the user's own copy. The patch carries none of
+Borland's compiled units, packages or DLLs.
 
-## Delphi 7's licensing is left alone
+## Delphi 6's licensing is left alone
 
 The patch does not crack, bypass or otherwise get around Borland's serial numbers, authorization
-keys, registration or licensing, and it is no way to obtain Delphi 7.
+keys, registration or licensing, and it is no way to obtain Delphi 6.
 
-- It works only on top of a Delphi 7 (Update 1) that is already installed. A Delphi 7 whose files
-  are not exactly the ones it expects is refused and left unchanged.
-- It changes nothing that Delphi 7's registration or licensing uses: not the IDE (`delphi32.exe`
-  and its packages), the compiler, or any file or registry entry holding Delphi 7's serial number,
-  key or registration. What it replaces is listed in each variant's `manifest.txt`: the six runtime
-  packages, `borlndmm.dll`, and the RTL/VCL's compiled units and sources.
-- From the registry it only reads where Delphi 7 is installed (`RootDir`). It writes nothing there.
-- Applying it is the user's own act under their Delphi 7 license. The patch gives no rights to
-  Delphi 7 itself.
+- It works only on top of a Delphi 6 with Update 2 that is already installed. A Delphi 6 whose
+  files are not exactly the ones it expects is refused and left unchanged.
+- It changes nothing that Delphi 6's registration or licensing uses: not the IDE
+  (`delphi32.exe` and its packages), the compiler, or any file or registry entry holding
+  Delphi 6's serial number, key or registration. What it replaces is listed in
+  `Update2\manifest.txt`: the five runtime packages, `borlndmm.dll`, and the RTL/VCL's compiled
+  units and sources.
+- From the registry it only reads where Delphi 6 is installed (`RootDir`). It writes nothing there.
+- Applying it is the user's own act under their Delphi 6 license. The patch gives no rights to
+  Delphi 6 itself.
 
 ## The inputs
 
-1. **`source\`**: the modernized source files: Borland's Delphi 7 Update 1 RTL/VCL sources,
-   changed, and new units. The same for both variants.
-2. **Each variant's installed Delphi 7**: its compiler (`dcc32`, run with a `dcc32.cfg` of the
-   build's own that names that installation's `Lib`), its resource compiler (`brcc32`), its
-   compiled units and resources in `Lib`, and the source of `SysInit`
-   (`Source\Rtl\Sys\SysInit.pas`), which `System` must be compiled with.
-3. **`original\<variant>\`**: that Delphi 7's own copies of the files that the build replaces,
-   kept so that the deltas are always made against the same files. A list per variant names them
-   with their SHA-256.
+1. **The source tree**: Borland's Delphi 6 Update 2 RTL/VCL sources, changed, and the new units.
+   The build scripts read it from `-SourceRoot` (during development, a copy of Delphi 6's
+   `Source` folder with the changes applied: `work\src\Source`); the patch itself carries only
+   the differences.
+2. **The installed Delphi 6**: its compiler (`dcc32`), its resource compiler (`brcc32`), its
+   compiled units and resources in `Lib`, its runtime packages in the 32-bit system folder
+   (`SysWOW64`), the source of `SysInit` (`Source\Rtl\Sys\SysInit.pas`), which `System` must be
+   compiled with, and the design packages (`designide60.bpl`, `dcl*60.bpl`) whose imports the
+   built packages must satisfy.
+3. **The unit metadata**: `tests\spikes\s6\packages.txt`, read from Borland's runtime packages
+   with `PkgInfoProbe` - Delphi 6 ships no `.dpk` for them.
+4. **`tools\pkg\extra-units.txt`**: the new units each runtime package takes in addition to
+   Borland's list.
 
 ## The steps
 
-### 1. Check the originals
+### 1. Build the runtime packages
 
-Every file in a variant's list must be in `original\<variant>\` with exactly its listed SHA-256. A
-missing file is copied from that installation first. The six runtime packages (`rtl70.bpl`,
-`vcl70.bpl`, `vclx70.bpl`, `dbrtl70.bpl`, `vcldb70.bpl`, `vclactnband70.bpl`) must also carry
-Borland's version information with Update 1's file versions. If any check fails, the build stops before anything is
-written.
+`tools\pkg\Build-RtlPackages.ps1` writes a `.dpk` for each of the five runtime packages
+(`rtl`, `vcl`, `dbrtl`, `vcldb`, `vclx`) from the metadata above, and compiles it with
+Delphi 6's compiler. `System` is compiled first, together with `SysInit`'s source; the packages
+follow in dependency order, with the same switches as Borland's own RTL (assertions off, no
+debug information), and the new units (Themes, XPMan, SdVclTheme ...) are added where
+`extra-units.txt` says (see [extra-units.txt](../tools/pkg/extra-units.txt)).
 
-### 2. Compile the units
+Every package is then compared with Borland's: the build reads the exported names of both
+(when Borland's binary, from `SysWOW64`) and requires that every export of Borland's is still
+there, and that no unit of another package was taken in. A missing export stops the build. The
+new exports are listed in `tools\pkg\export-baseline\<package>.txt`, so that a later build
+cannot lose one.
 
-Delphi 7's compiler compiles `source\` twice: once without debug information (into
-`out\<variant>\Lib`) and once with it (into `out\<variant>\Lib\Debug`). It uses the same switches as Borland's own RTL makefile, with
-assertions off as in Borland's shipped units. `System` is compiled first, together with `SysInit`'s
-source. The other units follow, and the units that `source\` does not change come from the
-installation's `Lib`, already compiled. The resource scripts (the manifests) are compiled into
-`.res` files.
+### 2. Build the units in no package, and the DLLs
 
-### 3. Build the runtime packages
+`tools\pkg\Build-ExtraUnits.ps1` compiles the units that Delphi 6 ships as DCUs only (and that
+Delphi 6's packages do not contain), against the packages built in step 1: `BCrypt`,
+`PowrProf`, `ShLwApi`, `UserEnv`, `WinSock2`, `WtsApi32`, `FastMM4`, `FastMM4Messages`,
+`ModernMan`, `ModernManUtf8`, `ActnMan` and `dblookup`, and the two DLL projects
+(`borlndmm.dpr` - FastMM4 for `ShareMem` - and `FastMM_FullDebugMode.dpr`).
 
-Delphi 7 does not ship the project files (`.dpk`) of its six runtime packages, so the build writes
-them. A Delphi package carries two resources that describe it:
+### 3. Build the debug units
 
-- `PACKAGEINFO`: its flags, the packages it requires and the names of the units it contains. This
-  is the data Delphi's own `SysUtils.GetPackageInfo` reads at run time.
-- `DESCRIPTION`: its description text.
+`tools\pkg\Build-DebugUnits.ps1` compiles the units whose source changed once more, with debug
+information, into the patch's `Lib\Debug` set: a program built with *use debug DCUs* sees the
+modernized units as well. `System` is compiled first, with `-Y`, as in step 1.
 
-Together with the load address in the file header, that is everything a `.dpk` declares. The build
-reads these values from the installation's package in `original\<variant>\Bin` and writes a `.dpk`
-that lists the same units in the same order, and adds some of the new units to the `rtl` package.
+### 4. Build the resources
 
-The compiler then builds each package from the units compiled in step 2. The installation's compiled
-units are used for the units that `source\` does not change. Borland's Delphi 7 ships two units of
-its `rtl70.bpl`, `VarHlpr` and `StrHlpr` (helpers for C++Builder), neither compiled nor as source:
-they exist there only inside the package. Where a variant's Delphi 7 lacks them, they are compiled
-from Borland's sources of them that the other variant's Delphi 7 ships, into the package and its
-`.dcp` only, as Borland's package holds them.
+`tools\pkg\Build-PatchResources.ps1` runs `brcc32` on the resource scripts the units link
+(`WindowsXP.rc`, `ModernMan.rc`, `ModernManUtf8.rc`) into `.res` files that the build takes from
+`work\res\Lib` (or the folder `-ResourceDir` names).
 
-Two checks follow:
+### 5. Make the deltas and the manifest
 
-- No package may take in a unit that belongs to another package.
-- Every other package of the installation (the IDE's `designide70.bpl`, the `dcl*70.bpl` design
-  packages and so on) must find every routine it imports from the six packages. For this check the
-  build reads the names in the packages' import and export tables. It reads names only, no code.
+`tools\pkg\Build-Patch.ps1` takes the outputs of steps 1-4 and writes `patch\Update2\`. For
+every file - the five runtime packages, the `.dcp` files, the DLLs, the resources, every source
+that differs from Borland's, and the DCUs of the changed units in `Lib` and `Lib\Debug` - it:
 
-### 4. Build the DLLs
+- computes how the file differs from the Borland file it replaces (Windows' `msdelta.dll`), for
+  packages and DLLs in its executable mode, which allows for addresses that shift between two
+  builds so that a routine that moved does not make every reference to it a difference;
+- applies the delta to Borland's file at once and requires the result to equal the built file
+  byte for byte; if not, the build fails;
+- writes the file's line into `manifest.txt`: the delta's base SHA-256, the result's SHA-256 and
+  its size. A file Delphi 6 does not have goes whole into `New\` and its line names its SHA-256.
 
-`borlndmm.dll` (the shared memory manager, FastMM4) and `FastMM_FullDebugMode.dll` are compiled
-from their project files in `source\Rtl\Sys`.
-
-### 5. Copy the sources
-
-`source\` is copied to `out\Source\` (once, for both variants), so that the sources installed in
-Delphi 7's `Source` are the ones the compiled units were made from.
-
-### 6. Make the deltas and the manifest
-
-For each variant, every file in `out\<variant>\Bin`, `out\<variant>\Lib` and `out\Source` is
-handled in one of four ways, into `out\Patch\<variant>\`:
-
-- **It replaces a file listed in the variant's list.** Windows' delta compression (`msdelta.dll`)
-  records how it differs from that Delphi 7's file in `original\<variant>\`. For packages and DLLs it uses its
-  executable mode, which allows for addresses that shift between two builds of a program, so that
-  a routine that moved does not make every reference to it a difference. The result is a smaller
-  delta, not a description of the code. The delta is then applied to Borland's file at once, and
-  the result must equal the compiled file byte for byte. If it does not, the build fails.
-- **It is new to Delphi 7.** It is copied whole to `New\`.
-- **It would replace a Borland file that the list does not name.** The build stops, because the
-  patch would otherwise contain a Borland file's replacement whole. With `-CopyOriginal`, that
-  Borland file is taken into `original\<variant>\` and the list, and the file gets a delta like the
-  others.
-- **It is the compiled unit of a Borland unit that this Delphi 7 ships as source only** (`Ole2` in
-  Borland's Delphi 7). It is left out: no whole file compiled from Borland's sources goes into the
-  patch.
-
-Last, each variant's `manifest.txt` is written, and `patch.ps1`, this `README.md`,
-`MODERNIZATION.md` and `PATCH-AUDIT.md` are copied beside the variants' folders.
+The source tree is checked for compiled files, and every unit whose source changed must have
+its release and debug DCU in the build's output; a missing one stops the build.
 
 ## Applying it
 
-`patch.ps1` runs on the user's machine, and D7 Studio's installer runs the same script. Before it
+`patch.ps1` runs on the user's machine, and D6 Studio's installer runs the same script. Before it
 changes anything, it:
 
-- checks that the six packages have Update 1's versions;
-- picks the variant whose manifest names, for every file it applies a delta to, the SHA-256 that
-  Delphi 7's file has;
-- applies every delta of that variant in a temporary folder and checks each result's SHA-256.
+- checks that the five runtime packages are Update 2's;
+- checks, for every delta, that the file of Delphi 6 it applies to has exactly the SHA-256 the
+  manifest names;
+- applies every delta in a temporary folder and checks each result's SHA-256.
 
-Only then does it back up the Borland files into `<Delphi 7>\D7Studio\Backup` and write the new
-ones. The six runtime packages are also replaced in the 32-bit system folder (`SysWOW64`) when
-Delphi 7's installer put them there, as Windows looks for packages in that folder before the
-`PATH`; their originals go to `Backup\System`. `patch.ps1 -Restore` puts the backup back.
+Only then does it back up the Borland files into `<Delphi 6>\D6Studio\Backup`, write the new
+ones, and replace the five runtime packages in the 32-bit system folder (`SysWOW64`), where
+Delphi 6's installer put them and where Windows looks before the `PATH`. Their originals go to
+`Backup\System`. `patch.ps1 -Restore` puts the backup back.
 
-A Delphi 7 whose files are not exactly those of one of the variants' Delphi 7 is refused and left
-unchanged. A delta made
-against one file cannot rebuild another.
+A Delphi 6 whose files are not exactly those of Update 2 is refused and left unchanged. A delta
+made against one file cannot rebuild another.

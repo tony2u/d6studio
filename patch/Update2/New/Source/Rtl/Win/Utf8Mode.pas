@@ -37,7 +37,7 @@ unit Utf8Mode;
   DispatchMessageA shims), so native controls receive the real character.
 
   Nothing in this unit does anything unless GetACP = CP_UTF8. Set the
-  environment variable D7_UTF8_SHIMS=0 to disable the import redirection. }
+  environment variable D6_UTF8_SHIMS=0 to disable the import redirection. }
 
 {$ALIGN ON}
 {$MINENUMSIZE 4}
@@ -110,7 +110,7 @@ function Utf8ShimsInstalled: Integer;
   start-up and by SysUtils.LoadPackage, before the new package initializes;
   call it after loading Delphi DLLs in other ways. Modules already handled
   are left as they are. Does nothing outside UTF-8 mode or when
-  D7_UTF8_SHIMS=0. }
+  D6_UTF8_SHIMS=0. }
 procedure InstallUtf8ShimsForModules;
 
 { Detects UTF-8 mode and installs the shims, once. Runs in the initialization
@@ -1472,7 +1472,7 @@ function ShimsDisabledByEnvironment: Boolean;
 var
   Buf: array[0..7] of Char;
 begin
-  Result := (GetEnvironmentVariable('D7_UTF8_SHIMS', Buf, SizeOf(Buf)) > 0) and (Buf[0] = '0');
+  Result := (GetEnvironmentVariable('D6_UTF8_SHIMS', Buf, SizeOf(Buf)) > 0) and (Buf[0] = '0');
 end;
 
 var

@@ -1097,6 +1097,45 @@ D7 的 `TPageControl.WMEraseBkGnd` 在非 `tsTabs` 样式下用控件自己的�
 - 补丁 186 文件：`-Check`、应用（186 个 SHA 全对）、回滚（4657 个文件逐字节一致）都通过；`patch.ps1 -Check` 对真实安装通过。
 - IDE `ide-37`：designide 关卡通过、启动、F9 运行 `Project1`；PrintWindow 截图与 `ide-36` 仅差标题栏 1x9 px（噪声）。
 
+### 11.24 文档从 D7 口径改写为 D6（2026-12-01）
+
+**A. 范围**
+
+用户要求“文档从 D7 → D6”。改写了全部面向用户的文档：
+
+- `README.md`（顶层）、`source/README.md`、`source/FEATURES.md`、`RELEASE-NOTES.md`；
+- `patch/README.md`（按**当前 D6 构建链**重写，不再是 d7studio 的 `build.ps1`/双变体流程）、`patch/MODERNIZATION.md`（`source/MODERNIZATION.md` 同步为同一份）、`patch/PATCH-AUDIT.md`；
+- `components/W11/README.md`、`components/W11/demo/README.md`、`demos/modern/README.md`；
+- `source/experts/{aiharness,git,kit}/README.md`、`source/THIRD-PARTY-NOTICES.md`、`LICENSE.txt`。
+
+替换口径：产品名 `D7 Studio`→`D6 Studio`；宿主 `Delphi 7 (Update 1)`→`Delphi 6 (Update 2, build 6.240)`；包名 `rtl70/vcl70/...`→`rtl60/vcl60/...`；单一变体 `Update2`；仓库链接 `d7studio`→`d6studio`；帮助文件 `d7.hlp`/`d7vcl.hlp`→`delphi6.hlp`/`del6vcl.hlp`；注册表键 `Delphi\7.0`→`Delphi\6.0`。
+
+**B. 保留的 D7 提法（有意）**
+
+- `patch/MODERNIZATION.md` 一句：“a panel that should take its parent's background, **as Delphi 7's VCL makes it**, calls `SdVclTheme.SetParentBackground(Panel, True)`”——D6 没有 `ParentBackground` 属性，不能照 D7 那句写“设 `ParentBackground = False`”；这是补丁提供的替代调用。
+- `patch/PATCH-AUDIT.md` 末尾的审计报告是 **D7 版审计的原文**，前面加了一段说明：D6 的运行时文件用同样的源码、开关和 delta 方法构建，但没有单独审计；上面给出了在 D6 上复跑的提示词。
+- 内部文档（`PLAN.md`、`tools/merge/README.md`、`tools/pkg/extra-units.txt`、`tests/spikes/*`）保留 D7 提法，因为讲的是 D7 源码/工具本身。
+
+**C. 同时修正的 D7 残留（功能相关）**
+
+- `source/D6Studio.dof`：`[D7 Studio]` 段改 `[D6 Studio]`（代码里的 `ThemeSection` 已改成 `'D6 Studio'`，否则 IDE 打开自己的工程读不到 DPI/UTF-8/Manifest 选项）；`Packages` 去掉 D6 没有的 `vclactnband`；版本信息键 `FileDescription/ProductName` 改 `D6 Studio`。
+- `source/D6Studio.manifest` 的 `<description>` 改 `D6 Studio`。
+- `source/D6Studio.default.ini` 的说明文字改 D6。
+- 主题文件扩展 `*.d7theme`→`*.d6theme`（`SdEditorThemes.pas`/`SdSciEdit.pas`），宏文件 `*.d7macros`→`*.d6macros`（`SdMacros.pas`/`SdMacrosView.pas`）。
+- UTF-8 shim 的环境变量 `D7_UTF8_SHIMS`→`D6_UTF8_SHIMS`（`Utf8Mode.pas`）。
+- 删除 `patch/Update1b/`（d7studio 的 D7 变体，181 个文件，在 D6 仓库里是残留；`patch.ps1` 与构建链只用 `Update2`）。
+
+**D. 验证**
+
+- `D6Studio.dof` 的段名与 `SdProject.ThemeSection` 一致（`'D6 Studio'`）。
+- 构建与冒烟：`d6all-32` 的 rtl 重编（`ExportOK`）→ `debug-34` → `Build-Patch`（186 文件）/`-Check` → 在 D6 副本上应用（186 SHA 全对）/回滚（4657 文件逐字节一致）；IDE `ide-38` 能构建并启动（改 `.dof`/manifest 后再出 `ide-39` 复核）。
+- 文档自检：相对链接全部存在、代码围栏成对；面向用户的文档中除上述有意保留外，不再有 `Delphi 7`/`D7 Studio`/`d7theme`/`d7macros`。
+
+**E. 待确认**
+
+- `components/W11` 与 `demos/modern` 在 D6 补丁上的实际编译/运行尚未验证（文档已按 D6 写）。
+- Setup 及其文档描述的行为随 Phase 5 落地。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；

@@ -1,191 +1,191 @@
-# D7 Studio
+# D6 Studio
 
-An IDE for Borland Delphi 7 projects, written in Delphi 7. It keeps the layout and the muscle
-memory of the Delphi 7 IDE, with the look of the running Windows. Its setup modernizes the
-installed Delphi 7's RTL and VCL in place: native Unicode, per-monitor DPI awareness and the
+An IDE for Borland Delphi 6 projects, written in Delphi 6. It keeps the layout and the muscle
+memory of the Delphi 6 IDE, with the look of the running Windows. Its setup modernizes the
+installed Delphi 6's RTL and VCL in place: native Unicode, per-monitor DPI awareness and the
 current Windows API.
 
 > [!IMPORTANT]
-> **To build D7 Studio, patch your Delphi 7 first.** D7 Studio's sources use the modernized
-> RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 7 does not have, so they
-> do not compile against it. Patch the Delphi 7 you build with by installing D7 Studio's setup, or
+> **To build D6 Studio, patch your Delphi 6 first.** D6 Studio's sources use the modernized
+> RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 6 does not have, so they
+> do not compile against it. Patch the Delphi 6 you build with by installing D6 Studio's setup, or
 > with `patch.ps1`, which comes with the patch, from an elevated PowerShell (see
-> [MODERNIZATION.md](MODERNIZATION.md)). Then open `D6Studio.dpr` in Delphi 7's IDE and build it: its
+> [MODERNIZATION.md](MODERNIZATION.md)). Then open `D6Studio.dpr` in Delphi 6's IDE and build it: its
 > `D6Studio.dof` builds it with runtime packages, `designide` among them - `DesignIntf` and the other
 > design-time units exist only in `designide.dcp`, so without them the compiler stops at "File not
 > found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll` from the repository's
 > `scintilla\` folder into the folder of the `D6Studio.exe` you built**: the build does not copy them, and
-> without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
-> editor. Use these, not a stock `Scintilla.dll` from scintilla.org: it lacks D7 Studio's changes, and
+> without them D6 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
+> editor. Use these, not a stock `Scintilla.dll` from scintilla.org: it lacks D6 Studio's changes, and
 > *Show parameter names* then stays greyed.
 
 ## Installing
 
 Requirements:
-- An installed Delphi 7 with Update 1 (Delphi 7.1: Help | About shows "Version 7.0 (Build 8.1)";
-  the Database supplemental may be on it too). Setup finds it through its registry key
-  (`RootDir`) and stops, with Delphi 7 unchanged, when there is none, when its runtime packages
-  are not Update 1's, or when a file it patches (packages, DCUs, DCPs, sources) is not byte for
-  byte the file of one of the Delphi 7 Update 1 builds the patch is made for, as shipped.
-- No other D7 Studio installed. Setup finds an installed one in Windows' list of programs:
-  - A D7 Studio that Setup installed into the same Delphi 7 is updated in place: its settings
+- An installed Delphi 6 with Update 2 (the English build: Help | About shows "Version 6.0
+  (Build 6.240)"). Setup finds it through its registry key
+  (`RootDir`) and stops, with Delphi 6 unchanged, when there is none, when its runtime packages
+  are not Update 2's, or when a file it patches (packages, DCUs, DCPs, sources) is not byte for
+  byte the file of that Delphi 6 build, as shipped.
+- No other D6 Studio installed. Setup finds an installed one in Windows' list of programs:
+  - A D6 Studio that Setup installed into the same Delphi 6 is updated in place: its settings
     stay (`D6Studio.ini` and the other files it keeps in `Bin`,
-    `HKEY_CURRENT_USER\Software\D6Studio`), and so does the backup of Delphi 7's files. For fresh
-    settings, uninstall it first (Windows' Settings, Apps). D7 Studio offers such updates itself:
+    `HKEY_CURRENT_USER\Software\D6Studio`), and so does the backup of Delphi 6's files. For fresh
+    settings, uninstall it first (Windows' Settings, Apps). D6 Studio offers such updates itself:
     *Help | Check for Updates...*, and once a day at start-up (*Tools | Environment Options |
     Preferences | Check for updates at start-up*), look for a newer release on GitHub; *Update*
-    downloads its setup, checks it against the release's SHA-256, closes D7 Studio and starts it.
+    downloads its setup, checks it against the release's SHA-256, closes D6 Studio and starts it.
   - Any other one Setup offers to remove first with its own uninstaller; if you say no, or it is
     still there afterwards, Setup stops. It stops too while an earlier installation's
-    `<Delphi 7>\D6Studio` folder is left.
+    `<Delphi 6>\D6Studio` folder is left.
 - Administrator rights.
-- Windows 10 1903 or later with the visual styles on. D7 Studio runs with UTF-8 as its code page.
+- Windows 10 1903 or later with the visual styles on. D6 Studio runs with UTF-8 as its code page.
   On an older Windows Setup says so and installs nothing. Windows XP cannot start Setup at all
   ("not a valid Win32 application"): Inno Setup 6 makes setups for Windows 7 and later.
 
-Setup changes Delphi 7's own folder:
+Setup changes Delphi 6's own folder:
 - **The RTL/VCL is patched in place.** Setup carries none of these files, neither Borland's nor
-  modernized ones: only the differences. It makes each modernized file from Delphi 7's own and
+  modernized ones: only the differences. It makes each modernized file from Delphi 6's own and
   its difference (with Windows' `msdelta.dll`), checks both by SHA-256 and puts the result in the
   original's place. It patches:
-  - `Bin`: the six runtime packages (`rtl70.bpl`, `vcl70.bpl`, `vclx70.bpl`, `dbrtl70.bpl`,
-    `vcldb70.bpl`, `vclactnband70.bpl`) and `borlndmm.dll`;
+  - `Bin`: `borlndmm.dll` and `FastMM_FullDebugMode.dll`;
   - `Lib`: the DCUs of the changed units and the packages' `.dcp` files; `Lib\Debug`: those DCUs
     with debug information;
   - `Source`: the sources of the changed units (`Rtl\Sys`, `Rtl\Common`, `Rtl\Win`, `Vcl`), the
     ones the DCUs were compiled from;
-  - the 32-bit system folder (`SysWOW64`): the six runtime packages, where Delphi 7's installer
+  - the 32-bit system folder (`SysWOW64`): the five runtime packages (`rtl60.bpl`, `vcl60.bpl`,
+    `vclx60.bpl`, `dbrtl60.bpl`, `vcldb60.bpl`), where Delphi 6's installer
     put them there. Windows looks for a program's packages in that folder before the `PATH`, so a
-    program outside Delphi 7's `Bin` that uses runtime packages - one you build with them, a demo -
+    program outside Delphi 6's `Bin` that uses runtime packages - one you build with them, a demo -
     would otherwise load the unpatched ones. Uninstalling puts them back too.
 
-  Only what Delphi 7 does not have comes whole: the new units (`Utf8Mode`, `ModernMan`,
+  Only what Delphi 6 does not have comes whole: the new units (`Utf8Mode`, `ModernMan`,
   `ShellScaling`, `WindowsEx`, `FastMM4` ...) with their DCUs and sources, `ModernMan.res` /
   `ModernManUtf8.res` and `FastMM_FullDebugMode.dll`. The patched packages keep every export of
-  Borland's, so Delphi 7's other packages load with them.
-- **D7 Studio** goes into `Bin`: `D6Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
-  Scintilla's source with D7 Studio's changes, the texts shown inside a line for the parameter names -,
+  Borland's, so Delphi 6's other packages load with them.
+- **D6 Studio** goes into `Bin`: `D6Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
+  Scintilla's source with D6 Studio's changes, the texts shown inside a line for the parameter names -,
   `Lexilla.dll`, and Scintilla's license as `Scintilla-License.txt`), `bugreport.exe` (*Help | Create
   Bug Report*), this file,
   [FEATURES.md](FEATURES.md), [RELEASE-NOTES.md](../RELEASE-NOTES.md) (what changed in each version),
   [MODERNIZATION.md](MODERNIZATION.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (the
-  licence of the IntelliJ Platform icons that D7 Studio's icons are made of) and `LICENSE.txt`,
-  D7 Studio's license (MIT), which Setup also shows before it installs anything.
-- **D7 Studio's two experts**, the AI assistant and Git, go into `Projects\Bpl`: `AiHarness.bpl`
-  and `GitExpert.bpl`, design packages that Setup adds to Delphi 7's installed packages, so that
-  D7 Studio and Delphi 7's own IDE both load them (see "The IDE" below). Uninstalling takes them
+  licence of the IntelliJ Platform icons that D6 Studio's icons are made of) and `LICENSE.txt`,
+  D6 Studio's license (MIT), which Setup also shows before it installs anything.
+- **D6 Studio's two experts**, the AI assistant and Git, go into `Projects\Bpl`: `AiHarness.bpl`
+  and `GitExpert.bpl`, design packages that Setup adds to Delphi 6's installed packages, so that
+  D6 Studio and Delphi 6's own IDE both load them (see "The IDE" below). Uninstalling takes them
   out of that list again.
 - **The Windows 11 components**: controls for programs with the look of Windows 11 - drawn as
   WinUI 3 draws them, with the Mica backdrop, the title bar and light and dark themes -, on four
   palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout). Their packages go into
   `Projects\Bpl` (`W11Components.bpl` with its `.dcp`, and `dclW11Components.bpl`, added to Delphi
-  7's installed packages like the experts), their units into `Components\W11`, which Setup adds to
-  Delphi 7's library path, and their gallery, `W11Demo`, into Delphi 7's `Demos`. Uninstalling
+  6's installed packages like the experts), their units into `Components\W11`, which Setup adds to
+  Delphi 6's library path, and their gallery, `W11Demo`, into Delphi 6's `Demos`. Uninstalling
   takes all of it out again.
 
   Setup's **Components** page lists the two experts and the Windows 11 components, each on by
   default: leave out what you do not want. One left out of an update is taken out of the
   installation that had it.
-- **Two demos** go into Delphi 7's `Demos` folder, as sources to open and build: `ModernDemo`, a
+- **Two demos** go into Delphi 6's `Demos` folder, as sources to open and build: `ModernDemo`, a
   tour of the modernized RTL/VCL, and `OtaDemo`, the Open Tools API demo. Uninstalling removes them
   with what was built in them.
-- **The UTF-8 compiler** goes into `Bin` too: `dcc32u8.exe`, Delphi 7's own `dcc32.exe` under
+- **The UTF-8 compiler** goes into `Bin` too: `dcc32u8.exe`, Delphi 6's own `dcc32.exe` under
   another name (a hard link to it, else a copy), with `dcc32u8.exe.manifest`, which starts it with
-  UTF-8 as its code page. D7 Studio compiles your programs that run in UTF-8 with it (see Target
+  UTF-8 as its code page. D6 Studio compiles your programs that run in UTF-8 with it (see Target
   Windows below). Uninstalling removes both.
 - **A backup.** Before it changes anything, Setup copies every file it will patch to
-  `<Delphi 7>\D6Studio\Backup`; if one cannot be copied, it stops and Delphi 7 stays unchanged.
+  `<Delphi 6>\D6Studio\Backup`; if one cannot be copied, it stops and Delphi 6 stays unchanged.
   An installation that does not finish puts back what it backed up. An update keeps the backup
-  of the first installation; one that does not finish leaves D7 Studio installed, with the new
-  RTL/VCL and the files it had replaced already: run Setup again to finish it, or uninstall D7
+  of the first installation; one that does not finish leaves D6 Studio installed, with the new
+  RTL/VCL and the files it had replaced already: run Setup again to finish it, or uninstall D6
   Studio.
 
-**Help.** D7 Studio shows Delphi 7's own WinHelp files, in its `Help` folder: Help | Delphi Help
-and F1 open `d7.hlp`, whose contents and index take in all of Delphi 7's help files, Help | VCL
-Reference `d7vcl.hlp`, and Help | Windows SDK `win32.hlp` of `Borland Shared\MSHelp` when
-Delphi 7 has it. Windows 10 and later have only a stub of the WinHelp viewer, which says that
+**Help.** D6 Studio shows Delphi 6's own WinHelp files, in its `Help` folder: Help | Delphi Help
+and F1 open `delphi6.hlp`, whose contents and index take in all of Delphi 6's help files, Help | VCL
+Reference `del6vcl.hlp`, and Help | Windows SDK `win32.hlp` of `Borland Shared\MSHelp` when
+Delphi 6 has it. Windows 10 and later have only a stub of the WinHelp viewer, which says that
 the feature is missing, so Setup puts **Microsoft's WinHelp viewer** in its place, system-wide: it
-works for Delphi 7 and every other program too. The viewer is Microsoft's, from its package
+works for Delphi 6 and every other program too. The viewer is Microsoft's, from its package
 KB917607 for Windows 8.1: `winhlp32.exe` in the Windows folder with its texts (English, and the
 languages Windows has), and its full-text search in the 32-bit system folder. Windows' stub files
-are kept in `<Delphi 7>\D6Studio\WinHelp`, and the new files get their owner and permissions. A
-Windows update or `sfc /scannow` may put the stub back; installing D7 Studio again brings the
+are kept in `<Delphi 6>\D6Studio\WinHelp`, and the new files get their owner and permissions. A
+Windows update or `sfc /scannow` may put the stub back; installing D6 Studio again brings the
 viewer back.
 
-Uninstalling D7 Studio puts Delphi 7's `Bin`, `Lib` and `Source` back as they were:
+Uninstalling D6 Studio puts Delphi 6's `Bin`, `Lib` and `Source` back as they were:
 - The patched files get Borland's back from the backup; the files Setup added go.
 - Windows' stub of the WinHelp viewer comes back, with its owner and permissions; the viewer's
   other files go.
-- The files D7 Studio wrote go: in `Bin` its settings (`D6Studio.ini`,
+- The files D6 Studio wrote go: in `Bin` its settings (`D6Studio.ini`,
   `D6Studio.dof` ...), `error.log`, `import.log`, `bugreport.txt`, `Debug\` and `Imports\` (type
   libraries imported without a project). Such files that were there before the installation
-  stay, and so do files of other programs. A `Help2` folder that an earlier version of D7 Studio
-  installed Delphi 7's help into is cleaned up the same way.
+  stay, and so do files of other programs. A `Help2` folder that an earlier version of D6 Studio
+  installed Delphi 6's help into is cleaned up the same way.
 - `Bin` gets its permissions back.
 - `HKEY_CURRENT_USER\Software\D6Studio`, where earlier versions kept the settings of the experts
-  and design windows, is deleted, for the user who uninstalls. What D7 Studio shares with Delphi 7
-  (below) stays Delphi 7's.
+  and design windows, is deleted, for the user who uninstalls. What D6 Studio shares with Delphi 6
+(below) stays Delphi 6's.
 
-Close D7 Studio, Delphi 7 and any WinHelp window first, and every program built with run-time
-packages: Setup and the uninstaller change nothing while a program runs from `Bin`, uses Delphi 7's
+Close D6 Studio, Delphi 6 and any WinHelp window first, and every program built with run-time
+packages: Setup and the uninstaller change nothing while a program runs from `Bin`, uses Delphi 6's
 run-time packages - wherever it runs from - or the WinHelp viewer runs. They name the programs and
 wait until you close them (Retry) or cancel.
 
 Options in Setup:
-- A Start menu group, *D7 Studio*: D7 Studio, this file, the comparison with Delphi 7's IDE, the
-  modernized RTL/VCL's document, the license and *Uninstall D7 Studio*. A desktop shortcut.
+- A Start menu group, *D6 Studio*: D6 Studio, this file, the comparison with Delphi 6's IDE, the
+  modernized RTL/VCL's document, the license and *Uninstall D6 Studio*. A desktop shortcut.
 - File associations, each off by default: `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`,
   `.rc`, `.tlb`.
 
-**Shared with Delphi 7.** D7 Studio reads and writes these where Delphi 7's IDE keeps them, so a
+**Shared with Delphi 6.** D6 Studio reads and writes these where Delphi 6's IDE keeps them, so a
 change made in one IDE shows in the other:
-- the installed design packages, enabled or not, and the DLL experts (Delphi 7's registry key,
-  `HKEY_CURRENT_USER\Software\Borland\Delphi\7.0`): a component package installed in either IDE
+- the installed design packages, enabled or not, and the DLL experts (Delphi 6's registry key,
+  `HKEY_CURRENT_USER\Software\Borland\Delphi\6.0`): a component package installed in either IDE
   is on the other's palette too;
 - the library: the search path, the browsing path, the package output folders;
 - the environment variables;
 - the component palette's arrangement;
 - the code templates (`delphi32.dci`), the Object Repository (`Delphi32.dro`), the menu templates
-  (`delphi32.dmt`) and the component templates (`delphi.dct`) in Delphi 7's `Bin`;
-- the settings of the experts and of the design windows, under Delphi 7's key.
+  (`delphi32.dmt`) and the component templates (`delphi.dct`) in Delphi 6's `Bin`;
+- the settings of the experts and of the design windows, under Delphi 6's key.
 
-**Importing Delphi 7's settings.** The rest stays D7 Studio's own: Environment, Editor and
+**Importing Delphi 6's settings.** The rest stays D6 Studio's own: Environment, Editor and
 Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters,
 the default project options, the Tools menu, the history lists and the recent files.
-**Tools | Import Delphi 7 Settings...** copies Delphi 7's into D7 Studio, one way: Delphi 7 does
+**Tools | Import Delphi 6 Settings...** copies Delphi 6's into D6 Studio, one way: Delphi 6 does
 not change. The dialog shows what to take as a tree - the groups, their parts (the editor's
 colours apart from its key mapping, recent projects apart from history lists) and each of
-Delphi 7's tools. *Import* closes it when the import succeeds; when it fails, the report shows in
-the dialog. Either way the report goes to `import.log` next to `D6Studio.ini`. D7 Studio takes the
+Delphi 6's tools. *Import* closes it when the import succeeds; when it fails, the report shows in
+the dialog. Either way the report goes to `import.log` next to `D6Studio.ini`. D6 Studio takes the
 imported settings when it starts again, and offers to restart at once. It offers the import once,
 at the first start of a new installation.
 
-D7 Studio keeps its own settings next to its EXE (`Bin\D6Studio.ini`); Setup lets the users write
+D6 Studio keeps its own settings next to its EXE (`Bin\D6Studio.ini`); Setup lets the users write
 there. A new installation starts from default settings: editor, debugger, designer and formatter
 options. An existing `D6Studio.ini` is kept.
 
 ## The modernized RTL/VCL in your programs
 
-Programs that you compile with D7 Studio, or with Delphi 7's own IDE and dcc32, use the modernized
-units from Delphi 7's `Lib`. [MODERNIZATION.md](MODERNIZATION.md), beside this
+Programs that you compile with D6 Studio, or with Delphi 6's own IDE and dcc32, use the modernized
+units from Delphi 6's `Lib`. [MODERNIZATION.md](MODERNIZATION.md), beside this
 file, describes them in full: every feature, its switches and what to know. In short:
 
 - **Compatible.** Existing code, DCUs and component packages compile and link as before. Most new
-  behaviour has a global switch back to Delphi 7's (`UseLatestCommonDialogs`,
+  behaviour has a global switch back to Delphi 6's (`UseLatestCommonDialogs`,
   `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
 - **`ModernMan` / `ModernManUtf8`.** Add one of them to the `.dpr`'s uses clause instead of
   `XPMan`. They give the program a current manifest: Common Controls 6, Windows Vista to 11,
   per-monitor V2 DPI awareness, long paths, `asInvoker`. `ModernManUtf8` adds the UTF-8 code page.
-  D7 Studio gives a program this manifest itself (the project options below), so there they are
+  D6 Studio gives a program this manifest itself (the project options below), so there they are
   needed only by a program built elsewhere too.
-- **In Delphi 7's IDE**, which writes no manifest, a program gets the current one only from
+- **In Delphi 6's IDE**, which writes no manifest, a program gets the current one only from
   `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a
-  monitor above 100 %, and runs in the system code page. Delphi 7's IDE keeps sources in the system
+  monitor above 100 %, and runs in the system code page. Delphi 6's IDE keeps sources in the system
   code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out
   wrong - forms and text read at run time are fine. A project built in both IDEs: compile it once in
-  D7 Studio after adding a manifest unit, or the compiler reports a duplicate manifest ("Duplicate
-  resource(s): Type 24") - D7 Studio's in the project's `.res` - and keeps one. Details:
-  [MODERNIZATION.md](MODERNIZATION.md), "Building in Delphi 7's IDE".
+  D6 Studio after adding a manifest unit, or the compiler reports a duplicate manifest ("Duplicate
+  resource(s): Type 24") - D6 Studio's in the project's `.res` - and keeps one. Details:
+  [MODERNIZATION.md](MODERNIZATION.md), "Building in Delphi 6's IDE".
 - **Unicode through UTF-8.** In UTF-8 mode `string` holds UTF-8, so any character works in the
   VCL, file names, the clipboard, sorting and formatting.
 - **Per-monitor DPI.** Forms, fonts, controls, image lists, glyphs and theme parts scale to the
@@ -196,14 +196,14 @@ file, describes them in full: every feature, its switches and what to know. In s
   Windows 7 taskbar model.
 - **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work
   area.
-- **Windows API.** Fixed Delphi 7 bindings, the Vista to 11 additions in the existing API units,
+- **Windows API.** Fixed Borland bindings, the Vista to 11 additions in the existing API units,
   and new units: `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2`, `ShLwApi`, `BCrypt`,
   `WtsApi32`, `PowrProf`, `UserEnv`.
 - **FastMM4** is the memory manager, with leak reports (`ReportMemoryLeaksOnShutdown`).
 
-Project options that D7 Studio applies when it builds a program (each per project):
+Project options that D6 Studio applies when it builds a program (each per project):
 - **Enable runtime themes** (on by default): a Common Controls 6 manifest when the program brings
-  none. D7 Studio's manifest also declares what `ModernMan`'s does: Windows Vista to 11
+  none. D6 Studio's manifest also declares what `ModernMan`'s does: Windows Vista to 11
   compatibility (so Windows does not answer the program as Windows 8), `asInvoker` (no
   VirtualStore redirection of writes into Program Files and HKLM, and no elevation prompt for a
   program named like `setup` or `update`) and long paths.
@@ -214,21 +214,21 @@ Project options that D7 Studio applies when it builds a program (each per projec
     later." (the modernized RTL; exit code 1150). Choose Vista or XP for a program that must run
     there. A program that uses `XPMan` or `ModernMan` gets
     no UTF-8 (its manifest has none). A program in UTF-8 - this entry, or any that uses
-    `ModernManUtf8` - is compiled by the UTF-8 compiler `dcc32u8.exe` (Installing, above): Delphi 7's `dcc32.exe` turns
+    `ModernManUtf8` - is compiled by the UTF-8 compiler `dcc32u8.exe` (Installing, above): Delphi 6's `dcc32.exe` turns
     text into UTF-16 with the system code page, so a `resourcestring`, a `WideString` constant or
     variable given a literal, or a literal passed as a `PWideChar` would come out garbled when it
-    has characters beyond ASCII (`'Café'` as `CafÃ©`). Without `dcc32u8.exe` in Delphi 7's `Bin`,
-    D7 Studio compiles with `dcc32.exe` and warns about it when the code has such text.
+    has characters beyond ASCII (`'Café'` as `CafÃ©`). Without `dcc32u8.exe` in Delphi 6's `Bin`,
+    D6 Studio compiles with `dcc32.exe` and warns about it when the code has such text.
   - *Windows Vista or later (system code page)*: the sources go to the compiler in the system code
-    page, as Delphi 7 compiles them.
+    page, as Delphi 6 compiles them.
   - *Windows XP or later (system code page, program header 5.1)*: as Vista, and the modern program
     header (below) gets version 5.1, which Windows XP loads - it refuses 6.0 as "not a valid Win32
     application". What the modernized RTL/VCL imports exists on Windows XP, the modernized runtime
-    packages included; what is newer it binds at run time, with Delphi 7's behaviour as the fallback.
+    packages included; what is newer it binds at run time, with Delphi 6's behaviour as the fallback.
 - **DPI awareness** (*Application*, *Output settings*, under Target Windows): what the program's
   manifest says about the DPI. *Per monitor V2*, the default, makes the modernized VCL scale its
   forms to the monitor they are on, and again when they move to a monitor of another scale.
-  *Unaware* is Delphi 7's: Windows stretches the program's windows on a monitor above 100 %, and
+  *Unaware* is Delphi 6's: Windows stretches the program's windows on a monitor above 100 %, and
   their text is blurred - the choice for a program whose own drawing does not follow the display
   scale. *System aware* and *Per monitor* are the older modes.
 - **Execution level** (*Application*, *Output settings*, under DPI awareness): the rights the program
@@ -236,16 +236,16 @@ Project options that D7 Studio applies when it builds a program (each per projec
   it; *Highest available* with an administrator's when that user is one; *Require administrator*
   asks for elevation every time, for an installer or an updater.
 - A program that uses `ModernMan`, `ModernManUtf8` or `XPMan` gets that unit's manifest instead of
-  D7 Studio's (a program has one manifest), and so does a project whose `.res` holds a manifest of
+  D6 Studio's (a program has one manifest), and so does a project whose `.res` holds a manifest of
   its own. `ModernMan` and `ModernManUtf8` declare per monitor V2 and as invoker, `ModernManUtf8`
   also the UTF-8 code page, `XPMan` no DPI awareness. *Messages* warns at every build about an
   option that manifest does not give - the UTF-8 code page with `ModernMan`, for example.
-- D7 Studio puts its manifest into the resource file that `{$R *.res}` links. A project source
-  without that line - Delphi 7's console applications have none - gets no manifest, and *Messages*
+- D6 Studio puts its manifest into the resource file that `{$R *.res}` links. A project source
+  without that line - Delphi 6's console applications have none - gets no manifest, and *Messages*
   warns at every build; add the line, or `ModernManUtf8` to the uses clause. *File ▸ New ▸ Console
   Application* writes it.
 - **Modern program header (DEP, ASLR)** (on by default): after linking, the program is marked as a
-  Windows 6.0 program (Delphi 7's linker writes 4.0; 5.1 for Windows XP), DEP compatible,
+  Windows 6.0 program (Delphi 6's linker writes 4.0; 5.1 for Windows XP), DEP compatible,
   terminal-server aware, and ASLR when it has relocations. With DEP, code that runs from data memory
   ends with an access violation: SOAP's `THTTPRIO` does (its interface stubs lie in heap memory), so
   turn the option off for a program that uses it. `Languages` works under DEP with the modernized
@@ -256,12 +256,12 @@ time: ship them next to its EXE.
 
 ## The IDE
 
-[FEATURES.md](FEATURES.md), beside this file, compares it with Delphi 7's
+[FEATURES.md](FEATURES.md), beside this file, compares it with Delphi 6's
 IDE, area by area: what is new and what works better.
 
 - **One main window**: the Object Inspector, Code Explorer, Object TreeView, Project Manager,
   Components, Messages, To-Do List and the debugger views dock in tabbed groups; a group can float.
-- **Delphi 7's Code Explorer**: the unit's classes, routines, types, variables and uses as Delphi 7
+- **Delphi 6's Code Explorer**: the unit's classes, routines, types, variables and uses as Delphi 6
   shows them - its categories, icons, order and bold incomplete items (Environment Options ▸
   Explorer), typing to search, Enter to jump, New and Rename that write the source; optionally
   synchronized with the editor both ways (*Synchronize with the editor*, off by default).
@@ -269,7 +269,7 @@ IDE, area by area: what is new and what works better.
   visual form inheritance, frames, the Object Repository and component templates, the form
   positioner, and the Diagram tab. Design packages are installed through Component ▸ Install
   Packages.
-- **Object Inspector** in Delphi 7's layout, with categories, value glyphs and Unicode property
+- **Object Inspector** in Delphi 6's layout, with categories, value glyphs and Unicode property
   values.
 - **Code editor** (Scintilla): navigation bar, code completion and code parameters, matching and
   typing aids, a minimap beside the scroll bar, sticky scroll, browse history, bookmarks, a macro recorder with a macro
@@ -282,13 +282,13 @@ IDE, area by area: what is new and what works better.
 - **Names by kind**: in a Pascal unit, names are coloured by what code insight finds they are -
   types, routines, properties, fields, variables, local variables, parameters, constants and units
   - a moment after you stop typing or scrolling. A name it does not know keeps the identifier
-  colour. Light and Dark colour the kinds; Classic, like Delphi 7, does not. Each kind can also be
+  colour. Light and Dark colour the kinds; Classic, like Delphi 6, does not. Each kind can also be
   bold, italic or underlined (Tools ▸ Editor Options ▸ Color), as can the kinds of the completion
   list. `Exit`, `Break`, `Continue`, `Halt`, `Abort`, `raise` and `goto` have a colour of their own (*Flow
   control*, Tools ▸ Editor Options ▸ Highlighting), and so do the identifiers you list there (*Custom
   identifiers*).
 - **Error Insight** (Tools ▸ Editor Options ▸ Code Insight, on by default): a second after you stop
-  typing, the errors of the unit shown are underlined with a wavy line, in Delphi 7's compiler's
+  typing, the errors of the unit shown are underlined with a wavy line, in Delphi 6's compiler's
   words - syntax errors, undeclared identifiers and members, routines and methods declared without
   an implementation, methods implemented without a declaration or with another heading. Hover over
   one for its message; they are marked beside the scroll bar, counted in the status bar (click the
@@ -299,24 +299,24 @@ IDE, area by area: what is new and what works better.
   source (one that comes as a DCU only), or a class's ancestor is unknown, its names are not
   checked. The compiler stays the judge: Error Insight finds the common mistakes as you type, not
   every error dcc32 would report.
-- **History** (a tab after Code, Design and Diagram): the versions of every file, kept by D7 Studio
+- **History** (a tab after Code, Design and Diagram): the versions of every file, kept by D6 Studio
   in `%LOCALAPPDATA%\D6Studio\History` - at each save, the unsaved text every 5 minutes, the text a
   close without saving or a reload lets go, a change made by another program, the text before
   Format Project rewrites it. A timeline by day beside the chosen version's differences with the
   text now (inline or side by side, the changed words marked); *Restore Version*, *Restore Change*
   for one block, the routines each version changed, a search through the versions, labels. Tools ▸
   Editor Options ▸ Display ▸ *Keep file history* turns it off, *Versions kept* (50) sets how many a
-  file keeps. It takes the place of Delphi 7's `.~pas` / `.~dfm` backup files.
+  file keeps. It takes the place of Delphi 6's `.~pas` / `.~dfm` backup files.
 - **Colour themes** (Tools ▸ Editor Options ▸ Color): Light, Dark and Classic built in, and themes
   of your own - every colour of the editor, its margins and highlights, the names by kind, the
   debugger's lines and the completion list, with a live sample; choosing an element shows where it
   is in the sample. Changing a built-in theme makes your own copy of it; themes can be duplicated,
-  renamed, deleted, imported and exported (`*.d7theme`). *Tools | Import Delphi 7 Settings* takes
-  Delphi 7's current colours.
-- **Projects and project groups** compiled with Delphi 7's dcc32; Win64 builds through RAD
+  renamed, deleted, imported and exported (`*.d6theme`). *Tools | Import Delphi 6 Settings* takes
+  Delphi 6's current colours.
+- **Projects and project groups** compiled with Delphi 6's dcc32; Win64 builds through RAD
   Studio's dcc64 when one is installed. A project's resource scripts (`{$R 'x.res' 'x.rc'}`, *Add
-  to Project* of a `.rc`) are compiled by Delphi 7's brcc32 when they or a file they name change.
-  As in Delphi 7, packages opened with *File | Open* while a project is open stay beside it, any
+  to Project* of a `.rc`) are compiled by Delphi 6's brcc32 when they or a file they name change.
+  As in Delphi 6, packages opened with *File | Open* while a project is open stay beside it, any
   number of them, each in its own package editor; the Project Manager lists them after the project
   group, the one opened last is the active project, and a double click makes any project the
   active one (*Add Existing Project* puts a package into the group).
@@ -325,7 +325,7 @@ IDE, area by area: what is new and what works better.
 - **Resources and type libraries**: a resource view (bitmaps, icons, cursors, string tables,
   version, manifest), Import Type Library, Import ActiveX Control and the Type Library view.
 - **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools ▸ Environment
-  Options ▸ Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 7's own list.
+  Options ▸ Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 6's own list.
 - **AI assistant** (View ▸ AI Assistant): a chat in a dockable window that reads, searches, edits
   and compiles the code and changes forms through the IDE. It asks you before every change. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
@@ -336,7 +336,7 @@ IDE, area by area: what is new and what works better.
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It
   runs Git for Windows' `git.exe`.
 - Both experts are design packages that Setup installs unless they are left out on its Components
-  page (`AiHarness.bpl`, `GitExpert.bpl` in Delphi 7's `Projects\Bpl`) and registers with Delphi 7, so both D7 Studio and Delphi 7's own IDE
-  load them (they use only Delphi 7's Tools API); Component ▸ Install Packages in either IDE turns
+  page (`AiHarness.bpl`, `GitExpert.bpl` in Delphi 6's `Projects\Bpl`) and registers with Delphi 6, so both D6 Studio and Delphi 6's own IDE
+  load them (they use only Delphi 6's Tools API); Component ▸ Install Packages in either IDE turns
   them off or removes them for both.
-- **Delphi 7's keyboard defaults** and menus.
+- **Delphi 6's keyboard defaults** and menus.

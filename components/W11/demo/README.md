@@ -1,12 +1,12 @@
 # W11Demo - the Windows 11 components
 
-A gallery of the Windows 11 components (`..`, the folder above, beside their sources; D7 Studio's
-Setup installs it into Delphi 7's `Demos\W11Demo`): one window with the Mica backdrop and a title bar
+A gallery of the Windows 11 components (`..`, the folder above, beside their sources; D6 Studio's
+Setup installs it into Delphi 6's `Demos\W11Demo`): one window with the Mica backdrop and a title bar
 of its own, a navigation pane at the left and a page for each group of controls.
 
 ## Building
 
-The modernized RTL/VCL must be installed in Delphi 7 (D7 Studio's Setup, or the patch's
+The modernized RTL/VCL must be installed in Delphi 6 (D6 Studio's Setup, or the patch's
 `patch.ps1`).
 
 ```powershell
@@ -15,10 +15,10 @@ The modernized RTL/VCL must be installed in Delphi 7 (D7 Studio's Setup, or the 
 ```
 
 `build.ps1` compiles the components from their sources in `..` when they are there, else from the
-units Setup installed in Delphi 7's `Components\W11`.
+units Setup installed in Delphi 6's `Components\W11`.
 
-In D7 Studio or Delphi 7, open `W11Demo.dpr`. Installed by Setup, it builds as it is: the
-components' units are on Delphi 7's library path. Beside the sources, add `..` to
+In D6 Studio or Delphi 6, open `W11Demo.dpr`. Installed by Setup, it builds as it is: the
+components' units are on Delphi 6's library path. Beside the sources, add `..` to
 **Project | Options | Directories/Conditionals | Search path** first. With the components' packages
 installed (Setup's, or yours: `..\README.md`, section 2), the form opens in the designer with every
 control.

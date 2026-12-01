@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,26 +9,26 @@
 
 program bugreport;
 
-{ Makes a bug report of D7 Studio from its crash log: error.log read, its call stacks resolved
+{ Makes a bug report of D6 Studio from its crash log: error.log read, its call stacks resolved
   again from the modules' map files (D6Studio.map beside D6Studio.exe), with the system, the
   packages and experts, the errors grouped and the source lines of their frames, written as
   bugreport.txt (BugCore).
 
     bugreport [<error.log>] [options]
 
-    <error.log>          the log (default: error.log of D7 Studio's settings, beside
+    <error.log>          the log (default: error.log of D6 Studio's settings, beside
                          bugreport.exe - D6S_HOME names another folder)
     -Out <file>          the report (default: bugreport.txt beside the log)
     -Last <n>            only the newest n entries of the log
     -Source <folder>     another folder of sources for the frames' lines, with its subfolders
-                         (more than one: repeat it); D7 Studio's source\ beside bin\ and Delphi
+                         (more than one: repeat it); D6 Studio's source\ beside bin\ and Delphi
                          7's Source are always searched
     -Context <n>         source lines shown before and after a frame's line (default 3; -1: none)
     -Open                open the report when it is written
     -NoOpen              do not open it, also with a console of its own
 
   With a console of its own - started from Explorer - it opens the report too. A program that
-  starts it without a window (CREATE_NO_WINDOW) gives it a console of its own as well: D7 Studio's
+  starts it without a window (CREATE_NO_WINDOW) gives it a console of its own as well: D6 Studio's
   Help | Create Bug Report passes -NoOpen and opens the report in its editor. Exit code 0: written;
   1: an error; 2: wrong arguments. }
 

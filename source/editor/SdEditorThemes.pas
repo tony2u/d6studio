@@ -169,7 +169,7 @@ const
 
   { the section of a theme file }
   ThemeFileSection = 'D6 Studio Editor Theme';
-  ThemeFileExt = 'd7theme';
+  ThemeFileExt = 'd6theme';
   { the key of a theme's name in its section (a theme file's, the settings') }
   ThemeNameKey = 'Name';
   DefaultThemeName = 'Light';

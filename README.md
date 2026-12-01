@@ -1,11 +1,11 @@
-# D7 Studio
+# D6 Studio
 
-An IDE for Borland Delphi 7 projects, written in Delphi 7. It keeps the layout and the muscle
-memory of the Delphi 7 IDE, with the look of the running Windows. Its setup also modernizes the
-installed Delphi 7's RTL and VCL in place: native Unicode, per-monitor DPI awareness and the
+An IDE for Borland Delphi 6 projects, written in Delphi 6. It keeps the layout and the muscle
+memory of the Delphi 6 IDE, with the look of the running Windows. Its setup also modernizes the
+installed Delphi 6's RTL and VCL in place: native Unicode, per-monitor DPI awareness and the
 current Windows API.
 
-![D7 Studio: code completion between folded routines, with the Code Explorer, the Object Inspector, the Project Manager and the Components view](screenshots/02-code-editor.png)
+![D6 Studio: code completion between folded routines, with the Code Explorer, the Object Inspector, the Project Manager and the Components view](screenshots/02-code-editor.png)
 
 <table>
 <tr>
@@ -24,38 +24,39 @@ current Windows API.
 
 ## Download
 
-The setup is on the [Releases](https://github.com/iznoguuud/d7studio/releases/latest) page:
+The setup is on the [Releases](https://github.com/iznoguuud/d6studio/releases/latest) page:
 `D6Studio-<version>-setup.exe`, with its SHA-256 in `D6Studio-<version>-setup.exe.sha256`.
 
 It needs:
-- an installed Delphi 7 with Update 1 (Delphi 7.1: Help | About shows "Version 7.0 (Build 8.1)");
-  Setup checks every file it patches and changes nothing when one is not Update 1's;
+- an installed Delphi 6 with Update 2 (the English build: Help | About shows "Version 6.0
+  (Build 6.240)"); Setup checks every file it patches and changes nothing when one is not that
+  build's;
 - Windows 10 1903 or later, with the visual styles on;
 - administrator rights.
 
-A newer setup updates an installed D7 Studio in place and keeps its settings; D7 Studio finds a
+A newer setup updates an installed D6 Studio in place and keeps its settings; D6 Studio finds a
 newer release itself (*Help | Check for Updates*, and once a day at start-up), downloads its setup,
-checks its SHA-256 and starts it. Uninstalling D7 Studio gives Delphi 7 its own files back.
+checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own files back.
 
 ## What you get
 
-- **The IDE**: one main window with docked, tabbed views; Delphi 7's form designer with
-  Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 7's layout; a
+- **The IDE**: one main window with docked, tabbed views; Delphi 6's form designer with
+  Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 6's layout; a
   File Explorer of the project's folders; IDE Insight (Ctrl+.), which finds any command, file,
   option page, component or desktop by name; a Markdown preview; a
   Scintilla code editor with code insight (completion that adds the unit to the uses clause), names coloured by kind, Error Insight with code inspections, quick fixes and unused code faded, Code Lens reference counts, a call hierarchy, a type hierarchy with override markers in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky scroll, a bookmarks view,
-  refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a unit dependency graph with its circular references and a source formatter; the debugger, with the values of a stop at the lines' ends and visualizers for dates, colours, string lists, Variants and sets; light and dark themes. It loads Delphi 7's experts and design packages.
+  refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a unit dependency graph with its circular references and a source formatter; the debugger, with the values of a stop at the lines' ends and visualizers for dates, colours, string lists, Variants and sets; light and dark themes. It loads Delphi 6's experts and design packages.
 - **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task
   dialogs and Windows' current look, and call the Windows API up to Windows 11. It stays binary
-  compatible with Delphi 7: existing DCUs, packages and Borland's design packages still link and
+  compatible with Delphi 6: existing DCUs, packages and Borland's design packages still link and
   load, and programs start on Windows XP unless they opt into the newer features.
 - **Windows 11 components**: VCL controls for programs with the look of a native Windows 11
   application - buttons, text fields, pickers, lists, trees, grids, a navigation pane, menus, command
   bars, dialogs, cards, charts and more, drawn as WinUI 3 draws them, crisp at every scale - with the
   window's Mica backdrop and title bar and light and dark themes that follow Windows. Setup installs
-  them into the patched Delphi 7 - the packages on four palette pages, the units on the library path,
+  them into the patched Delphi 6 - the packages on four palette pages, the units on the library path,
   the gallery in its `Demos` -; their sources are in `components\W11\`.
 
 Setup's Components page lists the two experts and the Windows 11 components, each on by default.
@@ -64,64 +65,63 @@ Setup's Components page lists the two experts and the Windows 11 components, eac
 
 | Document | For |
 |---|---|
-| [source/README.md](source/README.md) | Installing D7 Studio, what Setup changes, the modernized RTL/VCL in your programs, the IDE |
-| [source/FEATURES.md](source/FEATURES.md) | What D7 Studio's IDE has that Delphi 7's IDE does not, area by area |
+| [source/README.md](source/README.md) | Installing D6 Studio, what Setup changes, the modernized RTL/VCL in your programs, the IDE |
+| [source/FEATURES.md](source/FEATURES.md) | What D6 Studio's IDE has that Delphi 6's IDE does not, area by area |
 | [RELEASE-NOTES.md](RELEASE-NOTES.md) | The release notes: what changed in each version - the IDE, its experts, the modernized RTL/VCL and Setup |
 | [patch/MODERNIZATION.md](patch/MODERNIZATION.md) | The modernized RTL/VCL: its features and what a developer should know |
 | [components/W11/README.md](components/W11/README.md) | The Windows 11 components: building and installing them, using them, each component, themes, and writing controls of your own |
 | [patch/README.md](patch/README.md) | How the patch is made: compiled from source, no decompilation, none of Borland's files in it |
 | [source/THIRD-PARTY-NOTICES.md](source/THIRD-PARTY-NOTICES.md) | The icons: made from JetBrains' IntelliJ Platform icons (Apache License 2.0) - the licence, the notice and what was changed |
-| [LICENSE.txt](LICENSE.txt) | D7 Studio's license (MIT), the licenses of the parts made by others, and Delphi 7 |
+| [LICENSE.txt](LICENSE.txt) | D6 Studio's license (MIT), the licenses of the parts made by others, and Delphi 6 |
 
-Setup installs the first four, the notices and the license into Delphi 7's `Bin`, where they link to each other.
+Setup installs the first four, the notices and the license into Delphi 6's `Bin`, where they link to each other.
 
 ## This repository
 
-- `source\` - D7 Studio's sources: the IDE (`ide`, `editor`, `designer`, `codeinsight`,
-  `debugger`), `import`, which takes Delphi 7's settings into D7 Studio's (*Tools | Import Delphi 7
+- `source\` - D6 Studio's sources: the IDE (`ide`, `editor`, `designer`, `codeinsight`,
+  `debugger`), `import`, which takes Delphi 6's settings into D6 Studio's (*Tools | Import Delphi 6
   Settings*), `bugreport`, which makes a bug
-  report of D7 Studio's crash log (*Help | Create Bug Report*), and the two
+  report of D6 Studio's crash log (*Help | Create Bug Report*), and the two
   experts (`experts\aiharness`, `experts\git`, with the code they share in `experts\kit`);
   `README.md` and `FEATURES.md` with a copy of `patch\MODERNIZATION.md` beside them, as Setup
-  installs them into Delphi 7's `Bin` with the release notes, `RELEASE-NOTES.md` at the root.
-- `patch\` - the modernized RTL/VCL as Setup installs it, in two variants, `Update1\` and
-  `Update1b\`, each built on a Delphi 7 Update 1 whose files differ: for each of its files that the
-  patch replaces, the difference from it (`Delta\`); the new units whole (`New\`); `manifest.txt`
-  with every file's SHA-256. Beside them `patch.ps1`, which applies the variant whose files an
-  installed Delphi 7 has and takes the patch back.
+  installs them into Delphi 6's `Bin` with the release notes, `RELEASE-NOTES.md` at the root.
+- `patch\` - the modernized RTL/VCL as Setup installs it, in one variant, `Update2\`, built on an
+  installed Delphi 6 with Update 2 (the only 6.0 it is for): for each of its files that the patch
+  replaces, the difference from it (`Delta\`); the new units whole (`New\`); `manifest.txt`
+  with every file's SHA-256. Beside it `patch.ps1`, which applies the patch and takes it back.
 - `demos\` - two demo programs: `modern` (ModernDemo), a tour of the modernized RTL/VCL - per-monitor
   DPI, Unicode, the current dialogs and look, the Windows API -, and `ota`, which exercises the Open
-  Tools API in D7 Studio and in Delphi 7's IDE. Each has its README.
-- `components\W11\` - Windows 11 components for Delphi 7: VCL controls drawn as WinUI 3 draws them,
+  Tools API in D6 Studio and in Delphi 6's IDE. Each has its README.
+- `components\W11\` - Windows 11 components for Delphi 6: VCL controls drawn as WinUI 3 draws them,
   with the window's Mica backdrop and title bar and light and dark themes that follow Windows, in a
   run-time and a design-time package, and `demo\`, their gallery. Setup installs them; to build them
-  yourself, a patched Delphi 7 compiles the two packages
+  yourself, a patched Delphi 6 compiles the two packages
   ([components/W11/README.md](components/W11/README.md)).
 - `screenshots\` - the pictures at the top of this page, full size.
 - `scintilla\` - the code editor's component as Setup installs it beside `D6Studio.exe`: `Scintilla.dll`, built from
-  Scintilla's source with D7 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and
+  Scintilla's source with D6 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and
   Scintilla's `License.txt`.
 
 The patch holds none of Borland's RTL/VCL files: the ones it changes exist here only as
-differences, which need the copy of Delphi 7 that you own.
+differences, which need the copy of Delphi 6 that you own.
 
 > [!IMPORTANT]
-> **To build D7 Studio, patch your Delphi 7 first.** D7 Studio's sources use the modernized
-> RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 7 does not have, so they
-> do not compile against it. Patch the Delphi 7 you build with by installing D7 Studio's setup, or
+> **To build D6 Studio, patch your Delphi 6 first.** D6 Studio's sources use the modernized
+> RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 6 does not have, so they
+> do not compile against it. Patch the Delphi 6 you build with by installing D6 Studio's setup, or
 > with `patch\patch.ps1` from an elevated PowerShell (see
-> [patch/MODERNIZATION.md](patch/MODERNIZATION.md)). Then open `source\D6Studio.dpr` in Delphi 7's IDE
+> [patch/MODERNIZATION.md](patch/MODERNIZATION.md)). Then open `source\D6Studio.dpr` in Delphi 6's IDE
 > and build it: its `D6Studio.dof` builds it with runtime packages, `designide` among them -
 > `DesignIntf` and the other design-time units exist only in `designide.dcp`, so without them the
 > compiler stops at "File not found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll`
 > from `scintilla\` into the folder of the `D6Studio.exe` you built**: the build does not copy them, and
-> without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
-> editor. Use these, not a stock `Scintilla.dll`: it lacks D7 Studio's changes, and *Show parameter
+> without them D6 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
+> editor. Use these, not a stock `Scintilla.dll`: it lacks D6 Studio's changes, and *Show parameter
 > names* then stays greyed.
 
 ## License
 
-D7 Studio's own work - the IDE, its experts and this project's changes to Delphi 7's RTL and
+D6 Studio's own work - the IDE, its experts and this project's changes to Delphi 6's RTL and
 VCL - is released under the MIT License: [LICENSE.txt](LICENSE.txt). Parts made by others keep
-their own licenses, which it lists. Delphi 7 is not part of D7 Studio: it needs your own licensed
+their own licenses, which it lists. Delphi 6 is not part of D6 Studio: it needs your own licensed
 copy.
