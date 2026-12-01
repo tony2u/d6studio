@@ -356,8 +356,8 @@ installing in [README.md](source/README.md).
 
 ### Fixed
 
-- **Sources**: `source\D7Studio.dpr` builds in Delphi 7's IDE: the sources now carry its project options
-  (`D7Studio.dof`), which build it with runtime packages - without them the compiler stopped at "File not found:
+- **Sources**: `source\D6Studio.dpr` builds in Delphi 7's IDE: the sources now carry its project options
+  (`D6Studio.dof`), which build it with runtime packages - without them the compiler stopped at "File not found:
   'DesignIntf.dcu'".
 
 ## [1.0.6.2] - 2026-11-28

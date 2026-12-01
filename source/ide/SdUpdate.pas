@@ -13,7 +13,7 @@ unit SdUpdate;
   on GitHub (its API's releases/latest: drafts and pre-releases are not offered), compared with the
   running program's file version; the download of the release's setup and of its .sha256 file into
   a folder of %TEMP%, the setup checked against that SHA-256; Setup started once D7 Studio has
-  ended (D7Studio.dpr), as it replaces D7 Studio's files and updates an installed D7 Studio in
+  ended (D6Studio.dpr), as it replaces D7 Studio's files and updates an installed D7 Studio in
   place.
 
   The checks and the download run in worker threads (TSdUpdateCheck, TSdUpdateDownload); the main
@@ -29,7 +29,7 @@ const
     which is empty in a build that has no feed of its own (D6 Studio) }
   UpdateRepository = UpdateChannel;
   UpdateReleasesUrl = 'https://api.github.com/repos/' + UpdateRepository + '/releases?per_page=100';
-  UpdateSection = 'Updates';          // D7Studio.ini: LastCheck (the option: [Environment] CheckForUpdates)
+  UpdateSection = 'Updates';          // D6Studio.ini: LastCheck (the option: [Environment] CheckForUpdates)
 
 type
   TSdRelease = record
@@ -37,7 +37,7 @@ type
     Title: string;        // the release's name, 'D7 Studio 1.0.2.0'
     PageUrl: string;      // the release's page on GitHub
     Notes: string;        // its notes (Markdown), CR LF lines, in the IDE's encoding
-    SetupName: string;    // D7Studio-<version>-setup.exe
+    SetupName: string;    // D6Studio-<version>-setup.exe
     SetupUrl: string;
     SetupSize: Integer;
     HashUrl: string;      // the setup's .sha256 file ('' when the release has none)
@@ -93,7 +93,7 @@ function ParseReleases(const Json, Since: string; out Latest: TSdRelease): Boole
 function MarkdownToText(const Notes: string): string;
 { the SHA-256 of the file in lowercase hex; '' when it cannot be read }
 function FileSha256(const FileName: string): string;
-{ %TEMP%\D7Studio-update\, where the setup is downloaded }
+{ %TEMP%\D6Studio-update\, where the setup is downloaded }
 function UpdateFolder: string;
 { the files a former download left there, and the folder (a setup that still runs stays) }
 procedure RemoveUpdateFolder;
@@ -439,7 +439,7 @@ begin
     if Tag[1] in ['v', 'V'] then R.Version := Copy(Tag, 2, MaxInt) else R.Version := Tag;
     if R.Title = '' then R.Title := 'D6 Studio ' + R.Version;
     for I := 0 to Assets.Count - 1 do
-      if SameText(Copy(Assets.Names[I], 1, 9), 'D7Studio-') and
+      if SameText(Copy(Assets.Names[I], 1, 9), 'D6Studio-') and
         SameText(Copy(Assets.Names[I], Length(Assets.Names[I]) - 9, 10), '-setup.exe') then
       begin
         R.SetupName := Assets.Names[I];
@@ -593,7 +593,7 @@ end;
 
 function UpdateFolder: string;
 begin
-  Result := TempFolder + 'D7Studio-update\';
+  Result := TempFolder + 'D6Studio-update\';
 end;
 
 procedure RemoveUpdateFolder;
@@ -645,7 +645,7 @@ end;
 
 function NewHttp: TSdHttp;
 begin
-  Result := TSdHttp.Create('D7Studio/' + CurrentVersion);
+  Result := TSdHttp.Create('D6Studio/' + CurrentVersion);
 end;
 
 constructor TSdUpdateCheck.Create(AManual: Boolean; DoneEvent: TNotifyEvent);

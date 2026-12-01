@@ -299,7 +299,7 @@ begin
 end;
 
 const
-  TestFSID = 'D7Studio.OtaLegacy.TestFS';
+  TestFSID = 'D6Studio.OtaLegacy.TestFS';
 
 function TTestFileSystem.GetFileStream(const FileName: TFileName; Mode: Integer): IStream;
 begin
@@ -409,7 +409,7 @@ end;
 
 function TTestMenuWizard.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaLegacy.SelfTest.MenuWizard';
+  Result := 'D6Studio.OtaLegacy.SelfTest.MenuWizard';
 end;
 
 function TTestMenuWizard.GetName: string;
@@ -857,11 +857,11 @@ begin
   Anchor := FindItem(Help, 'HelpProgGuideSeparater');
   if not Check(Anchor <> nil, 'Delphi 7''s HelpProgGuideSeparater') then Exit;
   Check(Anchor.Visible, '... shown while the menu has experts'' items');
-  It := FindItem(Help, 'D7Studio_OtaLegacy_About');
+  It := FindItem(Help, 'D6Studio_OtaLegacy_About');
   if not Check(It <> nil, 'the About expert''s item, named after its ID') then Exit;
   ExpectInt('... the newest expert right after the anchor', It.MenuIndex, Anchor.MenuIndex + 1);
   ExpectInt('... Delphi 7''s help context', It.HelpContext, 4520);
-  DllItem := FindItem(Help, 'D7Studio_OtaLegacyDll');
+  DllItem := FindItem(Help, 'D6Studio_OtaLegacyDll');
   if DllItem <> nil then
     ExpectInt('the DLL''s expert (registered before) below it', DllItem.MenuIndex, It.MenuIndex + 1)
   else
@@ -870,7 +870,7 @@ begin
   Index := (BorlandIDEServices as IOTAWizardServices).AddWizard(W);
   if Check(Index >= 0, 'a menu wizard of the Open Tools API') then
   begin
-    It := FindItem(Help, 'D7Studio_OtaLegacy_SelfTest_MenuWizard');
+    It := FindItem(Help, 'D6Studio_OtaLegacy_SelfTest_MenuWizard');
     if Check(It <> nil, '... its item') then
     begin
       if DllItem <> nil then
@@ -879,10 +879,10 @@ begin
         ExpectInt('... below the experts', It.MenuIndex, Anchor.MenuIndex + 2);
     end;
     (BorlandIDEServices as IOTAWizardServices).RemoveWizard(Index);
-    Check(FindItem(Help, 'D7Studio_OtaLegacy_SelfTest_MenuWizard') = nil, '... gone with RemoveWizard');
+    Check(FindItem(Help, 'D6Studio_OtaLegacy_SelfTest_MenuWizard') = nil, '... gone with RemoveWizard');
   end;
   { the Help menu drops down: every item's action is updated (TMenuItem.InitiateAction) }
-  It := FindItem(Help, 'D7Studio_OtaLegacy_About');
+  It := FindItem(Help, 'D6Studio_OtaLegacy_About');
   Calls := MenuTextCalls;
   for I := 0 to Help.Count - 1 do Help[I].InitiateAction;
   Check(MenuTextCalls > Calls, 'GetMenuText asked again when the menu drops down');
@@ -1248,7 +1248,7 @@ procedure TLegacyTest.Registration;
 var
   X: TTestExpert;
 begin
-  X := TTestExpert.Create('', 'D7Studio.OtaLegacy.SelfTest.Unnamed');
+  X := TTestExpert.Create('', 'D6Studio.OtaLegacy.SelfTest.Unnamed');
   try
     RegisterLibraryExpert(X);
     Check(False, 'an expert without a name is refused');

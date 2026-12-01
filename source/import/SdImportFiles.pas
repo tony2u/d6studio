@@ -10,8 +10,8 @@
 unit SdImportFiles;
 
 { Import Delphi 7 Settings - the files of Delphi 7's Bin that D7 Studio keeps a copy of its own of:
-  the default project options (defproj.dof, D7Studio.dof) and the message hints (msginfo70.ini,
-  D7Studio.msginfo.ini). D7 Studio reads Delphi 7's as long as it has no own file in their place:
+  the default project options (defproj.dof, D6Studio.dof) and the message hints (msginfo70.ini,
+  D6Studio.msginfo.ini). D7 Studio reads Delphi 7's as long as it has no own file in their place:
   only an own file gets Delphi 7's values merged in. The files D7 Studio shares with Delphi 7 (its
   code, menu and component templates, its Object Repository) need no import. }
 
@@ -31,7 +31,7 @@ begin
   if Result then Say('left out: ' + Name);
 end;
 
-{ D7 Studio has a file of its own (Own, beside D7Studio.ini) in the place of Delphi 7's
+{ D7 Studio has a file of its own (Own, beside D6Studio.ini) in the place of Delphi 7's
   Bin\DelphiName; when it has none it takes Delphi 7's (said so) and there is nothing to merge }
 function HasOwnFile(const Own, DelphiName, Title: string): Boolean;
 begin
@@ -40,7 +40,7 @@ begin
     Say(Format('%s: D6 Studio has no %s of its own and takes Delphi 6''s Bin\%s', [Title, Own, DelphiName]));
 end;
 
-{ an ini file of Delphi 7's Bin merged into D7 Studio's own (Own beside D7Studio.ini): Delphi 7's
+{ an ini file of Delphi 7's Bin merged into D7 Studio's own (Own beside D6Studio.ini): Delphi 7's
   values replace D7 Studio's; PathSection: a section whose values are folder lists }
 procedure MergeIniFile(const DelphiName, Own, PathSection, Title: string);
 var
@@ -102,8 +102,8 @@ begin
     Exit;
   end;
   if Wanted('files.projectoptions') then
-    MergeIniFile('defproj.dof', 'D7Studio.dof', 'Directories', 'default project options');
-  if Wanted('files.messagehints') then MergeIniFile('msginfo70.ini', 'D7Studio.msginfo.ini', '', 'message hints');
+    MergeIniFile('defproj.dof', 'D6Studio.dof', 'Directories', 'default project options');
+  if Wanted('files.messagehints') then MergeIniFile('msginfo70.ini', 'D6Studio.msginfo.ini', '', 'message hints');
   Names := '';
   N := 0;
   if FindFirst(DelphiBin + '*.dst', faAnyFile, F) = 0 then

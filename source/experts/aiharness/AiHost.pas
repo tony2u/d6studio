@@ -77,7 +77,7 @@ begin
   begin
     Base := '';
     if BorlandIDEServices <> nil then Base := (BorlandIDEServices as IOTAServices).GetBaseRegistryKey;
-    if Base = '' then Base := 'Software\D7AiHarness';
+    if Base = '' then Base := 'Software\D6AiHarness';
     if (Base <> '') and (Base[1] = '\') then Delete(Base, 1, 1);
     FSettings := TAiRegistrySettings.Create(IncludeTrailingPathDelimiter(Base) + SettingsSubKey);
   end;

@@ -43,8 +43,8 @@ uses
 
 const
   ExpertViewPrefix = 'Expert.';
-  ExpertStatusMessageName = 'D7Studio.ExpertViewStatus';
-  EditorOptionsMessageName = 'D7Studio.EditorOptionsChanged';
+  ExpertStatusMessageName = 'D6Studio.ExpertViewStatus';
+  EditorOptionsMessageName = 'D6Studio.EditorOptionsChanged';
 
 var
   { RegisterWindowMessage(ExpertStatusMessageName): an expert's form sets its view's status line }

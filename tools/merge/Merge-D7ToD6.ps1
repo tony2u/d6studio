@@ -3,7 +3,7 @@
 # Three-way merges every RTL/VCL unit that d7studio patches into the D6 working
 # source tree.
 #
-#   base   = D7Service's original unit   (Delphi7\D7Studio\Backup\Source)
+#   base   = D6Service's original unit   (Delphi7\D6Studio\Backup\Source)
 #   ours   = the D6 unit                 (work\src\Source, modified in place)
 #   theirs = the modernised D7 unit      (Delphi7\Source)
 #
@@ -21,8 +21,8 @@
 #   .\Merge-D7ToD6.ps1 -Restore System.pas   # put work\src back to pristine D6
 
 param(
-  [string]$D7Backup = 'C:\Program Files (x86)\Borland\Delphi7\D7Studio\Backup\Source',
-  [string]$D7Source = 'C:\Program Files (x86)\Borland\Delphi7\Source',
+  [string]$D7Backup = 'C:\Program Files (x86)\Borland\Delphi7\D6Studio\Backup\Source',
+  [string]$D6Source = 'C:\Program Files (x86)\Borland\Delphi7\Source',
   [string]$D6Orig,
   [string]$D6Work,
   [string[]]$Only = @(),
@@ -37,7 +37,7 @@ if (-not $D6Orig) { $D6Orig = Join-Path $repoRoot 'work\orig\Source' }
 if (-not $D6Work) { $D6Work = Join-Path $repoRoot 'work\src\Source' }
 if (-not $ReportPath) { $ReportPath = Join-Path $repoRoot 'work\merge-report.csv' }
 
-foreach ($p in @($D7Backup, $D7Source, $D6Orig, $D6Work)) {
+foreach ($p in @($D7Backup, $D6Source, $D6Orig, $D6Work)) {
   if (-not (Test-Path -LiteralPath $p)) { throw "Missing input: $p" }
 }
 
@@ -55,7 +55,7 @@ $rows = New-Object System.Collections.Generic.List[object]
 foreach ($f in $files) {
   $rel = $f.FullName.Substring($D7Backup.Length).TrimStart('\')
   $base = $f.FullName
-  $theirs = Join-Path $D7Source $rel
+  $theirs = Join-Path $D6Source $rel
   $ours = Join-Path $D6Work $rel
   $pristine = Join-Path $D6Orig $rel
 

@@ -14,7 +14,7 @@ unit SdCrashLog;
   A vectored exception handler copies the top of the stack whenever a Delphi exception or an
   access violation occurs on the main thread. ExceptionStack turns that copy into a list of
   return addresses, resolved against the export tables of the loaded packages and, when the
-  detailed map file (bin\D7Studio.map) exists, against the IDE's own procedures and lines (read
+  detailed map file (bin\D6Studio.map) exists, against the IDE's own procedures and lines (read
   by the debugger's map reader, TTD32Info.LoadFromMap). LogException appends the result to
   <settings>\error.log.
 

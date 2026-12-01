@@ -25,7 +25,7 @@ current Windows API.
 ## Download
 
 The setup is on the [Releases](https://github.com/iznoguuud/d7studio/releases/latest) page:
-`D7Studio-<version>-setup.exe`, with its SHA-256 in `D7Studio-<version>-setup.exe.sha256`.
+`D6Studio-<version>-setup.exe`, with its SHA-256 in `D6Studio-<version>-setup.exe.sha256`.
 
 It needs:
 - an installed Delphi 7 with Update 1 (Delphi 7.1: Help | About shows "Version 7.0 (Build 8.1)");
@@ -98,7 +98,7 @@ Setup installs the first four, the notices and the license into Delphi 7's `Bin`
   yourself, a patched Delphi 7 compiles the two packages
   ([components/W11/README.md](components/W11/README.md)).
 - `screenshots\` - the pictures at the top of this page, full size.
-- `scintilla\` - the code editor's component as Setup installs it beside `D7Studio.exe`: `Scintilla.dll`, built from
+- `scintilla\` - the code editor's component as Setup installs it beside `D6Studio.exe`: `Scintilla.dll`, built from
   Scintilla's source with D7 Studio's changes (texts shown inside a line: the parameter names), `Lexilla.dll`, and
   Scintilla's `License.txt`.
 
@@ -110,11 +110,11 @@ differences, which need the copy of Delphi 7 that you own.
 > RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 7 does not have, so they
 > do not compile against it. Patch the Delphi 7 you build with by installing D7 Studio's setup, or
 > with `patch\patch.ps1` from an elevated PowerShell (see
-> [patch/MODERNIZATION.md](patch/MODERNIZATION.md)). Then open `source\D7Studio.dpr` in Delphi 7's IDE
-> and build it: its `D7Studio.dof` builds it with runtime packages, `designide` among them -
+> [patch/MODERNIZATION.md](patch/MODERNIZATION.md)). Then open `source\D6Studio.dpr` in Delphi 7's IDE
+> and build it: its `D6Studio.dof` builds it with runtime packages, `designide` among them -
 > `DesignIntf` and the other design-time units exist only in `designide.dcp`, so without them the
 > compiler stops at "File not found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll`
-> from `scintilla\` into the folder of the `D7Studio.exe` you built**: the build does not copy them, and
+> from `scintilla\` into the folder of the `D6Studio.exe` you built**: the build does not copy them, and
 > without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
 > editor. Use these, not a stock `Scintilla.dll`: it lacks D7 Studio's changes, and *Show parameter
 > names* then stays greyed.

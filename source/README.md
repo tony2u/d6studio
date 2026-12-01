@@ -10,11 +10,11 @@ current Windows API.
 > RTL/VCL (`ModernMan`, `Utf8Mode`, `WindowsEx` ...), which a stock Delphi 7 does not have, so they
 > do not compile against it. Patch the Delphi 7 you build with by installing D7 Studio's setup, or
 > with `patch.ps1`, which comes with the patch, from an elevated PowerShell (see
-> [MODERNIZATION.md](MODERNIZATION.md)). Then open `D7Studio.dpr` in Delphi 7's IDE and build it: its
-> `D7Studio.dof` builds it with runtime packages, `designide` among them - `DesignIntf` and the other
+> [MODERNIZATION.md](MODERNIZATION.md)). Then open `D6Studio.dpr` in Delphi 7's IDE and build it: its
+> `D6Studio.dof` builds it with runtime packages, `designide` among them - `DesignIntf` and the other
 > design-time units exist only in `designide.dcp`, so without them the compiler stops at "File not
 > found: 'DesignIntf.dcu'". **Then copy `Scintilla.dll` and `Lexilla.dll` from the repository's
-> `scintilla\` folder into the folder of the `D7Studio.exe` you built**: the build does not copy them, and
+> `scintilla\` folder into the folder of the `D6Studio.exe` you built**: the build does not copy them, and
 > without them D7 Studio says at its start that `Scintilla.dll` could not be loaded and has no code
 > editor. Use these, not a stock `Scintilla.dll` from scintilla.org: it lacks D7 Studio's changes, and
 > *Show parameter names* then stays greyed.
@@ -29,15 +29,15 @@ Requirements:
   byte the file of one of the Delphi 7 Update 1 builds the patch is made for, as shipped.
 - No other D7 Studio installed. Setup finds an installed one in Windows' list of programs:
   - A D7 Studio that Setup installed into the same Delphi 7 is updated in place: its settings
-    stay (`D7Studio.ini` and the other files it keeps in `Bin`,
-    `HKEY_CURRENT_USER\Software\D7Studio`), and so does the backup of Delphi 7's files. For fresh
+    stay (`D6Studio.ini` and the other files it keeps in `Bin`,
+    `HKEY_CURRENT_USER\Software\D6Studio`), and so does the backup of Delphi 7's files. For fresh
     settings, uninstall it first (Windows' Settings, Apps). D7 Studio offers such updates itself:
     *Help | Check for Updates...*, and once a day at start-up (*Tools | Environment Options |
     Preferences | Check for updates at start-up*), look for a newer release on GitHub; *Update*
     downloads its setup, checks it against the release's SHA-256, closes D7 Studio and starts it.
   - Any other one Setup offers to remove first with its own uninstaller; if you say no, or it is
     still there afterwards, Setup stops. It stops too while an earlier installation's
-    `<Delphi 7>\D7Studio` folder is left.
+    `<Delphi 7>\D6Studio` folder is left.
 - Administrator rights.
 - Windows 10 1903 or later with the visual styles on. D7 Studio runs with UTF-8 as its code page.
   On an older Windows Setup says so and installs nothing. Windows XP cannot start Setup at all
@@ -63,7 +63,7 @@ Setup changes Delphi 7's own folder:
   `ShellScaling`, `WindowsEx`, `FastMM4` ...) with their DCUs and sources, `ModernMan.res` /
   `ModernManUtf8.res` and `FastMM_FullDebugMode.dll`. The patched packages keep every export of
   Borland's, so Delphi 7's other packages load with them.
-- **D7 Studio** goes into `Bin`: `D7Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
+- **D7 Studio** goes into `Bin`: `D6Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
   Scintilla's source with D7 Studio's changes, the texts shown inside a line for the parameter names -,
   `Lexilla.dll`, and Scintilla's license as `Scintilla-License.txt`), `bugreport.exe` (*Help | Create
   Bug Report*), this file,
@@ -94,7 +94,7 @@ Setup changes Delphi 7's own folder:
   UTF-8 as its code page. D7 Studio compiles your programs that run in UTF-8 with it (see Target
   Windows below). Uninstalling removes both.
 - **A backup.** Before it changes anything, Setup copies every file it will patch to
-  `<Delphi 7>\D7Studio\Backup`; if one cannot be copied, it stops and Delphi 7 stays unchanged.
+  `<Delphi 7>\D6Studio\Backup`; if one cannot be copied, it stops and Delphi 7 stays unchanged.
   An installation that does not finish puts back what it backed up. An update keeps the backup
   of the first installation; one that does not finish leaves D7 Studio installed, with the new
   RTL/VCL and the files it had replaced already: run Setup again to finish it, or uninstall D7
@@ -108,7 +108,7 @@ the feature is missing, so Setup puts **Microsoft's WinHelp viewer** in its plac
 works for Delphi 7 and every other program too. The viewer is Microsoft's, from its package
 KB917607 for Windows 8.1: `winhlp32.exe` in the Windows folder with its texts (English, and the
 languages Windows has), and its full-text search in the 32-bit system folder. Windows' stub files
-are kept in `<Delphi 7>\D7Studio\WinHelp`, and the new files get their owner and permissions. A
+are kept in `<Delphi 7>\D6Studio\WinHelp`, and the new files get their owner and permissions. A
 Windows update or `sfc /scannow` may put the stub back; installing D7 Studio again brings the
 viewer back.
 
@@ -116,13 +116,13 @@ Uninstalling D7 Studio puts Delphi 7's `Bin`, `Lib` and `Source` back as they we
 - The patched files get Borland's back from the backup; the files Setup added go.
 - Windows' stub of the WinHelp viewer comes back, with its owner and permissions; the viewer's
   other files go.
-- The files D7 Studio wrote go: in `Bin` its settings (`D7Studio.ini`,
-  `D7Studio.dof` ...), `error.log`, `import.log`, `bugreport.txt`, `Debug\` and `Imports\` (type
+- The files D7 Studio wrote go: in `Bin` its settings (`D6Studio.ini`,
+  `D6Studio.dof` ...), `error.log`, `import.log`, `bugreport.txt`, `Debug\` and `Imports\` (type
   libraries imported without a project). Such files that were there before the installation
   stay, and so do files of other programs. A `Help2` folder that an earlier version of D7 Studio
   installed Delphi 7's help into is cleaned up the same way.
 - `Bin` gets its permissions back.
-- `HKEY_CURRENT_USER\Software\D7Studio`, where earlier versions kept the settings of the experts
+- `HKEY_CURRENT_USER\Software\D6Studio`, where earlier versions kept the settings of the experts
   and design windows, is deleted, for the user who uninstalls. What D7 Studio shares with Delphi 7
   (below) stays Delphi 7's.
 
@@ -156,13 +156,13 @@ the default project options, the Tools menu, the history lists and the recent fi
 not change. The dialog shows what to take as a tree - the groups, their parts (the editor's
 colours apart from its key mapping, recent projects apart from history lists) and each of
 Delphi 7's tools. *Import* closes it when the import succeeds; when it fails, the report shows in
-the dialog. Either way the report goes to `import.log` next to `D7Studio.ini`. D7 Studio takes the
+the dialog. Either way the report goes to `import.log` next to `D6Studio.ini`. D7 Studio takes the
 imported settings when it starts again, and offers to restart at once. It offers the import once,
 at the first start of a new installation.
 
-D7 Studio keeps its own settings next to its EXE (`Bin\D7Studio.ini`); Setup lets the users write
+D7 Studio keeps its own settings next to its EXE (`Bin\D6Studio.ini`); Setup lets the users write
 there. A new installation starts from default settings: editor, debugger, designer and formatter
-options. An existing `D7Studio.ini` is kept.
+options. An existing `D6Studio.ini` is kept.
 
 ## The modernized RTL/VCL in your programs
 
@@ -300,7 +300,7 @@ IDE, area by area: what is new and what works better.
   checked. The compiler stays the judge: Error Insight finds the common mistakes as you type, not
   every error dcc32 would report.
 - **History** (a tab after Code, Design and Diagram): the versions of every file, kept by D7 Studio
-  in `%LOCALAPPDATA%\D7Studio\History` - at each save, the unsaved text every 5 minutes, the text a
+  in `%LOCALAPPDATA%\D6Studio\History` - at each save, the unsaved text every 5 minutes, the text a
   close without saving or a reload lets go, a change made by another program, the text before
   Format Project rewrites it. A timeline by day beside the chosen version's differences with the
   text now (inline or side by side, the changed words marked); *Restore Version*, *Restore Change*

@@ -10,14 +10,14 @@
 program bugreport;
 
 { Makes a bug report of D7 Studio from its crash log: error.log read, its call stacks resolved
-  again from the modules' map files (D7Studio.map beside D7Studio.exe), with the system, the
+  again from the modules' map files (D6Studio.map beside D6Studio.exe), with the system, the
   packages and experts, the errors grouped and the source lines of their frames, written as
   bugreport.txt (BugCore).
 
     bugreport [<error.log>] [options]
 
     <error.log>          the log (default: error.log of D7 Studio's settings, beside
-                         bugreport.exe - D7S_HOME names another folder)
+                         bugreport.exe - D6S_HOME names another folder)
     -Out <file>          the report (default: bugreport.txt beside the log)
     -Last <n>            only the newest n entries of the log
     -Source <folder>     another folder of sources for the frames' lines, with its subfolders

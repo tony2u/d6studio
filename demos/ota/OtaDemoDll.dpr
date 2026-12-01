@@ -18,7 +18,7 @@ library OtaDemoDll;
   not read a .dof (make -f OtaDemo.bpg, a command line): dcc32 -LUrtl;vcl;designide OtaDemoDll.dpr.
   Built without them, the DLL does not register (InitWizard). Name it in D7 Studio's settings,
   [Experts] OtaDemoDll=<its path>, or as Delphi 7 does in the registry: a string value under
-  HKEY_CURRENT_USER\Software\D7Studio\Experts. }
+  HKEY_CURRENT_USER\Software\D6Studio\Experts. }
 
 uses
   Windows, SysUtils, Classes, Forms, Menus, ToolsAPI;
@@ -35,7 +35,7 @@ type
 
 function TDllWizard.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaDemoDll';
+  Result := 'D6Studio.OtaDemoDll';
 end;
 
 function TDllWizard.GetName: string;

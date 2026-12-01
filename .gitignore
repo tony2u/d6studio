@@ -21,8 +21,8 @@
 # local working copies of the D6 source tree (not Borland code for shipping)
 /work/
 
-# the resource brcc32 makes from D7StudioRes.rc at each build
-source/D7StudioRes.RES
+# the resource brcc32 makes from D6StudioRes.rc at each build
+source/D6StudioRes.RES
 
 tests/uitest/*.res
 

@@ -544,7 +544,7 @@ Delphi 7 has none of them.
   open them. Delphi 7's IDE knows the characters of the system code page only.
 - **Safe saving**: every save writes a temporary file first and then replaces the old file in one
   step, so a save that fails leaves the old file as it was.
-- **Settings in one file** next to `D7Studio.exe` (`D7Studio.ini`), one per copy of D7 Studio.
+- **Settings in one file** next to `D6Studio.exe` (`D6Studio.ini`), one per copy of D7 Studio.
   Several copies can run at once without undoing each other's changes.
 - **Shared with Delphi 7**: the installed packages and experts, the library paths, the environment variables,
   the palette's arrangement, the code, menu and component templates and the Object Repository are Delphi 7's
@@ -575,9 +575,9 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
   notifiers, key bindings and file systems the package registered, so nothing calls into code that
   is gone.
 - **An expert's error in a notifier** goes to `error.log` instead of interrupting your work.
-- **For expert authors**: D7 Studio sends the registered message `D7Studio.EditorOptionsChanged` to
+- **For expert authors**: D7 Studio sends the registered message `D6Studio.EditorOptionsChanged` to
   its windows when options change, so an expert can take a new editor font at once, and
-  `D7Studio.ExpertViewStatus` shows an expert's text in its view's status line.
+  `D6Studio.ExpertViewStatus` shows an expert's text in its view's status line.
 - **Two experts of D7 Studio's own**, packages that Setup installs and D7 Studio loads (Component ▸
   Install Packages turns them off): the AI assistant (View ▸ AI Assistant), a chat that reads,
   edits and compiles the code and changes forms, asking before every change; and Git (View ▸ Git,

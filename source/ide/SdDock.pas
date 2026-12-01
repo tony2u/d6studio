@@ -3957,7 +3957,7 @@ begin
   C.Polygon(Tip);
 end;
 
-{ test mode with D7S_GUIDES set to a folder: what a guide window shows, as guide<n>.bmp there -
+{ test mode with D6S_GUIDES set to a folder: what a guide window shows, as guide<n>.bmp there -
   its pixels as given to UpdateLayeredWindow (32 bits, premultiplied alpha, top-down), so that a
   picture of the guides can be laid over a capture of the main window (a cloaked layered window
   cannot be captured) }
@@ -3968,7 +3968,7 @@ var
   FH: TBitmapFileHeader;
   IH: TBitmapInfoHeader;
 begin
-  Folder := GetEnvironmentVariable('D7S_GUIDES');
+  Folder := GetEnvironmentVariable('D6S_GUIDES');
   if (Folder = '') or not UITestMode then Exit;
   FillChar(FH, SizeOf(FH), 0);
   FillChar(IH, SizeOf(IH), 0);

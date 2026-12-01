@@ -4,7 +4,7 @@ D6 的 RTL/VCL 与 D7 差了一代，d7studio 又是在 D7 源码上做的现代
 
 | 侧 | 路径 | 含义 |
 |---|---|---|
-| base | `Delphi7\D7Studio\Backup\Source` | d7studio 改动前的 D7 原文件（正好 38 个） |
+| base | `Delphi7\D6Studio\Backup\Source` | d7studio 改动前的 D7 原文件（正好 38 个） |
 | ours | `work\src\Source` | D6 的单元，合并结果就地写入 |
 | theirs | `Delphi7\Source` | d7studio 现代化之后的 D7 单元 |
 

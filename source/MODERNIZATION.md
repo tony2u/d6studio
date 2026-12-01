@@ -42,16 +42,16 @@ Uninstalling D7 Studio gives Delphi 7 its own files back.
   ```
   powershell -File patch.ps1 [-Delphi <Delphi 7 folder>]            # patch (again: updates it)
   powershell -File patch.ps1 -Check                                 # only check; nothing changes
-  powershell -File "<Delphi 7>\D7Studio\patch.ps1" -Restore         # Delphi 7's own files back
+  powershell -File "<Delphi 7>\D6Studio\patch.ps1" -Restore         # Delphi 7's own files back
   ```
   Where Delphi 7's installer put the six runtime packages into the 32-bit system folder
   (`SysWOW64`), it patches them there too: Windows looks there before the `PATH`, so a program
   outside Delphi 7's `Bin` built with runtime packages would load the unpatched ones.
   It refuses, with Delphi 7 unchanged, while a program runs from Delphi 7's `Bin` or when a file
-  is not Update 1's as shipped, and backs up what it replaces into `<Delphi 7>\D7Studio\Backup`, as the
+  is not Update 1's as shipped, and backs up what it replaces into `<Delphi 7>\D6Studio\Backup`, as the
   installer does (the installer runs this same script). A copy that fails puts Delphi 7 back.
   Run again with a newer patch, it takes the earlier patch back and applies the new one. `-Restore`
-  works from the copy of the script it keeps in `<Delphi 7>\D7Studio`, and refuses while D7
+  works from the copy of the script it keeps in `<Delphi 7>\D6Studio`, and refuses while D7
   Studio is installed (its uninstaller takes the patch back). A run that succeeds ends with exit
   code 0 and the line `patch.ps1: done`; a script that calls it should require both, since a
   `powershell.exe` that runs no scripts (as under Wine) also ends with 0. It needs Windows

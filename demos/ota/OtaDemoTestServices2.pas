@@ -595,7 +595,7 @@ type
   end;
 
 const
-  TestSpeedName = 'D7Studio.OtaSelfTest.Speed';
+  TestSpeedName = 'D6Studio.OtaSelfTest.Speed';
 
 function TSpeedTests.Name: string;
 begin
@@ -816,8 +816,8 @@ type
   end;
 
 const
-  TestHlID = 'D7Studio.OtaSelfTest.Highlighter';
-  TestHlOptions = 'D7Studio.OtaSelfTest.EditOptions';
+  TestHlID = 'D6Studio.OtaSelfTest.Highlighter';
+  TestHlOptions = 'D6Studio.OtaSelfTest.EditOptions';
   TestHlExt = 'otahl';
 
 function THighlightTests.Name: string;
@@ -990,7 +990,7 @@ type
   end;
 
 const
-  TestFSID = 'D7Studio.OtaSelfTest.MemFS';
+  TestFSID = 'D6Studio.OtaSelfTest.MemFS';
   TestFSFile = 'OtaSelfTest.Memory.txt';
 
 function TFileSystemTests.Name: string;
@@ -1142,7 +1142,7 @@ var
 begin
   M := Modules.FindModule(TestFSFile);
   if not Check(M <> nil, 'the file is a module') then Exit;
-  if D7StudioOnly('an unknown file system: Delphi 7''s module is broken afterwards (an access violation)') then
+  if D6StudioOnly('an unknown file system: Delphi 7''s module is broken afterwards (an access violation)') then
   begin
     try
       M.FileSystem := 'nope';
@@ -1265,7 +1265,7 @@ end;
 
 function TPauseBinding.GetName: string;
 begin
-  Result := 'D7Studio.OtaDemo.SelfTest.Pause';
+  Result := 'D6Studio.OtaDemo.SelfTest.Pause';
 end;
 
 procedure TPauseBinding.BindKeyboard(const BindingServices: IOTAKeyBindingServices);
@@ -1614,7 +1614,7 @@ begin
   M.AddCustomMessage(P, FGroup);
   M.ShowMessageView(FGroup);
   ExpectInt('the view keeps the message and its children', DemoMessagesAlive - FAlive, 3);
-  if not D7StudioOnly('the rows of D7 Studio''s Messages view (a list box; Delphi 7''s is a tree view)') then Exit;
+  if not D6StudioOnly('the rows of D7 Studio''s Messages view (a list box; Delphi 7''s is a tree view)') then Exit;
   FList := FindIdeWindow('TListBox', 'SELFTEST-MS parent');
   if not Check(FList <> 0, 'the group''s list in the Messages view') then Exit;
   ExpectInt('one row: the children are closed when added (Delphi''s tree)', Rows, 1);

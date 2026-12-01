@@ -154,8 +154,8 @@ procedure UICueBanner(Edit: TCustomEdit; const Cue: WideString; Focused: Boolean
 { the hint of a filter box over a list (SdCompBar.TSdNameFilter's text or mask) }
 const
   UIFilterCue = 'Filter (* and ? for a mask)';
-function UITestOrigin(var X, Y: Integer): Boolean;   // D7S_POS=x,y places windows for automated UI tests
-function UITestMode: Boolean;                        // True for the cloaked test instance (D7S_POS set)
+function UITestOrigin(var X, Y: Integer): Boolean;   // D6S_POS=x,y places windows for automated UI tests
+function UITestMode: Boolean;                        // True for the cloaked test instance (D6S_POS set)
 procedure UITestYieldForeground;                     // test instance: never keep the user's keyboard
 { Form.Show, but the window appears only when it is laid out at its real size and painted }
 procedure UIShowPainted(Form: TCustomForm);
@@ -185,11 +185,11 @@ procedure UIFitDropDown(Box: TCustomComboBox; ItemExtra: Integer = 0);
 { some monitor's work area shows enough of the top Height pixels of a window at R - its caption -
   to take it with the mouse: 32 px of them, their whole height }
 function UICaptionOnScreen(const R: TRect; Height: Integer): Boolean;
-{ test mode, D7S_STARTSHOT=<file.bmp>: the window as UIShowPainted painted it, captured by the
+{ test mode, D6S_STARTSHOT=<file.bmp>: the window as UIShowPainted painted it, captured by the
   program itself - the frame that stays on the screen while the start-up project opens (no
   capture from outside gets it: PrintWindow waits for the message loop); the start-up screen
-  writes its frames to D7S_SPLASHSHOT the same way }
-procedure UITestStartShot(Form: TCustomForm; const Variable: string = 'D7S_STARTSHOT');
+  writes its frames to D6S_SPLASHSHOT the same way }
+procedure UITestStartShot(Form: TCustomForm; const Variable: string = 'D6S_STARTSHOT');
 
 var
   UITestErases: Integer;                { WM_ERASEBKGND messages seen in test mode }
@@ -649,7 +649,7 @@ end;
 
 { --- automated UI tests ----------------------------------------------------------------------
 
-  With D7S_POS set, every top-level window of the process is DWM-cloaked before it is shown:
+  With D6S_POS set, every top-level window of the process is DWM-cloaked before it is shown:
   the windows sit on a real monitor and paint exactly as usual (a window outside the desktop
   never receives a non-empty paint region), yet they are neither displayed nor hit by the
   mouse. PrintWindow reads their content.
@@ -661,7 +661,7 @@ end;
   messages the test scripts post arrive while it is in the background). }
 
 const
-  CloakProp = 'D7SCloaked';
+  CloakProp = 'D6SCloaked';
   DWMWA_CLOAK = 13;
 
 var
@@ -923,7 +923,7 @@ var
   P: Integer;
 begin
   Result := False;
-  S := GetEnvironmentVariable('D7S_POS');
+  S := GetEnvironmentVariable('D6S_POS');
   P := Pos(',', S);
   if P = 0 then Exit;
   X := StrToIntDef(Trim(Copy(S, 1, P - 1)), 0);
@@ -1902,7 +1902,7 @@ constructor TListTracker.Create(AList: TCustomListBox; Track: Boolean);
 begin
   inherited Create(AList, Track);
   FList := AList;
-  if Track and (TrackMsg = 0) then TrackMsg := RegisterWindowMessage('D7Studio.ListTracking');
+  if Track and (TrackMsg = 0) then TrackMsg := RegisterWindowMessage('D6Studio.ListTracking');
 end;
 
 { the text of the list's font and UIListPadY above and below it }
@@ -4752,7 +4752,7 @@ end;
   open menu bar item is joined to it - no top edge under the item, as in Visual Studio. Windows
   11's rounded corners and border of its own stay (no DWM call). }
 const
-  MenuProcProp = 'D7SMenuProc';
+  MenuProcProp = 'D6SMenuProc';
 
 var
   MenuCBT: HHOOK;

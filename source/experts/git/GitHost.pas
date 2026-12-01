@@ -454,7 +454,7 @@ begin
   FWnd := Classes.AllocateHWnd(WndProc);
   Base := '';
   if BorlandIDEServices <> nil then Base := (BorlandIDEServices as IOTAServices).GetBaseRegistryKey;
-  if Base = '' then Base := 'Software\D7GitExpert';
+  if Base = '' then Base := 'Software\D6GitExpert';
   if Base[1] = '\' then Delete(Base, 1, 1);
   FKey := IncludeTrailingPathDelimiter(Base) + GitSettingsSubKey;
 end;

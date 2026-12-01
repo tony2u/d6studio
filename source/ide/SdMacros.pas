@@ -13,7 +13,7 @@ unit SdMacros;
   order the Macro Library view shows them. A recording of the IDE's macro that ends with keys is
   added at the top; the current one is the macro Shift+Ctrl+P plays.
 
-  * The settings ([Macros] of D7Studio.ini) and macro files (*.d7macros) hold them in one format:
+  * The settings ([Macros] of D6Studio.ini) and macro files (*.d7macros) hold them in one format:
     Count, then NameN and KeysN for each (1 based) - KeysN the record in the Open Tools API's stream
     format (IOTARecord.WriteToStream: 'TPOR', the items, 0) as hexadecimal digits -, and in the
     settings Current, the index of the current macro (-1 none), Times and ToEnd, what Play Macro
@@ -27,7 +27,7 @@ uses
   SysUtils, Classes, IniFiles, ActiveX, Menus, ToolsAPI, SdOtaRecord;
 
 const
-  MacroSection = 'Macros';            // the section of D7Studio.ini and of a macro file
+  MacroSection = 'Macros';            // the section of D6Studio.ini and of a macro file
   MacroFileExt = '.d7macros';
   MacroFileFilter = 'D6 Studio macros (*.d7macros)|*.d7macros|Any file (*.*)|*.*';
 

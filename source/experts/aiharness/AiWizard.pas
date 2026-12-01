@@ -111,7 +111,7 @@ end;
 
 function TAiExpert.GetIDString: string;
 begin
-  Result := 'D7Studio.AiHarness';
+  Result := 'D6Studio.AiHarness';
 end;
 
 function TAiExpert.GetName: string;

@@ -220,10 +220,10 @@ type
   end;
 
 const
-  DemoHighlighterID = 'D7Studio.OtaDemo.Highlighter';
-  DemoEditOptionsID = 'D7Studio.OtaDemo.EditOptions';
+  DemoHighlighterID = 'D6Studio.OtaDemo.Highlighter';
+  DemoEditOptionsID = 'D6Studio.OtaDemo.EditOptions';
   DemoHighlightExt = 'otaini';
-  DemoMemFSID = 'D7Studio.OtaDemo.MemFS';
+  DemoMemFSID = 'D6Studio.OtaDemo.MemFS';
   DemoMemFile = 'OtaDemo.Memory.txt';
 
 var
@@ -1132,9 +1132,9 @@ begin
   O := (BorlandIDEServices as IOTAEditorServices).EditOptions;
   if FSpeed = nil then
   begin
-    FSpeed := TDemoSpeed.Create('D7Studio.OtaDemo.Speed');
+    FSpeed := TDemoSpeed.Create('D6Studio.OtaDemo.Speed');
     FSpeedIndex := O.AddSpeedSetting(FSpeed);
-    Say(Format('The demo''s speed setting is %d of %d (SetSpeedSetting(''D7Studio.OtaDemo.Speed'') runs it)',
+    Say(Format('The demo''s speed setting is %d of %d (SetSpeedSetting(''D6Studio.OtaDemo.Speed'') runs it)',
       [FSpeedIndex, O.SpeedSettingCount]));
   end
   else

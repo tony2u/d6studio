@@ -323,7 +323,7 @@ begin
   if FButton = nil then Exit;
   Check(FButton.Select(False), 'the button selected (IOTAComponent.Select)');
   { Delphi 7's designer makes its context menu on a right click only }
-  if not D7StudioOnly('the selection editor''s commands in the designer''s context menu (DesignPopup)') then Exit;
+  if not D6StudioOnly('the selection editor''s commands in the designer''s context menu (DesignPopup)') then Exit;
   Menu := nil;
   if Application.MainForm <> nil then
   begin

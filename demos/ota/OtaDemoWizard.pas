@@ -487,7 +487,7 @@ end;
 
 function TDemoKeyBinding.GetName: string;
 begin
-  Result := 'D7Studio.OtaDemo.Keys';
+  Result := 'D6Studio.OtaDemo.Keys';
 end;
 
 procedure TDemoKeyBinding.BindKeyboard(const BindingServices: IOTAKeyBindingServices);
@@ -648,7 +648,7 @@ begin
   NTA := BorlandIDEServices as INTAServices;
   Bmp := DemoBitmap;
   try
-    FImage := NTA.AddMasked(Bmp, clFuchsia, 'D7Studio.OtaDemo.Image');
+    FImage := NTA.AddMasked(Bmp, clFuchsia, 'D6Studio.OtaDemo.Image');
   finally
     Bmp.Free;
   end;
@@ -823,7 +823,7 @@ end;
 
 function TDemoExpert.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaDemo';
+  Result := 'D6Studio.OtaDemo';
 end;
 
 function TDemoExpert.GetName: string;
@@ -1812,7 +1812,7 @@ type
 
 function TDemoMenuWizard.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaDemo.About';
+  Result := 'D6Studio.OtaDemo.About';
 end;
 
 function TDemoMenuWizard.GetName: string;

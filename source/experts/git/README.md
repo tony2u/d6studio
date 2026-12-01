@@ -14,7 +14,7 @@ IDE.
    names its images' resource script, `GitIcons.rc`; if the IDE reports `GitIcons.res` missing, run
    `brcc32 GitIcons.rc` in the package's folder first.
 3. D7 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 7's `Projects\Bpl` and lists
-   it in `D7Studio.ini`, where D7 Studio loads it.
+   it in `D6Studio.ini`, where D7 Studio loads it.
 4. **View | Git** opens the Git view, **View | Git History** the history.
 
 The expert finds `git.exe` on the PATH, else in Git for Windows' folder (its registry key, the

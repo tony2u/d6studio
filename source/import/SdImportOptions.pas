@@ -9,7 +9,7 @@
 
 unit SdImportOptions;
 
-{ Tools | Import Delphi 7 Settings - Delphi 7's option values into D7Studio.ini: Environment,
+{ Tools | Import Delphi 7 Settings - Delphi 7's option values into D6Studio.ini: Environment,
   Editor and Debugger Options, the To-Do List's filters; the Tools menu; the history lists and the
   recent files.
 

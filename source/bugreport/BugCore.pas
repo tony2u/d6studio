@@ -397,8 +397,8 @@ begin
   inherited Create;
   FOptions := Options;
   FLogDir := ExtractFilePath(ExpandFileName(Options.LogFile));
-  FStudioExe := FLogDir + 'D7Studio.exe';
-  if not FileExists(FStudioExe) then FStudioExe := ExtractFilePath(ParamStr(0)) + 'D7Studio.exe';
+  FStudioExe := FLogDir + 'D6Studio.exe';
+  if not FileExists(FStudioExe) then FStudioExe := ExtractFilePath(ParamStr(0)) + 'D6Studio.exe';
   if not FileExists(FStudioExe) then FStudioExe := '';
   if FStudioExe <> '' then FStudioVersion := FileVersionOf(FStudioExe);
   FOut := TStringList.Create;
@@ -565,7 +565,7 @@ var
   G: TBugGroup;
   Key, StudioName: string;
 begin
-  if FStudioExe <> '' then StudioName := ExtractFileName(FStudioExe) else StudioName := 'D7Studio.exe';
+  if FStudioExe <> '' then StudioName := ExtractFileName(FStudioExe) else StudioName := 'D6Studio.exe';
   Keys := TStringList.Create;
   try
     Keys.Sorted := True;
@@ -789,7 +789,7 @@ var
 begin
   Heading('System');
   if FStudioExe <> '' then Field('D6 Studio', FileFacts(FStudioExe))
-  else Field('D6 Studio', '(D7Studio.exe not found beside the log)');
+  else Field('D6 Studio', '(D6Studio.exe not found beside the log)');
   Field('Windows', WindowsDescription);
   CP := SystemEncoding.CodePage;
   S := Format('%d for programs', [CP]);
@@ -808,7 +808,7 @@ begin
   Field('Delphi 6', DelphiRoot);
   Field('delphi32.exe', FileFacts(FindOnPath(DelphiBin, 'delphi32.exe')));
   { the modernized RTL/VCL: D7 Studio's Setup and patch.ps1 list the files they patched }
-  F := DelphiRoot + 'D7Studio\patch.txt';
+  F := DelphiRoot + 'D6Studio\patch.txt';
   if FileExists(F) then
   begin
     L := TStringList.Create;
@@ -820,14 +820,14 @@ begin
     finally
       L.Free;
     end;
-    S := Format('applied: %d files (D7Studio\patch.txt, %s)', [N, TimeText(FileTime(F))]);
-    if FileExists(DelphiRoot + 'D7Studio\unins000.exe') then S := S + ', installed by Setup';
+    S := Format('applied: %d files (D6Studio\patch.txt, %s)', [N, TimeText(FileTime(F))]);
+    if FileExists(DelphiRoot + 'D6Studio\unins000.exe') then S := S + ', installed by Setup';
   end
   else
-    S := 'not applied (no D7Studio\patch.txt)';
+    S := 'not applied (no D6Studio\patch.txt)';
   if not FileExists(DelphiRoot + 'Lib\Utf8Mode.dcu') then S := S + ', Lib without Utf8Mode.dcu';
   Field('RTL/VCL patch', S);
-  { the run-time packages and the memory manager D7Studio.exe loads: beside it first, then the PATH }
+  { the run-time packages and the memory manager D6Studio.exe loads: beside it first, then the PATH }
   if FStudioExe <> '' then Dir := ExtractFilePath(FStudioExe) else Dir := '';
   for I := Low(RuntimeModules) to High(RuntimeModules) do
   begin
@@ -835,7 +835,7 @@ begin
     S := FileFacts(F);
     if (F <> '') and (Dir <> '') and SameText(ExtractFilePath(F), Dir) and
       not SameText(Dir, DelphiBin) then
-      S := S + ' - beside D7Studio.exe: loaded before Delphi 6''s';
+      S := S + ' - beside D6Studio.exe: loaded before Delphi 6''s';
     Field(RuntimeModules[I], S);
   end;
 end;

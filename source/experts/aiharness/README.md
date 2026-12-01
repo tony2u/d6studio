@@ -18,7 +18,7 @@ The model backend is abstract (`TAiBackend`). The backends:
    names its images' resource script, `AiIcons.rc`; if the IDE reports `AiIcons.res` missing, run
    `brcc32 AiIcons.rc` in the package's folder first.
 2. D7 Studio's Setup does this already: it installs `AiHarness.bpl` into Delphi 7's `Projects\Bpl` and lists
-   it in `D7Studio.ini`, where D7 Studio loads it.
+   it in `D6Studio.ini`, where D7 Studio loads it.
 3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows.
 4. **Settings...** in the window. **Provider** chooses the backend (so does the box at the right end
    of the window's tool bar); each provider keeps its own values:
@@ -157,7 +157,7 @@ The model backend is abstract (`TAiBackend`). The backends:
 | `set_project_option` | Sets one option of a project: a number (a switch 1 on, 0 off), True / False, or text | yes |
 
 `compile_project` never touches the project's own output. Everything goes to
-`%TEMP%\D7AiHarness\<project>-<hash>\`. The compile works like this:
+`%TEMP%\D6AiHarness\<project>-<hash>\`. The compile works like this:
 - **The project file.** A copy of it names its units with absolute paths.
 - **Scratch copies.** Units come from scratch copies, in the system code page, when they have unsaved
   changes (their text or their form, the form taken from the designer), or when dcc32 cannot read

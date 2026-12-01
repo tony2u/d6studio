@@ -389,7 +389,7 @@ begin
   ExpectPos('... the cursor after the match', 2, 10);
   V.Block.Reset;
   P.Move(4, 10);
-  if D7StudioOnly('Search backward (Delphi 7''s finds nothing backward)') then
+  if D6StudioOnly('Search backward (Delphi 7''s finds nothing backward)') then
   begin
     Check(P.Search('alpha', True, False, True, sdBackward, Err), 'Search backward in the whole file finds "alpha"');
     ExpectPos('... the cursor at the match''s start', 1, 1);
@@ -660,7 +660,7 @@ begin
     TWinControl(Ed).SetFocus;
     Check((GetFocus = TWinControl(Ed).Handle) and IsWindowVisible(GetFocus), 'Editor.SetFocus: the keyboard is in Editor');
     Check(Screen.ActiveControl = Ed, 'Screen.ActiveControl is Editor');
-    if D7StudioOnly('Editor''s window text (Scintilla''s)') then
+    if D6StudioOnly('Editor''s window text (Scintilla''s)') then
       Expect('Editor''s window text: the file''s', Copy(WindowTextOf(TWinControl(Ed).Handle), 1, 21), 'alpha_1  beta(gamma);');
   end;
   V.Position.Move(1, 3);

@@ -503,7 +503,7 @@ end;
 
 function TCountingWizard.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaDemo.SelfTest.Wizard';
+  Result := 'D6Studio.OtaDemo.SelfTest.Wizard';
 end;
 
 function TCountingWizard.GetName: string;
@@ -873,11 +873,11 @@ begin
     B.Canvas.Brush.Color := clGreen;
     B.Canvas.FillRect(Rect(4, 4, 12, 12));
     Before := N.ImageList.Count;
-    I1 := N.AddMasked(B, clFuchsia, 'D7Studio.OtaDemo.SelfTest.Image');
-    I2 := N.AddMasked(B, clFuchsia, 'D7Studio.OtaDemo.SelfTest.Image');
+    I1 := N.AddMasked(B, clFuchsia, 'D6Studio.OtaDemo.SelfTest.Image');
+    I2 := N.AddMasked(B, clFuchsia, 'D6Studio.OtaDemo.SelfTest.Image');
     ExpectInt('AddMasked gives the next index', I1, Before);
     ExpectInt('AddMasked with the same Ident gives the same index', I2, I1);
-    I3 := N.AddMasked(B, clFuchsia, 'D7Studio.OtaDemo.SelfTest.Image2');
+    I3 := N.AddMasked(B, clFuchsia, 'D6Studio.OtaDemo.SelfTest.Image2');
     ExpectInt('AddMasked with another Ident gives a new index', I3, I1 + 1);
     ExpectInt('the image list grew by two', N.ImageList.Count, Before + 2);
   finally

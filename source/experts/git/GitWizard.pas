@@ -326,7 +326,7 @@ end;
 
 function TGitExpert.GetIDString: string;
 begin
-  Result := 'D7Studio.GitExpert';
+  Result := 'D6Studio.GitExpert';
 end;
 
 function TGitExpert.GetName: string;

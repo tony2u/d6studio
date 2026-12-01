@@ -11,8 +11,8 @@ unit SdHistory;
 
 { D7 Studio - the versions of the files, as the History tab (SdHistoryView) shows them.
 
-  They lie in D7 Studio's own folder, never beside the file: %LOCALAPPDATA%\D7Studio\History\, a folder
-  per file named after it and the hash of its full name (the test instance's under D7S_HOME). In it
+  They lie in D7 Studio's own folder, never beside the file: %LOCALAPPDATA%\D6Studio\History\, a folder
+  per file named after it and the hash of its full name (the test instance's under D6S_HOME). In it
   each version is the file's bytes as they were (<id>.<ext>), and history.txt (UTF-8, a line per
   version, the oldest first) says when it was taken, what took it, the lines it added and removed
   against the version before it, the Pascal routines and types it changed, its encoding, the file on
@@ -250,7 +250,7 @@ var
   W: array[0..MAX_PATH] of WideChar;
   N: DWORD;
 begin
-  Result := GetEnvironmentVariable('D7S_HOME');
+  Result := GetEnvironmentVariable('D6S_HOME');
   if Result <> '' then
   begin
     Result := IncludeTrailingPathDelimiter(Result) + 'History\';
@@ -258,7 +258,7 @@ begin
   end;
   N := GetEnvironmentVariableW(PWideChar(WideString('LOCALAPPDATA')), PWideChar(@W[0]), MAX_PATH);
   if (N > 0) and (N < MAX_PATH) then
-    Result := IncludeTrailingPathDelimiter(UsablePath(W)) + 'D7Studio\History\'
+    Result := IncludeTrailingPathDelimiter(UsablePath(W)) + 'D6Studio\History\'
   else
     Result := ExtractFilePath(ParamStr(0)) + 'History\';
 end;

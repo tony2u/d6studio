@@ -198,7 +198,7 @@ procedure KitIdeFont(Font: TFont);
 { the font of the IDE's code editor (IOTAEditOptions); Consolas 10 when it cannot be read }
 procedure KitCodeFont(out Name: string; out Size: Integer);
 { the notice D6 Studio sends every window of the IDE when options were applied
-  (RegisterWindowMessage('D7Studio.EditorOptionsChanged')); Delphi 6's IDE sends none }
+  (RegisterWindowMessage('D6Studio.EditorOptionsChanged')); Delphi 6's IDE sends none }
 function KitEditorOptionsMessage: UINT;
 { Msg is that notice (never WM_NULL, also when the message could not be registered) }
 function KitIsEditorOptionsMessage(Msg: UINT): Boolean;
@@ -229,8 +229,8 @@ function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
 { a dialog in the IDE's font (KitUseIdeFont), its edits and combo boxes flat (KitFlatEdit); a body
   designed in clWindow takes the dialogs' colour of the IDE (KitDialogColor) }
 procedure KitPrepareDialog(Form: TCustomForm);
-{ the body of the dialogs: D6 Studio's Dialog background ([UI] DialogBackground of its D7Studio.ini,
-  beside the IDE's program or in D7S_HOME): the window colour, else the button face; the window
+{ the body of the dialogs: D6 Studio's Dialog background ([UI] DialogBackground of its D6Studio.ini,
+  beside the IDE's program or in D6S_HOME): the window colour, else the button face; the window
   colour in an IDE without that file (Delphi 6) }
 function KitDialogColor: TColor;
 { a section of a dialog: its heading in the accent colour, its flat rule from 8 px after the heading
@@ -269,7 +269,7 @@ procedure KitBitmapIcons(Actions: TCustomActionList; const Bars: array of TToolB
   Images, DisabledImages: TCustomImageList);
 
 { S in the status line of D6 Studio's view that holds Form, whose parent answers the registered
-  message D7Studio.ExpertViewStatus (SdOtaViews); '' takes the line away. False where the parent
+  message D6Studio.ExpertViewStatus (SdOtaViews); '' takes the line away. False where the parent
   does not answer (Delphi 6's dock sites, a floating form): the form shows a line of its own there }
 function KitViewStatus(Form: TCustomForm; const S: string): Boolean;
 
@@ -696,7 +696,7 @@ var
 
 function KitEditorOptionsMessage: UINT;
 begin
-  Result := RegisteredMessage(EditorOptionsMessage, 'D7Studio.EditorOptionsChanged');
+  Result := RegisteredMessage(EditorOptionsMessage, 'D6Studio.EditorOptionsChanged');
 end;
 
 function KitIsEditorOptionsMessage(Msg: UINT): Boolean;
@@ -1913,11 +1913,11 @@ var
   Ini: TIniFile;
 begin
   Result := clWindow;
-  Dir := GetEnvironmentVariable('D7S_HOME');
+  Dir := GetEnvironmentVariable('D6S_HOME');
   if Dir = '' then Dir := ExtractFilePath(ParamStr(0));
   Dir := IncludeTrailingPathDelimiter(Dir);
-  if not FileExists(Dir + 'D7Studio.ini') then Exit;
-  Ini := TIniFile.Create(Dir + 'D7Studio.ini');
+  if not FileExists(Dir + 'D6Studio.ini') then Exit;
+  Ini := TIniFile.Create(Dir + 'D6Studio.ini');
   try
     if Ini.ReadInteger('UI', 'DialogBackground', 0) = 1 then Result := clBtnFace;
   finally
@@ -2063,7 +2063,7 @@ function KitViewStatus(Form: TCustomForm; const S: string): Boolean;
 var
   W: WideString;
 begin
-  RegisteredMessage(ExpertStatusMessage, 'D7Studio.ExpertViewStatus');
+  RegisteredMessage(ExpertStatusMessage, 'D6Studio.ExpertViewStatus');
   W := CodePageToWide(S, CP_ACP);
   if W = '' then
     Result := (Form.Parent <> nil) and Form.Parent.HandleAllocated and

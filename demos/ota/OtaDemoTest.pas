@@ -24,7 +24,7 @@ unit OtaDemoTest;
 
   It runs in Delphi 7's own IDE as well as in D7 Studio, with the same checks: what Delphi 7's
   experts can see is expected to be the same in both. A check of D7 Studio's own windows and
-  commands is a line "SKIP <area>.<step>: <what>" in Delphi 7 (D7StudioOnly), and the last line
+  commands is a line "SKIP <area>.<step>: <what>" in Delphi 7 (D6StudioOnly), and the last line
   then counts them too.
 
   The areas (the OtaDemoTest* units) register themselves with an order; their steps run one
@@ -63,7 +63,7 @@ type
     procedure Note(const Text: string);        // a line that is not a check
     { a check of D7 Studio's own windows or commands: True in D7 Studio; in Delphi 7's IDE a line
       "SKIP <area>.<step>: What" and False }
-    function D7StudioOnly(const What: string): Boolean;
+    function D6StudioOnly(const What: string): Boolean;
     { the IDE's box whose message has Text is expected in this step (Delphi 7 asks so on an API
       call): answered with Answer, not a failure; BoxSeen: one came }
     procedure ExpectBox(const Text: string; Answer: Integer);
@@ -158,8 +158,8 @@ procedure StartSelfTestWhenReady;
 function IdeIsDelphi7: Boolean;      // the IDE is Delphi 7's own (delphi32.exe), not D7 Studio
 { a value that differs between the IDEs on purpose: Delphi 7's, else D7
   Studio's }
-function IdeValue(InDelphi7, InD7Studio: Integer): Integer;
-function IdeText(const InDelphi7, InD7Studio: string): string;
+function IdeValue(InDelphi7, InD6Studio: Integer): Integer;
+function IdeText(const InDelphi7, InD6Studio: string): string;
 function EnvVar(const Name: string): string;
 function TempFolder: string;
 function SameModule(const A, B: IUnknown): Boolean;   // one object behind two references
@@ -215,14 +215,14 @@ begin
   Result := SameText(ExtractFileName(GetModuleName(0)), 'delphi32.exe');
 end;
 
-function IdeText(const InDelphi7, InD7Studio: string): string;
+function IdeText(const InDelphi7, InD6Studio: string): string;
 begin
-  if IdeIsDelphi7 then Result := InDelphi7 else Result := InD7Studio;
+  if IdeIsDelphi7 then Result := InDelphi7 else Result := InD6Studio;
 end;
 
-function IdeValue(InDelphi7, InD7Studio: Integer): Integer;
+function IdeValue(InDelphi7, InD6Studio: Integer): Integer;
 begin
-  if IdeIsDelphi7 then Result := InDelphi7 else Result := InD7Studio;
+  if IdeIsDelphi7 then Result := InDelphi7 else Result := InD6Studio;
 end;
 
 function EnvVar(const Name: string): string;
@@ -515,7 +515,7 @@ begin
   FTest.Line('     ' + FTest.FCurrent + ': ' + Text);
 end;
 
-function TOtaTestArea.D7StudioOnly(const What: string): Boolean;
+function TOtaTestArea.D6StudioOnly(const What: string): Boolean;
 begin
   Result := not IdeIsDelphi7;
   if not Result then FTest.Skip(What);

@@ -82,10 +82,10 @@ type
   end;
 
 const
-  AboutID = 'D7Studio.OtaLegacy.About';
-  FormExpertID = 'D7Studio.OtaLegacy.Form';
-  ProjectExpertID = 'D7Studio.OtaLegacy.Project';
-  AddInID = 'D7Studio.OtaLegacy.AddIn';
+  AboutID = 'D6Studio.OtaLegacy.About';
+  FormExpertID = 'D6Studio.OtaLegacy.Form';
+  ProjectExpertID = 'D6Studio.OtaLegacy.Project';
+  AddInID = 'D6Studio.OtaLegacy.AddIn';
 
 var
   LegacyEvents: TStringList;         // what the add-in's notifier heard

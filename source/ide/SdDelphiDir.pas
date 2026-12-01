@@ -15,7 +15,7 @@ unit SdDelphiDir;
 
   D7 Studio runs with an installed Delphi 7 (its Lib and Bin may hold the modernized RTL/VCL):
   Delphi's files are that installation's - its folder is RootDir of Delphi's registry key, its
-  Bin a folder of its own. Where D7Studio.exe lies does not matter (bin\, or copied into
+  Bin a folder of its own. Where D6Studio.exe lies does not matter (bin\, or copied into
   Delphi's Bin). }
 
 interface
@@ -26,7 +26,7 @@ uses SdTarget,
 
 { the folder of Delphi's files with a trailing backslash: the installed Delphi 7's folder,
   RootDir of Software\Borland\Delphi\7.0 - the user's key first, then the machine's -, else its
-  default folder; the environment variable D7S_DELPHI names another one. $(DELPHI) of Delphi's
+  default folder; the environment variable D6S_DELPHI names another one. $(DELPHI) of Delphi's
   paths is this folder. Looked up once. }
 function DelphiRoot: string;
 
@@ -47,13 +47,13 @@ function PathHasDir(const Path, Dir: string): Boolean;
 { Delphi 7's registry key under HKEY_CURRENT_USER, without a leading backslash: the settings D7
   Studio shares with Delphi 7's IDE live there - the design packages, the DLL experts, the library,
   the environment variables, the palette, the experts' own settings. Software\Borland\Delphi\7.0;
-  the environment variable D7S_DELPHIKEY names another key in its layout (the test instance's copy,
+  the environment variable D6S_DELPHIKEY names another key in its layout (the test instance's copy,
   as Delphi 7's own -r switch would) }
 function DelphiRegKey: string;
 
 { the folder of the files D7 Studio shares with Delphi 7's IDE (delphi32.dci, delphi32.dro,
   delphi.dct, delphi32.dmt), with a trailing backslash: DelphiBin; the environment variable
-  D7S_DELPHIFILES names another one (the test instance's copies) }
+  D6S_DELPHIFILES names another one (the test instance's copies) }
 function DelphiSharedDir: string;
 
 { DelphiRegKey\SubKey ('' the key itself) is there }
@@ -148,7 +148,7 @@ function DelphiRoot: string;
 begin
   if Root = '' then
   begin
-    Root := GetEnvironmentVariable('D7S_DELPHI');
+    Root := GetEnvironmentVariable('D6S_DELPHI');
     if Root <> '' then Root := ExpandFileName(Root)
     else
     begin
@@ -198,14 +198,14 @@ end;
 
 function DelphiRegKey: string;
 begin
-  Result := GetEnvironmentVariable('D7S_DELPHIKEY');
+  Result := GetEnvironmentVariable('D6S_DELPHIKEY');
   if Result = '' then Result := DelphiKeyPath;
   while (Result <> '') and (Result[1] = '\') do Delete(Result, 1, 1);
 end;
 
 function DelphiSharedDir: string;
 begin
-  Result := GetEnvironmentVariable('D7S_DELPHIFILES');
+  Result := GetEnvironmentVariable('D6S_DELPHIFILES');
   if Result = '' then Result := DelphiBin
   else Result := IncludeTrailingPathDelimiter(ExpandFileName(Result));
 end;

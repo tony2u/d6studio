@@ -117,7 +117,7 @@ end;
 
 function TTestBinding.GetName: string;
 begin
-  if FRemover then Result := 'D7Studio.OtaDemo.SelfTest.Remover' else Result := 'D7Studio.OtaDemo.SelfTest.Keys';
+  if FRemover then Result := 'D6Studio.OtaDemo.SelfTest.Remover' else Result := 'D6Studio.OtaDemo.SelfTest.Keys';
 end;
 
 procedure TTestBinding.BindKeyboard(const BindingServices: IOTAKeyBindingServices);

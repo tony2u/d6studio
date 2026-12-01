@@ -11,7 +11,7 @@ unit SdUpdateDlg;
 
 { D7 Studio - a newer release: its notes, and Update, which downloads its setup with a progress bar
   and checks it (SdUpdate.TSdUpdateDownload). The dialog ends with OK once the setup is checked:
-  the main window then closes and D7Studio.dpr starts the setup. }
+  the main window then closes and D6Studio.dpr starts the setup. }
 
 interface
 

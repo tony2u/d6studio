@@ -22,7 +22,7 @@ library OtaLegacyDll;
   Build it with dcc32 alone, the ToolsAPI sources on the search path (ExptIntf, ToolIntf, EditIntf
   are compiled into the DLL): dcc32 -U<Delphi>\Source\ToolsAPI OtaLegacyDll.dpr - borlndmm.dll must
   be next to the IDE. Name it in D7 Studio's settings, [Experts] OtaLegacyDll=<its path>, or as
-  Delphi 7 does in the registry: a string value under HKEY_CURRENT_USER\Software\D7Studio\Experts. }
+  Delphi 7 does in the registry: a string value under HKEY_CURRENT_USER\Software\D6Studio\Experts. }
 
 {$WARN UNIT_DEPRECATED OFF}
 {$WARN SYMBOL_DEPRECATED OFF}
@@ -82,7 +82,7 @@ end;
 
 function TLegacyDllExpert.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaLegacyDll';
+  Result := 'D6Studio.OtaLegacyDll';
 end;
 
 function TLegacyDllExpert.GetMenuText: string;

@@ -7,12 +7,12 @@
 {                                                          }
 {**********************************************************}
 
-program D7Studio;
+program D6Studio;
 
 { D7 Studio - an IDE for Delphi 7 projects.
-  D7Studio.exe [project.dpr | file.pas ...]
+  D6Studio.exe [project.dpr | file.pas ...]
 
-  The project opens in Delphi 7 as it is: D7Studio.dof holds the options (run-time packages,
+  The project opens in Delphi 7 as it is: D6Studio.dof holds the options (run-time packages,
   search path, output folders ..\bin and ..\dcu) and every unit is listed below with its file,
   so the Project Manager shows them; a new unit goes into the uses clause here as well.
 
@@ -21,17 +21,17 @@ program D7Studio;
   an expert DLL of Delphi 1-3 built with ShareMem shares its strings with it (SdOtaLegacy).
   borlndmm.dll is Delphi 7's, found through the PATH as its run-time packages.
 
-  The resources are two files. D7Studio.res is the project's own: the program icon MAINICON and
+  The resources are two files. D6Studio.res is the project's own: the program icon MAINICON and
   the version information, which Project | Options of the IDE (Delphi 7, D7 Studio) writes - the
   Version Info page, and its build number at each compile (Auto-increment build number). It is
   linked by its name, not as *.res: D7 Studio puts a manifest of its own into a project's *.res,
-  and the program's manifest is D7StudioRes.res's. D7StudioRes.res is made from D7StudioRes.rc
+  and the program's manifest is D6StudioRes.res's. D6StudioRes.res is made from D6StudioRes.rc
   (the manifest, a new project's icon, the icon set, the start-up screen's picture): the $R names
   both, so the IDE compiles the script with brcc32; dcc32 reads only the .res, so a
   command-line build runs brcc32 itself. }
 
-{$R D7Studio.res}
-{$R 'D7StudioRes.res' 'D7StudioRes.rc'}
+{$R D6Studio.res}
+{$R 'D6StudioRes.res' 'D6StudioRes.rc'}
 
 uses
   ShareMem,
@@ -375,7 +375,7 @@ begin
       (the cloaked test instance leaves without a message) }
     if not UIThemesAvailable(Reason) then
     begin
-      if GetEnvironmentVariable('D7S_POS') = '' then
+      if GetEnvironmentVariable('D6S_POS') = '' then
         MessageBox(0, PChar('D6 Studio cannot run on this system.'#13#10#13#10 + Reason), 'D6 Studio',
           MB_OK or MB_ICONERROR);
       EndProcess(2);

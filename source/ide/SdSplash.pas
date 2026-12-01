@@ -168,7 +168,7 @@ begin
   if SplashForm = nil then Exit;
   SplashForm.lblStatus.Caption := Text;
   PaintNow(SplashForm.FScreen);
-  UITestStartShot(SplashForm.FScreen, 'D7S_SPLASHSHOT');
+  UITestStartShot(SplashForm.FScreen, 'D6S_SPLASHSHOT');
 end;
 
 class procedure TSplashForm.Finish;
@@ -214,7 +214,7 @@ begin
     Inc(N);
   end;
   PaintNow(F);
-  UITestStartShot(F, 'D7S_SPLASHSHOT');
+  UITestStartShot(F, 'D6S_SPLASHSHOT');
 end;
 
 end.

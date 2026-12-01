@@ -1,8 +1,8 @@
-/* D6 Studio's resources besides the project's own D7Studio.res (the program icon MAINICON and the
-   version information, which Project | Options writes): D7Studio.dpr links D7StudioRes.res, which
+/* D6 Studio's resources besides the project's own D6Studio.res (the program icon MAINICON and the
+   version information, which Project | Options writes): D6Studio.dpr links D6StudioRes.res, which
    the IDE and the build compile from this script */
 DEFAULTICON RCDATA "default.ico"
-1 24 "D7Studio.manifest"
+1 24 "D6Studio.manifest"
 /* the icons, IntelliJ's and D6 Studio's own drawings in their style: every icon at 16 x 16, and the
    ones of SdIcons.LargeIcons at 32 x 32 */
 ICONS RCDATA "icons.bmp"

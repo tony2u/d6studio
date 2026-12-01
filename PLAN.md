@@ -40,7 +40,7 @@
 ### 1.2 非目标
 
 - 不做 64 位、不做跨平台、不做 CLX。
-- 不追求与 D7Studio 100% 功能等价：D7 专有的 OTA 接口/Code Insight 扩展在 D6 上按 D6 ToolsAPI 裁剪。
+- 不追求与 D6Studio 100% 功能等价：D7 专有的 OTA 接口/Code Insight 扩展在 D6 上按 D6 ToolsAPI 裁剪。
 - 不重新实现设计器；继续复用 Borland 的 `designide60.bpl` + `dcl*60.bpl`（这是 D6 上唯一可行的设计器路线）。
 
 ### 1.3 硬约束（决定了整个技术路线）
@@ -167,7 +167,7 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 **P1-1 OTA 版本差**：27 个 D7 专有接口；否则 `ToolsAPI.pas` 一旦"升级"成 D7 版，`designide60.bpl`（用 D6 ToolsAPI 编译）会 QueryInterface 到错位的 vtable。
 **对策**：`ToolsAPI.pas` 保持 D6 原版声明（GUID 与方法顺序一字不改）；IDE 需要的扩展接口放到私有单元，不进入 `ToolsAPI`；IDE 的 OTA 对象只在 D6 接口上对外暴露。D7 专有实现（`IOTACodeInsightViewer`、`IOTAHighlighter`、`IOTAMessageServices50/60` 等）用 `{$IFDEF}` 整体裁掉，功能上对应"D6 专家看不到这些扩展"。
 
-**P1-2 designide60 与 designide70 的行为差异**：D7Studio 的设计器深度依赖 `Proxies.ChangeToProxyClass`、`IDesigner`、设计通知、属性编辑器注册。D6 的 designide60 是更早的版本（缺 8 个符号，其中 `Vcleditors.RegActions` 是 IDE 的 `InstallIdeHooks` 直接引用的）。
+**P1-2 designide60 与 designide70 的行为差异**：D6Studio 的设计器深度依赖 `Proxies.ChangeToProxyClass`、`IDesigner`、设计通知、属性编辑器注册。D6 的 designide60 是更早的版本（缺 8 个符号，其中 `Vcleditors.RegActions` 是 IDE 的 `InstallIdeHooks` 直接引用的）。
 **对策**：**已由 S2 关闭主要风险**——d7studio 并不使用 Borland 的 `TDesigner`，而是自己实现 `IDesigner`；它真正依赖的是 `Proxies.CreateSubClass/ChangeToProxyClass`（proxy 类缓存）、设计包注册与 DFM 流式，这三项在 D6 上实测可用。剩余：`RegActions/UnRegActions` 改为条件编译（D6 上跳过 IDE 动作注册），并逐项处理缺的 8 个符号。
 
 **P1-3 包名/路径/注册表的硬编码**：`Software\Borland\Delphi\7.0`、`designide70.bpl`、`dclstd70/dcldb70/dclsmp70`、`coreide70.bpl`、`LIBSUFFIX '70'`、`.dof` 的 `FileVersion=7.0`、bugreport 的 `rtl70/vcl70/...`、Debug DCU 路径 `$(DELPHI)\Lib\Debug`、`FramesBitmapModule`。
@@ -290,7 +290,7 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 - 仍保留一个 `SdTarget.pas`（或等价单元）集中 D6 常量：包名、注册表根、`LIBSUFFIX`、`.dof` 版本、编译器名、RTL 模块名表，便于测试替换与将来复盘。
 - 补丁侧：`patch/` 下改为 D6 的 `Update2`（单一变体），`patch.ps1` 与 manifest 结构保持同构，只换文件名与哈希。
 - d7studio 的后续修复以"补丁/提交说明"形式手工挑选，不做自动 merge。
-- 名字层面：源码里 `D7Studio` / `designide70` / `coreide70` 等硬编码统一在 WP3 一次性改为 D6 值（清单见 P1-3），不提前零散改。
+- 名字层面：源码里 `D6Studio` / `designide70` / `coreide70` 等硬编码统一在 WP3 一次性改为 D6 值（清单见 P1-3），不提前零散改。
 
 ---
 
@@ -408,7 +408,7 @@ D7 的 `UInt64` 是编译器内建类型，D6 无法声明。现代化源码里�
 | `work\src\Source` | 工作副本，合并结果就地写入 | 否 |
 | `work\merge-report.csv` | 每个单元冲突数 | 否 |
 
-- `tools/merge/Merge-D7ToD6.ps1`：base = `D7Studio\Backup\Source`（正好 38 个原始文件），ours = `work\src` 的 D6 文件，theirs = 已装 `Delphi7\Source`（现代化版）。用 `git merge-file --diff3` 就地写结果（保持字节与 CRLF），退出码即冲突数；`-Restore` 可从 `work\orig` 还原单个单元。
+- `tools/merge/Merge-D7ToD6.ps1`：base = `D6Studio\Backup\Source`（正好 38 个原始文件），ours = `work\src` 的 D6 文件，theirs = 已装 `Delphi7\Source`（现代化版）。用 `git merge-file --diff3` 就地写结果（保持字节与 CRLF），退出码即冲突数；`-Restore` 可从 `work\orig` 还原单个单元。
 - `tools/merge/Show-Conflicts.ps1`：冲突清单（每个 hunk 的 D6/base/D7 行数 + 两侧首行），`-Show <file> -Hunk n` 看单个 hunk。
 
 **实测结果与 PLAN 预测完全一致：38 个单元 → 21 个干净合并、15 个有冲突、合计 30 处 hunk。**
@@ -594,7 +594,7 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 **B. d7studio 本来就是这么做的**
 
-把 `Delphi7\Source`（已打补丁）与 `Delphi7\D7Studio\Backup\Source` 逐单元比对：
+把 `Delphi7\Source`（已打补丁）与 `Delphi7\D6Studio\Backup\Source` 逐单元比对：
 36 个改过的单元，interface 全部是「原文 + 尾部追加」，只有 `System.pas` 例外
 （它只做顶层插入，无删除、无修改）。这正是 d7studio 的 DCU 能与 Borland 的
 `Printers.dcu`、第三方 DCU 混用的原因。
@@ -686,9 +686,9 @@ vcl 导出 6339 → 6453，缺 0，多 114（原 112 + `Get/SetParentBackground`
 
 - 单元路径 = 源码目录 + `_pkgs`（五个包的 `.dcp` + `designide.dcp`）+ `_units`（不属于任何包的 DCU：`ShLwApi`/`BCrypt`/…/`ActnMan`/`dblookup`），**不含 `Lib`**；
 - 在工作目录放一个 `dcc32.cfg`，屏蔽 Delphi 自带那个把未打补丁的 `Lib` 加进路径的 cfg；
-- 先用 brcc32 由 `D7StudioRes.rc` 生成 `D7StudioRes.res`。
+- 先用 brcc32 由 `D6StudioRes.rc` 生成 `D6StudioRes.res`。
 
-结果：`D7Studio.exe` 5,293,056 字节，导入 `rtl60.bpl`/`vcl60.bpl`/`designide60.bpl`；旁边放上 patched 的五个 BPL + `designide60.bpl` + `borlndmm.dll` + Scintilla 两个 DLL，启动后主窗口出现（`title='D7 Studio'`，CPU 0.38 s）。
+结果：`D6Studio.exe` 5,293,056 字节，导入 `rtl60.bpl`/`vcl60.bpl`/`designide60.bpl`；旁边放上 patched 的五个 BPL + `designide60.bpl` + `borlndmm.dll` + Scintilla 两个 DLL，启动后主窗口出现（`title='D7 Studio'`，CPU 0.38 s）。
 
 **G. 下一步**
 
@@ -739,7 +739,7 @@ EReadError: Error reading ToolRow.ParentBackground: Property ParentBackground do
 **E. 冒烟结果（`tools/port/Test-IdeStart.ps1`，可截图）**
 
 - 空启动：主窗体 `TMainForm 'D7 Studio'`，停靠视图齐全（Code Explorer、Components、Project Manager、Object Inspector、File Explorer…），菜单/工具栏/状态栏正常，中间是启动图。
-- `D7Studio.exe C:\build\idetest\Project1.dpr`：标题 `D7 Studio - Project1`，窗体设计器画出 `TForm1` + `Button1`（虚线网格），Code Explorer 列出 `TForm1`/`Variables/Constants`/`Uses`，Object Inspector 列出属性，底部 Messages 等标签齐全。**2a 基本可用。**
+- `D6Studio.exe C:\build\idetest\Project1.dpr`：标题 `D7 Studio - Project1`，窗体设计器画出 `TForm1` + `Button1`（虚线网格），Code Explorer 列出 `TForm1`/`Variables/Constants`/`Uses`，Object Inspector 列出属性，底部 Messages 等标签齐全。**2a 基本可用。**
 
 **F. 冒烟暴露的遗留问题**
 

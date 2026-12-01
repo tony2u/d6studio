@@ -1896,7 +1896,7 @@ var
 function DefaultOptionsFile: string;
 begin
   { a name of its own - in Delphi's Bin, defproj.dof is Delphi's }
-  Result := SettingsDir + 'D7Studio.dof';
+  Result := SettingsDir + 'D6Studio.dof';
 end;
 
 function DefaultOptions: TMemIniFile;
@@ -3360,7 +3360,7 @@ begin
   Scratch := '';
   if Unsaved then
   begin
-    Scratch := TempFolder + 'D7Studio-rc' + IntToStr(GetCurrentProcessId) + '\';
+    Scratch := TempFolder + 'D6Studio-rc' + IntToStr(GetCurrentProcessId) + '\';
     ForceDirectories(Scratch);
     WriteFileU(Scratch + ExtractFileName(R.FileName), Bytes);
     Input := CompilerPath(Scratch + ExtractFileName(R.FileName));
@@ -3620,7 +3620,7 @@ begin
     { a folder dcc32 can open (it reads the system code page): the short name of a temporary
       folder with other characters - the copies keep that name in the project source and in
       dcc32's messages (RealNames) }
-    FDir := IncludeTrailingPathDelimiter(CompilerPath(TempFolder)) + Format('D7Studio-%d\', [GetCurrentProcessId]);
+    FDir := IncludeTrailingPathDelimiter(CompilerPath(TempFolder)) + Format('D6Studio-%d\', [GetCurrentProcessId]);
     RemoveTree(FDir);     // left over by an instance that crashed
   end;
   Result := FDir + ExtractFileName(RealName);

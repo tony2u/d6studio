@@ -18,11 +18,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$exe = Join-Path $Dir 'D7Studio.exe'
+$exe = Join-Path $Dir 'D6Studio.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "Missing: $exe" }
-$ini = Join-Path $Dir 'D7Studio.ini'
+$ini = Join-Path $Dir 'D6Studio.ini'
 if ((Test-Path -LiteralPath $ini) -and ((Get-Content -LiteralPath $ini -Raw) -match 'ImportOffered=1')) {
-  Write-Output 'already imported (D7Studio.ini has ImportOffered)'
+  Write-Output 'already imported (D6Studio.ini has ImportOffered)'
   exit 0
 }
 
@@ -124,6 +124,6 @@ for ($i = 0; $i -lt ($Seconds * 2) -and -not $p.HasExited; $i++) {
 $p.Refresh()
 Write-Output ("alive=" + (-not $p.HasExited) + " answers=" + $answered)
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-if (Test-Path -LiteralPath $ini) { Write-Output '--- D7Studio.ini ---'; Get-Content -LiteralPath $ini }
+if (Test-Path -LiteralPath $ini) { Write-Output '--- D6Studio.ini ---'; Get-Content -LiteralPath $ini }
 $log = Join-Path $Dir 'error.log'
 if (Test-Path -LiteralPath $log) { Write-Output '--- error.log ---'; Get-Content -LiteralPath $log | Select-Object -First 10 }

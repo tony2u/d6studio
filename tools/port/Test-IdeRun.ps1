@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$exe = Join-Path $Dir 'D7Studio.exe'
+$exe = Join-Path $Dir 'D6Studio.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "Missing: $exe" }
 
 if (-not ('SdRunTool' -as [type])) {

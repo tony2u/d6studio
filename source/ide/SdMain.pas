@@ -1316,12 +1316,12 @@ type
     FExpFilled: Boolean;        // it shows a Pascal unit: the next one keeps its nodes' state
     FClosing: Boolean;
     FSetup: Boolean;            // FormCreate ran to its end: the DFM was read and everything is there
-    FRestart: Boolean;          // closing to start again (a new UI font): D7Studio.dpr starts the EXE
+    FRestart: Boolean;          // closing to start again (a new UI font): D6Studio.dpr starts the EXE
     FUpdateCheck: TSdUpdateCheck; // the check for updates that runs, nil when none
     FUpdateFound: Boolean;      // it found a newer release: its dialog shows once the window is idle and enabled
     FUpdateRelease: TSdRelease; // ... that release
     FUpdateShowing: Boolean;    // its dialog is open: a second WM_SDSHOWUPDATE is dropped
-    FUpdateSetup: string;       // closing to run this release's setup: D7Studio.dpr starts it
+    FUpdateSetup: string;       // closing to run this release's setup: D6Studio.dpr starts it
     FClosingAll: Boolean;       // every page closes (project closed): none is activated on the way
     FCheckingFiles: Boolean;    // AppActivate asks about files changed on the disk (its boxes activate again)
     FErrorPage: TEditorPage;
@@ -2069,7 +2069,7 @@ type
     procedure ExpertsLoaded;        // the experts loaded at the start: their views placed as saved
     procedure ApplyStartState;      // just before the window is first shown: the state it was closed in
     property Pages[Index: Integer]: TEditorPage read GetPage;
-    { the IDE closed to start again (Restart now after a new UI font): D7Studio.dpr starts its EXE
+    { the IDE closed to start again (Restart now after a new UI font): D6Studio.dpr starts its EXE
       once the experts are shut down }
     property RestartWanted: Boolean read FRestart;
     { the check for updates in the background: Manual (Help | Check for Updates) reports every result,
@@ -2085,7 +2085,7 @@ type
     procedure OfferImportAtFirstStart;
     { Help | Create Bug Report: bugreport.txt of the crash log, opened in the editor }
     procedure CreateBugReport;
-    { the IDE closed to update: D7Studio.dpr starts this setup once the experts are shut down }
+    { the IDE closed to update: D6Studio.dpr starts this setup once the experts are shut down }
     property UpdateSetup: string read FUpdateSetup;
   end;
 
@@ -3599,14 +3599,14 @@ begin
   DisableUnbuilt;
   { the Open Tools API: the IDE behind BorlandIDEServices - the menu wizards of the
     packages loaded so far get their items, the DLL experts load; the expert packages follow
-    (D7Studio.dpr: TDesignHost.LoadDeferredPackages) }
+    (D6Studio.dpr: TDesignHost.LoadDeferredPackages) }
   FOtaHost := TOtaMainHost.Create;
   TOtaMainHost(FOtaHost).FMain := Self;
   OtaHost := FOtaHost;
   OtaHostReady(FMsgView);
   { the look of the controls (the tool bar's: its disabled images of Visual Studio's set) and
     the commands' states now, not at the first idle: the window is shown and the start-up
-    project opened before the message loop runs (D7Studio.dpr) - every command showed enabled
+    project opened before the message loop runs (D6Studio.dpr) - every command showed enabled
     until then. The first idle does it again for what was made meanwhile. }
   UIReduceFlicker(Self);
   UpdateActionStates;
@@ -4178,7 +4178,7 @@ begin
     Result := PaneSection;
 end;
 
-{ The experts loaded while D7 Studio starts (D7Studio.dpr, after LoadDeferredPackages) made their
+{ The experts loaded while D7 Studio starts (D6Studio.dpr, after LoadDeferredPackages) made their
   windows after the arrangement was applied (FormCreate): it is applied again for their views, and
   the ones it names keep their places; the others float when they are first shown. The windows it
   shows that their experts have not made are made now }
@@ -5057,7 +5057,7 @@ begin
     EventLogList.Invalidate;
     ShowInlineValues;
     SaveState;
-    { the UI font is set as D7 Studio starts (D7Studio.dpr): one changed here, other than the font
+    { the UI font is set as D7 Studio starts (D6Studio.dpr): one changed here, other than the font
       it runs with, is offered a restart. Closing asks what closing always asks (a debug session,
       modified files); a Cancel there cancels the restart (CloseQuery) }
     NewName := Settings.ReadString('UI', 'FontName', '');
@@ -5092,7 +5092,7 @@ begin
   Settings.WriteBool(Section, Key, True);
   SaveSettings;
   { the test instance is never asked: its settings are the tests' }
-  if GetEnvironmentVariable('D7S_HOME') <> '' then Exit;
+  if GetEnvironmentVariable('D6S_HOME') <> '' then Exit;
   if MessageBox(Handle, 'Import the settings of Delphi 6 that D6 Studio keeps apart - its options, colours, ' +
     'key mapping, Tools menu and history?'#13#10#13#10'Tools | Import Delphi 6 Settings does it later too.',
     AppTitle, MB_YESNO or MB_ICONQUESTION) = IDYES then
@@ -5271,7 +5271,7 @@ var
   S: string;
   X, Y: Integer;
 begin
-  { only the off-screen test instance (D7S_POS) accepts commands }
+  { only the off-screen test instance (D6S_POS) accepts commands }
   Message.Result := 0;
   if (Message.CopyDataStruct = nil) or (Message.CopyDataStruct^.dwData <> TestCopyDataId) or
     not UITestOrigin(X, Y) then Exit;
@@ -6314,7 +6314,7 @@ var
 begin
   if Settings = nil then Exit;
   { the window's place and state at every close (it started maximized whenever Autosave Desktop
-    was off); not the test instance's, which D7S_POS places }
+    was off); not the test instance's, which D6S_POS places }
   WP.length := SizeOf(WP);
   if not UITestMode and HandleAllocated and GetWindowPlacement(Handle, @WP) then
   begin
@@ -9388,7 +9388,7 @@ begin
 end;
 
 { the newer release's dialog; with its setup downloaded and checked, D7 Studio closes as File | Exit
-  does (modified files are asked about) and D7Studio.dpr starts the setup. The dialog shows once for
+  does (modified files are asked about) and D6Studio.dpr starts the setup. The dialog shows once for
   both checks: a release the automatic check still holds is dropped with it }
 procedure TMainForm.WMShowUpdate(var Message: TMessage);
 var

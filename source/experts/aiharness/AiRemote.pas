@@ -174,7 +174,7 @@ end;
 constructor TAiRemoteBackend.Create(ASettings: TAiSettings);
 begin
   inherited;
-  FHttp := TAiWinHttpClient.Create('D7AiHarness/1.0');
+  FHttp := TAiWinHttpClient.Create('D6AiHarness/1.0');
 end;
 
 destructor TAiRemoteBackend.Destroy;

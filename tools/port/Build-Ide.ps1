@@ -18,8 +18,8 @@
 # unit path, so the unit path holds the .dcp files and only those .dcu files
 # that belong to no package: Lib itself must stay off it.
 #
-# The program's resources: D7Studio.dpr links D7Studio.res (in the repository)
-# and D7StudioRes.res, which brcc32 makes from D7StudioRes.rc first.
+# The program's resources: D6Studio.dpr links D6Studio.res (in the repository)
+# and D6StudioRes.res, which brcc32 makes from D6StudioRes.rc first.
 #
 # Example:
 #   .\Build-Ide.ps1 -Delphi C:\build\replay6\D6 -CompiledDir C:\build\d6all-09 `
@@ -45,7 +45,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $SourceDir) { $SourceDir = Join-Path $repoRoot 'source' }
-if (-not $Project) { $Project = Join-Path $SourceDir 'D7Studio.dpr' }
+if (-not $Project) { $Project = Join-Path $SourceDir 'D6Studio.dpr' }
 
 $d6Bin = Join-Path $Delphi 'Bin'
 $dcc = Join-Path $d6Bin 'dcc32.exe'
@@ -80,7 +80,7 @@ foreach ($u in $ExtraUnits) {
 
 # 2. the resource script -> .res, which the compiler links
 if (-not $SkipResources) {
-  $rc = Join-Path $SourceDir 'D7StudioRes.rc'
+  $rc = Join-Path $SourceDir 'D6StudioRes.rc'
   if (-not (Test-Path -LiteralPath $rc)) { throw "Missing: $rc" }
   Push-Location (Split-Path -Parent $rc)
   try {

@@ -10,7 +10,7 @@
 unit SdEnvOptions;
 
 { D7 Studio - the values of Tools | Environment Options (Delphi 7's pages) and
-  where they are kept ([Environment] ... in D7Studio.ini). The parts of the IDE read them here.
+  where they are kept ([Environment] ... in D6Studio.ini). The parts of the IDE read them here.
   The grid of the form designer stays in DesignEnv (SdFormDesigner), "Show compiler progress"
   in SdSettings. The library folders and the environment variables are Delphi 7's own,
   read from and written to its registry key (SdDelphiDir.ReadDelphiValue): both IDEs share them. }
@@ -145,7 +145,7 @@ procedure GetSystemVariables(List: TStrings);
   BaseDir the relative ones become full paths from it }
 procedure AddPathList(List: TStrings; const Paths: string; const BaseDir: string = '');
 
-{ Tools | Configure Tools: the programs of the Tools menu ([Transfer] of D7Studio.ini).
+{ Tools | Configure Tools: the programs of the Tools menu ([Transfer] of D6Studio.ini).
   GetTransferTools: Title=index. }
 procedure GetTransferTools(List: TStrings);
 function ReadTransferTool(Index: Integer; var Tool: TTransferTool): Boolean;

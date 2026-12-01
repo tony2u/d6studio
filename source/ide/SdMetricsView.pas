@@ -719,5 +719,5 @@ begin
 end;
 
 initialization
-  RefillMessage := RegisterWindowMessage('D7Studio.MetricsRefill');
+  RefillMessage := RegisterWindowMessage('D6Studio.MetricsRefill');
 end.

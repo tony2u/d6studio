@@ -784,7 +784,7 @@ begin
   ExpectInt('ProcessModuleDestroyed for every module', FProcesses.ModulesDestroyed, FProcesses.ModulesCreated);
   Check(FProcesses.ExeModule = nil, 'the program''s module is gone with its ProcessModuleDestroyed');
   if (FOldProcess <> nil) and
-    D7StudioOnly('the objects of an ended session answer empty (Delphi 7''s may not be held then)') then
+    D6StudioOnly('the objects of an ended session answer empty (Delphi 7''s may not be held then)') then
   begin
     ExpectInt('the ended process has no threads', FOldProcess.GetThreadCount, 0);
     if FOldThread <> nil then

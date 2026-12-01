@@ -9,7 +9,7 @@
 
 unit SdSettings;
 
-{ D7 Studio - persistent settings (D7Studio.ini in the folder of D7Studio.exe). }
+{ D7 Studio - persistent settings (D6Studio.ini in the folder of D6Studio.exe). }
 
 interface
 
@@ -77,24 +77,24 @@ procedure WriteIniFile(Ini: TMemIniFile);
   .dro): read as SdEncoding.SystemFileToIde, written as IdeToSystemFile - safely, as WriteIniFile }
 function OpenSystemIniFile(const FileName: string): TMemIniFile;
 procedure WriteSystemIniFile(Ini: TMemIniFile);
-{ the folder of D7 Studio's settings and its other files of the user (D7Studio.ini, error.log,
-  D7Studio.dof, the repository and templates ...), with a trailing backslash: the folder of
-  D7Studio.exe - each copy has its own (also one copied into Delphi's Bin: its two files whose
-  names Delphi's Bin has as well are D7Studio.dof and D7Studio.msginfo.ini, SdProject /
-  SdMsgInfo - Delphi's own are never written); D7S_HOME names another one (the tests) }
+{ the folder of D7 Studio's settings and its other files of the user (D6Studio.ini, error.log,
+  D6Studio.dof, the repository and templates ...), with a trailing backslash: the folder of
+  D6Studio.exe - each copy has its own (also one copied into Delphi's Bin: its two files whose
+  names Delphi's Bin has as well are D6Studio.dof and D6Studio.msginfo.ini, SdProject /
+  SdMsgInfo - Delphi's own are never written); D6S_HOME names another one (the tests) }
 function SettingsDir: string;
 { the crash log, error.log in SettingsDir: SdCrashLog's entries, which bugreport.exe reads }
 function ErrorLogFile: string;
-{ D7 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D7Studio,
-  for the test instance (D7S_HOME) Software\D7Studio\Test - the experts' and Borland's design-time
+{ D7 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D6Studio,
+  for the test instance (D6S_HOME) Software\D6Studio\Test - the experts' and Borland's design-time
   windows' settings were kept there; they are Delphi 7's key's now (SdDelphiDir.DelphiRegKey), and
   ShareExpertSettings copies them there once }
 function SettingsRegKey: string;
 { the settings experts and Borland's design windows kept under SettingsRegKey copied into Delphi 7's
   key, which they share now: each subkey Delphi 7's lacks - nothing overwritten -, not the lists of
-  before (Experts, Wizards, Version Control) nor the test instance's key; then D7Studio.ini's copies
+  before (Experts, Wizards, Version Control) nor the test instance's key; then D6Studio.ini's copies
   of what D7 Studio shares now are deleted (the lists, the library, the palette, the variables, the
-  Tools menu's migrate.exe of earlier versions); once (D7Studio.ini [Shared] ExpertSettings). Before the packages and
+  Tools menu's migrate.exe of earlier versions); once (D6Studio.ini [Shared] ExpertSettings). Before the packages and
   experts load. }
 procedure ShareExpertSettings;
 { the main window's place when it is not maximized ([Layout] Left, Top, Width, Height): where
@@ -402,14 +402,14 @@ end;
 
 function SettingsDir: string;
 begin
-  { D7S_HOME redirects the settings (used by the automated UI tests) }
-  Result := GetEnvironmentVariable('D7S_HOME');
+  { D6S_HOME redirects the settings (used by the automated UI tests) }
+  Result := GetEnvironmentVariable('D6S_HOME');
   if Result <> '' then
   begin
     Result := IncludeTrailingPathDelimiter(Result);
     Exit;
   end;
-  { the folder of the EXE, not %APPDATA%\D7Studio: there every copy of D7 Studio used that one
+  { the folder of the EXE, not %APPDATA%\D6Studio: there every copy of D7 Studio used that one
     file, and a copy whose $(DELPHI) is another folder found none of the packages of this one's
     list }
   Result := ExtractFilePath(ParamStr(0));
@@ -422,11 +422,11 @@ end;
 
 function SettingsRegKey: string;
 begin
-  Result := 'Software\D7Studio';
-  if GetEnvironmentVariable('D7S_HOME') <> '' then Result := Result + '\Test';
+  Result := 'Software\D6Studio';
+  if GetEnvironmentVariable('D6S_HOME') <> '' then Result := Result + '\Test';
 end;
 
-{ what D7Studio.ini kept of the settings D7 Studio shares with Delphi 7 now, deleted: the package
+{ what D6Studio.ini kept of the settings D7 Studio shares with Delphi 7 now, deleted: the package
   list (the Add dialog's folder stays), the DLL experts, the version control manager, the palette,
   the environment variables, the library's folders, and the Tools menu's entry of migrate.exe
   (Tools | Import Delphi 7 Settings took its place) - the entries after it renumbered }
@@ -574,7 +574,7 @@ procedure LoadSettings;
 begin
   if Settings <> nil then Exit;
   ForceDirectories(SettingsDir);
-  Settings := TMemIniFile.Create(SettingsDir + 'D7Studio.ini');
+  Settings := TMemIniFile.Create(SettingsDir + 'D6Studio.ini');
   Loaded := TMemIniFile.Create('');
   CopySettings(Settings, Loaded);
 end;

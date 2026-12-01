@@ -756,7 +756,7 @@ begin
       Block.Copy(False);
       ExpectText('a column block: the clipboard''s text', ClipText, IdeText(T8TextD7, T8Text));
       ExpectInt('"Borland IDE Block Type": btColumn', ClipByte('Borland IDE Block Type'), Ord(btColumn));
-      if D7StudioOnly('"MSDEVColumnSelect" (Scintilla''s rectangle format)') then
+      if D6StudioOnly('"MSDEVColumnSelect" (Scintilla''s rectangle format)') then
         Check(ClipHas('MSDEVColumnSelect'), '"MSDEVColumnSelect": a rectangle for Scintilla and Visual Studio');
       MakeT1;
       Block.Copy(False);
@@ -1089,7 +1089,7 @@ var
   B: IOTAEditBuffer;
   V: IOTAEditView;
 begin
-  if not D7StudioOnly('a UTF-8 file (D7 Studio''s UTF-8 mode)') then Exit;
+  if not D6StudioOnly('a UTF-8 file (D7 Studio''s UTF-8 mode)') then Exit;
   F := Dir + 'BlockUtf8.txt';
   WriteTextFile(F, #$EF#$BB#$BF + Utf8Text);
   if not Check((BorlandIDEServices as IOTAActionServices).OpenFile(F), 'OpenFile of a UTF-8 file') then Exit;

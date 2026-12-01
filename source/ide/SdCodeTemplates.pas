@@ -16,7 +16,7 @@ unit SdCodeTemplates;
       [arrayd | array declaration (var) | Borland.EditOptions.Pascal]
       array[0..|] of ;
 
-  D7 Studio keeps its own (D7Studio.dci in the settings folder); the first time it starts from
+  D7 Studio keeps its own (D6Studio.dci in the settings folder); the first time it starts from
   Delphi 7's (delphi32.dci of D7 Studio's folder, SdDelphiDir.DelphiBin). Edited with Tools |
   Editor Options | Source Options | Edit Code Templates. }
 

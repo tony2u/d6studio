@@ -627,7 +627,7 @@ begin
   if FOther = nil then Exit;
   CafeUnit := '';
   Before := FOther.GetModuleCount;
-  if D7StudioOnly('a unit in a folder beyond ASCII (D7 Studio''s UTF-8 mode)') and SystemCharE9(Ch) then
+  if D6StudioOnly('a unit in a folder beyond ASCII (D7 Studio''s UTF-8 mode)') and SystemCharE9(Ch) then
   begin
     ForceDirectories(Dir + 'Caf' + Ch);
     CafeUnit := Dir + 'Caf' + Ch + '\OtaGroupCafe.pas';

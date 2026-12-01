@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $SourceDir) { $SourceDir = Join-Path $repoRoot 'source' }
-if (-not $Project) { $Project = Join-Path $SourceDir 'D7Studio.dpr' }
+if (-not $Project) { $Project = Join-Path $SourceDir 'D6Studio.dpr' }
 
 $dcc = Join-Path $Delphi 'Bin\dcc32.exe'
 $lib = Join-Path $Delphi 'Lib'

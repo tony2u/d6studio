@@ -311,7 +311,7 @@ begin
   S := LowerCase(ProjectFile);
   H := 5381;
   for I := 1 to Length(S) do H := (H * 33) xor Ord(S[I]);
-  Result := IncludeTrailingPathDelimiter(Temp) + 'D7AiHarness\' +
+  Result := IncludeTrailingPathDelimiter(Temp) + 'D6AiHarness\' +
     ChangeFileExt(ExtractFileName(ProjectFile), '') + '-' + IntToHex(H, 8) + '\';
 end;
 

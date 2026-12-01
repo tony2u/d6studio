@@ -95,7 +95,7 @@ end;
 function OwnFile: string;
 begin
   { a name of its own - in Delphi's Bin, msginfo70.ini is Delphi's }
-  Result := SettingsDir + 'D7Studio.msginfo.ini';
+  Result := SettingsDir + 'D6Studio.msginfo.ini';
 end;
 
 function MsgInfoFile: string;

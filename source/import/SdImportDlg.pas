@@ -18,7 +18,7 @@ unit SdImportDlg;
   (SdImportCore.Excluded, <part>:<name>).
 
   Each import writes its report, whose first lines name the folders and keys (SdImportCore's
-  variables, which Execute sets), to import.log beside D7Studio.ini. One that succeeds closes the
+  variables, which Execute sets), to import.log beside D6Studio.ini. One that succeeds closes the
   dialog (Execute: True - the imported settings count from D7 Studio's next start); one that fails
   shows the report below the tree (mmReport, which then takes the lower part of the tree's place)
   and the dialog stays. Cancel closes it at once. }
@@ -60,7 +60,7 @@ type
     procedure ShowReport;
   public
     { from Delphi 7 (its key under HKEY_CURRENT_USER; its folder: the key's RootDir) into D7 Studio (its
-      folder, the folder of its D7Studio.ini; with or without a trailing backslash); True: imported }
+      folder, the folder of its D6Studio.ini; with or without a trailing backslash); True: imported }
     class function Execute(AOwner: TComponent; const AStudioRoot, ASettingsDir: string): Boolean;
   end;
 
@@ -75,7 +75,7 @@ uses
 {$R *.dfm}
 
 const
-  { the report's file, in the folder of D7Studio.ini }
+  { the report's file, in the folder of D6Studio.ini }
   ReportName = 'import.log';
 
 procedure TImportDelphiDlg.FormCreate(Sender: TObject);
@@ -218,7 +218,7 @@ begin
   FReport.Add(Line);
 end;
 
-{ the report into import.log beside D7Studio.ini; a file that cannot be written is said in the
+{ the report into import.log beside D6Studio.ini; a file that cannot be written is said in the
   report }
 procedure TImportDelphiDlg.SaveReport;
 var

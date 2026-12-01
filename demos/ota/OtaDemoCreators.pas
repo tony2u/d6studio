@@ -249,7 +249,7 @@ end;
 
 function TDemoFormWizard.GetIDString: string;
 begin
-  Result := 'D7Studio.OtaDemo.FormWizard';
+  Result := 'D6Studio.OtaDemo.FormWizard';
 end;
 
 function TDemoFormWizard.GetName: string;

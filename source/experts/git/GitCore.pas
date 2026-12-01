@@ -327,7 +327,7 @@ function UnquoteC(const S: string): string;
 { lines of a file (bytes) as UTF-8: as they are when valid UTF-8, else from the system code page }
 function FileLinesToUtf8(const S: string; IsUtf8: Boolean): string;
 
-{ a new empty file of its own in %TEMP%\D7GitExpert }
+{ a new empty file of its own in %TEMP%\D6GitExpert }
 function TempFileW(const Prefix: string): WideString;
 { a Windows path (UTF-8) as Windows resolves it - subst drives and junctions followed, the case of
   the disk - for a file or folder that exists, else for its folder; as it is where Windows cannot
@@ -413,7 +413,7 @@ var
   Folder: WideString;
 begin
   GetTempPathW(MAX_PATH, Dir);
-  Folder := WideString(PWideChar(@Dir[0])) + 'D7GitExpert';
+  Folder := WideString(PWideChar(@Dir[0])) + 'D6GitExpert';
   CreateDirectoryW(PWideChar(Folder), nil);
   if GetTempFileNameW(PWideChar(Folder), PWideChar(WideString(Prefix)), 0, Name) = 0 then RaiseLastOSError;
   Result := PWideChar(@Name[0]);

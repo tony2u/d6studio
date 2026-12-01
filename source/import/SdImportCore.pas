@@ -11,15 +11,15 @@ unit SdImportCore;
 
 { Tools | Import Delphi 7 Settings - what every part uses: the run's options and counts, the report,
   Delphi 7's and D7 Studio's folders and registry keys, Delphi 7's paths as D7 Studio's, the settings
-  file (D7Studio.ini), copies of files.
+  file (D6Studio.ini), copies of files.
 
   D7 Studio runs on the installed Delphi 7 (SdDelphiDir): its $(DELPHI) is Delphi 7's folder,
-  wherever D7Studio.exe lies (Delphi 7's Bin, or a build folder). Delphi 7's packages, experts,
+  wherever D6Studio.exe lies (Delphi 7's Bin, or a build folder). Delphi 7's packages, experts,
   Imports and ObjRepos are therefore D7 Studio's as they are: nothing of Delphi 7's folder is
   copied, a path in it is only written as $(DELPHI)\....
 
   D7 Studio runs in UTF-8 mode (ModernManUtf8): every string is UTF-8 -
-  registry values read through the A functions, D7Studio.ini, the names of files - and text files
+  registry values read through the A functions, D6Studio.ini, the names of files - and text files
   of the system code page are converted when TStrings reads them (Utf8Mode.LegacyTextCodePage).
   Text is written as UTF-8 without a BOM, as D7 Studio writes its files.
 
@@ -91,8 +91,8 @@ var
   WhatIf: Boolean;            // report what would change, change nothing
   Overwrite: Boolean;         // a copied file replaces a different one D7 Studio already has
   StudioRoot: string;         // D7 Studio's folder (its EXE's), without a trailing backslash
-  SettingsDir: string;        // the folder of D7Studio.ini, without a trailing backslash
-  StudioSettings: TMemIniFile;      // D7Studio.ini as it is written at the end
+  SettingsDir: string;        // the folder of D6Studio.ini, without a trailing backslash
+  StudioSettings: TMemIniFile;      // D6Studio.ini as it is written at the end
   Excluded: TStringList;      // items and files left out: <part>:<name> or a name alone (lower case)
 
   { the summary }
@@ -254,7 +254,7 @@ end;
 procedure LoadSettingsFile;
 begin
   FreeAndNil(StudioSettings);
-  StudioSettings := TMemIniFile.Create(SettingsDir + '\D7Studio.ini');
+  StudioSettings := TMemIniFile.Create(SettingsDir + '\D6Studio.ini');
 end;
 
 procedure SetSetting(const Section, Key, Value: string);
@@ -505,7 +505,7 @@ begin
     Exit;
   end;
   Emit(Format('From  Delphi 6: %s  (HKEY_CURRENT_USER\%s)', [Root, DelphiRegKey]));
-  Emit(Format('Into  D6 Studio: %s  (%s\D7Studio.ini)', [StudioRoot, SettingsDir]));
+  Emit(Format('Into  D6 Studio: %s  (%s\D6Studio.ini)', [StudioRoot, SettingsDir]));
   if WhatIf then Emit('WhatIf: nothing is changed.');
   if not DirectoryExists(Root) then
     Warn(Format('Delphi 6''s folder %s is not there: only its registry settings are imported', [Root]));
