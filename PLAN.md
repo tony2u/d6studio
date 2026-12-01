@@ -979,6 +979,41 @@ WM_ERASEBKGND     → Result := 1; Exit        // 背景已在上面画好
 
 `Test-VclLook.ps1` 新增 `-Define`（如 `-Define SDBUILD`）；`uilook.dpr` 用 `{$IFDEF SDBUILD}` 决定用哪个 API，因此同一份源码既能编到 D7 VCL 也能编到补丁 VCL。
 
+### 11.21 2b：页标签与工具条也按 D7 的主题绘制（2026-12-01）
+
+**A. `TTabSheet` / `TPageControl`**
+
+D7 的 `TTabSheet.Create` 给控件加 `csParentBackground`（页面底由页控件画），`TPageControl.WMEraseBkGnd` 再负责填页底。我们没有样式位，也不能加消息方法，于是：
+
+- `TTabSheet.Create`（ComCtrls 实现内）改调 `SdVclTheme.SetParentBackground(Self, True)`；
+- 页底的擦除走 `TWinControl.WMEraseBkgnd`（上一轮已接旁表）→ `DrawParentBackground` 让 comctl32 画主题的页体。
+
+**B. `TToolBar`**
+
+D7 的两处（都在实现里）：
+
+- `TToolBar.Create` 末尾 `FTransparent := ThemeServices.ThemesEnabled;`
+- `TToolBar.CreateParams` 的 `Style` 里加 `FlatOnXp[ThemeServices.ThemesEnabled]`
+
+补上后工具条在主题下是透明的（父窗体/面板的颜色透出）且扁平。
+
+**C. 验证**
+
+- `uilook`（`-DSDBUILD`）：工具条变透明、页区变白，与 D7 构建一致；
+- `d6all-29` 五包 `ExportOK`（vcl 6450 / +114）；
+- **IDE 逐像素对比 `ide-28` vs `ide-29`：`diff bbox: None`** —— IDE 用自己的控件，不受这些 VCL 分支影响（这正是要的：补丁让用户程序像 D7，IDE 外观不变）。
+
+**D. 待办：补丁树要重新生成**
+
+`work\` 不入 git，本轮改的 VCL 源（Controls/ExtCtrls/StdCtrls/ComCtrls/Menus + 新增 SdVclTheme）目前只存在于 `work\src` 与 `C:\build\replay6`。要让它们成为交付物，需按链路重跑：
+
+```
+Build-RtlPackages.ps1 (d6all-30) → Build-ExtraUnits.ps1 → Build-DebugUnits.ps1
+→ Build-PatchResources.ps1 → Build-Patch.ps1（写 patch\Update2）→ patch\patch.ps1 回放校验
+```
+
+这是下一轮的第一件事（`patch\` 在 git 里，回放 SHA 必须全对）。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
