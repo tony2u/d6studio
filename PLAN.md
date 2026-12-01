@@ -1040,6 +1040,38 @@ Build-RtlPackages.ps1 (d6all-30) → Build-ExtraUnits.ps1 → Build-DebugUnits.p
 - 首次启动对话框：`Import the settings of Delphi 6 that D6 Studio keeps apart …`；
 - F9 编译运行 `Project1` 正常；`Test-IdeStart/Test-IdeRun/Import-IdeSettings/Test-IdeEditor` 全部改用 `D6Studio.exe` 与 `D6S_*`。
 
+### 11.22 2b：主题边框、页控件的底、WM_PRINTCLIENT（2026-12-01）
+
+**A. 页控件：页签右侧/页体的底**
+
+D7 的 `TPageControl.WMEraseBkGnd` 在主题下对 `tsTabs` 直接不填（comctl32 自己画）；我们不能加消息方法，于是在 `TPageControl.Create` 里把控件登记进 `SdVclTheme` 的 parent-background 表（`WMEraseBkgnd` 让父窗体画底）。`TCustomTabControl.SetStyle` 里按 `Style = tsTabs` 维护这张表：`tsButtons`/`tsFlatButtons` 仍填自己的刷子（与 D7 相同）。
+
+结果：页签右侧的条和页体都露出窗体的天蓝色，和 D7 一致（之前是 clBtnFace 灰白）。
+
+**B. csNeedsBorderPaint：主题边框**
+
+D7 的 `TWinControl.WMNCPaint` 在 `csNeedsBorderPaint` 时调 `ThemeServices.PaintBorder`。新增旁表 + 在 `TWinControl.WMNCPaint` 实现末尾调用；登记处：
+
+- `TScrollingWinControl.Create`（Forms）——窗体、滚动框；
+- `TCustomGrid.Create`（Grids）——字符串表格外框从 3D 灰边变成 D7 的主题边；
+- `TCustomRichEdit.Create`（ComCtrls）、`TDBImage.Create` / `TDBLookupControl.Create`（DBCtrls）。
+
+**C. WM_PRINTCLIENT**
+
+D7 有 `TWinControl.WMPrintClient`（消息方法），D6 没有。消息方法是类接口的一部分，不能加；改在现有 `TWinControl.WndProc` 的 `case` 里实现：可见时 `PaintHandler`，否则交给 `DefWindowProc`。这同时解释了 `PrintWindow` 截图里页签右侧的灰块——uxtheme 的 `DrawThemeParentBackground` 会走 `WM_PRINTCLIENT`，没有处理时 `DefWindowProc` 用窗口类刷子抹成灰色。
+
+**D. 验证**
+
+- `d6all-32` 五包 `ExportOK`（vcl 6455，+116）；`export-baseline\vcl.txt` 加入 `BorderPaint`/`SetBorderPaint`。
+- `uilook`（用**补丁应用后的** D6 的 `Lib` 与 BPL 编译）：与 D7 构建逐像素一致（`diff bbox: None`）；带按钮焦点框的抖动重跑即消失。
+- 补丁链路：`Build-Patch`（186 文件）→ `-Check` → 旧安装副本上应用（186 个文件 SHA 全对）→ `-Restore`（4657 个文件逐字节还原、无残留）→ 对真实安装 `patch.ps1 -Check` 通过。
+- IDE `ide-36`：designide 关卡通过，启动/F9 正常；屏幕截图与 `ide-31` 只差工具条的重绘（菜单、工具栏布局未变）。
+
+**E. 坑**
+
+- `Test-VclLook` / `Test-IdeStart` 用 `PrintWindow`；补上 `WM_PRINTCLIENT` 后，`PrintWindow` 与屏幕可能有差异（菜单栏底色、非客户区）。判断外观以屏幕截图为准，`PrintWindow` 仍适合比较控件客户区。
+- 按钮焦点框、标题栏活动色会随运行状态抖动，逐像素比较前先重跑一次。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
