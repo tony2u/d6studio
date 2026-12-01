@@ -36,8 +36,23 @@ New-Item -ItemType Directory -Path $outDir | Out-Null
 
 $unitArg = ''
 if ($UnitDir) { $unitArg = '-U"' + $UnitDir + '"' }
-$cmd = '"' + $Dcc32 + '" -B -LUrtl;vcl ' + $unitArg + ' -N"' + $outDir + '" -E"' + $outDir + '" "' + $Source + '"'
-$log = cmd /c $cmd 2>&1
+# dcc32 resolves the paths in `in '...'` and in {$R ... 'file.rc'} against the current folder,
+# not against the .dpr's: the compiler runs in the source's folder
+$srcDir = Split-Path -Parent $Source
+$srcName = Split-Path -Leaf $Source
+
+# the program's manifest: uilook.rc turns it into uilook.res, which the .dpr links (Delphi 6's
+# compiler does not run brcc32 by itself)
+$rc = [IO.Path]::ChangeExtension($Source, '.rc')
+$brcc = Join-Path (Split-Path -Parent $Dcc32) 'brcc32.exe'
+if ((Test-Path -LiteralPath $rc) -and (Test-Path -LiteralPath $brcc)) {
+  Push-Location $srcDir
+  try { cmd /c ('"' + $brcc + '" -fo"' + [IO.Path]::ChangeExtension($Source, '.res') + '" "' + (Split-Path -Leaf $rc) + '"') | Out-Null } finally { Pop-Location }
+}
+
+$cmd = '"' + $Dcc32 + '" -B -LUrtl;vcl ' + $unitArg + ' -N"' + $outDir + '" -E"' + $outDir + '" "' + $srcName + '"'
+Push-Location $srcDir
+try { $log = cmd /c $cmd 2>&1 } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { $log | Select-Object -Last 10; throw "Compile failed ($LASTEXITCODE)" }
 $exe = Join-Path $outDir 'uilook.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "No uilook.exe in $outDir" }

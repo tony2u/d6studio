@@ -861,6 +861,42 @@ Fatal: Invalid compiler directive: 'HRESULT_COMPAT'
 4. 需要 `ParentBackground`/`csParentBackground` 时：`TControlStyle` 末尾追加枚举成员（集合仍是 3 字节）、`TWinControl.ParentBackground` 用样式位实现（不加字段）、`WM_ERASEBKGND`/`CMINVALIDATE` 用 `ThemeServices.DrawParentBackground`。
 5. 每一步都跑 `Build-RtlPackages.ps1`（`ExportOK` 必须全 True）+ `Test-VclLook.ps1` 三路截图对比 + IDE 冒烟（`Test-IdeStart.ps1`），任何导出/外观回退即停。
 
+### 11.18 2b：清单（manifest）才是分水岭；Menus 已移植（2026-12-01）
+
+**A. 之前的“差距”大半是测试程序没有清单**
+
+`vclstate.dpr`（`C:\build\vclstate`）在三种 VCL 下打印 `ThemeServices.ThemesAvailable/ThemesEnabled`：
+
+```
+Delphi 7 的 VCL：ThemesAvailable=TRUE  ThemesEnabled=FALSE
+打了补丁的 VCL：ThemesAvailable=TRUE  ThemesEnabled=FALSE
+```
+
+没有 manifest 时两者都不启用视觉样式，`DrawFrameControl` 画经典外观——所以“补丁 VCL 是 Win2000 风格、D7 VCL 是现代风格”的现象，**根因在于测试程序缺 manifest，而不在 VCL**。PE 资源也证实三个 exe 都只有 DVCLAL/PACKAGEINFO，没有 RT_MANIFEST。
+
+给 `tests/uitest` 加上 `uilook.manifest` + `uilook.rc`（`1 24 "uilook.manifest"`，`Test-VclLook.ps1` 先跑 brcc32 生成 `.res`；Delphi 6 的 dcc32 不会自己调 brcc32）后：**补丁 VCL 与真正的 D7 VCL 画出的窗体逐像素一致**（工具条按钮、面板、按钮、复选框、编辑框、树、页标签、字符串网格、状态栏）。
+
+这也说明 D7 新工程默认带 “Runtime themes” manifest；D6 没有这个选项，而 `SdProject` 本来就会给工程写 manifest（`ManifestOptions`/`LinkedManifest`），D6 用户照样能拿到现代外观。
+
+**B. 菜单栏“只画第一项”是截图时机，不是回归**
+
+带图像列表时菜单栏走 owner-draw（我们在 11.17 里怀疑只画一项）：真正的 D7 构建的同一程序**也只显示 “File”**，而两个补丁构建（改动前/后）的图片 `ImageChops` 差异为 `None`（逐像素相同）。所以 11.17 的结论要修正：**没有回归**，之前的判断是截图在重绘完成前拍的。
+
+**C. 已移植：`Menus.pas` = D7 的（去掉 LINUX 分支）**
+
+`work\src\Source\Vcl\Menus.pas` 现在等于 D7 的 `Menus.pas` 去掉 5 处 `{$IFDEF LINUX}`/`{$IFDEF MSWINDOWS}` 包裹（`C:\build\port_menus.py` 的逐行状态机做法）。`Build-RtlPackages.ps1`（`C:\build\d6all-14`）五包 `ExportOK=True`，`vcl` 导出 6448 / +109 不变；IDE 用新 VCL 重编（`C:\build\ide-22`）启动、开工程都正常。
+
+**D. 2b 剩下的真实缺口（都不影响窗体整体外观）**
+
+- `TPanel.ParentBackground`（面板透明，父控件画背景）——需要 `csParentBackground` + `ParentBackground`，按 11.11 的“样式位 + 追加声明”，不加字段；
+- `TSpeedButton` 的 hot 状态（D7 用 `FMouseInControl` 字段，我们不能加 → 旁表/光标位置判断）；
+- `TTabControl` 的主题边缘、`TStringGrid` 固定行列的表头细节；
+- 菜单栏/弹出菜单的 `clMenuHighlight` 高亮（D7 的 `WinXP` 分支，已随 Menus 移植进来）。
+
+**E. 下一步**
+
+实现 `ParentBackground`（`TControlStyle` 末尾追加 `csParentBackground`，`WM_ERASEBKGND` 用 `ThemeServices.DrawParentBackground`），然后给 `TSpeedButton`/`TMenuItem` 做 hover 旁表，每步跑 `Test-VclLook.ps1`（`p` vs `d7` 逐像素）+ IDE 冒烟。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
