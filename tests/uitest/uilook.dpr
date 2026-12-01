@@ -2,9 +2,9 @@ program uilook;
 
 { What a Delphi 6 program's VCL looks like: a form with a menu bar (with images, so that the
   VCL draws the items itself), a tool bar, a panel, a button, a check box, an edit, a flat
-  speed button, a tree view, a page control, a string grid and a status bar. No .dfm:
-  everything is made here, so the same source built against Borland's VCL, against the patched
-  one and against Delphi 7's own shows what the patch changes in an ordinary program's
+  speed button, a tree view, a page control, a string grid, a rich edit, a scroll box and a
+  status bar. No .dfm: everything is made here, so the same source built against the patched
+  VCL and against Delphi 7's own shows what the patch changes in an ordinary program's
   drawing.
 
   Built by tools\port\Test-VclLook.ps1, which also runs brcc32 on uilook.rc (the manifest
@@ -36,6 +36,8 @@ type
     Tree: TTreeView;
     Pages: TPageControl;
     Grid: TStringGrid;
+    Rich: TRichEdit;
+    Scroll: TScrollBox;
     Status: TStatusBar;
     constructor CreateNew(AOwner: TComponent; Dummy: Integer = 0); override;
     procedure ExitClick(Sender: TObject);
@@ -64,14 +66,15 @@ var
   Node: TTreeNode;
   Page: TTabSheet;
   B: TToolButton;
+  Inner: TButton;
   I, J: Integer;
   G: TBitmap;
 begin
   inherited CreateNew(AOwner, Dummy);
   Caption := 'VCL look';
   Position := poScreenCenter;
-  ClientWidth := 520;
-  ClientHeight := 320;
+  ClientWidth := 720;
+  ClientHeight := 420;
   Color := clSkyBlue;
   Font.Name := 'Segoe UI';
   Font.Size := 9;
@@ -111,7 +114,7 @@ begin
   { a tool bar with flat buttons, and a panel with a button, a flat speed button and a check box }
   Bar := TToolBar.Create(Self);
   Bar.Parent := Self;
-  Bar.SetBounds(8, 8, 504, 28);
+  Bar.SetBounds(8, 8, 704, 28);
   Bar.Images := Images;
   Bar.Flat := True;
   B := TToolButton.Create(Self);
@@ -128,7 +131,7 @@ begin
 
   Panel := TPanel.Create(Self);
   Panel.Parent := Self;
-  Panel.SetBounds(8, 42, 504, 44);
+  Panel.SetBounds(8, 42, 704, 44);
   Panel.BevelOuter := bvRaised;
   Panel.Caption := '';
   { the parent draws the panel's background: with themes on, the form's colour shows through
@@ -178,6 +181,23 @@ begin
   Page.Caption := 'Second';
   Pages.ActivePageIndex := 0;
 
+  { a rich edit and a scrolling window: under the visual styles the theme paints the border
+    of the rich edit (Delphi 7's csNeedsBorderPaint); a TScrollBox loses that flag again, as
+    Delphi 7's own does }
+  Rich := TRichEdit.Create(Self);
+  Rich.Parent := Self;
+  Rich.SetBounds(520, 94, 192, 100);
+  Rich.Lines.Text := 'TRichEdit';
+
+  Scroll := TScrollBox.Create(Self);
+  Scroll.Parent := Self;
+  Scroll.SetBounds(520, 200, 192, 94);
+  Scroll.BorderStyle := bsSingle;
+  Inner := TButton.Create(Self);
+  Inner.Parent := Scroll;
+  Inner.SetBounds(10, 10, 80, 26);
+  Inner.Caption := 'Inside';
+
   Grid := TStringGrid.Create(Self);
   Grid.Parent := Self;
   Grid.SetBounds(8, 246, 240, 62);
@@ -197,6 +217,10 @@ begin
   Status.Panels.Add;
   Status.Panels[0].Text := 'Ready';
   Status.Panels[1].Text := 'TStatusBar';
+
+  { no control has the focus: the button's focus ring appears and disappears with the
+    window's active state, and a screenshot compared pixel by pixel must not depend on it }
+  ActiveControl := nil;
 end;
 
 var

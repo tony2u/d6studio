@@ -1072,6 +1072,31 @@ D7 有 `TWinControl.WMPrintClient`（消息方法），D6 没有。消息方法�
 - `Test-VclLook` / `Test-IdeStart` 用 `PrintWindow`；补上 `WM_PRINTCLIENT` 后，`PrintWindow` 与屏幕可能有差异（菜单栏底色、非客户区）。判断外观以屏幕截图为准，`PrintWindow` 仍适合比较控件客户区。
 - 按钮焦点框、标题栏活动色会随运行状态抖动，逐像素比较前先重跑一次。
 
+### 11.23 2b：边框标志的细节、量尺扩展（2026-12-01）
+
+**A. TScrollBox / TFrame / TForm 的边框标志会丢**
+
+Delphi 7 的 `TScrollBox.Create`、`TCustomFrame.Create`、`TCustomForm.CreateNew` 都**整体替换** `ControlStyle`，于是 `TScrollingWinControl.Create` 加的 `csNeedsBorderPaint` 被丢掉。旁表不会自动跟着丢，所以这三处构造里补 `SdVclTheme.SetBorderPaint(Self, False)`。
+
+之前 `uilook` 里 `TScrollBox`（`bsSingle`）的边框是主题的浅色边，D7 是 Windows 自己的 3D 边；清掉后一致。
+
+**B. `uilook` 扩展**
+
+新增 `TRichEdit`（主题边框）与 `TScrollBox`（边框标志被清掉的对照），窗口改为 720x420；末尾 `ActiveControl := nil`，去掉按钮焦点框在两次运行间的抖动。现在补丁构建与 D7 构建逐像素一致，仅剩：
+
+- 状态栏顶边 2px 的浅色差（D7 `(205,212,220)/(235,235,235)`，补丁 `(225,232,240)/(240,240,240)`）——comctl32 状态栏的边，未找到 VCL 侧差异；
+- 偶发的标题栏/焦点框噪声（重跑即消失）。
+
+**C. 已知缺口：`tsButtons` / `tsFlatButtons` 的页底**
+
+D7 的 `TPageControl.WMEraseBkGnd` 在非 `tsTabs` 样式下用控件自己的刷子填页底（父色），补丁里是主题的白色页体。消息方法不能加（PLAN 11.19），在 `TWinControl` 里分不清页面样式，所以暂时保留差异。`uilook` 里没有放这个用例（它会污染逐像素比较），此处记录。常见应用（`tsTabs`）不受影响。
+
+**D. 验证**
+
+- `d6all-32` 五包 `ExportOK`（vcl 6455，+116）；`uilook` 与 D7 逐像素一致（除上述噪声）。
+- 补丁 186 文件：`-Check`、应用（186 个 SHA 全对）、回滚（4657 个文件逐字节一致）都通过；`patch.ps1 -Check` 对真实安装通过。
+- IDE `ide-37`：designide 关卡通过、启动、F9 运行 `Project1`；PrintWindow 截图与 `ide-36` 仅差标题栏 1x9 px（噪声）。
+
 ## 12. 下一步（RTL/VCL 完成之后）
 
 - 用正式编译开关重编 VCL/RTL（断言关、release 无调试信息）并生成 `Lib\*.dcu` 的 delta；
