@@ -44,6 +44,8 @@ function DisplayPath(const FileName: string): string;
 { the lines around the lines First..Last of Text, numbered }
 function Snippet(const Text: string; First, Last: Integer): string;
 
+{ Delphi's folder, $(DELPHI) in paths }
+function DelphiRootFolder: string;
 { Delphi's Bin folder (dcc32) }
 function DelphiBinFolder: string;
 { S with $(DELPHI) - Delphi's folder - and any other $(NAME) - an environment variable - expanded }
@@ -181,7 +183,7 @@ begin
   Result := S;
   P := Pos('$(', Result);
   if P = 0 then Exit;
-  Root := ExcludeTrailingPathDelimiter((BorlandIDEServices as IOTAServices).GetRootDirectory);
+  Root := ExcludeTrailingPathDelimiter(DelphiRootFolder);
   while P > 0 do
   begin
     Q := P + 2;

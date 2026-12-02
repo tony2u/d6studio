@@ -277,17 +277,17 @@ begin
   B := TStringList.Create;
   try
     if not IsStopped(T) then
-      B.Add(Format('The program (process %d) is running.', [P.GetOSProcessId]))
+      B.Add(Format('The program (process %d) is running.', [P.ProcessId]))
     else
     begin
       F := SourcePath(T.CurrentFile);
       Line := T.CurrentLine;
       if (F <> '') and (Line > 0) then
-        B.Add(Format('The program (process %d) is stopped in thread %d at %s(%d): %s', [P.GetOSProcessId,
+        B.Add(Format('The program (process %d) is stopped in thread %d at %s(%d): %s', [P.ProcessId,
           T.GetOSThreadID, IdeToUtf8(F), Line, SourceLine(F, Line)]))
       else
         B.Add(Format('The program (process %d) is stopped in thread %d where there is no source (the CPU view ' +
-          'shows the code).', [P.GetOSProcessId, T.GetOSThreadID]));
+          'shows the code).', [P.ProcessId, T.GetOSThreadID]));
       Notice := ExceptionNotice;
       if Notice <> '' then B.Add('The IDE notifies of an exception: ' + Notice);
       if Source and (F <> '') and (Line > 0) and ((FindSourceEditor(F) <> nil) or FileExists(F)) then
