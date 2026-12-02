@@ -11,15 +11,359 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.5.0.0] - 2026-12-02
+
 ### Added
 
-- **Setup**: D6 Studio's Setup (`installer\D6Studio.iss`, Inno Setup 6) installs it into an
-  installed Delphi 6 with Update 2 and patches that Delphi 6's RTL and VCL in place, with the
-  patch's own `patch.ps1`. It adds the AI assistant and Git experts and the Windows 11 components
-  to Delphi 6's installed packages, their units to its library path, the demos to its `Demos`, and
-  `dcc32u8.exe`; its Components page leaves any of them out. It puts Microsoft's WinHelp viewer in
-  Windows' stub's place. Uninstalling gives Delphi 6 its own files back, and keeps files that were
-  there before. `tools\release\Make-Installer.ps1` builds it, `Make-Release.ps1` packs a release.
+- **Projects**: Exception reports. _Project ▸ Options ▸ Linker ▸ Report unhandled exceptions_ makes a program report
+  every exception that nothing in it handles. A program with a window shows the error in a dialog - the stack under
+  its details, _Copy Report_ and a link to the report's file -, a console program writes the error and the file's name
+  to its error output; the report is appended to `<program>.crash.txt` beside the program, or under the user's local
+  application data when the program's folder cannot be written. A report holds the exception and where it happened,
+  its stack, up to five exceptions raised before it, the stack of every other thread, the loaded modules with their
+  versions and checksums, and the system: Windows, the code pages, the memory, the monitors and how long the program
+  ran. Each frame names its routine, and in the project's own units its source line: the build adds a table of the
+  program's routines and lines to the program itself, so a report names them on any computer, with no map file or
+  debug information beside the program. The stacks are walked as the debugger walks a stack, so they list the calls
+  that were running, not the return addresses that calls which had already returned left on the stack. The
+  project's sources do not change: the reporting code is linked in at the compile. An exception that ends the program
+  ends it with exit code 1, as before; an `Application.OnException` of the program's own, or a `TApplicationEvents`
+  with one, still handles its exceptions.
+- **IDE**: Diagnostic Tools (_View ▸ Debug Windows ▸ Diagnostic Tools_), for every program the IDE runs - under the
+  debugger, with _Run Without Debugging_, _Run ▸ Profile_ and the Test Explorer's runs. Graphs of its process memory
+  (private bytes and working set) and of its CPU over time, the times it stood at a breakpoint shaded, under a lane of
+  its events - stops, exceptions and debug output -, and a table of its counters - CPU, CPU time, private bytes,
+  working set, threads, handles, GDI and USER objects, page faults and I/O -, each now and at its peak. _Pause
+  Collection_ and _Clear_ control the session, _Copy_ and _Export CSV_ take its samples. The view opens in a column of
+  its own at the right edge of the window, the whole height, beside the other views; the _Debug Layout_ desktop shows
+  it while debugging.
+- **IDE**: Two desktops come ready-made, as in RAD Studio. _Default Layout_ is the default layout, for writing code
+  and designing forms; _Debug Layout_ is laid out for debugging - Call Stack, Watches and Local Variables on the left,
+  the Project Manager on the right with Diagnostic Tools in their column beside it, the Event Log, Breakpoints and
+  Thread Status across the whole width below, the design views and the other bottom views hidden. _Debug Layout_ is
+  the debug desktop unless another one is chosen, so the IDE changes to it when a debug session starts and back when
+  it ends. Both are ordinary saved desktops, to change or delete like any other; a desktop of your own with either
+  name is kept. _Reset Layout_ writes both again and makes _Default Layout_ the current desktop, and a new
+  installation starts with _Default Layout_.
+
+### Changed
+
+- **IDE**: In the default layout the Project Manager's group at the right is taller, with the Components view below
+  it.
+- **IDE**: Every view's tool bar lies inside the view's frame, as the Components view's did: one frame round the bar
+  and the view's content, with a little room above the buttons and at their left and right. In the File Explorer the
+  filter box sits right on the tree, both in that frame.
+- **IDE**: The File Explorer's tool bar shows its icons alone by default; _Show Captions_ in its menu shows the
+  buttons' captions again, and a choice made there is kept.
+- **Experts**: The Git expert's views and the AI Assistant have their tool bars inside the view's frame, as D6 Studio's
+  views do; the AI Assistant's provider box sits in that row with the same room round it as the buttons.
+
+### Fixed
+
+- **IDE**: A view's tool bar whose captions were shown and then hidden again (_Show Captions_ in its menu) kept buttons
+  as wide as their captions, with the icons at their left; the buttons are an icon's size again.
+- **IDE**: _Reset Layout_ also applies to the next start. With _Autosave Desktop_ off - Delphi 6's default - the IDE
+  started again with the layout saved last, so a reset lasted only until the IDE was closed; it now also clears that
+  layout and the one kept from before a debug session. The saved desktops are not touched.
+
+## [1.4.0.0] - 2026-12-01
+
+### Added
+
+- **IDE**: Build configurations. A project keeps named sets of its Compiler, Compiler Messages, Linker and
+  Directories/Conditionals options - for debugging and for a release, say - and switches between them without changing
+  options by hand - each project its own, also in a project group. A project's menu in the Project Manager chooses its
+  configuration (_Build Configuration_), opens its _Configuration Manager_ - which adds them (as they are, for debugging
+  or for a release), activates, renames and deletes them - and builds it in each of them (_Build All Configurations_);
+  the Project Manager shows each project's configuration after its name, and the _Project_ menu has the three commands for
+  the active project, as has the status bar: it shows the active project's configuration, and a click switches it.
+  A new configuration gets output folders of its own by default (_Release_, _Release\dcu_), so each keeps its program
+  and a switch needs no full rebuild; configurations that share a unit output folder compile every unit again after
+  a switch. Compiles name the configuration in the status bar and in Messages; _Build All Configurations_ closes the
+  Compiling dialog after each configuration that builds without errors and says in a message box when all of them did.
+  _Project ▸ Options_ edits the active configuration and names it in its caption; its options stay where Delphi 6
+  reads them, so Delphi 6 builds the project as it is. _Tools ▸ Environment Options ▸ Preferences ▸ New projects get Debug and Release configurations_
+  gives every new project both.
+
+### Changed
+
+- **IDE**: _Compile All Projects_ and _Build All Projects_ of a group of several projects close the Compiling dialog after
+  each project that compiles without errors, so a group compiles without an OK for each project, and say in a message box
+  when all of them compiled; one with errors keeps the dialog open.
+- **IDE**: The Compiling dialog stays open until the program is finished - its modern program header set and, before a
+  debug session, its debug information moved out - and that step now writes only the program's header back instead
+  of the whole file, so it takes less time.
+- **Experts**: The AI assistant no longer writes a project file (.dpr, .dpk) or a form file (.dfm) as plain text: it
+  makes them with the IDE's own wizard, so a new program links its resource file - with the manifest that gives it the
+  Windows look, its icon and its version information - and gets its options as the IDE writes them.
+
+### Fixed
+
+- **IDE**: A right click on a project in the Project Manager, or on an item in a package editor, enables the menu's
+  commands for that item. After another item was chosen first - the project group, say - they kept that item's
+  states and were greyed out.
+- **IDE**: Opening a project group without a desktop file - with _Project desktop_ off in the Autosave options, say -
+  shows the active project's main form, as opening a single project does; no file opened before.
+- **Refactoring**: The questions of Encapsulate Field, Extract Constant and Introduce Variable have their check box clear
+  of the band of the buttons; it touched it.
+
+## [1.3.0.0] - 2026-12-01
+
+### Added
+
+- **Debugger**: Remote debugging. The program runs on another computer of the network - Windows XP or later - under
+  D6 Studio Remote Debugger (`D7RemoteDebugger.exe`), a single program that needs nothing else there: _Run ▸
+  Parameters ▸ Remote_ (the program's path there, the computer, *Debug project on remote machine*) debugs the project
+  there with every command, breakpoint and view of a local session - the program and the run-time packages it uses
+  sent there first, each only when the copy there differs -, and _Run ▸ Attach to Process_ lists that computer's
+  processes; its *Find* asks the network which computers run D6 Studio Remote Debugger. The debug information is
+  read here, from the files that are the same build as the ones running there. As with Delphi 6's Remote Debug
+  Server, whoever reaches its port can debug on that computer: a tool for a trusted network. If the connection
+  breaks, the program runs on there without the debugger - a function Evaluate/Modify was running in it ends first.
+- **Experts**: the AI assistant works with whole projects and runs and debugs their programs. It opens a project,
+  package or project group and closes them; it makes a new application, console application, library or package
+  and new forms, data modules, frames and units through the IDE's own wizards, with their `.res`, options and form
+  files; it gives a project without one its resource file; it takes files out of a project, deletes them (to the
+  Recycle Bin) and renames a unit with its form and the project's uses clause. It builds a project into its own
+  output folder as *Project ▸ Compile* and *Build* do, and runs the program on its own - waiting for its exit code
+  and console output if asked - or under the debugger as *Run ▸ Run* does: it sets breakpoints, steps, runs to a
+  line, pauses and resets the program, reads where it stopped with the call stack, the threads and the exception the
+  IDE reports, and evaluates expressions. Every build, run and step is shown to you first, like its changes.
+- **Setup**: Installs D6 Studio Remote Debugger, `D7RemoteDebugger.exe`, into Delphi 6's `Bin`, to be copied to the
+  computers programs are debugged on; uninstalling removes it, its settings and its *Start with Windows* entry.
+
+### Changed
+
+- **Debugger**: _Run ▸ Attach to Process_ is easier to use. Its *Computer* box offers this computer, the computers
+  reached before and the active project's remote host; the line under it names the computer the list is of, or
+  says in red why it could not be read. A *Filter* box narrows the list by name, process ID, window title or path
+  and chooses its first match, so that Enter attaches. The list shows each process's icon and its main window's
+  title - for a Delphi program the caption of its main form, not of a dialog box it shows; a program whose only
+  captioned window is a tool window, that window's -, on this computer and on a computer that D6 Studio Remote
+  Debugger runs on, and a *Help* button opens the dialog's help.
+- **Experts**: the AI assistant compiles a project file that is not open in the IDE, and when its work is done it
+  saves the files it changed itself - you approve it - instead of leaving *File ▸ Save All* to you.
+- **IDE**: a project an expert makes through the Tools API gets its `.res` with it, as *File ▸ New* makes one,
+  instead of the message "Cannot find resource file ... Recreated.".
+- **IDE**: the Markdown preview's text is larger - 11 points by default, in the font of menus and dialogs - and its
+  font and size are set in _Editor Options ▸ Display_, whose group *Fonts* now holds the editor's font and the
+  preview's. Every font and size box there is a list that begins with *(Default)*, as on _Environment Options ▸
+  Preferences_.
+- **IDE**: the Components view's letter bar is at the right of the list by default; its menu or _Environment Options
+  ▸ Components_ puts it at the left.
+- **RTL/VCL**: `crHandPoint` is Windows' own link pointer instead of the VCL's old hand, so it follows the pointer
+  scheme and size chosen in Windows and is sharp at every scale - in D6 Studio, Delphi 6's IDE, the experts and the
+  programs they build (with run-time packages at once, others when compiled again).
+- **Demos**: the OTA demo's self-test also checks the data module an expert's creator makes, and expects each IDE's
+  way with the `.res` of a project an expert makes.
+
+### Fixed
+
+- **IDE**: a data module or frame an expert makes through the Tools API, without a text of its own, is a data module
+  or frame - with its class, its form file and a name such as `DataModule2` -, no longer a form's unit and form file,
+  which did not load.
+
+## [1.2.1.0] - 2026-12-01
+
+### Added
+
+- **Debugger**: More visualizers. A component shows its name (`Button1: TButton`), a control its text, place and size
+  too and whether it is hidden (`Button1: TButton 'OK' (10, 20, 75 x 25)`), a menu item its caption, an exception its
+  class and message; an event its object's method (`Form1.Button1Click`); a `TList`, `TObjectList`, `TCollection` or
+  `TInterfaceList` its number of items and its first items, which come before its fields when it is opened, a `TBits`
+  the bits that are set, a string list's line the object it holds; a tree node its text and data, a list item its
+  caption, data and sub-items; a memory or string stream its size and position, a file stream its file too (another
+  stream where function calls are allowed); an interface the object behind it, into whose fields it opens; a `TFont`,
+  `TPen` or `TBrush` its name, size, style and colour, with a swatch of the colour, a bitmap its size and bits per
+  pixel, an icon its size, a picture its graphic; a `TThread` its ID and whether it runs, is suspended or has
+  finished; a window handle (`HWND`) its window's class and text; a `TMessage`, `TMsg` or `TWM...` record the
+  message's name and parameters (`WM_LBUTTONDOWN (X 20, Y 16, MK_LBUTTON)`), the VCL's `CM_` and `CN_` messages and
+  registered ones too; a `TRegistry` its root key and path, an `HKEY` its name, an ini file its name, a `TMemIniFile`
+  its sections; an array of `Byte` its bytes in hexadecimal and as text; a variant array opens into its elements - one
+  of more dimensions into its slices; a `TRect` its corners and size, a `TPoint` and a `TSize` their values; a `TGUID`
+  its text with the name of the interface or class the registry has for it; an `HRESULT` its name, its number and
+  Windows' message for it; a `TFileTime` its local time and UTC, a `TSystemTime` its date and time, and a type declared
+  as another name for `TDateTime` (`TMyDate = TDateTime`) a date too. Where function calls are allowed, a dataset shows
+  its record and number of records and opens into its fields, a field its name and value. Each has its check box on
+  *Tools ▸ Debugger Options ▸ Visualizers*. Expressions take `as` - `(Shape as TSquare).FSide` reads the object behind
+  an interface, `Obj as TDog` checks the object's class - and index a variant array: `V[2]`, `V[1, 2]`.
+- **Debugger**: The call stack and the crash report name the routines of C++ code linked into a program (MidasLib's)
+  alike, and C++ operators by their names instead of `@`.
+- **IDE**: *Help ▸ Release Notes* opens these release notes on their Preview tab, at the version you have.
+
+### Changed
+
+- **IDE**: The main window's class is Delphi 6's, `TAppBuilder`, so experts and programs that look for Delphi's IDE
+  window by its class find D6 Studio's. With CnWizards installed, the main window keeps its Windows title bar and the
+  desktop box on it: CnWizards no longer adds its roll-up and stay-on-top buttons there, as it does not on Delphi 6's.
+
+### Fixed
+
+- **Experts**: With CnPack's Form Design Wizard enabled, the IDE stopped for about a third of a second twice a second
+  while a form was open in the designer, the longer the more design packages were installed: experts that list the
+  installed components (`IOTAPackageServices`) get each one at once.
+- **Experts**: F1 on a message an expert added to the Messages view shows the expert's help for it, as in Delphi 6,
+  instead of the topic of the view.
+- **Code editor**: The inline values of a stop showed the letters a file's code page lacks as `?` and broke accented
+  letters when the file was saved in a single-byte code page such as Windows-1252 (a time's `μμ` in a Greek locale, a
+  string's `é`).
+
+## [1.2.0.0] - 2026-12-01
+
+### Added
+
+- **Help**: D6 Studio's own help, a WinHelp file in the style of Delphi 6's help. _Help ▸ D6 Studio Help_ opens it,
+  and F1 in a dialog, an Options page or a view opens its topic. Setup installs it into Delphi 6's Help folder.
+- **Test Explorer**: DUnit's tests in the IDE. The _Test Explorer_ view (_View ▸ Test Explorer_) lists the tests of the
+  project group as the sources declare them and runs them - all, the failed ones or those chosen -, with each test's
+  result, time and message and the line that failed; failures also go to a _Tests_ tab of Messages. _Run ▸ Run Tests_
+  (Ctrl+Alt+F9) runs them without changing the test program, _Run ▸ Debug Tests_ under the debugger, _Run ▸ Run Tests
+  with Coverage_ shows which lines of the code they ran, per file and routine and beside the code. The code editor
+  marks each test class and method with its last result; a click, or the editor's menu, runs, debugs or covers it.
+  _Run tests after a save_ (Environment Options ▸ Preferences) runs a test project's tests when one of its units is
+  saved. _File ▸ New ▸ Other_ has _Test Project_ and _Test Case_, a test unit for a class or a unit's routines. It uses
+  the DUnit on Delphi 6's library path.
+- **Debugger**: _Record Stacks_ in the Memory Leaks view. When a leak report has no allocation stacks, it puts the
+  `FastMM4` unit first in the program's uses clause under the define `FULLDEBUG`, adds the define to the project's
+  options and runs the program again - after asking. _Go to Code_ on such a report and a click on the view's status
+  line offer it too. A release build leaves FastMM4 out by dropping the define.
+
+### Changed
+
+- **Help**: the Help menu opens Delphi 6's own help for the language and what relates to it, each file on its own:
+  the Delphi Language Reference, Compiler Messages and Warnings, Compiler Options and Directives, the VCL Reference,
+  the Object and Component Reference and, under _Developer's Guide_, its five guides. _Delphi Help_ and _Delphi
+  Tools_ are gone: the IDE is described in D6 Studio's own help. F1 in the code editor looks the word at the cursor
+  up in those files and opens the first that has it. The help commands show no icon.
+
+### Fixed
+
+- **IDE**: the main menu bar no longer flickers when the mouse moves quickly across it with a menu open.
+- **Code editor**: adding a unit to a program's or a library's uses clause (_Find Unit_, the quick fix of an
+  undeclared name) puts it into the existing clause instead of adding a second `uses` that does not compile.
+
+## [1.1.1.0] - 2026-11-30
+
+### Added
+
+- **Profiler**: _Run ▸ Profile_ runs the active project and samples where it spends its processor time, without the
+  debugger. The _Profiler_ view (_View ▸ Debug Windows ▸ Profiler_) shows the routines with their own and total time, the call tree,
+  each routine's callers and a flame graph; _Stop_ and _Snapshot_ show the profile while the program runs on. The
+  code editor shows each sampled line's share at its end and a coloured strip in the gutter. Every profile is kept per
+  project: _Open..._ shows an earlier one, _Compare..._ how each routine's share changed since then.
+- **Debugger**: a _Memory Leaks_ view (_View ▸ Debug Windows ▸ Memory Leaks_). When a program run under the debugger ends, FastMM4's
+  leak report appears there instead of its message box: each module that leaked, what it leaked - classes, strings,
+  medium and large blocks - with their counts and sizes; its tab is red while it holds leaks. A program that uses the
+  `FastMM4` unit in FullDebugMode also gets every leaked block with the stack that allocated it, and _Go to Code_ opens
+  the line, or says what to change where there is none. _Project ▸ Options ▸
+  Compiler ▸ Report memory leaks on exit_ (on by default) makes every program report its leaks under the debugger,
+  without `ReportMemoryLeaksOnShutdown` in its code.
+- **IDE**: *Reset Layout* in View ▸ Desktops and at the end of the desktops' menu (the Desktops button's
+  arrow, the title bar's box) puts D6 Studio's default layout back on screen after a question, as the Desktops
+  dialog's *Reset Layout* does.
+- **Experts**: the AI assistant's providers and models are a list you can edit: *Edit the list...* in its Settings
+  (now wider, with a *Providers* section) opens a copy of the list it came with in the editor - the models, default
+  models, context windows and prices, each provider's name, Base URL and key variable -, and every save applies
+  at once. The list can also add OpenAI-compatible services as providers of their own. A mistake in the file is
+  reported with its line, and the providers stay as they were; deleting the file goes back to the list the
+  assistant came with.
+
+### Changed
+
+- **IDE**: the Edit and View menus are grouped. _Edit ▸ Form Designer_ holds the designer's commands (Align to Grid
+  ... Hide Non-Visual Components), _Edit ▸ Line_ also _Indent_ / _Unindent Block_, and _Edit ▸ Selection_ _Expand_ /
+  _Shrink Selection_ with the multiple carets' commands. The View menu's views are grouped by role with separators;
+  _View ▸ Code Tools_ holds Refactorings, Macro Library, Metrics and Bookmarks, and _View ▸ Debug Windows_ also the
+  Profiler and Memory Leaks. The code editor's menu has a _Go To_ submenu: Find Declaration, Peek Definition, Call
+  Hierarchy and Type Hierarchy. The commands and their shortcuts are unchanged.
+
+### Fixed
+
+- **RTL/VCL**: the `FastMM4` unit's FullDebugMode leak report no longer ends the program with runtime error 203 when
+  a leaked object's class has type information (`TStringList`, `TComponent` ...): it named the class's unit through
+  temporary strings while the memory manager could not allocate.
+- **Experts**: the AI assistant's Settings shows its error messages over the dialog, no longer where the dialog can
+  hide them.
+
+### Removed
+
+- **IDE**: *View ▸ Zoom*, *View ▸ Sticky Scroll* and *View ▸ Toolbars*. *Customize...* is on the tool bar's right-click
+  menu. The zoom bar on top of every page, its shortcuts (Ctrl+Num +,
+  Ctrl+Num -, Ctrl+Num /) and the mouse wheel with the zoom key still zoom; *Editor Options ▸ Display ▸ Sticky
+  scroll* turns sticky scroll on or off.
+
+## [1.1.0.5] - 2026-11-30
+
+### Added
+
+- **IDE**: the Components view pins favourites - a click on the grey star at the end of a row, or _Add to Favourites_
+  in its menu; their stars are lit, and they make a _Favourites_ category at the top of its categories, which its
+  tool bar's star shows - and its menu has _Classic Look_, which switches between Delphi 6's tiles and the icons as
+  its option in _Environment Options ▸ Components_ does. Shift+Enter or a Shift+double click adds a component beside the one added before, in the same
+  container, so that several in a row neither cover each other nor go into a panel just added.
+- **IDE**: _Show Captions_ in a view tool bar's right-click menu switches between the buttons' names beside their
+  icons and the icons alone; each view keeps its choice.
+
+### Changed
+
+- **IDE**: the Components view's modern look lays its rows out as the classic one - the same height, names and
+  categories - in the window's colours, with the icons drawn without the raised tile; the category sits a pixel
+  closer to the name, and in line with it, in both looks. _Reset Usage Statistics_ is in its menu only, no longer on
+  its tool bar, and choosing another order starts the list at its first component.
+- **IDE**: the views' tool bars show each button's name beside its icon (_New_, _Activate_, _Compile_, _Install_,
+  _Apply_, _Callers_, _Run_, _Toggle_ ...) - the Project Manager, File Explorer, the package editor, Resources,
+  Refactorings, Call Hierarchy, Type Hierarchy, Metrics, Bookmarks and the Macro Library; the Components view keeps
+  its small icon-only buttons.
+
+### Fixed
+
+- **IDE**: with the Components view's classic look off, the buttons in its header and its status line no longer sit
+  on a grey ground; resizing the view no longer leaves marks above its tool bar.
+- **IDE**: the package editor and the Resources view keep their selected row marked - in the same grey box as its
+  icon - while the keyboard is elsewhere.
+- **IDE**: the File Explorer's filter box no longer flickers while the view is resized.
+
+## [1.1.0.4] - 2026-11-30
+
+### Added
+
+- **IDE**: at the first start of a newer version - after an update, or a new installation - the release notes
+  open in a tab, on their preview at what changed. *Tools ▸ Environment Options ▸ Preferences ▸ Show release
+  notes after an update* turns it off.
+
+### Changed
+
+- **Components**: the Windows 11 components have new palette icons - a small coloured picture of each control in
+  the Windows 11 look, smooth-edged, in place of the jagged single-colour font glyphs.
+- **IDE**: the Components view's *Letter Bar* button shows "Ab"; while a category or a filter is shown, a clear button
+  in its header goes back to *All Components*, as Esc does; going back to *All Components* - with that button, from its
+  menu, with Esc or by clearing the filter - starts the list at its first component.
+
+## [1.1.0.3] - 2026-11-30
+
+### Added
+
+- **IDE**: The Components view has the commands of the Component Bar expert on a tool bar of its own (shown from its
+  menu's *Tool Bar* or Environment Options): the four sort orders, *Match Anywhere* (off: the filter keeps only the
+  names that begin with it), *Letter Bar*, *Properties* and *Reset Usage Statistics...* (no component counts as used
+  any more). A letter bar beside the list - the letters the components' names begin with, at its left or, from its
+  menu, at its right; it scrolls when the view is too short for it - shows the components whose names begin with the
+  letter clicked; a second click shows them all again. Ctrl+Enter jumps to the selected component's category.
+
+### Changed
+
+- **IDE**: The Components view looks and works as the Component Bar expert: one frame holds its tool bar, a bold header
+  in place of the category box - *All Components*, the category, or the filter typed - whose click lists the
+  categories, with buttons for the previous and the next one, and the list. Typing a filter searches every category,
+  and choosing a category clears the filter. Its menu names the selected component and its category (*Add TButton to
+  Form*, *Jump to Category: Standard*), and the status line shows the count and the order.
+
+### Fixed
+
+- **IDE**: *Properties* of the Components view and *Options* of the Metrics view open their own page of Environment
+  Options again, not the one before it. In the Components view a name too long for the list ends in an ellipsis in the
+  classic look too, also after the view is made narrower or wider, and in the current look a component added from the
+  view shows in bold at once.
 
 ## [1.1.0.2] - 2026-11-30
 
@@ -451,7 +795,7 @@ installing in [README.md](source/README.md).
   play it repeatedly - a number of times, or until the end of the file -, all of it one undo step. Every recording is
   kept in the new *Macro Library* view (*View ▸ Macro Library*) and from one start to the next: choose a macro there
   to make it the one Shift+Ctrl+P plays; rename, delete and reorder macros, and export them to or import them from
-  `.d6macros` files (also by dropping such files on the list).
+  `.d7macros` files (also by dropping such files on the list).
 
 ### Changed
 
@@ -743,7 +1087,7 @@ installing in [README.md](source/README.md).
 
 ### Added
 
-- **IDE**: *Help ▸ Check for Updates...* looks for a newer release of D6 Studio on GitHub, and D6
+- **IDE**: *Help ▸ Check for Updates...* looks for a newer release of D6 Studio on GitHub, and D7
   Studio also looks once a day when it starts (*Tools ▸ Environment Options ▸ Preferences ▸ Check
   for updates at start-up*, on by default). When there is one, a dialog shows its release notes;
   *Update* downloads its setup, checks it against the release's SHA-256, closes D6 Studio - asking
@@ -806,18 +1150,27 @@ The first release.
   repository.
 - **migrate**: carries an existing Delphi 6 configuration - options, packages, experts, tools and
   environment variables - into D6 Studio's settings, from Setup's last page or the *Tools* menu.
-- **RTL/VCL**: Delphi 6 Update 2's RTL and VCL, modernized and binary compatible: existing DCUs and
+- **RTL/VCL**: Delphi 6 Update 1's RTL and VCL, modernized and binary compatible: existing DCUs and
   packages still link and load. UTF-8 as a program's code page (`ModernManUtf8`); per-monitor DPI
   awareness V2 (`ModernMan`); the Common Item Dialog, task dialogs, the modern folder picker and
   Explorer's list and tree views; placement on every monitor; the Windows API up to Windows 11;
   FastMM4 as the memory manager; fixes of Delphi 6 bugs.
-- **Setup**: installs into an installed Delphi 6 with Update 2 and patches its RTL/VCL in place
+- **Setup**: installs into an installed Delphi 6 with Update 1 and patches its RTL/VCL in place
   from differences only, after checking every file it patches; it backs up what it replaces, and
   uninstalling gives Delphi 6 its own files back. A newer setup updates D6 Studio in place and keeps
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 6's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d6studio/compare/v1.5.0.0...HEAD
+[1.5.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.4.0.0...v1.5.0.0
+[1.4.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.3.0.0...v1.4.0.0
+[1.3.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.1.0...v1.3.0.0
+[1.2.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.0.0...v1.2.1.0
+[1.2.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.1.1.0...v1.2.0.0
+[1.1.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.5...v1.1.1.0
+[1.1.0.5]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.4...v1.1.0.5
+[1.1.0.4]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.3...v1.1.0.4
+[1.1.0.3]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.2...v1.1.0.3
 [1.1.0.2]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.1...v1.1.0.2
 [1.1.0.1]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.0...v1.1.0.1
 [1.1.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.3...v1.1.0.0

@@ -61,6 +61,17 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
 
 Setup's Components page lists the two experts and the Windows 11 components, each on by default.
 
+### What 1.5 adds
+
+D6 Studio is now based on **d7studio 1.5.0.0**. The shared IDE gained the reworked Components view,
+Default and Debug layouts, the Profiler, Diagnostic Tools, Memory Leaks and Coverage views, the DUnit
+Test Explorer, build configurations and exception reports for Delphi projects, the release notes on
+update, the new grouped menus, the AI project/debug tools and its own WinHelp sources. The setup and
+the modernized RTL/VCL carry the same additions as d7studio 1.5.0.0.
+
+C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
+this code onto C++Builder 6 and adds the C++ project model.
+
 ## Documents
 
 | Document | For |
