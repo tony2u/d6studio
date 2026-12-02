@@ -52,7 +52,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object Repository: TGroupBox
         Left = 9
-        Top = 310
+        Top = 350
         Width = 620
         Height = 54
         Caption = ' Shared repository '
@@ -84,9 +84,9 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object gbUpdates: TGroupBox
         Left = 9
-        Top = 256
+        Top = 260
         Width = 220
-        Height = 48
+        Height = 70
         Caption = ' Updates '
         TabOrder = 3
         object cbCheckUpdates: TCheckBox
@@ -98,10 +98,19 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Caption = 'C&heck for updates at start-up'
           TabOrder = 0
         end
+        object cbReleaseNotes: TCheckBox
+          Left = 9
+          Top = 40
+          Width = 202
+          Height = 22
+          Hint = 'At the first start of a newer version, open the release notes in a tab at what changed'
+          Caption = 'Show release &notes after an update'
+          TabOrder = 1
+        end
       end
       object DockingBox: TGroupBox
         Left = 9
-        Top = 169
+        Top = 173
         Width = 220
         Height = 81
         Caption = ' Docking '
@@ -139,7 +148,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 243
         Top = 9
         Width = 386
-        Height = 114
+        Height = 158
         Caption = ' Compiling and running '
         TabOrder = 4
         object cbShowProgress: TCheckBox
@@ -178,10 +187,30 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Caption = '&Minimize on run'
           TabOrder = 3
         end
+        object cbRunTestsOnSave: TCheckBox
+          Left = 9
+          Top = 106
+          Width = 274
+          Height = 22
+          Hint = 'After a unit of a test project is saved, its tests run (the Test Explorer)'
+          TabStop = False
+          Caption = 'Run t&ests after a save'
+          TabOrder = 4
+        end
+        object cbNewProjectConfigs: TCheckBox
+          Left = 9
+          Top = 128
+          Width = 368
+          Height = 22
+          Hint = 'A project File | New makes gets the build configurations Debug and Release, each with output folders of its own'
+          TabStop = False
+          Caption = 'New &projects get Debug and Release configurations'
+          TabOrder = 5
+        end
       end
       object gbUserInterface: TGroupBox
         Left = 243
-        Top = 133
+        Top = 173
         Width = 386
         Height = 171
         Caption = ' User interface '
@@ -227,7 +256,6 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 0
-          OnDropDown = WideListDropDown
         end
         object cbUIFontSize: TComboBox
           Left = 305
@@ -248,7 +276,6 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 2
-          OnDropDown = WideListDropDown
         end
         object cbFixedFontSize: TComboBox
           Left = 305
@@ -1363,7 +1390,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       TabVisible = False
       object lblCompNote: TLabel
         Left = 9
-        Top = 237
+        Top = 329
         Width = 620
         Height = 30
         AutoSize = False
@@ -1377,7 +1404,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 65
+        Height = 125
         Caption = ' Components view '
         TabOrder = 0
         object chkCompClassic: TCheckBox
@@ -1396,12 +1423,36 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Caption = 'Show the c&ategory under each name'
           TabOrder = 1
         end
+        object chkCompToolBar: TCheckBox
+          Left = 9
+          Top = 58
+          Width = 593
+          Height = 19
+          Caption = 'Show the &tool bar'
+          TabOrder = 2
+        end
+        object chkCompLetterBar: TCheckBox
+          Left = 9
+          Top = 78
+          Width = 593
+          Height = 19
+          Caption = 'Show the &letter bar'
+          TabOrder = 3
+        end
+        object chkCompLettersLeft: TCheckBox
+          Left = 9
+          Top = 98
+          Width = 593
+          Height = 19
+          Caption = 'Letter bar on the left s&ide'
+          TabOrder = 4
+        end
       end
       object gbCompBar: TGroupBox
         Left = 9
-        Top = 80
+        Top = 140
         Width = 620
-        Height = 148
+        Height = 180
         Caption = ' Component Bar '
         TabOrder = 1
         object lblCompSort: TLabel
@@ -1492,6 +1543,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
           InvalidKeys = [hcNone]
           Modifiers = []
           TabOrder = 4
+        end
+        object chkCompMatchAnywhere: TCheckBox
+          Left = 9
+          Top = 150
+          Width = 593
+          Height = 19
+          Caption = '&Match the filter anywhere in the names (off: at their start)'
+          TabOrder = 5
         end
       end
     end

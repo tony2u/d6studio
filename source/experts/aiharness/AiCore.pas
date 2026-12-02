@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -16,7 +16,10 @@ unit AiCore;
       change;
     * TAiBackend, the abstract model backend: it sends the conversation with the tools and
       returns the next assistant message, streaming its parts to TAiBackendEvents. Backends
-      register their class (RegisterAiBackend) and are made from the settings;
+      register their class (RegisterAiBackend);
+    * TAiProvider, what the harness offers: a registered class's provider, or one a provider
+      catalog defines for an existing class; its models with their windows and prices come from
+      the catalogs (SetAiProviderLoader). A backend is made for a provider from the settings;
     * context management, which every backend offers the same way: how full the model's
       context window is after a message (TAiMessage.ContextTokens, TAiBackend.ContextWindow),
       and the summary of a long conversation (compaction): once a request's prompt reaches
@@ -183,27 +186,43 @@ type
 
   EAiBackendError = class(Exception);
 
-  { A model backend. Its settings are '<Id>.<Name>': Model, Effort, MaxTokens, Reasoning (what
-    is shown of the model's reasoning), ApiKey (a secret) and BaseUrl; the settings dialog
-    offers the choices the class lists. }
+  { what a provider knows of a model: its context window (the largest prompt in tokens; 0:
+    unknown) and its prices in US dollars per million tokens (negative: unknown) }
+  TAiModelInfo = record
+    Window: Int64;
+    InputPrice: Double;
+    CachedPrice: Double;      // a cache read
+    WritePrice: Double;       // a cache write
+    OutputPrice: Double;
+  end;
+
+  TAiProvider = class;
+
+  { A model backend: the code that speaks a provider's API. Its settings are its provider's,
+    '<Id>.<Name>' (Provider.Id): Model, Effort, MaxTokens, Reasoning (what is shown of the
+    model's reasoning), ApiKey (a secret) and BaseUrl; the settings dialog offers the choices
+    the class and its provider list. }
   TAiBackend = class
   private
     FSettings: TAiSettings;
+    FProvider: TAiProvider;
   protected
     { the backend's value Name (stored as '<Id>.<Name>') }
     function Setting(const Name, Default: string): string;
     function SettingInt(const Name: string; Default: Integer): Integer;
     function Secret(const Name: string): string;
   public
+    { a backend of the provider its class registered (TAiProvider.NewBackend: of another one) }
     constructor Create(ASettings: TAiSettings); virtual;
-    { a short id: the prefix of its settings, the owner of its native blocks }
+    { the built-in provider of the class: a short id - the prefix of its settings, the owner of
+      its native blocks - and its name. The models are the provider catalog's (AiCatalog) }
     class function Id: string; virtual; abstract;
     class function DisplayName: string; virtual; abstract;
+    { the provider comes after those a catalog defines (a server of the user's own) }
+    class function ListedLast: Boolean; virtual;
     { the choices of the settings dialog and the defaults }
-    class procedure ListModels(L: TStrings); virtual;
     class procedure ListEfforts(L: TStrings); virtual;
     class procedure ListReasoning(L: TStrings); virtual;
-    class function DefaultModel: string; virtual;
     class function DefaultEffort: string; virtual;
     class function DefaultReasoning: string; virtual;
     class function DefaultMaxTokens: Integer; virtual;
@@ -214,16 +233,20 @@ type
     class function SupportsCompaction: Boolean; virtual;
     class function DefaultCompactAt: Integer; virtual;
     class function MinCompactAt: Integer; virtual;
-    { the environment variable that holds the API key when the settings have none }
+    { the class's provider: the environment variable that holds the API key when the settings
+      have none (a backend reads its Provider's) }
     class function KeyVariable: string; virtual;
-    { the backend cannot send without a key (a local server needs none) }
+    { the class's provider cannot send without a key (a local server needs none) }
     class function KeyRequired: Boolean; virtual;
-    { the wire protocols the settings dialog offers (the setting Protocol); none: the backend
-      speaks one, DefaultProtocol, which the dialog shows }
+    { the wire protocols the settings dialog offers for the class's provider (the setting
+      Protocol); none: the backend speaks one, DefaultProtocol, which the dialog shows }
     class procedure ListProtocols(L: TStrings); virtual;
     class function DefaultProtocol: string; virtual;
     { the API key: the settings', else the environment variable's }
     function ApiKey: string;
+    { why a request cannot be sent for want of a key - its provider needs one and there is none -,
+      naming where it goes; '' when nothing is missing }
+    function KeyProblem: string;
     { False with a reason when it cannot send (a missing key ...) }
     function Ready(out Problem: string): Boolean; virtual;
     { the model a request uses }
@@ -243,12 +266,71 @@ type
     { from any thread }
     procedure Cancel; virtual; abstract;
     procedure ResetCancel; virtual; abstract;
-    { a cost estimate of Usage in US dollars; negative when unknown }
+    { a cost estimate of Usage in US dollars: at the provider's prices of the model, else what
+      the provider charged (Usage.Cost); negative when unknown }
     function EstimateCost(const Usage: TAiUsage): Double; virtual;
     property Settings: TAiSettings read FSettings;
+    { the provider it serves: its id, name, address, key variable, protocol and models }
+    property Provider: TAiProvider read FProvider;
   end;
 
   TAiBackendClass = class of TAiBackend;
+
+  { A provider the harness offers: who it is - the id that prefixes its settings, its name, its
+    server's address, the environment variable of its key, its wire protocol - and the models it
+    lists with what is known of them. A registered backend class is a provider (Create: what the
+    class says); a provider catalog gives the providers their models - and may rename them or
+    move them elsewhere - and defines others by data alone, served by an existing class
+    (CreateDefined). A provider in the list does not change
+    any more: a new catalog makes new ones (ReloadAiProviders), and a backend keeps the one it was
+    made for. }
+  TAiProvider = class
+  private
+    FBackendClass: TAiBackendClass;
+    FDefined: Boolean;
+    FId: string;
+    FDisplayName: string;
+    FBaseUrl: string;
+    FKeyVariable: string;
+    FKeyRequired: Boolean;
+    FProtocol: string;
+    FDefaultModel: string;
+    FModels: TStringList;
+  public
+    constructor Create(C: TAiBackendClass);
+    constructor CreateDefined(C: TAiBackendClass; const AId, AName, ABaseUrl, AKeyVariable,
+      AProtocol: string; AKeyRequired: Boolean);
+    destructor Destroy; override;
+    { the models, while the provider is made }
+    procedure ClearModels;
+    procedure AddModel(const Model: string; const Info: TAiModelInfo);
+    { the models the settings offer }
+    procedure ListModels(L: TStrings);
+    { what is known of Model; False (Info unknown) when it is not listed }
+    function FindModel(const Model: string; out Info: TAiModelInfo): Boolean;
+    { the wire protocols the settings offer (the setting Protocol): the class's; none when the
+      provider speaks one, DefaultProtocol - a defined one always }
+    procedure ListProtocols(L: TStrings);
+    { a backend of this provider (the caller owns it) }
+    function NewBackend(Settings: TAiSettings): TAiBackend;
+    property BackendClass: TAiBackendClass read FBackendClass;
+    { made from a catalog's data, not from its class }
+    property Defined: Boolean read FDefined;
+    property Id: string read FId;
+    { what may be written is written only while the list is made (a catalog's entry) }
+    property DisplayName: string read FDisplayName write FDisplayName;
+    property DefaultBaseUrl: string read FBaseUrl write FBaseUrl;
+    { the environment variable that holds the API key when the settings have none }
+    property KeyVariable: string read FKeyVariable write FKeyVariable;
+    { a request cannot be sent without a key (a local server needs none) }
+    property KeyRequired: Boolean read FKeyRequired write FKeyRequired;
+    property DefaultProtocol: string read FProtocol write FProtocol;
+    property DefaultModel: string read FDefaultModel write FDefaultModel;
+  end;
+
+  { fills the providers being made - the registered classes' (TAiProvider objects) - from the
+    provider catalogs: models, and the providers they define added }
+  TAiProviderLoader = procedure(Providers: TList);
 
   { what a change will do, for the approval }
   TAiChangePreview = class
@@ -258,6 +340,7 @@ type
     Before: string;      // the text that goes (may be empty)
     After: string;       // the text that comes (may be empty)
     Notes: string;
+    IsAction: Boolean;   // an action (build, run, close ...): Before / After describe it, no lines are counted
     procedure Clear;
   end;
 
@@ -286,6 +369,9 @@ type
     procedure DefineInput(Schema: TJson); virtual; abstract;
     { True: changes code or files - the session asks for approval with Preview first }
     function IsChange: Boolean; virtual;
+    { True: this call is approved first (Preview, then the user); the base: IsChange. A tool whose
+      calls differ - one runs code, another only reads - answers by its input }
+    function AsksFirst(Input: TJson): Boolean; virtual;
     { True: Execute is called in the main thread (the IDE's tools); False: in the worker thread }
     function RunsInMainThread: Boolean; virtual;
     { a short description of a call for the transcript ('Unit1.pas, lines 1-200') }
@@ -296,6 +382,18 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); virtual; abstract;
     { the tool's definition: name, description, input_schema }
     function Schema: TJson;
+  end;
+
+  { a tool that works on the file of its input's "path": the transcript names it }
+  TAiPathTool = class(TAiTool)
+  public
+    function Summarize(Input: TJson): string; override;
+  end;
+
+  { a tool that changes something: asked first }
+  TAiChangeTool = class(TAiPathTool)
+  public
+    function IsChange: Boolean; override;
   end;
 
   TAiToolList = class
@@ -331,6 +429,21 @@ function AiBackendCount: Integer;
 function AiBackendClass(Index: Integer): TAiBackendClass;
 function FindAiBackend(const Id: string): TAiBackendClass;
 
+{ the providers the harness offers, in their order: the registered classes' - those ListedLast
+  at the end - with the providers the catalogs define before those; made at the first call, with
+  the loader's catalogs }
+function AiProviderCount: Integer;
+function AiProvider(Index: Integer): TAiProvider;
+function FindAiProvider(const Id: string): TAiProvider;
+{ the provider of a backend class made by its constructor: its registered one (else one of its own) }
+function ProviderOfClass(C: TAiBackendClass): TAiProvider;
+{ the catalogs read again into new providers at the next call (those of before stay valid for the
+  backends made for them) }
+procedure ReloadAiProviders;
+procedure SetAiProviderLoader(Loader: TAiProviderLoader);
+{ a model record of a provider's table }
+function ModelInfoOf(Window: Int64; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): TAiModelInfo;
+
 { the input checked against the tool's schema: required members present, members of the
   declared types (string, integer, number, boolean, array, object) and enum values; '' when it
   is valid, else the problems }
@@ -356,11 +469,131 @@ uses
 
 var
   Backends: TList;
+  Providers: TList;          // the providers offered (TAiProvider, owned); nil until made
+  Retired: TList;            // providers of before and of unregistered classes: freed at the end
+  ProviderLoader: TAiProviderLoader;
 
 procedure RegisterAiBackend(C: TAiBackendClass);
 begin
   if Backends = nil then Backends := TList.Create;
-  if Backends.IndexOf(C) < 0 then Backends.Add(C);
+  if Backends.IndexOf(C) >= 0 then Exit;
+  Backends.Add(C);
+  ReloadAiProviders;
+end;
+
+procedure RetireProvider(P: TAiProvider);
+begin
+  if Retired = nil then Retired := TList.Create;
+  Retired.Add(P);
+end;
+
+procedure ReloadAiProviders;
+var
+  I: Integer;
+begin
+  if Providers = nil then Exit;
+  for I := 0 to Providers.Count - 1 do RetireProvider(TAiProvider(Providers[I]));
+  FreeAndNil(Providers);
+end;
+
+procedure SetAiProviderLoader(Loader: TAiProviderLoader);
+begin
+  ProviderLoader := Loader;
+  ReloadAiProviders;
+end;
+
+{ the list made whole before it is offered: a loader that fails leaves none, to be made again }
+procedure MakeProviders;
+var
+  I: Integer;
+  List, Last: TList;
+begin
+  List := TList.Create;
+  Last := TList.Create;
+  try
+    try
+      for I := 0 to AiBackendCount - 1 do List.Add(TAiProvider.Create(AiBackendClass(I)));
+      if Assigned(ProviderLoader) then ProviderLoader(List);
+    except
+      for I := 0 to List.Count - 1 do TObject(List[I]).Free;
+      List.Free;
+      raise;
+    end;
+    { the classes listed last after everything else, in their order }
+    for I := List.Count - 1 downto 0 do
+      with TAiProvider(List[I]) do
+        if not Defined and BackendClass.ListedLast then
+        begin
+          Last.Insert(0, List[I]);
+          List.Delete(I);
+        end;
+    for I := 0 to Last.Count - 1 do List.Add(Last[I]);
+  finally
+    Last.Free;
+  end;
+  Providers := List;
+end;
+
+function AiProviderCount: Integer;
+begin
+  if Providers = nil then MakeProviders;
+  Result := Providers.Count;
+end;
+
+function AiProvider(Index: Integer): TAiProvider;
+begin
+  if Providers = nil then MakeProviders;
+  Result := TAiProvider(Providers[Index]);
+end;
+
+function FindAiProvider(const Id: string): TAiProvider;
+var
+  I: Integer;
+begin
+  for I := 0 to AiProviderCount - 1 do
+  begin
+    Result := AiProvider(I);
+    if SameText(Result.Id, Id) then Exit;
+  end;
+  Result := nil;
+end;
+
+function ProviderOfClass(C: TAiBackendClass): TAiProvider;
+var
+  I: Integer;
+begin
+  for I := 0 to AiProviderCount - 1 do
+  begin
+    Result := AiProvider(I);
+    if not Result.Defined and (Result.BackendClass = C) then Exit;
+  end;
+  if Retired <> nil then
+    for I := 0 to Retired.Count - 1 do
+    begin
+      Result := TAiProvider(Retired[I]);
+      if not Result.Defined and (Result.BackendClass = C) and ((Backends = nil) or (Backends.IndexOf(C) < 0)) then Exit;
+    end;
+  Result := TAiProvider.Create(C);
+  RetireProvider(Result);
+end;
+
+function ModelInfoOf(Window: Int64; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): TAiModelInfo;
+begin
+  Result.Window := Window;
+  Result.InputPrice := InputPrice;
+  Result.CachedPrice := CachedPrice;
+  Result.WritePrice := WritePrice;
+  Result.OutputPrice := OutputPrice;
+end;
+
+procedure FreeProviders;
+var
+  I: Integer;
+begin
+  ReloadAiProviders;
+  if Retired <> nil then
+    for I := 0 to Retired.Count - 1 do TObject(Retired[I]).Free;
+  FreeAndNil(Retired);
 end;
 
 function AiBackendCount: Integer;
@@ -670,10 +903,12 @@ constructor TAiBackend.Create(ASettings: TAiSettings);
 begin
   inherited Create;
   FSettings := ASettings;
+  FProvider := ProviderOfClass(TAiBackendClass(ClassType));
 end;
 
-class procedure TAiBackend.ListModels(L: TStrings);
+class function TAiBackend.ListedLast: Boolean;
 begin
+  Result := False;
 end;
 
 class procedure TAiBackend.ListEfforts(L: TStrings);
@@ -682,11 +917,6 @@ end;
 
 class procedure TAiBackend.ListReasoning(L: TStrings);
 begin
-end;
-
-class function TAiBackend.DefaultModel: string;
-begin
-  Result := '';
 end;
 
 class function TAiBackend.DefaultEffort: string;
@@ -766,13 +996,22 @@ end;
 function TAiBackend.ApiKey: string;
 begin
   Result := Trim(Secret('ApiKey'));
-  if (Result = '') and (KeyVariable <> '') then Result := Trim(GetEnvironmentVariable(KeyVariable));
+  if (Result = '') and (FProvider.KeyVariable <> '') then Result := Trim(GetEnvironmentVariable(FProvider.KeyVariable));
+end;
+
+function TAiBackend.KeyProblem: string;
+begin
+  Result := '';
+  if not FProvider.KeyRequired or (ApiKey <> '') then Exit;
+  Result := Format('There is no API key for %s: enter one in the AI Assistant''s settings', [FProvider.DisplayName]);
+  if FProvider.KeyVariable <> '' then Result := Result + ', or set the environment variable ' + FProvider.KeyVariable;
+  Result := Result + '.';
 end;
 
 function TAiBackend.Setting(const Name, Default: string): string;
 begin
   if FSettings = nil then Result := Default
-  else Result := FSettings.ReadString(Id + '.' + Name, Default);
+  else Result := FSettings.ReadString(FProvider.Id + '.' + Name, Default);
 end;
 
 function TAiBackend.SettingInt(const Name: string; Default: Integer): Integer;
@@ -782,7 +1021,7 @@ end;
 
 function TAiBackend.Secret(const Name: string): string;
 begin
-  if FSettings = nil then Result := '' else Result := FSettings.ReadSecret(Id + '.' + Name);
+  if FSettings = nil then Result := '' else Result := FSettings.ReadSecret(FProvider.Id + '.' + Name);
 end;
 
 function TAiBackend.Ready(out Problem: string): Boolean;
@@ -797,8 +1036,102 @@ begin
 end;
 
 function TAiBackend.EstimateCost(const Usage: TAiUsage): Double;
+var
+  Info: TAiModelInfo;
 begin
-  Result := -1;
+  if FProvider.FindModel(ModelName, Info) and (Info.InputPrice >= 0) and (Info.OutputPrice >= 0) and
+    (Info.CachedPrice >= 0) and (Info.WritePrice >= 0) then
+    Result := UsageCost(Usage, Info.InputPrice, Info.CachedPrice, Info.WritePrice, Info.OutputPrice)
+  else if Usage.Cost > 0 then
+    Result := Usage.Cost
+  else
+    Result := -1;
+end;
+
+{ ---------------------------------------------------------------- TAiProvider }
+
+type
+  { a model of a provider's list }
+  TAiModelEntry = class
+  public
+    Info: TAiModelInfo;
+  end;
+
+constructor TAiProvider.Create(C: TAiBackendClass);
+begin
+  CreateDefined(C, C.Id, C.DisplayName, C.DefaultBaseUrl, C.KeyVariable, C.DefaultProtocol, C.KeyRequired);
+  FDefined := False;
+end;
+
+constructor TAiProvider.CreateDefined(C: TAiBackendClass; const AId, AName, ABaseUrl, AKeyVariable,
+  AProtocol: string; AKeyRequired: Boolean);
+begin
+  inherited Create;
+  FBackendClass := C;
+  FDefined := True;
+  FId := AId;
+  FDisplayName := AName;
+  FBaseUrl := ABaseUrl;
+  FKeyVariable := AKeyVariable;
+  FProtocol := AProtocol;
+  FKeyRequired := AKeyRequired;
+  FModels := TStringList.Create;
+end;
+
+destructor TAiProvider.Destroy;
+begin
+  if FModels <> nil then ClearModels;
+  FModels.Free;
+  inherited;
+end;
+
+procedure TAiProvider.ClearModels;
+var
+  I: Integer;
+begin
+  for I := 0 to FModels.Count - 1 do FModels.Objects[I].Free;
+  FModels.Clear;
+end;
+
+procedure TAiProvider.AddModel(const Model: string; const Info: TAiModelInfo);
+var
+  E: TAiModelEntry;
+  I: Integer;
+begin
+  I := FModels.IndexOf(Model);
+  if I < 0 then
+  begin
+    E := TAiModelEntry.Create;
+    FModels.AddObject(Model, E);
+  end
+  else E := TAiModelEntry(FModels.Objects[I]);
+  E.Info := Info;
+end;
+
+procedure TAiProvider.ListModels(L: TStrings);
+begin
+  L.AddStrings(FModels);
+end;
+
+function TAiProvider.FindModel(const Model: string; out Info: TAiModelInfo): Boolean;
+var
+  I: Integer;
+begin
+  I := FModels.IndexOf(Model);
+  Result := I >= 0;
+  if Result then Info := TAiModelEntry(FModels.Objects[I]).Info
+  else Info := ModelInfoOf(0, -1, -1, -1, -1);
+end;
+
+procedure TAiProvider.ListProtocols(L: TStrings);
+begin
+  if not FDefined then FBackendClass.ListProtocols(L);
+end;
+
+function TAiProvider.NewBackend(Settings: TAiSettings): TAiBackend;
+begin
+  Result := FBackendClass.Create(Settings);
+  Result.FProvider := Self;
 end;
 
 { ---------------------------------------------------------------- previews, results }
@@ -810,6 +1143,7 @@ begin
   Before := '';
   After := '';
   Notes := '';
+  IsAction := False;
 end;
 
 procedure TAiToolResult.Ok(const AText, ASummary: string);
@@ -831,6 +1165,21 @@ end;
 function TAiTool.IsChange: Boolean;
 begin
   Result := False;
+end;
+
+function TAiTool.AsksFirst(Input: TJson): Boolean;
+begin
+  Result := IsChange;
+end;
+
+function TAiPathTool.Summarize(Input: TJson): string;
+begin
+  Result := FileNamePart(Input.Str('path'));
+end;
+
+function TAiChangeTool.IsChange: Boolean;
+begin
+  Result := True;
 end;
 
 function TAiTool.RunsInMainThread: Boolean;
@@ -1037,5 +1386,6 @@ end;
 
 initialization
 finalization
+  FreeProviders;
   Backends.Free;
 end.

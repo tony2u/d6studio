@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdExpertList;
 
-{ D7 Studio - Environment Options | Experts: Delphi 7's DLL experts, which D7 Studio shares
+{ D6 Studio - Environment Options | Experts: Delphi 7's DLL experts, which D6 Studio shares
   (SdSettings.ReadExpertList), in a list with check boxes - a checked one loads at the start, the
   others are kept in Disabled Experts -, their file and their state; Add (a DLL of the file dialog or
   dropped on the list; refused when it cannot be an expert: SdOtaServices.ExpertDllProblem), Remove

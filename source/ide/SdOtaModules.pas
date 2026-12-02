@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaModules;
 
-{ D7 Studio - the modules of the Open Tools API: the open files, the project and
+{ D6 Studio - the modules of the Open Tools API: the open files, the project and
   the project group as Delphi 7's IOTAModule, with their editors.
 
   * A module is a file the IDE has open: a page (a unit with its form, a text file), a project of
@@ -3488,7 +3488,7 @@ begin
   end;
 end;
 
-{ Delphi's MoveReal is Move on the line number frozen by the edits (D7 Studio has none of them:
+{ Delphi's MoveReal is Move on the line number frozen by the edits (D6 Studio has none of them:
   the line now), the column a screen column }
 function TSdOtaEditPosition.MoveReal(Row, Col: Integer): Boolean;
 begin
@@ -3800,7 +3800,7 @@ end;
 { the options are these alone (Delphi's TOTAEditView.Search makes its search record anew: no whole
   words, not from the cursor); SearchAgain goes on with them. As Delphi 7's (measured): WholeFile
   False searches the marked block (none: error 2), True the whole file - from its start, the end
-  backward; a pattern not found is no error (0). Delphi 7's finds nothing backward; D7 Studio's
+  backward; a pattern not found is no error (0). Delphi 7's finds nothing backward; D6 Studio's
   does. }
 function TSdOtaEditPosition.Search(const Pattern: string; CaseSensitive, RegularExpression,
   WholeFile: Boolean; Direction: TSearchDirection; var ErrorCode: Integer): Boolean;
@@ -4009,7 +4009,7 @@ begin
   Result := ExtendPage(True);
 end;
 
-{ Delphi's ExtendReal is Extend on the line number frozen by the edits (D7 Studio has none: the
+{ Delphi's ExtendReal is Extend on the line number frozen by the edits (D6 Studio has none: the
   line now) }
 function TSdOtaEditBlock.ExtendReal(NewRow, NewCol: Integer): Boolean;
 begin
@@ -5598,7 +5598,7 @@ type
     Kind: TOptKind;
     TypeKind: TTypeKind;          // what GetOptionNames says (Delphi's property type)
     Default: Integer;             // a number's when the .dof has none
-    Listed: Boolean;              // in GetOptionNames (else a name of D7 Studio's before)
+    Listed: Boolean;              // in GetOptionNames (else a name of D6 Studio's before)
     NoneType: Char;               // okNone: its type's letter (b, f, i, t, e, l, z)
   end;
 
@@ -5609,7 +5609,7 @@ const
     "Name=kind|section|key|default". Kinds: s switch (Byte), w warning (Byte), i number, t string,
     f flag (Boolean), e enumeration (a number), k the version keys (TStringList); n + b/f/i/t/e/l/z:
     not kept (Byte, Boolean, Integer, string, enumeration, TStringList, set). A name with "-" first
-    is not listed (D7 Studio's name before Delphi's was found). }
+    is not listed (D6 Studio's name before Delphi's was found). }
   OptTable: array[0..246] of string = (
     'Align=s|Compiler|A', 'BoolEval=s|Compiler|B', 'Assertions=s|Compiler|C', 'UnitDebugInfo=s|Compiler|D',
     'ImportedData=s|Compiler|G', 'LongStrings=s|Compiler|H', 'IOChecks=s|Compiler|I', 'WriteableConst=s|Compiler|J',
@@ -5851,7 +5851,7 @@ begin
     okSwitch: Result := P.OptInt(D.Section, D.Key, CompilerSwitchDefault(D.Key[1]));
     okInt: Result := P.OptInt(D.Section, D.Key, D.Default);
   else
-    { an option no page of D7 Studio has: its type's default }
+    { an option no page of D6 Studio has: its type's default }
     case D.NoneType of
       't': Result := '';
       'f': Result := False;

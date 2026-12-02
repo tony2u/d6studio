@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRefactorView;
 
-{ D7 Studio - the Refactorings view: what a refactoring will change, before it changes it. A row
+{ D6 Studio - the Refactorings view: what a refactoring will change, before it changes it. A row
   per file with its changes below it (the line and what it becomes), what to know about them first;
   each file and each change with a check box - a change unchecked is left out, a file's box follows its
   changes';
@@ -27,7 +27,7 @@ uses
 
 type
   { a change opened: its file and line }
-  TRefOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
+  TRefOpenEvent = TSdOpenEvent;
   { the encoding of a file's text as the refactoring read it }
   TRefEncodingEvent = function(const FileName: string): TSdEncoding of object;
 

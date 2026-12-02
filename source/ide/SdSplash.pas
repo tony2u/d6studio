@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSplash;
 
-{ D7 Studio - the start-up screen: shown while the design packages load,
+{ D6 Studio - the start-up screen: shown while the design packages load,
   the main window is made and the experts load, as Delphi 7's splash screen is, and freed when the
   main window is on the screen. Unlike Delphi 7's it names the package being loaded. -ns or /ns on
   the command line starts without it, as in Delphi. The picture is the bitmap resource SPLASH

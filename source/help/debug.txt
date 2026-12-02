@@ -1,0 +1,1521 @@
+@topic debugger
+@title The integrated debugger
+@keywords integrated debugger; debugging, programs; debug windows; Run menu, debugging commands; Detach From Program command; Debug spawned processes
+@see breakpoint_list; call_stack; debug_locals; watch_list; evaluate_modify; debug_inspector; debugger_options
+
+The integrated debugger lets you follow your program from inside D6 Studio: it stops the program at the lines you mark, runs it a line or a routine at a time, and shows its variables, call stack, threads, modules and processor state while it stands still. Choose Run|Run (F9) to compile the active project and start its program under the debugger. To mark a line to stop at, click the gutter of the Code editor beside it or press F5 there (Toggle Breakpoint).
+
+# Commands of the Run menu
+
+| Command | Description |
+|---|---|
+| Run | Compiles the project and starts its program under the debugger (F9). While the program is stopped, lets it go on. A library or a package needs a host application: [[run_parameters]]. |
+| Run Without Debugging | Compiles the project and starts its program without the debugger, with the settings of Run\\|Parameters (Shift+Ctrl+F9). |
+| Attach to Process | Debugs a program that is already running: [[attach_process]]. |
+| Parameters | Sets the command line, host application, working folder and environment the program gets: [[run_parameters]]. |
+| Register ActiveX Server, Unregister ActiveX Server | Registers or unregisters the project's ActiveX server with Windows. |
+| Step Over | Runs the current line and stops at the next one; routines the line calls run without stopping (F8). Before the program runs, starts it and stops at its first line. |
+| Trace Into | Runs the current line and stops in the first line of a routine it calls, when that routine has source (F7). Before the program runs, starts it and stops at its first line. |
+| Trace to Next Source Line | Runs until the program reaches any line that has source (Shift+F7). |
+| Run to Cursor | Runs until the program reaches the line of the cursor in the Code editor (F4). |
+| Run Until Return | Runs until the current routine returns, and stops in its caller (Shift+F8). |
+| Show Execution Point | Opens the file of the line where the program stands and shows that line. |
+| Program Pause | Stops the running program wherever it is. |
+| Program Reset | Ends the program (Ctrl+F2). |
+| Detach From Program | Takes the debugger away from the program, which runs on without it. The status bar says *Process detached.* |
+| Inspect | Shows an expression in the Debug Inspector: [[debug_inspector]]. |
+| Evaluate/Modify | Shows the value of an expression and changes it (Ctrl+F7): [[evaluate_modify]]. |
+| Add Watch | Adds an expression to the Watch List (Ctrl+F5): [[watch_properties]]. |
+| Add Breakpoint | Adds a source, address, data or module load breakpoint: [[breakpoint_properties]], [[add_module]]. |
+
+# The debug windows
+
+Choose View|Debug Windows to show them. They are tabs of the IDE's dock ([[docking]]), filled while the program is stopped and empty while it runs:
+
+- [[breakpoint_list|Breakpoints]] (Ctrl+Alt+B), [[call_stack|Call Stack]] (Ctrl+Alt+S), [[watch_list|Watches]] (Ctrl+Alt+W), [[debug_locals|Local Variables]] (Ctrl+Alt+L);
+- [[thread_status|Threads]] (Ctrl+Alt+T), [[modules_window|Modules]] (Ctrl+Alt+M), [[event_log|Event Log]] (Ctrl+Alt+V);
+- [[cpu_view|CPU]] (Ctrl+Alt+C) and [[fpu_window|FPU]] (Ctrl+Alt+F);
+- the [[debug_inspector|Debug Inspector]], which Run|Inspect shows.
+
+# While the program is stopped
+
+- **Values in the code.** Each line of the routine, from its `begin` to the line the program stopped on, shows the values of the variables it names at its end: [[inline_values]].
+- **Readable values.** Dates and times, colors, string lists, Variants and sets are shown in a form that says what they hold, wherever the debugger shows a value: [[debug_visualizers]].
+- **Objects and records open as a tree** in Local Variables and the Watch List, and the debug windows keep what you opened and selected from one stop to the next: [[debug_locals]], [[watch_list]].
+- **The CPU window copies** the selected lines, a number of lines or a whole pane, or opens them in an editor page: [[cpu_view]].
+
+# When the program ends
+
+- **Memory leaks** that FastMM4 reports appear in the Memory Leaks window instead of a message box, with the stacks that allocated the blocks: [[memory_leaks]].
+
+# While the program runs
+
+- **The Diagnostic Tools window** graphs the program's processor and memory use, with its stops, exceptions and debug strings, and lists its counters: [[diagnostic_tools]].
+
+# More ways to run
+
+- **Debug spawned processes** (Tools|Debugger Options, General page) puts the processes your program starts under the debugger as well. Their start, exit and debug strings appear in the Event Log; their exceptions go back to them.
+- **Run|Profile** runs the program without the debugger and measures where it spends its processor time: [[profiler]].
+
+# The debug information
+
+D6 Studio compiles with Delphi 7's command-line compiler, so the linker writes the debug information into the program. Right after linking, D6 Studio moves it into a file of its own beside its settings, and the program is no larger than its options say. With **Include TD32 debug info** checked (Project|Options, Linker page) the information stays in the program.
+
+Note: A program built with run-time packages has no debug information for the VCL.
+
+Note: The integrated debugger is a 32-bit debugger. A project whose target platform is Win64 is run without the debugger, and Messages says so.
+
+Tip: The debug windows use the fixed-size font of Tools|Environment Options, Preferences page, *User interface* group.
+
+@topic inline_values
+@title Inline values
+@keywords inline values; debugging, values in the code; values in the Code editor (debugging); Show values inline option; Changed inline values (color element)
+@see debugger; dbg_general; debug_visualizers
+@link dbg_general General page
+
+While your program is stopped, the Code editor shows at the end of each line the values of the variables the line names, for example `for I := 1 to Limit do   I = 3, Limit = 5`.
+
+- The lines are those of the routine the program stopped in, from its `begin` to the line it stopped on; the lines below have not run yet. Outside a routine (a program's main block, an `initialization` section) only the line it stopped on shows values.
+- The values belong to the frame the Call Stack shows: double-click another frame and its routine shows its values.
+- Besides variables, a line shows members, elements and dereferences read from them, such as `R.X`, `Items[I]` or `P^.Next`. Up to six names a line.
+- A value that changed since an earlier stop in the same routine is drawn in another color.
+- Reading the values calls no code of your program: a property read by a getter function, or a function called without parentheses, has no value here. Evaluate/Modify and the Watch List show them.
+
+The values go when the program runs on (a step keeps them until the next stop) and when you edit the file.
+
+To turn inline values on or off:
+
+1. Choose Tools|Debugger Options.
+2. On the General page, check or uncheck **Show values inline**. **Value length** sets how many characters of a value are shown (at least 10); a longer value ends with `...`.
+
+The colors are the elements **Inline values** and **Changed inline values** of the Color page of Tools|Editor Options ([[ed_color]]).
+
+@topic debug_visualizers
+@title Debugger visualizers
+@keywords visualizers, debugger; debugging, visualizers; TDateTime values (debugger); TColor values (debugger); TStrings values (debugger); sets, debugging; components, debugging; exceptions, debugging; TList values (debugger); TCollection values (debugger); streams, debugging; interfaces, debugging; as operator (debugger); TRect values (debugger); TGUID values (debugger); HRESULT values (debugger); TFileTime values (debugger); TFont values (debugger); event handlers (debugger); TTreeNode values (debugger); window messages (debugger); TRegistry values (debugger); ini files (debugger); threads, debugging; HWND values (debugger); byte arrays (debugger); datasets, debugging; fields, debugging; variant arrays (debugger)
+@see dbg_visualizers; watch_properties; inline_values
+@link dbg_visualizers Visualizers page
+
+Wherever the debugger shows a value - the value tip in the Code editor, Local Variables, the Watch List, the inline values, the Debug Inspector and Evaluate/Modify - the visualizers show some types in a form that says what they hold:
+
+| Visualizer | What it shows |
+|---|---|
+| Date and time (TDateTime, TDate, TTime, TFileTime, TSystemTime) | The date and time in Windows' short date and long time formats, then the number in parentheses: `29/02/2024 13:14:15 (45351.5515625)`. A `TDate` shows the date alone, a `TTime` the time alone; a type declared as another name for one of them (`TMyDate = TDateTime`) shows as it does. A `TFileTime` shows its local time, then its time in UTC; a `TSystemTime` its date and time. |
+| TColor | The color's name (`clBtnFace`), else its value as `$00BBGGRR`, with a swatch of the color in the Watch List, Local Variables and the value tip. |
+| TStrings | A string list's number of lines and its first lines: `TStringList(3) ('alpha', 'beta', 'gamma')`. Opened, its lines come before its fields, each with the object it holds: `'alpha' -> Button1: TButton`. Another `TStrings` (a memo's `Lines`) shows its lines only where function calls are allowed: Evaluate/Modify, the Debug Inspector, a watch with *Allow Function Calls*. |
+| Variant | The Variant's type after its value: `'text' (varString)`. A `varDate` shows as a date, a variant array with its element type and bounds. Opened, a variant array shows its elements - one of more dimensions its slices along the first index, each opening into the next -; `V[2]` and `V[1, 2]` give them in any expression. |
+| Sets | A set opens into its members: every value of an enumeration with True or False, as the Object Inspector shows a set. |
+| Components, controls, menu items and exceptions | A component's name before its class: `Button1: TButton` (a component without a name as before). A control adds its text, its place and size, and `hidden` when it is not visible: `Button1: TButton 'OK' (10, 20, 75 x 25)`; a control without a name shows them after its class: `TButton 'OK' (10, 20, 75 x 25)`. A windowed control's text is its window's, read without a message to it. A menu item shows its caption: `File1: TMenuItem '&File'`. An exception's class and message: `EConvertError('''x'' is not a valid integer value')`. |
+| Lists and collections (TList, TObjectList, TCollection, TInterfaceList, TBits) | The number of items and the first items: `TList(2) ($00A1B2C0, nil)`. The items of a `TObjectList` and a `TCollection` are shown as objects, a `TInterfaceList`'s as the objects behind them: `TObjectList(2) (Button1: TButton, Edit1: TEdit)`. Opened, the items come before the fields. A `TBits` shows its size and the bits that are set: `TBits(16) [1, 3, 8]`. |
+| Streams | A stream's size and position: `TMemoryStream(Size 1024, Position 16)`. A file stream shows its file too: `TFileStream('C:\Data\orders.dat', Size 10, Position 4)`. Another stream shows them only where function calls are allowed, as another `TStrings` does. |
+| Interfaces | The object behind an interface: `IShape -> TSquare($00A1B2C0)`. Opened, the object's fields. Only for an interface a Delphi class implements. |
+| TRect, TPoint, TSize | A rectangle's corners and size: `(10, 20)-(110, 70) 100 x 50`. A point: `(10, 20)`. A size: `100 x 50`. Opened, the fields. |
+| TGUID | The GUID as text, with the name of the interface or class the registry has for it: `{00000000-0000-0000-C000-000000000046} (IUnknown)`. |
+| HRESULT | The code's name when it is a well-known one, its number and Windows' message for it: `E_NOINTERFACE ($80004002): No such interface supported`. `S_OK` and `S_FALSE` show their names alone, another success code its number alone. |
+| TFont, TPen, TBrush, pictures | A font's name, size, style and color: `TFont(Tahoma, 9 pt, [fsBold], clRed)`; a pen's style, width and color; a brush's style and color. A swatch of the color in the Watch List, Local Variables and the value tip. A bitmap's size and bits per pixel: `TBitmap(32 x 16, 24 bits)`; an icon's size; a picture's graphic: `TPicture(TBitmap(32 x 16, 24 bits))`. |
+| TThread | A thread's ID and its state - running, suspended, terminated or finished: `TWorker(ThreadID 4312, running)`. |
+| Window handles (HWND) | The window's class and text: `$0001A2B3 (Button 'OK')`, or `(no window)` when the handle names none (a window destroyed, an uninitialised variable). The text is read without a message to the window, whose thread is stopped. |
+| Byte arrays | An array of `Byte` - static, dynamic or open - as hexadecimal, then as text between two bars: `48 65 6C 6C 6F 00`, then `Hello.` (a byte that is no printable character as a dot). Longer arrays show their first 32 bytes and their length. Opened, the elements as before. |
+| Event handlers | An event - a method pointer such as `OnClick` - as its object's method: `Form1.Button1Click`, an object without a name by its class and address. |
+| Tree and list items | A tree node's text and data: `TTreeNode('Root', Data $00000007)`; a list item's caption, data and sub-items: `TListItem('Item1', TSubItems(1) ('sub'))`. |
+| Window messages | `TMessage`, `TMsg` and the `TWM...` records by the message's name and parameters: a mouse message's place and keys, `WM_LBUTTONDOWN (X 20, Y 16, MK_LBUTTON)`, another's `WParam` and `LParam`; a `TMsg` its window too. The VCL's `CM_` and `CN_` messages and registered messages show their names, `WM_USER + n` and `WM_APP + n` theirs. |
+| Registry and ini files | A `TRegistry`'s root key and path: `TRegistry(HKEY_CURRENT_USER\Software\MyApp)`; an `HKEY` by its name. An ini file's name: `TIniFile('C:\MyApp\settings.ini')`; a `TMemIniFile`'s sections, opened with their values. |
+| Datasets and fields | Only where function calls are allowed. A dataset's record and number of records: `TClientDataSet(record 1 of 2)`, or `(inactive)`; opened, its fields with their values come before its other fields. A field's name and value: `CustomerName = 'Smith'`, or `= Null`. |
+
+The date and time visualizer uses the type the source declares at the line the program stopped on: the compiler writes these types as `Double`.
+
+The rows of an opened interface are read through the operator `as`, which you can use in any expression too: `(Shape as TSquare).FSide` gives a field of the object behind the interface `Shape`, and `Obj as TDog` gives the object `Obj` as a `TDog` - or the message "Invalid class typecast" when it is none.
+
+A value is not visualized when its expression has a format specifier (`C,x`), when its watch has **Use visualizer** unchecked (Watch Properties), or when the visualizer is turned off on the Visualizers page of Tools|Debugger Options.
+
+@topic debug_locals
+@title Local Variables window
+@keywords Local Variables window; debugging, local variables; objects, opening in Local Variables
+@f1 TAppBuilder.LocalsTree
+@see debugger; watch_list; debug_visualizers
+
+Choose View|Debug Windows|Local Variables (Ctrl+Alt+L) to display the Local Variables window. While the program is stopped, it holds one row for each parameter and local variable of the routine whose frame is chosen in the Call Stack, with its value: `Count: 3`. Choose another frame in the Call Stack ([[call_stack]]) to see the variables of that routine. While the program runs the window is empty.
+
+- An object, a record or an array opens as a tree: click the plus sign before it to see its members and their values.
+- At each stop the list is filled again in place: the members you opened stay open, and the row you chose stays chosen.
+- The visualizers show dates, colors (with a swatch), string lists, Variants and sets ([[debug_visualizers]]).
+- The window is shown on the first stop of a debug session, wherever it is docked.
+
+Reading the values never calls code of your program, so a property read through a getter has no value here; Evaluate/Modify, the Debug Inspector and a watch with *Allow Function Calls* can show it.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Inspect | Asks for an expression and shows it in the Debug Inspector ([[debug_inspector]]). |
+
+The context menu ends with the dock's commands ([[docking]]).
+
+@topic watch_list
+@title Watch List
+@keywords Watch List; watches, D6 Studio; Watch List, groups; Watch List, opening values; Break When Changed command (Watch List context menu)
+@f1 TSdWatchView
+@see watch_properties; debug_visualizers; debugger
+
+Choose View|Debug Windows|Watches (Ctrl+Alt+W) to display the Watch List. A watch is an expression whose value the debugger works out again each time the program stops: a variable, a field, an element, a calculation. The list has two columns, the expression and its value, and shows the watches of the group whose tab is chosen below it. While no program is stopped the values read `[process not accessible]`; an expression that cannot be evaluated where the program stands shows the evaluator's message instead of a value.
+
+To add a watch, choose Run|Add Watch (Ctrl+F5), **Add Watch at Cursor** in the Code editor's context menu, or **Add Watch** in the Watch List's; double-click an empty part of the list to do the same. Choose **Edit Watch** to change the selected watch ([[watch_properties]]).
+
+- A value with members (an object, a record, an array) opens as a tree, as in Local Variables; the members' values are in the second column.
+- A check box before each watch enables it; a disabled watch shows `<disabled>` and is not evaluated. A disabled watch is grey, one whose data breakpoint is set (**Break When Changed**) red.
+- The watches and their groups are kept with the desktop; a watch moved to another group keeps that group and its data breakpoint.
+- You can select several watches (Ctrl+click, Shift+click) and enable, disable, delete or move them together.
+
+# Context menu
+
+Right-click the Watch List to display its context menu:
+
+| Command | Description |
+|---|---|
+| Edit Watch | Opens the Watch Properties dialog box for the selected watch. |
+| Add Watch | Opens the Watch Properties dialog box for a new watch of the group shown. |
+| Enable Watch, Disable Watch | Enables or disables the selected watches. |
+| Delete Watch | Deletes the selected watches. |
+| Copy Watch Value | Copies the value of the watch to the Clipboard. |
+| Copy Watch Name | Copies the expression of the watch to the Clipboard. |
+| Enable All Watches, Disable All Watches, Delete All Watches | Act on every watch of the group shown. |
+| Add Group | Asks for a name and adds a group of watches. |
+| Delete Group | Deletes the group shown with its watches (when there is more than one group). |
+| Move Watch To Group | Moves the selected watches to the group you choose. |
+| Break When Changed | Sets a data breakpoint at the watch's value: the program stops when the value changes. Choose it again to remove the breakpoint. |
+| Show Column Headers | Shows or hides the headers of the two columns. |
+
+The context menu ends with the dock's commands ([[docking]]).
+
+@topic watch_properties
+@title Watch Properties dialog box
+@where Watch List
+@keywords Watch Properties dialog box; Use visualizer check box; watches, visualizers
+@f1 TWatchEditDlg
+@see watch_list; debug_visualizers
+
+The Watch Properties dialog box holds what a watch is: its expression, its group and how its value is written. It opens for a new watch from Run|Add Watch (Ctrl+F5) and from **Add Watch at Cursor** in the Code editor's context menu, with the selected text or the expression at the cursor filled in, and from **Add Watch** in the Watch List; **Edit Watch** in the Watch List opens it for the selected watch.
+
+| Option | Description |
+|---|---|
+| Expression | What the debugger evaluates at each stop: a variable, a field (`Form1.Caption`), an element (`List[2]`), a dereference (`P^`) or a calculation. The list holds the expressions you watched before. |
+| Group name | The group of the Watch List the watch belongs to. A name that is not a group yet makes one; another group's name moves the watch there. The list holds the group names you used before. |
+| Repeat count | Kept with the watch, from 0 to 255. |
+| Digits | Kept with the watch, from 0 to 18. |
+| Enabled | Evaluates the watch at each stop. Unchecked, the watch stays in the list and shows `<disabled>`. |
+| Allow Function Calls | Lets the evaluation call code of your program: functions, methods, and properties read through a getter. Unchecked, nothing of the program runs and such parts have no value. A new watch gets the setting of **Allow side effects in new watches** (General page of Tools\\|Debugger Options). |
+| Use visualizer | Shows the value through the debugger's visualizers: dates and times, colors, string lists, Variants and sets ([[debug_visualizers]]). Uncheck it to see the value as it is stored. |
+
+# Display format
+
+Choose how the value is written:
+
+| Option | Description |
+|---|---|
+| Character | Writes whole numbers as the character of their low byte. |
+| String | Writes text and characters as text (as Default does). |
+| Decimal | Writes whole numbers, characters, Booleans and enumerations as decimal numbers. |
+| Hexadecimal | Writes whole numbers, characters, Booleans and enumerations in hexadecimal (`$1F`), and a pointer to text as its address. |
+| Pointer | Writes a pointer to text (`PChar`) as its address instead of the text it points to. |
+| Floating point, Record/Structure, Memory Dump | Kept with the watch; the value is written as with Default. |
+| Default | Writes each value in the form its type suggests. |
+
+Character, String, Decimal, Hexadecimal and Pointer also turn the visualizers off for the watch. You can give these formats in the expression itself instead: `Count,h` (or `Count,x`) writes Count in hexadecimal, and `,c`, `,s`, `,d` and `,p` choose the others.
+
+If the expression or the group name is empty, or a number is out of range, OK says so and leaves the dialog box open.
+
+@topic cpu_view
+@title CPU window
+@keywords CPU window, copying; CPU window, context menu; Copy Lines command (CPU window); Open in Editor command (CPU window)
+@f1 TSdCpuView
+@see debugger
+
+Choose View|Debug Windows|CPU (Ctrl+Alt+C) to display the CPU window, the stopped program seen as the processor sees it. It has five panes:
+
+| Item | Meaning |
+|---|---|
+| Disassembly | The machine instructions around the point where the program stands, each with its address, its bytes and its assembler text. A line of your source stands above the first instruction compiled from it; the instruction about to run is marked. |
+| Registers | The processor's general registers, `EIP`, the flags register `EFL` and the segment registers. A register the last step changed is red. |
+| Flags | The processor's flags, one a line, with their values 0 or 1; those the last step changed are red. |
+| Memory dump | Memory, eight bytes a line, in hexadecimal and as characters. It starts near `EBP` and moves to the address you give with Go to Address; a byte that cannot be read shows `??`. |
+| Stack | The machine stack from `ESP` on, one 32-bit value a line, `ESP`'s line marked. |
+
+With the keyboard in the disassembly, Step Over (F8) and Trace Into (F7) run one instruction instead of one line, and Toggle Breakpoint (F5) sets or removes an address breakpoint on the chosen instruction. The window is empty while the program runs.
+
+You can select several lines of a pane (Shift+click, Ctrl+click). Right-click a pane to display its context menu:
+
+| Command | Description |
+|---|---|
+| Copy | Copies the selected lines to the Clipboard (Ctrl+C). |
+| Copy Lines | Asks for a number and copies that many lines from the selected one. The disassembly decodes code and the dump and stack read memory beyond what the pane shows. |
+| Copy All | Copies every line of the pane. |
+| Open in Editor | Opens the selected lines (else every line of the pane) in a new page of the Code editor. |
+| Go to Address | Shows the code or memory at an address you type, a hexadecimal number or an expression of the program (Ctrl+G). |
+
+The context menu ends with the dock's commands ([[docking]]).
+
+@topic debugger_options
+@title Tools|Debugger Options
+@keywords Debugger Options; debugger options, D6 Studio; Integrated debugging check box; Options dialog box, Debugger Options
+@f1 TDebuggerOptionsFrame
+@see dbg_general; dbg_eventlog; dbg_langexceptions; dbg_osexceptions; dbg_visualizers
+
+Choose Tools|Debugger Options to open the Options dialog box at its Debugger Options section. The section has Delphi 7's pages and one of D6 Studio's own:
+
+- [[dbg_general|General]]: the debugger's general options, its paths, and the values shown in the code.
+- [[dbg_eventlog|Event Log]]: what the Event Log shows and in which colors.
+- [[dbg_langexceptions|Language Exceptions]]: the exception classes that stop the program.
+- [[dbg_osexceptions|OS Exceptions]]: who handles Windows' exceptions.
+- [[dbg_visualizers|Visualizers]]: how the debugger shows dates, colors, string lists, Variants and sets.
+
+Below the pages:
+
+| Option | Description |
+|---|---|
+| Integrated debugging | Runs your program under the integrated debugger when you choose Run\\|Run. Unchecked, Run starts the program without the debugger. |
+
+The Options dialog box also holds Environment, Editor and Formatter Options; OK applies them all. The exception rules and the paths apply from the next run.
+
+@topic dbg_general
+@title General
+@where Tools|Debugger Options
+@keywords General page (Debugger Options); Show values inline option; Value length option; Debug DCU Path; Debug Symbols Search Path
+@f1 TDebuggerOptionsFrame.tsGeneral
+@see debugger_options; inline_values
+@link debugger_options Debugger Options
+
+Use the General page of the Debugger Options to set how the IDE behaves while a program runs under the debugger, where the debugger finds sources and debug units, and whether it shows values in the code.
+
+# General options
+
+| Option | Description |
+|---|---|
+| Map TD32 keystrokes on run | While debugging, Turbo Debugger's keys work as well: F2 toggles a breakpoint, Alt+F2 adds one, Ctrl+F4 evaluates, Ctrl+F7 adds a watch, Alt+F8 runs until return. |
+| Rearrange editor local menu on run | While a program is debugged, the Code editor's context menu shows its Debug commands first. |
+| Mark buffers read-only on run | The open files cannot be edited while the program runs. |
+| Allow side effects in new watches | Checks Allow Function Calls for new watches (Watch Properties). |
+| Debug spawned processes | Puts the processes your program starts under the debugger too. Their start, exit and debug strings go to the Event Log; their exceptions go back to them. |
+| Show values inline | While the program is stopped, shows the values of the variables at the ends of the lines ([[inline_values]]). Checked by default. |
+| Value length | The number of characters of each inline value (at least 10); a longer value is cut with `...`. |
+
+# Paths
+
+| Option | Description |
+|---|---|
+| Debug Symbols Search Path | The folders where the debugger also looks for source files, separated by semicolons. The **...** button beside it edits the list. |
+| Debug DCU Path | The folder of the debug units, searched first when **Use Debug DCUs** is checked on the Compiler page of Project\\|Options. The default is Delphi 7's `Lib\Debug`. The **...** button beside it edits the list. |
+
+# Options kept for Delphi 7
+
+**Disable multiple evaluators**, **Enable COM cross-process support** and the **Inspector Defaults** (**Show inherited**, **Show fully qualified names**, **Sort by name**) are saved with the other options but do not change D6 Studio's debugger. The Debug Inspector has its own sort order on its context menu ([[debug_inspector]]).
+
+@topic dbg_eventlog
+@title Event Log
+@where Tools|Debugger Options
+@keywords Event Log page (Debugger Options); Event Log, colors; Event Log, length
+@f1 TDebuggerOptionsFrame.tsEventLog
+@see debugger_options
+@link debugger_options Debugger Options
+
+Use the Event Log page of the Debugger Options to choose which events the Event Log window records, how long it grows and how its lines are colored ([[event_log]]).
+
+# Messages
+
+| Check box | When checked |
+|---|---|
+| Process messages | Records the start and end of a process and its leak report. Checked by default. The program's exceptions are recorded either way. |
+| Breakpoint messages | Records each stop at a breakpoint, and what a breakpoint logs by its **Log message** and **Eval expression**. Checked by default. |
+| Output messages | Records the text the program sends with `OutputDebugString`, after `ODS:`. Checked by default. |
+| Window messages | Kept for Delphi 7: D6 Studio's debugger records no window messages. |
+| Thread messages | Records the start and end of each thread. |
+| Module messages | Records each DLL or package the program loads and unloads. |
+
+# General
+
+| Option | Description |
+|---|---|
+| Length | The number of lines the log keeps (100 by default); when it is full, the oldest line goes for each new one. |
+| Unlimited length | Keeps every line. |
+| Clear log on run | Empties the log each time a program starts under the debugger. |
+| Display process info with event | Ends each line with the program's name and process ID: `Process Project1.exe (2412)`. Checked by default. |
+
+# Colors
+
+Check **Use Event Log Colors** to color the lines by their kind. Choose a kind in the list - Breakpoint Message, Process Message, Thread Message, Module Message, Output Message, Window Message or Comment - and pick its **Foreground** and **Background** colors.
+
+@topic dbg_langexceptions
+@title Language Exceptions
+@where Tools|Debugger Options
+@keywords Language Exceptions page (Debugger Options); exceptions, ignoring (debugger); EAbort, debugger
+@f1 TDebuggerOptionsFrame.tsLangExceptions
+@see debugger_options; dbg_osexceptions
+@link debugger_options Debugger Options
+
+Use the Language Exceptions page of the Debugger Options to decide which exceptions raised by Delphi code stop your program in the debugger.
+
+| Option | Description |
+|---|---|
+| Stop on Delphi Exceptions | When the program raises an exception, the debugger stops it before the program's own `except` and `finally` blocks run, and the Debugger Exception Notification box gives the class and message; Run or a step lets the program go on into its handlers. Unchecked, the program handles its exceptions without stopping. |
+| Exception Types to Ignore | Exception classes that never stop the program, as long as their check box is checked; uncheck one to have it stop again without taking it off the list. They are still recorded in the Event Log. `EAbort` is in the list by default. |
+
+**Add** asks for the name of an exception class; **Remove** takes the selected class off the list.
+
+Note: An access violation in Delphi code is the language exception `EAccessViolation`: it stops unless it is ignored here. **Stop on C++ Exceptions** is kept for Delphi 7 and has no effect.
+
+@topic dbg_osexceptions
+@title OS Exceptions
+@where Tools|Debugger Options
+@keywords OS Exceptions page (Debugger Options); exceptions, Windows (debugger); exception codes, handling while debugging
+@f1 TDebuggerOptionsFrame.tsOSExceptions
+@see debugger_options; dbg_langexceptions; add_exception_range
+@link debugger_options Debugger Options
+
+Use the OS Exceptions page of the Debugger Options to decide, for each kind of exception that Windows raises - an access violation, a division by zero, a stack overflow and the others -, whether the debugger stops the program or lets the program deal with it.
+
+Choose an exception in the **Exceptions** list, then:
+
+| Option | Description |
+|---|---|
+| Handled by: Debugger | The program stops at the exception. |
+| Handled by: User program | The program runs on into its own handlers; the exception is logged. |
+| On resume: Run handled | When the program goes on, the debugger marks the exception handled and the instruction runs again. |
+| On resume: Run unhandled | When the program goes on, its own handlers get the exception. |
+
+**Add** opens the Add Exception Range dialog box, where you give a code or a range of codes the list lacks ([[add_exception_range]]). **Remove** deletes the selected entry. By default the processor faults (access violation, divide by zero, stack overflow ...) are handled by the debugger and the others by the program.
+
+Note: An access violation in Delphi code becomes the language exception `EAccessViolation`, which the Language Exceptions page decides on.
+
+@topic dbg_visualizers
+@title Visualizers
+@where Tools|Debugger Options
+@keywords Visualizers page (Debugger Options); visualizers, turning on and off
+@f1 TDebuggerOptionsFrame.tsVisualizers
+@see debug_visualizers; watch_properties
+@link debugger_options Debugger Options
+
+Use the Visualizers page of the Debugger Options to turn each of the debugger's visualizers on or off. A checked visualizer shows its values in a readable form in the value tip, Local Variables, the Watch List, the inline values, the Debug Inspector and Evaluate/Modify. All are checked by default.
+
+| Visualizer | When checked |
+|---|---|
+| Date and time (TDateTime, TDate, TTime, TFileTime, TSystemTime) | Shows dates and times in Windows' formats, the number after them. |
+| TColor | Shows colors by their names, with a swatch. |
+| TStrings | Shows a string list's lines. |
+| Variant | Shows a Variant's type after its value. |
+| Sets | Opens a set into its members. |
+| Components, controls, menu items and exceptions | Shows a component's name, a control's text and place, a menu item's caption, an exception's message. |
+| Lists and collections (TList, TObjectList, TCollection, TInterfaceList, TBits) | Shows a list's or a collection's items, a TBits' set bits. |
+| Streams | Shows a stream's size and position, and a file stream's file. |
+| Interfaces | Shows the object behind an interface, and opens into its fields. |
+| TRect, TPoint, TSize | Shows rectangles, points and sizes in a short form. |
+| TGUID | Shows a GUID as text, with its registered name. |
+| HRESULT | Shows an HRESULT's name and message. |
+| TFont, TPen, TBrush, pictures | Shows fonts, pens and brushes with a swatch of their color, and bitmaps, icons and pictures. |
+| TThread | Shows a thread's ID and state. |
+| Window handles (HWND) | Shows a window handle's class and text. |
+| Byte arrays | Shows arrays of Byte as hexadecimal and text. |
+| Datasets and fields | Shows a dataset's record and its fields' values, where function calls are allowed. |
+| Event handlers | Shows an event as its object's method. |
+| Tree and list items | Shows tree nodes and list items with their text and data. |
+| Window messages | Shows window messages by their names and parameters. |
+| Registry and ini files | Shows registry keys and ini files by their paths. |
+
+Choose a visualizer in the list to read below it what it shows. [[debug_visualizers]] has the details; **Use visualizer** in the Watch Properties dialog box turns them off for one watch.
+
+@topic memory_leaks
+@title Memory Leaks window
+@keywords Memory Leaks window; memory leaks; FastMM4, leak reports; leaks, finding; Report memory leaks on exit option
+@f1 TLeaksView
+@see leaks_record_stacks; debugger; prj_compiler
+
+Choose View|Debug Windows|Memory Leaks to display the Memory Leaks window. When a program run under the debugger ends, FastMM4's report of the memory it did not free appears here instead of in a message box. The window comes forward when a report arrives, and its tab is red while it holds leaks. A new run clears it.
+
+The list shows a report for each module that leaked, and under it what leaked: the classes of the objects, strings, and other memory (memory from `GetMem`, records, dynamic arrays), with medium and large blocks in a row of their own. Point at a row's name to read what it holds.
+
+| Column | Meaning |
+|---|---|
+| Count | The number of blocks left allocated when the program ended. |
+| Size | The size of the blocks in bytes. FastMM4 groups small blocks by size. |
+| Allocated at | Where the block was allocated: the first line of your program's code in the stack that allocated it, with the allocation number and the thread. |
+
+Under each type are its blocks, and under each block the stack that allocated it: the routines and lines. FastMM4 records these stacks only in FullDebugMode ([[leaks_record_stacks]]).
+
+# Commands
+
+The window's tool bar and context menu have these commands:
+
+| Command | Description |
+|---|---|
+| Go to Code | Opens the first line of your program's code at or below the row chosen (double-click or Enter does the same). For a report without stacks it offers Record Stacks; for a stack without lines it says what gives it lines. |
+| Record Stacks | Makes the program record where each block was allocated, and runs it again ([[leaks_record_stacks]]). |
+| Expand All, Collapse All | Open or close every row. |
+| Copy | Copies the row chosen and the rows below it as text, else the whole report. |
+| Clear | Removes the reports. |
+
+# Reporting leaks without code
+
+**Report memory leaks on exit** on the Compiler page of Project|Options (checked by default) makes every program report its leaks while it runs under the debugger, without `ReportMemoryLeaksOnShutdown` in its code. A program run outside the debugger reports nothing.
+
+@topic leaks_record_stacks
+@title Recording allocation stacks
+@keywords Record Stacks command (Memory Leaks window); memory leaks, allocation stacks; FastMM4, FullDebugMode; FULLDEBUG define
+@see memory_leaks
+@link memory_leaks Memory Leaks window
+
+FastMM4 records the stack that allocated each block only in FullDebugMode. Record Stacks sets that up for the active program and runs it again, so that the Memory Leaks window can show where every leaked block came from and **Go to Code** can open the line.
+
+To record the allocation stacks:
+
+1. Run the program under the debugger and end it. Its leak report appears in the Memory Leaks window.
+2. Choose **Record Stacks** on the window's tool bar or context menu, or click the window's status line when it ends with *no stacks: click here to record them*.
+3. Choose Yes to confirm. D6 Studio puts the `FastMM4` unit first in the uses clause of the program, inside `{$IFDEF FULLDEBUG}`, adds `FULLDEBUG` to the project's conditional defines and runs the program again.
+4. End the program. Each leaked block now shows its allocation stack.
+
+Delphi 7, as D6 Studio's Setup patches it, has everything FastMM4 needs for this. A release build leaves FastMM4 out when you take `FULLDEBUG` off the conditional defines (Project|Options, Directories/Conditionals page).
+
+Note: Record Stacks is refused for a package (its blocks leak in the program that loads it), for a program whose uses clause begins with `ShareMem` (FastMM4 would have to come before it), and while the program is running.
+
+@topic diagnostic_tools
+@title Diagnostic Tools window
+@keywords Diagnostic Tools window; CPU usage, of a program; memory usage, of a program; private bytes; working set; handles, counting; GDI objects, counting; USER objects, counting; Pause Collection command; Export CSV command (Diagnostic Tools)
+@f1 TDiagToolsView
+@see debugger; dbg_general; profiler; memory_leaks
+
+Choose View|Debug Windows|Diagnostic Tools to display the Diagnostic Tools window. It shows how much of the processor and of the memory a program uses while it runs. It follows every program the IDE starts on this computer: with Run under the debugger, Run|Attach to Process, Run|Run Without Debugging, Run|Profile, and the test runs of the Test Explorer. Each new program begins a new session.
+
+The window shows while the debugger runs when the Debug Layout desktop is the debug desktop (see [[desktops]]); a run does not bring it forward otherwise, and while it is closed it still follows the runs. The first time, it opens docked in a column of its own at the right edge of the main window, as high as the window, beside the Project Manager and the Components window; you can dock it elsewhere like any other window. A program that runs on another computer (remote debugging) cannot be measured.
+
+# The graphs
+
+The graphs show the whole session, from the program's start to now; they cover 30 seconds at least.
+
+| Part | Meaning |
+|---|---|
+| Events | The debugger's stops, as bars that last until the program runs on; exceptions, as red diamonds; the strings the program sends with `OutputDebugString`, as grey squares. |
+| Process Memory (MB) | The program's private bytes - the memory it committed for itself - and, lighter, its working set - the part of its memory that lies in RAM. |
+| CPU (% of all processors) | The program's share of all the computer's processors. |
+
+The time the program spends stopped by the debugger is shaded across the graphs. Point at a graph to read the time, the values there and the events at that moment.
+
+# The counters
+
+The table under the graphs shows each counter at the last sample and its peak: CPU, CPU time, private bytes, working set, threads, handles, GDI objects, USER objects, page faults, and the bytes read and written. Point at a counter to read what it counts.
+
+# Commands
+
+The window's tool bar and context menu have these commands:
+
+| Command | Description |
+|---|---|
+| Pause Collection | Stops measuring the program; choose it again to go on. |
+| Clear | Removes what was measured. A program that still runs is measured again from now. |
+| Copy | Copies the samples and the events as comma-separated values. |
+| Export CSV | Saves the samples and the events as a CSV file. |
+
+The window's status line shows how long the program has run, its processor share now and on average, and its private bytes.
+
+@topic profiler
+@title Run|Profile
+@keywords profiler; Profile command (Run menu); profiling, programs; performance, measuring; Stop command (Profiler); Snapshot command (Profiler)
+@see profiler_view; profiler_flame; profiler_heat; profiler_compare
+
+Choose Run|Profile to build the active project and run it while D6 Studio measures where it spends its processor time. The profiler samples the running program about a thousand times a second, without the debugger and without changing the program: each sample records the stack of every thread that is using the processor. Threads that wait are not counted.
+
+To profile a program:
+
+1. Choose Run|Profile, or **Profile** on the Profiler window's tool bar. The Profiler window's status line counts the samples while the program runs.
+2. Use the program: do what you want to measure.
+3. End the program, or choose **Stop** to end the sampling and leave the program running. The profile appears in the Profiler window ([[profiler_view]]).
+
+**Snapshot** shows what has been gathered so far and goes on sampling.
+
+Every profile is saved ([[profiler_compare]]), and the Code editor shows each sampled line's share ([[profiler_heat]]).
+
+Note: The program is built with Run's debug information, which names its routines and lines; the routines of packages and of Windows are named after their exports. Win64 programs cannot be profiled.
+
+@topic profiler_view
+@title Profiler window
+@keywords Profiler window; profiler, routines; profiler, call tree; profiler, callers; Self and Total (Profiler)
+@f1 TProfilerView
+@see profiler; profiler_flame; profiler_heat; profiler_compare
+
+Choose View|Debug Windows|Profiler to display the Profiler window. It shows a profile four ways; choose one on its tool bar or context menu:
+
+| Item | Meaning |
+|---|---|
+| Routines | Every routine the samples met, the most Self time first. |
+| Call Tree | The calls from the outermost routines in: each routine's callees below it. |
+| Callers | The routines that ran, each one's callers below it. |
+| Flame Graph | The call tree as bars ([[profiler_flame]]). |
+
+# Columns
+
+| Column | Meaning |
+|---|---|
+| Self | The share of the samples in which the routine was running itself. |
+| Self ms | The processor time the routine ran itself, in milliseconds. |
+| Total | The share of the samples in which the routine was on the stack: itself and what it called. In Callers, the share of the routine above that ran through this caller. |
+| Total ms | The processor time of the Total share, in milliseconds. |
+| Self change, Total change | While you compare with a saved profile: how much each share changed, in percentage points ([[profiler_compare]]). |
+
+Click a column header to sort by it; click it again to sort the other way. A routine with source has the routine icon, one without (a package's, Windows') the unit icon. Double-click a routine, or press Enter, to open its code.
+
+# Commands
+
+| Command | Description |
+|---|---|
+| Profile | Builds the active project and profiles it as it runs (Run\\|Profile). |
+| Stop | Stops profiling and shows the profile; the program runs on. |
+| Snapshot | Shows the profile so far and goes on profiling. |
+| Open | Opens a saved profile. |
+| Compare | Compares the profile with a saved one. |
+| End Comparison | Ends the comparison. |
+| Show Heat in Editor | Shows the share of each sampled line in the Code editor ([[profiler_heat]]). Checked by default. |
+| Go to Code | Opens the code of the routine. |
+| Copy | Copies the name and the values of the row. |
+| Expand All, Collapse All | Open or close every row. |
+| Zoom Out | In the flame graph, focuses on the caller of the bar in focus (Backspace). |
+
+@topic profiler_flame
+@title Flame Graph
+@where Profiler window
+@keywords flame graph; Profiler window, Flame Graph; Zoom Out command (Profiler)
+@see profiler_view; profiler
+@link profiler_view Profiler window
+
+The Flame Graph shows the call tree as bars: the outermost routines at the top, each routine's callees below it, each bar as wide as its share of the bar in focus. Routines with source are drawn in warm colors, routines without source in grey-blue; each routine always has the same shade.
+
+| Action | Result |
+|---|---|
+| Click a bar | Chooses it. |
+| Double-click a bar | Focuses on it: it takes the whole width, and its callers stay above it, lighter. |
+| Double-click a caller, or Backspace | Goes back one level (Zoom Out). |
+| Esc | Shows the whole tree again. |
+| Enter | Opens the code of the chosen routine. |
+
+Point at a bar to read the routine, its Total and Self shares and its module.
+
+@topic profiler_heat
+@title Profiler heat in the Code editor
+@keywords profiler, heat in the Code editor; Show Heat in Editor command; Profiler heat (color element)
+@see profiler_view; profiler
+@link profiler_view Profiler window
+
+While the Profiler window shows a profile and **Show Heat in Editor** is checked, every line of your code that the samples met shows its share of the samples at its end - `12.3 %`, and `, self 4.1 %` when the line ran itself for less -, with a strip in the gutter that is stronger the hotter the line.
+
+The heat follows the profile shown, also in files you open later, and goes from a file when you edit it. Uncheck **Show Heat in Editor** to hide it.
+
+The color is the element **Profiler heat** of the Color page of Tools|Editor Options ([[ed_color]]).
+
+@topic profiler_compare
+@title Saving, opening and comparing profiles
+@keywords profiles, saving; profiles, comparing; Compare command (Profiler); Open command (Profiler); End Comparison command (Profiler)
+@see profiler_view; profiler
+@link profiler_view Profiler window
+
+D6 Studio keeps every profile it takes, one file per run, per project, under `%LOCALAPPDATA%\D6Studio\Profiles`.
+
+- **Open** (on the Profiler window's tool bar or context menu) shows a saved profile.
+- **Compare** reads a saved profile and adds the columns **Self change** and **Total change** to the Routines: how many percentage points each routine's share changed since then. A share that grew (slower) is red, one that shrank (faster) green, and a routine the other profile lacks shows `new`.
+- **End Comparison** removes the comparison.
+
+To see what a change did to your program's speed:
+
+1. Profile the program (Run|Profile).
+2. Change the code.
+3. Profile it again, doing the same in the program.
+4. Choose **Compare** and choose the profile of step 1.
+
+@topic experts
+@title Experts in D6 Studio
+@keywords experts; experts, D6 Studio; DLL experts; expert packages; wizards, D6 Studio; GExperts; CnWizards
+@see env_experts; install_packages; ota; ai_assistant; git_expert
+
+Delphi 7's experts run in D6 Studio: design-time packages that add wizards to the IDE, DLL experts, and Delphi 1-3's experts and version control managers. GExperts and CnWizards are among them.
+
+D6 Studio shares them with Delphi 7: the installed packages (Component|Install Packages) and the DLL experts are Delphi 7's own lists, and the experts keep their settings under Delphi 7's registry key. An expert installed in either IDE is in both.
+
+- **Expert packages** are installed and turned on or off with Component|Install Packages ([[install_packages]]).
+- **DLL experts** are managed on the Experts page of Tools|Environment Options: turn them on or off, add, remove and order them ([[env_experts]]).
+- **Experts' windows dock** like D6 Studio's own views: as tabs, hidden automatically, or floating. Desktops keep them and open them again.
+- **Unloading is safe.** When an expert package is unloaded or rebuilt, D6 Studio first drops the notifiers, key bindings and file systems it registered.
+- **An expert's error** in a notifier, and a package that does not load or register, are written to `error.log` instead of interrupting your work; Help|Create Bug Report includes them ([[bug_report]]).
+
+D6 Studio comes with two experts of its own, which Setup installs and Delphi 7's IDE loads too: the [[ai_assistant|AI Assistant]] and [[git_expert|Git]].
+
+If you write experts, see [[ota]].
+
+@topic env_experts
+@title Experts
+@where Tools|Environment Options
+@keywords Experts page (Environment Options); DLL experts, managing; experts, enabling and disabling; experts, adding
+@f1 TEnvOptionsFrame.tsExperts
+@see experts; env_options
+@link env_options Environment Options
+
+Use the Experts page of the Environment Options dialog box to manage the DLL experts: the experts that are DLLs, such as GExperts and CnWizards. Delphi 7 shares this list: a change here is a change in Delphi 7's IDE too. A change takes effect at the next start.
+
+The list shows each expert with these columns:
+
+| Column | Meaning |
+|---|---|
+| Expert | The expert's name. Its check box: checked, the expert loads when D6 Studio or Delphi 7 starts; unchecked, it stays in the list without loading. |
+| File | The expert's DLL. |
+| State | Loaded, Failed to load (see error.log), Loads at the next start, Not loaded at the next start, Disabled, or File missing. |
+
+| Button | Description |
+|---|---|
+| Add | Chooses DLL files to add. Only real experts are added; you can also drop DLL files on the list. |
+| Remove | Takes the selected expert off the list. Its file stays. |
+| Move Up, Move Down | Set the order in which the experts load. |
+
+Note: Expert packages are not listed here: install them with Component|Install Packages ([[install_packages]]).
+
+@topic install_packages
+@title Component|Install Packages
+@keywords Install Packages command; packages, installing, D6 Studio; design packages, shared with Delphi 7; Show in Folder button (Packages page)
+@see prj_packages; experts; env_experts
+
+Choose Component|Install Packages to install, turn on or off and remove design-time packages: component packages and expert packages. As in Delphi 7, it opens the Packages page of the Project Options dialog box ([[prj_packages]]).
+
+The list of design packages is Delphi 7's own: a package installed or removed in D6 Studio is installed or removed in Delphi 7's IDE too, and the other way round.
+
+- **Changes take effect at once**: **Add** loads the package and reports the components it registered, its check box loads or unloads it, and **Remove** unloads it.
+- **Show in Folder** opens Explorer on the package's folder with the package selected.
+- **Edit** opens the package in its package editor.
+- A run-time only package is refused by **Add**.
+- A package that does not load, or whose registration fails, is listed and its error written to `error.log`.
+
+D6 Studio's own experts, the AI Assistant and Git, are expert packages in Delphi 7's `Projects\Bpl`; uncheck one here to turn it off in both IDEs.
+
+@topic ai_assistant
+@title AI Assistant window
+@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant)
+@f1 TAiChatWindow
+@see ai_settings; ai_approve; ai_providers; experts
+
+Choose View|AI Assistant to display the AI Assistant, a chat with an AI model that works with your code in the IDE: it reads and searches the code, edits it in the Code editor, compiles it, changes forms in the Form Designer and reads and sets the project's options. It also opens, creates, builds and runs projects, and debugs their programs with the integrated debugger. It asks you before every change, build and run. The AI Assistant is an expert of D6 Studio's that Setup installs; it uses only Delphi 7's Tools API, so it works in Delphi 7's IDE too.
+
+Before the first chat, choose **Settings** and enter the API key of your provider ([[ai_settings]]), or set the provider's environment variable. Local servers (Ollama, LM Studio) need no key.
+
+# Chatting
+
+- Type a message in the box at the bottom. **Enter** sends it; **Shift+Enter** starts a new line.
+- Each message carries the IDE's state: the active project, the file in the Code editor with the cursor's line and column, and the selected text. So "this", "here" and "the selection" mean what you see.
+- The answer appears under **Assistant** as it streams in, formatted: code in the Code editor's font, bold text, headings, lists. The model's reasoning is grey. Each tool the assistant uses is shown in grey with its outcome.
+- Every change, build and run is shown before it is made, in the dialog box Allow this change? ([[ai_approve]]). Reading and searching never ask, nor do opening a project, setting breakpoints, reading the debugger's state and pausing the program.
+- Edits go into the editor: you can undo them, and nothing is saved unless you allow it. When its work is done, the assistant saves the files it changed itself, which you allow as any change.
+- The status line counts the tokens of the chat, a rough cost, and how full the model's context window is. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
+
+# Commands
+
+| Command | Description |
+|---|---|
+| New Chat | Starts a new conversation. |
+| Stop | Stops the assistant (Esc). |
+| Continue | Sends the conversation again after an error, a stop or the tool-round limit. |
+| Copy | Copies the selected text of the conversation. |
+| Select All | Selects the whole conversation. |
+| Settings | Opens the AI Assistant Settings dialog box. |
+| Send | Sends the message. |
+
+The box at the right end of the tool bar chooses the provider and model of the next message; the whole conversation goes to the one you choose.
+
+# What the assistant can do
+
+| Tool | What it does | Asks first |
+|---|---|---|
+| get_ide_state | The project group, active project, open files, the Code editor's file, cursor and selection, the form shown | No |
+| list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor | No |
+| open_file | Shows a file at a line in the Code editor | No |
+| edit_file, insert_text | Change text in the editor | Yes |
+| create_file | Creates a file, optionally added to the project. Not a project or form file: new_project and new_module make those | Yes |
+| save_files | Saves files with unsaved changes | Yes |
+| compile_project | Compiles the project with unsaved changes into a scratch folder and lists the messages in the Messages view; a project file that is not open is compiled from disk | No |
+| build_project | Builds the project into its own output folder, as Project\|Compile or Project\|Build | Yes |
+| run_program | Builds and runs the program, on its own or under the integrated debugger (Run\|Run) | Yes |
+| debug_control | Continues, steps over, traces into, runs to a line, pauses or resets the program | Yes, but pausing |
+| debug_state, debug_breakpoint, debug_evaluate | Where the program stopped, with its call stack and threads; source breakpoints; an expression evaluated | No, but an evaluation that calls code in the program |
+| open_project, close_project | Open a project or project group, close the projects | Closing |
+| new_project, new_module | Create a project, form, data module, frame or unit as File\|New does, and save them | Yes |
+| add_project_resource | Gives a project its resource file (the icon and version information) | Yes |
+| remove_from_project, delete_file, rename_file | Take a file out of a project, delete it, rename a unit with its form | Yes |
+| form_list_components, form_get_properties | Read a form's components and properties | No |
+| form_set_property, form_add_component, form_delete_component | Change a form | Yes |
+| get_settings | Reads the project's, the IDE's and the Code editor's options | No |
+| set_project_option | Sets one option of a project | Yes |
+
+`compile_project` never writes the project's own output: it compiles into a folder under `%TEMP%\D7AiHarness`. `build_project` and `run_program` build with the IDE, into the project's output folder.
+
+Note: The form tools do not set event handlers, and conversations are not saved.
+
+@topic ai_settings
+@title AI Assistant Settings dialog box
+@keywords AI Assistant Settings dialog box; AI Assistant, API key; AI Assistant, providers; AI Assistant, model
+@f1 TAiSettingsDialog
+@see ai_assistant; ai_providers
+@link ai_assistant AI Assistant window
+
+Use the AI Assistant Settings dialog box to choose the provider and model of the AI Assistant and how it connects. Choose **Settings** in the AI Assistant window to open it. Each provider keeps its own values.
+
+# Model
+
+| Option | Description |
+|---|---|
+| Provider | The service the assistant uses: Claude (Anthropic API), OpenAI, OpenRouter, Ollama, LM Studio, an OpenAI-compatible endpoint, or a provider your list defines. |
+| Model | The model, chosen from the provider's list or typed. |
+| Effort | How much the model reasons; `default` leaves it to the model. |
+| Show reasoning | How much of the model's reasoning the transcript shows. |
+
+# Limits
+
+| Option | Description |
+|---|---|
+| Output limit (tokens) | The longest answer the model may give. |
+| Tool rounds per message | How many rounds of tools the assistant may use for one message. |
+| Summarize at (tokens) | The prompt size at which the conversation so far is summarized. 0: never. |
+
+# Connection
+
+| Option | Description |
+|---|---|
+| Base URL | The server's address. Left as it is, it is the provider's own; change it for a proxy, another port or another server. |
+| Protocol | The API the server speaks: Chat Completions or Responses (for an OpenAI-compatible endpoint). |
+| Key | The API key. It is kept encrypted for your Windows account. Without a saved key, the provider's environment variable is used (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` ...). |
+| Forget the saved key | Deletes the saved key. |
+
+# Providers
+
+The line says which list of providers and models applies. **Edit the list** opens a list of your own in the Code editor ([[ai_providers]]).
+
+Note: Local servers need a large context: give the model at least 32,768 tokens (Ollama's *Context length*, the context length LM Studio loads the model with). What does not fit is lost.
+
+The settings are kept under Delphi 7's registry key, so they are the same in D6 Studio and Delphi 7.
+
+@topic ai_approve
+@title Allow this change? dialog box
+@keywords Allow this change? dialog box; AI Assistant, approving changes; Allow all in this chat
+@f1 TAiApproveDialog
+@see ai_assistant
+@link ai_assistant AI Assistant window
+
+The AI Assistant shows this dialog box before every change it makes: an edit, a new file, a save, a change of a form or of a project option. It names the tool and the file, and shows the change as lines: the lines that stay in grey, the ones that go on red (`-`), the ones that come on green (`+`).
+
+| Button | Description |
+|---|---|
+| Allow | Makes this change. |
+| Allow all in this chat | Makes this change and every later one of this chat without asking. |
+| Deny | Refuses the change. Type in the box why, if you like: the reason goes to the assistant. |
+
+@topic ai_providers
+@title AI Assistant providers and models
+@keywords AI Assistant, providers.json; AI Assistant, adding models; Edit the list button (AI Assistant Settings); OpenAI-compatible endpoint
+@see ai_settings; ai_assistant
+@link ai_settings AI Assistant Settings
+
+The providers the AI Assistant offers, their models, each model's context window and prices come from a list in JSON. The assistant comes with one; you can keep your own.
+
+To use a list of your own:
+
+1. Choose **Settings** in the AI Assistant window.
+2. Choose **Edit the list**. The settings are saved, the file `%LOCALAPPDATA%\D7AiHarness\providers.json` is made from the list the assistant came with, and it opens in the Code editor.
+3. Change it and save it. The provider box and Settings show the change at once; a chat takes it at its next message.
+
+While that file is there it is the list, in place of the one the assistant came with. Delete it to go back. A file that is not valid JSON, or an entry that cannot be used, is reported in a message box.
+
+```
+{
+  "format": 1,
+  "providers": [
+    { "id": "Ollama", "defaultModel": "my-model",
+      "models": [ { "id": "my-model", "window": 65536 } ] },
+    { "id": "MyCloud", "name": "My Cloud",
+      "baseUrl": "https://api.mycloud.example/v1",
+      "protocol": "Chat Completions", "keyVariable": "MYCLOUD_API_KEY",
+      "models": [ { "id": "big-coder", "window": 262144 } ] }
+  ]
+}
+```
+
+- An entry with a built-in provider's id (`Claude`, `OpenAI`, `OpenRouter`, `Ollama`, `LMStudio`, `OpenAICompatible`) gives that provider its models; it may also change its name, `baseUrl`, `keyVariable`, `keyRequired` and `protocol`.
+- An entry with another id defines an OpenAI-compatible service of its own, with its address, key variable, protocol and models.
+- `models` replaces the provider's list; `window` is the context window in tokens. The prices `input`, `cacheRead`, `cacheWrite` and `output` are US dollars per million tokens; without them the assistant shows no cost.
+- Without `defaultModel`, the first model is the default.
+
+@topic git_expert
+@title Git expert
+@keywords Git; Git expert; version control, Git; repositories, Git; Git command (code editor context menu)
+@see git_view; git_history; git_diff; experts
+
+The Git expert works with the Git repository of the active project: it shows and commits the changes, switches and makes branches, fetches, pulls and pushes, stashes, and shows the history, diffs and blame. It is an expert of D6 Studio's that Setup installs; it uses only Delphi 7's Tools API, so it works in Delphi 7's IDE too.
+
+The expert runs `git.exe` of Git for Windows (git 2.26 or later): install Git for Windows first. The expert finds it on the PATH or in Git for Windows' folder; Settings names another one ([[git_settings]]).
+
+The repository is the one that holds the active project's folder; with no project open, the one that holds the file in the Code editor. The views follow the active project.
+
+- **View|Git** displays the Git window: the changes, the commit, branches, stashes ([[git_view]]).
+- **View|Git History** displays the history of the repository ([[git_history]]).
+- The **Git Diff** window shows diffs and blame ([[git_diff]]).
+- The Code editor's context menu ends with **Git**: **Diff with HEAD** (the editor's text against the last commit, unsaved changes included), **Blame** (lines not saved yet are "Not committed") and **History** (the file's history).
+
+Before a commit, and before a command that rewrites the work tree (pull, switch, stash, discard, abort), the files of the repository with unsaved changes in the IDE are listed: save them, go on without saving, or cancel. After such a command, the open files that changed on disk are read again.
+
+The settings are kept under Delphi 7's registry key, so they are the same in D6 Studio and Delphi 7.
+
+Note: The expert handles one repository, the active project's. It does not stage single lines, start merges or rebases, or handle tags and submodules; resolve a conflict in the editor, then stage it.
+
+@topic git_view
+@title Git window
+@keywords Git window; Git, committing; Git, staging; Git, branches; Git, stash; Git, push and pull; Discard Changes command (Git)
+@f1 TGitChangesView
+@see git_expert; git_history; git_diff
+@link git_expert Git expert
+
+Choose View|Git to display the Git window. At the top is the box for the commit message, below it the changes of the repository in groups: **Merge Conflicts**, **Staged Changes**, **Changes** (tracked files) and **Untracked Files**. Each file shows its state's letter (`M` modified, `A` added, `D` deleted, `R` renamed, `U` untracked, `!` a conflict), its name and its folder. Click a group's header to open or close it. The current branch is at the right of the tool bar, with its distance to its upstream.
+
+To commit changes:
+
+1. Select the files and press Space (**Stage**) to stage them.
+2. Type the message.
+3. Choose **Commit** (Ctrl+Enter). With nothing staged, the expert asks whether to commit every change of the tracked files. Check **Amend** to change the last commit.
+
+# Commands
+
+The commands act on the selected files; a group's header selected with the keyboard stands for every file of its group.
+
+| Command | Description |
+|---|---|
+| Refresh | Reads the status of the repository again. |
+| Commit | Commits the staged changes with the message (Ctrl+Enter). During a merge, concludes the merge. |
+| Fetch | Fetches the branches of the remotes. |
+| Pull | Pulls the upstream branch into the current one. |
+| Push | Pushes the current branch to its upstream. A branch without one is pushed to `origin` after a question and tracks it from then on. |
+| Branch | Switches to another local branch; its submenus check out a remote branch (Remote Branches), make one (New Branch) or delete one (Delete Branch). |
+| Stash | Stash Changes, Pop Latest Stash, and every stash to Apply or Drop. |
+| History | Shows the history of the repository. |
+| Open | Opens the file in the editor. |
+| Show Diff | Shows the changes of the file (Enter, double-click). |
+| Stage, Unstage | Stage the changes, or take them out of the index (Space). Staging a conflict marks it resolved. |
+| Discard Changes | Undoes the changes of tracked files and deletes untracked files (Delete). It asks first: this cannot be undone. |
+| File History | The history of the file. |
+| Blame | Who changed each line of the file, and when. |
+| Copy Path | Copies the full paths of the files. |
+| Abort Merge | Abandons the merge, rebase, cherry-pick or revert that is going on. |
+| Stop | Stops a fetch or a push. |
+| Settings | Opens the Git Settings dialog box. |
+
+Without `git.exe`, or when the project's folder is in no repository, the window says so; **Create Repository** makes a repository in the project's folder.
+
+The window reads the status when it is shown, after each command, when files of the work tree change and when you come back to the IDE.
+
+@topic git_history
+@title Git History window
+@keywords Git History window; Git, history; commits, Git; File History command (Git)
+@f1 TGitHistoryView
+@see git_view; git_diff; git_expert
+@link git_expert Git expert
+
+Choose View|Git History to display the Git History window. It lists the commits of the current branch, newest first: the message with the branch and tag names, the author, the date and the commit. Below the list are the chosen commit's message, id, author, date and branch names, and its files.
+
+- Double-click a commit, or press Enter, to see its changes; double-click a file for its changes in the commit.
+- **More ...** at the end of the list reads the next commits.
+- The history is read again when the branch moves.
+
+| Command | Description |
+|---|---|
+| Refresh | Reads the history again. |
+| All Branches | Shows the commits of every branch and tag, not only of the current branch. |
+| Whole Repository | Shows the history of the whole repository after the history of one file. |
+| Show Changes | Shows the changes of the commit. |
+| Copy Commit Id | Copies the commit's id. |
+| Copy Message | Copies the commit's message. |
+| New Branch Here | Creates a branch that starts at the commit. |
+| Show Diff | Shows the changes of the file in the commit. |
+| Open File | Opens the file as it is now in the editor. |
+
+The history of one file, its renames followed, comes from **File History** in the Git window or **Git|History** in the Code editor's context menu.
+
+@topic git_diff
+@title Git Diff window
+@keywords Git Diff window; Git, diff; Git, blame; blame, Git; Diff with HEAD command
+@f1 TGitDiffView
+@see git_view; git_history; git_expert
+@link git_expert Git expert
+
+The Git Diff window shows the changes of a file or a commit, or the blame of a file. It opens from the Git and Git History windows and from the Code editor's Git menu.
+
+- **A diff** shows each file's name, notes (new, deleted, renamed, binary) and hunks; each line has its old and new line number. Removed lines are on red with `-`, added lines on green with `+`.
+- **Blame** shows each line with the commit, the author and the date of its last change, its line number and its text. Lines not committed yet are in the accent color.
+
+| Command | Description |
+|---|---|
+| Previous Change, Next Change | Go to the previous or next hunk (in blame: the previous or next commit's lines). |
+| Open in Editor | Opens the file in the editor at this line (Enter, double-click). |
+| Refresh | Reads the changes again. A diff or blame of the editor's text takes what the editor holds then. |
+| Copy | Copies the line. |
+
+The window uses the Code editor's font.
+
+@topic git_new_branch
+@title New Branch dialog box
+@where Git window
+@keywords New Branch dialog box; Git, creating branches
+@f1 TGitBranchDialog
+@see git_view; git_history
+@link git_view Git window
+
+Use the New Branch dialog box to create a Git branch. It opens from **Branch|New Branch** in the Git window and from **New Branch Here** in the Git History window.
+
+| Option | Description |
+|---|---|
+| Name | The name of the new branch. |
+| Based on | What the branch starts from: a branch or a commit. |
+| Switch to the new branch | Makes the new branch the current one. |
+
+@topic git_stash
+@title Stash Changes dialog box
+@where Git window
+@keywords Stash Changes dialog box; Git, stashing changes
+@f1 TGitStashDialog
+@see git_view
+@link git_view Git window
+
+Use the Stash Changes dialog box to take the changes out of the work tree into a stash. It opens from **Stash|Stash Changes** in the Git window.
+
+| Option | Description |
+|---|---|
+| Message | A description of the stash. |
+| Include the untracked files | Stashes the untracked files too. |
+
+**Stash|Pop Latest Stash** brings the latest stash back and drops it; **Apply** and **Drop** act on any stash.
+
+@topic git_settings
+@title Git Settings dialog box
+@where Git window
+@keywords Git Settings dialog box; git.exe, location
+@f1 TGitSettingsDialog
+@see git_expert; git_view
+@link git_view Git window
+
+Use the Git Settings dialog box to tell the Git expert where `git.exe` is and when to read the status. Choose **Settings** in the Git window's menu to open it.
+
+| Option | Description |
+|---|---|
+| git.exe | The `git.exe` the expert runs. **Browse** chooses it. Left empty, the expert finds it on the PATH or in Git for Windows' folder. |
+| Read the status again when files of the work tree change | While the Git window is shown, reads the status again whenever files of the work tree change. |
+
+@topic ota
+@title Writing experts for D6 Studio
+@keywords Open Tools API, D6 Studio; Tools API, D6 Studio; experts, writing; OtaDemo; D6Studio.EditorOptionsChanged message; D6Studio.ExpertViewStatus message
+@see experts; env_experts; install_packages
+
+D6 Studio is extended as Delphi 7 is: an expert gets `BorlandIDEServices` and asks it for Delphi 7's services. The interfaces are Delphi 7's own (the `ToolsAPI` unit and its source in Delphi 7's `Source\ToolsAPI`), so experts compiled for Delphi 7 run in D6 Studio unchanged. D6 Studio answers the Open Tools API as Delphi 7 does: the same menus and actions by name, the same modules, editors and notifications. The comments in `ToolsAPI.pas` describe its interfaces, and the OTA demo below shows them in use.
+
+# Kinds of experts
+
+- **Expert packages**: design-time packages that register wizards (`RegisterPackageWizard`). Install them with Component|Install Packages.
+- **DLL experts** with the entry point `INITWIZARD0001`, built with run-time packages (`rtl;vcl;designide`), listed on the Experts page of Tools|Environment Options.
+- **Delphi 1-3's experts** (`ExptIntf`, `ToolIntf`, `EditIntf`, `FileIntf`) in packages or DLLs (`INITEXPERT0017`), and version control managers (`VcsIntf`). D6 Studio allocates memory through Delphi 7's `borlndmm.dll`, so a DLL expert built with `ShareMem` can share strings with the IDE.
+
+# What D6 Studio adds for experts
+
+- **D6Studio.EditorOptionsChanged**: when options are applied, D6 Studio sends this registered window message to every window of the IDE's thread. A window that shows the editor's font or a setting can read it again through `IOTAEditOptions` at once. Delphi 7 sends no such message.
+- **D6Studio.ExpertViewStatus**: an expert's dockable form shows a line in its view's status line by sending this registered message to its parent: `WParam` 1 with `LParam` a `PWideChar` shows the text, `WParam` 0 removes it. The view answers 1; Delphi 7's dock sites answer 0, so keep a status line of your own there.
+- Dockable forms of experts become views of D6 Studio's dock, and desktops reopen them.
+- When a package is unloaded, D6 Studio drops the notifiers, key bindings and file systems whose code lies in it. Menu items and actions an expert added it removes itself, as in Delphi 7.
+
+# The OTA demo
+
+Setup installs the Open Tools API demo into Delphi 7's `Demos\OtaDemo`: an expert package that uses every service, with a dockable window, a DLL expert, and experts and a version control manager of Delphi 1-3's API. Open `OtaDemo.bpg` to build them; each tests itself in the IDE that loads it, D6 Studio or Delphi 7.
+
+@topic w11_components
+@title Windows 11 components
+@keywords Windows 11 components; W11 components; W11Demo; components, Windows 11 style; Mica backdrop
+@see install_packages; modern_rtl
+
+The Windows 11 components give a Delphi 7 program the look of a native Windows 11 application: the window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent color, and controls drawn as WinUI 3 draws them. They are ordinary VCL controls, drawn with Direct2D and DirectWrite (GDI+ where Windows lacks them), sharp at every display scale.
+
+Setup installs them unless you leave them out on its Components page:
+
+- the packages in Delphi 7's `Projects\Bpl`, the design-time package among the installed packages of D6 Studio and Delphi 7;
+- their units in Delphi 7's `Components\W11`, which Setup adds to the library path;
+- their gallery, W11Demo, in Delphi 7's `Demos\W11Demo`: open `W11Demo.dpr` and run it to see every control.
+
+The components are on four pages of the Components view (and of Delphi 7's palette):
+
+| Item | Meaning |
+|---|---|
+| W11 Input | Buttons, check boxes, toggles, sliders, colors, text boxes, dates and times. |
+| W11 Collections | Lists, grids, trees, navigation, command and menu bars, the popup menu. |
+| W11 Status | Progress, info bars, badges, notifications, dialogs, teaching tips, flyouts, charts. |
+| W11 Layout | The window, title bar and theme, task bar and tray, cards, expanders, settings cards, scroll viewers, split views, panels, images. |
+
+To start a Windows 11 form, drop a **TW11Window** (W11 Layout) on the form: at run time the form gets the backdrop and a title bar in the theme's mode. The W11Demo shows how its pages are built.
+
+Note: The components need Delphi 7 patched by D6 Studio's Setup ([[modern_rtl]]) and look complete on Windows 11; Windows 10 shows the controls and themes without the backdrop. Their sources and documentation, with how to write controls of your own, are in the `components\W11` folder of D6 Studio's public repository on GitHub.
+
+@topic configure_tools
+@title Tool Options dialog box
+@where Tools|Configure Tools
+@keywords Tool Options dialog box; Tools menu, adding programs; Tools menu, exporting tools; Tools menu, importing tools; Configure Tools command
+@f1 TTransferDlg
+@see tool_properties
+
+Choose Tools|Configure Tools to open the Tool Options dialog box. It holds the programs that appear at the end of the Tools menu, in the order the menu shows them, so that you can start a program you use with your projects - a resource editor, a version control client, a command prompt - from the IDE.
+
+| Button | Description |
+|---|---|
+| Add | Opens the Tool Properties dialog box for a new tool, which goes to the end of the list ([[tool_properties]]). |
+| Delete | Removes the selected tool. |
+| Edit | Opens the Tool Properties dialog box for the selected tool. Double-clicking a tool does the same. |
+| Up and down arrows | Move the selected tool up or down the list, and so on the Tools menu. |
+| Export | Saves the tools to a file (`Tools.ini` by default). |
+| Import | Adds the tools of a file saved by Export to the end of the list; tools the list holds already are left out. |
+| Close | Closes the dialog box. The changes are kept: the dialog box has no Cancel. |
+
+Use Export and Import to take your Tools menu to another computer or another copy of D6 Studio.
+
+@topic tool_properties
+@title Tool Properties dialog box
+@where Tools|Configure Tools
+@keywords Tool Properties dialog box; Tools menu, tool properties; macros, Tools menu; $EDNAME macro; $PROMPT macro; $SAVEALL macro
+@f1 TToolPropertiesDlg
+@see configure_tools
+@link configure_tools Tool Options dialog box
+
+The Tool Properties dialog box describes one program of the Tools menu: the caption it has there, the program file, the command line it gets and the folder it starts in. It opens from **Add** and **Edit** in the Tool Options dialog box (Tools|Configure Tools).
+
+| Option | Description |
+|---|---|
+| Title | The caption of the tool on the Tools menu. An `&` before a letter makes that letter the item's access key. |
+| Program | The program to start: an `.exe`, `.com`, `.bat` or `.cmd` file. **Browse** chooses it, and fills in Title and Working dir from the program's name and folder when they are empty. |
+| Working dir | The folder the program starts in. |
+| Parameters | The command line the program gets. It may hold the macros below, which D6 Studio replaces each time you choose the tool. |
+| Macros | Shows or hides the list of macros under the boxes. |
+| Insert | Puts the macro chosen in the list into Parameters at the cursor. |
+
+Title and Program cannot be empty: OK says so and leaves the dialog box open. Program and Working dir complete a file or folder name as you type and take one dragged onto them from Explorer.
+
+# Macros
+
+| Item | Meaning |
+|---|---|
+| $COL | The column of the cursor in the Code editor. |
+| $ROW | The line of the cursor in the Code editor. |
+| $CURTOKEN | The word at the cursor. |
+| $EDNAME | The full name of the file shown in the file area. |
+| $EXENAME | The full name of the active project's program. |
+| $PARAMS | The command line set for the active project in Run\\|Parameters. |
+| $PATH(), $DIR() | The folder of the file name between the parentheses, with a final backslash: `$PATH($EDNAME)`. |
+| $NAME() | The file name between the parentheses without its folder. |
+| $NAMEONLY() | The same without its extension. |
+| $EXT() | The extension of the file name between the parentheses, with its dot. |
+| $PROMPT | Shows the finished command line in a box before the tool starts, so that you can change it or cancel. |
+| $SAVE | Saves the file shown first, if it has changes. |
+| $SAVEALL | Saves every changed file first. |
+
+$PROMPT, $SAVE and $SAVEALL leave nothing on the command line. Program and Working dir may hold macros too.
+
+@topic call_stack
+@title Call Stack window
+@keywords Call Stack window; call stack, viewing; debugging, call stack; View Source command (Call Stack); Edit Source command (Call Stack)
+@f1 TAppBuilder.CallStackList
+@see debugger; debug_locals; thread_status; inline_values
+
+Choose View|Debug Windows|Call Stack (Ctrl+Alt+S) to display the Call Stack window. While the program is stopped, it lists the calls that led to the point where the current thread stands: the routine it stopped in at the top, the routine that called it under it, and so on back to where the thread began. While the program runs the list is empty.
+
+Each line names a routine and, when the debugger has its source, the file and line of the call: `TForm1.Button1Click (Unit1.pas, line 30)`. A routine the debugger knows no name for is given by its module and address: `kernel32.$7C80B729`.
+
+The line chosen in the list is the frame the debugger looks at: Local Variables lists that routine's variables, the Watch List, Evaluate/Modify and the Debug Inspector work in it, and the Code editor shows the values of its lines ([[inline_values]]). At each stop the top line is chosen again.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| View Source | Makes the chosen call the frame the debugger looks at and shows its line in the Code editor; the keyboard stays in the Call Stack. Double-clicking a line does the same. |
+| Edit Source | The same, with the keyboard in the Code editor at that line. |
+
+The context menu ends with the dock's commands ([[docking]]).
+
+To see the calls of another thread, double-click it in the Thread Status window ([[thread_status]]).
+
+@topic thread_status
+@title Thread Status window
+@keywords Thread Status window; threads, debugging; current thread, changing; Threads command (View Debug Windows)
+@f1 TAppBuilder.ThreadList
+@see call_stack; debugger; dbg_eventlog
+
+Choose View|Debug Windows|Threads (Ctrl+Alt+T) to display the Thread Status window. While the program is stopped, it has a row for each thread of the program; while the program runs it is empty.
+
+| Column | Meaning |
+|---|---|
+| Thread Id | The thread's ID. The current thread - the one the Call Stack, Local Variables and the CPU window show - is marked with `>`. |
+| State | Stopped: all the threads stand still while the program is stopped. |
+| Status | For the current thread, why the program stopped: Breakpoint, Stepped, Paused, Faulted (an exception), Run to cursor or Entry. The other threads are Runnable. |
+| Location | Where the thread stands: the first routine of its stack that has source, with its file and line; else the nearest routine with a name; else the address and the module. |
+
+Double-click a thread to make it the current thread: the Call Stack, Local Variables and the CPU window show that thread, and the Code editor shows its line.
+
+The window's context menu has the dock's commands ([[docking]]).
+
+@topic modules_window
+@title Modules window
+@keywords Modules window; modules, debugging; DLLs, loaded by the program; packages, loaded by the program; debug information, modules
+@f1 TAppBuilder.ModuleList
+@see add_module; debugger; dbg_eventlog
+
+Choose View|Debug Windows|Modules (Ctrl+Alt+M) to display the Modules window. While the program is stopped, it lists the program file and every DLL and package the program has loaded, by name; while the program runs it is empty.
+
+| Column | Meaning |
+|---|---|
+| Name | The module's file name. |
+| Base Address | The address the module is loaded at, in hexadecimal. |
+| Size | The size of the module in memory, in hexadecimal. |
+| Path | The module's full file name. |
+| Symbols | *Debug info* when the debugger has the module's debug information - its routines, lines and variables -; *Exports* when it knows only the routines the module exports. |
+
+To stop the program when it loads a module, set a module load breakpoint ([[add_module]]). The Event Log records each load and unload when **Module messages** is checked on the Event Log page of Tools|Debugger Options.
+
+The window's context menu has the dock's commands ([[docking]]).
+
+@topic event_log
+@title Event Log window
+@keywords Event Log window; debugging, events; OutputDebugString, Event Log; Add Comment command (Event Log); Save Events to File command
+@f1 TAppBuilder.EventLogList
+@see dbg_eventlog; debugger; breakpoint_properties
+
+Choose View|Debug Windows|Event Log (Ctrl+Alt+V) to display the Event Log window. It records what happens in the program being debugged, one line for each event, the newest at the bottom:
+
+- the start of the process and its end with the exit code (`Process Exit: Process Project1.exe (2412). Exit code: 0`);
+- each module loaded and unloaded, with its base address;
+- each thread started and ended;
+- the text the program sends with `OutputDebugString`, after `ODS:`;
+- each stop at a breakpoint, and what breakpoints log by their **Log message** and **Eval expression**;
+- the program's exceptions, and the number of memory leaks it reported.
+
+The Event Log page of Tools|Debugger Options chooses which of these the log records, how many lines it keeps and their colors ([[dbg_eventlog]]). The lines stay after the program ends; a new run empties the log when **Clear log on run** is checked there.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Clear Events | Empties the log. |
+| Save Events to File | Saves the lines of the log to a text file. |
+| Add Comment | Asks for a line of text and adds it to the log, for example to mark where a test begins. |
+| Properties | Opens the Event Log page of Tools\\|Debugger Options. |
+
+The context menu ends with the dock's commands ([[docking]]).
+
+@topic fpu_window
+@title FPU window
+@keywords FPU window; floating-point unit, debugging; FPU registers; FPU status word; FPU control word
+@f1 TAppBuilder.FpuList
+@see cpu_view; debugger
+
+Choose View|Debug Windows|FPU (Ctrl+Alt+F) to display the FPU window. While the program is stopped, it shows the state of the floating-point unit for the current thread; while the program runs it is empty.
+
+| Item | Meaning |
+|---|---|
+| ST0 ... ST7 | The eight registers of the FPU's stack, ST0 at its top. Each line gives the register's tag - Valid, Zero, Special or Empty - and, unless it is empty, its value. |
+| Status | The status word in hexadecimal, then the number of the top register (`TOP`), the condition codes `C3`, `C2`, `C1` and `C0`, and the flags that are set: `ES` (error summary), `SF` (stack fault) and the exceptions that occurred - `IE` invalid operation, `DE` denormal operand, `ZE` zero divide, `OE` overflow, `UE` underflow, `PE` precision. |
+| Control | The control word in hexadecimal, its precision (Single, Double or Extended), its rounding (Round to nearest, Round down, Round up, Truncate) and the masked exceptions (`IM`, `DM`, `ZM`, `OM`, `UM`, `PM`). |
+| Tag | The tag word in hexadecimal. |
+| Error, Data | The address of the last floating-point instruction and of its operand, as selector and offset. |
+
+The window shows the state; it does not change it. Its context menu has the dock's commands ([[docking]]).
+
+@topic breakpoint_list
+@title Breakpoint List window
+@keywords Breakpoint List window; breakpoints, listing; breakpoints, enabling and disabling; breakpoints, groups; Breakpoints command (View Debug Windows)
+@f1 TBreakpointsView
+@see breakpoint_properties; add_module; debugger
+
+Choose View|Debug Windows|Breakpoints (Ctrl+Alt+B) to display the Breakpoint List, the tab *Breakpoints* of the dock. It lists every breakpoint you have set:
+
+- a **source breakpoint** stops the program at a line of your code; click the gutter of the Code editor or press F5 there to set or remove one;
+- an **address breakpoint** stops it at a machine instruction;
+- a **data breakpoint** stops it when it writes to a place in memory;
+- a **module load breakpoint** stops it when it loads a DLL or package.
+
+D6 Studio keeps each project's breakpoints and loads them again when you open the project.
+
+| Column | Meaning |
+|---|---|
+| Filename/Address | The file of a source breakpoint, the address of an address or data breakpoint, the module of a module load breakpoint. |
+| Line/Length | The line of a source breakpoint; the number of bytes a data breakpoint watches. |
+| Condition | The expression that must be true for the breakpoint to count. |
+| Action | What a hit does: Break, Log message, Eval expression, Enable group or Disable group with the group's name, Ignore subsequent exceptions, Handle subsequent exceptions. |
+| Pass Count | How many counted hits make one stop; 0 stops at every one. |
+| Group | The group the breakpoint belongs to. |
+
+The check box before a breakpoint enables it: a disabled breakpoint stays in the list but never stops the program. Press Del to delete the selected breakpoint and Enter to open its properties.
+
+# Context menu of a breakpoint
+
+| Command | Description |
+|---|---|
+| Enabled | Enables or disables the breakpoint. |
+| Delete | Deletes the breakpoint. |
+| View Source | Shows the breakpoint's line in the Code editor - for an address breakpoint the line its instruction belongs to -; the keyboard stays in the list. Double-clicking the breakpoint does the same. |
+| Edit Source | The same, with the keyboard in the Code editor at that line. |
+| Properties | Opens the dialog box of the breakpoint's settings ([[breakpoint_properties]]; for a module load breakpoint [[add_module]]). |
+| Breakpoints | The commands of the list, below. |
+
+# Context menu of the list
+
+Right-click the list outside a breakpoint for these commands:
+
+| Command | Description |
+|---|---|
+| Add | Source Breakpoint, Address Breakpoint or Data Breakpoint: opens the dialog box for a new breakpoint of that kind ([[breakpoint_properties]]). |
+| Delete All | Deletes every breakpoint. |
+| Disable All, Enable All | Disable or enable every breakpoint. |
+| Disable Group, Enable Group | Ask for a group in a list and disable or enable the breakpoints of that group. |
+
+The context menus end with the dock's commands ([[docking]]).
+
+@topic breakpoint_properties
+@title Breakpoint Properties dialog box
+@where Run|Add Breakpoint
+@keywords Breakpoint Properties dialog box; Add Source Breakpoint dialog box; Add Address Breakpoint dialog box; Add Data Breakpoint dialog box; breakpoints, conditions; breakpoints, actions
+@f1 TSourceBPDlg
+@see breakpoint_list; add_module; event_log
+@link breakpoint_list Breakpoint List window
+
+This dialog box sets where a breakpoint is and what it does when the program reaches it. It has three forms, one for each kind of breakpoint:
+
+- **Add Source Breakpoint**, **Add Address Breakpoint** and **Add Data Breakpoint** open from Run|Add Breakpoint and from Add in the Breakpoint List's context menu. A new source breakpoint starts at the line of the cursor in the Code editor.
+- **Source Breakpoint Properties**, **Address Breakpoint Properties** and **Data Breakpoint Properties** open from Properties in the Breakpoint List (or Enter there) for the selected breakpoint.
+
+# Where the breakpoint is
+
+| Option | Description |
+|---|---|
+| Filename | Source breakpoint: the unit or file the line is in. |
+| Line number | Source breakpoint: the line, from 1. |
+| Address | Address and data breakpoints: a hexadecimal address, with or without `$`, or while the program is stopped an expression whose value is an address, such as `@Total` or a pointer variable. An address breakpoint stops before the instruction at that address runs. |
+| Length | Data breakpoint: how many bytes are watched, 1, 2 or 4. The address must be a multiple of the length. The program stops right after an instruction writes to those bytes. |
+
+# When it stops
+
+| Option | Description |
+|---|---|
+| Condition | An expression evaluated each time the program reaches the breakpoint, such as `I > 100`. The hit counts only when it is true (not zero, not False, not nil). A condition that cannot be evaluated stops the program and says why in the Event Log. Left empty, every hit counts. |
+| Pass count | Stops at every Nth counted hit: 3 stops at the third, the sixth and so on. 0 or 1 stops at every hit. |
+| Group | A name that puts the breakpoint into a group, so that a whole group can be enabled or disabled at once. The list holds the groups there are. |
+
+# Actions
+
+Click **Advanced >>** to show what the breakpoint does at a counted hit (**<< Advanced** hides it again). The dialog box opens with them shown for a breakpoint that already has actions.
+
+| Option | Description |
+|---|---|
+| Break | Stops the program. Uncheck it for a breakpoint that only logs or switches groups and lets the program run on. Checked by default. |
+| Ignore subsequent exceptions | From this hit on, exceptions do not stop the program. |
+| Handle subsequent exceptions | From this hit on, exceptions stop the program again, as the Debugger Options say. |
+| Log message | A text written to the Event Log at each counted hit: `Breakpoint Message: ...`. |
+| Eval expression | An expression evaluated at each counted hit, which may call code of your program. |
+| Log result | Writes the expression and its value to the Event Log: `Breakpoint Expression Count: 12`. |
+| Enable group | Enables the breakpoints of the group named here. |
+| Disable group | Disables the breakpoints of the group named here. |
+
+When something is missing or wrong - no file name, a line below 1, an address that cannot be read, a length other than 1, 2 or 4, a negative pass count - OK says so and puts the cursor in the box concerned.
+
+@topic add_module
+@title Add Module dialog box
+@where Run|Add Breakpoint|Module Load Breakpoint
+@keywords Add Module dialog box; module load breakpoints; breakpoints, module load; Module Load Breakpoint command
+@f1 TAddModuleDlg
+@see breakpoint_list; modules_window
+
+Use the Add Module dialog box to stop your program when it loads a DLL, a package, an ActiveX control or another program file as a module. Choose Run|Add Breakpoint|Module Load Breakpoint to open it. **Properties** in the Breakpoint List opens it again for a module load breakpoint, titled *Module Load Breakpoint Properties*.
+
+| Option | Description |
+|---|---|
+| Module Name | The module: a full file name, or a file name with or without its extension (`MyPlugin.dll`, `MyPlugin`). The list holds the names you gave before. |
+| Browse | Chooses the module file (`.dll`, `.bpl`, `.ocx`, `.exe`). |
+
+When the program loads a module of that name, the debugger stops it as soon as Windows has mapped the module, before the module's own initialization code runs. You can then set breakpoints in the module's code before any of it runs.
+
+The breakpoint appears in the Breakpoint List with the module's name ([[breakpoint_list]]).
+
+@topic attach_process
+@title Attach to Process dialog box
+@where Run|Attach to Process
+@keywords Attach to Process dialog box; attaching to a process; processes, debugging running; Show System Processes check box; Computer (Attach to Process); Find (Attach to Process); filtering processes
+@f1 TAttachDlg
+@see debugger; modules_window; remote_debugging
+
+Use the Attach to Process dialog box to put a program that is already running under the integrated debugger. Choose Run|Attach to Process to open it; the command is available while no program is being debugged.
+
+| Option | Description |
+|---|---|
+| Computer | The computer whose processes are listed. Its list offers *This computer*, the computers of D6 Studio Remote Debugger you reached before - for a Run on a remote machine or here - and the Remote Host of the active project's Run Parameters. You can also type a computer's name or IP address, followed by `:port` when D6 Studio Remote Debugger there does not listen on port 64711. The list of processes is read when you choose a computer, press Enter, leave the box or choose Refresh, and the box keeps the computer of your last attach. See [[remote_debugging]]. |
+| *(the line under Computer)* | Which computer the list is of - its name, its Windows version and where it was reached - or, in red, why it could not be read. |
+| Find | Asks the network which computers run D6 Studio Remote Debugger. Each one that answers within a second is shown in a menu with its name, Windows version and address; choose one to list its processes. A computer whose D6 Studio Remote Debugger is in use by another copy of D6 Studio is shown but cannot be chosen. |
+| Filter | Shows only the processes whose name, process ID, window title or path contain what you type, and chooses the first of them, so that Enter attaches to it. The arrow keys move on to the list. |
+| *(the list)* | The processes you can attach to: their icon (on another computer the same icon for all), Process name, PID (process ID), the Title of their main window and Path. Click a column header to sort by it. Only 32-bit processes are listed. |
+| Show System Processes | Lists every 32-bit process. Unchecked, the list holds only your own programs: those of your Windows session, outside the Windows folder, whose file D6 Studio can read. The debugger itself - D6 Studio, or D6 Studio Remote Debugger on the other computer - is never listed. |
+
+| Button | Description |
+|---|---|
+| Refresh | Reads the list of processes again. |
+| Attach | Attaches the debugger to the chosen process. Double-clicking a process does the same. |
+| Cancel | Closes the dialog box. |
+| Help | Shows this topic. |
+After the attach the program runs on. Use Program Pause to stop it, breakpoints in its source when the debugger finds its debug information, Detach From Program to let it go on alone, or Program Reset to end it.
+
+@topic remote_debugging
+@title Remote debugging
+@where Run|Parameters (Remote page); Run|Attach to Process
+@keywords remote debugging; D6 Studio Remote Debugger; D6RemoteDebugger.exe; debugging on another computer; Windows XP, debugging on
+@see run_parameters; attach_process; debugger
+@link run_parameters Run Parameters dialog box
+@link attach_process Attach to Process dialog box
+
+The integrated debugger can debug a program on another computer of your network, with the same commands, breakpoints and windows as on this one. On the other computer runs **D6 Studio Remote Debugger**, `D6RemoteDebugger.exe`, from Delphi 7's Bin folder. It needs nothing else there: no Delphi 7, no D6 Studio, and Windows XP or later.
+
+# Setting up the other computer
+
+1. Copy `D6RemoteDebugger.exe` into any folder of the other computer and start it. Its window shows the address and the port it listens on - port 64711 by default - and a log of what it does.
+2. When Windows Firewall asks, let it accept connections from your network. D6 Studio's Find reaches it through UDP port 64711; on Windows XP, an exception for the program covers it.
+3. To debug programs that run as administrator, start it as administrator; its window says so when it does not run that way.
+
+As with Delphi 7's Remote Debug Server, whoever can reach its port can debug programs on that computer with its rights: use it on a network you trust. Only one copy of D6 Studio can use it at a time.
+
+**Listen on** chooses one of the computer's addresses or all of them, **Port** the port; **Apply** takes both. **Start with Windows** starts it at sign-in, in the notification area. **Hide**, the window's close button and minimizing put it into the notification area, whose icon shows a balloon when D6 Studio connects; double-click the icon to show the window again. **Exit** ends it; a program it is debugging runs on without the debugger. On a command line it takes `-Minimized`, `-Hidden` (no window and no icon), `-Address` and `-Port`.
+
+# Debugging a program there
+
+1. On the Remote page of Run|Parameters, enter the path the program is to have there as **Remote Path** and the computer as **Remote Host**, and check **Debug project on remote machine**.
+2. Choose Run|Run, or step into the program. The Event Log names the computer and its Windows version.
+
+Before the program starts there, D6 Studio sends it to **Remote Path**, with the run-time packages it uses when it is built with them (and `borlndmm.dll` for `ShareMem`) beside it: each file only when the one there differs, so a second Run sends nothing that did not change. For a DLL or package project, the host application goes to Remote Path and the project's DLL or package beside it. The Event Log lists what was sent. The packages are the ones the program would load here: from the project's output folder, its packages' output folder, Delphi 7's Bin folder or Windows' system folder. A file that is in use there - the program still running - cannot be replaced: D6 Studio says so and does not start the program.
+
+To debug a program that already runs there, choose the computer in the **Computer** box of Run|Attach to Process, or let **Find** look for it on the network.
+
+The debug information comes from this computer: from the program you built, and for its DLLs and packages from the same files in its output folder, its packages' output folder and Delphi 7's Bin folder. The debugger uses a file only when it is the same build as the one running there. When the program there is another build, the Event Log says *No debug information*, and the debugger still shows its threads, modules, the CPU window and the call stack by the modules' exported names.
+
+If the connection breaks, the debugging session ends, and the program runs on there without the debugger: the debugger's breakpoints are taken out first, and a function Evaluate/Modify was running in it ends before its thread goes on from where it stood.
+
+@topic add_exception_range
+@title Add Exception Range dialog box
+@where Tools|Debugger Options
+@keywords Add Exception Range dialog box; exception codes, adding (debugger); OS exceptions, adding
+@f1 TExceptRangeDlg
+@see dbg_osexceptions
+@link dbg_osexceptions OS Exceptions page
+
+Use the Add Exception Range dialog box to add an exception code, or a range of codes, to the list of the OS Exceptions page of Tools|Debugger Options. It opens from the page's **Add** button.
+
+| Option | Description |
+|---|---|
+| Range Low | The first exception code of the range, in hexadecimal: `C0000005`, `$C0000005` or `0xC0000005`. |
+| Range High | The last code of the range, in hexadecimal, not below Range Low. Leave it empty to add the code of Range Low alone. |
+
+OK checks both codes and says what is wrong when one is not a hexadecimal number from 0 to FFFFFFFF or the range is reversed. The new entry is listed as *User defined*, handled by the debugger and run unhandled on resume; choose it on the OS Exceptions page to change that.
+
+@topic run_parameters
+@title Run Parameters dialog box
+@where Run|Parameters
+@keywords Run Parameters dialog box; command line, program; host application; working directory, debugging; environment variables, program; Load button (Run Parameters); Remote page (Run Parameters)
+@f1 TRunParamsDlg
+@see debugger; attach_process; remote_debugging
+@link debugger The integrated debugger
+
+Choose Run|Parameters to open the Run Parameters dialog box, where you set how the active project's program is started by Run, Run Without Debugging and the profiler: its command line, the program to start for a library or package, the folder it starts in and its environment. The settings are saved with the project's options.
+
+# Local page
+
+| Option | Description |
+|---|---|
+| Host Application | The program to start instead of the project's own. A DLL or package project needs one - the program that loads it -; Run refuses to start without it. **Browse** chooses the program. |
+| Parameters | The command line the program gets. The list holds the command lines you used before. |
+| Use Launcher Application | Kept with the project for Delphi 7, with the launcher's command line in the box below it. D6 Studio starts the program itself. |
+| Working Directory | The folder the program starts in. Empty, it starts in the folder of the program it runs (under the debugger, the project's output folder). The **...** button chooses the folder. |
+
+# Remote page
+
+Debugs the program on another computer, through D6 Studio Remote Debugger running there ([[remote_debugging]]).
+
+| Option | Description |
+|---|---|
+| Remote Path | The path of the program on the other computer, as that computer sees it: `C:\Test\Project1.exe`. For a DLL or package project, the path of the host application there. D6 Studio sends the program there, with its run-time packages, when the copy there differs. |
+| Remote Host | The other computer's name or IP address, followed by `:port` when D6 Studio Remote Debugger does not listen on port 64711. |
+| Parameters | The command line the program gets there. |
+| Debug project on remote machine | Run, Step Over, Trace Into, Run to Cursor and Load debug the program on the other computer. It starts in its own folder there. |
+| Remote launcher | Kept with the project for Delphi 7. |
+
+# Environment Block page
+
+| Option | Description |
+|---|---|
+| System variables | The environment variables of the IDE, which a program started from it inherits. **Add Override** copies the selected one into User overrides to give it another value for this project. |
+| User overrides | The variables this project's program gets with its own values, or in addition to the system's. **New**, **Edit** and **Delete** change the list; double-click an override to edit it. |
+| Include System Variables | Gives the program the system variables together with the overrides. Unchecked, the program gets the overrides alone. Checked by default. |
+
+The variables are kept with the project. The environment variables of Tools|Environment Options apply to the program as well, as long as Include System Variables is checked.
+
+# Buttons
+
+| Button | Description |
+|---|---|
+| Load | Saves the settings, compiles the project and starts its program under the debugger, stopped at its first line, so that you can set breakpoints or step from the start. |
+| OK | Saves the settings. |
+| Cancel | Closes the dialog box without saving. |
+
+@topic evaluate_modify
+@title Evaluate/Modify dialog box
+@where Run|Evaluate/Modify
+@keywords Evaluate/Modify dialog box; expressions, evaluating (debugger); variables, changing while debugging; Modify button (Evaluate/Modify)
+@f1 TEvalDlg
+@see watch_properties; debug_inspector; debug_visualizers
+
+The Evaluate/Modify dialog box works out the value of any expression in the stopped program and can store a new value into a variable. Choose Run|Evaluate/Modify (Ctrl+F7), or Evaluate/Modify in the Code editor's context menu, while the program is stopped. The selected text, or else the expression at the cursor, is filled in and evaluated at once.
+
+| Option | Description |
+|---|---|
+| Expression | The expression: a variable, a field, an element, a calculation, a function call. Its value is worked out in the routine whose frame the Call Stack shows. A format specifier after a comma - `,h` hexadecimal, `,d`, `,c`, `,s`, `,p` - chooses how the value is written ([[watch_properties]]). |
+| Result | The value, or the evaluator's message when the expression cannot be evaluated. The debugger's visualizers write dates, colors, string lists, Variants and sets in a readable form ([[debug_visualizers]]). |
+| New value | The value to store into the expression: a constant or another expression of the program. |
+
+| Button | Description |
+|---|---|
+| Evaluate | Evaluates the expression and shows its value in Result (Enter). |
+| Modify | Stores New value into the expression, then evaluates it again. The debug windows show the new value. |
+| Close | Closes the dialog box. |
+
+Evaluating may call code of your program: functions, methods and properties read through a getter run in the stopped program, and what they change stays changed. Only something that has a place in memory or a register - a variable, a field, an element, `P^` - can be modified.
+
+@topic debug_inspector
+@title Debug Inspector
+@where Run|Inspect
+@keywords Debug Inspector; inspecting, objects (debugger); Inspect command (Run menu); Descend command (Debug Inspector); Type Cast command (Debug Inspector); Show Dynamic Properties command
+@f1 TSdInspectorView
+@see evaluate_modify; debug_locals; watch_list
+
+The Debug Inspector shows one expression of the stopped program in detail: an object with its fields, methods and properties, a record with its fields, an array with its elements. It is a view of the dock, a tab beside the Components view.
+
+To inspect an expression, choose Run|Inspect, **Inspect** in the Code editor's context menu (Alt+F5) or **Inspect** in the Local Variables window, and give the expression; the selected text, or else the expression at the cursor, is filled in. The commands are available while the program is stopped.
+
+The view has, from top to bottom:
+
+- the expression, in a box that holds the twenty expressions you inspected last: choose one, or type another and press Enter;
+- the value of the expression;
+- the tabs **Data** (the fields of an object or record, the elements of an array, or the value itself for a simple type), **Methods** (the methods of an object's class, with their parameters) and **Properties** (an object's properties with their values);
+- the rows of the tab, each with its name and value;
+- the type of the chosen row.
+
+The view is filled again at every stop and is empty while the program runs. Evaluating it may call code of your program, such as the getters of properties.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Change | Asks for a new value for the chosen row and stores it. |
+| Sort By | Declaration Order or Name: the order of the rows. |
+| Show Dynamic Properties | Lists the properties that are read by a method as well, and calls those methods for their values. Checked by default. |
+| Inspect, Descend | Inspect the chosen row in place of the expression shown, which stays in the expression's list. Double-clicking a row does the same. |
+| New Expression | Asks for another expression to inspect. |
+| Type Cast | Asks for a type and inspects the expression as that type: `TButton(Sender)`. |
+
+The context menu ends with the dock's commands ([[docking]]).

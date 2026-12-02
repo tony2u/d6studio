@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdInputDlg;
 
-{ D7 Studio - a prompt and one line of text: Go to Line Number, Watch Properties, the
+{ D6 Studio - a prompt and one line of text: Go to Line Number, Watch Properties, the
   condition of a breakpoint; in Unicode (ExecuteWide) for a WideString property of the Object
   Inspector - then a rich edit (RichEdit 2.0 keeps its text in UTF-16) takes the place of the edit. }
 

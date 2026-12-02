@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,12 +9,12 @@
 
 unit SdCodeExplorer;
 
-{ D7 Studio - the Code Explorer: Delphi 7's. A view made once (TSdView: its tree, menu, actions and
+{ D6 Studio - the Code Explorer: Delphi 7's. A view made once (TSdView: its tree, menu, actions and
   timers in the .dfm), docked by the IDE. Its picture of the unit is TCodeInsight.GetExplorer's; the
   categories, the order, the texts and the bold items follow Environment Options | Explorer
   (SdEnvOptions). What reaches beyond the view - the source shown in the editor, New and Rename
   writing it, the picture made again, View Editor, Properties - the IDE carries out (the On...
-  events); the dock's commands at the menu's end are the IDE's too (TMainForm.AddDockItems). }
+  events); the dock's commands at the menu's end are the IDE's too (TAppBuilder.AddDockItems). }
 
 interface
 

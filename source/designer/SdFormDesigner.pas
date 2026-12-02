@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormDesigner;
 
-{ D7 Studio - the form designer.
+{ D6 Studio - the form designer.
 
   One TFormDesigner per form unit.  The design root is a real VCL form whose class is a
   Borland proxy class (Proxies.pas in designide70.bpl) named after the user's form class, so
@@ -442,6 +442,9 @@ type
     { ... the editors let go (their package unloads: their verbs' items are gone first) }
     procedure ReleaseVerbs;
     function AddComponent(AClass: TComponentClass; AParent: TComponent; ALeft, ATop, AWidth, AHeight: Integer): TComponent;
+    { a component added after Prev (one of the root's): in Prev's container - a non-visual one's is
+      the root -, Step px right of and below it }
+    function AddComponentAfter(AClass: TComponentClass; Prev: TComponent; Step: Integer): TComponent;
     { a component dragged from the Components view: the designed control under a screen point
       (nil: not on the visible form), and the component dropped there }
     function ControlAtScreen(const ScreenPt: TPoint): TControl;
@@ -825,7 +828,7 @@ type
   TFormWriter = class(TWriter);     // its protected WritePrefix and WriteValue
 
 { a form's binary data (from its signature on) copied from Input to Output with every string that
-  has characters beyond ASCII as a WideString. D7 Studio's text is UTF-8 (UTF-8 mode),
+  has characters beyond ASCII as a WideString. D6 Studio's text is UTF-8 (UTF-8 mode),
   and the VCL writes such a string as its bytes (TWriter.WriteString sees no difference between it
   and its UTF-8); Delphi's writer (ObjectBinaryToText) writes a WideString in Delphi's Unicode
   notation, #954#945... - as Delphi 7 writes a form with characters beyond ASCII. The form file
@@ -1705,7 +1708,7 @@ begin
   CH := ClientHeight;
   SetWindowLong(Handle, GWL_STYLE, Longint(S));
   SetWindowLong(Handle, GWL_EXSTYLE, Longint(E));
-  SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE);
+  UIFrameChanged(Self);
   if (ClientWidth <> CW) or (ClientHeight <> CH) then
   begin
     ClientWidth := CW;
@@ -1829,8 +1832,7 @@ begin
   if (WR.Left <> FHitOrigin.X) or (WR.Top <> FHitOrigin.Y) then
   begin
     FHitOrigin := WR.TopLeft;
-    SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or
-      SWP_NOACTIVATE);
+    UIFrameChanged(Self);
   end;
   inherited;
   if FBarHeight > 0 then
@@ -1861,8 +1863,7 @@ begin
   if not HandleAllocated then Exit;
   if BarWanted then Want := GetSystemMetrics(SM_CYMENU) else Want := 0;
   if Want <> FBarHeight then
-    SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or
-      SWP_FRAMECHANGED)
+    UIFrameChanged(Self)
   else
     PaintBar;
 end;
@@ -1936,9 +1937,9 @@ end;
 procedure TRawWnd.WndProc(var Msg: TMessage);
 var
   PS: TPaintStruct;
-  DC, MemDC: HDC;
+  DC: HDC;
   R: TRect;
-  Bmp, OldBmp: HBITMAP;
+  B: TUIBuffer;
 begin
   case Msg.Msg of
     WM_PAINT:
@@ -1946,19 +1947,12 @@ begin
         DC := BeginPaint(FHandle, PS);
         try
           Windows.GetClientRect(FHandle, R);
-          if (R.Right > 0) and (R.Bottom > 0) then
-          begin
-            MemDC := CreateCompatibleDC(DC);
-            Bmp := CreateCompatibleBitmap(DC, R.Right, R.Bottom);
-            OldBmp := SelectObject(MemDC, Bmp);
-            try
-              Paint(MemDC);
-              BitBlt(DC, 0, 0, R.Right, R.Bottom, MemDC, 0, 0, SRCCOPY);
-            finally
-              SelectObject(MemDC, OldBmp);
-              DeleteObject(Bmp);
-              DeleteDC(MemDC);
-            end;
+          if UIBufferBegin(DC, R, B) then
+          try
+            Paint(B.MemDC);
+            UIBufferCopy(B);
+          finally
+            UIBufferFree(B);
           end;
         finally
           EndPaint(FHandle, PS);
@@ -2291,7 +2285,7 @@ begin
   inherited Create(AOwner);
   FBordered := True;
   TabStop := True;
-  ParentColor := True;                 // the designer's colour is the ground it lies on (D7 Studio:
+  ParentColor := True;                 // the designer's colour is the ground it lies on (D6 Studio:
                                        // the centre's, through the page); the stage and the ground of
                                        // the designed form's frame take it (TSdDesignForm.StageColor)
   BorderStyle := bsNone;               // no classic sunken edge: the flat border of CreateParams
@@ -6411,6 +6405,25 @@ begin
   end;
 end;
 
+function TFormDesigner.AddComponentAfter(AClass: TComponentClass; Prev: TComponent; Step: Integer): TComponent;
+var
+  Parent: TComponent;
+  P: TPoint;
+begin
+  if Prev is TControl then
+  begin
+    Parent := TControl(Prev).Parent;
+    P := Point(TControl(Prev).Left, TControl(Prev).Top);
+  end
+  else
+  begin
+    Parent := nil;
+    P := DesignPos(Prev);
+  end;
+  if (Parent = nil) or (Parent = FForm) then Parent := FRoot;
+  Result := AddComponent(AClass, Parent, P.X + Step, P.Y + Step, 0, 0);
+end;
+
 { C (perhaps freed already) is still one of the root's components; compared as a pointer }
 function TFormDesigner.RootOwns(C: TComponent): Boolean;
 var
@@ -6668,7 +6681,7 @@ begin
     raise EComponentError.CreateFmt('''%s'' is not a valid component name', [NewName]);
   if (AComponent = nil) or (AComponent = FRoot) then
   begin
-    { the form itself: Form1 -> MainForm also renames the class TForm1 -> TMainForm }
+    { the form itself: Form1 -> MainForm also renames the class TForm1 -> TAppBuilder }
     if (CurName <> '') and (NewName <> '') and not SameText(CurName, NewName) then
     begin
       if FRoot.FindComponent(NewName) <> nil then

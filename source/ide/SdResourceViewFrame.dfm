@@ -33,6 +33,7 @@ inherited SdResourceView: TSdResourceView
     Caption = 'Resources'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 2

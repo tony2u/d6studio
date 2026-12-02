@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdResPropsDlg;
 
-{ D7 Studio - the Resources view's Properties of a resource: its type
+{ D6 Studio - the Resources view's Properties of a resource: its type
   (data only: RCDATA, a standard type or a name of its own), its name - a number from 1 to 65535
   or a name - and its language. OK asks Check whether the values are right while the dialog is
   still open. }

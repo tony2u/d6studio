@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSciPeek;
 
-{ D7 Studio - Peek Definition's window: a code editor laid into the code editor's text under a line
+{ D6 Studio - Peek Definition's window: a code editor laid into the code editor's text under a line
   (TSciInset), so the lines after it move down and it scrolls with them. A header - the file's name,
   its line, a close box - over a Scintilla window of its own (TSciPeekView) that shows another file's
   editor, or a second view of the document the host window shows (TSciEdit.ShareDocument) when the
@@ -50,8 +50,7 @@ type
     FShared: TSciEdit;          // the second view of the host's document it shows (nil: none)
     FTitle: string;             // the header: the file's name ...
     FNote: string;              // ... and after it, in grey, its line
-    FHot: TSciPeekPart;         // the part under the pointer
-    FDown: TSciPeekPart;        // ... pressed
+    FBoxes: TSdPressBoxes;      // the header's parts that act on a click: 0 the close box, 1 the file's name
     FOnClose: TNotifyEvent;
     FOnPromote: TNotifyEvent;
     FOnEscape: TSciPeekEscapeEvent;
@@ -60,10 +59,10 @@ type
     function HeaderHeight: Integer;
     procedure SetLines(Value: Integer);
     function PartRect(Part: TSciPeekPart): TRect;
-    function PartAt(X, Y: Integer): TSciPeekPart;
-    procedure SetHot(Part: TSciPeekPart);
+    function BoxOf(Index: Integer; out R: TRect): Boolean;
     procedure Layout;
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
+    procedure WMCaptureChanged(var Message: TMessage); message WM_CAPTURECHANGED;
     procedure WMSetCursor(var Message: TWMSetCursor); message WM_SETCURSOR;
     procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
     procedure WMFree(var Message: TMessage); message WM_SCIPEEKFREE;
@@ -105,7 +104,7 @@ type
 implementation
 
 uses
-  SysUtils, Math, SdEditorThemes, SdEditorOptions;
+  SysUtils, Math, Forms, SdEditorThemes, SdEditorOptions;
 
 const
   HeaderPad = 4;                 // above and below the header's text
@@ -138,11 +137,13 @@ begin
   FView.Borderless := True;
   FView.TabStop := True;
   FView.Parent := Self;
+  FBoxes := TSdPressBoxes.Create(Self, BoxOf);
 end;
 
 destructor TSciPeek.Destroy;
 begin
   ReleaseEdit;
+  FBoxes.Free;
   inherited Destroy;
 end;
 
@@ -213,10 +214,11 @@ begin
   if Assigned(FOnClose) then FOnClose(Self);
 end;
 
-{ the control's font measured on the screen: also before the control has a window }
+{ the control's font measured on the screen: also before the control has a window; at least the
+  close box and a pixel above and below it }
 function TSciPeek.HeaderHeight: Integer;
 begin
-  Result := UIFontHeight(Font) + 2 * HeaderPad;
+  Result := Max(UIFontHeight(Font) + 2 * HeaderPad, UICloseBoxSize + 2);
 end;
 
 function TSciPeek.HeightFor(Lines, LineHeight: Integer): Integer;
@@ -259,7 +261,8 @@ begin
   Result := HeightFor(FLines, LineHeight);
 end;
 
-{ the header's parts: the file's name (its text) and the close box at the right, as high as the text }
+{ the header's parts: the file's name (its text) and the close box at the right - a caption's
+  size (UICloseBoxSize), in the header's middle }
 function TSciPeek.PartRect(Part: TSciPeekPart): TRect;
 var
   H, S: Integer;
@@ -268,8 +271,8 @@ begin
   case Part of
     ppClose:
       begin
-        S := H - 2 * (HeaderPad - 1);
-        Result := Bounds(ClientWidth - 1 - HeaderPad - S, 1 + HeaderPad - 1, S, S);
+        S := UICloseBoxSize;
+        Result := Bounds(ClientWidth - 1 - HeaderPad - S, 1 + (H - S) div 2, S, S);
       end;
     ppTitle:
         Result := Bounds(1 + TextIndent, 1 + HeaderPad, FTitleWidth, H - 2 * HeaderPad);
@@ -278,23 +281,16 @@ begin
   end;
 end;
 
-function TSciPeek.PartAt(X, Y: Integer): TSciPeekPart;
-var
-  P: TPoint;
+{ FBoxes' boxes: 0 the close box, 1 the file's name while there is one }
+function TSciPeek.BoxOf(Index: Integer; out R: TRect): Boolean;
 begin
-  P := Point(X, Y);
-  if PtInRect(PartRect(ppClose), P) then Result := ppClose
-  else if (FTitle <> '') and PtInRect(PartRect(ppTitle), P) then Result := ppTitle
-  else Result := ppNone;
-end;
-
-procedure TSciPeek.SetHot(Part: TSciPeekPart);
-begin
-  if Part = FHot then Exit;
-  FHot := Part;
-  { the parts that act on a click: Windows' link hand at once (WMSetCursor keeps it) }
-  if Part in [ppTitle, ppClose] then Windows.SetCursor(LoadCursor(0, IDC_HAND));
-  Invalidate;
+  case Index of
+    0: R := PartRect(ppClose);
+    1: R := PartRect(ppTitle);
+  else
+    R := Rect(0, 0, 0, 0);
+  end;
+  Result := (Index = 0) or ((Index = 1) and (FTitle <> ''));
 end;
 
 { the frame in the accent colour around it, the header on a tint of it over the text's ground with a grey line under it:
@@ -306,7 +302,6 @@ var
   Ground, Fore, Accent, Head: TColor;
   R, T: TRect;
   H: Integer;
-  State: TUIButtonState;
 begin
   DC := C.Handle;
   Ground := ElementBack(EditorOptions.Colors, eePlainText);
@@ -323,7 +318,7 @@ begin
   T := Rect(1 + TextIndent, 1 + HeaderPad, PartRect(ppClose).Left - HeaderPad, 1 + H - HeaderPad);
   if FTitle <> '' then
   begin
-    if FHot = ppTitle then C.Font.Style := [fsUnderline];
+    if FBoxes.Hot = 1 then C.Font.Style := [fsUnderline];
     SetBkMode(DC, TRANSPARENT);
     UIText(DC, FTitle, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, Fore);
     C.Font.Style := [];
@@ -332,24 +327,26 @@ begin
   end;
   if FNote <> '' then
     UIText(DC, FNote, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, UIBlend(Fore, Head, 55));
-  if FDown = ppClose then State := bsDown
-  else if FHot = ppClose then State := bsHot
-  else State := bsNormal;
-  UIDrawCloseBox(DC, PartRect(ppClose), State, Fore);
+  UIDrawCloseBox(DC, PartRect(ppClose), FBoxes.State(0), Fore);
 end;
 
 procedure TSciPeek.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  Was: Integer;
 begin
   inherited MouseMove(Shift, X, Y);
-  SetHot(PartAt(X, Y));
+  Was := FBoxes.Hot;
+  FBoxes.Move(X, Y);
+  { the parts that act on a click: Windows' link hand at once (WMSetCursor keeps it) }
+  if (FBoxes.Hot >= 0) and (FBoxes.Hot <> Was) then Windows.SetCursor(Screen.Cursors[crHandPoint]);
 end;
 
-{ over the file's name and the close box Windows' link hand (IDC_HAND), not the VCL's crHandPoint }
+{ over the file's name and the close box the link hand (crHandPoint: Windows' IDC_HAND) }
 procedure TSciPeek.WMSetCursor(var Message: TWMSetCursor);
 begin
-  if (Message.HitTest = HTCLIENT) and (FHot in [ppTitle, ppClose]) then
+  if (Message.HitTest = HTCLIENT) and (FBoxes.Hot >= 0) then
   begin
-    Windows.SetCursor(LoadCursor(0, IDC_HAND));
+    Windows.SetCursor(Screen.Cursors[crHandPoint]);
     Message.Result := 1;
   end
   else
@@ -359,45 +356,40 @@ end;
 procedure TSciPeek.CMMouseLeave(var Message: TMessage);
 begin
   inherited;
-  SetHot(ppNone);
+  if not FBoxes.Pressed then FBoxes.Reset;
+end;
+
+procedure TSciPeek.WMCaptureChanged(var Message: TMessage);
+begin
+  inherited;
+  if UICaptureLost(Self, Message) then FBoxes.Reset;
 end;
 
 procedure TSciPeek.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
   inherited MouseDown(Button, Shift, X, Y);
-  if Button <> mbLeft then Exit;
-  FDown := PartAt(X, Y);
-  if FDown = ppClose then
-  begin
-    MouseCapture := True;
-    Invalidate;
-  end;
+  if (Button = mbLeft) and FBoxes.Press(X, Y) then MouseCapture := True;
 end;
 
 procedure TSciPeek.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  Was: TSciPeekPart;
+  Box: Integer;
 begin
   inherited MouseUp(Button, Shift, X, Y);
   if Button <> mbLeft then Exit;
-  Was := FDown;
-  FDown := ppNone;
+  Box := FBoxes.Release(X, Y);
   MouseCapture := False;
-  Invalidate;
-  if (Was = ppNone) or (PartAt(X, Y) <> Was) then Exit;
-  if Was = ppClose then
-  begin
-    if Assigned(FOnClose) then FOnClose(Self);
-  end
-  else if Assigned(FOnPromote) then
-    FOnPromote(Self);
+  case Box of
+    0: if Assigned(FOnClose) then FOnClose(Self);
+    1: if Assigned(FOnPromote) then FOnPromote(Self);
+  end;
 end;
 
 { a double click on the header opens the file in its page, as its name does }
 procedure TSciPeek.DblClick;
 begin
   inherited DblClick;
-  if (FDown = ppNone) and Assigned(FOnPromote) then FOnPromote(Self);
+  if not FBoxes.Pressed and Assigned(FOnPromote) then FOnPromote(Self);
 end;
 
 end.

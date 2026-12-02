@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,15 +9,15 @@
 
 unit SdEditorThemes;
 
-{ D7 Studio - the code editor's colour themes (Editor Options | Color):
+{ D6 Studio - the code editor's colour themes (Editor Options | Color):
   the elements a theme colours, in groups (Pascal, Editor, Highlighting,
-  Debugger, Code Insight); D7 Studio's built-in themes Light, Dark and Classic; the text a theme
+  Debugger, Code Insight); D6 Studio's built-in themes Light, Dark and Classic; the text a theme
   is kept as - a section of the settings or of a theme file -; and Delphi 7's colours (the 28
-  elements of its Color page) as a theme's: the settings of earlier versions of D7 Studio and
+  elements of its Color page) as a theme's: the settings of earlier versions of D6 Studio and
   Tools | Import Delphi 7 Settings.
 
   A colour clDefault is the element's Default: SdEditorOptions.ElementFore / ElementBack work it
-  out from the theme (the plain text's colours, D7 Studio's Light or Dark for such a ground). A
+  out from the theme (the plain text's colours, D6 Studio's Light or Dark for such a ground). A
   theme keeps a Pascal element's colour that is Plain text's as Default (FollowPlainText), so a
   new Plain text colour changes every element without one of its own.
   This unit needs nothing of the IDE's forms: the import (SdImportOptions) uses it as well. }
@@ -45,7 +45,7 @@ type
     eeRainbow1, eeRainbow2, eeRainbow3, eeUnused, eeCodeLens, eeWarning,
     { Debugger }
     eeExecutionPoint, eeEnabledBreak, eeDisabledBreak, eeInvalidBreak, eeErrorLine, eeInlineValue,
-    eeInlineValueChanged,
+    eeInlineValueChanged, eeProfileHeat, eeCoverageHit, eeCoverageMiss,
     { Code Insight: the completion list }
     eeCompletion, eeCompProcedure, eeCompFunction, eeCompProperty, eeCompVariable,
     eeCompConstant, eeCompType, eeCompUnit, eeCompLabel, eeCompAbstract);
@@ -70,7 +70,7 @@ type
   TEditorThemes = array of TEditorTheme;
 
   { the elements of Delphi 7's Color page, in its order: the keys of its Editor\Highlight (and of
-    D7 Studio's [Editor Highlight] before themes) }
+    D6 Studio's [Editor Highlight] before themes) }
   TDelphiElement = (deWhitespace, deComment, deReservedWord, deIdentifier, deSymbol, deString,
     deNumber, deAssembler, deHotLink, dePlainText, deMarkedBlock, deSearchMatch,
     deExecutionPoint, deEnabledBreak, deDisabledBreak, deInvalidBreak, deErrorLine,
@@ -95,7 +95,8 @@ const
     egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
     egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting, egHighlighting,
     egHighlighting,
-    egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger,
+    egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger, egDebugger,
+    egDebugger, egDebugger,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight,
     egCodeInsight, egCodeInsight, egCodeInsight, egCodeInsight);
   GroupCaptions: array[TEditorGroup] of string = ('Pascal', 'Editor', 'Highlighting', 'Debugger',
@@ -112,7 +113,7 @@ const
     'Identifier declarations', 'Word occurrences', 'Rainbow brackets 1',
     'Rainbow brackets 2', 'Rainbow brackets 3', 'Unused code', 'Code lens', 'Warnings',
     'Execution point', 'Breakpoint', 'Disabled breakpoint', 'Invalid breakpoint', 'Error line',
-    'Inline values', 'Changed inline values',
+    'Inline values', 'Changed inline values', 'Profiler heat', 'Coverage: lines run', 'Coverage: lines not run',
     'Completion list', 'Procedure', 'Function', 'Property', 'Variable', 'Constant', 'Type',
     'Unit', 'Label', 'Abstract method');
   { the keys of a theme's section }
@@ -126,7 +127,7 @@ const
     'BracketMatch', 'BracketUnmatched', 'WordMatch', 'Identifiers', 'Declarations',
     'Occurrences', 'Rainbow1', 'Rainbow2', 'Rainbow3', 'UnusedCode', 'CodeLens', 'Warnings',
     'ExecutionPoint', 'Breakpoint', 'DisabledBreakpoint', 'InvalidBreakpoint', 'ErrorLine',
-    'InlineValues', 'InlineValuesChanged',
+    'InlineValues', 'InlineValuesChanged', 'ProfilerHeat', 'CoverageRun', 'CoverageNotRun',
     'CompletionList', 'CompletionProcedure', 'CompletionFunction', 'CompletionProperty',
     'CompletionVariable', 'CompletionConstant', 'CompletionType', 'CompletionUnit',
     'CompletionLabel', 'CompletionAbstract');
@@ -146,7 +147,7 @@ const
     [epFore], [epFore], [epFore], [epBack], [epFore], [epBack], [epFore], [epFore], [epFore], [epFore], [epFore],
     [epFore],
     [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack], [epFore, epBack],
-    [epFore, epStyle], [epFore, epStyle],
+    [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore], [epFore],
     [epFore, epBack], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle],
     [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle], [epFore, epStyle]);
 
@@ -160,7 +161,7 @@ const
     'Disabled break', 'Invalid break', 'Error line', 'Right margin', 'Float', 'Octal', 'Hex',
     'Character', 'Preprocessor', 'Illegal Char', 'Tags', 'Attribute Names', 'Attribute Values',
     'Scripts');
-  { Delphi 7's Code Insight colours (its Code Insight key; D7 Studio's [Editor] before themes):
+  { Delphi 7's Code Insight colours (its Code Insight key; D6 Studio's [Editor] before themes):
     the completion list's kinds, and its ground }
   DelphiSymbolKeys: array[eeCompProcedure..eeCompAbstract] of string = ('ProcSymbolColor',
     'FuncSymbolColor', 'PropSymbolColor', 'VarSymbolColor', 'ConstSymbolColor',
@@ -222,7 +223,7 @@ function DelphiDefaultColor(E: TDelphiElement; Back: Boolean): TColor;
   user's identifiers only while Delphi's identifiers look as C's (the same RGB), else they are Default. Delphi's Pascal characters (#13)
   are its strings. Then FollowPlainText }
 procedure ColorsFromDelphi(const D: TDelphiColors; var C: TEditorColors);
-{ D7 Studio's text of one element before themes ([Editor Highlight]:
+{ D6 Studio's text of one element before themes ([Editor Highlight]:
   fore,back,bold,italic,underline,default fore,default back - 0 / 1) }
 function DelphiColorFromText(const S: string): TDelphiColor;
 

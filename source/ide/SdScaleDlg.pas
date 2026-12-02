@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdScaleDlg;
 
-{ D7 Studio - Delphi 7's Scale dialog, Edit | Scale: the form and
+{ D6 Studio - Delphi 7's Scale dialog, Edit | Form Designer | Scale: the form and
   its controls scaled by a factor in percent (25 .. 400). }
 
 interface

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdUI;
 
-{ D7 Studio - appearance core.
+{ D6 Studio - appearance core.
   The IDE is drawn with the visual styles of Windows and nothing else:
   the parts the VCL does not draw are painted here through the theme API. Everything is
   expressed in system colours and system/dialog metrics. }
@@ -24,6 +24,8 @@ type
   TUIButtonState = (bsNormal, bsHot, bsDown, bsChecked, bsDisabled);
   { where a strip of tabs lies next to its view: below it, above it, to its left, to its right }
   TUITabSide = (tsBottom, tsTop, tsLeft, tsRight);
+  { edges of a rectangle, named as those sides }
+  TUIEdges = set of TUITabSide;
   { glyphs of the Object Inspector's value buttons }
   TUIGlyph = (ugDropArrow,      // the open tree item's chevron (UIDrawTreeGlyph): value list button
               ugEllipsis);      // three 2 x 2 dots, 2 px apart: dialog button
@@ -70,7 +72,7 @@ var
 
 procedure UIPrepareForm(AForm: TCustomForm);
 { ... for a frame (the sections of the Options dialog): the UI font and, when that has other
-  metrics, a layout for it, and its menus in D7 Studio's look (a popup of the frame is not the
+  metrics, a layout for it, and its menus in D6 Studio's look (a popup of the frame is not the
   dialog's) - frames have no OnCreate: their constructor calls it. Not the flicker
   measures (UIReduceFlicker): a frame made in code has no parent yet; its maker takes them once
   it has one. }
@@ -136,6 +138,9 @@ procedure UIRepaintOnWidth(Control: TWinControl);
 procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer = 0);
 { ... the line above it, Padding pixels of space above the line (a status line under a page) }
 procedure UITopBorder(Control: TWinControl; Padding: Integer; Margin: Integer = 0);
+{ a control's non-client area calculated again (WM_NCCALCSIZE) and painted, at once if it has a window - after a
+  hook or a style changed what its frame is }
+procedure UIFrameChanged(Control: TWinControl);
 { the parts of a page of the file area, as the Diagram tab has them: the tool bar at its top - or the
   strip that holds it with what goes with it (a find
   box) - in the main window's tool-row look: its ground (UIBarColor), 2 px around what it holds,
@@ -227,6 +232,10 @@ function UINonClientFont(Which: TUINonClientFont; var LF: TLogFont): Boolean;
 function UIDragStarted(const From, P: TPoint): Boolean;
 function UICaptureLost(C: TWinControl; const Message: TMessage): Boolean;     // WM_CAPTURECHANGED
 function UIPressEscape(C: TWinControl; const Message: TWMKey): Boolean;       // CN_KEYDOWN
+{ WM_MOUSELEAVE to Wnd once the pointer leaves its client area or enters a child of it: a control that marks
+  what lies under the pointer takes the mark away then (TrackMouseEvent, TME_LEAVE: once - call it again
+  after each WM_MOUSELEAVE) }
+procedure UITrackMouseLeave(Wnd: HWND);
 { the whole wheel notches of a WM_MOUSEWHEEL delta, times PerNotch; the rest stays in Acc for the
   next message (a touch pad sends parts of a notch); a turn the other way drops it }
 function UIWheelSteps(var Acc: Integer; WheelDelta, PerNotch: Integer): Integer;
@@ -271,7 +280,7 @@ type
 { Control's hook of the class AClass (or of one derived from it); nil when it has none }
 function UIFindHook(Control: TWinControl; AClass: TUIWindowHookClass): TUIWindowHook;
 
-{ --- base classes of D7 Studio's own controls ---------------------------------------------------
+{ --- base classes of D6 Studio's own controls ---------------------------------------------------
   TSdControl: a control that paints itself. Windows never erases it: Paint and
   the children cover the client - what lies under children that do not is EraseGround's. Without
   CS_HREDRAW / CS_VREDRAW a new size repaints only what it uncovers; RedrawWhole keeps them for a
@@ -353,15 +362,19 @@ procedure UIFreezeRedraw(Container: TWinControl; Freeze: Boolean; PaintNow: Bool
   for up to 35 ms (the design view: the stage, then the form, then each control) }
 procedure UIBeginSwap(Container: TWinControl);
 procedure UIEndSwap(Container: TWinControl);
+{ between UIBeginSwap and UIEndSwap of Container: Companion, a window outside it that changes with
+  the swap (the file tabs above the centre's pages), reaches the screen neither before the container,
+  and is drawn in the same paint as it - a closed file's tab and its page go together }
+procedure UISwapCompanion(Container, Companion: TWinControl);
 { a container that shows none of its children (the centre without files) is drawn as an empty
   view: its colour, the views' flat border and the icon IconName of the program in the middle,
   Size px (halved while the container is too small for it), in one paint through a buffer }
 procedure UIEmptyView(Container: TWinControl; const IconName: string; Size: Integer);
 { the same with a picture in place of the icon: PictureName, a PNG among the program's RCDATA
   resources, is ink - each pixel's alpha its strength -, drawn in black on a light ground and in
-  white on a dark one, at Opacity per cent: a watermark. It is Height px high at 96 DPI (scaled
-  with the container's DPI) and at most 70 per cent of the container's height and width - smaller
-  with the container -, and not drawn below 100 px (96 DPI) }
+  white on a dark one, at Opacity per cent: a watermark in the container's bottom right corner,
+  12 px (96 DPI) from its edges. It is Height px high at 96 DPI (scaled with the container's DPI),
+  smaller while the container is too small to hold it with those margins }
 procedure UIEmptyPicture(Container: TWinControl; const PictureName: string; Height, Opacity: Integer);
 { the same with a picture in its colours - a photograph, a painting -: PictureName, one among the
   program's RCDATA resources in any format GDI+ reads, over the whole container, without the border
@@ -377,7 +390,7 @@ function UISeparatorColor(Back: TColor): TColor;
 { --- drawing primitives --------------------------------------------------------------------- }
 
 procedure UIFill(DC: HDC; const R: TRect; Color: TColor);
-procedure UIFrame(DC: HDC; const R: TRect; Color: TColor);           // a 1 px frame
+procedure UIFrame(DC: HDC; const R: TRect; Color: TColor; Open: TUIEdges = []);   // a 1 px frame, Open edges left out
 { a colour's swatch before a text in a row from Top to Bottom (the debugger's TColor values): a
   framed square two thirds of the row high at X, empty for clNone and clDefault; UISwatchWidth: the
   width it takes with the gap after it }
@@ -400,6 +413,20 @@ function UITextWidth(DC: HDC; const S: string): Integer;
   screen in one piece. }
 function UIBufferDC(var Buffer: TBitmap; Control: TControl): HDC;
 procedure UIBufferFlush(Buffer: TBitmap; Canvas: TCanvas);
+{ painting once through a bitmap made for it: UIBufferBegin makes a bitmap of R's size for DC
+  (False, nothing made: R is empty) and gives its DC, MemDC, the origin at R's top left - drawn in
+  R's coordinates -; UIBufferCopy puts the origin back (a list box leaves it moved by its scroll)
+  and copies the bitmap to R on DC in one piece; UIBufferFree frees what Begin made (in a finally,
+  after Copy) }
+type
+  TUIBuffer = record
+    Target, MemDC: HDC;
+    R: TRect;
+    Bmp, OldBmp: HBITMAP;
+  end;
+function UIBufferBegin(DC: HDC; const R: TRect; var B: TUIBuffer): Boolean;
+procedure UIBufferCopy(var B: TUIBuffer);
+procedure UIBufferFree(var B: TUIBuffer);
 { a 32-bit DIB section, top-down (the first row first), Width x Height; Bits: its pixels row after
   row, a Cardinal $AARRGGBB each. 0 (Bits nil) when it cannot be made; the caller deletes it }
 function UICreateDib32(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
@@ -421,6 +448,38 @@ function UIPaneCaptionButton(const R: TRect; Index: Integer): TRect;   // 0 the 
 { a close box; Cross not clNone: at rest only its cross, in that colour (a caption's), else a grey
   square (a tab's) }
 procedure UIDrawCloseBox(DC: HDC; const R: TRect; State: TUIButtonState; Cross: TColor = clNone);
+{ the side of a close box - a caption's, a file tab's, Peek Definition's: the caption buttons' (16 px
+  with Segoe UI 9) }
+function UICloseBoxSize: Integer;
+
+type
+  { box Index - the close box of tab Index, a button of a caption, a part of Peek Definition's
+    header (False: there is no such box) }
+  TSdTabBoxFunc = function(Index: Integer; out R: TRect): Boolean of object;
+
+  { Boxes that act when a press ends on them: the close boxes of a row of tabs, the buttons of a
+    caption, the close box and the file's name in Peek Definition's header. A box is hot under the
+    pointer and pressed while a press that began on it is over it; letting go there is a click.
+    Positions come from the mouse messages; the control repaints the boxes that change. }
+  TSdPressBoxes = class
+  private
+    FControl: TWinControl;
+    FBox: TSdTabBoxFunc;
+    FHot, FDown: Integer;           // -1: none
+    procedure Repaint(Index: Integer);
+    procedure SetHot(Value: Integer);
+  public
+    constructor Create(AControl: TWinControl; ABox: TSdTabBoxFunc);
+    function BoxAt(X, Y: Integer): Integer;
+    function State(Index: Integer): TUIButtonState;
+    function Press(X, Y: Integer): Boolean;          // the left button went down: on a box?
+    procedure Move(X, Y: Integer);
+    function Release(X, Y: Integer): Integer;        // let go: the tab to close, or -1
+    procedure Reset;                                 // the pointer left, the capture went, tabs changed
+    function Pressed: Boolean;
+    property Hot: Integer read FHot;                 // the box under the pointer, -1 none
+  end;
+
 { a file tab's mark in its close box's place: green while the file is Modified, else light grey }
 procedure UIDrawTabDot(DC: HDC; const R: TRect; Modified: Boolean);
 function UIBlend(A, B: TColor; Percent: Integer): TColor;           // Percent of A
@@ -434,6 +493,13 @@ function UISelectionTint(Back: TColor): TColor;
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
   Side: TUITabSide; CloseBox: Boolean = False; CloseState: TUIButtonState = bsNormal;
   Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone);
+{ a tab's edge that faces its view, for a strip at Side of it: the strip's side seen from the view, turned round }
+function UITowardsView(Side: TUITabSide): TUITabSide;
+{ one edge of R's 1 px frame (UIFrame with the others open) }
+procedure UIEdgeLine(DC: HDC; const R: TRect; Edge: TUITabSide; Color: TColor);
+{ a chosen tab's accent (UIDrawTab draws it): its outer edge - Side, where the strip lies next to its
+  view - in the colour of Windows' title bars }
+procedure UIDrawTabAccent(DC: HDC; const R: TRect; Side: TUITabSide);
 const
   { Windows' error red, readable on the window colour and on the face colour: what tells of something
     wrong - the title of the Error List's tab while there are errors, a diagram's circular references }
@@ -452,13 +518,18 @@ procedure UIDrawExpandBox(DC: HDC; X, Y: Integer; Expanded: Boolean; Size: Integ
   UICloseTreeTheme (a theme change). }
 procedure UIDrawTreeGlyph(DC: HDC; const R: TRect; Opened: Boolean; Hot: Boolean = False);
 function UITreeGlyphSize(DC: HDC): Integer;
+{ the visual style's selected tree item - Explorer's trees: the box comctl32 draws round the selected
+  item, Focused or not - as Box, drawn only inside Clip (the part of a row that is painted over
+  comctl32's: the box stays one with what comctl32 drew left of Clip); False without the style }
+function UIDrawTreeSelection(DC: HDC; const Box, Clip: TRect; Focused: Boolean): Boolean;
 procedure UICloseTreeTheme;
 function UICheckBoxSize: Integer;          // the visual style's check box (13 at 96 DPI)
 procedure UIDrawGlyphButton(DC: HDC; const R: TRect; Glyph: TUIGlyph; State: TUIButtonState);
 procedure UIDrawBorder(DC: HDC; const R: TRect);           // the flat 1 px border of the views' lists
 { a view's status line in R (UIDockTabHeight high), right under the view's frame: the frame's sides
-  go on down and close under it, the frame's bottom line above parts the two; Text in the UI font }
-procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string);
+  go on down and close under it, the frame's bottom line above parts the two; Text in the UI font,
+  in Ink on Ground (a view's: clBtnText on clBtnFace) }
+procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string; Ground, Ink: TColor);
 procedure UIPaintFrameBorder(Wnd: HWND);                   // ... as the frame of a WS_BORDER window (WM_NCPAINT)
 { a tool button's highlight: a square box in a soft tint of the accent colour with a darker
   edge (bsHot), a stronger tint for bsDown and bsChecked; nothing for the other states }
@@ -468,7 +539,7 @@ procedure UIDrawGripper(DC: HDC; const R: TRect);                               
   white }
 function UIBarColor: TColor;
 
-{ --- menus and tool bars in D7 Studio's flat style --------------------------------------------
+{ --- menus and tool bars in D6 Studio's flat style --------------------------------------------
   TMainMenu, TPopupMenu and TToolBar in a modern look: menus with a light ground, an icon
   column, an accent box and separators of their own; tool
   bars with the same box, square. UIModernMenus draws every item
@@ -478,11 +549,51 @@ function UIBarColor: TColor;
   item whose caption cannot hold it (a Reopen entry outside the code page), '' for its caption. }
 procedure UIModernMenus(Form: TCustomForm);
 procedure UIOwnerDrawMenus(Owner: TComponent);
+{ S as a menu item's caption, its "&" shown and no access key (a file's, a category's name) }
+function UINoAccel(const S: string): string;
 procedure UIModernToolBar(Bar: TToolBar);
-{ The tool bar of a view of the dock (TSdDockPanel.ToolBar gives it): flat buttons with their icons
-  only in one row, the hints shown, as high as its buttons and two pixels more - on a ground of its
-  own (the view's colour, painted in the bar's buffer: no parent has to paint under it) }
+{ the height comctl32 gives Bar's buttons (TB_GETBUTTONSIZE; Bar's window is made for it): above
+  ButtonHeight when they need more - their captions beside a drop-down arrow (comctl32 6: 30 px for
+  22), an image or a font higher than it }
+function UIToolButtonHeight(Bar: TToolBar): Integer;
+{ The tool bar of a view of the dock (TSdDockPanel.ToolBar gives it): flat buttons in one row, with
+  their icons only or each with its caption to the right of it (UIViewBarCaptionsWanted; by default
+  as the .dfm says: List set), the hints shown, as high as its buttons and two pixels more - on a
+  ground of its own (the view's colour, painted in the bar's buffer: no parent has to paint under it).
+  It lies inside the view's frame: the frame's top and sides round it and UIInsideBarSpace pixels
+  above and beside the buttons are the bar's non-client area (UIDrawInsideBarFrame), its Height
+  counts them, and the view's own top border, under the bar, is the line between them }
 procedure UIViewToolBar(Bar: TToolBar);
+
+type
+  { whether a view's bar shows its captions; Default: the bar's .dfm (List set) }
+  TUIViewBarCaptionsEvent = function(Bar: TToolBar; Default: Boolean): Boolean of object;
+
+var
+  { asked by UIViewToolBar for each bar it is given (unassigned: Default) - the choice the IDE keeps
+    for the bar's view }
+  UIViewBarCaptionsWanted: TUIViewBarCaptionsEvent;
+
+{ the view a bar of UIViewToolBar belongs to, as the name its choice of captions is kept under: its
+  owner's class without the T (one for every package editor), else the bar's name }
+function UIViewBarKey(Bar: TToolBar): string;
+{ Bar is a view's bar that UIViewToolBar was given and that still exists (compared, never read: Bar
+  may be gone) }
+function UIIsViewToolBar(Bar: TToolBar): Boolean;
+{ every view bar of Bar's view (UIViewBarKey) with its captions to the right of the icons, or its
+  icons alone; the caller lays out what lies under a bar whose height changed }
+procedure UIShowViewBarCaptions(Bar: TToolBar; Show: Boolean);
+{ a modern tool bar (UIModernToolBar) on a ground of its own, its Color painted in its buffer: under a
+  double-buffered parent, which skips the erase a flat bar asks of it }
+procedure UIToolBarOwnGround(Bar: TToolBar);
+
+const
+  UIInsideBarSpace = 2;        // the space above and beside a view's tool bar buttons inside its frame, in the bar's colour
+
+{ the part of a view's frame round its tool bar (UIViewToolBar), Frame the bar's window: the flat 1 px lines at its
+  top and sides, inside them UIInsideBarSpace rows above the buttons and as many columns beside them in Ground - the
+  bar's colour; the bottom is open }
+procedure UIDrawInsideBarFrame(DC: HDC; const Frame: TRect; Ground: TColor);
 { a drop-down button's face drops its menu as its arrow does - the VCL's own drop-down, the button
   pressed while the menu is open }
 procedure UIDropButtonMenu(Button: TToolButton);
@@ -529,7 +640,7 @@ procedure UIPassKeyboard(Hidden, Shown: TWinControl);
 { the first control in Parent's tab order that can take the keyboard (its children's too); nil: none }
 function UIFirstControl(Parent: TWinControl): TWinControl;
 { a name under the path above it - menus, a section -, joined by a right-pointing angle quotation
-  mark: "Edit › Folding"; Path '' gives Name }
+  mark: "Edit 鈥?Folding"; Path '' gives Name }
 function UIPathText(const Path, Name: string): string;
 
 { --- the clipboard ------------------------------------------------------------------------------
@@ -1014,6 +1125,17 @@ end;
 function UIPressEscape(C: TWinControl; const Message: TWMKey): Boolean;
 begin
   Result := (Message.CharCode = VK_ESCAPE) and C.HandleAllocated and (GetCapture = C.Handle);
+end;
+
+procedure UITrackMouseLeave(Wnd: HWND);
+var
+  T: Windows.TTrackMouseEvent;          // CommCtrl declares one too
+begin
+  T.cbSize := SizeOf(T);
+  T.dwFlags := TME_LEAVE;
+  T.hwndTrack := Wnd;
+  T.dwHoverTime := 0;
+  TrackMouseEvent(T);
 end;
 
 function UIWheelSteps(var Acc: Integer; WheelDelta, PerNotch: Integer): Integer;
@@ -1774,6 +1896,13 @@ begin
   end;
 end;
 
+procedure UIFrameChanged(Control: TWinControl);
+begin
+  if Control.HandleAllocated then
+    SetWindowPos(Control.Handle, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or
+      SWP_NOZORDER or SWP_NOACTIVATE);
+end;
+
 procedure EdgeLine(Control: TWinControl; Top: Boolean; Padding, Margin: Integer);
 var
   E: TEdgeLine;
@@ -1783,9 +1912,7 @@ begin
   E.FTop := Top;
   E.FPadding := Padding;
   E.FMargin := Margin;
-  if Control.HandleAllocated then
-    SetWindowPos(Control.Handle, 0, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or
-      SWP_NOZORDER or SWP_NOACTIVATE);
+  UIFrameChanged(Control);
 end;
 
 procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer);
@@ -2024,10 +2151,9 @@ end;
   leaves the DC so: the origin goes back before the buffer is copied. }
 procedure TListTracker.PaintBuffered;
 var
-  DC, MemDC: HDC;
-  Bmp, OldBmp: HBITMAP;
+  DC: HDC;
+  B: TUIBuffer;
   PS: TPaintStruct;
-  R: TRect;
   SaveDpi: Integer;
 begin
   { the theme's parts for the monitor of the list, as the VCL's WMPaint (which this takes the place
@@ -2035,22 +2161,19 @@ begin
   SaveDpi := Themes.GetThemePaintDpi;
   Themes.SetThemePaintDpi(GetControlDpi(FList));
   try
-  R := FList.ClientRect;
-  DC := BeginPaint(FList.Handle, PS);
-  MemDC := CreateCompatibleDC(DC);
-  Bmp := CreateCompatibleBitmap(DC, R.Right, R.Bottom);
-  OldBmp := SelectObject(MemDC, Bmp);
-  try
-    FList.Perform(WM_ERASEBKGND, MemDC, MemDC);
-    CallWindowProc(TListBoxAccess(FList).DefWndProc, FList.Handle, WM_PAINT, MemDC, 0);
-    SetWindowOrgEx(MemDC, 0, 0, nil);
-    BitBlt(DC, 0, 0, R.Right, R.Bottom, MemDC, 0, 0, SRCCOPY);
-  finally
-    SelectObject(MemDC, OldBmp);
-    DeleteObject(Bmp);
-    DeleteDC(MemDC);
-    EndPaint(FList.Handle, PS);
-  end;
+    DC := BeginPaint(FList.Handle, PS);
+    try
+      if UIBufferBegin(DC, FList.ClientRect, B) then
+      try
+        FList.Perform(WM_ERASEBKGND, B.MemDC, B.MemDC);
+        CallWindowProc(TListBoxAccess(FList).DefWndProc, FList.Handle, WM_PAINT, B.MemDC, 0);
+        UIBufferCopy(B);
+      finally
+        UIBufferFree(B);
+      end;
+    finally
+      EndPaint(FList.Handle, PS);
+    end;
   finally
     Themes.SetThemePaintDpi(SaveDpi);
   end;
@@ -2362,8 +2485,7 @@ end;
 
 function UIWorkAreaAt(const P: TPoint): TRect;
 begin
-  if not MonitorWorkArea(MultiMon.MonitorFromPoint(P, MONITOR_DEFAULTTONEAREST), Result) then
-    SystemParametersInfo(SPI_GETWORKAREA, 0, @Result, 0);
+  Result := Controls.MonitorWorkAreaAt(P);
 end;
 
 type
@@ -2690,11 +2812,67 @@ const
   WM_SDSWAPPAINT = WM_APP + $1A0;
 
 type
+  { a companion of a swap, held: its paints are let go without drawing - WM_SETREDRAW does not hold
+    them (measured: the file tabs, a comctl32 tab control, painted twice inside TCM_DELETEITEM / the
+    VCL's TabsChanged with it off) - until the swap's paint draws it whole }
+  TSwapHold = class(TUIWindowHook)
+  protected
+    FHeld: Boolean;
+    procedure Hook(var Message: TMessage); override;
+  end;
+
   TSwapPaint = class(TUIWindowHook)
   protected
     FPending: Boolean;
+    FCompanions: array of HWND;      // held with the container (UISwapCompanion)
     procedure Hook(var Message: TMessage); override;
+    { the companions drawn again: at once (Paint), else at their next paint }
+    procedure ReleaseCompanions(Paint: Boolean);
   end;
+
+procedure TSwapHold.Hook(var Message: TMessage);
+var
+  PS: TPaintStruct;
+begin
+  if FHeld and FControl.HandleAllocated then
+    if (Message.Msg = WM_PAINT) and (Message.WParam = 0) then
+    begin
+      BeginPaint(FControl.Handle, PS);
+      EndPaint(FControl.Handle, PS);
+      Message.Result := 0;
+      Exit;
+    end
+    else if Message.Msg = WM_ERASEBKGND then
+    begin
+      Message.Result := 1;
+      Exit;
+    end;
+  FOldProc(Message);
+end;
+
+procedure TSwapPaint.ReleaseCompanions(Paint: Boolean);
+var
+  I: Integer;
+  C: TWinControl;
+  Hold: TSwapHold;
+begin
+  for I := 0 to High(FCompanions) do
+    if IsWindow(FCompanions[I]) then
+    begin
+      C := FindControl(FCompanions[I]);
+      if C <> nil then
+      begin
+        Hold := TSwapHold(UIFindHook(C, TSwapHold));
+        if Hold <> nil then Hold.FHeld := False;
+      end;
+      if Paint then
+        RedrawWindow(FCompanions[I], nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN or
+          RDW_UPDATENOW)
+      else
+        RedrawWindow(FCompanions[I], nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN);
+    end;
+  FCompanions := nil;
+end;
 
 { the shown windows with a client edge into the TList Param }
 function AddClientEdge(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
@@ -2727,6 +2905,7 @@ begin
   try
     EnumChildWindows(H, @AddClientEdge, LPARAM(Edges));
     RedrawWindow(H, nil, 0, RDW_UPDATENOW or RDW_ALLCHILDREN);
+    ReleaseCompanions(True);
     SetWindowLong(H, GWL_EXSTYLE, GetWindowLong(H, GWL_EXSTYLE) and not WS_EX_COMPOSITED);
     for I := 0 to Edges.Count - 1 do
       if IsWindow(HWND(Edges[I])) then SendMessage(HWND(Edges[I]), WM_NCPAINT, 1, 0);
@@ -2747,9 +2926,14 @@ procedure UIEndSwap(Container: TWinControl);
 var
   S: TSwapPaint;
 begin
-  if not Container.HandleAllocated or not Container.Showing then Exit;
-  UIFreezeRedraw(Container, False, False);
   S := TSwapPaint(UIFindHook(Container, TSwapPaint));
+  if not Container.HandleAllocated or not Container.Showing then
+  begin
+    { no paint of the swap comes: the companions paint as they would }
+    if S <> nil then S.ReleaseCompanions(False);
+    Exit;
+  end;
+  UIFreezeRedraw(Container, False, False);
   if (S <> nil) and not S.FPending then
   begin
     S.FPending := True;
@@ -2757,10 +2941,31 @@ begin
   end;
 end;
 
+
+procedure UISwapCompanion(Container, Companion: TWinControl);
+var
+  S: TSwapPaint;
+  Hold: TSwapHold;
+  H: HWND;
+  I: Integer;
+begin
+  if (Companion = nil) or not Companion.HandleAllocated or not Companion.Showing then Exit;
+  S := TSwapPaint(UIFindHook(Container, TSwapPaint));
+  if S = nil then Exit;                  // UIBeginSwap made none: Container is not shown
+  Hold := TSwapHold(UIFindHook(Companion, TSwapHold));
+  if Hold = nil then Hold := TSwapHold.Create(Companion, True);
+  Hold.FHeld := True;
+  H := Companion.Handle;
+  for I := 0 to High(S.FCompanions) do
+    if S.FCompanions[I] = H then Exit;
+  SetLength(S.FCompanions, Length(S.FCompanions) + 1);
+  S.FCompanions[High(S.FCompanions)] := H;
+end;
+
 { UIEmptyView, UIEmptyPicture, UIEmptyPhoto: the hook erases nothing while the container is empty -
   the windows that went keep their pixels until the paint replaces them all at once (no bare ground
   in between). A resize repaints the whole container (the VCL's CS_HREDRAW / CS_VREDRAW), so the
-  icon or the picture stays centred. }
+  icon stays centred and the picture in its corner. }
 type
   TEmptyView = class(TUIWindowHook)
   protected
@@ -2782,6 +2987,12 @@ type
     procedure Hook(var Message: TMessage); override;
   public
     destructor Destroy; override;
+  end;
+
+  { on the parent of an empty view's container: its moves copy no pixels while the view is empty }
+  TEmptyParentHook = class(TUIWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
   end;
 
 destructor TEmptyView.Destroy;
@@ -2817,20 +3028,19 @@ begin
   Result := True;
 end;
 
-{ the picture in the middle of R: FHeight px high at 96 DPI - FBase, scaled from the decoded
-  picture again when the DPI changes -; where R is small, at most MaxPart per cent of its height
-  and width, in steps of Step px (a scaling takes some 10 ms: fewer of them while the container is
-  resized), and left out below MinHeight px (96 DPI). FInk keeps it at the size and in the colour
-  drawn, premultiplied - made again when one of them or FBase changes, and kept only once it is
-  filled (a scaling that fails is tried again at the next paint) -, and AlphaBlend lays it on the
-  ground at FOpacity per cent }
+{ the picture in the bottom right corner of R, Margin px (96 DPI) from its right and bottom edges:
+  FHeight px high at 96 DPI - FBase, scaled from the decoded picture again when the DPI changes -;
+  where R is too small to hold it with its margins, as large as they leave, in steps of Step px (a
+  scaling takes some 10 ms: fewer of them while the container is resized). FInk keeps it at the
+  size and in the colour drawn, premultiplied - made again when one of them or FBase changes, and
+  kept only once it is filled (a scaling that fails is tried again at the next paint) -, and
+  AlphaBlend lays it on the ground at FOpacity per cent }
 procedure TEmptyView.PaintPicture(DC: HDC; const R: TRect);
 const
-  MaxPart = 70;
-  MinHeight = 100;
+  Margin = 12;
   Step = 8;
 var
-  Dpi, W, H, Fit, ByWidth, I: Integer;
+  Dpi, W, H, M, Fit, ByWidth, I: Integer;
   White: Boolean;
   Scaled, Src: TSdImage;
   Ink: HBITMAP;
@@ -2847,16 +3057,18 @@ begin
     FBase := ScaleImage(FPicture, MulDiv(H, FPicture.Width, FPicture.Height), H, True);
   end;
   W := FBase.Width;
-  if W <= 0 then Exit;
-  Fit := R.Bottom * MaxPart div 100;
-  ByWidth := MulDiv(R.Right * MaxPart div 100, H, W);     // the height that the width allows
+  H := FBase.Height;
+  if (W <= 0) or (H <= 0) then Exit;
+  M := MulDiv(Margin, Dpi, 96);
+  Fit := R.Bottom - 2 * M;
+  ByWidth := MulDiv(R.Right - 2 * M, H, W);               // the height that the width allows
   if ByWidth < Fit then Fit := ByWidth;
   if Fit < H then
   begin
-    H := Fit - Fit mod Step;
+    if Fit > Step then H := Fit - Fit mod Step else H := Fit;
     W := MulDiv(H, FBase.Width, FBase.Height);
   end;
-  if (W <= 0) or (H < MulDiv(MinHeight, Dpi, 96)) then Exit;
+  if (W <= 0) or (H <= 0) then Exit;
   White := UIIsDark(TControlAccess(FControl).Color);
   if (FInk = 0) or (W <> FInkW) or (H <> FInkH) or (White <> FInkWhite) then
   begin
@@ -2882,7 +3094,7 @@ begin
       Scaled.Free;
     end;
   end;
-  UIAlphaDraw(DC, FInk, (R.Right - W) div 2, (R.Bottom - H) div 2, W, H, 0, 0, FOpacity);
+  UIAlphaDraw(DC, FInk, R.Right - M - W, R.Bottom - M - H, W, H, 0, 0, FOpacity);
 end;
 
 { UIEmptyPhoto's picture over the whole of R: as large as covering R needs, what overflows cut
@@ -2924,35 +3136,57 @@ const
   Margin = 8;
 var
   R: TRect;
-  MemDC: HDC;
-  Bmp, OldBmp: HBITMAP;
+  B: TUIBuffer;
   S: Integer;
 begin
   Windows.GetClientRect(FControl.Handle, R);
-  if (R.Right <= 0) or (R.Bottom <= 0) then Exit;
-  MemDC := CreateCompatibleDC(DC);
-  Bmp := CreateCompatibleBitmap(DC, R.Right, R.Bottom);
-  OldBmp := SelectObject(MemDC, Bmp);
+  if not UIBufferBegin(DC, R, B) then Exit;
   try
-    UIFill(MemDC, R, TControlAccess(FControl).Color);
-    if not FPhoto then UIDrawBorder(MemDC, R);
+    UIFill(B.MemDC, R, TControlAccess(FControl).Color);
+    if not FPhoto then UIDrawBorder(B.MemDC, R);
     if FPicture <> nil then
     begin
-      if FPhoto then PaintPhoto(MemDC, R) else PaintPicture(MemDC, R);
+      if FPhoto then PaintPhoto(B.MemDC, R) else PaintPicture(B.MemDC, R);
     end
     else
     begin
       S := FSize;
       while (S > 16) and ((S + 2 * Margin > R.Right) or (S + 2 * Margin > R.Bottom)) do S := S div 2;
       if (FIcon <> 0) and (S + 2 * Margin <= R.Right) and (S + 2 * Margin <= R.Bottom) then
-        DrawIconEx(MemDC, (R.Right - S) div 2, (R.Bottom - S) div 2, FIcon, S, S, 0, 0, DI_NORMAL);
+        DrawIconEx(B.MemDC, (R.Right - S) div 2, (R.Bottom - S) div 2, FIcon, S, S, 0, 0, DI_NORMAL);
     end;
-    BitBlt(DC, 0, 0, R.Right, R.Bottom, MemDC, 0, 0, SRCCOPY);
+    UIBufferCopy(B);
   finally
-    SelectObject(MemDC, OldBmp);
-    DeleteObject(Bmp);
-    DeleteDC(MemDC);
+    UIBufferFree(B);
   end;
+end;
+
+{ a move or resize of the window that holds an empty view's container copies no pixels while the
+  view is empty: Windows would shift the old picture with the window's origin (the dock moves the
+  centre's host down when the file tabs' row appears above it) and show it there until the paint
+  that follows puts it back in its corner. The paint redraws the whole container anyway. The
+  container itself only changes its size in the host, and a resize repaints it whole }
+procedure TEmptyParentHook.Hook(var Message: TMessage);
+var
+  I: Integer;
+  C: TControl;
+  V: TEmptyView;
+begin
+  if Message.Msg = WM_WINDOWPOSCHANGING then
+    for I := 0 to FControl.ControlCount - 1 do
+    begin
+      C := FControl.Controls[I];
+      if not (C is TWinControl) or not C.Visible then Continue;
+      V := TEmptyView(UIFindHook(TWinControl(C), TEmptyView));
+      if (V <> nil) and V.IsEmpty then
+      begin
+        with PWindowPos(Message.LParam)^ do
+          if flags and (SWP_NOMOVE or SWP_NOSIZE) <> SWP_NOMOVE or SWP_NOSIZE then
+            flags := flags or SWP_NOCOPYBITS;
+        Break;
+      end;
+    end;
+  FOldProc(Message);
 end;
 
 procedure TEmptyView.Hook(var Message: TMessage);
@@ -2988,6 +3222,8 @@ function EmptyViewOf(Container: TWinControl): TEmptyView;
 begin
   Result := TEmptyView(UIFindHook(Container, TEmptyView));
   if Result = nil then Result := TEmptyView.Create(Container, True);
+  if (Container.Parent <> nil) and (UIFindHook(Container.Parent, TEmptyParentHook) = nil) then
+    TEmptyParentHook.Create(Container.Parent, True);
   Result.Clear;
 end;
 
@@ -3073,12 +3309,12 @@ begin
 end;
 
 { a 1 px frame (the expand box) }
-procedure UIFrame(DC: HDC; const R: TRect; Color: TColor);
+procedure UIFrame(DC: HDC; const R: TRect; Color: TColor; Open: TUIEdges);
 begin
-  UIFill(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), Color);
-  UIFill(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Color);
-  UIFill(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), Color);
-  UIFill(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), Color);
+  if not (tsTop in Open) then UIFill(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), Color);
+  if not (tsBottom in Open) then UIFill(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Color);
+  if not (tsLeft in Open) then UIFill(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), Color);
+  if not (tsRight in Open) then UIFill(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), Color);
 end;
 
 function UISwatchSize(Top, Bottom: Integer): Integer;
@@ -3109,6 +3345,27 @@ end;
 procedure UIHLine(DC: HDC; X1, X2, Y: Integer; Color: TColor);
 begin
   UIFill(DC, Rect(X1, Y, X2, Y + 1), Color);
+end;
+
+function UITowardsView(Side: TUITabSide): TUITabSide;
+const
+  Towards: array[TUITabSide] of TUITabSide = (tsTop, tsBottom, tsRight, tsLeft);
+begin
+  Result := Towards[Side];
+end;
+
+procedure UIEdgeLine(DC: HDC; const R: TRect; Edge: TUITabSide; Color: TColor);
+begin
+  UIFrame(DC, R, Color, [tsBottom, tsTop, tsLeft, tsRight] - [Edge]);
+end;
+
+procedure UIDrawTabAccent(DC: HDC; const R: TRect; Side: TUITabSide);
+var
+  Bar, TitleText: TColor;
+begin
+  UITitleColors(Bar, TitleText);
+  if ColorToRGB(Bar) = ColorToRGB(clWindow) then Bar := clHighlight;   // white title bars
+  UIEdgeLine(DC, R, Side, Bar);
 end;
 
 procedure UIVLine(DC: HDC; X, Y1, Y2: Integer; Color: TColor);
@@ -3196,6 +3453,35 @@ begin
   Clip := Canvas.ClipRect;
   BitBlt(Canvas.Handle, Clip.Left, Clip.Top, Clip.Right - Clip.Left, Clip.Bottom - Clip.Top,
     Buffer.Canvas.Handle, Clip.Left, Clip.Top, SRCCOPY);
+end;
+
+function UIBufferBegin(DC: HDC; const R: TRect; var B: TUIBuffer): Boolean;
+begin
+  FillChar(B, SizeOf(B), 0);
+  Result := (R.Right > R.Left) and (R.Bottom > R.Top);
+  if not Result then Exit;
+  B.Target := DC;
+  B.R := R;
+  B.MemDC := CreateCompatibleDC(DC);
+  B.Bmp := CreateCompatibleBitmap(DC, R.Right - R.Left, R.Bottom - R.Top);
+  B.OldBmp := SelectObject(B.MemDC, B.Bmp);
+  SetWindowOrgEx(B.MemDC, R.Left, R.Top, nil);
+end;
+
+procedure UIBufferCopy(var B: TUIBuffer);
+begin
+  if B.MemDC = 0 then Exit;
+  SetWindowOrgEx(B.MemDC, 0, 0, nil);
+  BitBlt(B.Target, B.R.Left, B.R.Top, B.R.Right - B.R.Left, B.R.Bottom - B.R.Top, B.MemDC, 0, 0, SRCCOPY);
+end;
+
+procedure UIBufferFree(var B: TUIBuffer);
+begin
+  if B.MemDC = 0 then Exit;
+  SelectObject(B.MemDC, B.OldBmp);
+  DeleteObject(B.Bmp);
+  DeleteDC(B.MemDC);
+  B.MemDC := 0;
 end;
 
 procedure UIAlphaDraw(DC: HDC; Bmp: HBITMAP; X, Y, W, H, SrcX, SrcY, Opacity: Integer);
@@ -3447,7 +3733,8 @@ const
   CloseRedHot = $004343E0;    // the close button of Windows' tool windows under the pointer:
   CloseRedDown = $003D3D99;   // #E04343, pressed #993D3D
   ModifiedGreen = $0043A02E;  // a modified file's dot on its tab (UIDrawTabDot): #2EA043
-  TabCloseGap = 3;            // between a tab's close box and the tab's end
+  TabCloseGap = 5;            // between a tab's close box and the tab's end
+  FileTabDrop = 1;            // a file tab's title and close box below the tab's middle
 
 { the title bar (the text with 7 px of room, centred: 22 px at Segoe UI 9, so that its 16 px
   buttons lie in its middle) and the margin below it }
@@ -3508,6 +3795,99 @@ begin
   end;
 end;
 
+{ ---------------------------------------------------------------- TSdPressBoxes }
+
+constructor TSdPressBoxes.Create(AControl: TWinControl; ABox: TSdTabBoxFunc);
+begin
+  inherited Create;
+  FControl := AControl;
+  FBox := ABox;
+  FHot := -1;
+  FDown := -1;
+end;
+
+function TSdPressBoxes.BoxAt(X, Y: Integer): Integer;
+var
+  R: TRect;
+begin
+  Result := 0;
+  while FBox(Result, R) do
+  begin
+    if PtInRect(R, Point(X, Y)) then Exit;
+    Inc(Result);
+  end;
+  Result := -1;
+end;
+
+function TSdPressBoxes.State(Index: Integer): TUIButtonState;
+begin
+  if Index < 0 then Result := bsNormal
+  else if FDown >= 0 then
+  begin
+    if (Index = FDown) and (Index = FHot) then Result := bsDown else Result := bsNormal;
+  end
+  else if Index = FHot then Result := bsHot
+  else Result := bsNormal;
+end;
+
+procedure TSdPressBoxes.Repaint(Index: Integer);
+var
+  R: TRect;
+begin
+  if (Index >= 0) and FControl.HandleAllocated and FBox(Index, R) then
+    InvalidateRect(FControl.Handle, @R, False);
+end;
+
+procedure TSdPressBoxes.SetHot(Value: Integer);
+begin
+  if Value = FHot then Exit;
+  Repaint(FHot);
+  FHot := Value;
+  Repaint(FHot);
+end;
+
+function TSdPressBoxes.Press(X, Y: Integer): Boolean;
+var
+  I: Integer;
+begin
+  I := BoxAt(X, Y);
+  SetHot(-1);
+  FDown := I;
+  SetHot(I);
+  Result := I >= 0;
+end;
+
+procedure TSdPressBoxes.Move(X, Y: Integer);
+begin
+  SetHot(BoxAt(X, Y));
+end;
+
+function TSdPressBoxes.Release(X, Y: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  if FDown < 0 then Exit;
+  I := BoxAt(X, Y);
+  if I = FDown then Result := I;
+  Repaint(FDown);
+  FDown := -1;
+  SetHot(-1);
+  SetHot(I);
+end;
+
+procedure TSdPressBoxes.Reset;
+begin
+  Repaint(FDown);
+  FDown := -1;
+  SetHot(-1);
+end;
+
+function TSdPressBoxes.Pressed: Boolean;
+begin
+  Result := FDown >= 0;
+end;
+
 { A file tab's mark: a dot in the middle of R (its close box), an odd size about half of R's
   height - 7 px in a 13 px box -, green for a modified file, else a light grey between the
   shadow and the face }
@@ -3534,6 +3914,13 @@ begin
   DeleteObject(Brush);
 end;
 
+{ the side of a caption's buttons in a caption Height high (the bar and the margin below it): 6 px
+  less than the bar - 16 px with Segoe UI 9. Every close box has it too (UICloseBoxSize) }
+function CaptionButtonSide(Height: Integer): Integer;
+begin
+  Result := Height - CaptionMargin - 6;
+end;
+
 { The buttons at the right end of a caption's bar, squares 6 px less than the bar, in its middle
   from top to bottom (3 px above and below), 2 px from its right end, 1 px apart: the close box
   last, the pin before it. }
@@ -3541,7 +3928,7 @@ function UIPaneCaptionButton(const R: TRect; Index: Integer): TRect;
 var
   S, T: Integer;
 begin
-  S := R.Bottom - CaptionMargin - R.Top - 6;
+  S := CaptionButtonSide(R.Bottom - R.Top);
   T := R.Top + 3;
   Result := Rect(R.Right - S - 2, T, R.Right - 2, T + S);
   if Index = 0 then OffsetRect(Result, -(S + 1), 0);
@@ -3617,26 +4004,25 @@ begin
   SelectObject(DC, Old);
 end;
 
-{ the side of a tab's close box (13 px with Segoe UI 9) }
-function TabCloseSize: Integer;
+function UICloseBoxSize: Integer;
 begin
-  Result := UITextHeight - 2;
+  Result := CaptionButtonSide(UIPaneCaptionHeight);
 end;
 
 function UITabCloseRoom: Integer;
 begin
-  Result := TabCloseSize;
+  Result := UICloseBoxSize;
 end;
 
 { The close box of a file tab drawn in R (a tab above its pages; the dock's tabs have none):
-  TabCloseGap from its right end, centred from top to bottom. }
+  TabCloseGap from its right end, FileTabDrop below the middle from top to bottom, as the title. }
 function UITabCloseRect(const R: TRect): TRect;
 var
   S, A, B: Integer;
 begin
-  S := TabCloseSize;
+  S := UICloseBoxSize;
   A := R.Right - R.Left - TabCloseGap - S;
-  B := (R.Bottom - R.Top - S) div 2;
+  B := (R.Bottom - R.Top - S) div 2 + FileTabDrop;
   Result := Rect(R.Left + A, R.Top + B, R.Left + A + S, R.Top + B + S);
 end;
 
@@ -3728,26 +4114,27 @@ end;
 
 { A tab - of the dock's groups, the Code / Design tabs, the inspector's, the file tabs:
   flat. The tab chosen (bsChecked) has the window colour, joining
-  its view, and a 1 px line in the colour of Windows' title bars (as the docked views' captions)
-  along its outer edge; the others the face colour - a shade darker under the pointer (bsHot) -
+  its view, and the views' flat line along its three outer edges (a tab above its view: left, top
+  and right); the others the face colour - a shade darker under the pointer (bsHot) -
   and a dimmed title. The title in the UI font, centred; on a strip left of its view it reads
   upwards, right of it downwards. CloseBox (the file tabs, above their pages): the tab ends in a
   close box (UITabCloseRect, its own state CloseState; bsDisabled: its room only, no box) and the
   title is centred in the rest.
   Images[ImageIndex] (when given): an icon before the title, both centred together and turned
   with it; a tab too short cuts the title (its ellipsis), not the icon. TextColor (when not
-  clNone): the title's colour in every state, in place of the state's. }
+  clNone): the title's colour in every state, in place of the state's. The chosen tab's outer
+  edge is in the colour of Windows' title bars (UIDrawTabAccent): it marks the tab chosen, whether
+  its view has the keyboard or not. }
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
-  Side: TUITabSide; CloseBox: Boolean = False; CloseState: TUIButtonState = bsNormal;
-  Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone);
+  Side: TUITabSide; CloseBox: Boolean; CloseState: TUIButtonState;
+  Images: TCustomImageList; ImageIndex: Integer; TextColor: TColor);
 const
   FLAGS = DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS;
-  BarWidth = 1;
 var
   L, T: Integer;                    // the tab along the strip, across it
   TextEnd: Integer;                 // where its title ends along it (as the tab reads)
-  Back, Fore, Bar, TitleText: TColor;
-  BR, TR: TRect;
+  Back, Fore: TColor;
+  TR: TRect;
   MemDC: HDC;
   Old: HFONT;
   P: array[0..2] of TPoint;
@@ -3789,7 +4176,7 @@ begin
   end;
   if (L <= 0) or (T <= 0) then Exit;
   TextEnd := L - 4;
-  if CloseBox then TextEnd := L - TabCloseGap - TabCloseSize - 2;
+  if CloseBox then TextEnd := L - TabCloseGap - UICloseBoxSize;   // the box's left edge
   case State of
     bsChecked:
       begin
@@ -3810,6 +4197,7 @@ begin
   begin
     UIFill(DC, R, Back);
     TR := Rect(R.Left + 4, R.Top, R.Left + TextEnd, R.Bottom);
+    if CloseBox then OffsetRect(TR, 0, FileTabDrop);   // a file tab
     Old := SelectObject(DC, UIFont.Handle);
     Title(DC, TR);
     SelectObject(DC, Old);
@@ -3839,20 +4227,15 @@ begin
     end;
     PlgBlt(DC, P, MemDC, 0, 0, L, T, 0, 0, 0);
   end;
+  { the views' flat line along its three outer edges; the edge towards its view stays open - there
+    the view's frame meets it -; its outer edge the accent }
   if State = bsChecked then
   begin
-    UITitleColors(Bar, TitleText);
-    if ColorToRGB(Bar) = ColorToRGB(clWindow) then Bar := clHighlight;   // white title bars
-    case Side of
-      tsTop: BR := Rect(R.Left, R.Top, R.Right, R.Top + BarWidth);
-      tsBottom: BR := Rect(R.Left, R.Bottom - BarWidth, R.Right, R.Bottom);
-      tsLeft: BR := Rect(R.Left, R.Top, R.Left + BarWidth, R.Bottom);
-    else
-      BR := Rect(R.Right - BarWidth, R.Top, R.Right, R.Bottom);
-    end;
-    UIFill(DC, BR, Bar);
+    UIFrame(DC, R, clBtnShadow, [UITowardsView(Side)]);
+    UIDrawTabAccent(DC, R, Side);
   end;
-  if CloseBox and (CloseState <> bsDisabled) then UIDrawCloseBox(DC, UITabCloseRect(R), CloseState);
+  { a caption's close box: the cross alone in the title's colour, the red square under the pointer }
+  if CloseBox and (CloseState <> bsDisabled) then UIDrawCloseBox(DC, UITabCloseRect(R), CloseState, Fore);
 end;
 
 { the icon and a 4 px gap before the title }
@@ -3954,6 +4337,14 @@ begin
     Result := S.cx;
 end;
 
+function UIDrawTreeSelection(DC: HDC; const Box, Clip: TRect; Focused: Boolean): Boolean;
+const
+  States: array[Boolean] of Integer = (TREIS_SELECTEDNOTFOCUS, TREIS_SELECTED);
+begin
+  Result := (TreeGlyphTheme <> 0) and Assigned(DrawThemeBackground) and
+    (DrawThemeBackground(TreeTheme, DC, TVP_TREEITEM, States[Focused], Box, @Clip) = S_OK);
+end;
+
 procedure UIDrawTreeGlyph(DC: HDC; const R: TRect; Opened, Hot: Boolean);
 const
   States: array[Boolean] of Integer = (GLPS_CLOSED, GLPS_OPENED);
@@ -4038,12 +4429,12 @@ begin
   UIFrame(DC, R, clBtnShadow);
 end;
 
-procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string);
+procedure UIDrawViewStatus(DC: HDC; const R: TRect; const Text: string; Ground, Ink: TColor);
 var
   T: TRect;
   Old: HFONT;
 begin
-  UIFill(DC, R, clBtnFace);
+  UIFill(DC, R, Ground);
   UIVLine(DC, R.Left, R.Top, R.Bottom, clBtnShadow);
   UIVLine(DC, R.Right - 1, R.Top, R.Bottom, clBtnShadow);
   UIHLine(DC, R.Left, R.Right, R.Bottom - 1, clBtnShadow);
@@ -4051,7 +4442,7 @@ begin
   InflateRect(T, -4, 0);
   Old := SelectObject(DC, UIFont.Handle);
   UIText(DC, Text, T, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_PATH_ELLIPSIS,
-    clBtnText);
+    Ink);
   SelectObject(DC, Old);
 end;
 
@@ -4278,7 +4669,7 @@ begin
   ThemeServices.DrawElement(DC, ThemeServices.GetElementDetails(trGripper), RR);
 end;
 
-{ --- menus in D7 Studio's flat style -----------------------------------------------------------
+{ --- menus in D6 Studio's flat style -----------------------------------------------------------
   Visual Studio 2019's menus on a white ground: square boxes with a 1 px edge, 22 px items,
   separators from the text column. Every item is drawn in a bitmap and copied in one piece (no
   flicker: ground, box and text went to the screen one after the other). }
@@ -4579,15 +4970,26 @@ begin
   end;
 end;
 
+{ DrawMenuItem in a bitmap, then copied: the screen never shows the ground without the rest }
+procedure DrawMenuItemBuffered(Item: TMenuItem; DC: HDC; const R: TRect; State: UINT);
+var
+  B: TUIBuffer;
+begin
+  if not UIBufferBegin(DC, R, B) then Exit;
+  try
+    DrawMenuItem(Item, B.MemDC, R, State);
+    UIBufferCopy(B);
+  finally
+    UIBufferFree(B);
+  end;
+end;
+
 { the menu messages of an owner window: True when an item of Menu (or of the popup menus) was
   measured or drawn. A popup about to open gets the light ground beside its items. }
 function HandleMenuMessage(var Message: TMessage; Menu: TMenu; Popups: Boolean): Boolean;
 var
   Item: TMenuItem;
   W, H: Integer;
-  MemDC: HDC;
-  Bmp: HBITMAP;
-  OldBmp: HGDIOBJ;
   MI: TMenuInfo;
 
   function Find(ID: UINT): TMenuItem;
@@ -4636,22 +5038,7 @@ begin
         begin
           Item := Find(itemID);
           if Item = nil then Exit;
-          { drawn in a bitmap, then copied: the screen never shows the ground without the rest }
-          W := rcItem.Right - rcItem.Left;
-          H := rcItem.Bottom - rcItem.Top;
-          MemDC := CreateCompatibleDC(hDC);
-          Bmp := CreateCompatibleBitmap(hDC, W, H);
-          OldBmp := SelectObject(MemDC, Bmp);
-          try
-            SetWindowOrgEx(MemDC, rcItem.Left, rcItem.Top, nil);
-            DrawMenuItem(Item, MemDC, rcItem, itemState);
-            SetWindowOrgEx(MemDC, 0, 0, nil);
-            BitBlt(hDC, rcItem.Left, rcItem.Top, W, H, MemDC, 0, 0, SRCCOPY);
-          finally
-            SelectObject(MemDC, OldBmp);
-            DeleteObject(Bmp);
-            DeleteDC(MemDC);
-          end;
+          DrawMenuItemBuffered(Item, hDC, rcItem, itemState);
           Message.Result := 1;
           Result := True;
         end;
@@ -4693,12 +5080,14 @@ type
   end;
 
 procedure TMenuLook.Hook(var Message: TMessage);
+var
+  Bar: HMENU;
+  Index: Integer;
 
-  { M is a menu of the menu bar (not a submenu, not the window menu): True, and its item's
-    place on the screen }
+  { M is a menu of the menu bar (not a submenu, not the window menu): True, the bar and its
+    item's index and place on the screen }
   function OfBar(M: HMENU; var R: TRect): Boolean;
   var
-    Bar: HMENU;
     I: Integer;
   begin
     Result := False;
@@ -4707,9 +5096,44 @@ procedure TMenuLook.Hook(var Message: TMessage);
     for I := 0 to GetMenuItemCount(Bar) - 1 do
       if GetSubMenu(Bar, I) = M then
       begin
+        Index := I;
         Result := GetMenuItemRect(FControl.Handle, Bar, I, R);
         Exit;
       end;
+  end;
+
+  { the bar's item of the menu M drawn again in its present state, at R (screen coordinates) -
+    only that item: DrawMenuBar would paint the whole bar, its ground first and then each item,
+    twice for every item the pointer slides over while a menu is open (flicker) }
+  procedure RepaintBarItem(M: HMENU; R: TRect);
+  var
+    Item: TMenuItem;
+    W: TRect;
+    MS, State: UINT;
+    DC: HDC;
+  begin
+    if TForm(FControl).Menu = nil then Exit;
+    Item := TForm(FControl).Menu.FindItem(Integer(M), fkHandle);
+    if Item = nil then Exit;
+    MS := GetMenuState(Bar, Index, MF_BYPOSITION);
+    if MS = $FFFFFFFF then Exit;
+    State := 0;
+    if MS and MF_HILITE <> 0 then State := State or ODS_SELECTED;
+    if MS and MF_GRAYED <> 0 then State := State or ODS_GRAYED;
+    if MS and MF_DISABLED <> 0 then State := State or ODS_DISABLED;
+    if SendMessage(FControl.Handle, WM_QUERYUISTATE, 0, 0) and UISF_HIDEACCEL <> 0 then
+      State := State or ODS_NOACCEL;
+    if GetActiveWindow <> FControl.Handle then State := State or ODS_INACTIVE;
+    { the bar lies in the window's non-client area: window coordinates }
+    GetWindowRect(FControl.Handle, W);
+    OffsetRect(R, -W.Left, -W.Top);
+    DC := GetWindowDC(FControl.Handle);
+    if DC = 0 then Exit;
+    try
+      DrawMenuItemBuffered(Item, DC, R, State);
+    finally
+      ReleaseDC(FControl.Handle, DC);
+    end;
   end;
 
 var
@@ -4725,7 +5149,7 @@ begin
     begin
       MenuBarOpen := Message.Msg = WM_INITMENUPOPUP;
       OpenBarItem := R;
-      DrawMenuBar(FControl.Handle);
+      RepaintBarItem(HMENU(Message.WParam), R);
     end;
   if not HandleMenuMessage(Message, TForm(FControl).Menu, False) then FOldProc(Message);
   { the form has set its menu again, perhaps a new one }
@@ -4835,6 +5259,11 @@ begin
     end;
 end;
 
+function UINoAccel(const S: string): string;
+begin
+  Result := StringReplace(S, '&', '&&', [rfReplaceAll]);
+end;
+
 procedure UIModernMenus(Form: TCustomForm);
 begin
   if (PopupProc = nil) and (PopupList <> nil) and (PopupList.Window <> 0) then
@@ -4856,8 +5285,12 @@ type
   TToolBarLook = class(TUIWindowHook)
   private
     FOwnGround: Boolean;            // its ground its own colour (UIViewToolBar), else its parent's
+    FViewBar: Boolean;              // a view's bar (UIViewToolBar): in ViewBars, inside the view's frame
+    procedure PaintInsideBarFrame;  // ... the frame round it, its non-client area (UIDrawInsideBarFrame)
   protected
     procedure Hook(var Message: TMessage); override;
+  public
+    destructor Destroy; override;
   end;
   TPixelRow = array[0..MaxInt div 8] of Cardinal;    // a row of a 32-bit DIB: $AARRGGBB
   PPixelRow = ^TPixelRow;
@@ -4980,7 +5413,7 @@ begin
     end;
 end;
 
-{ the bar's separators in D7 Studio's grey (UIDrawToolSeparator) over the theme's: each one's place
+{ the bar's separators in D6 Studio's grey (UIDrawToolSeparator) over the theme's: each one's place
   on the bar's ground, its line again. Custom draw sends no item notice for a separator, so this
   comes after the bar has painted (in its buffer: nothing of the theme's line reaches the screen) }
 procedure DrawSeparators(Bar: TToolBar; DC: HDC);
@@ -5038,6 +5471,34 @@ begin
       end;
     WM_THEMECHANGED, WM_SYSCOLORCHANGE:
       GreyArrowW := 0;                                 // the greyed drop-down arrow is made again
+    { a view's bar inside the view's frame: the frame's top and sides and the space above and beside the buttons
+      are its non-client area, painted by itself; the bottom is the view's own top border }
+    WM_NCCALCSIZE:
+      if FViewBar then
+      begin
+        FOldProc(Message);
+        with TWMNCCalcSize(Message).CalcSize_Params^.rgrc[0] do
+        begin
+          Inc(Left, 1 + UIInsideBarSpace);
+          Inc(Top, 1 + UIInsideBarSpace);
+          Dec(Right, 1 + UIInsideBarSpace);
+        end;
+        Exit;
+      end;
+    WM_NCPAINT:
+      if FViewBar then
+      begin
+        PaintInsideBarFrame;
+        Message.Result := 0;
+        Exit;
+      end;
+    CM_COLORCHANGED:
+      if FViewBar then
+      begin
+        FOldProc(Message);
+        PaintInsideBarFrame;
+        Exit;
+      end;
   end;
   if (Message.Msg = CN_NOTIFY) and (TWMNotify(Message).NMHdr^.code = NM_CUSTOMDRAW) then
   begin
@@ -5080,6 +5541,24 @@ begin
   FOldProc(Message);
 end;
 
+procedure TToolBarLook.PaintInsideBarFrame;
+var
+  DC: HDC;
+  R: TRect;
+begin
+  if not TWinControl(FControl).HandleAllocated then Exit;
+  GetWindowRect(TWinControl(FControl).Handle, R);
+  OffsetRect(R, -R.Left, -R.Top);
+  DC := GetWindowDC(TWinControl(FControl).Handle);
+  try
+    ExcludeClipRect(DC, R.Left + 1 + UIInsideBarSpace, R.Top + 1 + UIInsideBarSpace, R.Right - 1 - UIInsideBarSpace,
+      R.Bottom);
+    UIDrawInsideBarFrame(DC, R, TToolBar(FControl).Color);
+  finally
+    ReleaseDC(TWinControl(FControl).Handle, DC);
+  end;
+end;
+
 procedure UIModernToolBar(Bar: TToolBar);
 begin
   if UIFindHook(Bar, TToolBarLook) = nil then TToolBarLook.Create(Bar, True);
@@ -5092,20 +5571,137 @@ begin
   end;
 end;
 
+var
+  ViewBars: TList;                  // the TToolBarLook of every view bar (UIViewToolBar) while it exists
+
+destructor TToolBarLook.Destroy;
+begin
+  if ViewBars <> nil then ViewBars.Remove(Self);
+  inherited;
+end;
+
+function UIToolButtonHeight(Bar: TToolBar): Integer;
+begin
+  Bar.HandleNeeded;
+  Result := HiWord(Bar.Perform(TB_GETBUTTONSIZE, 0, 0));
+end;
+
+{ Bar with each caption to the right of its icon - list style, each button as wide as its caption,
+  the bar as high as comctl32 makes them (UIToolButtonHeight: a drop-down arrow beside captions makes
+  them 30 px) -, or with its icons alone, a button's command named by its hint, the buttons an icon's
+  size (its image and comctl32's padding: 23 x 22 for 16 px; the VCL keeps the captioned size it read
+  back otherwise) - neither in list style nor sized each by itself: a list bar draws its icons at the
+  buttons' left, and a button sized to its caption keeps that width -; 2 px more than the buttons
+  either way, and the frame's top round it (UIViewToolBar) }
+procedure SetBarCaptions(Bar: TToolBar; Show: Boolean);
+const
+  Frame = 1 + UIInsideBarSpace;
+var
+  I: Integer;
+  Pad: Cardinal;
+  Had: Boolean;
+begin
+  Had := Bar.ShowCaptions;
+  Bar.List := Show;
+  for I := 0 to Bar.ButtonCount - 1 do
+    if not (Bar.Buttons[I].Style in [tbsSeparator, tbsDivider]) then Bar.Buttons[I].AutoSize := Show;
+  Bar.ShowCaptions := Show;
+  if Show then
+    Bar.Height := UIToolButtonHeight(Bar) + 2 + Frame
+  else
+  begin
+    { a bar that had its captions: back to an icon's buttons (comctl32's padding read from its window) }
+    if (Bar.Images <> nil) and (Had or Bar.HandleAllocated) then
+    begin
+      Bar.HandleNeeded;
+      Pad := Bar.Perform(TB_GETPADDING, 0, 0);
+      Bar.ButtonWidth := Bar.Images.Width + LoWord(Pad);
+      Bar.ButtonHeight := Bar.Images.Height + HiWord(Pad);
+    end;
+    Bar.Height := Bar.ButtonHeight + 2 + Frame;
+  end;
+end;
+
 procedure UIViewToolBar(Bar: TToolBar);
+var
+  L: TToolBarLook;
+  Show: Boolean;
 begin
   Bar.Align := alNone;
   Bar.AutoSize := False;
   Bar.EdgeBorders := [];
   Bar.Flat := True;
-  Bar.ShowCaptions := False;            // icons only: a button's command is named by its hint
   Bar.Wrapable := False;
   Bar.Transparent := False;
   Bar.ParentShowHint := False;
   Bar.ShowHint := True;
-  Bar.Height := Bar.ButtonHeight + 2;
+  UIToolBarOwnGround(Bar);
+  L := TToolBarLook(UIFindHook(Bar, TToolBarLook));
+  if not L.FViewBar then
+  begin
+    L.FViewBar := True;
+    if ViewBars = nil then ViewBars := TList.Create;
+    ViewBars.Add(L);
+    { the frame round it: its non-client area from now on }
+    UIFrameChanged(Bar);
+  end;
+  Show := Bar.List;
+  if Assigned(UIViewBarCaptionsWanted) then Show := UIViewBarCaptionsWanted(Bar, Show);
+  SetBarCaptions(Bar, Show);
+end;
+
+function UIViewBarKey(Bar: TToolBar): string;
+begin
+  if Bar.Owner <> nil then
+  begin
+    Result := Bar.Owner.ClassName;
+    if (Result <> '') and (Result[1] = 'T') then Delete(Result, 1, 1);
+  end
+  else
+    Result := Bar.Name;
+end;
+
+function UIIsViewToolBar(Bar: TToolBar): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Bar = nil) or (ViewBars = nil) then Exit;
+  for I := 0 to ViewBars.Count - 1 do
+    if TToolBarLook(ViewBars[I]).FControl = Bar then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+procedure UIShowViewBarCaptions(Bar: TToolBar; Show: Boolean);
+var
+  I: Integer;
+  Key: string;
+  B: TToolBar;
+begin
+  if not UIIsViewToolBar(Bar) then Exit;
+  Key := UIViewBarKey(Bar);
+  for I := 0 to ViewBars.Count - 1 do
+  begin
+    B := TToolBar(TToolBarLook(ViewBars[I]).FControl);
+    if UIViewBarKey(B) = Key then SetBarCaptions(B, Show);
+  end;
+end;
+
+procedure UIToolBarOwnGround(Bar: TToolBar);
+begin
   UIModernToolBar(Bar);
   TToolBarLook(UIFindHook(Bar, TToolBarLook)).FOwnGround := True;
+end;
+
+procedure UIDrawInsideBarFrame(DC: HDC; const Frame: TRect; Ground: TColor);
+begin
+  UIFrame(DC, Frame, clBtnShadow, [tsBottom]);
+  UIFill(DC, Rect(Frame.Left + 1, Frame.Top + 1, Frame.Right - 1, Frame.Top + 1 + UIInsideBarSpace), Ground);
+  UIFill(DC, Rect(Frame.Left + 1, Frame.Top + 1, Frame.Left + 1 + UIInsideBarSpace, Frame.Bottom), Ground);
+  UIFill(DC, Rect(Frame.Right - 1 - UIInsideBarSpace, Frame.Top + 1, Frame.Right - 1, Frame.Bottom), Ground);
 end;
 
 type
@@ -5379,5 +5975,6 @@ finalization
   UICloseTreeTheme;
   FreeAndNil(UIFont);
   FreeAndNil(EraseCounts);
+  FreeAndNil(ViewBars);
 
 end.

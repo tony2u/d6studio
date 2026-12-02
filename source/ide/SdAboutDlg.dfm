@@ -200,6 +200,15 @@ object AboutDlg: TAboutDlg
       Brush.Color = clBtnShadow
       Pen.Color = clBtnShadow
     end
+    object btnNote: TButton
+      Left = 12
+      Top = 13
+      Width = 112
+      Height = 26
+      Caption = 'Personal &Note...'
+      TabOrder = 0
+      OnClick = btnNoteClick
+    end
     object btnOK: TButton
       Left = 420
       Top = 13
@@ -210,9 +219,8 @@ object AboutDlg: TAboutDlg
       Caption = 'OK'
       Default = True
       ModalResult = 1
-      TabOrder = 0
+      TabOrder = 1
     end
   end
 end
-
 

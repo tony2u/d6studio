@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTodoFilterDlg;
 
-{ D7 Studio - the To-Do List's Filter | Categories..., Owners..., Item Types...: Delphi 7's
+{ D6 Studio - the To-Do List's Filter | Categories..., Owners..., Item Types...: Delphi 7's
   Filter To-Do List. The
   values the items have, sorted, checked while their items are shown; Show All checks them all.
   Delphi's Add... is never shown (its UpdateButtons hides it): it is left out. }

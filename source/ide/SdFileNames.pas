@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 unit SdFileNames;
 
-{ D7 Studio - file names outside the system code page.
+{ D6 Studio - file names outside the system code page.
 
-  Delphi 7's RTL and VCL take file names in the process's code page - D7 Studio's is UTF-8 (UTF-8
+  Delphi 7's RTL and VCL take file names in the process's code page - D6 Studio's is UTF-8 (UTF-8
   mode, its manifest): every name is usable as it is. Outside UTF-8 mode, a file whose name has
   characters the code page lacks (Greek on a Western system, Chinese, ...) gets a "usable" name:
 
@@ -68,7 +68,7 @@ type
 { the usable name of a Unicode name: itself, its short name, or the marked name }
 function UsablePath(const W: WideString): string;
 { a file or folder name as dcc32 and the other programs of the system code page take it, in the
-  IDE's text: the name itself when that code page has its characters (in UTF-8 mode D7 Studio's
+  IDE's text: the name itself when that code page has its characters (in UTF-8 mode D6 Studio's
   names may have any), else its short 8.3 name; CompilerPaths: each name of a ';' list }
 function CompilerPath(const Path: string): string;
 function CompilerPaths(const Paths: string): string;
@@ -90,6 +90,8 @@ function FileAgeU(const Path: string): Integer;                  // as FileAge, 
   seconds and misses a rewrite within them) and its size; Exists False when it is not there }
 function FileStampU(const Path: string): TSdFileStamp;
 function SameFileStamp(const A, B: TSdFileStamp): Boolean;
+{ the file opened by its Unicode name (CreateFileW, shared for reading and writing); EInOutError when it cannot be }
+function OpenU(const Path: string; Access, Disposition: DWORD): THandle;
 function ReadFileU(const Path: string): string;                  // the bytes of the file
 procedure WriteFileU(const Path, Data: string);
 { a file under another name (not over a file there), a file gone: False - Windows' error in
@@ -100,12 +102,24 @@ function DeleteFileU(const Path: string): Boolean;
 procedure BackupFileU(const Path: string);
 { the folder Path and those above it made where they are missing; False when one cannot be made }
 function ForceDirectoriesU(const Path: string): Boolean;
+{ the folder Sub of D6 Studio's own data, with its backslash: %LOCALAPPDATA%\D6Studio\<Sub>\ - D6S_HOME's
+  <Sub>\ when that names another folder (the test instance), the program's folder's when there is no
+  LOCALAPPDATA }
+function LocalDataDir(const Sub: string): string;
+{ the user's local application data folder (%LOCALAPPDATA%, on Windows XP Local Settings\Application Data), with its
+  backslash; '' when Windows does not give it }
+function LocalAppDataDir: string;
+{ a folder's name for the file FileName in such data (the file's history, a project's profiles):
+  '<file name>~<hash of the full name, any case>' - the name in ASCII, a dot and any other character '_' (no
+  short 8.3 name of the folder looks like a source file's: *.pas finds no Unit1_pas~...), the hash tells
+  the files of one name apart }
+function DataFolderName(const FileName: string): string;
 { Windows' folder for temporary files, with its backslash }
 function TempFolder: string;
 { the folder Dir (with its backslash) and everything in it deleted, as far as it can be }
 procedure RemoveTree(const Dir: string);
 { a file can be made in the folder Dir: a probe file made and deleted again. False also when Dir is
-  not there. Under Program Files without administrator rights it is False: D7 Studio's manifest
+  not there. Under Program Files without administrator rights it is False: D6 Studio's manifest
   asks for no file virtualization, which redirects Delphi 7's own writes there }
 function DirWritable(const Dir: string): Boolean;
 { an Explorer window on the folder of FileName with the file selected (a folder: the folder itself) }
@@ -135,7 +149,7 @@ function TextWidthUnicode(Canvas: TCanvas; const W: WideString): Integer;
 implementation
 
 uses
-  ActiveX, ShlObj;
+  ActiveX, ShlObj, SdHash;
 
 function GetLongPathNameW(lpszShortPath, lpszLongPath: PWideChar; cchBuffer: DWORD): DWORD; stdcall;
   external kernel32 name 'GetLongPathNameW';
@@ -748,6 +762,53 @@ begin
       FindClose(SR);
     end;
   RemoveDir(Dir);
+end;
+
+function LocalAppDataDir: string;
+const
+  CSIDL_LOCAL_APPDATA = $001C;
+var
+  W: array[0..MAX_PATH] of WideChar;
+begin
+  { the shell's folder, which Windows XP has too (it has no LOCALAPPDATA variable) }
+  if SHGetSpecialFolderPathW(0, W, CSIDL_LOCAL_APPDATA, True) then
+    Result := IncludeTrailingPathDelimiter(UsablePath(W))
+  else
+    Result := '';
+end;
+
+function LocalDataDir(const Sub: string): string;
+begin
+  Result := GetEnvironmentVariable('D6S_HOME');
+  if Result <> '' then
+  begin
+    Result := IncludeTrailingPathDelimiter(Result) + Sub + '\';
+    Exit;
+  end;
+  Result := LocalAppDataDir;
+  if Result <> '' then
+    Result := Result + 'D6Studio\' + Sub + '\'
+  else
+    Result := ExtractFilePath(ParamStr(0)) + Sub + '\';
+end;
+
+function DataFolderName(const FileName: string): string;
+var
+  W, N: WideString;
+  Key: string;
+  I: Integer;
+  Lost: Boolean;
+begin
+  W := DisplayPath(ExpandPathU(FileName));
+  Key := FromWide(WideLowerCase(W), CP_UTF8, Lost);
+  N := WideFileName(W);
+  Result := '';
+  for I := 1 to Length(N) do
+    if (Ord(N[I]) >= 32) and (Ord(N[I]) < 127) and not (Char(Ord(N[I])) in ['\', '/', ':', '*', '?', '"', '<', '>', '|', '.']) then
+      Result := Result + Char(Ord(N[I]))
+    else
+      Result := Result + '_';
+  Result := Result + '~' + IntToHex(TextHash(Key), 8);
 end;
 
 end.

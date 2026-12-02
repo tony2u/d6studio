@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPrintDlg;
 
-{ D7 Studio - Delphi 7's Print Selection, File | Print: the file,
+{ D6 Studio - Delphi 7's Print Selection, File | Print: the file,
   the selected block only, header / page number, line numbers, syntax print, colour, wrapped
   lines, left margin (characters); Setup... the printer. The options are kept ([Print Selection],
   Delphi keeps them under the same name). PrintEditor prints with Scintilla's own formatting. }

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdKeymaps;
 
-{ D7 Studio - the key mappings of Editor Options | Key Mappings:
+{ D6 Studio - the key mappings of Editor Options | Key Mappings:
   Delphi 7's keymapping modules - Default, IDE Classic, BRIEF Emulation, Epsilon, Visual Studio
   Emulation, Visual Basic Emulation, New IDE Emacs - as tables of keystrokes and the editor
   commands they run. A keystroke is one key or a chord of two (Ctrl+K B: WordStar's chords take

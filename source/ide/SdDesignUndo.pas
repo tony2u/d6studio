@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDesignUndo;
 
-{ D7 Studio - undo and redo of the form designer.
+{ D6 Studio - undo and redo of the form designer.
   Every change the designer makes is one step, and the unit's source goes back with the form.
   A step keeps the form as text before and after the change, the edits the
   designer made in the unit's source, and the selection before and after. Undo takes the source

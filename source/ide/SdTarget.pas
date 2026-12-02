@@ -11,7 +11,7 @@ unit SdTarget;
 
 { D6 Studio - the Delphi this build is for: Delphi 6 (Update 2).
 
-  The IDE was D7 Studio's and knew Delphi 7's names, which are spread over a
+  The IDE was D6 Studio's and knew Delphi 7's names, which are spread over a
   dozen units: the registry key, the folder, the suffix of the packages, the
   names of the design packages. They are here once, so that the next Delphi
   port starts with this unit. }

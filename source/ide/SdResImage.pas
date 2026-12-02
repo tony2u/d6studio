@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdResImage;
 
-{ D7 Studio - the images of a resource file.
+{ D6 Studio - the images of a resource file.
 
   * A bitmap (RT_BITMAP) is a DIB without its file header; a .bmp file is the same with it.
   * An icon or a cursor is a group (RT_GROUP_ICON / RT_GROUP_CURSOR: a directory) of images

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdProjectGroup;
 
-{ D7 Studio - project groups: Delphi 7's .bpg, a makefile. The
+{ D6 Studio - project groups: Delphi 7's .bpg, a makefile. The
   targets of PROJECTS are the group's projects in their order, each made from its project file:
 
     PROJECTS = Project1.exe Package1.bpl
@@ -17,7 +17,7 @@ unit SdProjectGroup;
     Project1.exe: Project1.dpr
       $(DCC)
 
-  D7 Studio reads the targets and their project files (relative to the .bpg) and writes the file
+  D6 Studio reads the targets and their project files (relative to the .bpg) and writes the file
   as Delphi does. A group without a file is ProjectGroup1 until it is saved.
 
   The group owns the projects it has loaded (Delphi's TWorkspace: every project of a group is

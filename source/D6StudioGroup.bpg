@@ -9,7 +9,7 @@ MAKE = $(ROOT)\bin\make.exe -$(MAKEFLAGS) -f$**
 DCC = $(ROOT)\bin\dcc32.exe $**
 BRCC = $(ROOT)\bin\brcc32.exe $**
 #------------------------------------------------------------------------------
-PROJECTS = D6Studio.exe bugreport.exe
+PROJECTS = D6Studio.exe bugreport.exe D6RemoteDebugger.exe
 #------------------------------------------------------------------------------
 default: $(PROJECTS)
 #------------------------------------------------------------------------------
@@ -20,4 +20,6 @@ D6Studio.exe: D6Studio.dpr
 bugreport.exe: bugreport.dpr
   $(DCC)
 
+D6RemoteDebugger.exe: remote\D6RemoteDebugger.dpr
+  $(DCC)
 

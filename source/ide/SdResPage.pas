@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdResPage;
 
-{ D7 Studio - a resource of a project open in the file area: a page
+{ D6 Studio - a resource of a project open in the file area: a page
   beside the files' pages, with a file tab of its own, that holds the editor of its kind in a
   frame - the image editor (SdImageEditFrame: a bitmap, an icon, a cursor), the string table
   (SdStringTableFrame), a text (SdResTextFrame: a manifest of the project's own, data that is
@@ -98,7 +98,7 @@ type
     procedure FocusEditor;
     function EditorText: string;                 // the editor's state (test instance)
     { the page bar holds the zoom bar (the main form's, lent to the page shown:
-      TMainForm.ArrangePageBar) when the editor zooms, then the editor's bar }
+      TAppBuilder.ArrangePageBar) when the editor zooms, then the editor's bar }
     procedure ArrangePageBar;
     property PageBar: TSdPageBar read FPageBar;
     function ZoomView: ISdZoomView;              // the editor's zoom (nil: it does not zoom)

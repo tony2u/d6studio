@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdImageSizeDlg;
 
-{ D7 Studio - the image editor's Resize: the image's new width and
+{ D6 Studio - the image editor's Resize: the image's new width and
   height (its proportions kept when Keep the proportions is checked) and how it gets there: scaled
   smoothly, scaled by its pixels (each the nearest one's: pixel art), or a canvas of the new size
   with the image at its top left or in its middle. }

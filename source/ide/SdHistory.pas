@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 unit SdHistory;
 
-{ D7 Studio - the versions of the files, as the History tab (SdHistoryView) shows them.
+{ D6 Studio - the versions of the files, as the History tab (SdHistoryView) shows them.
 
-  They lie in D7 Studio's own folder, never beside the file: %LOCALAPPDATA%\D6Studio\History\, a folder
+  They lie in D6 Studio's own folder, never beside the file: %LOCALAPPDATA%\D6Studio\History\, a folder
   per file named after it and the hash of its full name (the test instance's under D6S_HOME). In it
   each version is the file's bytes as they were (<id>.<ext>), and history.txt (UTF-8, a line per
   version, the oldest first) says when it was taken, what took it, the lines it added and removed
@@ -27,7 +27,7 @@ unit SdHistory;
   * the unsaved text every few minutes - one version after the newest other one, replaced each time
     and gone when the text is saved -, the text a close without saving or a reload lets go, the text
     as it is under a label (HistoryKeep);
-  * a file another program changed, when D7 Studio notices it (HistoryCheckDisk).
+  * a file another program changed, when D6 Studio notices it (HistoryCheckDisk).
   The same text is never taken twice in a row. A file keeps its newest HistoryLimit versions and
   every labelled one. }
 
@@ -137,7 +137,7 @@ procedure HistoryWritten(const FileName, Bytes: string; const E: TSdEncoding; Ki
   hkUnsaved, hkClosed, hkReloaded, hkLabel with LabelText; the disk's text first, as before a write }
 procedure HistoryKeep(const FileName, Bytes: string; const E: TSdEncoding; Kind: THistoryKind;
   const LabelText: string = '');
-{ FileName as the disk has it now: a version Changed outside D7 Studio when it is not the newest one
+{ FileName as the disk has it now: a version Changed outside D6 Studio when it is not the newest one
   the disk had - only for a file with versions (Start: also one without, its first version) }
 procedure HistoryCheckDisk(const FileName: string; const E: TSdEncoding; Start: Boolean = False);
 { the trailing Unsaved version of FileName goes (its text was saved or let go) }
@@ -246,43 +246,13 @@ begin
 end;
 
 function HistoryRoot: string;
-var
-  W: array[0..MAX_PATH] of WideChar;
-  N: DWORD;
 begin
-  Result := GetEnvironmentVariable('D6S_HOME');
-  if Result <> '' then
-  begin
-    Result := IncludeTrailingPathDelimiter(Result) + 'History\';
-    Exit;
-  end;
-  N := GetEnvironmentVariableW(PWideChar(WideString('LOCALAPPDATA')), PWideChar(@W[0]), MAX_PATH);
-  if (N > 0) and (N < MAX_PATH) then
-    Result := IncludeTrailingPathDelimiter(UsablePath(W)) + 'D6Studio\History\'
-  else
-    Result := ExtractFilePath(ParamStr(0)) + 'History\';
+  Result := LocalDataDir('History');
 end;
 
-{ <file name>~<hash of the full name, any case>: the name in ASCII, a dot and any other character '_' - no
-  short 8.3 name of the folder looks like a source file's (*.pas finds no Unit1_pas~...) -, the hash
-  tells the files of one name apart }
 function HistoryFolder(const FileName: string): string;
-var
-  W, N: WideString;
-  Key, Name: string;
-  I: Integer;
-  Lost: Boolean;
 begin
-  W := DisplayPath(ExpandPathU(FileName));
-  Key := FromWide(WideLowerCase(W), CP_UTF8, Lost);
-  N := WideFileName(W);
-  Name := '';
-  for I := 1 to Length(N) do
-    if (Ord(N[I]) >= 32) and (Ord(N[I]) < 127) and not (Char(Ord(N[I])) in ['\', '/', ':', '*', '?', '"', '<', '>', '|', '.']) then
-      Name := Name + Char(Ord(N[I]))
-    else
-      Name := Name + '_';
-  Result := HistoryRoot + Name + '~' + IntToHex(TextHash(Key), 8) + '\';
+  Result := HistoryRoot + DataFolderName(FileName) + '\';
 end;
 
 function IsPascalSourceName(const FileName: string): Boolean;

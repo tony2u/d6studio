@@ -1,0 +1,1816 @@
+; D6 Studio's help: designing forms, projects, Project Options and Environment Options
+
+@topic form_designer
+@title Form designer
+@keywords Form Designer; Form Designer, page bar; designer commands; Hide Non-Visual Components command; Lock Controls command; design-time windows
+@see designer_zoom; snap_lines; form_positioner; object_inspector; components_view; env_designer
+@link page_bar_zoom Page bar and zoom
+@f1 TDesignSurface
+
+In D6 Studio a form is designed in a page of the main window: open a unit that has a form and click the *Design* tab, or press F12 (*View|Toggle Form/Unit*). The form, data module or frame is shown in the frame it will have at run time: a dialog has a dialog frame, a tool window a small caption, and the controls have the look of the running Windows. A data module, a frame and a form without a border have no title bar, only a thin line that marks their edges.
+
+# Putting components on the form
+
+Pick a component in the [[components_view]] and press Enter, double-click it or drag it onto the form. Enter and a double click put it into the selected container; a drag puts it where you release the mouse. Non-visual components appear on the form as small tiles with their icon, which you can move like controls.
+
+# Selecting
+
+| To select | Do this |
+|---|---|
+| One component | Click it. Esc then selects its container, and Esc again the form. |
+| Several components | Click the first, then Shift+click the others. Shift+click on a selected one takes it out of the selection. |
+| The components in an area of the form | Drag a rectangle on the empty form: every control and tile it touches is selected. |
+| The components in an area of a container | Hold Ctrl and drag a rectangle inside a panel, group box or other container. |
+| The next or previous component | Tab and Shift+Tab step through the components in the order they are created. |
+| The nearest control in a direction | Press an arrow key. |
+
+The selection is also made in the [[object_treeview]] and in the instance list of the [[object_inspector]].
+
+# Changing components
+
+- Drag a selected control to move it, or one of its handles to change its size. Ctrl+arrow moves the selection by one pixel, Shift+arrow changes its size by one pixel.
+- Change the properties and events of the selection in the [[object_inspector]].
+- Double-click a component for its default action: most controls get an event handler in the unit, other components open their editor.
+- Del deletes the selection; Edit|Cut, Copy and Paste move components between forms, or within one, through the clipboard as form text.
+
+# Context menu
+
+Right-click the form or a component for these commands. The commands of the selected component's own editor (such as *Menu Designer...* or *Fields Editor...*) come first.
+
+| Command | Description |
+|---|---|
+| Edit | Undo, Cut, Copy, Paste, Delete and Select All. |
+| Control | Bring to Front and Send to Back for the selected controls. |
+| Position | Align to Grid, Align..., Size... and Scale... (the [[align_dialog]], [[size_dialog]] and [[scale_dialog]]). |
+| Flip Children | Mirrors controls from left to right: All mirrors every control of the form, Selected the selected controls and what they contain. |
+| Tab Order... | Opens the [[tab_order_dialog]] for the controls of the selection's container. |
+| Creation Order... | Opens the Creation Order dialog box for the non-visual components. |
+| Revert to Inherited | Gives the selected components of an inherited form the values of the ancestor form again. |
+| Add to Repository... | Adds the form to the Object Repository ([[add_repository]]). |
+| View as Text | Shows the form file as text. |
+| Text DFM | Checked: the form file is saved as text; unchecked: in binary form. |
+
+# The designer's page bar
+
+The bar at the top of the design view holds, after the zoom buttons and *Undo* / *Redo*, the commands of *Edit|Form Designer*. Each button is enabled when its command applies to the selection.
+
+| Button | Description |
+|---|---|
+| Scale... | Scales the form and its controls by a percentage: the [[scale_dialog]]. |
+| Tab Order... | Opens the [[tab_order_dialog]]. |
+| Creation Order... | Sets the order in which the form's non-visual components are created ([[tab_order_dialog]]). |
+| Flip Children | Mirrors the form's controls. The arrow beside it offers All and Selected. |
+| Hide Non-Visual Components | Hides the tiles of the non-visual components on every form. Pressed while they are hidden. |
+| Lock Controls | Stops moving and sizing the controls. Pressed while they are locked. |
+| Bring to Front, Send to Back | Change the z-order of the selected controls. |
+| Align..., Size... | Open the [[align_dialog]] and the [[size_dialog]]. |
+| Align to Grid | Moves the selected controls onto the nearest grid points. |
+| The ten alignments | Align left edges, horizontal centers, center horizontally in window, space equally horizontally, right edges; tops, vertical centers, center vertically in window, space equally vertically, bottoms. |
+
+There is no Alignment Palette: the alignments are on this bar, and *Edit|Form Designer|Align...* opens the Alignment dialog box.
+
+# Moving and sizing
+
+The controls move and change size live under the mouse, not as outlines; while you size a control, a box marks its new bounds. A drag moves the whole selection - controls and non-visual components together. Esc, or another window taking the mouse, puts everything back where it was. While you drag, [[snap_lines]] show where an edge or a text line snaps. The arrow keys work as in Delphi 7: Ctrl+arrow moves the selection by one pixel, Shift+arrow sizes it.
+
+# Undo and Redo
+
+*Edit|Undo* (Ctrl+Z) and *Edit|Redo* (Shift+Ctrl+Z) take back and make again every change of the designer, up to 100 steps: drops, moves and sizes, Object Inspector edits, deletions, pastes, alignments and what a component editor changes, together with the code the designer wrote in the unit for them. If you edited the unit where the designer changed it, the step is refused and the form stays as it is.
+
+# Hidden non-visual components
+
+*Hide Non-Visual Components* switches the *Show non-visual components* option of the Designer page of Environment Options for every form. While they are hidden, choose such a component in the Object TreeView or the Object Inspector.
+
+# Paste
+
+Paste is all or nothing: text that cannot be read changes nothing, and the message says why and on which line. A pasted event keeps its handler only when the unit has a method of that name.
+
+# Any character in captions and strings
+
+A caption or a string property may hold any character. It is saved in the form file as Delphi's `#nnnn` codes, so the file stays ASCII and Delphi 7 reads it.
+
+# Design-time windows
+
+The editors of the packages - the Action List editor, the Menu Designer, the collection editors - open in windows of their own that float above the main window. They are hidden while their form is not shown, for example while the page shows the code, and come back with it.
+
+Note: View as Text (Alt+F12) shows the form file in a page of its own; View as Form, or closing that page, reads the text back into the designer.
+
+@topic designer_zoom
+@title Zooming a form
+@keywords zoom, Form Designer; Form Designer, zoom; Zoom to Fit
+@see form_designer; page_bar_zoom
+@link form_designer Form designer
+
+You can zoom the form shown in the designer from 5 % to 400 % in steps of 5 %, and work on it as at 100 %: select, move, size and drop components.
+
+To zoom the form:
+
+1. Use the zoom buttons at the left of the design view's page bar: *Zoom Out*, *Zoom In*, *Reset Zoom* and *Zoom to Fit*.
+2. Or press Ctrl+Num + and Ctrl+Num -, and Ctrl+Num / for 100 %.
+3. Or turn the mouse wheel while you hold the zoom key (Ctrl by default; *Zoom key* on the Preferences page of Environment Options).
+
+*Zoom to Fit* shows the whole form. *Reset Zoom* shows it at 100 % again, scrolled to its top left corner. The status bar shows the zoom while it is not 100 %.
+
+The zoom is a picture of the form: the form's sizes and positions, and its form file, do not change. Each form has its own zoom, which starts at 100 % whenever the form is opened.
+
+@topic snap_lines
+@title Snap lines
+@keywords snap lines; Form Designer, snap lines; aligning controls, snap lines; baselines, snap lines
+@see form_designer; env_designer
+@link env_designer Designer page
+
+While you drag a control to move or size it, an edge that comes within the snap distance of a line goes onto it, and the line is shown:
+
+- the same edge of another control in the same container (left to left, top to top ...);
+- the usual spacing beside another control;
+- the margin inside the container's edges.
+
+A control you move also snaps by its text: its caption's baseline onto another control's (a label beside an edit, a check box or a button), and the start of its text onto where another control's text begins. Such a line is dashed.
+
+Where no line is near, the grid snaps as before. The keyboard's moves and sizes stay steps of one pixel.
+
+Snap lines are on by default. Use the Snap lines group of the Designer page of Environment Options to turn them off or to change the snap distance, the spacing and the margin.
+
+@topic form_positioner
+@title Form positioner
+@keywords form positioner; forms, position at run time; Form Designer, form position
+@see form_designer; env_designer
+@link env_designer Designer page
+
+The form positioner is the small monitor at the lower right corner of the design view. It shows where the form will open at run time.
+
+To place a form with the form positioner:
+
+1. Click the monitor glyph. Your monitors appear in miniature, with the form on them.
+2. Drag the form to where it should open. It snaps to the monitor's edges and centre unless *Positioner snap lines* is off.
+3. Or double-click a monitor to centre the form there.
+
+The positioner follows the form's *Position* property, and its status line says where the form opens: a place, *Screen center*, *Windows default* ... Dragging the form sets *Left* and *Top*; a form snapped to the centre of the primary monitor gets *Position* poScreenCenter. The form always stays whole on a monitor. It is shown for forms only, not for data modules and frames. Turn it off with *Show form positioner* on the Designer page of Environment Options.
+
+@topic object_inspector
+@title Object Inspector
+@keywords Object Inspector; Object Inspector, check boxes; Object Inspector, Unicode values; Object Inspector, keys; Object Inspector context menu; event handlers, creating
+@see form_designer; env_objinsp; object_treeview
+@link env_objinsp Object Inspector page
+
+Choose View|Object Inspector (F11) to display the Object Inspector, a view of the main window. It lists the published properties and events of the components selected in the form designer, and is where you change them.
+
+# Its parts
+
+- **The instance list** at the top names the selected component and its class. Open it (Ctrl+Down) to choose another component of the form. With several components selected it shows how many, and the list below holds only what they all have.
+- **Properties and Events**: the two tabs. Each row has a name on the left and its value on the right; drag the line between the columns to widen one.
+- **The status bar** under the list (*Show status bar* on the Object Inspector page of Environment Options) says how many properties the hidden categories hold.
+
+# Changing a value
+
+- Click the value and type; Enter or another row takes the value, Esc puts the old one back.
+- A value with a fixed set of choices has an arrow: click it, or press Alt+Down or F4, for the list. A double click on such a value steps to the next choice.
+- A value with a button (...) opens an editor of its own: click the button, or press Ctrl+Enter.
+- A property with a plus sign holds other properties (a set, *Font*, *Constraints* ...). Click the sign, or press Right or +, to open it; Left or - closes it.
+- A Boolean value has a check box: one click switches it. Typing Yes or No works too.
+- On the Events tab, double-click an event's value to have the designer write an empty handler in the unit and show it in the Code editor; type a name first to give the handler that name. The arrow lists the methods of the form that fit the event.
+
+Values that differ from their default are bold (*Bold non default values*). Type the first letters of a property's name in the list to go to it; Up, Down, Page Up, Page Down, Ctrl+Home and Ctrl+End move through the rows.
+
+# What D6 Studio shows
+
+- **Pictures** of the *Align* and *Alignment* values, in the rows and in the drop-down lists.
+- **Readable values**: *Constraints* shows its four numbers, *Font* its name and size in that font, and the drop-down list of *Font.Name* shows each name in its own font.
+- **Unicode values**: a string property takes any character, and WideString properties (TNT controls, ADO's ConnectionString) are shown and edited in Unicode.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| View | Shows or hides the properties of a category. *All* shows every category, *None* hides them all, *Toggle* swaps the shown and the hidden ones. Ctrl+click a category to show it alone, Ctrl+Shift+click to show all others. |
+| Arrange | *by Category* groups the properties under their categories; *by Name* lists them alphabetically. |
+| Revert to inherited | Gives the selected property of an inherited form the value it has in the ancestor form. |
+| Expand, Collapse | Open or close the selected property. |
+| Hide | Hides the view. |
+| Help | Opens the VCL reference at the selected property. |
+| Properties | Opens the Object Inspector page of Environment Options. |
+
+F1 in the Object Inspector opens the VCL reference at the selected property.
+
+@topic object_treeview
+@title Object TreeView
+@keywords Object TreeView; Object TreeView context menu; components, tree of
+@see object_inspector; form_designer
+@link form_designer Form designer
+
+Choose View|Object TreeView (Shift+Alt+F11) to display the Object TreeView. It shows the components of the form of the active page as a tree - also while the page shows the code. By default it is a tab beside the Project Manager.
+
+The form, data module or frame is the root. Under it, each control sits under the container it lies on, and the non-visual components under the root. A menu holds its items, an item its subitems (with their captions beside the names); an action list holds its actions; a property that is a collection, such as the columns of a list view or the panels of a status bar, holds its items. A frame placed on the form shows its own components under it.
+
+- A click on a node selects the component in the designer and in the Object Inspector; a selection made in the designer selects its node.
+- A double click or Enter opens the component's editor, as a double click on the form does.
+- Del deletes the node's object - also a collection's item, which the designer cannot select.
+- The tree keeps its open nodes when the form changes.
+
+Its context menu has these commands. Add and Delete are named for the node under the mouse and appear only where they apply.
+
+| Command | Description |
+|---|---|
+| Hide | Hides the view. |
+| Help | Opens the VCL reference at the selected component's class. F1 does the same. |
+| Add Item, Add Menu Item | Adds an item to the selected collection, or an item to the selected menu or menu item. |
+| Delete, Delete Item | Deletes the selected component, menu item or collection item. |
+
+@topic components_view
+@title Components view
+@keywords Components view; Component palette, Components view; components, adding to forms; Favourites, Components view; letter bar
+@see env_components; env_palette; form_designer
+@link env_components Components page
+@f1 TSdComponentBar
+
+Choose View|Components to display the Components view. It takes the place of Delphi 7's Component palette: it lists the installed components of one palette page, or of all of them, and puts them on the form being designed.
+
+# Finding a component
+
+- The bold header shows what the list holds: *All Components*, a category (a palette page), or the filter you type. Click it for the list of categories, or step through them with the arrows beside it (Shift+Up, Shift+Down). The x beside them, or Esc, shows all components again.
+- Type in the list to filter it over every category; `*` and `?` make a mask. Backspace takes a letter back, Esc clears the filter.
+- Click a letter of the letter bar beside the list for the components whose names begin with it. Click it again to clear it.
+- The status line below the list shows how many components it holds and their order.
+
+# Adding a component
+
+- Enter or a double click puts the selected component on the form, inside the selected container.
+- Shift+Enter or a Shift+double click puts it beside the component added before, in the same container, so that you can add several in a row.
+- Drag a component onto the form to drop it where you want it. Dragged over the code of a unit with a form, the page shows the form.
+- Ctrl+Enter shows the selected component's category.
+
+The names of the components you have added before are bold. Component templates ([[comp_template]]) are in the list on their page; adding one pastes its components.
+
+# Favourites
+
+Click the grey star at the end of a row, or choose *Add to Favourites*, to pin a component: its star lights up, and your favourites make the first category, *Favourites*.
+
+# Tool bar and menu
+
+The tool bar is hidden at first: choose *Tool Bar* in the view's menu, or check *Show the tool bar* on the Components page of Environment Options.
+
+| Command | Description |
+|---|---|
+| Add to Form | Adds the selected component to the form (Enter). |
+| Jump to Category | Shows the components of the selected component's category (Ctrl+Enter). |
+| Add to Favourites | Adds the component to the Favourites category, or takes it out of it. |
+| Show Favourites | Shows your favourite components; again, all of them. |
+| All Components | Shows all the components (Esc). |
+| Sort | By Name, Last Used First, Most Used First or In Palette Order; Match Anywhere filters the names that hold the text anywhere, otherwise those that begin with it. |
+| Tool Bar | Shows the tool bar at the top of the view. |
+| Letter Bar | Shows the letters beside the list. Its own menu puts it at the left or right. |
+| Classic Look | Draws the icons on Delphi 7's raised tiles, on the dialog colour. |
+| Reset Usage Statistics... | Forgets how often and when the components were added. |
+| Configure Palette... | Opens the Palette page of Environment Options, which arranges the categories and their components. |
+| Properties | Opens the Components page of Environment Options. |
+
+@topic project_manager
+@title Project Manager window
+@keywords Project Manager window; Project Manager, toolbar; Project Manager context menu; Project Manager, dropping files; projects, activating
+@see packages_beside_group; package_editor; file_explorer; resources
+@f1 TProjectManagerView
+
+Choose View|Project Manager (Ctrl+Alt+F11) to display the Project Manager. It shows the project group as a tree: the group, its projects, and under each project its units in alphabetical order - a unit with a form has the form's icon -, and for a package the packages it requires in a *Requires* folder. It is a view of the main window. The active project - the one the Project menu, Run and code insight work with - is bold. A project with build configurations of its own shows its active configuration after its name, such as *Project1.exe [Release]*.
+
+- Packages opened beside the group are listed after it, each a node of its own; see [[packages_beside_group]].
+- Resource scripts (`{$R 'x.res' 'x.rc'}`) are listed after the units; a double click opens the script.
+- A double click on a project makes it the active project and opens or closes no node. On the active project it opens the project source; on a unit it opens the unit.
+- Drop files from Explorer on the Project Manager to add units and resource scripts to the active project.
+
+# Tool bar
+
+| Button | Description |
+|---|---|
+| New | Adds a new project to the group (Add New Project). |
+| Remove | Takes the selected project out of the group, or closes a package opened beside it. |
+| Activate | Makes the selected project the active one. |
+
+# Context menu
+
+A right click chooses the node under the mouse first.
+
+| Command | Description |
+|---|---|
+| Add New Project... | Adds a new project, from the New Items dialog box. |
+| Add Existing Project... | Adds a project file to the group. |
+| Save Project Group, Save Project Group As... | Save the group's `.bpg` file. |
+| Compile All Projects, Build All Projects | Compile or build every project in the group's order, stopping at the first that fails. When a group of more than one project compiles without errors, a message box says so. |
+| Save | Saves the selected project. |
+| Options... | Opens the Project Options of the selected project. |
+| Build Configuration | Lists the selected project's build configurations, the active one checked; choose one to make it the project's active configuration. See [[build_configurations]]. |
+| Configuration Manager... | Opens the Configuration Manager for the selected project. |
+| Activate | Makes the selected project the active one. |
+| Compile, Build | Compile or build the selected project, active or not. |
+| Build All Configurations | Builds the selected project in each of its build configurations. |
+| View Source | Opens the selected project's source. |
+| Package Editor | Shows the package editor of the selected package again, without activating it. |
+| Remove Project | Takes the selected project out of the group, after asking. |
+| Status Bar | Shows the file of the selected node at the foot of the view. |
+
+When the active project is removed, the group's first loaded project becomes active, as in Delphi 7.
+
+@topic packages_beside_group
+@title Packages beside the project group
+@keywords packages, opening; packages, beside the project group; project groups, packages; active project, package
+@see project_manager; package_editor
+@link project_manager Project Manager window
+
+As in Delphi 7, a package can be open beside the project group: the group, its projects and their files stay as they are, and the package is not one of the group's projects. Several packages can be open at once, each in its own package editor.
+
+File|Open, File|Open Project, File|Reopen, File|New|Package and the *Edit* button of the Packages page of Project Options open a package beside the open group. Without a group, a package opens as the project of a group of its own.
+
+- The Project Manager lists such packages after the group. One that opens becomes the active project: bold in the Project Manager, in the main window's title, and the Project menu and code insight work with it. A double click or *Activate* makes any project active again.
+- *Remove Project* on such a package closes it. Closing its package editor closes it too, after asking about its unsaved pages.
+- The editor of a package of the group only hides when you close it; *Package Editor* in the Project Manager's menu, or View|Package Editor for the active package, shows it again.
+- The project desktop keeps the packages beside the group with their editors and opens them again.
+- Add Existing Project on a package beside the group moves it into the group.
+
+@topic package_editor
+@title Package editor
+@keywords Package editor; packages, editing; Contains, package editor; Requires, package editor
+@see packages_beside_group; project_manager; prj_packages
+@f1 TSdPackageView
+
+The package editor shows a package: the units of its *contains* clause and the packages of its *requires* clause, with their folders in the *Path* column. Each open package has its own package editor, a view of the main window that floats at first. Its caption is *Package - X.dpk*. Choose View|Package Editor to show the active package's editor. A package is a library of units that programs and the IDE load at run time; a design package also registers components, property editors and experts in the IDE.
+
+A double click or Enter opens a unit, with its form in the designer; Del removes the selected item.
+
+| Button | Description |
+|---|---|
+| Compile | Compiles the package. |
+| Add | Opens the Add dialog box: a unit, a required package, a new component or an imported ActiveX control. |
+| Remove | Removes the selected unit or required package from the package, after asking. The file stays. |
+| Install | Compiles the package and installs its components. While the package is installed the button is *Uninstall*. |
+| Options | Opens Project Options for the package. |
+
+The context menu also has *Open*, *Build*, *View Source* and *Status Bar*, which shows the selected item's file at the foot of every package editor. The commands act on the editor's own package, whether it is the active project or not.
+
+@topic resources
+@title Resources view
+@keywords Resources view; resources, editing; .res files, editing; icons, adding to projects; manifest, resources
+@see res_image_editor; res_string_table; res_text_editor; res_hex_editor; res_properties
+@f1 TSdResourceView
+
+Choose View|Resources to display the Resources view. It lists the resources of the active project's `.res` file - the file `{$R *.res}` links - in folders by kind: Bitmap, Icon, Cursor, String Table, Version, Manifest, RCDATA and other types. *Details* gives a bitmap's size and colours, an icon's or cursor's image sizes, the number of strings or the file version.
+
+| Button | Description |
+|---|---|
+| Add | Adds a new bitmap, icon, cursor, string table or manifest, or imports a file: a `.bmp` as a bitmap, an `.ico` as an icon, a `.cur` as a cursor, a `.manifest` as the manifest, any other file as data. |
+| Edit | Opens the resource in its editor (also a double click or Enter). |
+| Delete | Deletes the resource, after asking. An icon or cursor goes with its images. |
+| Export | Saves the resource as a file. |
+
+The context menu also has *Edit as Hex...* (data and a manifest in the hex editor), *Properties...* (F2: the name, type and language) and *Status Bar*.
+
+# Resources in the file area
+
+A resource opens as a page of the file area, beside the files, in the editor of its kind: bitmaps, icons and cursors in the [[res_image_editor]], a string table in the [[res_string_table]], a manifest and text data in the [[res_text_editor]], other data in the [[res_hex_editor]]. File|Save writes the page's changes into the `.res`; closing an unsaved page asks. A compile takes unsaved pages as they are, without saving them. The project desktop reopens the pages.
+
+The version information and the manifest D6 Studio writes come from Project Options: *Edit* opens the Version Info or the Application page instead.
+
+@topic res_image_editor
+@title Image editor
+@keywords Image Editor; bitmaps, editing; icons, editing; cursors, editing
+@see resources; res_new_image; res_resize; res_image_text; res_edit_colour
+@link resources Resources view
+@f1 TImageEditFrame
+
+The image editor opens a bitmap, or the images of an icon or a cursor, from the Resources view. An icon or cursor lists its images beside the tools; *New Image...* (Ins) adds images of other sizes or colours, *Delete Image* removes one.
+
+# Tools
+
+Select (Shift+Alt+S), Lasso, Zoom (Ctrl+M), Pick Colour, Eraser (Shift+Ctrl+I), Fill (Ctrl+F), Pencil (Ctrl+I), Brush (Ctrl+B), Airbrush (Ctrl+A), Text (Ctrl+T), Line (Ctrl+L), Rectangle (Alt+R), Rounded Rectangle (Alt+W), Ellipse (Ctrl+P) and, for a cursor, Hot Spot. Under the tools are the width of the brush, eraser, line and airbrush, the style of a shape (outlined, outlined and filled, filled) and whether a selection is opaque or transparent (Ctrl+J).
+
+The left button draws in the primary colour, the right button in the secondary colour. Shift keeps a line straight or diagonal and a rectangle or ellipse square.
+
+# Commands
+
+| Button | Description |
+|---|---|
+| Undo, Redo | Undo and redo, 50 steps per image (Ctrl+Z, Ctrl+Y). |
+| Cut, Copy, Paste, Delete | The selection, else the whole image. Paste keeps transparency. |
+| Flip Horizontally, Flip Vertically, Rotate | Act on the selection, else on the image (Ctrl+H, Shift+Alt+H, Shift+Ctrl+H). |
+| Invert Colours | Inverts the colours of the selection, else of the image. |
+| Resize... | Opens the Resize dialog box. |
+| Colours | Monochrome, 16 or 256 colours, 24 or 32 bits. |
+| Import... | Takes a picture file (PNG, BMP, JPEG, GIF, ICO, TIFF) as a selection. |
+| Grid | The grid between the pixels (Ctrl+Alt+S). |
+| Preview | The image at its actual size beside the view, on a light and on a dark ground. |
+| New Image..., Delete Image | Add and delete the images of an icon or cursor. |
+
+# Colours
+
+The colour bar holds the primary and secondary colours (a double click opens the Edit Colour dialog box), the palette, *Screen* (transparent) and, below 32 bits, *Inverse*, and the colours used last.
+
+# Zoom
+
+The editor zooms from 1:1 to 32:1 with the zoom bar of the page, Ctrl+Up and Ctrl+Down, or the wheel with the zoom key; Shift+Ctrl+M switches between the actual size and the zoom. Drag with the middle button, or Space and the left button, to pan.
+
+@topic res_new_image
+@title New Image dialog box
+@keywords New Image dialog box; icons, new; bitmaps, new
+@see res_image_editor; resources
+@link res_image_editor Image editor
+@f1 TNewImageDlg
+
+Use the New Image dialog box to make a new bitmap, icon or cursor (Add in the Resources view), or new images of an icon or cursor (*New Image...* in the image editor).
+
+| Option | Description |
+|---|---|
+| Sizes | For an icon or a cursor: the sizes to make, checked in the list of the usual ones (16 to 256 pixels). All are made at once. |
+| Other | One more size, width x height. |
+| Width, Height | For a bitmap: its size. |
+| Colours | The image's colours. |
+| Empty | The new images are empty. |
+| The image shown, scaled | The new images are the image shown in the editor, scaled to their size. |
+
+An icon or cursor can be up to 256 x 256 pixels; one of 256 x 256 at 32 bits is kept as PNG.
+
+@topic res_resize
+@title Resize dialog box
+@keywords Resize dialog box; images, resizing
+@see res_image_editor
+@link res_image_editor Image editor
+@f1 TImageSizeDlg
+
+Use the Resize dialog box (*Resize...* in the image editor) to change the size of the image.
+
+| Option | Description |
+|---|---|
+| Width, Height | The new size. |
+| Keep the proportions | Changing one changes the other. |
+| Scale smoothly | Scales the picture with smoothing. |
+| Scale the pixels (each the nearest one) | Scales without smoothing, for pixel art. |
+| The canvas: the image at the top left | Keeps the picture as it is on a canvas of the new size, at its top left. |
+| The canvas: the image in the middle | The same, the picture centred. |
+
+@topic res_image_text
+@title Text dialog box
+@keywords Text dialog box, image editor; text, drawing in images
+@see res_image_editor
+@link res_image_editor Image editor
+@f1 TImageTextDlg
+
+The text tool of the image editor opens the Text dialog box.
+
+| Option | Description |
+|---|---|
+| Text | The text to draw. |
+| Font... | Chooses the font; the label beside it names the font chosen. |
+| Smooth edges (an image of 32 bits) | Blends the text into the image. |
+
+The text is put down as a selection, which you can move before you click elsewhere.
+
+@topic res_edit_colour
+@title Edit Colour dialog box
+@keywords Edit Colour dialog box; colours, image editor
+@see res_image_editor
+@link res_image_editor Image editor
+@f1 TColorEditDlg
+
+A double click on the primary or secondary colour of the image editor's colour bar opens the Edit Colour dialog box.
+
+| Option | Description |
+|---|---|
+| Red, Green, Blue | The colour's parts, 0 to 255. |
+| Alpha | For images of 32 bits: the opacity, 0 (transparent) to 255. |
+| Hex | The same colour as hexadecimal digits. |
+| Windows Colours... | Opens Windows' colour dialog box. |
+
+The colour as it was and as it is are shown side by side.
+
+@topic res_properties
+@title Resource Properties dialog box
+@keywords Resource Properties dialog box; resources, renaming; resources, language
+@see resources
+@link resources Resources view
+@f1 TResPropsDlg
+
+Choose *Properties...* in the Resources view (F2) to open the Resource Properties dialog box.
+
+| Option | Description |
+|---|---|
+| Type | For data: RCDATA, a standard type by its name, `#n` for a number, or a name of its own. |
+| Name | A number from 1 to 65535, or a name of letters, digits and `_ . -`. Names are kept in capitals. |
+| Language | Neutral, or one of the system's locales. |
+
+A type, name and language that another resource has are refused. The version information and the manifest D6 Studio writes have no properties to change.
+
+@topic res_string_table
+@title String table editor
+@keywords string tables, editing; String Table, resources
+@see resources
+@link resources Resources view
+@f1 TStringTableFrame
+
+The string table editor shows the strings of a string table by their IDs.
+
+- F2 or a double click on a cell puts an edit over it. Enter or a click elsewhere takes the change, Esc leaves the cell as it was, Tab goes on to the next cell.
+- Line breaks and tabs are written `\n`, `\r` and `\t`, a backslash `\\`.
+- A click on a column's header sorts by it; another click sorts the other way round.
+- *Find* shows the rows whose ID or text holds what you type.
+- *Add* makes a row with the next free ID; *Delete* (Del) takes the selected rows.
+
+The IDs (0 to 65535, each once) are checked when you save. Empty strings are dropped.
+
+@topic res_text_editor
+@title Resource text editor
+@keywords manifest, editing; resources, text; text resources
+@see resources; res_hex_editor
+@link resources Resources view
+@f1 TResTextFrame
+
+A manifest of the project's own and data that is text open in D6 Studio's code editor, with the Editor Options and key mapping, undo, and the manifest highlighted as XML. The bar holds a find box and *Find Next* (Ctrl+F, F3); the status line shows the caret's line and column. The text zooms as the code editor does.
+
+A manifest is checked as XML before it is saved: a manifest Windows cannot read would keep the program from starting.
+
+@topic res_hex_editor
+@title Hex editor
+@keywords hex editor; binary resources, editing; resources, bytes
+@see resources; res_text_editor
+@link resources Resources view
+@f1 THexEditFrame
+
+The hex editor shows the bytes of a resource as hexadecimal digits and as text, 16 to a row after their offset.
+
+- Tab moves the caret between the two columns; type hex digits or characters over the bytes, or after the last one to add bytes.
+- Ins inserts a zero byte, Del deletes the byte at the caret, Backspace the one before it.
+- *Load...* takes the bytes of a file, *Save As...* writes them into a file; *Undo* and *Redo* (Ctrl+Z, Ctrl+Y).
+
+The status line shows the caret's offset. The font zooms with the page's zoom bar or the wheel with the zoom key.
+
+@topic type_library_view
+@title Type Library view
+@keywords Type Library view; type libraries, viewing; .tlb files, viewing
+@see prj_application
+@f1 TSdTypeLibView
+
+Choose View|Type Library to read a type library: the project's own `.tlb`, else one you choose. File|Open of a `.tlb` or `.olb` file shows it there too.
+
+On one side are the library and its types, each with its members once it is opened. On the other side, the selected item's attributes (GUID, version, help string, flags, ancestor, dispatch ID) and its text: the Pascal code the importer writes for it.
+
+| Command | Description |
+|---|---|
+| Open... | Shows another type library. |
+| Save as Unit... | Writes the Pascal unit of the type library, as Import Type Library does. |
+| Refresh | Reads the type library again. |
+
+The view reads type libraries; it does not edit them. To make a unit of a registered type library or ActiveX control, use Project|Import Type Library or Component|Import ActiveX Control ([[import_typelib]]).
+
+@topic project_options
+@title Project|Options
+@keywords Project Options dialog box; Project Options command; Install Packages command; options, project; Default check box (Project Options)
+@see prj_application; prj_compiler; prj_linker; prj_packages; build_configurations; env_options
+@f1
+
+Choose Project|Options (Shift+Ctrl+F11) to change the options of the active project. The command opens the Options dialog box with one section, Project Options: its pages are in the tree at the left, and the page chosen is shown at the right under its title. The dialog's caption names the program, such as *Project Options for Project1.exe*, and the active build configuration when the project has configurations of its own: the Compiler, Compiler Messages, Linker and Directories/Conditionals pages belong to it ([[build_configurations]]). Component|Install Packages opens it at the Packages page.
+
+The pages are those of Delphi 7, and D6 Studio's own options sit on the page that holds related ones:
+
+| Page | Description |
+|---|---|
+| [[prj_forms]] | The main form and the forms created at start-up. |
+| [[prj_application]] | Title, icon and help file; runtime themes, target platform, Target Windows, DPI awareness and execution level. |
+| [[prj_compiler]] | Compiler switches and debugging; memory leaks reported on exit. |
+| [[prj_messages]] | Hints and warnings. |
+| [[prj_linker]] | Map file, linker output, memory sizes; the modern program header and exception reports. |
+| [[prj_directories]] | Output folders, search paths, conditional defines and unit aliases. |
+| [[prj_versioninfo]] | The version information of the program. |
+| [[prj_packages]] | Design packages and runtime packages. |
+
+Check *Default* below the pages to make the options the default of new projects. Without a project open, the dialog edits the default options (*Default Project Options*).
+
+The options are kept in the project's `.dof` file with Delphi 7's keys, so Delphi 7 reads them; D6 Studio's own options are in a section of their own there.
+
+@topic prj_forms
+@title Forms
+@where Project|Options
+@keywords Forms page, Project Options; auto-create forms; main form
+@see project_options
+@link project_options Project options
+@f1 TProjOptionsFrame.tsForms
+
+Use the Forms page of Project Options to choose the project's main form and which forms the program makes by itself when it starts. Each form in *Auto-create forms* gets an `Application.CreateForm` line in the project source; a form you take out of that list must be made by your own code before it is used.
+
+| Option | Description |
+|---|---|
+| Main form | The form that becomes the program's main window; closing it ends the program. You choose among the forms of *Auto-create forms*, and the one chosen moves to the top of that list, because the main form is the first one made. |
+| Auto-create forms | The forms made when the program starts, in that order. A double click moves a form to *Available forms*. |
+| Available forms | The project's forms that the program does not make by itself. A double click moves a form to *Auto-create forms*. |
+| <, >, <<, >> | Move the selected forms, or all forms, from one list to the other. |
+
+@topic prj_application
+@title Application
+@where Project|Options
+@keywords Application page, Project Options; runtime themes; Target platform; Execution level; application icon
+@see project_options; target_windows; dpi_awareness; program_manifest; target_platform
+@link project_options Project options
+@f1 TProjOptionsFrame.tsApplication
+
+Use the Application page of Project Options to set the program's title, icon and help file, and what D6 Studio builds it for.
+
+# Application settings
+
+| Option | Description |
+|---|---|
+| Title | The name Windows shows for the running program on its task bar button and in its message boxes. D6 Studio writes it as `Application.Title` into the project source; empty, the program file's name is used. |
+| Help file | The help file your program opens for F1 and its Help commands (`Application.HelpFile`). Browse... chooses it; a file below the project's folder is kept as a relative path. |
+| Icon | The icon of the program file, its windows and its task bar button: the MAINICON resource of the project's `.res` file. Load Icon... takes another `.ico` file. |
+| Enable runtime themes (manifest for the Windows visual styles) | D6 Studio puts a manifest into the project's `.res` that gives the program Windows' visual styles. On by default. See [[program_manifest]]. |
+
+# Output settings
+
+| Option | Description |
+|---|---|
+| Target file extension | An extension for the compiled file other than the usual one, such as `ocx` or `cpl` for a library. Empty: `.exe`, `.dll` or `.bpl`. |
+| Target platform | 32-bit Windows, built by Delphi 7's dcc32 (the default), or 64-bit Windows, built by the dcc64 of an installed RAD Studio. See [[target_platform]]. |
+| Target Windows | The Windows a Win32 program is for: Windows 10 1903 or later (UTF-8 code page, the default), Windows Vista or later, or Windows XP or later. See [[target_windows]]. |
+| DPI awareness | What the program's manifest says about the display scale: Unaware, System aware, Per monitor, or Per monitor V2 (the default). See [[dpi_awareness]]. |
+| Execution level | The rights the program asks for when it starts: As invoker (the default), Highest available, or Require administrator. See [[program_manifest]]. |
+
+Target Windows, DPI awareness and Execution level are greyed for a library or a package: the manifest of the program that loads it decides.
+
+@topic prj_compiler
+@title Compiler
+@where Project|Options
+@keywords Compiler page, Project Options; compiler options; compiler directives, Project Options; Report memory leaks on exit; memory leaks, reporting
+@see project_options; memory_leaks
+@link project_options Project options
+@f1 TProjOptionsFrame.tsCompiler
+
+Use the Compiler page of Project Options to set the switches the compiler starts each unit with. Each check box stands for a compiler directive, shown here in brackets; a directive written in a unit, such as `{$R+}`, overrides the page from that line on.
+
+# Code generation
+
+| Option | Description |
+|---|---|
+| Optimization | The compiler keeps values in registers, drops code whose result is never used and simplifies expressions ($O). The program is smaller and faster, but while you debug, some variables cannot be inspected where their register has been reused. |
+| Stack frames | Every routine sets up a stack frame, even one that needs none ($W). The debugger and the profiler then find every caller on the stack; the code grows a little. |
+| Pentium-safe FDIV | Floating-point divisions go through a routine that gives correct results on the early Pentium processors whose FDIV instruction was faulty ($U). Slower; not needed on any processor made since. |
+| Record field alignment | The boundary, in bytes, the compiler puts the fields of unpacked records on ($A): 1, 2, 4 or 8. A record declared `packed` is never padded. |
+
+# Syntax options
+
+| Option | Description |
+|---|---|
+| Strict var-strings | A short string passed to a `var` parameter of type ShortString must be of exactly the declared type ($V). Unchecked, any short string is accepted. |
+| Complete boolean eval | `and` and `or` evaluate both of their operands, even when the first decides the result ($B). Unchecked, the evaluation stops as soon as the result is known, which lets you write `(P <> nil) and (P^ > 0)`. |
+| Extended syntax | A function may be called like a procedure, its result thrown away, a function has the implicit `Result` variable, and a PChar works with string routines and pointer arithmetic ($X). |
+| Typed @ operator | `@X` has the type "pointer to the type of X" rather than an untyped Pointer, so that the compiler checks where it is assigned ($T). |
+| Open parameters | A parameter declared as `string` in a routine's header takes short strings of any length ($P), as `OpenString` does. |
+| Huge strings | The type `string` means AnsiString, of any length and reference counted ($H). Unchecked, `string` means ShortString, of at most 255 characters. |
+| Assignable typed constants | Typed constants (`const X: Integer = 1;`) may be changed at run time, as initialized variables ($J). Unchecked, they are read only. |
+
+# Runtime errors
+
+| Option | Description |
+|---|---|
+| Range checking | The program checks array and string indexes and values given to subrange types, and raises ERangeError when one is out of bounds ($R). |
+| I/O checking | A failed file routine of the old Pascal style (Reset, ReadLn, CloseFile ...) raises EInOutError ($I). Unchecked, call IOResult after each one. |
+| Overflow checking | The program checks integer arithmetic and raises EIntOverflow when a result does not fit its type ($Q). |
+
+The checks make the program a little larger and slower; many projects keep them on while they are developed.
+
+# Debugging
+
+| Option | Description |
+|---|---|
+| Debug information | The compiled units keep the line numbers of their code, so that the debugger can stop on a line and step through the source ($D). It is not part of the program unless the Linker page asks for it. |
+| Local symbols | The names and types of local variables and parameters are kept for the debugger, the Local Variables window and the watches ($L). Needs *Debug information*. |
+| Reference info | The compiled units keep where each symbol is declared and where it is used, for tools that browse compiled code ($Y). D6 Studio's Browser and code insight work from the sources and do not need it. |
+| Definitions only | With *Reference info*: only where symbols are declared, not where they are used, which keeps the units smaller. |
+| Assertions | Calls of Assert are compiled ($C). Unchecked, they produce no code at all. |
+| Use Debug DCUs | The program links the RTL and VCL units that were compiled with debug information, so that the debugger can step into them. |
+| Report memory leaks on exit | A program run under the debugger reports its memory leaks when it ends, in the Memory Leaks view, without a line of code. On by default. |
+
+@topic prj_messages
+@title Compiler Messages
+@where Project|Options
+@keywords Compiler Messages page; warnings, compiler; hints, compiler
+@see project_options; messages_view
+@link project_options Project options
+@f1 TProjOptionsFrame.tsMessages
+
+Use the Compiler Messages page of Project Options to choose which hints and warnings the compiler reports in the Messages view.
+
+| Option | Description |
+|---|---|
+| Show hints | The compiler reports hints: code that is correct but probably not what you meant, such as a variable that is assigned and never read. |
+| Show warnings | The compiler reports warnings: code that may fail at run time, such as a variable that may be used before it has a value. |
+| Warnings | One row per kind of warning. Uncheck a row to stop the compiler reporting that kind; the others stay. |
+
+The choices are written into the project's options, so that the compiler gets them for every unit. A unit can still turn a warning on or off with `{$WARN ... ON}` or `{$WARN ... OFF}`.
+
+@topic prj_linker
+@title Linker
+@where Project|Options
+@keywords Linker page, Project Options; map file; Modern program header; DEP; ASLR; stack size; image base
+@see project_options; modern_header
+@link project_options Project options
+@f1 TProjOptionsFrame.tsLinker
+
+Use the Linker page of Project Options to set what the linker writes besides the program file and how the program file is laid out. *Modern program header* and *Report unhandled exceptions* are D6 Studio's own; the other options are those of Delphi 7.
+
+# Map file
+
+A map file is a text file beside the program that lists where the code of each unit and routine ended up. It helps to find the source line of an address from an error message; Search|Find Error reads a detailed one.
+
+| Option | When selected |
+|---|---|
+| Off | No map file is written. |
+| Segments | The map file lists the program's segments and where each unit's code and data lie in them. |
+| Publics | As Segments, and the addresses of the public symbols, by name and by address. |
+| Detailed | As Publics, and the address of each line of the units that have debug information. |
+
+# Linker output
+
+| Option | When selected |
+|---|---|
+| Generate DCUs | The units compile to Delphi's own `.dcu` files. The usual choice. |
+| Generate C object files | The units also compile to `.obj` files that a C linker can take. |
+| Generate C++ object files | The units compile to `.obj` files for C++Builder, with the header information it needs. |
+| Include namespaces | With C++ object files: the unit's name is used as a namespace for its symbols. |
+| Export all symbols | With C++ object files: every symbol of the unit is visible to C++ code, not only those of its interface. |
+
+# EXE and DLL options
+
+| Option | When checked |
+|---|---|
+| Generate console application | The program is a console program: Windows gives it a console window, and Write and ReadLn work with it. Same as `{$APPTYPE CONSOLE}`. |
+| Include TD32 debug info | The debug information of the units goes into the program file itself, in the format external debuggers and profilers read. The file gets much larger. |
+| Include remote debug symbols | A `.rsm` file of symbols is written beside the program, for Delphi 7's remote debugger. D6 Studio's remote debugging reads the debug information of the program here and does not need it. |
+| Modern program header (DEP, ASLR) | Gives a Win32 program a current program header after it is linked: Windows version 6.0, DEP, ASLR, terminal-server aware and its checksum. On by default. See [[modern_header]]. |
+| Report unhandled exceptions | A Win32 program writes a report of an exception nothing handled - its stacks with routines and source lines, its modules, the system - beside itself and shows the error. Off by default. See [[exception_reports]]. |
+
+# Memory sizes
+
+| Option | Description |
+|---|---|
+| Min stack size | The stack memory Windows commits for the main thread when the program starts, in bytes. |
+| Max stacksize | The most stack memory the main thread may use, in bytes. A deeper recursion ends with a stack overflow. |
+| Image base | The address at which Windows loads the module when that place is free, in hexadecimal. Programs keep $00400000. Give each of your libraries and packages a base of its own, so that Windows does not have to move them when they load. |
+
+# Description
+
+| Option | Description |
+|---|---|
+| EXE Description | A line of text the linker puts into the program file (`{$D text}`). |
+
+@topic prj_directories
+@title Directories/Conditionals
+@where Project|Options
+@keywords Directories/Conditionals page; search path, project; output directory; conditional defines; unit aliases
+@see project_options; path_list_editor; env_library
+@link project_options Project options
+@f1 TProjOptionsFrame.tsDirectories
+
+Use the Directories/Conditionals page of Project Options to set where the compiler looks for files, where it puts what it makes, and which symbols it starts with.
+
+# Directories
+
+| Option | Description |
+|---|---|
+| Output directory | The folder the program, library or package file goes to. Empty: the project's folder. |
+| Unit output directory | The folder the compiled units (`.dcu`) go to. Empty: beside their sources. |
+| Search path | Folders the compiler searches for units and other files the project uses that are not in the project's folder. They are searched before the library path of Environment Options. |
+| Debug source path | Folders the debugger searches for the source files of units that are not part of the project, so that it can show their lines. |
+| BPL output directory | For a package: the folder its `.bpl` goes to. Empty: the BPL output directory of the Library page of Environment Options. |
+| DCP output directory | For a package: the folder its `.dcp` goes to. Empty: the DCP output directory of the Library page. |
+
+# Conditionals
+
+| Option | Description |
+|---|---|
+| Conditional defines | Symbols the compiler treats as defined in every unit, separated by semicolons, as if each unit began with `{$DEFINE ...}` for them. `{$IFDEF}` blocks test them. |
+
+# Aliases
+
+| Option | Description |
+|---|---|
+| Unit aliases | Pairs `OldName=NewName`, separated by semicolons: a uses clause that names OldName gets the unit NewName, such as `WinTypes=Windows`. Old code builds that way without changes. |
+
+The boxes of names complete a folder as you type it and take a folder dragged onto them from Explorer. Each box remembers the values used before in its list. The ... button opens a folder chooser or the [[path_list_editor]]. A folder below the project's folder is kept as a relative path. `$(DELPHI)` and environment variables such as `$(NAME)` may be used in these folders.
+
+Note: A Win64 project's program and units go to a subfolder `Win64` of these folders, so that the units of the two compilers never meet.
+
+@topic prj_versioninfo
+@title Version Info
+@where Project|Options
+@keywords Version Info page; version information; build number, auto-increment; Add Key command (Version Info)
+@see project_options; resources
+@link project_options Project options
+@f1 TProjOptionsFrame.tsVersionInfo
+
+Use the Version Info page of Project Options to give the program file a version resource: the numbers and texts that Explorer shows on the *Details* tab of the file's properties, and that installers compare.
+
+| Option | Description |
+|---|---|
+| Include version information in project | Puts the version resource into the project's `.res` file. Unchecked, the other options are greyed and the program has no version information. |
+| Major version, Minor version, Release, Build | The four parts of the file version, such as 1.2.0.15. |
+| Auto-increment build number | Adds one to *Build* every time the project is compiled or built. |
+| Debug build, Pre-release, Private build, Special build | Flags of the file: it holds debug information; it is not a final release; it was not made by the usual build; it is a variant of the usual file. |
+| DLL | Marks the file as a library rather than a program. |
+| Locale ID | The language the texts are written in. |
+| Key, Value | The texts of the version resource: CompanyName, FileDescription, FileVersion, InternalName, LegalCopyright, LegalTrademarks, OriginalFilename, ProductName, ProductVersion and Comments. Click a value to type it. |
+
+D6 Studio reads the version information of the project's `.res` when the dialog opens, so a version an expert changed is what the page shows. FileVersion follows the numbers when you edit them. OK writes the `.res` only when the version information changed.
+
+Right-click the list of keys for *Add Key...*, *Rename Key...* and *Delete Key*. A name another key has is refused, and the last key stays.
+
+@topic prj_packages
+@title Packages
+@where Project|Options
+@keywords Packages page; Install Packages command; design packages, installing; runtime packages; Show in Folder command
+@see project_options; package_editor; env_palette; components_view; install_packages
+@link project_options Project options
+@f1 TProjOptionsFrame.tsPackages
+
+Use the Packages page of Project Options to choose the design packages the IDE loads, and whether the program uses runtime packages. Component|Install Packages opens it.
+
+# Design packages
+
+Design packages bring components, property editors and experts into the IDE. The list holds the installed design packages by their descriptions; a checked one is loaded. The file of the selected package is shown below the list. The list is Delphi 7's own: a package installed in Delphi 7 or in D6 Studio is installed in both.
+
+| Button | Description |
+|---|---|
+| Show in Folder | Opens Explorer on the package's folder with the package selected. |
+| Add... | Loads a package and reports the components it registered. A runtime-only package is refused. |
+| Remove | Unloads the selected package after asking, and takes it off the list. |
+| Edit | Closes the dialog and opens the package's source, beside the project group. |
+| Components | Lists the components of the selected package. |
+
+The changes take effect at once: a checked package is loaded, an unchecked one unloaded, and the Components view follows. A package cannot be unloaded while an open form holds one of its components.
+
+# Runtime packages
+
+| Option | Description |
+|---|---|
+| Build with runtime packages | The program does not contain the units of the packages in the box: it loads them from their `.bpl` files at run time. The program file is much smaller, and several programs share the packages, which must be installed with them. Unchecked, the program contains every unit it uses and needs no package. |
+| The box of packages | The runtime packages, separated by semicolons, such as `vcl;rtl`. |
+| Add... | Adds a package to the box. |
+
+@topic target_windows
+@title Target Windows
+@keywords Target Windows; Windows XP, programs for; UTF-8 code page, programs; code page, programs
+@see prj_application; program_manifest; modern_header; modern_rtl
+@link prj_application Application page
+
+*Target Windows* on the Application page of Project Options says which Windows a Win32 program is built for. It decides the code page the program runs in and the program header.
+
+| Option | Description |
+|---|---|
+| Windows 10 1903 or later (UTF-8 code page) | The default. The manifest asks Windows for UTF-8 as the program's code page, and the sources go to the compiler in UTF-8, so the program shows any character. Before Windows 10 1903 the program ends at its start with a message. |
+| Windows Vista or later (system code page) | The program runs in the system code page, and the sources go to the compiler in it. |
+| Windows XP or later (system code page, program header 5.1) | As Vista, and the modern program header gets version 5.1, which Windows XP loads. |
+
+A program in the UTF-8 code page is compiled by the UTF-8 compiler that Setup puts beside Delphi 7's dcc32, so that resource strings and WideString literals keep their characters. In UTF-8 an AnsiString holds UTF-8: `Length` counts bytes. See [[modern_rtl]].
+
+The option is greyed for Win64, whose programs are Unicode already; a library or a package runs in the code page of the program that loads it.
+
+Note: A program that uses the ModernManUtf8 unit runs in UTF-8 through that unit's manifest, whatever Target Windows says; the Messages view warns at every build when they disagree.
+
+@topic dpi_awareness
+@title DPI awareness
+@keywords DPI awareness; per-monitor DPI; display scale, programs; manifest, DPI awareness
+@see prj_application; program_manifest; modern_rtl
+@link prj_application Application page
+
+*DPI awareness* on the Application page of Project Options says what the program's manifest tells Windows about the display scale.
+
+| Option | Description |
+|---|---|
+| Unaware (Windows stretches the windows at other scales) | The program is drawn at 100 % and Windows stretches its windows on a monitor of another scale, which blurs the text. |
+| System aware (the scale of the main monitor at start) | The program follows the scale of the main monitor when it starts. |
+| Per monitor (Windows 8.1 or later) | The program follows the scale of each monitor. |
+| Per monitor V2 (Windows 10 1703 or later) | The default. The program follows the scale of each monitor, with Windows 10's improvements. |
+
+With Per monitor V2 the modernized VCL scales every form whose *Scaled* property is True to the scale of its monitor when it is first shown and whenever it moves to a monitor of another scale, so the program is sharp on every display. Windows before 10 1703 take it as per monitor or system aware.
+
+Choose *Unaware* for a program whose own drawing does not follow the scale. The option is greyed for a library or a package.
+
+@topic program_manifest
+@title The program's manifest
+@keywords manifest; runtime themes; Execution level; ModernMan unit; {$R *.res}
+@see prj_application; target_windows; dpi_awareness; resources
+@link prj_application Application page
+
+Before every compile, D6 Studio sees that the project's `.res` file carries a manifest for the program. It gives the program:
+
+- Windows' visual styles (*Enable runtime themes*);
+- its DPI awareness ([[dpi_awareness]]) and, for Windows 10 1903 or later, the UTF-8 code page ([[target_windows]]);
+- the rights it asks for (*Execution level*): As invoker - the rights of the user who starts it -, Highest available - an administrator's when the user is one -, or Require administrator, which asks for elevation at start, for an installer or an updater;
+- the Windows versions it supports, Vista to 11, and long paths.
+
+The Messages view reports when the manifest is added, updated or removed. It goes only into a program's `.res` (not a library's or a package's) and only into the one `{$R *.res}` links.
+
+# A manifest of the program's own
+
+A program has one manifest. When it uses the ModernManUtf8, ModernMan or XPMan unit, or its `.res` files carry a manifest D6 Studio did not write, that manifest is the program's, and D6 Studio writes none. The Messages view then warns at every build about what the options ask for and that manifest does not declare. The sources go to the compiler in the code page that manifest gives the program.
+
+# A program without {$R *.res}
+
+A program whose source does not link `{$R *.res}` gets no manifest from D6 Studio. When the options ask for anything a manifest gives, the Messages view warns at every build: add `{$R *.res}` to the project source, or a manifest unit to its uses clause. File|New|Console Application writes `{$R *.res}` and makes the `.res`.
+
+@topic modern_header
+@title Modern program header
+@keywords Modern program header; DEP; ASLR; program header; PE header
+@see prj_linker; target_windows
+@link prj_linker Linker page
+
+*Modern program header (DEP, ASLR)* on the Linker page of Project Options gives a Win32 program a current program header after it is linked. Delphi 7's linker writes the header of a program for Windows NT 4, and Windows treats such a program as one of before Vista. With the option, which is on by default, D6 Studio sets:
+
+- the Windows version 6.0 (5.1 when *Target Windows* is Windows XP);
+- DEP: Windows does not run code from data memory;
+- ASLR: Windows loads the program at a random address;
+- terminal-server aware;
+- the checksum.
+
+*Large address aware* is not set. The option is for programs only, not libraries or packages.
+
+Note: Turn the option off for a program that runs code from data memory - its own code or a unit's that makes code at run time. Delphi 7's VCL and the modernized RTL are safe with DEP.
+
+@topic exception_reports
+@title Exception reports
+@keywords Report unhandled exceptions; exception reports; crash report; unhandled exception; crash.txt; call stack, program; symbol table; source line, crash report
+@see prj_linker; modern_header
+@link prj_linker Linker page
+
+*Report unhandled exceptions* on the Linker page of Project Options makes a Win32 program you build write a report when an exception reaches the top without a handler of its own: in a form's event, in the main block of a console program, or in a thread started with BeginThread. The option is off by default; it is not for libraries or packages.
+
+D6 Studio adds the code to the program when it compiles it. Your project source does not change, and Delphi 7 builds the project without it.
+
+The report holds:
+- the time, the program, its version, and the exception with its address and thread;
+- the call stack of the exception, with routines and source lines;
+- the exceptions raised before it, each with its stack;
+- the call stack of every other thread;
+- the modules the program has loaded, with their versions;
+- Windows, the code pages, the memory and the monitors.
+
+Each address is written as its module and its offset in that module, and an address in the program itself also as its routine and source line - `Unit1.TForm1.Button1Click (Unit1.pas, line 42)`. D6 Studio puts a table of the program's routines and lines into the program file when it builds it, so the report names them on any computer, without a map file. Code compiled without debug information, as the VCL's, gets its routine and the offset in it. The table comes from a detailed map file, which the linker then writes beside the program whatever *Map file* says.
+
+The report is added to `<program>.crash.txt` beside the program; when that folder cannot be written, to a folder of the program's name in the user's local application data. A program with windows shows the error in a dialog box: *See details* shows the stack, *Copy Report* puts the report on the clipboard, and the link opens the report's folder. A console program writes the error and the report's file to its error output.
+
+After the report a program with windows goes on, as without the option; a console program or a thread ends the program with exit code 1.
+
+Note: A program that sets its own Application.OnException, or has a TApplicationEvents with an OnException, handles its exceptions itself, and they get no report.
+
+@topic target_platform
+@title Target platform (Win64)
+@keywords Target platform; Win64; 64-bit programs; dcc64
+@see prj_application; prj_directories
+@link prj_application Application page
+
+*Target platform* on the Application page of Project Options chooses the compiler:
+
+| Option | Description |
+|---|---|
+| 32-bit Windows (Win32) - Delphi 7 dcc32 | The default: Delphi 7's compiler, RTL and VCL. |
+| 64-bit Windows (Win64) - RAD Studio dcc64 | The dcc64 of the newest RAD Studio installed (Delphi XE2 or later), with that RAD Studio's RTL and VCL. |
+
+Delphi 7 has no 64-bit compiler, so a Win64 program is built against RAD Studio's units: Delphi 7's unit names are found through its unit scopes, and string is a Unicode string there. The program and its units go to a subfolder `Win64` of the output folders. Run starts a Win64 program without the debugger, which is a 32-bit debugger. Without RAD Studio a Win64 compile fails with a message that says so.
+
+@topic build_configurations
+@title Build configurations
+@keywords build configurations; configurations, build; Debug configuration; Release configuration; Build Configuration command; Build All Configurations command; Project Manager, build configurations; output folders, configurations; status bar, build configuration; New projects get Debug and Release configurations
+@see build_configs_dialog; project_options; prj_compiler; prj_linker; prj_directories; project_manager
+@link build_configs_dialog Configuration Manager
+
+A build configuration is a named set of a project's options: the Compiler, Compiler Messages, Linker and Directories/Conditionals pages of Project Options. A project can have a configuration for debugging and one for a release, say, and you switch between them without changing options by hand. The other pages - Forms, Application, Version Info, Packages - and Run|Parameters are the same in every configuration.
+
+A project has one configuration, *Default*, until you add another in the [[build_configs_dialog]] dialog box.
+
+Each project has configurations of its own, also in a project group, and you change them in the Project Manager. Right-click a project there:
+
+| Command | Description |
+|---|---|
+| Build Configuration | Lists the project's configurations, the active one checked. Choose one to make it the project's active configuration. |
+| Configuration Manager | Opens the Configuration Manager for the project. |
+| Build All Configurations | Builds the project in each of its configurations. |
+
+These act on the project you right-clicked, whether it is the active project or not. Project|Build Configuration, Project|Configuration Manager and Project|Build All Configurations do the same for the active project, and so does the status bar: it shows the active project's configuration, left of the encoding, and a click on it lists the configurations to choose another. The Project Manager shows a project's active configuration after its name, such as *Project1.exe [Release]*, once the project has configurations of its own. Compile All Projects and Build All Projects compile each project in its active configuration.
+
+Project|Options edits the active configuration: its caption names it, such as *Project Options for Project1.exe - Release configuration*.
+
+# Switching configurations
+The active configuration's options are the project's: Delphi 7 reads them from the project's `.dof` file as always, and compiles the project as D6 Studio does. The other configurations are kept in sections of their own in the same file, which Delphi 7 ignores.
+
+Each compile names the configuration: in the status bar (*Compiling Project1.exe (Release)...*, *Done (Release)*) and in the first line of Messages.
+
+The compiler's make compiles only the units whose sources changed, so units compiled under another configuration would be linked as they are. When a configuration has a unit output directory of its own, its units stay apart and a switch needs nothing more. When two configurations share one, the next Compile after a switch compiles every unit again, and Messages says why; the compiles after it are makes again.
+
+# Output folders of their own
+A configuration you add with *Output folders of its own* checked (the default) gets an output directory and a unit output directory of its own: Release under the project's output directory, and its units in Release\dcu - or Release under the unit output directory, when the project has one. Made from a configuration with folders of its own, it takes their place: Final made from Release gets Final and Final\dcu. You can change them on the Directories/Conditionals page like any option of the configuration.
+
+To give every new project Debug and Release configurations, each with folders of its own, check **New projects get Debug and Release configurations** under Compiling and running on the [[env_preferences|Preferences]] page of the Environment Options dialog box.
+
+# Building every configuration
+Build All Configurations builds the project in each of its configurations, the active one last, and makes it active again. It stops at the first build that fails, whose messages stay in Messages; when a project with more than one configuration builds in all of them without errors, a message box says so. Configurations with output folders of their own each keep their program.
+
+@topic build_configs_dialog
+@title Configuration Manager dialog box
+@where Project|Configuration Manager
+@keywords Configuration Manager dialog box; build configurations, adding; build configurations, renaming; build configurations, deleting; Activate (Configuration Manager)
+@see build_configurations; project_options
+@link build_configurations Build configurations
+@f1 TBuildConfigsDlg
+
+Use the Configuration Manager to add, activate, rename and delete the build configurations of a project. To open it for the active project, choose Project|Configuration Manager; for any project of the group, right-click it in the Project Manager and choose Configuration Manager. Its caption names the project.
+
+**Build configurations** lists every configuration of the project. The active one is bold and marked (active), and is chosen when the dialog box opens. The line under the list names the active configuration. The commands beside the list act on the configuration chosen, and every change is saved into the project's `.dof` file at once:
+
+| Button | Description |
+|---|---|
+| Activate | Makes the chosen configuration the active one: its options become the project's. Enter and a double click do the same. The dialog box stays open. Not available for the configuration that is active already. |
+| New | Adds a configuration with the options of the chosen one. Type its name, choose its options - *As they are*, *For debugging* or *For a release* - and whether it gets *Output folders of its own* (checked: see [[build_configurations]]). |
+| Rename | Gives the chosen configuration another name. |
+| Delete | Deletes the chosen configuration, after a question. The active configuration cannot be deleted. |
+| Close | Closes the dialog box. |
+
+*For debugging* turns optimization off and stack frames, debug information, local symbols, definitions-only reference info and assertions on, and defines `DEBUG` (in place of `RELEASE`). *For a release* turns optimization on and stack frames, debug information, local symbols, reference info, assertions, TD32 debug information and Debug DCUs off, and defines `RELEASE` (in place of `DEBUG`). The other options are those of the configuration chosen.
+
+When you delete every configuration but Default, the project is as it was before it had configurations.
+
+When the project's options cannot be saved - its `.dof` file is read-only, say - a message says why. D6 Studio keeps the change and writes it the next time it saves the project's options.
+@topic path_list_editor
+@title Path list editor
+@keywords path list editor; search path, editing; Edit as text (path list); Make Relative command; Make Absolute command; Delete Invalid Paths command
+@see prj_directories; env_library
+@link prj_directories Directories/Conditionals page
+@f1 TListEditDlg
+
+The ... button of a search path, the debug source path, the library or browsing path, the conditional defines or the unit aliases opens an editor of the list, one entry per row. Its caption names the list. OK writes the entries back, separated by semicolons, in the order of the list.
+
+| Option | Description |
+|---|---|
+| The list | The entries. Click one to put it into the box below. For a list of folders, a folder that does not exist is greyed. |
+| Up, down arrows | Move the selected entry one place. For a search path the order matters: the first folder that has a unit wins. |
+| The box under the list | The entry to add or to put in place of the selected one. For folders, ... beside it chooses a folder. |
+| Replace | Puts the text of the box in place of the selected entry. |
+| Add | Adds the text of the box at the end, unless the list has it already. |
+| Delete | Deletes the selected entry. |
+| Delete Invalid Paths | Deletes every folder that does not exist. |
+| Make Relative | Makes the selected folder relative to the project's folder, or `$(DELPHI)\...` when it lies in Delphi 7's folder. |
+| Make Absolute | Makes the selected folder a full name; `$(DELPHI)` is kept. |
+| Edit as text | Shows the list as text, one entry per line, to edit it as a whole; uncheck it to see the list again. |
+
+Folders dragged onto the list from Explorer are added; for a file, its folder. Delete Invalid Paths, Make Relative, Make Absolute and the folder chooser are shown only for lists of folders.
+@topic env_options
+@title Tools|Environment Options
+@keywords Environment Options dialog box; Environment Options command; Options dialog box; options, environment
+@see env_preferences; env_designer; editor_options; debugger_options; formatter
+@f1 TOptionsDlg
+
+Choose Tools|Environment Options to change how the IDE behaves. The command opens the Options dialog box at the first page of Environment Options. Tools|Editor Options, Tools|Debugger Options and Tools|Formatter Options open the same dialog at their own pages, Component|Configure Palette at the Palette page, and a view's *Properties* at its page.
+
+The tree at the left holds the sections - Environment Options, Editor Options, Debugger Options, Formatter Options - with their pages under each; a section's node shows its first page. The page chosen is shown at the right under its title. OK applies the changes of every section; Cancel drops them. Project|Options opens the same dialog with Project Options only.
+
+The pages of Environment Options are those of Delphi 7, and D6 Studio's own options sit on the page that holds related ones:
+
+| Page | Description |
+|---|---|
+| [[env_preferences]] | Autosave, desktop, docking, compiling, the user interface, updates. |
+| [[env_designer]] | The grid, snap lines, the form positioner and the new forms. |
+| [[env_objinsp]] | The look of the Object Inspector. |
+| [[env_palette]] | The categories of components and their order. |
+| [[env_library]] | The library path, the browsing path and the folders of packages. |
+| [[env_explorer]] | The Code Explorer and the Browser. |
+| [[env_typelib]] | The type library importer. |
+| [[env_envvars]] | Environment variables. |
+| [[env_experts]] | The DLL experts. |
+| [[env_components]] | The Components view. |
+| [[env_metrics]] | The code metrics. |
+
+D6 Studio keeps its options in `D6Studio.ini` beside `D6Studio.exe`, except what it shares with Delphi 7: the installed packages and experts, the library, the environment variables and the palette's arrangement are Delphi 7's own. Tools|Import Delphi 7 Settings copies the rest of Delphi 7's options into D6 Studio's ([[import_settings]]).
+
+@topic env_preferences
+@title Preferences
+@where Tools|Environment Options
+@keywords Preferences page; autosave options; desktop contents; UI font; zoom key; dialogs, background; Check for updates at start-up
+@see env_options; desktops; docking; updates; page_bar_zoom
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsPreferences
+
+Use the Preferences page of Environment Options to set what the IDE saves for you, how it docks, compiles and runs, and how it looks.
+
+# Autosave options
+
+| Check box | When checked |
+|---|---|
+| Editor files | Before a compile, a build or a run, every file with unsaved changes is saved, so that a program that takes the IDE down does not take your edits with it. |
+| Project desktop | When a project closes, D6 Studio writes its desktop file (`.dsk`) beside it: the open files with their caret positions, the page shown and whether a form showed its code or its design, the active project of the group, the package editors and the resources' pages. Opening the project brings them back. Without a desktop file, opening a project or a project group shows the active project's main form. |
+
+# Desktop contents
+
+What the project desktop holds, when *Project desktop* is checked:
+
+| Option | When selected |
+|---|---|
+| Desktop only | The files, pages and views described above. |
+| Desktop and symbols | The same, and also the watches of the Watch List, which come back when the project is opened. |
+
+# Docking
+
+| Check box | When checked |
+|---|---|
+| Auto drag docking | Dragging a view shows the dock guides. When unchecked, they show, and a drag docks, only while you hold Ctrl. |
+
+# Updates
+
+| Check box | When checked |
+|---|---|
+| Check for updates at start-up | Once a day at start-up, D6 Studio looks for a newer release. Help\|Check for Updates looks at any time. On by default. |
+| Show release notes after an update | At the first start of a newer version, the release notes open in a tab at what changed. On by default. |
+
+# Compiling and running
+
+| Check box | When checked |
+|---|---|
+| Show compiler progress | While a project compiles, the Compiling dialog box shows the project, the file being compiled, the current and total lines and the number of hints, warnings and errors; its Cancel stops the compiler. Unchecked, only the mouse pointer shows that the compiler works. |
+| Auto close on successful compile | The Compiling dialog box closes by itself after a compile without errors. Before a run, and in Compile All Projects, Build All Projects and Build All Configurations when they compile more than one project or configuration, it always does. |
+| Warn on package rebuild | Before an installed package that D6 Studio has loaded is compiled, a message asks whether to go on: the package is unloaded for the compile and loaded again afterwards. |
+| Minimize on run | The IDE's window is minimized while your program runs, and comes back when it ends. |
+| Run tests after a save | After a unit of a test project is saved, its tests run in the Test Explorer. |
+| New projects get Debug and Release configurations | A project made with File|New gets the build configurations Debug and Release, each with output folders of its own; Debug is active. See [[build_configurations]]. |
+
+The designers and the Object Inspector stay while a program runs: D6 Studio has no *Hide designers on run*.
+
+# User interface
+
+| Option | Description |
+|---|---|
+| Font | The font of the user interface and its size; Segoe UI 9 by default. It takes effect when D6 Studio starts again, and D6 Studio offers to restart. |
+| Fixed-size font | The font of the debugger's views (Watch List, Call Stack, Event Log, CPU ...) and of the update notes. |
+| Zoom key | The key held with the mouse wheel to zoom the editors, the designer, the diagram and the resources: Ctrl, Ctrl+Shift, Alt, or none. |
+| Dialogs | The background of the dialog boxes: white (the system's window colour, the default) or gray. The band of their buttons stays gray. |
+| Show desktops on the title bar | A box of the current desktop on the main window's title bar, left of the minimize button. Off: the Desktops button at the right end of the tool bar row. Off by default. |
+
+# Shared repository
+
+| Option | Description |
+|---|---|
+| Directory | A folder of Object Repository items shared by a team, which Delphi 7 reads. D6 Studio keeps the value and gives it to experts that ask for it; its own Object Repository is the one of Delphi 7's Bin folder. Browse... chooses the folder. |
+
+@topic env_designer
+@title Designer
+@where Tools|Environment Options
+@keywords Designer page; Form Designer, options; grid, designer; snap lines, options; form positioner, options
+@see env_options; form_designer; snap_lines; form_positioner
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsDesigner
+
+Use the Designer page of Environment Options to set the form designer's grid, snap lines and hints, and what a new form is like.
+
+# Grid options
+
+| Option | Description |
+|---|---|
+| Display grid | Draws the grid as dots on the forms you design. |
+| Snap to grid | Moved and sized controls go onto the grid where no snap line is near. |
+| Grid size X, Y | The distance between the grid's points, across and down, in pixels; 8 by default. |
+
+# Options
+
+| Check box | When checked |
+|---|---|
+| Show component captions | The name of each non-visual component is written under its tile on the form. |
+| Show designer hints | Resting the mouse on a component shows its name and class in a hint. |
+| Show extended control hints | The hint also gives the control's position, size and tab order. |
+| Show form positioner | Shows the [[form_positioner]] at the lower right of the design view. On by default. |
+| Positioner snap lines | A form dragged in the form positioner snaps to the monitor's edges and centre. On by default. |
+| Show non-visual components | Shows the tiles of the non-visual components on the forms. Hide Non-Visual Components on the designer's page bar switches it. |
+
+# Module creation options
+
+| Check box | When checked |
+|---|---|
+| New forms as text | The form files of new forms, data modules and frames are text, which version control can compare. Unchecked, they are binary. Text DFM in the designer's context menu changes it for one form. |
+| Auto create forms & data modules | A new form or data module is added to the project's *Auto-create forms* (the Forms page of Project Options), so that the program makes it at start-up. A new frame never is. |
+
+# Snap lines
+
+| Option | Description |
+|---|---|
+| Use snap lines | Dragged edges snap to the edges of other controls, to the spacing beside them and to the container's margin. On by default. |
+| Snap to captions and text (baselines, left edges) | A moved control also snaps by its text's baseline and where its text begins. On by default. |
+| Snap distance | How near, in pixels, an edge snaps; 5 by default. |
+| Spacing | The distance kept beside another control; 8 by default. |
+| Margin | The distance kept inside the container's edges; 8 by default. |
+
+@topic env_objinsp
+@title Object Inspector
+@where Tools|Environment Options
+@keywords Object Inspector page; Object Inspector, options; Object Inspector, colors; SpeedSettings, Object Inspector
+@see env_options; object_inspector
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsObjInsp
+
+Use the Object Inspector page of Environment Options to set what the [[object_inspector]] shows and in which colours. The Object Inspector's *Properties* command opens this page.
+
+| Option | Description |
+|---|---|
+| SpeedSettings | A set of colours and options to start from: *Default colors and settings*, *Delphi 5 emulation* or *Visual Studio (TM) emulation*. Changing a colour afterwards makes it *Custom colors and settings*. |
+
+# Options
+
+| Check box | When checked |
+|---|---|
+| Show instance list | The box at the top names the selected component and lets you choose another. |
+| Show classname in instance list | The box gives each component's class after its name. |
+| Show status bar | A line under the list says how many properties the hidden categories hold. |
+| Render background grid | A dotted line separates the rows. |
+| Integral height (when not docked) | Kept with the options for experts that read it; the Object Inspector is always a view of the main window. |
+| Show read only properties | Properties that cannot be changed are listed too, in their own colour. |
+| Bold non default values | A value that differs from the property's default is bold. |
+
+# References
+
+A reference is a property whose value is another component, such as a control's *PopupMenu*.
+
+| Check box | When checked |
+|---|---|
+| Expand inline | A reference has a plus sign that opens the referenced component's properties in place. |
+| Show on events page | The Events tab lists the references too, so that the events of the referenced component can be set in place. |
+
+# Colors
+
+Choose a part in the list and its colour in the box beside it: Background, Gutter, Category, Property name, Value, Non-default value, Reference, Read-only property.
+
+@topic env_palette
+@title Palette
+@where Tools|Environment Options
+@keywords Palette page; Configure Palette command; palette pages, arranging; components, hiding; categories, Components view
+@see env_options; components_view; env_components
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsPalette
+
+Use the Palette page of Environment Options to arrange the pages of components and the components on them. D6 Studio shows the pages as the categories of the [[components_view]], in this order. Component|Configure Palette opens this page.
+
+| Option | Description |
+|---|---|
+| Pages | The pages in their order. *[All]* at the top lists every component of every page. |
+| Components | The components of the selected page, with their package. A component taken off the page is grey and stays below the others. |
+| Add... | Adds an empty page, after asking its name. |
+| Delete | Deletes the selected page, or takes the selected component off its page. |
+| Rename... | Renames the page. A name another page has is refused. |
+| Move Up, Move Down | Move the selected page or component one place. |
+| Default Pages | Puts back the arrangement the installed packages register. |
+
+The arrangement is Delphi 7's own: what you change here is the palette of Delphi 7 too. Components of packages D6 Studio does not load keep their places.
+
+@topic env_library
+@title Library
+@where Tools|Environment Options
+@keywords Library page; library path; browsing path; BPL output directory; DCP output directory
+@see env_options; prj_directories; path_list_editor
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsLibrary
+
+Use the Library page of Environment Options to set the folders every project shares: where the compiler finds the units of Delphi and of the installed components, and where packages go.
+
+| Option | Description |
+|---|---|
+| Library path | The folders the compiler searches for units after the project's own search path: Delphi 7's `Lib` and the folders of installed components. |
+| BPL output directory | Where a package's `.bpl` goes when its project names no folder. |
+| DCP output directory | Where a package's `.dcp` goes when its project names no folder. |
+| Browsing path | Folders of source files that the IDE searches but the compiler does not: code insight finds declarations there, and the debugger finds the source of units compiled elsewhere. |
+
+The ... buttons open a folder chooser or the [[path_list_editor]]. These settings are Delphi 7's own: a change here changes them in Delphi 7 too, and only the values you change are written.
+
+@topic env_explorer
+@title Explorer
+@where Tools|Environment Options
+@keywords Explorer page; Code Explorer, options; synchronize with the editor; Browser, options
+@see env_options; code_explorer; browser
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsExplorer
+
+Use the Explorer page of Environment Options to set what the Code Explorer shows and how, and how the Browser starts.
+
+# Explorer options
+
+| Check box | When checked |
+|---|---|
+| Automatically show Explorer | The Code Explorer is part of the arrangement of a first start. |
+| Highlight incomplete class items | Class items that are declared but not finished are bold: a method without its implementation, a property that names no field or access method. |
+| Show declaration syntax | Each item shows its declaration - parameters, types - not only its name. |
+| Synchronize with the editor | A node you choose shows its code, and the caret chooses the node of the declaration it is in. Off by default. |
+
+# Explorer sorting
+
+| Option | When selected |
+|---|---|
+| Alphabetical | The items of each folder are sorted by name. |
+| Source | The items stay in the order of the unit. |
+
+# Class completion option
+
+| Check box | When checked |
+|---|---|
+| Finish incomplete properties | Class completion (Shift+Ctrl+C) also writes the field and the access methods a property names. |
+
+# Explorer categories
+
+The categories the Code Explorer sorts the items into: a checked category makes a folder of its own, an unchecked one puts its items among the others. The arrow after a row says whether the folder starts open (click it, or press Left or Right); drag a row to move it.
+
+# Browser
+
+| Option | Description |
+|---|---|
+| Initial browser view | What the Browser shows when it opens: Classes, Units or Globals. |
+| Browser scope | *Project symbols only*: the Browser lists what the project declares; *All symbols*: also what the units it uses declare. |
+
+@topic env_typelib
+@title Type Library
+@where Tools|Environment Options
+@keywords Type Library page; type libraries, import options; SafeCall function mapping
+@see env_options; type_library_view; import_typelib
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsTypeLibrary
+
+Use the Type Library page of Environment Options to set how the Pascal units of imported type libraries declare their methods ([[import_typelib]]).
+
+# SafeCall function mapping
+
+A method of a COM interface returns an HRESULT error code. Declared `safecall`, it looks like an ordinary Pascal method instead: a failure raises an exception, and the method's last out parameter becomes its result.
+
+| Option | When selected |
+|---|---|
+| All v-table interfaces | Every interface's methods are declared safecall. |
+| Only dual interfaces | Only the methods of dual interfaces are; the others keep their HRESULT results. The default. |
+| Do not map | No method is declared safecall. |
+
+# CoClass flags
+
+| Check box | When checked |
+|---|---|
+| Ignore special CoClass Flags when importing | The importer does not let the flags checked below keep it from writing a class for a CoClass. |
+| Predefined, Restricted, Hidden, Can Create | The flags to ignore. |
+
+D6 Studio's importer uses *SafeCall function mapping*; it keeps the CoClass flags with the other options for experts that read them.
+
+@topic env_envvars
+@title Environment Variables
+@where Tools|Environment Options
+@keywords Environment Variables page; environment variables; user overrides; $(NAME) in paths
+@see env_options; prj_directories; variable_entry
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsEnvVars
+
+Use the Environment Variables page of Environment Options to give the IDE environment variables of its own, or other values for those of Windows. The compiler, the tools and the programs you run from the IDE get them, and `$(NAME)` stands for a variable's value in the paths of Project and Environment Options.
+
+| Option | Description |
+|---|---|
+| System variables | The variables the IDE got from Windows when it started, with their values. |
+| Add Override... | Opens the selected system variable with its value; OK adds it to the user overrides with the value you give it. |
+| User overrides | The variables you set. One with the name of a system variable takes its place. |
+| New... | Adds a variable to the user overrides. |
+| Edit... | Changes the name or value of the selected override; a double click does the same. |
+| Delete | Takes the selected override off the list: a system variable of that name has its own value again. |
+
+New..., Edit... and Add Override... open the [[variable_entry]].
+
+The overrides are Delphi 7's own: a change here changes them in Delphi 7 too.
+
+@topic env_components
+@title Components
+@where Tools|Environment Options
+@keywords Components page; Components view, options; Component Bar options; shortcut, View|Components
+@see env_options; components_view; env_palette
+@link components_view Components view
+@f1 TEnvOptionsFrame.tsComponents
+
+Use the Components page of Environment Options to set the look and the behaviour of the [[components_view]]. The view's *Properties* opens this page. The categories and their components are arranged on the [[env_palette|Palette page]].
+
+# Components view
+
+| Check box | When checked |
+|---|---|
+| Classic look (Component Bar's) | Draws the icons on Delphi 7's raised tiles, on the dialog colour. On by default. |
+| Show the category under each name | Shows each component's category under its name. On by default. |
+| Show the tool bar | Shows the view's tool bar. Off by default. |
+| Show the letter bar | Shows the letters beside the list. On by default. |
+| Letter bar on the left side | The letter bar at the list's left; off, at its right. Off by default. |
+
+# Component Bar
+
+| Option | Description |
+|---|---|
+| Sort the list | By name, the last used first, the most used first, or in the palette's order. |
+| New filter after typing pauses | After a pause of this many seconds, typing starts a new filter; 0: never. 2 by default. |
+| List colour | The background of the list. |
+| Shortcut of View \| Components | A key that shows the Components view. None by default. |
+| Match the filter anywhere in the names (off: at their start) | The filter keeps the names that hold the text anywhere. On by default. |
+
+@topic align_dialog
+@title Alignment dialog box
+@where Edit|Form Designer|Align
+@keywords Alignment dialog box; Align command; aligning controls; controls, aligning; Space equally
+@see size_dialog; scale_dialog; form_designer; snap_lines
+@link form_designer Form designer
+@f1 TAlignDlg
+
+Use the Alignment dialog box to line up the selected controls of the form you design, across and down in one step. Choose Edit|Form Designer|Align..., *Align...* on the designer's page bar, or *Position|Align...* in the designer's context menu.
+
+The controls line up with the one you selected first: it stays where it is and the others move. The two groups act independently; *No change* leaves that direction as it is.
+
+# Horizontal
+
+| Option | When selected |
+|---|---|
+| No change | The controls keep their left and right positions. |
+| Left sides | The left edges of the controls line up with the first control's. |
+| Centers | The middle of each control moves to the middle of the first control, across. |
+| Right sides | The right edges line up with the first control's. |
+| Space equally | The controls are spread out between the leftmost and the rightmost, which stay, so that the gaps between them are the same. Needs three controls or more. |
+| Center in window | Each control moves to the middle of its container, across. |
+
+# Vertical
+
+| Option | When selected |
+|---|---|
+| No change | The controls keep their top and bottom positions. |
+| Tops | The top edges line up with the first control's. |
+| Centers | The middle of each control moves to the middle of the first control, down. |
+| Bottoms | The bottom edges line up with the first control's. |
+| Space equally | The controls are spread out between the topmost and the lowest, which stay, with equal gaps between them. Needs three controls or more. |
+| Center in window | Each control moves to the middle of its container, down. |
+
+Each alignment is also a button of its own on the designer's page bar. The form itself never moves, and nothing moves while *Lock Controls* is on. Edit|Undo takes an alignment back.
+
+@topic size_dialog
+@title Size dialog box
+@where Edit|Form Designer|Size
+@keywords Size dialog box; Size command; controls, making the same size; Shrink to smallest; Grow to largest
+@see align_dialog; scale_dialog; form_designer
+@link form_designer Form designer
+@f1 TSizeDlg
+
+Use the Size dialog box to give the selected controls the same width, the same height, or a size you type. Choose Edit|Form Designer|Size..., *Size...* on the designer's page bar, or *Position|Size...* in the designer's context menu. The boxes start with the size of the first selected control.
+
+# Width
+
+| Option | When selected |
+|---|---|
+| No change | The widths stay as they are. |
+| Shrink to smallest | Every control gets the width of the narrowest one. |
+| Grow to largest | Every control gets the width of the widest one. |
+| Width | Every control gets the width typed in the box, in pixels. Typing in the box selects this option. |
+
+# Height
+
+| Option | When selected |
+|---|---|
+| No change | The heights stay as they are. |
+| Shrink to smallest | Every control gets the height of the lowest one. |
+| Grow to largest | Every control gets the height of the tallest one. |
+| Height | Every control gets the height typed in the box, in pixels. Typing in the box selects this option. |
+
+OK checks that a typed width or height is a number of 0 or more. The form itself is not sized.
+
+@topic scale_dialog
+@title Scale dialog box
+@where Edit|Form Designer|Scale
+@keywords Scale dialog box; Scale command; forms, scaling; scaling factor
+@see align_dialog; size_dialog; form_designer; designer_zoom
+@link form_designer Form designer
+@f1 TScaleDlg
+
+Use the Scale dialog box to make the form you design, and everything on it, larger or smaller by a percentage. Choose Edit|Form Designer|Scale..., *Scale...* on the designer's page bar, or *Position|Scale...* in the designer's context menu.
+
+| Option | Description |
+|---|---|
+| Scaling factor | The new size as a percentage of the present one, from 25 to 400. 100 changes nothing; 150 makes the form half as large again. |
+
+The positions and sizes of the form's controls change, and so do their fonts. The change is part of the form file: to look at a form larger or smaller without changing it, zoom it instead ([[designer_zoom]]).
+
+@topic tab_order_dialog
+@title Edit Tab Order dialog box
+@where Edit|Form Designer|Tab Order
+@keywords Edit Tab Order dialog box; Tab Order command; tab order; Creation Order command; Creation Order dialog box; non-visual components, creation order
+@see form_designer; object_treeview
+@link form_designer Form designer
+@f1 TTabOrderDlg
+
+The same dialog box serves two commands of the form designer.
+
+# Tab Order
+
+Choose Edit|Form Designer|Tab Order..., *Tab Order...* on the designer's page bar or in its context menu to set the order in which Tab moves the focus through the controls of a container at run time. The dialog lists the controls of the container of the selected control, or of the form when the form is selected, with their classes, in tab order. Controls without a window of their own, such as labels, take no focus and are not listed.
+
+| Option | Description |
+|---|---|
+| Controls listed in tab order | The controls, the first one at the top. Select one and move it with the arrow buttons. |
+| Up, down arrows | Move the selected control one place up or down. |
+
+OK gives the controls their *TabOrder* in the order of the list.
+
+# Creation Order
+
+Choose Edit|Form Designer|Creation Order..., *Creation Order...* on the designer's page bar or in its context menu to set the order in which the form's non-visual components are made when the form is created. The order matters when one component needs another as it loads, such as a dataset that needs its connection. The dialog box is then called Creation Order, and its list *Creation order of non-visual components*; the arrow buttons move a component as above.
+
+@topic project_information
+@title Information dialog box
+@where Project|Information
+@keywords Information dialog box; Information command (Project menu); program size; code size; packages used
+@see project_options; prj_packages; prj_linker
+@link project_options Project options
+@f1 TCompInfoDlg
+
+Choose Project|Information to see figures about the active project's last compile. The dialog's caption names the project.
+
+# Program
+
+| Item | Meaning |
+|---|---|
+| Source compiled | How many lines the compiler read. |
+| Code size | The bytes of code in the program. |
+| Data size | The bytes of global variables. |
+| Initial stack size | The stack the program reserves, from *Max stacksize* on the Linker page of Project Options. |
+| File size | The size of the program file on disk. |
+
+# Status
+
+*Compiled.* after a compile without errors, *Compile failed.* after one with errors, *Not compiled.* when the project has not been compiled since it was opened.
+
+# Packages Used
+
+The runtime packages the program loads, when *Build with runtime packages* is checked on the Packages page of Project Options; otherwise *(none)*.
+
+@topic new_items
+@title New Items dialog box
+@where File|New|Other
+@keywords New Items dialog box; File New Other command; Object Repository, using; form inheritance; Copy, Inherit, Use (New Items)
+@see repository_dialog; add_repository; new_thread; new_component
+@link repository_dialog Object Repository
+@f1 TNewItemsDlg
+
+Choose File|New|Other... to make a new project, unit, form or other file from the items D6 Studio, the Object Repository and the installed experts offer. The items are on tabs; select one and choose OK, or double-click it.
+
+# The New tab
+
+| Item | Description |
+|---|---|
+| Application | A new project with a main form, after asking where to save it. A project the Object Repository marks as the new project is copied instead, and a form it marks as the main form becomes the main form. |
+| Batch File | An untitled batch file (`.bat`). |
+| Component | A new component unit: the [[new_component]]. |
+| Console Application | A new program without forms that runs in a console window. |
+| Data Module | A new data module, added to the active project. |
+| DLL Wizard | A new library project. |
+| Form | A new form, added to the active project. A form the Object Repository marks as the new form is copied instead. |
+| Frame | A new frame, added to the active project. |
+| Package | A new package. |
+| Test Case | A unit of tests for a unit of the project group, in its test project. |
+| Test Project | A new project that runs unit tests. |
+| Text | An untitled text file. |
+| Thread Object | A new unit with a thread class: the [[new_thread]]. |
+| Unit | A new unit without a form, added to the active project. |
+
+Experts may add items of their own to the New tab or to a tab they name.
+
+# The project's tab
+
+A tab with the active project's name lists the project's forms. Choose one to make a new form that inherits from it: the new form has everything the chosen one has, and changes to the chosen form reach it.
+
+# The Object Repository's tabs
+
+The other tabs are the pages of the Object Repository (Forms, Dialogs, Projects ...), with the forms and projects stored there. For a form, choose how it comes into your project with the buttons below the list:
+
+| Option | When selected |
+|---|---|
+| Copy | The form's unit and form file are copied into the project's folder under a new unit name, and the copy is added to the project. Later changes in the repository do not reach it. |
+| Inherit | A new form that inherits from the repository's form is added to the project; later changes to the repository's form reach it. |
+| Use | The repository's own files are added to the project. Whatever you change in them changes the repository's item, for every project that uses it. |
+
+A project of the repository is always copied: D6 Studio asks for a folder, copies the project's files into it and opens the copy.
+
+Note: Forms, data modules and frames need an open project. Without one, D6 Studio says so and makes nothing.
+
+@topic new_thread
+@title New Thread Object dialog box
+@where File|New|Other
+@keywords New Thread Object dialog box; Thread Object (New Items); TThread, new unit; threads, naming
+@see new_items
+@link new_items New Items dialog box
+@f1 TNewThreadDlg
+
+Choose File|New|Other..., then *Thread Object* on the New tab, to start a unit with a class of your own that runs code in a thread of its own.
+
+| Option | Description |
+|---|---|
+| Class Name | The name of the new class, such as `TSearchThread`. It must be a valid identifier. |
+| Named Thread | Gives the thread a name, which debuggers that read thread names show for it. |
+| Thread Name | The name the thread gets, when *Named Thread* is checked. |
+
+D6 Studio writes a unit with the class, derived from TThread, and its Execute method, where the thread's code goes; a comment reminds you that code which touches the VCL's controls must run through Synchronize. With *Named Thread*, the class also has a SetName method that Execute calls first. The unit is added to the active project; without one, it opens as an untitled file.
+
+@topic new_component
+@title New Component dialog box
+@where Component|New Component
+@keywords New Component dialog box; New Component command; components, creating; component units, new; Ancestor type
+@see install_component; package_add; new_items; components_view
+@link install_component Install Component dialog box
+@f1 TNewCompDlg
+
+Choose Component|New Component... to start the unit of a component of your own. File|New|Other|Component opens the same dialog box.
+
+| Option | Description |
+|---|---|
+| Ancestor type | The class the new component derives from: one of the installed components, or a base class such as TComponent, TGraphicControl or TCustomControl. |
+| Class Name | The name of the new class. It follows the ancestor (TButton gives TButton1) until you type a name of your own. |
+| Palette Page | The page, and category of the Components view, the component goes on once it is installed. Samples at first. |
+| Unit file name | The unit to write. It follows the class name, in the project's folder, until you type a name of your own. The ... button chooses another place. |
+| Search path | The search path the package gets when the dialog adds the unit to a package (the New Component tab of a package editor's Add). The ... button opens the [[path_list_editor]]. |
+
+| Button | Description |
+|---|---|
+| Install... | Writes the unit, opens it and then opens the [[install_component]] to put it into a package. |
+| OK | Writes the unit and opens it in the Code editor. |
+
+OK and Install... need an ancestor, a class name that is a valid identifier, a page and a file name. When the unit exists, D6 Studio asks before replacing it.
+
+The unit holds the class with its private, protected, public and published sections, ready for your fields, methods and properties, and a Register procedure that puts the component on its page. Its uses clause names the units the ancestor needs.
+
+@topic install_component
+@title Install Component dialog box
+@where Component|Install Component
+@keywords Install Component dialog box; Install Component command; components, installing; packages, adding units; dclusr.dpk
+@see new_component; package_editor; prj_packages; install_packages
+@link package_editor Package editor
+@f1 TInstallCompDlg
+
+Choose Component|Install Component... to put a component unit into a design package and install the package, so that the component appears in the [[components_view]]. The unit of the page shown is offered.
+
+The dialog has two tabs, which share the unit and its search path.
+
+# Into existing package
+
+| Option | Description |
+|---|---|
+| Unit file name | The unit (`.pas`) that holds the component and its Register procedure. It must exist. Browse... chooses it. |
+| Search path | The search path the package gets; the unit's folder is added to it when the package lies elsewhere. Choosing a package fills in its present search path. |
+| Package file name | The package (`.dpk`) the unit goes into. The list offers the packages used with this dialog before, the active project when it is a package, and Delphi 7's package for user components (`dclusr.dpk` in its `Lib` folder). Browse... chooses another. |
+| Package description | The description of the chosen package. |
+
+# Into new package
+
+| Option | Description |
+|---|---|
+| Unit file name | As above. |
+| Search path | As above. |
+| Package file name | The new package's file. Its name must be a valid identifier, the file must not exist yet and its folder must. Browse... chooses the place. |
+| Package description | The description the new package gets: the text the IDE shows for it among the installed packages. |
+
+When you choose OK, D6 Studio writes the new package (requiring rtl and vcl), opens the package in the project group as the active project and shows its package editor, adds the unit to its contains clause, and asks whether to build and install it. Installed, the package's components appear in the Components view.
+
+Note: When Delphi 7 is installed under Program Files, Windows lets only an administrator write into its `Lib` folder. D6 Studio says so when the package's folder takes no files; choose a package in a folder of your own instead.
+
+@topic package_add
+@title Add dialog box
+@where Package editor
+@keywords Add dialog box (package editor); packages, adding units; packages, requires clause; Add Unit page; Requires page
+@see package_editor; new_component; import_typelib
+@link package_editor Package editor
+@f1 TPackageAddDlg
+
+Choose *Add* in a package editor's tool bar or context menu to add to its package. The tab shown when you choose OK decides what is added.
+
+# Add Unit
+
+| Option | Description |
+|---|---|
+| Unit file name | A unit to add to the package's contains clause. It must exist. Browse... chooses it. The unit's folder is added to the package's search path when it lies elsewhere. |
+| Search path | The package's search path, which the package keeps after OK. |
+
+# Requires
+
+| Option | Description |
+|---|---|
+| Package name | A package to add to the requires clause, by name, such as `vcl` or `designide`. Browse... chooses its `.dcp` file, in Delphi 7's `Lib` folder at first; the folder of a file you choose is added to the search path. |
+| Search path | The package's search path. |
+
+# New Component
+
+The options of the [[new_component]]. OK writes the new unit, opens it and adds it to the package.
+
+# Import ActiveX
+
+The options of the Import ActiveX dialog box ([[import_typelib]]). The list of registered controls is read when the tab is first shown. OK writes the units of the chosen control and adds the control's unit to the package.
+
+@topic import_typelib
+@title Import Type Library dialog box
+@where Project|Import Type Library
+@keywords Import Type Library dialog box; Import ActiveX dialog box; Import Type Library command; Import ActiveX Control command; type libraries, importing; ActiveX controls, importing; Generate Component Wrapper
+@see type_library_view; env_typelib; install_component; package_add
+@link type_library_view Type Library view
+@f1 TImportTypeLibDlg
+
+Use the Import Type Library dialog box to write a Pascal unit for a COM type library, so that your program can call the objects it describes. Choose Project|Import Type Library.... Component|Import ActiveX Control... opens the same dialog box as *Import ActiveX*, which lists ActiveX controls and writes a component for each control of the chosen one.
+
+| Option | Description |
+|---|---|
+| The list | Import Type Library: the type libraries registered in Windows, with their versions, and the files you added. Import ActiveX: the registered ActiveX controls. The file of the selected entry is shown under the list. |
+| Add... | Adds a type library from a file (`.tlb`, `.olb`, `.dll`, `.ocx`, `.exe`) to the list without registering it. D6 Studio remembers it for the next time. Import Type Library only. |
+| Remove | Takes a file you added off the list again. |
+| Class names | The classes the import will write for the selected entry. |
+| Palette page | The page, and category of the Components view, the wrapper components go on once they are installed. |
+| Unit dir name | The folder the units are written to. The ... button chooses it. The folder of the last import, at first the project's folder. |
+| Search path | The search path the package gets when the import adds the unit to a package (the Import ActiveX tab of a package editor's Add). |
+| Generate Component Wrapper | Writes a component for each class that can be created, so that you can drop it on a form and set its properties in the Object Inspector. Unchecked, the unit has only the interfaces and the functions that create the objects. Import Type Library only. |
+
+| Button | Description |
+|---|---|
+| Install... | Writes the units, then puts the library's unit into a package through the [[install_component]]. |
+| Create Unit | Writes the units, adds the library's unit to the open project and opens it. |
+
+The import also writes the units of the type libraries the chosen one uses. When units of those names are in the folder already, D6 Studio asks before replacing them. How the methods are declared follows the Type Library page of Environment Options ([[env_typelib]]). Install... and Create Unit need an entry chosen and a unit folder.
+
+@topic repository_dialog
+@title Object Repository dialog box
+@where Tools|Repository
+@keywords Object Repository dialog box; Repository command; Object Repository, pages; Object Repository, default forms and projects; Main Form check box (Object Repository); New Form check box (Object Repository)
+@see new_items; add_repository
+@link new_items New Items dialog box
+@f1 TRepositoryDlg
+
+Choose Tools|Repository... to arrange the Object Repository: the forms and projects that File|New|Other... offers for reuse, on pages. D6 Studio shares the repository with Delphi 7: what you change here is the repository of both.
+
+| Option | Description |
+|---|---|
+| Pages | The pages of the repository, in the order New Items shows them as tabs. |
+| Up, down arrows | Move the selected page one place. |
+| Add Page... | Adds an empty page, after asking its name. |
+| Delete Page | Deletes the selected page. Only an empty page can be deleted. |
+| Rename Page... | Renames the selected page, with its items. A name another page has is refused. |
+| Objects | The forms and projects on the selected page. |
+| Edit Object... | Opens the selected item's title, description, page, author and icon in the Edit Object Info dialog box ([[add_repository]]). A double click does the same. |
+| Delete Object | Takes the selected item out of the repository, after asking. Its files stay where they are. |
+| New Form | For a form: File\|New\|Form copies this form instead of making an empty one. One form at most has it. |
+| Main Form | For a form: a new application gets a copy of this form as its main form. One form at most has it. |
+| New Project | For a project: File\|New\|Application copies this project instead of making a new one. One project at most has it. |
+
+OK keeps the changes; Cancel drops them all.
+
+@topic add_repository
+@title Add To Repository dialog box
+@where Project|Add to Repository
+@keywords Add To Repository dialog box; Add to Repository command; Object Repository, adding forms; Object Repository, adding projects; Edit Object Info dialog box
+@see repository_dialog; new_items
+@link repository_dialog Object Repository dialog box
+@f1 TAddRepositoryDlg
+
+Use the Add To Repository dialog box to offer a form or a project for reuse in File|New|Other....
+
+- Choose Project|Add to Repository... to add the active project. D6 Studio saves its files first.
+- Choose *Add to Repository...* in the form designer's context menu to add a form of the project. The *Forms* list then shows the project's forms, with the form you design selected; its files are saved first.
+- *Edit Object...* in the Object Repository dialog box opens the same dialog as Edit Object Info, for an item that is there already.
+
+| Option | Description |
+|---|---|
+| Forms | The form to add (from the designer's context menu only). |
+| Title | The name of the item in New Items. |
+| Description | A sentence about the item. |
+| Page | The page of the repository the item goes on: one of the list, or a new name, which makes a new page. Forms or Projects at first. |
+| Author | Who made the item. |
+| Browse... | Chooses an icon file (`.ico`) for the item; it is shown beside the button. |
+
+OK needs a title and a page, and a form when the list is shown. The repository refers to the files where they are; it does not copy them, so keep them in place.
+
+@topic comp_template
+@title Component Template Information dialog box
+@where Component|Create Component Template
+@keywords Component Template Information dialog box; Create Component Template command; component templates; templates, components
+@see components_view; form_designer
+@link components_view Components view
+@f1 TCompTemplateDlg
+
+A component template is a group of components, with their properties and the way they are arranged, that you add to forms as one item of the Components view. Select the components on a form - not the form itself - and choose Component|Create Component Template... to save them as a template.
+
+| Option | Description |
+|---|---|
+| Component name | The name of the template in the Components view, such as TPanelButtons. It must be a valid identifier. The class of the first selected component with *Template* after it at first. |
+| Palette page | The page, and category of the Components view, the template goes on. Templates at first. |
+| Palette Icon | The icon of the template, at first the icon of the first selected component. Change... chooses a bitmap file (`.bmp`) instead. |
+
+The template is saved into Delphi 7's file of component templates, which D6 Studio shares: Delphi 7 offers it on its palette too. Adding the template to a form puts copies of its components there, as they were when you saved it.
+
+@topic variable_entry
+@title New User Variable dialog box
+@where Tools|Environment Options
+@keywords New User Variable dialog box; Edit User Variable dialog box; Override System Variable dialog box; environment variables, setting
+@see env_envvars
+@link env_envvars Environment Variables page
+@f1 TVarEntryDlg
+
+The buttons of the Environment Variables page of Environment Options, and of the Environment Block tab of Run|Parameters, open this dialog box under three names:
+
+- **New User Variable** (*New...*): a variable to add to the user overrides.
+- **Edit User Variable** (*Edit...*, or a double click on an override): the selected override, to change.
+- **Override System Variable** (*Add Override...*): the selected system variable with its value, to give it another one. The value box has the focus.
+
+| Option | Description |
+|---|---|
+| Variable Name | The name of the variable. A name the overrides have already replaces that override. |
+| Variable Value | Its value. |
+
+OK puts the variable into the user overrides; an empty name adds nothing.

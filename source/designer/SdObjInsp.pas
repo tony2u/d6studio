@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdObjInsp;
 
-{ D7 Studio - Object Inspector.
+{ D6 Studio - Object Inspector.
 
   A Delphi 7 style two-column property grid over the IProperty interface of the Borland
   design-time library: every value, drop-down list, sub-property and dialog comes from the
@@ -260,7 +260,7 @@ type
     Class", the class name grey in the value column (ClassX). A choice counts when the open list
     closes on it (browsing the list selects nothing), or at once while the list is closed (the
     arrows, a letter, the wheel). The box and its events are in the .dfm; the tabs and the
-    property grid, D7 Studio's own controls, are made in code. }
+    property grid, D6 Studio's own controls, are made in code. }
   TObjectInspector = class(TSdView)
     InstanceBox: TComboBox;
     MenuActions: TActionList;
@@ -2964,7 +2964,7 @@ begin
     { as Delphi's: what the list leaves out; the dock's status strip under the list's frame }
     if (FGrid <> nil) and (FGrid.HiddenCount > 0) then S := Format('%d hidden', [FGrid.HiddenCount])
     else S := 'All shown';
-    UIDrawViewStatus(DC, Rect(0, FStatusTop, ClientWidth, ClientHeight), S);
+    UIDrawViewStatus(DC, Rect(0, FStatusTop, ClientWidth, ClientHeight), S, clBtnFace, clBtnText);
   end
   else if FFrameTop < ClientHeight then
     UIDrawBorder(DC, Rect(0, FFrameTop, ClientWidth, ClientHeight));

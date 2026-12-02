@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,13 +9,13 @@
 
 unit SdOtaDesktop;
 
-{ D7 Studio - the IDE's side of designide's desktop units, DeskUtil and DeskForm. Their forms call the
+{ D6 Studio - the IDE's side of designide's desktop units, DeskUtil and DeskForm. Their forms call the
   IDE through procedure variables that Delphi 7's IDE sets
   (coreide70's unit Desktop). An expert's window derived from TDockableForm reads its Dockable
   setting through DeskUtil.IDEIniFile in its FormCreate and clears its instance variable through
   DeskUtil.GetFieldAddress in its FormDestroy, both called without a check: left nil, the window
   failed while it was made, and the expert with it.
-  * IDEIniFile: Delphi 7's registry key, which D7 Studio shares, as an ini file (Delphi's:
+  * IDEIniFile: Delphi 7's registry key, which D6 Studio shares, as an ini file (Delphi's:
     AppIniFile) - the key IOTAServices.GetBaseRegistryKey names.
   * Register / Unregister / GetFieldAddress: the global variable that holds a desktop form, by the
     form's instance name (the third argument of RegisterDesktopFormClass).
@@ -57,7 +57,7 @@ procedure DeskDropModule(Module: HMODULE);
 function DeskMakeForm(const FormName: string): TCustomForm;
 { test mode: 'fields=name,... created=n shown=n sent=created,shown' }
 function DeskDebugText: string;
-{ DeskUtil's and DeskForm's procedure variables set to D7 Studio's (above): at start-up, and again
+{ DeskUtil's and DeskForm's procedure variables set to D6 Studio's (above): at start-up, and again
   after a module loaded (SdDesignHost.InstallIdeHooks) - Delphi 7's IDE core, which a package may
   bring along, sets its own as it initializes }
 procedure InstallDeskHooks;
@@ -423,7 +423,7 @@ begin
   DeskForm.InitializeForm := DeskInitializeForm;
 end;
 
-{ No finalization: D7 Studio leaves without running the packages' finalization, and a desktop
+{ No finalization: D6 Studio leaves without running the packages' finalization, and a desktop
   form freed by one would call these hooks again. }
 initialization
   Fields := TStringList.Create;

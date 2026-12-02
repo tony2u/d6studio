@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit GitUI;
 
-{ The look of the Git expert's views, after D7 Studio's: flat frames and tool bars, the IDE's fonts,
+{ The look of the Git expert's views, after D6 Studio's: flat frames and tool bars, the IDE's fonts,
   the icon font's glyphs and Visual Studio's images, the view's status line, diff lines -
   ..\kit\KitUI.inc, shared with the other experts. }
 

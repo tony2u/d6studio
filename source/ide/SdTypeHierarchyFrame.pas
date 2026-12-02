@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTypeHierarchyFrame;
 
-{ D7 Studio - the Type Hierarchy view (Search | Type Hierarchy, Ctrl+H): a class or interface and its family as a
+{ D6 Studio - the Type Hierarchy view (Search | Type Hierarchy, Ctrl+H): a class or interface and its family as a
   tree, in one of three modes - Class Hierarchy (its ancestors from the root down to it, its subtypes under it),
   Supertypes (it, under it its ancestor and the interfaces it names, and theirs) and Subtypes (it, under it the
   classes and interfaces derived from it - an interface's: also the classes that name it). The other side lists the

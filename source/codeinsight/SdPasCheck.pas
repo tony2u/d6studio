@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPasCheck;
 
-{ D7 Studio - the strict syntax check of a Delphi 7 Pascal text: its syntax errors in the
+{ D6 Studio - the strict syntax check of a Delphi 7 Pascal text: its syntax errors in the
   compiler's own words, and the names its code refers to, for the checks that resolve them.
   The text is lexed with conditional compilation applied; asm blocks are skipped. Check never
   raises and always ends.

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdUnitIndex;
 
-{ D7 Studio - the index of the units on the paths for code completion: every Pascal unit code insight
+{ D6 Studio - the index of the units on the paths for code completion: every Pascal unit code insight
   finds from a file (the project's, the search and library paths', Delphi's own sources:
   TCodeInsight.PathUnits) with the types, routines and constants of its interface as completion items
   (TCodeInsight.UnitItems). Read in steps (Step: as much as a budget of time allows), each unit again

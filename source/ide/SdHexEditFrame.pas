@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdHexEditFrame;
 
-{ D7 Studio - the editor of a resource's bytes in its page of the file area (SdResPage), as Visual
+{ D6 Studio - the editor of a resource's bytes in its page of the file area (SdResPage), as Visual
   Studio's binary editor: the bytes as hex and as text, 16 to a
   row after their offset. The caret is in one of the two columns (Tab changes it, a click puts it
   there): hex digits there and characters in the text column type over the bytes, at the end they

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDebuggerOptions;
 
-{ D7 Studio - the debugger's options (Tools | Debugger Options): Delphi 7's pages General, Event Log,
+{ D6 Studio - the debugger's options (Tools | Debugger Options): Delphi 7's pages General, Event Log,
   Language Exceptions, OS Exceptions and
   Integrated debugging. Kept in [Debugger] and its sections of the settings; what they lack
   comes from the user's Delphi 7 (HKCU\Software\Borland\Delphi\7.0\Debugging, Delphi's names)
@@ -73,20 +73,60 @@ const
   EventKindNames: array[TEventKind] of string = ('Breakpoint Message', 'Process Message',
     'Thread Message', 'Module Message', 'Output Message', 'Window Message', 'Comment');
   { the visualizers as the Visualizers page lists them, and what each shows }
-  VisualizerNames: array[TDbgVisualizer] of string = ('Date and time (TDateTime, TDate, TTime)', 'TColor',
-    'TStrings', 'Variant', 'Sets');
+  VisualizerNames: array[TDbgVisualizer] of string = (
+    'Date and time (TDateTime, TDate, TTime, TFileTime, TSystemTime)', 'TColor', 'TStrings', 'Variant', 'Sets',
+    'Components, controls, menu items and exceptions',
+    'Lists and collections (TList, TObjectList, TCollection, TInterfaceList, TBits)',
+    'Streams', 'Interfaces', 'TRect, TPoint, TSize', 'TGUID', 'HRESULT', 'TFont, TPen, TBrush, pictures', 'TThread',
+    'Window handles (HWND)', 'Byte arrays', 'Datasets and fields', 'Event handlers', 'Tree and list items',
+    'Window messages', 'Registry and ini files');
   VisualizerHints: array[TDbgVisualizer] of string = (
     'TDateTime, TDate and TTime values in Windows'' short date and long time formats, the number after them ' +
-      'in brackets. The type is the one the source declares at the line the program stopped on.',
+      'in brackets. The type is the one the source declares at the line the program stopped on, through its ' +
+      'aliases (type TMyDate = TDateTime). A TFileTime ' +
+      'as local time and as UTC, a TSystemTime as a date and time.',
     'TColor values by their names (clRed, clBtnFace), or as $00BBGGRR, with a swatch of the colour in the ' +
       'Watch List, Local Variables and the value tip.',
-    'A TStringList''s number of lines and its first lines; opened, its lines come before its fields. Another ' +
-      'TStrings shows its lines where function calls are allowed: Evaluate/Modify, the Debug Inspector, a watch ' +
-      'with Allow Function Calls.',
+    'A TStringList''s number of lines and its first lines; opened, its lines come before its fields, a line''s ' +
+      'object after it. Another TStrings shows its lines where function calls are allowed: Evaluate/Modify, the ' +
+      'Debug Inspector, a watch with Allow Function Calls.',
     'A Variant''s type after its value (''text'' (varString)), a varDate as a date, a variant array''s element ' +
-      'type and bounds.',
+      'type and bounds; opened, a variant array''s elements - of more dimensions, its slices along the first.',
     'A set opens into its members: every value of an enumeration with True or False, as the Object Inspector ' +
-      'shows a set; the members of another set.');
+      'shows a set; the members of another set.',
+    'A component by its name and class (Button1: TButton), a control with its text, its place and size and ' +
+      'whether it is hidden (Button1: TButton ''OK'' (10, 20, 75 x 25)), a menu item with its caption, an ' +
+      'exception by its class and message (EConvertError(''...'')).',
+    'A TList''s, TObjectList''s or TCollection''s number of items and its first items; opened, its items come ' +
+      'before its fields. The items of a TObjectList and a TCollection are shown as objects, a TInterfaceList''s ' +
+      'as the objects behind them. A TBits'' size and ' +
+      'the bits that are set.',
+    'A stream''s size and position (TMemoryStream(Size 1024, Position 16)), a file stream''s file too. Another ' +
+      'stream shows them where function calls are allowed: Evaluate/Modify, the Debug Inspector, a watch with ' +
+      'Allow Function Calls.',
+    'The object behind an interface (IShape -> TSquare($...)); opened, the object''s fields. Only for ' +
+      'interfaces a Delphi class implements.',
+    'A TRect''s corners and size ((10, 20)-(110, 70) 100 x 50), a TPoint''s coordinates, a TSize''s width and ' +
+      'height.',
+    'A TGUID in its text form, with the name of the interface or class Windows'' registry has for it.',
+    'An HRESULT by its name when it is a well-known one, its number and Windows'' message for it ' +
+      '(E_NOINTERFACE ($80004002): No such interface supported).',
+    'A font''s name, size, style and colour, a pen''s style, width and colour, a brush''s style and colour, with ' +
+      'a swatch of the colour; a bitmap''s size and bits per pixel, an icon''s size, a picture''s graphic.',
+    'A thread''s ID and whether it runs, is suspended, terminated or finished.',
+    'A window handle''s window class and text ($0001A2B3 (Button ''OK'')), or (no window).',
+    'An array of Byte in hexadecimal, then as text: 48 65 6C 6C 6F |Hello|.',
+    'Where function calls are allowed: a dataset''s record and number of records - opened, its fields -, a ' +
+      'field''s name and value (CustomerName = ''Smith'').',
+    'An event (a method pointer) as its object''s method: Form1.Button1Click instead of the routine and an ' +
+      'address.',
+    'A tree node''s text and data (TTreeNode(''Root'', Data $00000007)), a list item''s caption, data and ' +
+      'sub-items.',
+    'TMessage, TMsg and the TWM... records by the message''s name and parameters: a mouse message''s place and ' +
+      'keys (WM_LBUTTONDOWN (X 20, Y 16, MK_LBUTTON)), another''s WParam and LParam; the VCL''s CM_ and CN_ ' +
+      'messages, registered messages by their names.',
+    'A registry key''s root and path (TRegistry(HKEY_CURRENT_USER\Software\MyApp)), an HKEY by its name, an ini ' +
+      'file''s name; a TMemIniFile''s sections, opened with their values.');
 
 var
   DebuggerOptions: TDebuggerOptions;
@@ -118,7 +158,7 @@ const
     come back }
   EmptyListKey = '(none)';
 
-{ the OS exceptions of Windows: the faults D7 Studio's debugger names stop (Debugger), the
+{ the OS exceptions of Windows: the faults D6 Studio's debugger names stop (Debugger), the
   others go to the program; all run unhandled }
 procedure FactoryOS(var O: TDebuggerOptions);
 
@@ -213,7 +253,9 @@ end;
 { the values of [Debugger] (Delphi's names): each key once, for reading and writing }
 function DebuggerTable(var O: TDebuggerOptions): TSdOptions;
 const
-  VisualizerKeys: array[TDbgVisualizer] of string = ('Date Time', 'Color', 'Strings', 'Variant', 'Set');
+  VisualizerKeys: array[TDbgVisualizer] of string = ('Date Time', 'Color', 'Strings', 'Variant', 'Set', 'Objects',
+    'Lists', 'Streams', 'Interfaces', 'Geometry', 'GUID', 'HRESULT', 'Graphics', 'Threads', 'Windows', 'Bytes',
+    'Data', 'Events', 'Items', 'Messages', 'Settings');
 var
   K: TEventKind;
   V: TDbgVisualizer;

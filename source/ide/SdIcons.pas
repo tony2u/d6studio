@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdIcons;
 
-{ D7 Studio - its icons: JetBrains' IntelliJ Platform icons (Apache License 2.0, see
-  THIRD-PARTY-NOTICES.md) and D7 Studio's own drawings in their style, one per TSdIcon, made into two
+{ D6 Studio - its icons: JetBrains' IntelliJ Platform icons (Apache License 2.0, see
+  THIRD-PARTY-NOTICES.md) and D6 Studio's own drawings in their style, one per TSdIcon, made into two
   resources:
     ICONS      source\icons.bmp: every icon at 16 x 16, in the order of TSdIcon;
     ICONS32    source\icons32.bmp: the icons of LargeIcons at 32 x 32, in that order.
@@ -96,12 +96,12 @@ type
     { File | New | Other's wizards of Delphi 7's own packages: Service, Service Application, Web Server
       Application, XML Data Binding, any other }
     iiService, iiServiceApp, iiWebServerApp, iiXmlBinding, iiWizard,
-    { Edit | Align to Grid, also on the designer's page bar }
+    { Edit | Form Designer | Align to Grid, also on the designer's page bar }
     iiAlignGrid,
-    { Edit | Flip Children | Selected (All is iiFlipHorz) }
+    { Edit | Form Designer | Flip Children | Selected (All is iiFlipHorz) }
     iiFlipSelected,
     { Edit | Line: Upper, Lower and Toggle Case, Sort Lines, Surround With - also on the code view's
-      page bar -; the button by the selection that opens its menu; Edit | Hide Non-Visual Components,
+      page bar -; the button by the selection that opens its menu; Edit | Form Designer | Hide Non-Visual Components,
       also on the designer's page bar }
     iiUpperCase, iiLowerCase, iiToggleCase, iiSortLines, iiSurround, iiSelectionMenu, iiHideNonVisual,
     { the code view's page bar: the minimap shown, the whole text in it, its large cells (its preview is iiPreview) }
@@ -126,15 +126,32 @@ type
     { Search | Type Hierarchy and its view's Class Hierarchy; the gutter's markers of a method that overrides an
       ancestor's and of one that descendants override }
     iiTypeHierarchy, iiOverriding, iiOverridden,
-    { View | Bookmarks and its view's Toggle Bookmark }
-    iiBookmarks, iiBookmarkToggle);
+    { View | Code Tools | Bookmarks and its view's Toggle Bookmark }
+    iiBookmarks, iiBookmarkToggle,
+    { the Components view's tool bar: Most Used First, In Palette Order, Reset Usage Statistics, Letter Bar; its header's
+      clear button (All Components), its menu's Add to / Remove from Favourites }
+    iiSortUsage, iiSortPalette, iiResetUsage, iiLetterBar, iiShowAll, iiFavourite,
+    { Run | Profile and View | Debug Windows | Profiler; the Profiler view's Snapshot, Flame Graph and Show Heat in Editor }
+    iiProfile, iiProfiler, iiProfSnapshot, iiFlameGraph, iiProfHeat,
+    { the Test Explorer: a test's states in its view, View | Test Explorer, Run | Run Tests ... - Run Failed Tests, Run Tests
+      with Coverage, the Coverage page, Show Coverage in Editor -, File | New's Test Project and Test Case, the gutter's
+      marks of a test - run it, its last run passed, failed, ended in an error -, Debug Tests }
+    iiTestPassed, iiTestFailed, iiTestError, iiTestNotRun, iiTestMissing, iiTestQueued, iiTestRunning, iiTestExplorer,
+    iiTestRunFailed, iiTestCoverage, iiTestCoverageView, iiTestCoverageShow, iiTestProject, iiTestCase, iiGutterRun,
+    iiGutterPassed, iiGutterFailed, iiGutterError, iiTestDebug,
+    { Help | About's personal note }
+    iiHeart,
+    { Project | Configuration Manager, the Project Manager's Build Configuration }
+    iiBuildConfig,
+    { View | Debug Windows | Diagnostic Tools }
+    iiDiagTools);
 
 const
-  { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items.
-    The generator of ICONS32 reads this list. }
-  LargeIcons: array[0..16] of TSdIcon = (iiProject, iiBatchFile, iiNonVisual, iiConsole,
+  { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the
+    heart of Help | About's personal note. The generator of ICONS32 reads this list. }
+  LargeIcons: array[0..19] of TSdIcon = (iiProject, iiBatchFile, iiNonVisual, iiConsole,
     iiDataModule, iiLibrary, iiForm, iiFrameTool, iiPmPackage, iiTextFile, iiThread, iiUnit,
-    iiService, iiServiceApp, iiWebServerApp, iiXmlBinding, iiWizard);
+    iiService, iiServiceApp, iiWebServerApp, iiXmlBinding, iiWizard, iiTestProject, iiTestCase, iiHeart);
 
 var
   IconList: TImageList;                       // every icon, 16 x 16, 32 bits
@@ -167,6 +184,8 @@ function AddExtraIcon(Bmp: TBitmap; MaskColor: TColor): Integer;
 { adds the 32 x 32 image of a LargeIcons icon to List (32 x 32, 32 bits): its index, -1 when the
   icon has none }
 function AddLargeIcon(List: HIMAGELIST; Icon: TSdIcon): Integer;
+{ adds the 16 x 16 image of Icon to List (16 x 16, 32 bits): its index, -1 for iiNone }
+function AddIcon(List: HIMAGELIST; Icon: TSdIcon): Integer;
 
 implementation
 
@@ -575,6 +594,14 @@ begin
       Result := ImageList_GetImageCount(List) - 1;
       Exit;
     end;
+end;
+
+function AddIcon(List: HIMAGELIST; Icon: TSdIcon): Integer;
+begin
+  Result := -1;
+  if (Icon = iiNone) or not NeedPixels then Exit;
+  AppendPixels(List, Pixels, 16, Ord(Icon) - 1, 1);
+  Result := ImageList_GetImageCount(List) - 1;
 end;
 
 var

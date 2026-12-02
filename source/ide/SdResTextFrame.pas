@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdResTextFrame;
 
-{ D7 Studio - the editor of a text resource in its page of the file area (SdResPage): a manifest of the
-  project's own, or data that is text, in D7 Studio's
+{ D6 Studio - the editor of a text resource in its page of the file area (SdResPage): a manifest of the
+  project's own, or data that is text, in D6 Studio's
   code editor (Scintilla with the Editor Options and the key mapping, undo, a manifest highlighted
   as XML); the resource's bytes are UTF-8 and the editor holds them as they are. Find (Ctrl+F)
   looks for a text, F3 for the next one. A manifest is checked as XML before it is saved (MSXML):

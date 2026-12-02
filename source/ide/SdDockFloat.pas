@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDockFloat;
 
-{ D7 Studio - the window of a floating group of the dock (SdDock). A
+{ D6 Studio - the window of a floating group of the dock (SdDock). A
   tool window owned by the window of the
   dock: above it, minimized with it, without a button on the task bar. Windows gives it no
   caption: the group's own caption (TSdDockCaption) is its title bar and moves it, as a drag of

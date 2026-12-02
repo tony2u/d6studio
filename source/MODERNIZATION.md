@@ -69,7 +69,7 @@ clipboard, sorting and formatting.
 
 - `Utf8Mode` (new) detects the mode and redirects the A functions Windows does not convert (GDI
   text, `CompareStringA`, the locale functions, the keyboard message loop) to shims that call the
-  W functions — in every Delphi module of the process, packages loaded later included. Its font
+  W functions 鈥?in every Delphi module of the process, packages loaded later included. Its font
   shims create MS Sans Serif as Microsoft Sans Serif. `D6_UTF8_SHIMS=0` in a program's environment
   leaves all the shims out.
 - Older Windows ignore the manifest's `activeCodePage` and run a `ModernManUtf8` program in the
@@ -164,7 +164,7 @@ given - enlarged above its own size, so soft there until it is drawn for that si
 
 ### Current Windows look and behaviour
 
-- `ModernMan`, `ModernManUtf8` (new): the application manifest — Common Controls 6, Windows Vista
+- `ModernMan`, `ModernManUtf8` (new): the application manifest 鈥?Common Controls 6, Windows Vista
   to 11 compatibility, per-monitor V2 DPI awareness, long paths, `asInvoker`; the second adds the
   UTF-8 code page. Use one of them instead of `XPMan`. Both manifests are language-neutral.
 - `Dialogs`: `TOpenDialog` / `TSaveDialog` show the Common Item Dialog, `MessageDlg` and
@@ -173,7 +173,10 @@ given - enlarged above its own size, so soft there until it is drawn for that si
 - `FileCtrl`: `SelectDirectory` shows the modern folder picker.
 - `ComCtrls`: list and tree views double-buffered with Windows Explorer's look; page controls
   switch pages without flicker.
-- `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model.
+- `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model. `crHandPoint` is Windows' own link
+  hand (`IDC_HAND`), which follows the user's pointer scheme, size and the monitor's DPI, instead
+  of the VCL's old 32 x 32 hand; a cursor a program puts into `Screen.Cursors[crHandPoint]` itself
+  stays its own.
 
 ### Building in Delphi 6's IDE
 
@@ -223,13 +226,14 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 
 ### Memory manager
 
-- `System`'s memory manager is FastMM4 4.993, as in Delphi 2006 and later — faster, no address
+- `System`'s memory manager is FastMM4 4.993, as in Delphi 2006 and later 鈥?faster, no address
   space fragmentation, memory given back to Windows, leak reports
   (`ReportMemoryLeaksOnShutdown`), sharing with DLLs without `borlndmm.dll`.
 - `System` has Delphi 2006's memory manager declarations (`GetMemoryManagerState`,
   `RegisterExpectedMemoryLeak` ...).
 - The `FastMM4` unit is FastMM4 in FullDebugMode; `FastMM_FullDebugMode.dll` gives its stack
-  traces.
+  traces. Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
+  that name through temporary strings in Delphi 7 and ended the program with runtime error 203.
 - `borlndmm.dll` is a FastMM4 memory manager for `ShareMem`, with every export of Borland's.
 
 ### Bugs fixed

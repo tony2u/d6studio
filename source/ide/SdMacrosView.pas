@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdMacrosView;
 
-{ D7 Studio - the Macro Library view: the keystroke macros of SdMacros' library in a list - their
+{ D6 Studio - the Macro Library view: the keystroke macros of SdMacros' library in a list - their
   names, their number of keys, what they do -, the current one (the macro Shift+Ctrl+P plays)
   marked by its icon. A macro chosen in the list becomes the current one (OnChoose); Play plays it
   in the active code editor, Repeat as many times as asked (OnPlay: the IDE does both), also a
@@ -17,7 +17,7 @@ unit SdMacrosView;
   the list (F2), Delete (Del), Move Up and Move Down change the library, Import and Export read and
   write macro files (*.d6macros; files dropped on the list are imported); OnChange then lets the
   IDE keep the library. A view made once (TSdView), docked by the IDE: its tool bar goes to its panel
-  of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its menu (TMainForm.AddDockItems). }
+  of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its menu (TAppBuilder.AddDockItems). }
 
 interface
 

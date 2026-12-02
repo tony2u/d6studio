@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -43,9 +43,10 @@ unit AiOpenAI;
       message of its own - in place of what it stands for. The summary is the readable abSummary
       block at the start of the answer, which every backend takes; CompactAt is kept within
       three quarters of the model's window when the window is known.
-  The model's window and prices come from the provider's class (KnownModel), or from its
-  server (AskWindow) - asked before a model's first request and again after its answers until
-  the server says, as a local server knows a model's context only once it loaded it. }
+  The model's window and prices come from its provider's list (the provider catalog's,
+  TAiProvider.FindModel), or the window from its server (AskWindow) - asked before a model's
+  first request and again after its answers until the server says, as a local server knows a
+  model's context only once it loaded it. }
 
 interface
 
@@ -59,16 +60,6 @@ const
 
 type
   TAiOpenAIProtocol = (opResponses, opChat);
-
-  { what a provider knows of a model: its context window (the largest prompt in tokens; 0:
-    unknown) and its prices in US dollars per million tokens (negative: unknown) }
-  TAiModelInfo = record
-    Window: Int64;
-    InputPrice: Double;
-    CachedPrice: Double;      // a cache read
-    WritePrice: Double;       // a cache write
-    OutputPrice: Double;
-  end;
 
   TAiOpenAICompatible = class(TAiRemoteBackend)
   private
@@ -163,7 +154,6 @@ type
       base sends none }
     procedure EchoReasoning(Msg, Native: TJson); virtual;
     { what the provider knows of Model without asking }
-    function KnownModel(const Model: string; out Info: TAiModelInfo): Boolean; virtual;
     { asks the server for Model's context window: the window; 0 when there was no answer yet
       (asked again after the next answer); negative when there is none to be had }
     function AskWindow(const Model: string): Int64; virtual;
@@ -187,9 +177,8 @@ type
     function CompactAt: Integer; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiMessage; override;
-    function EstimateCost(const Usage: TAiUsage): Double; override;
-    { the protocol of the requests: the setting Protocol when the class lists protocols, else
-      DefaultProtocol }
+    { the protocol of the requests: the setting Protocol when the provider lists protocols, else
+      its DefaultProtocol }
     function Protocol: TAiOpenAIProtocol; virtual;
     { the owner of this backend's native blocks: its id and its protocol }
     function NativeId: string;
@@ -203,19 +192,15 @@ type
     procedure AskModelInfo;
   end;
 
-  { OpenAI: the Responses API with its server compaction; the models and prices of OpenAI's
-    pages on 2026-11-22 (the window is the largest prompt, 922,000 of 1,050,000 tokens) }
+  { OpenAI: the Responses API with its server compaction }
   TAiOpenAIBackend = class(TAiOpenAICompatible)
   protected
     function ServerCompaction: Boolean; override;
-    function KnownModel(const Model: string; out Info: TAiModelInfo): Boolean; override;
   public
     class function Id: string; override;
     class function DisplayName: string; override;
-    class procedure ListModels(L: TStrings); override;
     class procedure ListEfforts(L: TStrings); override;
     class procedure ListReasoning(L: TStrings); override;
-    class function DefaultModel: string; override;
     class function DefaultEffort: string; override;
     class function DefaultReasoning: string; override;
     class function DefaultMaxTokens: Integer; override;
@@ -228,8 +213,6 @@ type
 
 { a server's root: Base without a trailing /v1 (Ollama's and LM Studio's own APIs lie there) }
 function ServerRoot(const Base: string): string;
-{ a model record of a provider's table }
-function ModelInfoOf(Window: Int64; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): TAiModelInfo;
 
 implementation
 
@@ -242,18 +225,8 @@ const
 
 function ServerRoot(const Base: string): string;
 begin
-  Result := Base;
-  while (Result <> '') and (Result[Length(Result)] = '/') do SetLength(Result, Length(Result) - 1);
+  Result := TrimUrl(Base);
   if SameText(Copy(Result, Length(Result) - 2, 3), '/v1') then SetLength(Result, Length(Result) - 3);
-end;
-
-function ModelInfoOf(Window: Int64; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): TAiModelInfo;
-begin
-  Result.Window := Window;
-  Result.InputPrice := InputPrice;
-  Result.CachedPrice := CachedPrice;
-  Result.WritePrice := WritePrice;
-  Result.OutputPrice := OutputPrice;
 end;
 
 { a setting's value that goes into the request: not empty, not 'default' }
@@ -473,12 +446,6 @@ procedure TAiOpenAICompatible.EchoReasoning(Msg, Native: TJson);
 begin
 end;
 
-function TAiOpenAICompatible.KnownModel(const Model: string; out Info: TAiModelInfo): Boolean;
-begin
-  Info := ModelInfoOf(0, -1, -1, -1, -1);
-  Result := False;
-end;
-
 function TAiOpenAICompatible.AskWindow(const Model: string): Int64;
 begin
   Result := -1;
@@ -510,11 +477,11 @@ var
   L: TStringList;
   S: string;
 begin
-  S := DefaultProtocol;
+  S := Provider.DefaultProtocol;
   L := TStringList.Create;
   try
-    ListProtocols(L);
-    if L.Count > 0 then S := Trim(Setting('Protocol', DefaultProtocol));
+    Provider.ListProtocols(L);
+    if L.Count > 0 then S := Trim(Setting('Protocol', Provider.DefaultProtocol));
   finally
     L.Free;
   end;
@@ -523,7 +490,7 @@ end;
 
 function TAiOpenAICompatible.NativeId: string;
 begin
-  if Protocol = opResponses then Result := Id + '/responses' else Result := Id + '/chat';
+  if Protocol = opResponses then Result := Provider.Id + '/responses' else Result := Provider.Id + '/chat';
 end;
 
 { the protocol and the owner of the native blocks, worked out once for a request or a stream:
@@ -540,18 +507,17 @@ begin
 end;
 
 function TAiOpenAICompatible.Ready(out Problem: string): Boolean;
+var
+  Name: string;
 begin
   Problem := '';
+  Name := Provider.DisplayName;
   if BaseUrl = '' then
-    Problem := Format('There is no address for %s: enter its Base URL in the AI Assistant''s settings.', [DisplayName])
+    Problem := Format('There is no address for %s: enter its Base URL in the AI Assistant''s settings.', [Name])
   else if ModelName = '' then
-    Problem := Format('There is no model for %s: enter one in the AI Assistant''s settings.', [DisplayName])
-  else if KeyRequired and (ApiKey = '') then
-  begin
-    Problem := Format('There is no API key for %s: enter one in the AI Assistant''s settings', [DisplayName]);
-    if KeyVariable <> '' then Problem := Problem + ', or set the environment variable ' + KeyVariable;
-    Problem := Problem + '.';
-  end;
+    Problem := Format('There is no model for %s: enter one in the AI Assistant''s settings.', [Name])
+  else
+    Problem := KeyProblem;
   Result := Problem = '';
 end;
 
@@ -569,7 +535,7 @@ begin
     FInfoModel := M;
     FInfoAsked := False;
     FWindow := 0;
-    if KnownModel(M, Info) then FWindow := Info.Window;
+    if Provider.FindModel(M, Info) then FWindow := Info.Window;
   end;
   if not Ask or FInfoAsked or (M = '') then Exit;
   W := AskWindow(M);
@@ -604,19 +570,6 @@ begin
     W := ContextWindow;
     if (W > 0) and (Result > W * 3 div 4) then Result := W * 3 div 4;
   end;
-end;
-
-function TAiOpenAICompatible.EstimateCost(const Usage: TAiUsage): Double;
-var
-  Info: TAiModelInfo;
-begin
-  if KnownModel(ModelName, Info) and (Info.InputPrice >= 0) and (Info.OutputPrice >= 0) and
-    (Info.CachedPrice >= 0) and (Info.WritePrice >= 0) then
-    Result := UsageCost(Usage, Info.InputPrice, Info.CachedPrice, Info.WritePrice, Info.OutputPrice)
-  else if Usage.Cost > 0 then
-    Result := Usage.Cost
-  else
-    Result := -1;
 end;
 
 { the transcript is told once per model when the server gives it too small a context, or the
@@ -1779,14 +1732,6 @@ begin
   Result := 'OpenAI';
 end;
 
-class procedure TAiOpenAIBackend.ListModels(L: TStrings);
-begin
-  L.Add('gpt-6.2-sol');
-  L.Add('gpt-6.2-astra');
-  L.Add('gpt-6.1-terra');
-  L.Add('gpt-6-luna');
-end;
-
 { gpt-6.2-astra and -sol refuse 'none' }
 class procedure TAiOpenAIBackend.ListEfforts(L: TStrings);
 begin
@@ -1804,11 +1749,6 @@ begin
   L.Add('concise');
   L.Add('detailed');
   L.Add('omitted');
-end;
-
-class function TAiOpenAIBackend.DefaultModel: string;
-begin
-  Result := 'gpt-6.2-sol';
 end;
 
 class function TAiOpenAIBackend.DefaultEffort: string;
@@ -1859,16 +1799,6 @@ begin
 end;
 
 { the short-context prices (prompts up to 272,000 tokens), cache writes at the 30-minute rate }
-function TAiOpenAIBackend.KnownModel(const Model: string; out Info: TAiModelInfo): Boolean;
-begin
-  Result := True;
-  if Model = 'gpt-6.2-astra' then Info := ModelInfoOf(922000, 8, 0.40, 10, 40)
-  else if Model = 'gpt-6.2-sol' then Info := ModelInfoOf(922000, 2, 0.10, 2.50, 10)
-  else if Model = 'gpt-6.1-terra' then Info := ModelInfoOf(922000, 1, 0.05, 1.25, 5)
-  else if Model = 'gpt-6-luna' then Info := ModelInfoOf(922000, 0.10, 0.01, 0.125, 0.50)
-  else Result := inherited KnownModel(Model, Info);
-end;
-
 initialization
   RegisterAiBackend(TAiOpenAIBackend);
 end.

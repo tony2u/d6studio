@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdVarEntryDlg;
 
-{ D7 Studio - Delphi 7's variable entry: the name and the
+{ D6 Studio - Delphi 7's variable entry: the name and the
   value of an environment variable (Environment Options | Environment Variables, Run |
   Parameters | Environment Block). }
 

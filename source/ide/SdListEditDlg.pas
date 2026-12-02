@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdListEditDlg;
 
-{ D7 Studio - Delphi 7's ordered list editor (built on its
+{ D6 Studio - Delphi 7's ordered list editor (built on its
   Creation Order dialog): the entries of a ';' separated option - search paths, conditional
   defines, unit aliases - in their order. Paths that do not exist are greyed and can be deleted
   in one go; a path can be chosen with "...", dropped from Explorer, made relative to the project's folder (or

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdMacroPlayDlg;
 
-{ D7 Studio - Play Macro Repeatedly (Edit | Macros, the Macro Library's Repeat): how many times the
+{ D6 Studio - Play Macro Repeatedly (Edit | Macros, the Macro Library's Repeat): how many times the
   keystroke macro plays (1 .. MaxMacroTimes), or until the end of the file - until a play leaves the
   caret no nearer the end (SdOtaServices.OtaPlayMacroTimes). }
 

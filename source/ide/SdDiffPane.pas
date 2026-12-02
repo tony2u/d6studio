@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,12 +9,12 @@
 
 unit SdDiffPane;
 
-{ D7 Studio - two texts compared in the code editor (the History tab, the Refactorings view): line by
+{ D6 Studio - two texts compared in the code editor (the History tab, the Refactorings view): line by
   line with the changed words marked (SdTextDiff), in the code editor's font, colours and zoom -
   inline (a change's removed lines above its added ones, both line numbers in the margin) or side by
   side (the two sides' lines in line and scrolled together). Unchanged stretches are folded to the
   three lines around each change: a click on a fold, or Enter on it, shows its lines. The lines can
-  be limited to one routine (Routine), a text marked in them (Find). A control of D7 Studio's own,
+  be limited to one routine (Routine), a text marked in them (Find). A control of D6 Studio's own,
   made in code: its windows are TSciWindows. }
 
 interface

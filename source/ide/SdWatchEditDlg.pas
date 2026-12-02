@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdWatchEditDlg;
 
-{ D7 Studio - Delphi 7's Watch Properties:
+{ D6 Studio - Delphi 7's Watch Properties:
   the Watch List's Add Watch and Edit Watch. The expression, the group the
   watch is in (a name that is no group yet makes one), repeat count, digits, Enabled, Allow
   Function Calls and the display format. OK takes the values as Delphi's does: an expression and a

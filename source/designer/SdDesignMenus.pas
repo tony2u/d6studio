@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdDesignMenus;
 
-{ D7 Studio - Delphi's design-time menu interfaces (DesignMenus: IMenuItems, IMenuItem) over the
-  VCL menu items of D7 Studio's menus: what a component or selection editor's PrepareItem gets
+{ D6 Studio - Delphi's design-time menu interfaces (DesignMenus: IMenuItems, IMenuItem) over the
+  VCL menu items of D6 Studio's menus: what a component or selection editor's PrepareItem gets
   for the item of one of its verbs.
 
   * A menu item linked to an action shows the action's caption and states, so its states are

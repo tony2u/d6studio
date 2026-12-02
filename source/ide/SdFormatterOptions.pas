@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 unit SdFormatterOptions;
 
-{ D7 Studio - the values of Tools | Formatter Options: RAD Studio's
+{ D6 Studio - the values of Tools | Formatter Options: RAD Studio's
   Delphi formatter options in [Formatter] of the settings (RAD Studio's names and values, so a
-  line of its Formatter.config reads the same), what D7 Studio adds (format on save, the question
+  line of its Formatter.config reads the same), what D6 Studio adds (format on save, the question
   before Format Project Sources, the form files), the captions of the values, the presets (the
   built-in ones of SdFormatter and the user's own, [Formatter Preset <name>] - only the user's can
   be overwritten and deleted), RAD Studio's profile files (Formatter.config) in and out, and the one
@@ -133,7 +133,7 @@ begin
   if I >= 0 then FmtBuiltinValues(I, V)
   else if FmtIsUserPreset(Name) then
   begin
-    { a preset of an older D7 Studio that lacks an option: RAD Studio's default for it }
+    { a preset of an older D6 Studio that lacks an option: RAD Studio's default for it }
     FmtPresetValues(fpDefault, V);
     ReadValues(Settings, PresetPrefix + Trim(Name), V);
   end

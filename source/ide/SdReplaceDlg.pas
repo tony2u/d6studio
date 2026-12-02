@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdReplaceDlg;
 
-{ D7 Studio - the Replace Text dialog (Search | Replace): the Find Text dialog with the
+{ D6 Studio - the Replace Text dialog (Search | Replace): the Find Text dialog with the
   replacement text, "Prompt on replace" and Replace All, as in Delphi 7. }
 
 interface

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaLegacyModules;
 
-{ D7 Studio - the module interfaces of Delphi 1-3's expert API (EditIntf, FileIntf) on the Open Tools
+{ D6 Studio - the module interfaces of Delphi 1-3's expert API (EditIntf, FileIntf) on the Open Tools
 API's modules (SdOtaModules), as Delphi 7's IDE gives them.
 
   * TIModuleInterface: one object per module while the module is there. What
@@ -1980,7 +1980,7 @@ begin
     Result := OtaModules.ModuleIntf(OtaHost.Project.FileName);
 end;
 
-{ an unnamed module that joins the project is written under its new name, as D7 Studio's New
+{ an unnamed module that joins the project is written under its new name, as D6 Studio's New
   Form writes a new form into the project's folder }
 function TSdLegacyModuleCreator.GetUnnamed: Boolean;
 begin

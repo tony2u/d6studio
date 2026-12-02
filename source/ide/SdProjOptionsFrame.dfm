@@ -325,7 +325,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 326
         Top = 98
         Width = 303
-        Height = 145
+        Height = 165
         Caption = ' Debugging '
         TabOrder = 3
         object cbDebugInfo: TCheckBox
@@ -380,6 +380,15 @@ object ProjOptionsFrame: TProjOptionsFrame
           TabStop = False
           Caption = '&Use Debug DCUs'
           TabOrder = 5
+        end
+        object cbReportLeaks: TCheckBox
+          Left = 9
+          Top = 138
+          Width = 285
+          Height = 19
+          TabStop = False
+          Caption = 'Report memory leaks o&n exit'
+          TabOrder = 6
         end
       end
       object cpGroupBox3: TGroupBox
@@ -595,7 +604,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 326
         Top = 145
         Width = 303
-        Height = 111
+        Height = 133
         Caption = ' Memory sizes '
         TabOrder = 3
         object lkLabel1: TLabel
@@ -648,7 +657,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 145
         Width = 303
-        Height = 111
+        Height = 133
         Caption = ' EXE and DLL options '
         TabOrder = 1
         object cbExtDebug: TCheckBox
@@ -684,6 +693,14 @@ object ProjOptionsFrame: TProjOptionsFrame
           Height = 19
           Caption = 'Modern program &header (DEP, ASLR)'
           TabOrder = 3
+        end
+        object chkExceptReports: TCheckBox
+          Left = 9
+          Top = 106
+          Width = 287
+          Height = 19
+          Caption = 'Report unhand&led exceptions'
+          TabOrder = 4
         end
       end
       object lkGroupBox7: TGroupBox
@@ -776,7 +793,7 @@ object ProjOptionsFrame: TProjOptionsFrame
       end
       object lkGroupBox14: TGroupBox
         Left = 9
-        Top = 262
+        Top = 284
         Width = 620
         Height = 53
         Caption = ' Description '

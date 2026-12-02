@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaCore;
 
-{ D7 Studio - the base of the Open Tools API: what the IDE's services stand on.
+{ D6 Studio - the base of the Open Tools API: what the IDE's services stand on.
 
   * TSdOtaHost: what the main window does for the Open Tools objects - its menu, actions, images
     and tool bar, its file pages, the project and the project group, compiling, the debugger. The
@@ -141,9 +141,10 @@ type
     { the debugger }
     function Debug: TDebugController; virtual; abstract;
     procedure DebugSourceDirs(Dirs: TStrings); virtual; abstract;
-    { Exe debugged, stopped at its main block's begin (IOTADebuggerServices.CreateProcess) }
-    procedure DebugRun(const Exe, Params: string); virtual; abstract;
-    procedure DebugAttach(Pid: Cardinal); virtual; abstract;
+    { Exe debugged, stopped at its main block's begin (IOTADebuggerServices.CreateProcess); Machine: the remote
+      debugger agent's host ('' this machine; Exe is then the path there) }
+    procedure DebugRun(const Exe, Params, Machine: string); virtual; abstract;
+    procedure DebugAttach(Pid: Cardinal; const Machine: string); virtual; abstract;
     { the breakpoints changed (an expert set one): the editors' markers and the view follow }
     procedure BreakpointsChanged; virtual; abstract;
     { an expert's change of a project's resources was written into ResFile: the views of the
@@ -162,7 +163,7 @@ type
     function TodoList: TSdTodoList; virtual; abstract;
     procedure TodoExpertsChanged; virtual; abstract;
     procedure TodoDropModule(Module: HMODULE); virtual; abstract;
-    { an item of D7 Studio's own (a copy of the list's): Edit and Delete may change it, its comment
+    { an item of D6 Studio's own (a copy of the list's): Edit and Delete may change it, its comment
       changed into NewComment ('' taken out), Edit To-Do Item for it }
     function TodoCanEdit(Item: TSdTodoItem): Boolean; virtual; abstract;
     procedure TodoChange(Item: TSdTodoItem; const NewComment: string); virtual; abstract;
@@ -268,7 +269,7 @@ function CodeEntry(P: Pointer): Pointer;
 { A and B are references to one object (False when either is nil) }
 function SameInterface(const A, B: IInterface): Boolean;
 { a question or a message as Delphi 7 shows it - its MessageDlg's box, Delphi's TMessageForm (the
-  modernized MessageDlg is a task dialog): where D7 Studio answers an expert's call or opens a
+  modernized MessageDlg is a task dialog): where D6 Studio answers an expert's call or opens a
   project as Delphi 7 does }
 function DelphiMessageDlg(const Msg: string; DlgType: TMsgDlgType; Buttons: TMsgDlgButtons): Integer;
 

@@ -25,8 +25,9 @@ so the settings are the same in both IDEs.
 ## Using it
 
 The views look like the IDE's own (in D6 Studio: its docked and floating panels): the dock's caption
-bar, a tool bar on the view's grey ground with flat buttons, the content in flat 1 px frames, and the
-status line at the foot of the view. In Delphi 6 each view has a status line of its own. Every button
+bar, a tool bar with flat buttons on the view's grey ground inside the frame of the content under it, the
+content in flat 1 px frames, and the
+status line at the foot of the view. In Delphi 7 each view has a status line of its own. Every button
 shows the image of its command - Fetch, Pull, Push, Branch, Stash ... from JetBrains' IntelliJ
 icons, as D6 Studio's icons -, greyed as
 Visual Studio greys it when the command is not available. Each button's hint names it.
@@ -39,8 +40,8 @@ project).
 
 ### The Git view
 
-- **The tool bar**: Refresh, Commit, Fetch, Pull, Push, Branch, Stash and History. The current branch
-  is on the right, with its distance to its upstream (`main  ↑2  ↓1`). Its hint names the upstream.
+- **The tool bar**: Refresh, Commit, Fetch, Pull, Push, Branch, Stash, History and Settings. The current branch
+  is on the right, with its distance to its upstream (`main  鈫?  鈫?`). Its hint names the upstream.
 - **The message** for the commit. **Commit** (or **Ctrl+Enter**) commits the staged changes. With
   nothing staged, it asks first whether to commit every change of the tracked files; during a merge
   it concludes the merge with the files as they are. **Amend** changes the last commit and fills in

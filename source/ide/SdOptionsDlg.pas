@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOptionsDlg;
 
-{ D7 Studio - Tools | Environment Options, Editor Options, Debugger Options, Formatter Options:
+{ D6 Studio - Tools | Environment Options, Editor Options, Debugger Options, Formatter Options:
   one dialog, as RAD Studio's Tools | Options: a tree of every page on the left, the page on the
   right, OK and Cancel in the band at its foot. Its four
   sections are frames: SdEnvOptionsFrame, SdEditorOptionsFrame, SdDebuggerOptionsFrame,
@@ -27,13 +27,13 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
-  SdProject;
+  SdProject, SdHelp;
 
 type
   { the sections of Tools | Options, and Project | Options }
   TOptionsSection = (osEnvironment, osEditor, osDebugger, osFormatter, osProject);
 
-  TOptionsDlg = class(TForm)
+  TOptionsDlg = class(TForm, ISdHelpKey)
     pnlTree: TPanel;
     PageTree: TTreeView;
     lnTree: TShape;
@@ -64,6 +64,8 @@ type
     procedure Choose(S: TOptionsSection; Page: Integer);
     procedure FocusSetting(S: TOptionsSection);
     procedure SaveSections;
+    { F1 (SdHelp): the page shown - its frame's class and its sheet's name }
+    function HelpKey: string;
   public
     { Section, Page: the page shown first - an index of the section's pages (SdDialogs'
       EnvOptionsPalettePage ...) }
@@ -617,6 +619,16 @@ begin
   finally
     if Other then UIFreezeRedraw(Self, False);
   end;
+end;
+
+function TOptionsDlg.HelpKey: string;
+var
+  P: TTabSheet;
+begin
+  Result := '';
+  if not FAnyShown or (FFrames[FShown] = nil) then Exit;
+  P := PagesOf(FFrames[FShown]).ActivePage;
+  if P <> nil then Result := FFrames[FShown].ClassName + '.' + P.Name;
 end;
 
 { the section of a node: a section's node, or a page's (Data: its sheet, owned by the frame) }

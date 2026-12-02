@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSciEdit;
 
-{ D7 Studio - VCL wrapper around the Scintilla editing component (Scintilla.dll + Lexilla.dll).
+{ D6 Studio - VCL wrapper around the Scintilla editing component (Scintilla.dll + Lexilla.dll).
   The control subclasses the "Scintilla" window class, so the VCL control handle IS the
   Scintilla window and all messages flow through the normal VCL WndProc.
 
@@ -32,6 +32,8 @@ const
   MARGIN_SYMBOLS = 1;
   MARGIN_HISTORY = 2;
   MARGIN_FOLD = 3;
+  MARGIN_HEAT = 4;           // a strip the window paints (PaintMargins): the profile's heat (ShowHeat), a coverage (ShowCoverage)
+  HeatMarginWidth = 5;
   { symbol markers (higher numbers are drawn on top) }
   MK_BOOKMARK0 = 0;          // 0..9
   MK_OVERRIDE = 10;          // a method that overrides an ancestor's or is overridden (TEditorPage.ShowOverrideMarks)
@@ -96,9 +98,11 @@ const
   STYLE_CARET_NUMBER = 206;
   { Code Lens: the lines above declarations and the notes at their lines' ends (ShowLenses) }
   STYLE_CODE_LENS = 207;
-  { the parameter names before a call's arguments (ShowParamNames): texts inside the lines, D7 Studio's own
+  { the parameter names before a call's arguments (ShowParamNames): texts inside the lines, D6 Studio's own
     messages of the Scintilla.dll it ships (inline hints; a stock one answers SCI_INLINEHINTSUPPORTED with 0) }
   STYLE_PARAM_NAMES = 208;
+  { the profile's share of a line's samples at its end (ShowHeat): the Profiler heat colour }
+  STYLE_PROFILE_HEAT = 209;
   SCI_INLINEHINTADD = 2990;          // wParam: the position the text goes before, lParam: the text
   SCI_INLINEHINTCLEARRANGE = 2991;   // wParam .. lParam (excluded)
   SCI_INLINEHINTCLEARALL = 2992;
@@ -124,6 +128,7 @@ const
   SampleScrollBar = -2;      // TSciSampleClickEvent's Margin of a scroll bar
   SampleLens = -3;           // ... of a lens (its line: the lens's)
   SampleValues = -4;         // ... of the values at a line's end (its line)
+  HeatLevels = 4;            // the profile's heat of a line, 1 .. HeatLevels (ShowHeat)
 
 type
   { a match of a search (TSciEdit.FindMatches): its place in the text as it was, its replacement }
@@ -251,7 +256,7 @@ type
     Folds: array of Integer;
   end;
 
-  { The editor of a text: its Scintilla document, what D7 Studio keeps for it and every command on
+  { The editor of a text: its Scintilla document, what D6 Studio keeps for it and every command on
     it. It has no window of its own: a TSciWindow shows it - its home window (a dialog's, a view's)
     or the one window of the file area, which shows the file of the page that is shown -, and
     while no window shows it, its document is worked on in a hidden window, the worker. Scintilla
@@ -356,11 +361,30 @@ type
     FValueLines: array of Integer;
     FValueTexts: array of string;
     FValueChanged: array of Boolean;
+    { the profile's heat (ShowHeat): its lines, their notes, their levels 1 .. HeatLevels }
+    FHeatLines: array of Integer;
+    FHeatTexts: array of string;
+    FHeatLevels: array of Integer;
+    { a test run's coverage (ShowCoverage): its lines with code, and whether each ran }
+    FCoverLines: array of Integer;
+    FCoverRun: array of Boolean;
+    { the images of the lines in the symbol margin (ShowLineIcons): the lines, their images' indexes in IconList }
+    FIconLines: array of Integer;
+    FIconImages: array of Integer;
     procedure WriteLineNotes;
+    { the strip of MARGIN_HEAT: as wide as HeatMarginWidth while it shows heat or coverage, else none }
+    procedure ApplyStripMargin;
+    procedure MarginsChanged;
+    { what the window paints over the margins after Scintilla, into DC (0: the window's own) }
+    procedure PaintMargins(DC: HDC);
     function LensEndText(Line: Integer): string;
     function LineValueIndex(Line: Integer): Integer;
     function LineRowAt(X, Y: Integer; out Line, Sub, Wraps: Integer): Boolean;
     function LineNoteLeft(Line: Integer; out Style: Integer): Integer;
+    { where the part of line Line's note after Before (its parts before it, '' none) begins }
+    function NotePartLeft(Line: Integer; const Before: array of string; out Style: Integer): Integer;
+    function NoteWidth(Style: Integer; const S: string): Integer;
+    function LineHeat(Line: Integer): string;
     function AnnotationOf(Msg: Cardinal; Line: Integer): string;
     { the control laid into the text, while it lies in the window that shows the editor: placed again /
       dismissed, as it lies in window W }
@@ -383,7 +407,7 @@ type
     procedure RestyleNames(FromPos, ToPos: Integer; Revert: Boolean);
     procedure RestyleRun(FromPos, ToPos, OldStyle, NewStyle: Integer);
     procedure NamesLexed(FromPos, ToPos: Integer);
-    { the style of D7 Studio's own a word in the lexer's style Lex takes - STYLE_FLOW_WORD,
+    { the style of D6 Studio's own a word in the lexer's style Lex takes - STYLE_FLOW_WORD,
       STYLE_FLOW_IDENT, STYLE_CUSTOM -, -1: none; StyleWords: those of a range in them }
     function OwnWordStyle(const Word: string; Lex: Integer): Integer;
     procedure StyleWords(FromPos, ToPos: Integer);
@@ -751,6 +775,27 @@ type
       const Changed: array of Boolean; Count: Integer);
     { the text of the values at line Line's end ('' none) }
     function LineValues(Line: Integer): string;
+    { a profile's heat: Texts[K] at the end of line Lines[K] (0-based) in the Profiler heat colour, before the
+      values of a stop and a lens at the same line's end, and a strip in the gutter next to the text in that colour,
+      the stronger the higher Levels[K] (1 .. HeatLevels); in place of the heat there was (Count 0: none) }
+    procedure ShowHeat(const Lines: array of Integer; const Texts: array of string; const Levels: array of Integer;
+      Count: Integer);
+    function HeatShown: Boolean;
+    { the heat's notes as <line>: <text>; (1-based), for the state dump }
+    function HeatDump: string;
+    { a test run's coverage: in the strip next to the text, the lines Lines[K] (0-based) in the colour of the lines
+      run when Run[K], else of the lines not run - over a profile's heat; in place of the coverage there was (Count
+      0: none) }
+    procedure ShowCoverage(const Lines: array of Integer; const Run: array of Boolean; Count: Integer);
+    function CoverageShown: Boolean;
+    { the coverage as <line><+ run, - not run>; (1-based), for the state dump }
+    function CoverageDump: string;
+    { the image Images[K] (an index into SdIcons' IconList) in the symbol margin at line Lines[K] (0-based), under a
+      marker of the line; in place of the images there were (Count 0: none) }
+    procedure ShowLineIcons(const Lines, Images: array of Integer; Count: Integer);
+    { the image at line Line (0-based) of ShowLineIcons: its index, -1 none }
+    function LineIconAt(Line: Integer): Integer;
+    function LineIconsShown: Boolean;
     { the values at client X, Y (their text): their line }
     function LineValuesAt(X, Y: Integer; out Line: Integer): Boolean;
     { the margin at client X (MARGIN_NUMBERS ... MARGIN_FOLD; -1: the text) }
@@ -910,7 +955,7 @@ type
     FDirectPtr: Pointer;
     FBorderless: Boolean;
     FWorker: Boolean;           // the hidden window of the editors no window shows
-    FBars: TSciScrollBars;      // the scroll bars, drawn by D7 Studio (SdSciScroll)
+    FBars: TSciScrollBars;      // the scroll bars, drawn by D6 Studio (SdSciScroll)
     FMap: TSciMinimap;          // the minimap (SdSciMinimap): the file area's window and the worker; nil: none
     FViewKey: string;           // the editors its view settings are for (TSciEdit.ViewKey; '' none)
     FNumberDigits: Integer;     // the digits the line numbers' margin was measured for
@@ -940,6 +985,7 @@ type
     procedure CMWantSpecialKey(var Message: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMPaint(var Message: TWMPaint); message WM_PAINT;
+    procedure WMPrintClient(var Message: TMessage); message WM_PRINTCLIENT;
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
     procedure WMChar(var Message: TWMChar); message WM_CHAR;
     procedure WMKeyDown(var Message: TWMKeyDown); message WM_KEYDOWN;
@@ -1112,7 +1158,7 @@ var
 
 function ScintillaAvailable: Boolean;
 function ScintillaLoadError: string;
-{ the Scintilla.dll shows texts inside lines (D7 Studio's own build: the parameter names) }
+{ the Scintilla.dll shows texts inside lines (D6 Studio's own build: the parameter names) }
 function SciInlineHintsSupported: Boolean;
 { a name by kind's number, Type 0 .. Unit 8: its indicator IND_NAMES + it, its style STYLE_NAMES + it }
 function NameKind(E: TEditorElement): Integer;
@@ -1147,7 +1193,7 @@ const
 implementation
 
 uses
-  Math, SdIcons, SdPasLex, SdZoom;
+  Math, CommCtrl, SdIcons, SdPasLex, SdZoom;
 
 { Sync Edit's (after CaretCount) }
 procedure SyncEditUpdate(E: TSciEdit); forward;
@@ -1251,7 +1297,7 @@ begin
   Result := (Style >= STYLE_NAMES) and (Style < STYLE_NAMES + NameKindCount);
 end;
 
-{ the lexer's style of a style of D7 Studio's own: a name's, a flow-control word's, a user's
+{ the lexer's style of a style of D6 Studio's own: a name's, a flow-control word's, a user's
   identifier's }
 function LexStyle(Style: Integer): Integer;
 begin
@@ -1954,6 +2000,7 @@ begin
   else if FWindow.FViewKey <> ViewKey then ApplyView
   else SetupLineNumbers(False);
   RestoreView;
+  ApplyStripMargin;
   UpdateLineMarks(True);
   if FTrimPending and FWindow.HandleAllocated then PostMessage(FWindow.Handle, WM_SCITRIMUNDO, 0, 0);
   if FBlocksStale or FFindStale or FMarksDirty then ScheduleIdle;
@@ -2709,12 +2756,8 @@ end;
 
 { the pointer is the link hand }
 procedure TSciEdit.HandCursor;
-var
-  Hand: HCURSOR;
 begin
-  Hand := LoadCursor(0, IDC_HAND);
-  if Hand = 0 then Hand := Screen.Cursors[crHandPoint];
-  Windows.SetCursor(Hand);
+  Windows.SetCursor(Screen.Cursors[crHandPoint]);
 end;
 
 { a press of the left button on a sample, for OnSampleClick: its margin by the margins' widths
@@ -4462,6 +4505,7 @@ var
   None: array of Integer;
 begin
   if not Ready then Exit;
+  None := nil;
   FillRanges(Ind, Starts, Lens, None, Count);
   FMarksDirty := True;
   MarksChanged;
@@ -4575,7 +4619,7 @@ begin
   ApplyFoldLevels;
 end;
 
-{ a Pascal text's fold levels, made by D7 Studio from the block structure (Lexilla's Pascal lexer
+{ a Pascal text's fold levels, made by D6 Studio from the block structure (Lexilla's Pascal lexer
   folds nothing here, SetupLexer): a line's level counts the folds that hold it below their first
   line, a fold's first line is a header. Without folding or a block structure the levels are
   flat (Scintilla then shows what was folded). Only the lines whose level changes are set }
@@ -6996,6 +7040,180 @@ begin
   if I >= 0 then Result := FValueTexts[I] else Result := '';
 end;
 
+procedure TSciEdit.ShowHeat(const Lines: array of Integer; const Texts: array of string; const Levels: array of Integer;
+  Count: Integer);
+var
+  I: Integer;
+begin
+  if not Ready or ((Count = 0) and (Length(FHeatLines) = 0)) then Exit;
+  SetLength(FHeatLines, Count);
+  SetLength(FHeatTexts, Count);
+  SetLength(FHeatLevels, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FHeatLines[I] := Lines[I];
+    FHeatTexts[I] := Texts[I];
+    FHeatLevels[I] := Levels[I];
+  end;
+  WriteLineNotes;
+  MarginsChanged;
+end;
+
+function TSciEdit.HeatShown: Boolean;
+begin
+  Result := Length(FHeatLines) > 0;
+end;
+
+function TSciEdit.HeatDump: string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(FHeatLines) do Result := Result + Format('%d: %s;', [FHeatLines[I] + 1, FHeatTexts[I]]);
+end;
+
+{ the strip's width, and the window painted again: after the heat, the coverage or the lines' images changed }
+procedure TSciEdit.MarginsChanged;
+begin
+  if FWindow = nil then Exit;
+  ApplyStripMargin;
+  FWindow.Invalidate;
+end;
+
+procedure TSciEdit.ApplyStripMargin;
+var
+  W: Integer;
+begin
+  if FDiffView or ((Length(FHeatLines) = 0) and (Length(FCoverLines) = 0)) then W := 0 else W := HeatMarginWidth;
+  if Sci(SCI_GETMARGINWIDTHN, MARGIN_HEAT) <> W then Sci(SCI_SETMARGINWIDTHN, MARGIN_HEAT, W);
+end;
+
+procedure TSciEdit.ShowCoverage(const Lines: array of Integer; const Run: array of Boolean; Count: Integer);
+var
+  I: Integer;
+begin
+  if not Ready or ((Count = 0) and (Length(FCoverLines) = 0)) then Exit;
+  SetLength(FCoverLines, Count);
+  SetLength(FCoverRun, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FCoverLines[I] := Lines[I];
+    FCoverRun[I] := Run[I];
+  end;
+  MarginsChanged;
+end;
+
+function TSciEdit.CoverageShown: Boolean;
+begin
+  Result := Length(FCoverLines) > 0;
+end;
+
+function TSciEdit.CoverageDump: string;
+const
+  Mark: array[Boolean] of string = ('-', '+');
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(FCoverLines) do Result := Result + Format('%d%s;', [FCoverLines[I] + 1, Mark[FCoverRun[I]]]);
+end;
+
+procedure TSciEdit.ShowLineIcons(const Lines, Images: array of Integer; Count: Integer);
+var
+  I: Integer;
+begin
+  if (Count = 0) and (Length(FIconLines) = 0) then Exit;
+  SetLength(FIconLines, Count);
+  SetLength(FIconImages, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FIconLines[I] := Lines[I];
+    FIconImages[I] := Images[I];
+  end;
+  if FWindow <> nil then FWindow.Invalidate;
+end;
+
+function TSciEdit.LineIconsShown: Boolean;
+begin
+  Result := Length(FIconLines) > 0;
+end;
+
+function TSciEdit.LineIconAt(Line: Integer): Integer;
+var
+  I: Integer;
+begin
+  I := IndexOfLine(FIconLines, Line);
+  if I >= 0 then Result := FIconImages[I] else Result := -1;
+end;
+
+{ After Scintilla painted the window: in the strip of MARGIN_HEAT each line with heat in the Profiler heat colour, the
+  lower its level the nearer the gutter's colour, and over it the lines of a coverage in the colours of the lines run
+  and not run; in the symbol margin the lines' images, where the line has no marker of its own. A folded line gets
+  none of them }
+procedure TSciEdit.PaintMargins(DC: HDC);
+const
+  LevelShare: array[1..HeatLevels] of Integer = (30, 55, 80, 100);
+var
+  Own: Boolean;
+  M, X, W, I, Y, H, Bottom, SymX, SymW: Integer;
+  Heat, Gutter: TColor;
+  Brushes: array[1..HeatLevels] of HBRUSH;
+  CoverBrushes: array[Boolean] of HBRUSH;
+  B: Boolean;
+
+  { line L's rows in the window: False when the line is hidden or out of sight }
+  function LineRows(L: Integer): Boolean;
+  begin
+    Result := False;
+    if (L < 0) or (L >= LineCount) or (Sci(SCI_GETLINEVISIBLE, L) = 0) then Exit;
+    Y := Sci(SCI_POINTYFROMPOSITION, 0, PosFromLine(L));
+    H := Sci(SCI_TEXTHEIGHT, L) * Max(1, Sci(SCI_WRAPCOUNT, L));
+    Result := (Y + H > 0) and (Y < Bottom);
+  end;
+
+  procedure Strip(L: Integer; Brush: HBRUSH);
+  var
+    R: TRect;
+  begin
+    if not LineRows(L) then Exit;
+    R := Rect(X, Y, X + W, Y + H);
+    FillRect(DC, R, Brush);
+  end;
+
+begin
+  if (FWindow = nil) or ((Length(FHeatLines) = 0) and (Length(FCoverLines) = 0) and (Length(FIconLines) = 0)) then
+    Exit;
+  W := Sci(SCI_GETMARGINWIDTHN, MARGIN_HEAT);
+  X := 0;
+  for M := MARGIN_NUMBERS to MARGIN_FOLD do Inc(X, Sci(SCI_GETMARGINWIDTHN, M));
+  SymX := Sci(SCI_GETMARGINWIDTHN, MARGIN_NUMBERS);
+  SymW := Sci(SCI_GETMARGINWIDTHN, MARGIN_SYMBOLS);
+  Bottom := FWindow.ClientHeight;
+  Heat := ColorToRGB(ThemeFore(eeProfileHeat));
+  Gutter := ColorToRGB(ThemeBack(eeGutter));
+  for I := 1 to HeatLevels do Brushes[I] := CreateSolidBrush(ColorToRGB(UIBlend(Heat, Gutter, LevelShare[I])));
+  CoverBrushes[True] := CreateSolidBrush(ColorToRGB(ThemeFore(eeCoverageHit)));
+  CoverBrushes[False] := CreateSolidBrush(ColorToRGB(ThemeFore(eeCoverageMiss)));
+  Own := DC = 0;
+  if Own then DC := GetDCEx(FWindow.Handle, 0, DCX_CACHE or DCX_CLIPCHILDREN or DCX_CLIPSIBLINGS);
+  try
+    if W > 0 then
+    begin
+      for I := 0 to High(FHeatLines) do Strip(FHeatLines[I], Brushes[Max(1, Min(HeatLevels, FHeatLevels[I]))]);
+      for I := 0 to High(FCoverLines) do Strip(FCoverLines[I], CoverBrushes[FCoverRun[I]]);
+    end;
+    if (SymW >= 16) and (IconList <> nil) then
+      for I := 0 to High(FIconLines) do
+        if LineRows(FIconLines[I]) and (MarkerGet(FIconLines[I]) and MK_SYMBOL_MASK = 0) then
+          ImageList_Draw(IconList.Handle, FIconImages[I], DC, SymX + (SymW - 16) div 2, Y + (H - 16) div 2,
+            ILD_TRANSPARENT);
+  finally
+    if Own then ReleaseDC(FWindow.Handle, DC);
+    for I := 1 to HeatLevels do DeleteObject(Brushes[I]);
+    for B := False to True do DeleteObject(CoverBrushes[B]);
+  end;
+end;
+
 function TSciEdit.LineValuesDump: string;
 const
   Mark: array[Boolean] of string = ('', '*');
@@ -7017,29 +7235,49 @@ begin
 end;
 
 const
-  LineNoteGap = '   ';   // between the values and a lens of the same line's note
+  LineNoteGap = '   ';   // between the parts of a line's note: the heat, the values, a lens
 
-{ the notes at the lines' ends: a lens's in the Code lens colour, the values of a line in theirs with its lens after
-  them }
+{ the notes at the lines' ends, one a line: a profile's heat, then the values of a stop, then a lens's - in the colour
+  of the first of them }
 procedure TSciEdit.WriteLineNotes;
 var
-  I, K: Integer;
+  I, K, H: Integer;
+  Text: string;
+
+  procedure Join(const S: string);
+  begin
+    if S = '' then Exit;
+    if Text <> '' then Text := Text + LineNoteGap;
+    Text := Text + S;
+  end;
+
 begin
   Sci(SCI_EOLANNOTATIONCLEARALL);
   for I := 0 to High(FLensEndLines) do
-    if LineValueIndex(FLensEndLines[I]) < 0 then
+    if (LineValueIndex(FLensEndLines[I]) < 0) and (IndexOfLine(FHeatLines, FLensEndLines[I]) < 0) then
     begin
       SciS(SCI_EOLANNOTATIONSETTEXT, FLensEndLines[I], FLensEndTexts[I]);
       Sci(SCI_EOLANNOTATIONSETSTYLE, FLensEndLines[I], STYLE_CODE_LENS);
     end;
   for K := 0 to High(FValueLines) do
   begin
-    if (FValueLines[K] < 0) or (FValueLines[K] >= LineCount) then Continue;
-    if LensEndText(FValueLines[K]) <> '' then
-      SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], FValueTexts[K] + LineNoteGap + LensEndText(FValueLines[K]))
-    else
-      SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], FValueTexts[K]);
+    if (FValueLines[K] < 0) or (FValueLines[K] >= LineCount) or (IndexOfLine(FHeatLines, FValueLines[K]) >= 0) then
+      Continue;
+    Text := '';
+    Join(FValueTexts[K]);
+    Join(LensEndText(FValueLines[K]));
+    SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], Text);
     Sci(SCI_EOLANNOTATIONSETSTYLE, FValueLines[K], LineValuesStyle(K));
+  end;
+  for H := 0 to High(FHeatLines) do
+  begin
+    if (FHeatLines[H] < 0) or (FHeatLines[H] >= LineCount) then Continue;
+    Text := '';
+    Join(FHeatTexts[H]);
+    Join(LineValues(FHeatLines[H]));
+    Join(LensEndText(FHeatLines[H]));
+    SciS(SCI_EOLANNOTATIONSETTEXT, FHeatLines[H], Text);
+    Sci(SCI_EOLANNOTATIONSETSTYLE, FHeatLines[H], STYLE_PROFILE_HEAT);
   end;
 end;
 
@@ -7125,14 +7363,44 @@ begin
   if not LineRowAt(X, Y, Line, Sub, Wraps) or (Sub <> Wraps - 1) then Exit;
   V := LineValues(Line);
   if V = '' then Exit;
-  XA := LineNoteLeft(Line, Style);
-  Result := (X >= XA) and (X < XA + SciS(SCI_TEXTWIDTH, Style, V));
+  XA := NotePartLeft(Line, [LineHeat(Line)], Style);
+  Result := (X >= XA) and (X < XA + NoteWidth(Style, V));
+end;
+
+function TSciEdit.LineHeat(Line: Integer): string;
+var
+  I: Integer;
+begin
+  I := IndexOfLine(FHeatLines, Line);
+  if I >= 0 then Result := FHeatTexts[I] else Result := '';
+end;
+
+function TSciEdit.NotePartLeft(Line: Integer; const Before: array of string; out Style: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := LineNoteLeft(Line, Style);
+  for I := 0 to High(Before) do
+    if Before[I] <> '' then Inc(Result, NoteWidth(Style, Before[I] + LineNoteGap));
+end;
+
+{ the width of the text S of a note at a line's end in the style Style: Scintilla draws such a note as UTF-8,
+  SCI_TEXTWIDTH measures in the document's code page - S is measured converted to it, a character it lacks as
+  the '?' it becomes }
+function TSciEdit.NoteWidth(Style: Integer; const S: string): Integer;
+var
+  T: string;
+  Lost: Boolean;
+begin
+  if IsUnicodeEncoding(FEncoding) or not ConvertText(S, MakeEncoding(CP_UTF8, False), FEncoding, T, Lost) then
+    T := S;
+  Result := SciS(SCI_TEXTWIDTH, Style, T);
 end;
 
 function TSciEdit.LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
 var
   Sub, Wraps, Lead, XA, XB, P, Style: Integer;
-  T, V: string;
+  T: string;
 begin
   Result := False;
   AtEnd := False;
@@ -7156,10 +7424,8 @@ begin
     T := LensEndText(Line);
     if T = '' then Exit;
     AtEnd := True;
-    V := LineValues(Line);
-    XA := LineNoteLeft(Line, Style);
-    if V <> '' then Inc(XA, SciS(SCI_TEXTWIDTH, Style, V + LineNoteGap));
-    XB := XA + SciS(SCI_TEXTWIDTH, Style, T);
+    XA := NotePartLeft(Line, [LineHeat(Line), LineValues(Line)], Style);
+    XB := XA + NoteWidth(Style, T);
   end
   else
     Exit;
@@ -7569,7 +7835,7 @@ end;
 procedure TSciEdit.SetupMargins;
 begin
   if not Assigned(FDirectFn) then Exit;
-  Sci(SCI_SETMARGINS, 4);
+  Sci(SCI_SETMARGINS, MARGIN_HEAT + 1);
   Sci(SCI_SETMARGINLEFT, 0, 2);
   Sci(SCI_SETMARGINRIGHT, 0, 2);
   if FDiffView then
@@ -7610,6 +7876,11 @@ begin
     Sci(SCI_SETMARGINWIDTHN, MARGIN_HISTORY, 4)
   else
     Sci(SCI_SETMARGINWIDTHN, MARGIN_HISTORY, 0);
+  { the strip of the heat and the coverage: the gutter's colour, PaintMargins draws on it }
+  Sci(SCI_SETMARGINTYPEN, MARGIN_HEAT, SC_MARGIN_COLOUR);
+  Sci(SCI_SETMARGINBACKN, MARGIN_HEAT, SciColor(ThemeBack(eeGutter)));
+  Sci(SCI_SETMARGINMASKN, MARGIN_HEAT, 0);
+  ApplyStripMargin;
   { folding }
   Sci(SCI_SETMARGINTYPEN, MARGIN_FOLD, SC_MARGIN_COLOUR);
   Sci(SCI_SETMARGINBACKN, MARGIN_FOLD, SciColor(ThemeBack(eeGutter)));
@@ -7805,6 +8076,7 @@ begin
   DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
   ElementNoteStyle(STYLE_LINE_VALUES, eeInlineValue, ThemeFore(eeInlineValue), False);
   ElementNoteStyle(STYLE_LINE_VALUES_CHANGED, eeInlineValueChanged, ThemeFore(eeInlineValueChanged), False);
+  ElementNoteStyle(STYLE_PROFILE_HEAT, eeProfileHeat, ThemeFore(eeProfileHeat), False);
   for I := 0 to High(LineBandElements) do
   begin
     ElementNoteStyle(STYLE_LINE_VALUES_BAND + 2 * I, eeInlineValue, ThemeFore(LineBandElements[I]), False);
@@ -7959,7 +8231,7 @@ begin
     SetProp('lexer.pascal.smart.highlighting', IntToStr(Ord(FLanguage = slPascal)));
   { a Markdown heading coloured to its line's end, not its marks alone }
   if FLanguage = slMarkdown then SetProp('lexer.markdown.header.eolfill', '1');
-  { a Pascal text's folds are D7 Studio's, from its block structure (ApplyFoldLevels) }
+  { a Pascal text's folds are D6 Studio's, from its block structure (ApplyFoldLevels) }
   SetProp('fold', IntToStr(Ord(FLanguage <> slPascal)));
   SetProp('fold.compact', '0');
   SetProp('fold.comment', '1');
@@ -7982,7 +8254,7 @@ end;
 { Every option of Tools | Editor Options that the editor shows: the font, the
   colours of the Color page per lexer style (all plain text when the file type has no syntax
   highlight), selection, caret (BRIEF cursor shapes), right margin, the file type's tabs,
-  indent and visible blanks, the gutter and D7 Studio's margins, the highlights of its
+  indent and visible blanks, the gutter and D6 Studio's margins, the highlights of its
   Highlighting page, word wrap, the zoom. Scintilla keeps the tabs and the indent with the
   document, the rest with the window: ApplyView. }
 procedure TSciEdit.ApplyOptions;
@@ -8337,7 +8609,7 @@ begin
   { the layouts of the lines in view are kept between paints and the scroll bars' measures
     (BarInfo, at every SCN_PAINTED): Scintilla's default keeps only the caret's line }
   Sci(SCI_SETLAYOUTCACHE, SC_CACHE_PAGE);
-  { the scroll bars are D7 Studio's (SdSciScroll), not Scintilla's: Windows draws its own ones in
+  { the scroll bars are D6 Studio's (SdSciScroll), not Scintilla's: Windows draws its own ones in
     the theme's light or dark look only }
   Sci(SCI_SETVSCROLLBAR, 0);
   Sci(SCI_SETHSCROLLBAR, 0);
@@ -8846,6 +9118,14 @@ end;
 procedure TSciWindow.WMPaint(var Message: TWMPaint);
 begin
   DefaultHandler(Message);
+  if FEdit <> nil then FEdit.PaintMargins(0);
+end;
+
+{ the window drawn into another DC (PrintWindow): Scintilla's drawing, then what PaintMargins adds }
+procedure TSciWindow.WMPrintClient(var Message: TMessage);
+begin
+  DefaultHandler(Message);
+  if FEdit <> nil then FEdit.PaintMargins(HDC(Message.WParam));
 end;
 
 procedure TSciWindow.WMNCPaint(var Message: TWMNCPaint);

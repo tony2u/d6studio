@@ -22,9 +22,9 @@ program D6Studio;
   borlndmm.dll is Delphi 7's, found through the PATH as its run-time packages.
 
   The resources are two files. D6Studio.res is the project's own: the program icon MAINICON and
-  the version information, which Project | Options of the IDE (Delphi 7, D7 Studio) writes - the
+  the version information, which Project | Options of the IDE (Delphi 7, D6 Studio) writes - the
   Version Info page, and its build number at each compile (Auto-increment build number). It is
-  linked by its name, not as *.res: D7 Studio puts a manifest of its own into a project's *.res,
+  linked by its name, not as *.res: D6 Studio puts a manifest of its own into a project's *.res,
   and the program's manifest is D6StudioRes.res's. D6StudioRes.res is made from D6StudioRes.rc
   (the manifest, a new project's icon, the icon set, the start-up screen's picture): the $R names
   both, so the IDE compiles the script with brcc32; dcc32 reads only the .res, so a
@@ -52,6 +52,7 @@ uses
   SdEnvOptions in 'ide\SdEnvOptions.pas',
   SdVarLists in 'ide\SdVarLists.pas',
   SdExpertList in 'ide\SdExpertList.pas',
+  SdDiag in 'runtime\SdDiag.pas',
   SdCrashLog in 'ide\SdCrashLog.pas',
   SdDesignHost in 'designer\SdDesignHost.pas',
   SdFormDesigner in 'designer\SdFormDesigner.pas',
@@ -83,8 +84,18 @@ uses
   SdPasCheck in 'codeinsight\SdPasCheck.pas',
   SdFormatter in 'codeinsight\SdFormatter.pas',
   SdDbgDisasm in 'debugger\SdDbgDisasm.pas',
+  SdDbgLeaks in 'debugger\SdDbgLeaks.pas',
+  SdDbgTarget in 'debugger\SdDbgTarget.pas',
+  SdRdProto in 'debugger\SdRdProto.pas',
+  SdDbgRemote in 'debugger\SdDbgRemote.pas',
+  SdRemoteDeploy in 'ide\SdRemoteDeploy.pas',
   SdDbgEngine in 'debugger\SdDbgEngine.pas',
   SdDbgEval in 'debugger\SdDbgEval.pas',
+  SdDbgModules in 'debugger\SdDbgModules.pas',
+  SdProfile in 'debugger\SdProfile.pas',
+  SdProfSampler in 'debugger\SdProfSampler.pas',
+  SdProcStats in 'debugger\SdProcStats.pas',
+  SdCoverage in 'debugger\SdCoverage.pas',
   SdDbgTD32 in 'debugger\SdDbgTD32.pas',
   SdDesignEnv in 'designer\SdDesignEnv.pas',
   SdObjInsp in 'designer\SdObjInsp.pas' {ObjectInspector},
@@ -132,6 +143,7 @@ uses
   SdRichView in 'ide\SdRichView.pas',
   SdTextDiff in 'ide\SdTextDiff.pas',
   SdHistory in 'ide\SdHistory.pas',
+  SdHash in 'codeinsight\SdHash.pas',
   SdDiffPane in 'ide\SdDiffPane.pas',
   SdHistoryFrame in 'ide\SdHistoryFrame.pas' {SdHistoryView: TFrame},
   SdBrowserFrame in 'ide\SdBrowserFrame.pas' {SdBrowser: TFrame},
@@ -160,6 +172,7 @@ uses
   SdDesignWin in 'ide\SdDesignWin.pas',
   SdDialogs in 'ide\SdDialogs.pas',
   SdAboutDlg in 'ide\SdAboutDlg.pas' {AboutDlg},
+  SdPersonalNoteDlg in 'ide\SdPersonalNoteDlg.pas' {PersonalNoteDlg},
   SdSplash in 'ide\SdSplash.pas' {SplashForm},
   SdCompileDlg in 'ide\SdCompileDlg.pas' {CompileDlg},
   SdEnvOptionsFrame in 'ide\SdEnvOptionsFrame.pas' {EnvOptionsFrame: TFrame},
@@ -181,7 +194,9 @@ uses
   SdWindowListDlg in 'ide\SdWindowListDlg.pas' {WindowListDlg},
   SdDesktopDlg in 'ide\SdDesktopDlg.pas' {DesktopDlg},
   SdDesktopDeleteDlg in 'ide\SdDesktopDeleteDlg.pas' {DesktopDeleteDlg},
+  SdNamedListDlg in 'ide\SdNamedListDlg.pas' {NamedListDlg},
   SdDesktopsDlg in 'ide\SdDesktopsDlg.pas' {DesktopsDlg},
+  SdBuildConfigsDlg in 'ide\SdBuildConfigsDlg.pas' {BuildConfigsDlg},
   SdCaptionBox in 'ide\SdCaptionBox.pas',
   SdTransferDlg in 'ide\SdTransferDlg.pas' {TransferDlg},
   SdTransEditDlg in 'ide\SdTransEditDlg.pas' {TransEditDlg},
@@ -220,6 +235,7 @@ uses
   SdEditorPage in 'ide\SdEditorPage.pas' {EditorPage: TFrame},
   SdPEHeader in 'ide\SdPEHeader.pas',
   SdProject in 'ide\SdProject.pas',
+  SdBuildConfigs in 'ide\SdBuildConfigs.pas',
   SdCodeExplorer in 'ide\SdCodeExplorer.pas' {CodeExplorerView},
   SdObjTreeView in 'ide\SdObjTreeView.pas' {ObjTreeView},
   SdNavBar in 'ide\SdNavBar.pas' {NavigationBar},
@@ -236,6 +252,15 @@ uses
   SdBookmarksView in 'ide\SdBookmarksView.pas' {BookmarksView},
   SdFileExplorer in 'ide\SdFileExplorer.pas' {FileExplorerView},
   SdMetricsView in 'ide\SdMetricsView.pas' {MetricsView},
+  SdTreeList in 'ide\SdTreeList.pas',
+  SdFlameGraph in 'ide\SdFlameGraph.pas',
+  SdProfilerView in 'ide\SdProfilerView.pas' {ProfilerView},
+  SdTests in 'ide\SdTests.pas',
+  SdTestView in 'ide\SdTestView.pas' {TestExplorerView},
+  SdNewTestDlg in 'ide\SdNewTestDlg.pas' {NewTestDlg},
+  SdLeaksView in 'ide\SdLeaksView.pas' {LeaksView},
+  SdDiagGraph in 'ide\SdDiagGraph.pas',
+  SdDiagView in 'ide\SdDiagView.pas' {DiagToolsView},
   SdMessageView in 'ide\SdMessageView.pas',
   SdOtaCore in 'ide\SdOtaCore.pas',
   SdOtaEditWindow in 'ide\SdOtaEditWindow.pas' {EditWindow},
@@ -256,6 +281,7 @@ uses
   SdHttp in 'ide\SdHttp.pas',
   SdUpdate in 'ide\SdUpdate.pas',
   SdSysInfo in 'ide\SdSysInfo.pas',
+  SdHelp in 'ide\SdHelp.pas',
   SdUpdateDlg in 'ide\SdUpdateDlg.pas' {UpdateDlg};
 
 { The end of the process, without finalization (the design packages are never unloaded) and
@@ -270,7 +296,7 @@ begin
 end;
 
 var
-  { the environment block and the current folder D7 Studio was started with, for StartAgain: the
+  { the environment block and the current folder D6 Studio was started with, for StartAgain: the
     session changes both (PATH gets Delphi's Bin and Projects\Bpl, the user's overrides of
     Environment Options are applied, the folder is the project's), and a new start must not take
     those for its originals }
@@ -301,7 +327,7 @@ begin
   if GetCurrentDirectoryW(MAX_PATH, Dir) > 0 then StartFolder := Dir;
 end;
 
-{ D7 Studio started again (TMainForm.RestartWanted: a new UI font): its EXE without arguments, in
+{ D6 Studio started again (TAppBuilder.RestartWanted: a new UI font): its EXE without arguments, in
   the environment and folder it was started with (KeepStartState), so it opens the last project as
   every start does. The settings are saved and the experts shut down; this process ends right
   after, also when the new one could not be started (said in a message box) }
@@ -340,7 +366,7 @@ begin
 end;
 
 { a file of the command line or the last project, opened once the main window is there: what
-  goes wrong is logged and reported, and D7 Studio runs on - a last project that cannot be
+  goes wrong is logged and reported, and D6 Studio runs on - a last project that cannot be
   opened is not opened at the next start either }
 procedure OpenAtStart(const FileName: string; IsLast: Boolean);
 begin
@@ -371,7 +397,7 @@ begin
   { before any design package or expert loads: older ones run code they made in data memory }
   DepOffForProcess;
   try
-    { D7 Studio is drawn with the visual styles of Windows: without them it does not start
+    { D6 Studio is drawn with the visual styles of Windows: without them it does not start
       (the cloaked test instance leaves without a message) }
     if not UIThemesAvailable(Reason) then
     begin
@@ -381,13 +407,13 @@ begin
       EndProcess(2);
     end;
     LoadSettings;
-    { the experts' settings are Delphi 7's key's: what D7 Studio kept of them before goes there once }
+    { the experts' settings are Delphi 7's key's: what D6 Studio kept of them before goes there once }
     ShareExpertSettings;
     UIFontOverride := Settings.ReadString('UI', 'FontName', '');
     UIFontSizeOverride := Settings.ReadInteger('UI', 'FontSize', 0);
     UISetDialogBackground(Settings.ReadInteger('UI', 'DialogBackground', 0));
     InitAppearance;
-    { every hint in D7 Studio's look, the VCL's too }
+    { every hint in D6 Studio's look, the VCL's too }
     InstallHintWindow;
     Application.Initialize;
     Application.Title := 'D6 Studio';
@@ -395,7 +421,7 @@ begin
     TSplashForm.Start;
     DesignHost.LoadInstalledPackages;
     TSplashForm.Status('Creating the main window...');
-    Application.CreateForm(TMainForm, MainForm);
+    Application.CreateForm(TAppBuilder, MainForm);
     { Delphi's edit window as experts find it past the Open Tools API, before the first expert is
       loaded (SdOtaEditWindow): the editor's menus move to it }
     CreateEditWindow(MainForm, MainForm.EditorLocalMenu, MainForm.BackMenu, MainForm.ForwardMenu,
@@ -416,7 +442,7 @@ begin
       as in Delphi's start (SdOtaDesktop) }
     DeskMainFormCreated(MainForm);
     { the window first: opening a project may ask questions; it appears laid out and painted,
-      in the state it was closed in (maximized: TMainForm.ApplyStartState) }
+      in the state it was closed in (maximized: TAppBuilder.ApplyStartState) }
     MainForm.ApplyStartState;
     UIShowPainted(MainForm);
     TSplashForm.Finish;
@@ -446,8 +472,10 @@ begin
     finally
       Files.Free;
     end;
-    { a new installation: the settings of Delphi 7 that D7 Studio keeps apart offered once }
+    { a new installation: the settings of Delphi 7 that D6 Studio keeps apart offered once }
     MainForm.OfferImportAtFirstStart;
+    { a newer version's first start: what changed, in a tab }
+    MainForm.ShowReleaseNotesAfterUpdate;
     { a newer release looked for in the background, when it is due }
     MainForm.CheckForUpdates(False);
   except

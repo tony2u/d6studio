@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCodeInsight;
 
-// D7 Studio - code insight public API: completion, parameter hints,
+// D6 Studio - code insight public API: completion, parameter hints,
 // find declaration, symbol hints and unit structure.
 // All public methods are serialised by one critical section and never raise.
 
@@ -184,6 +184,9 @@ type
     constructor Create;
     destructor Destroy; override;
     function QualifiedName: string;   // Unit1.TForm1.Button1Click
+    { a class or interface: it is AName or derives from it - by its ancestors, else (an ancestor's source not found)
+      by the ancestor its declaration writes }
+    function DescendsFrom(const AName: string): Boolean;
   end;
 
   TCIBrowseUnit = class
@@ -204,6 +207,8 @@ type
     ClassList: TList;             // every class and interface of Units
     constructor Create;
     destructor Destroy; override;
+    { the unit of the file FileName (nil: none) }
+    function UnitOfFile(const FileName: string): TCIBrowseUnit;
   end;
 
   TCIGetSourceEvent = function(const FileName: string; var Source: string): Boolean of object;
@@ -386,9 +391,11 @@ type
       'string', 'TForm1' ...); '' unknown }
     function ExprTypeName(const FileName, Source: string; A, B: Integer): string;
     { the types of Exprs - expressions as if written at the 0-based offset Pos of a file's text -
-      as ExprTypeName names them, into Types in their order ('' unknown); the text with them is
-      parsed once (the debugger's visualizers: the declared types at the line stopped on) }
-    procedure ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings);
+      as ExprTypeName names them, into Types in their order ('' unknown); a type that is one of Bases
+      through its aliases (type TMyDate = TDateTime) as that one; the text with them is parsed once
+      (the debugger's visualizers: the declared types at the line stopped on) }
+    procedure ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings;
+      const Bases: array of string);
     { the units on the search path (and beside FromFile) whose interface declares Name: 'Unit=kind'
       (kind: 'type', 'routine', 'variable', 'constant'), sorted }
     procedure UnitsDeclaring(const Name, FromFile: string; Units: TStrings);
@@ -454,7 +461,7 @@ var
 implementation
 
 uses
-  SdFormSrc;
+  SdFormSrc, SdHash;
 
 procedure NoteExc;
 begin
@@ -1172,67 +1179,63 @@ type
     Sym: TSymbol;
   end;
 
+  { MakeScanIndex's entries, in the order of their places, then of the table: QuickSort }
+  TScanSorter = class
+  public
+    E: array of TScanEntry;
+    function Compare(I, J: Integer): Integer;
+    procedure Swap(I, J: Integer);
+  end;
+
+function TScanSorter.Compare(I, J: Integer): Integer;
+begin
+  Result := E[I].Start - E[J].Start;
+  if Result = 0 then Result := E[I].Index - E[J].Index;
+end;
+
+procedure TScanSorter.Swap(I, J: Integer);
+var
+  T: TScanEntry;
+begin
+  T := E[I];
+  E[I] := E[J];
+  E[J] := T;
+end;
+
 { the declarations of a part of U by their places (TUnitInfo.ScanSyms): its symbols but enum
   values, by where they begin - a routine at its heading -, those of one place in the table's
   order }
 procedure MakeScanIndex(U: TUnitInfo; Impl: Boolean);
 var
   Tab: TSymTable;
-  E: array of TScanEntry;
+  X: TScanSorter;
   I, N: Integer;
   S: TSymbol;
-
-  function Before(const A, B: TScanEntry): Boolean;
-  begin
-    Result := (A.Start < B.Start) or ((A.Start = B.Start) and (A.Index < B.Index));
-  end;
-
-  procedure Sort(L, R: Integer);
-  var
-    I, J: Integer;
-    P, T: TScanEntry;
-  begin
-    repeat
-      I := L;
-      J := R;
-      P := E[(L + R) shr 1];
-      repeat
-        while Before(E[I], P) do Inc(I);
-        while Before(P, E[J]) do Dec(J);
-        if I <= J then
-        begin
-          T := E[I];
-          E[I] := E[J];
-          E[J] := T;
-          Inc(I);
-          Dec(J);
-        end;
-      until I > J;
-      if L < J then Sort(L, J);
-      L := I;
-    until I >= R;
-  end;
-
 begin
   if Impl then Tab := U.ImplSyms else Tab := U.IntfSyms;
-  SetLength(E, Tab.Count);
-  N := 0;
-  for I := 0 to Tab.Count - 1 do
-  begin
-    S := Tab[I];
-    if S.Kind = skEnumValue then Continue;
-    if S is TRoutineSym then E[N].Start := TRoutineSym(S).HeadStart else E[N].Start := S.DeclStart;
-    E[N].Index := I;
-    E[N].Sym := S;
-    Inc(N);
-  end;
-  if N > 1 then Sort(0, N - 1);
-  SetLength(U.ScanSyms[Impl], N);
-  SetLength(U.ScanStarts[Impl], N);
-  for I := 0 to N - 1 do
-  begin
-    U.ScanSyms[Impl][I] := E[I].Sym;
-    U.ScanStarts[Impl][I] := E[I].Start;
+  X := TScanSorter.Create;
+  try
+    SetLength(X.E, Tab.Count);
+    N := 0;
+    for I := 0 to Tab.Count - 1 do
+    begin
+      S := Tab[I];
+      if S.Kind = skEnumValue then Continue;
+      if S is TRoutineSym then X.E[N].Start := TRoutineSym(S).HeadStart else X.E[N].Start := S.DeclStart;
+      X.E[N].Index := I;
+      X.E[N].Sym := S;
+      Inc(N);
+    end;
+    QuickSort(0, N - 1, X.Compare, X.Swap);
+    SetLength(U.ScanSyms[Impl], N);
+    SetLength(U.ScanStarts[Impl], N);
+    for I := 0 to N - 1 do
+    begin
+      U.ScanSyms[Impl][I] := X.E[I].Sym;
+      U.ScanStarts[Impl][I] := X.E[I].Start;
+    end;
+  finally
+    X.Free;
   end;
   U.ScanMade[Impl] := True;
 end;
@@ -4023,6 +4026,56 @@ begin
   inherited Destroy;
 end;
 
+{ the name of the ancestor a declaration writes ('TTestCase' of "TX = class(TTestCase, IX)", the unit's name dropped),
+  '' none }
+function WrittenAncestor(const Decl: string): string;
+var
+  I, J: Integer;
+  S: string;
+begin
+  Result := '';
+  S := StringReplace(Decl, ' ', '', [rfReplaceAll]);
+  I := Pos('CLASS(', UpperCase(S));
+  if I > 0 then
+    Inc(I, Length('CLASS('))
+  else
+  begin
+    I := Pos('INTERFACE(', UpperCase(S));
+    if I = 0 then Exit;
+    Inc(I, Length('INTERFACE('));
+  end;
+  J := I;
+  while (J <= Length(S)) and (S[J] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.']) do Inc(J);
+  Result := Copy(S, I, J - I);
+  I := LastDelimiter('.', Result);
+  if I > 0 then Delete(Result, 1, I);
+end;
+
+function TCIBrowseSym.DescendsFrom(const AName: string): Boolean;
+var
+  C: TCIBrowseSym;
+  Depth: Integer;
+begin
+  Result := False;
+  C := Self;
+  Depth := 0;
+  while (C <> nil) and (Depth < 64) do
+  begin
+    if SameText(C.Name, AName) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if C.Ancestor = nil then
+    begin
+      Result := SameText(WrittenAncestor(C.Decl), AName);
+      Exit;
+    end;
+    C := C.Ancestor;
+    Inc(Depth);
+  end;
+end;
+
 function TCIBrowseSym.QualifiedName: string;
 begin
   if Kind = ckUnit then Result := Name
@@ -4059,6 +4112,18 @@ begin
   inherited Create;
   Units := TList.Create;
   ClassList := TList.Create;
+end;
+
+function TCIBrowseModel.UnitOfFile(const FileName: string): TCIBrowseUnit;
+var
+  I: Integer;
+begin
+  for I := 0 to Units.Count - 1 do
+  begin
+    Result := TCIBrowseUnit(Units[I]);
+    if SameText(Result.FileName, FileName) then Exit;
+  end;
+  Result := nil;
 end;
 
 destructor TCIBrowseModel.Destroy;
@@ -5937,11 +6002,56 @@ begin
   end;
 end;
 
-procedure TCodeInsight.ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings);
+{ the type the alias D names (type TMyDate = TDateTime: TDateTime's symbol), looked up where D is written;
+  nil: D is no alias, or names nothing known }
+function AliasTarget(Eng: TCIEngine; D: TTypeDesc): TSymbol;
+begin
+  Result := nil;
+  if (D = nil) or (D.Kind <> tyAlias) then Exit;
+  Result := Eng.FindQualified(D.RefName, D.UnitInfo, D.InImpl, D.OwnerRoutine);
+  if (Result <> nil) and ((Result.Kind <> skType) or (Result.TypeDesc = nil) or (Result.TypeDesc = D)) then
+    Result := nil;
+end;
+
+{ the index of Name in Names (letter case aside); -1: none }
+function IndexOfName(const Name: string; const Names: array of string): Integer;
+begin
+  for Result := Low(Names) to High(Names) do
+    if SameText(Name, Names[Result]) then Exit;
+  Result := -1;
+end;
+
+{ the first of Bases that the type named TypeText is, or names through its aliases, in the context Ctx;
+  '' none }
+function AliasBase(Eng: TCIEngine; Ctx: TCIContext; const TypeText: string; const Bases: array of string): string;
 var
-  Added: string;
+  S: TSymbol;
+  Depth, K: Integer;
+begin
+  Result := '';
+  S := Eng.FindQualified(Trim(TypeText), Ctx.U, Ctx.InImpl, Ctx.Routine);
+  Depth := 0;
+  while (S <> nil) and (Depth < 40) do
+  begin
+    Inc(Depth);
+    K := IndexOfName(S.Name, Bases);
+    if K >= 0 then
+    begin
+      Result := Bases[K];
+      Exit;
+    end;
+    if S.Kind <> skType then Exit;
+    S := AliasTarget(Eng, S.TypeDesc);
+  end;
+end;
+
+procedure TCodeInsight.ExprTypeNames(const FileName, Source: string; Pos: Integer; Exprs, Types: TStrings;
+  const Bases: array of string);
+var
+  Added, T, B: string;
   Starts: array of Integer;
   I: Integer;
+  Ctx: TCIContext;
 begin
   Types.Clear;
   if Exprs.Count = 0 then Exit;
@@ -5957,7 +6067,24 @@ begin
   EnterCriticalSection(FLock);
   try
     for I := 0 to Exprs.Count - 1 do
-      Types.Add(RangeTypeName(FileName, Added, Starts[I], Starts[I] + Length(Exprs[I])));
+    begin
+      T := RangeTypeName(FileName, Added, Starts[I], Starts[I] + Length(Exprs[I]));
+      { an alias is looked up only for a name that is none of the bases itself }
+      if (T <> '') and (Length(Bases) > 0) and (IndexOfName(T, Bases) < 0) then
+      try
+        Ctx := NewContext(FEng, FileName, Added, Starts[I]);
+        if Ctx <> nil then
+        try
+          B := AliasBase(FEng, Ctx, T, Bases);
+          if B <> '' then T := B;
+        finally
+          Ctx.Free;
+        end;
+      except
+        NoteExc;
+      end;
+      Types.Add(T);
+    end;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -6601,8 +6728,8 @@ begin
             else Result := tcOrdinal;
             Exit;
           end;
-          S := Eng.FindQualified(D.RefName, D.UnitInfo, D.InImpl, D.OwnerRoutine);
-          if (S = nil) or (S.Kind <> skType) or (S.TypeDesc = nil) or (S.TypeDesc = D) then Exit;
+          S := AliasTarget(Eng, D);
+          if S = nil then Exit;
           D := S.TypeDesc;
         end;
       tyClass, tyClassRef: Result := tcClass;

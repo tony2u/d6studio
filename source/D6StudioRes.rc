@@ -13,3 +13,8 @@ SPLASH BITMAP "splash.bmp"
 BACKDROP RCDATA "backdrop.png"
 /* the picture of Help | About (SdAboutDlg, SdUI.UIEmptyPhoto) */
 ABOUT RCDATA "about.jpg"
+/* the unit the Test Explorer links into a test host (SdTests.TestRunnerSource) */
+D7STESTRUNNER RCDATA "testing\\D6StudioTestRunner.pas"
+/* the units the compile links into a program with exception reports (TSdScratchBuild.LinkExceptionReports) */
+D7SDIAG RCDATA "runtime\\SdDiag.pas"
+D7SEXCEPTIONS RCDATA "runtime\\D6StudioExceptions.pas"

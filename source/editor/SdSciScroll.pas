@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSciScroll;
 
-{ D7 Studio - the code editor's scroll bars, drawn by D7 Studio in the editor's colours, with an
+{ D6 Studio - the code editor's scroll bars, drawn by D6 Studio in the editor's colours, with an
   option for their colour.
 
   Windows draws a window's own scroll bars in two looks only (the theme's light one and its
@@ -362,8 +362,7 @@ begin
   end;
   if Frame then
     { the client area changes: the frame is made again (WM_NCCALCSIZE) and painted }
-    SetWindowPos(FControl.Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or
-      SWP_NOACTIVATE or SWP_FRAMECHANGED)
+    UIFrameChanged(FControl)
   else if Changed then
     Paint;
 end;

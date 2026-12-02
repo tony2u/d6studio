@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdAddModuleDlg;
 
-{ D7 Studio - Run | Add Breakpoint | Module Load Breakpoint: Delphi 7's Add Module dialog.
+{ D6 Studio - Run | Add Breakpoint | Module Load Breakpoint: Delphi 7's Add Module dialog.
   The module's name - a path, a file name, or the name
   without its extension - with the names given before in its list; Browse picks a file. }
 

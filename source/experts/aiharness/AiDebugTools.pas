@@ -1,0 +1,948 @@
+{**********************************************************}
+{                                                          }
+{     D6 Studio                                            }
+{                                                          }
+{     Copyright (c) 2026 iznoguuud                         }
+{     Licensed under the MIT License: see LICENSE.txt      }
+{                                                          }
+{**********************************************************}
+
+unit AiDebugTools;
+
+{ The harness's tools that run the program and debug it, through the Open Tools API:
+    run_program       the project made (the IDE's build, AiCompile.BuildInIde) and its program run - under
+                      the IDE's debugger as Run | Run starts it, or on its own (its console output captured
+                      when it is waited for);
+    debug_control     the debugger's commands: Run, Step Over, Trace Into, Run to Cursor, Program Pause,
+                      Program Reset;
+    debug_state       where the program stopped: the line, the source around it, the call stack, the
+                      threads, the IDE's exception notification;
+    debug_breakpoint  source breakpoints added, removed, listed;
+    debug_evaluate    an expression evaluated in the stopped program.
+  The debugger answers an expert's command at once and runs on its own: run_program and debug_control
+  wait in the worker thread - polling the debugger's state in the main thread - until the program
+  stops, ends, or the time given runs out, then report the state. A stop is told from the state
+  before the command by the place it stopped at, or by a run seen in between. Running code is
+  approved first; reading the state, breakpoints and an evaluation without side effects are not. }
+
+interface
+
+uses
+  AiCore;
+
+procedure AddDebugTools(List: TAiToolList);
+
+implementation
+
+uses
+  Windows, SysUtils, Classes, ActnList, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess;
+
+const
+  NoticeCaption = 'Debugger Exception Notification';
+  MaxFrames = 25;
+
+type
+  TDbgPhase = (dpNone, dpRunning, dpStopped);
+  TDbgOutcome = (doStopped, doEnded, doRunning, doNotStarted, doCancelled);
+
+  { a tool that starts the program or one of the debugger's commands, waits for it, reports the state }
+  TDebugRunTool = class(TAiTool)
+  protected
+    FInput: TJson;
+    FProblem: string;        // UTF-8
+    FText: string;           // UTF-8: what the command did, before the state
+    FWaits: Boolean;         // the command runs the program: wait for it
+    FPhase: TDbgPhase;
+    FSig: string;
+    FStartPhase: TDbgPhase;
+    FStartSig: string;
+    FState: string;
+    procedure Poll;
+    procedure Report;
+    { main thread: the command; FProblem when it cannot be given }
+    procedure Act; virtual; abstract;
+    function Wait(Context: TAiToolContext; Seconds: Integer): TDbgOutcome;
+  public
+    function IsChange: Boolean; override;
+    function RunsInMainThread: Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  TRunProgramTool = class(TDebugRunTool)
+  private
+    FExe: string;            // IDE strings
+    FParams: string;
+    FDir: string;
+    procedure Prepare;
+    procedure StartDebug;
+  protected
+    procedure Act; override;
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function Summarize(Input: TJson): string; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  TDebugControlTool = class(TDebugRunTool)
+  protected
+    procedure Act; override;
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function AsksFirst(Input: TJson): Boolean; override;
+    function Summarize(Input: TJson): string; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+  end;
+
+  TDebugStateTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  TBreakpointTool = class(TAiPathTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  TEvaluateTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function AsksFirst(Input: TJson): Boolean; override;
+    function Summarize(Input: TJson): string; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+procedure AddDebugTools(List: TAiToolList);
+begin
+  List.Add(TRunProgramTool.Create);
+  List.Add(TDebugControlTool.Create);
+  List.Add(TDebugStateTool.Create);
+  List.Add(TBreakpointTool.Create);
+  List.Add(TEvaluateTool.Create);
+end;
+
+{ ---------------------------------------------------------------- the debugger's state }
+
+function DebuggerServices: IOTADebuggerServices;
+begin
+  Result := BorlandIDEServices as IOTADebuggerServices;
+end;
+
+{ the thread the debugger shows: stopped or not }
+function DebugThread(P: IOTAProcess): IOTAThread;
+begin
+  Result := nil;
+  if P = nil then Exit;
+  Result := P.CurrentThread;
+  if (Result = nil) and (P.ThreadCount > 0) then Result := P.Threads[0];
+end;
+
+function IsStopped(T: IOTAThread): Boolean;
+begin
+  Result := (T <> nil) and (T.State = tsStopped);
+end;
+
+{ the debugger's phase, and where the thread stopped (thread, file, line, address) }
+function DebugPhase(out Sig: string): TDbgPhase;
+var
+  P: IOTAProcess;
+  T: IOTAThread;
+  Eip: Cardinal;
+begin
+  Sig := '';
+  P := DebugProcess;
+  if P = nil then
+  begin
+    Result := dpNone;
+    Exit;
+  end;
+  T := DebugThread(P);
+  if not IsStopped(T) then
+  begin
+    Result := dpRunning;
+    Exit;
+  end;
+  Result := dpStopped;
+  try
+    Eip := T.Context.Eip;
+  except
+    Eip := 0;
+  end;
+  Sig := Format('%d|%s|%d|%x', [T.GetOSThreadID, T.CurrentFile, T.CurrentLine, Eip]);
+end;
+
+{ a file the debugger names, with its folder: as it is when it has one, else the active project's }
+function SourcePath(const F: string): string;
+begin
+  if (F = '') or (ExtractFilePath(F) <> '') then Result := F
+  else Result := ProjectFolder(ActiveProject) + F;
+end;
+
+{ the source line Line of F, trimmed (UTF-8); '' when it cannot be read }
+function SourceLine(const F: string; Line: Integer): string;
+var
+  FromEditor, Modified: Boolean;
+  Text: string;
+  S: Integer;
+  L: TStringList;
+begin
+  Result := '';
+  if (F = '') or (Line < 1) or ((FindSourceEditor(F) = nil) and not FileExists(F)) then Exit;
+  L := TStringList.Create;
+  try
+    Text := ReadFileUtf8(F, FromEditor, Modified);
+    S := LineStart(Text, Line);
+    if S = 0 then Exit;
+    L.Text := Copy(Text, S, 2000);
+    if L.Count > 0 then Result := Trim(L[0]);
+  finally
+    L.Free;
+  end;
+end;
+
+function FindNoticeProc(Wnd: HWND; Found: LPARAM): BOOL; stdcall;
+var
+  Buf: array[0..255] of Char;
+begin
+  Result := True;
+  if IsWindowVisible(Wnd) and (GetWindowText(Wnd, Buf, SizeOf(Buf)) > 0) and (StrPas(Buf) = NoticeCaption) then
+  begin
+    PDWORD(Found)^ := Wnd;
+    Result := False;
+  end;
+end;
+
+function NoticeTextProc(Wnd: HWND; Lines: LPARAM): BOOL; stdcall;
+var
+  Buf: array[0..1023] of Char;
+  Cls: array[0..63] of Char;
+begin
+  Result := True;
+  GetClassName(Wnd, Cls, SizeOf(Cls));
+  if SameText(StrPas(Cls), 'Static') and (GetWindowText(Wnd, Buf, SizeOf(Buf)) > 0) then
+    TStrings(Lines).Add(StrPas(Buf));
+end;
+
+{ the IDE's exception notification of this stop, when it shows one: its text where its window has
+  it, else its title (UTF-8) }
+function ExceptionNotice: string;
+var
+  Wnd: DWORD;
+  L: TStringList;
+begin
+  Result := '';
+  Wnd := 0;
+  EnumThreadWindows(GetCurrentThreadId, @FindNoticeProc, LPARAM(@Wnd));
+  if Wnd = 0 then Exit;
+  L := TStringList.Create;
+  try
+    EnumChildWindows(Wnd, @NoticeTextProc, LPARAM(L));
+    if L.Count > 0 then Result := IdeToUtf8(Trim(StringReplace(L.Text, #13#10, ' ', [rfReplaceAll])))
+    else Result := NoticeCaption;
+  finally
+    L.Free;
+  end;
+end;
+
+{ main thread: the debugger's state for the model (UTF-8) - with Source, the source around the stop }
+function DebugStateText(Source: Boolean): string;
+var
+  P: IOTAProcess;
+  T: IOTAThread;
+  B: TStringList;
+  F, Notice, FrameFile, Text: string;
+  I, N, Line, FrameLine: Integer;
+  FromEditor, Modified: Boolean;
+begin
+  P := DebugProcess;
+  if P = nil then
+  begin
+    Result := 'The debugger runs no program.';
+    Exit;
+  end;
+  T := DebugThread(P);
+  B := TStringList.Create;
+  try
+    if not IsStopped(T) then
+      B.Add(Format('The program (process %d) is running.', [P.GetOSProcessId]))
+    else
+    begin
+      F := SourcePath(T.CurrentFile);
+      Line := T.CurrentLine;
+      if (F <> '') and (Line > 0) then
+        B.Add(Format('The program (process %d) is stopped in thread %d at %s(%d): %s', [P.GetOSProcessId,
+          T.GetOSThreadID, IdeToUtf8(F), Line, SourceLine(F, Line)]))
+      else
+        B.Add(Format('The program (process %d) is stopped in thread %d where there is no source (the CPU view ' +
+          'shows the code).', [P.GetOSProcessId, T.GetOSThreadID]));
+      Notice := ExceptionNotice;
+      if Notice <> '' then B.Add('The IDE notifies of an exception: ' + Notice);
+      if Source and (F <> '') and (Line > 0) and ((FindSourceEditor(F) <> nil) or FileExists(F)) then
+      begin
+        Text := ReadFileUtf8(F, FromEditor, Modified);
+        B.Add(Format('Line %d runs next:', [Line]));
+        B.Add(TrimRightText(Snippet(Text, Line, Line)));
+      end;
+      N := T.GetCallCount;
+      if N > 0 then
+      begin
+        B.Add('Call stack (innermost first):');
+        for I := 1 to N do
+        begin
+          if I > MaxFrames then
+          begin
+            B.Add(Format('  ... %d more', [N - MaxFrames]));
+            Break;
+          end;
+          T.GetCallPos(I, FrameFile, FrameLine);
+          if FrameFile <> '' then
+            B.Add(Format('  %s  %s(%d)', [IdeToUtf8(T.GetCallHeader(I)), IdeToUtf8(ExtractFileName(FrameFile)), FrameLine]))
+          else
+            B.Add('  ' + IdeToUtf8(T.GetCallHeader(I)));
+        end;
+      end;
+    end;
+    if P.ThreadCount > 1 then
+    begin
+      B.Add(Format('%d threads:', [P.ThreadCount]));
+      for I := 0 to P.ThreadCount - 1 do
+      begin
+        T := P.Threads[I];
+        if T.CurrentFile <> '' then
+          B.Add(Format('  %d at %s(%d)', [T.GetOSThreadID, IdeToUtf8(ExtractFileName(T.CurrentFile)), T.CurrentLine]))
+        else
+          B.Add(Format('  %d', [T.GetOSThreadID]));
+      end;
+    end;
+    Result := TrimRightText(B.Text);
+  finally
+    B.Free;
+  end;
+end;
+
+{ ---------------------------------------------------------------- TDebugRunTool }
+
+function TDebugRunTool.IsChange: Boolean;
+begin
+  Result := True;
+end;
+
+function TDebugRunTool.RunsInMainThread: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TDebugRunTool.Poll;
+begin
+  FPhase := DebugPhase(FSig);
+end;
+
+procedure TDebugRunTool.Report;
+begin
+  FState := DebugStateText(True);
+end;
+
+function TDebugRunTool.Wait(Context: TAiToolContext; Seconds: Integer): TDbgOutcome;
+var
+  Start, Elapsed: Cardinal;
+  SeenProcess, SeenRun: Boolean;
+begin
+  Start := GetTickCount;
+  SeenProcess := FStartPhase <> dpNone;
+  SeenRun := False;
+  repeat
+    Sleep(100);
+    if Context.Cancelled then
+    begin
+      Result := doCancelled;
+      Exit;
+    end;
+    Context.RunInMainThread(Poll);
+    Elapsed := GetTickCount - Start;
+    case FPhase of
+      dpNone:
+        if SeenProcess then
+        begin
+          Result := doEnded;
+          Exit;
+        end;
+      dpRunning:
+        begin
+          SeenProcess := True;
+          SeenRun := True;
+        end;
+      dpStopped:
+        begin
+          SeenProcess := True;
+          { a stop of its own: seen running since, somewhere else, or still stopped after a while }
+          if SeenRun or (FSig <> FStartSig) or (Elapsed >= 1500) then
+          begin
+            Result := doStopped;
+            Exit;
+          end;
+        end;
+    end;
+  until Elapsed >= Cardinal(Seconds) * 1000;
+  if SeenProcess then Result := doRunning else Result := doNotStarted;
+end;
+
+function TimeoutOf(Input: TJson): Integer;
+begin
+  Result := Input.Int('timeout_seconds', 10);
+  if Result < 1 then Result := 1;
+  if Result > 600 then Result := 600;
+end;
+
+procedure TDebugRunTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+const
+  Says: array[TDbgOutcome] of string = ('stopped', 'the program ended', 'running', 'not started', 'stopped waiting');
+var
+  Outcome: TDbgOutcome;
+  Seconds: Integer;
+  Text: string;
+begin
+  FInput := Input;
+  FProblem := '';
+  FText := '';
+  FWaits := True;
+  Seconds := 0;
+  Context.RunInMainThread(Poll);
+  FStartPhase := FPhase;
+  FStartSig := FSig;
+  Context.RunInMainThread(Act);
+  if FProblem <> '' then
+  begin
+    Res.Fail(FProblem);
+    Exit;
+  end;
+  Outcome := doStopped;
+  if FWaits then
+  begin
+    Seconds := TimeoutOf(Input);
+    Context.Status('Waiting for the program ...');
+    Outcome := Wait(Context, Seconds);
+  end;
+  Context.RunInMainThread(Report);
+  Text := FText;
+  case Outcome of
+    doEnded: Text := Text + 'The program ended.';
+    doRunning: Text := Text + Format('It did not stop within %d seconds. ', [Seconds]);
+    doNotStarted: Text := Text + Format('No program was seen under the debugger within %d seconds: it may have ' +
+      'ended at once, or the IDE shows why it did not start (a message box, the Messages view).', [Seconds]);
+    doCancelled: Text := Text + 'The user stopped the assistant while it waited. ';
+  end;
+  if Outcome <> doEnded then Text := Text + #10 + FState;
+  if Outcome = doRunning then
+    Text := Text + #10'It stops at a breakpoint or an exception; debug_state shows where, debug_control pauses or ends it.';
+  Res.Ok(Text, Says[Outcome]);
+end;
+
+{ ---------------------------------------------------------------- run_program }
+
+function TRunProgramTool.Name: string;
+begin
+  Result := 'run_program';
+end;
+
+function TRunProgramTool.Description: string;
+begin
+  Result := 'Builds a project open in the IDE (the active one by default) as build_project does, then runs its ' +
+    'program. With debug true it runs under the IDE''s debugger as Run | Run (F9) does - with the project''s run ' +
+    'parameters - and waits until the program stops at a breakpoint or an exception, ends, or timeout_seconds ' +
+    'pass; then it reports where it stopped, as debug_state. Without the debugger the program runs on its own; ' +
+    'with wait_for_exit it waits for its end and returns its exit code and its console output (a console ' +
+    'program''s; it is ended after timeout_seconds). A library or package runs through the project''s host ' +
+    'application. The user is asked to approve it.';
+end;
+
+procedure TRunProgramTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'project', 'string', 'The project''s file or name, for a project of the group that is not the ' +
+    'active one.', False);
+  SchemaProp(Schema, 'debug', 'boolean', 'Run under the IDE''s debugger (default false).', False);
+  SchemaProp(Schema, 'parameters', 'string', 'The command line parameters of a run without the debugger (default: ' +
+    'the project''s Run | Parameters). Under the debugger the project''s apply: set them with set_project_option ' +
+    '(RunParams).', False);
+  SchemaProp(Schema, 'wait_for_exit', 'boolean', 'Without the debugger: wait for the program to end and return its ' +
+    'exit code and console output (default false: it is started and left running).', False);
+  SchemaProp(Schema, 'timeout_seconds', 'integer', 'How long to wait: for the debugger to stop, or for the program ' +
+    'to end (default 10, at most 600).', False);
+end;
+
+function TRunProgramTool.Summarize(Input: TJson): string;
+begin
+  Result := Input.Str('project');
+  if Input.Bool('debug', False) then Result := Trim(Result + ' (debug)');
+end;
+
+function TRunProgramTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+var
+  P: IOTAProject;
+begin
+  Result := ProjectArgOrFail(Input, Res, P);
+  if not Result then Exit;
+  Change.IsAction := True;
+  Change.FileName := P.FileName;
+  if Input.Bool('debug', False) then Change.Title := 'Run ' + DisplayPath(P.FileName) + ' under the debugger'
+  else Change.Title := 'Build and run ' + DisplayPath(P.FileName);
+  Change.After := ProjectOutputFile(P);
+  if Input.Has('parameters') and not Input.Bool('debug', False) then
+    Change.After := Change.After + ' ' + ArgIde(Input, 'parameters');
+  Change.Notes := 'The program is built first; then it runs.';
+end;
+
+{ main thread: built, and what runs found }
+procedure TRunProgramTool.Prepare;
+var
+  P: IOTAProject;
+  Problem, Output, Note, Host: string;
+begin
+  if not ProjectArg(FInput, 'project', P, Problem) then
+  begin
+    FProblem := IdeToUtf8(Problem);
+    Exit;
+  end;
+  if DebugProcess <> nil then
+  begin
+    FProblem := 'The program runs under the debugger already: use debug_control (continue, or reset to end it).';
+    Exit;
+  end;
+  if not BuildInIde(P, False, Output, Note) then
+  begin
+    FProblem := 'The build of ' + IdeToUtf8(ExtractFileName(P.FileName)) + ' failed: build_project gives its messages.';
+    Exit;
+  end;
+  FExe := Output;
+  if not SameText(ExtractFileExt(Output), '.exe') then
+  begin
+    Host := ExpandIdeMacros(OptionText(ProjectOptionsOf(P), 'HostApplication'));
+    if Host = '' then
+    begin
+      FProblem := IdeToUtf8(ExtractFileName(Output)) + ' is no program: give the project a host application to ' +
+        'run it with (set_project_option HostApplication).';
+      Exit;
+    end;
+    FExe := Host;
+  end;
+  if not FileExists(FExe) then
+  begin
+    FProblem := 'There is no program ' + IdeToUtf8(FExe) + ' to run.';
+    Exit;
+  end;
+  if FInput.Has('parameters') then FParams := ArgIde(FInput, 'parameters')
+  else FParams := OptionText(ProjectOptionsOf(P), 'RunParams');
+  FDir := ExtractFilePath(FExe);
+  FText := IdeToUtf8(Format('Built %s (%s: %s). ', [ExtractFileName(P.FileName), Output, Note]));
+end;
+
+{ main thread: Run | Run }
+procedure TRunProgramTool.StartDebug;
+var
+  A: TContainedAction;
+begin
+  A := IdeAction('RunRunCommand');
+  if A = nil then
+    FProblem := 'The IDE has no Run | Run command to start the debugger with.'
+  else if not A.Execute then
+    FProblem := 'The IDE did not start the program: its Run | Run command is disabled.';
+end;
+
+procedure TRunProgramTool.Act;
+begin
+  Prepare;
+  if (FProblem = '') and FInput.Bool('debug', False) then StartDebug;
+end;
+
+{ a program started on its own, not waited for: its process id; 0 with Problem (UTF-8) }
+function StartProgram(const Exe, Params, Dir: string; out Problem: string; out ExitCode: Cardinal;
+  out Ended: Boolean): Cardinal;
+var
+  SI: TStartupInfo;
+  PI: TProcessInformation;
+  Cmd: WideString;
+begin
+  Result := 0;
+  Problem := '';
+  Ended := False;
+  ExitCode := 0;
+  FillChar(SI, SizeOf(SI), 0);
+  SI.cb := SizeOf(SI);
+  Cmd := CodePageToWide('"' + Exe + '" ' + Params, CP_ACP);
+  if not CreateProcessW(nil, PWideChar(Cmd), nil, nil, False, 0, nil, PWideChar(CodePageToWide(Dir, CP_ACP)), SI, PI) then
+  begin
+    Problem := IdeToUtf8(Format('%s could not be started: %s', [Exe, SysErrorMessage(GetLastError)]));
+    Exit;
+  end;
+  Result := PI.dwProcessId;
+  { a program that ends at once (a failed start, a console program) is reported with its exit code }
+  if WaitForSingleObject(PI.hProcess, 1500) = WAIT_OBJECT_0 then
+  begin
+    Ended := True;
+    GetExitCodeProcess(PI.hProcess, ExitCode);
+  end;
+  CloseHandle(PI.hThread);
+  CloseHandle(PI.hProcess);
+end;
+
+procedure TRunProgramTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  Seconds, Code: Integer;
+  Pid, ExitCode: Cardinal;
+  Ended: Boolean;
+  Output, Errors, Problem: string;
+begin
+  if Input.Bool('debug', False) then
+  begin
+    inherited Execute(Context, Input, Res);
+    Exit;
+  end;
+  FInput := Input;
+  FProblem := '';
+  FText := '';
+  Context.Status('Building the project ...');
+  Context.RunInMainThread(Prepare);
+  if FProblem <> '' then
+  begin
+    Res.Fail(FProblem);
+    Exit;
+  end;
+  if Input.Bool('wait_for_exit', False) then
+  begin
+    Seconds := TimeoutOf(Input);
+    Context.Status('Running ' + IdeToUtf8(ExtractFileName(FExe)) + ' ...');
+    try
+      Code := RunProcess(CodePageToWide('"' + FExe + '" ' + FParams, CP_ACP), CodePageToWide(FDir, CP_ACP), nil, True,
+        Output, Errors, Cardinal(Seconds) * 1000, Context.Cancelled);
+    except
+      on E: Exception do
+      begin
+        Res.Fail(FText + IdeToUtf8(FExe + ' could not be started: ' + E.Message));
+        Exit;
+      end;
+    end;
+    Output := TruncateUtf8(IdeToUtf8(SystemToIde(Output)), 20000);
+    if Code = -1 then
+      Res.Ok(FText + Format('%s did not end within %d seconds and was ended. Its output:', [IdeToUtf8(FExe), Seconds]) +
+        #10 + Output, 'ended after the time limit')
+    else
+      Res.Ok(FText + Format('%s ended with exit code %d. Its output:', [IdeToUtf8(FExe), Code]) + #10 + Output,
+        Format('exit code %d', [Code]));
+    Exit;
+  end;
+  Pid := StartProgram(FExe, FParams, FDir, Problem, ExitCode, Ended);
+  if Pid = 0 then Res.Fail(FText + Problem)
+  else if Ended then
+    Res.Ok(FText + Format('%s started and ended at once with exit code %d.', [IdeToUtf8(FExe), ExitCode]),
+      Format('exit code %d', [ExitCode]))
+  else
+    Res.Ok(FText + Format('%s is running (process id %d), without the debugger.', [IdeToUtf8(FExe), Pid]), 'running');
+end;
+
+{ ---------------------------------------------------------------- debug_control }
+
+function TDebugControlTool.Name: string;
+begin
+  Result := 'debug_control';
+end;
+
+function TDebugControlTool.Description: string;
+begin
+  Result := 'Gives the IDE''s debugger a command for the program it runs (run_program with debug true starts it): ' +
+    'continue (Run, F9), step_over (F8), trace_into (F7), run_to_line (Run to Cursor, at path and line), pause ' +
+    '(Program Pause), reset (Program Reset: the program ends). Then it waits until the program stops again, ' +
+    'ends, or timeout_seconds pass, and reports where it stopped as debug_state does. The user is asked to ' +
+    'approve every command but pause.';
+end;
+
+procedure TDebugControlTool.DefineInput(Schema: TJson);
+begin
+  SchemaEnum(Schema, 'action', 'continue|step_over|trace_into|run_to_line|pause|reset', 'The command.', True);
+  SchemaProp(Schema, 'path', 'string', 'run_to_line: the source file.', False);
+  SchemaProp(Schema, 'line', 'integer', 'run_to_line: the line (1-based).', False);
+  SchemaProp(Schema, 'timeout_seconds', 'integer', 'How long to wait for the program to stop (default 10, at most ' +
+    '600).', False);
+end;
+
+function TDebugControlTool.AsksFirst(Input: TJson): Boolean;
+begin
+  Result := Input.Str('action') <> 'pause';
+end;
+
+function TDebugControlTool.Summarize(Input: TJson): string;
+begin
+  Result := Input.Str('action');
+  if Input.Str('path') <> '' then Result := Format('%s %s(%d)', [Result, FileNamePart(Input.Str('path')), Input.Int('line', 0)]);
+end;
+
+function TDebugControlTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+begin
+  Result := DebugProcess <> nil;
+  if not Result then
+  begin
+    Res.Fail('The debugger runs no program: start it with run_program (debug true).');
+    Exit;
+  end;
+  Change.IsAction := True;
+  Change.Title := 'Debugger: ' + StringReplace(Input.Str('action'), '_', ' ', [rfReplaceAll]);
+  if Input.Str('action') = 'run_to_line' then
+    Change.After := Format('%s(%d)', [ArgPath(Input, 'path'), Input.Int('line', 0)])
+  else if Input.Str('action') = 'reset' then
+    Change.Notes := 'The program ends.';
+end;
+
+procedure TDebugControlTool.Act;
+var
+  P: IOTAProcess;
+  Action, F: string;
+  Stopped: Boolean;
+begin
+  P := DebugProcess;
+  if P = nil then
+  begin
+    FProblem := 'The debugger runs no program: start it with run_program (debug true).';
+    Exit;
+  end;
+  Action := FInput.Str('action');
+  Stopped := IsStopped(DebugThread(P));
+  if (Action = 'pause') and not Stopped then P.Pause
+  else if Action = 'pause' then FWaits := False
+  else if Action = 'reset' then P.Terminate
+  else if not Stopped then
+    FProblem := 'The program is running: pause it first (debug_control pause), or wait for a breakpoint (debug_state).'
+  else if Action = 'continue' then P.Run(ormRun)
+  else if Action = 'step_over' then P.Run(ormStmtStepOver)
+  else if Action = 'trace_into' then P.Run(ormStmtStepInto)
+  else if Action = 'run_to_line' then
+  begin
+    F := ArgPath(FInput, 'path');
+    if (F = '') or (FInput.Int('line', 0) < 1) then
+    begin
+      FProblem := 'run_to_line needs path and line.';
+      Exit;
+    end;
+    { Run to Cursor runs to the code editor's cursor }
+    ShowFileAt(F, FInput.Int('line', 0), 1);
+    P.Run(ormRunToCursor);
+  end
+  else FProblem := 'There is no action ' + Action + '.';
+end;
+
+{ ---------------------------------------------------------------- debug_state }
+
+function TDebugStateTool.Name: string;
+begin
+  Result := 'debug_state';
+end;
+
+function TDebugStateTool.Description: string;
+begin
+  Result := 'Returns the state of the IDE''s debugger: whether it runs a program; when the program is stopped, ' +
+    'the line it stopped at with the source around it, the call stack, the threads, and the IDE''s notification ' +
+    'of an exception when it shows one.';
+end;
+
+procedure TDebugStateTool.DefineInput(Schema: TJson);
+begin
+end;
+
+procedure TDebugStateTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+begin
+  Res.Ok(DebugStateText(True), 'debugger state');
+end;
+
+{ ---------------------------------------------------------------- debug_breakpoint }
+
+function TBreakpointTool.Name: string;
+begin
+  Result := 'debug_breakpoint';
+end;
+
+function TBreakpointTool.Description: string;
+begin
+  Result := 'Adds a source breakpoint at a line of a file (with a condition or a pass count if you like), removes ' +
+    'the breakpoints of a line, or lists the IDE''s source breakpoints. They are the IDE''s own, shown in the ' +
+    'editor''s gutter and the Breakpoints view. Put one on a line with code: a line without code is not stopped at.';
+end;
+
+procedure TBreakpointTool.DefineInput(Schema: TJson);
+begin
+  SchemaEnum(Schema, 'action', 'add|remove|list', 'What to do.', True);
+  SchemaProp(Schema, 'path', 'string', 'add, remove: the source file.', False);
+  SchemaProp(Schema, 'line', 'integer', 'add, remove: the line (1-based).', False);
+  SchemaProp(Schema, 'condition', 'string', 'add: stop only when this expression is true.', False);
+  SchemaProp(Schema, 'pass_count', 'integer', 'add: stop only at this pass.', False);
+end;
+
+{ the breakpoint is at Line of F }
+function BreakpointAt(B: IOTABreakpoint; const F: string; Line: Integer): Boolean;
+begin
+  Result := (B.LineNumber = Line) and (SameText(B.FileName, F) or
+    ((ExtractFilePath(B.FileName) = '') and SameText(B.FileName, ExtractFileName(F))));
+end;
+
+procedure TBreakpointTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  D: IOTADebuggerServices;
+  B: IOTABreakpoint;
+  Action, F, S: string;
+  Line, I, N: Integer;
+  L: TStringList;
+begin
+  D := DebuggerServices;
+  Action := Input.Str('action');
+  F := ArgPath(Input, 'path');
+  Line := Input.Int('line', 0);
+  if Action = 'list' then
+  begin
+    L := TStringList.Create;
+    try
+      for I := 0 to D.SourceBkptCount - 1 do
+      begin
+        B := D.SourceBkpts[I];
+        S := Format('  %s(%d)', [IdeToUtf8(B.FileName), B.LineNumber]);
+        if not B.Enabled then S := S + ' disabled';
+        if B.Expression <> '' then S := S + ', condition ' + IdeToUtf8(B.Expression);
+        if B.PassCount > 0 then S := S + Format(', pass count %d', [B.PassCount]);
+        L.Add(S);
+      end;
+      if L.Count = 0 then Res.Ok('There are no source breakpoints.', 'none')
+      else Res.Ok(Format('%d source breakpoints:', [L.Count]) + #10 + L.Text, Format('%d breakpoints', [L.Count]));
+    finally
+      L.Free;
+    end;
+    Exit;
+  end;
+  if (F = '') or (Line < 1) then
+  begin
+    Res.Fail(Action + ' needs path and line.');
+    Exit;
+  end;
+  if Action = 'remove' then
+  begin
+    N := 0;
+    for I := D.SourceBkptCount - 1 downto 0 do
+      if BreakpointAt(D.SourceBkpts[I], F, Line) then
+      begin
+        D.SourceBkpts[I].Destruct;
+        Inc(N);
+      end;
+    if N = 0 then Res.Fail(Format('There is no breakpoint at %s(%d).', [IdeToUtf8(F), Line]))
+    else Res.Ok(Format('Removed the breakpoint at %s(%d).', [IdeToUtf8(F), Line]), 'removed');
+    Exit;
+  end;
+  if (FindSourceEditor(F) = nil) and not FileExists(F) then
+  begin
+    Res.Fail('There is no file ' + IdeToUtf8(F) + '.');
+    Exit;
+  end;
+  for I := 0 to D.SourceBkptCount - 1 do
+    if BreakpointAt(D.SourceBkpts[I], F, Line) then
+    begin
+      Res.Ok(Format('There is a breakpoint at %s(%d) already.', [IdeToUtf8(F), Line]), 'there already');
+      Exit;
+    end;
+  B := D.NewSourceBreakpoint(F, Line, nil);
+  if B = nil then
+  begin
+    Res.Fail(Format('The IDE set no breakpoint at %s(%d).', [IdeToUtf8(F), Line]));
+    Exit;
+  end;
+  if Input.Str('condition') <> '' then B.Expression := ArgIde(Input, 'condition');
+  if Input.Int('pass_count', 0) > 0 then B.PassCount := Input.Int('pass_count', 0);
+  Res.Ok(Format('Breakpoint at %s(%d): %s', [IdeToUtf8(F), Line, SourceLine(F, Line)]), 'added');
+end;
+
+{ ---------------------------------------------------------------- debug_evaluate }
+
+function TEvaluateTool.Name: string;
+begin
+  Result := 'debug_evaluate';
+end;
+
+function TEvaluateTool.Description: string;
+begin
+  Result := 'Evaluates an expression in the program the debugger has stopped, as Evaluate/Modify does: variables, ' +
+    'fields, array items, typecasts, with a format such as ",h" (hexadecimal) after it. It reads only, unless ' +
+    'allow_side_effects lets it call functions and property getters in the program - then the user is asked to ' +
+    'approve it.';
+end;
+
+procedure TEvaluateTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'expression', 'string', 'The expression, in Delphi''s syntax.', True);
+  SchemaProp(Schema, 'allow_side_effects', 'boolean', 'Let the evaluator call functions and property getters in the ' +
+    'program (default false).', False);
+end;
+
+function TEvaluateTool.AsksFirst(Input: TJson): Boolean;
+begin
+  Result := Input.Bool('allow_side_effects', False);
+end;
+
+function TEvaluateTool.Summarize(Input: TJson): string;
+begin
+  Result := TruncateUtf8(Input.Str('expression'), 60);
+end;
+
+function TEvaluateTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+begin
+  Change.IsAction := True;
+  Change.Title := 'Evaluate, calling code in the program';
+  Change.After := ArgIde(Input, 'expression');
+  Result := True;
+end;
+
+procedure TEvaluateTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  T: IOTAThread;
+  Buf: array[0..8191] of Char;
+  CanModify: Boolean;
+  Addr, Size, Val: LongWord;
+  Expr, Spec: string;
+  R: TOTAEvaluateResult;
+  K, I: Integer;
+begin
+  T := DebugThread(DebugProcess);
+  if not IsStopped(T) then
+  begin
+    Res.Fail('The debugger has no stopped program to evaluate in: debug_state shows its state.');
+    Exit;
+  end;
+  Expr := Trim(ArgIde(Input, 'expression'));
+  { a format after the last comma - ",h", ",d", ",m" -, as Evaluate/Modify reads it }
+  Spec := '';
+  K := LastDelimiter(',', Expr);
+  if (K > 1) and (K < Length(Expr)) and (Length(Expr) - K <= 4) then
+  begin
+    Spec := Trim(Copy(Expr, K + 1, MaxInt));
+    for I := 1 to Length(Spec) do
+      if not (Spec[I] in ['A'..'Z', 'a'..'z', '0'..'9']) then Spec := '';
+    if Spec <> '' then Expr := Trim(Copy(Expr, 1, K - 1));
+  end;
+  FillChar(Buf, SizeOf(Buf), 0);
+  R := T.Evaluate(Expr, Buf, SizeOf(Buf), CanModify, Input.Bool('allow_side_effects', False), PChar(Spec), Addr,
+    Size, Val);
+  case R of
+    erOK: Res.Ok(IdeToUtf8(Expr + ' = ' + StrPas(Buf)), TruncateUtf8(IdeToUtf8(StrPas(Buf)), 60));
+    erDeferred: Res.Fail('The evaluator has to run code in the program to answer, and answers later, which this ' +
+      'tool does not wait for: evaluate fields and variables rather than properties and functions.');
+  else
+    if StrPas(Buf) <> '' then Res.Fail(IdeToUtf8(Expr + ': ' + StrPas(Buf)))
+    else Res.Fail(IdeToUtf8(Expr) + ' cannot be evaluated.');
+  end;
+end;
+
+end.

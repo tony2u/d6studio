@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTextDiff;
 
-{ D7 Studio - the differences between two texts, as the History tab shows them.
+{ D6 Studio - the differences between two texts, as the History tab shows them.
 
   Line by line: the lines that occur once in each text and keep their order anchor the comparison
   (a patience diff), between the anchors - and where there are none - Myers' algorithm finds a
@@ -116,92 +116,20 @@ function WordDiff(const A, B: string; out SpansA, SpansB: TDiffSpans): Boolean;
 { a line with each run of spaces and tabs as one space and none at its ends }
 function NormalizeBlanks(const S: string): string;
 
-{ a string as a number (FNV-1a): the lines' and words' table; a file's folder in the history }
-function TextHash(const S: string): Cardinal;
-
 { the work a comparison may do before it takes the rest as replaced (steps of Myers' snakes) }
 var
   DiffWorkLimit: Integer = 40000000;
 
 implementation
 
+uses
+  SdHash;
+
 const
   Blanks = [' ', #9];
 
 type
   TBoolArray = array of Boolean;
-
-  { equal strings get equal numbers: the lines (words) are compared as numbers }
-  TInterner = class
-  private
-    FKeys: array of string;
-    FCount: Integer;
-    FTable: TIntArray;            // a slot holds a key's number + 1; 0 an empty slot
-    FMask: Integer;
-    procedure Grow;
-  public
-    constructor Create(Capacity: Integer);
-    function Id(const S: string): Integer;
-    property Count: Integer read FCount;
-  end;
-
-function TextHash(const S: string): Cardinal;
-var
-  I: Integer;
-begin
-  Result := 2166136261;
-  for I := 1 to Length(S) do
-    Result := (Result xor Ord(S[I])) * 16777619;
-end;
-
-constructor TInterner.Create(Capacity: Integer);
-var
-  Size: Integer;
-begin
-  inherited Create;
-  Size := 64;
-  while Size < Capacity * 2 do Size := Size * 2;
-  SetLength(FTable, Size);
-  FMask := Size - 1;
-  SetLength(FKeys, Capacity + 16);
-end;
-
-procedure TInterner.Grow;
-var
-  I, Slot: Integer;
-begin
-  SetLength(FTable, 0);
-  SetLength(FTable, (FMask + 1) * 2);
-  FMask := (FMask + 1) * 2 - 1;
-  for I := 0 to FCount - 1 do
-  begin
-    Slot := Integer(TextHash(FKeys[I]) and Cardinal(FMask));
-    while FTable[Slot] <> 0 do Slot := (Slot + 1) and FMask;
-    FTable[Slot] := I + 1;
-  end;
-end;
-
-function TInterner.Id(const S: string): Integer;
-var
-  Slot: Integer;
-begin
-  Slot := Integer(TextHash(S) and Cardinal(FMask));
-  while FTable[Slot] <> 0 do
-  begin
-    if FKeys[FTable[Slot] - 1] = S then
-    begin
-      Result := FTable[Slot] - 1;
-      Exit;
-    end;
-    Slot := (Slot + 1) and FMask;
-  end;
-  if FCount = Length(FKeys) then SetLength(FKeys, FCount * 2 + 16);
-  FKeys[FCount] := S;
-  FTable[Slot] := FCount + 1;
-  Result := FCount;
-  Inc(FCount);
-  if FCount * 2 > FMask then Grow;
-end;
 
 function NormalizeBlanks(const S: string): string;
 var

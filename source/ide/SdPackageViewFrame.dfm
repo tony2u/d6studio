@@ -33,6 +33,7 @@ inherited SdPackageView: TSdPackageView
     Caption = 'Package'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 2

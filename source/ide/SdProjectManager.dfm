@@ -23,6 +23,7 @@ inherited ProjectManagerView: TProjectManagerView
     Caption = 'Project Manager'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0
@@ -124,6 +125,20 @@ inherited ProjectManagerView: TProjectManagerView
       ImageIndex = 34
       OnExecute = CommandExecute
     end
+    object aPMBuildConfigs: TAction
+      Category = 'Project'
+      Caption = 'Configuration &Manager...'
+      Hint = 'The build configurations of the selected project'
+      ImageIndex = 313
+      OnExecute = CommandExecute
+    end
+    object aPMBuildAllConfigs: TAction
+      Category = 'Project'
+      Caption = 'Buil&d All Configurations'
+      Hint = 'Build the selected project in each of its build configurations'
+      ImageIndex = 127
+      OnExecute = CommandExecute
+    end
     object aPMViewSource: TAction
       Category = 'Project'
       Caption = '&View Source'
@@ -175,6 +190,16 @@ inherited ProjectManagerView: TProjectManagerView
     object pmProjP2: TMenuItem
       Action = aPMOptions
     end
+    object pmProjConfigSep: TMenuItem
+      Caption = '-'
+    end
+    object pmProjConfigs: TMenuItem
+      Caption = 'Build Confi&guration'
+      ImageIndex = 313
+    end
+    object pmProjConfigManager: TMenuItem
+      Action = aPMBuildConfigs
+    end
     object pmProjP3: TMenuItem
       Caption = '-'
     end
@@ -186,6 +211,9 @@ inherited ProjectManagerView: TProjectManagerView
     end
     object pmProjP5: TMenuItem
       Action = aPMBuild
+    end
+    object pmProjBuildAllConfigs: TMenuItem
+      Action = aPMBuildAllConfigs
     end
     object pmProjP6: TMenuItem
       Action = aPMViewSource

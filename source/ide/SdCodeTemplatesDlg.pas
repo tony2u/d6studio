@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCodeTemplatesDlg;
 
-{ D7 Studio - Editor Options | Source Options | Edit Code Templates: Delphi 7's Code Templates
+{ D6 Studio - Editor Options | Source Options | Edit Code Templates: Delphi 7's Code Templates
   dialog: the templates with their shortcut
   names and descriptions, the code of the one chosen in an editor ("|" where the caret goes), Add,
   Edit, Delete, Import and Export of .dci files. The templates: SdCodeTemplates. }

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdHints;
 
-{ D7 Studio - the hints. Every hint has the look of D7 Studio's menus: the
+{ D6 Studio - the hints. Every hint has the look of D6 Studio's menus: the
   window's ground, a flat 1 px border, square corners, Windows' drop shadow and room around the
   text; it appears at once, without a fade. TSdHintWindow is the VCL's hint window
   (HintWindowClass: the hints of the tool buttons and the controls, the form designer's names);
@@ -168,7 +168,7 @@ type
     function DebugText: string;
   end;
 
-{ D7 Studio's hint window for the VCL (HintWindowClass) on the window's ground: once, at the start }
+{ D6 Studio's hint window for the VCL (HintWindowClass) on the window's ground: once, at the start }
 procedure InstallHintWindow;
 { a run of S at the end of Runs (it continues the last one when it looks the same) }
 procedure AddTipRun(var Runs: TTipRuns; const S: string; Color: TColor; Style: TFontStyles; Code: Boolean;
@@ -317,7 +317,7 @@ begin
   Result := Chars * TM.tmAveCharWidth;
 end;
 
-{ the colours of code in a tip: the editor theme's while its ground is light, else D7 Studio's
+{ the colours of code in a tip: the editor theme's while its ground is light, else D6 Studio's
   Light theme's - a tip has the window's ground }
 procedure TipColors(var C: TEditorColors);
 begin
@@ -1301,15 +1301,9 @@ begin
 end;
 
 procedure TSdValueTip.WMMouseMove(var Message: TWMMouseMove);
-var
-  T: TTrackMouseEvent;
 begin
   SetHotRow(RowAt(Message.YPos));
-  T.cbSize := SizeOf(T);
-  T.dwFlags := TME_LEAVE;
-  T.hwndTrack := Handle;
-  T.dwHoverTime := 0;
-  TrackMouseEvent(T);
+  UITrackMouseLeave(Handle);
 end;
 
 procedure TSdValueTip.WMMouseLeave(var Message: TMessage);

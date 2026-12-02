@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDebugUI;
 
-{ D7 Studio - debugger front end: owns the TDebugger engine and drives the docked debug views
+{ D6 Studio - debugger front end: owns the TDebugger engine and drives the docked debug views
   (call stack, local variables, watches, breakpoints, event log). The views are controls of
   the main form (SdMain.dfm). }
 
@@ -17,7 +17,8 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls, SdUI, SdDialogs, SdDbgEval,
-  SdDbgEngine, SdDebuggerOptions, SdDebugViews, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdSourceBPDlg, SdWatchEditDlg;
+  SdDbgEngine, SdDbgTarget, SdDebuggerOptions, SdDebugViews, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdSourceBPDlg,
+  SdWatchEditDlg;
 
 type
   TDebugLocationEvent = procedure(const FileName: string; Line: Integer) of object;
@@ -25,8 +26,9 @@ type
     shows no dialog }
   TEditBreakpointEvent = function(BP: TDbgBreakpoint; KeyChanges: Boolean): Boolean of object;
   { the types the source declares for Exprs at FileName's line Line (the frame shown): Types gets a
-    name for each, in their order ('' unknown) }
-  TDeclaredTypesEvent = procedure(const FileName: string; Line: Integer; Exprs, Types: TStrings) of object;
+    name for each, in their order ('' unknown) - one of Bases when the type is an alias of it }
+  TDeclaredTypesEvent = procedure(const FileName: string; Line: Integer; Exprs, Types: TStrings;
+    const Bases: array of string) of object;
 
   { what is behind a row of a tree: its expression, its value, the swatch before the value }
   TNodeText = record
@@ -55,6 +57,7 @@ type
   private
     FOwner: TForm;
     FDbg: TDebugger;
+    FSessionIgnored: TStringList;    // the next session's exception classes to ignore besides the options'
     FCallStack: TListBox;
     FLocals: TTreeView;
     FWatchView: TSdWatchView;       // the Watch List: its rows are FWatches
@@ -88,12 +91,15 @@ type
     FAddressFunc: TAddressFunc;
     FClearTimer: TTimer;            // the views empty only when the program keeps running (no blink at a step)
     FOnRunning: TNotifyEvent;
+    FOnLogEvent: TDbgLogEvent;
     FStopCount: Integer;
     FStopReason: TDbgStopReason;
     FOnEditBreakpoint: TEditBreakpointEvent;
     FOnDeclaredTypes: TDeclaredTypesEvent;
     FDeclKey: string;               // the stop and frame FDeclTypes are of
     FDeclTypes: TStringList;        // the expressions asked for there, Objects their date type (0: none)
+    FMachineChosen: Boolean;        // UseMachine chose the next session's machine (else: this one)
+    procedure TakeMachine;
     procedure DbgStateChange(Sender: TObject);
     procedure PrepareSession(SourceDirs: TStrings);
     procedure ClearTimerTick(Sender: TObject);
@@ -162,12 +168,24 @@ type
     { the thread inspected from now on, its place shown (a double click in Thread Status) }
     function ShowThread(ThreadId: Cardinal): Boolean;
     { session }
+    { the exception classes the next session (Run, Attach) ignores besides Debugger Options' - a test host's failed
+      checks -; emptied as it starts }
+    function SessionIgnored: TStrings;
     { Env: the program's environment block ('' = the IDE's; Run | Parameters | Environment Block) }
     function Run(const Exe, Params, WorkDir: string; SourceDirs: TStrings; StopAtEntry: Boolean;
       const Env: string = ''): Boolean;
     { Run | Attach to Process: a session with the running process Pid; Detach From Program ends
       a session and lets the program run on }
     function Attach(Pid: Cardinal; SourceDirs: TStrings): Boolean;
+    { the machine of the next session (Run, Attach): '' this one, else the remote debugger agent at Host
+      ('host' or 'host:port'), connected now - or the connection to it kept from before; RemoteExe: the
+      program's path there (Run). False, with Error, when the agent cannot be reached; only while no session runs.
+      A session started without it runs on this machine }
+    function UseMachine(const Host, RemoteExe: string; out Error: string): Boolean;
+    { the processes of the machine at Host ('' this one) as Attach to Process lists them }
+    function MachineProcesses(const Host: string; out List: TDbgProcessList; out About, Error: string): Boolean;
+    { UseMachine's choice dropped: the session it was for does not start (the next one runs here) }
+    procedure ForgetMachine;
     procedure Detach;
     { not "Continue": inside this class that name would hide System.Continue in every loop }
     procedure Resume;
@@ -223,7 +241,7 @@ type
     procedure AddBreakpoints(Ini: TStrings);
     { evaluation }
     { the text of Expr's value in the frame shown, without calls (the address of Goto Address and
-      of the address and data breakpoints, TMainForm.ParseAddress) }
+      of the address and data breakpoints, TAppBuilder.ParseAddress) }
     function EvalValue(const Expr: string; var Value: string): Boolean;
     { the editor's value tip (SdHints.TSdValueTip), in the frame shown, without calls: Expr's value,
       the rows of an item of it that is opened (its members, its elements, what it points to) }
@@ -297,6 +315,9 @@ type
     { the program has been running for a moment (a step is over before): what shows the last stop
       goes now - the views here, the execution point in the editor (the main form) }
     property OnRunning: TNotifyEvent read FOnRunning write FOnRunning;
+    { every line of the engine's log as it comes, before the Event Log's options choose what it shows: the
+      Diagnostic Tools' events (exceptions, debug strings) }
+    property OnLogEvent: TDbgLogEvent read FOnLogEvent write FOnLogEvent;
     { the address an address text names (the breakpoint dialogs): the main form's }
     property AddressFunc: TAddressFunc read FAddressFunc write FAddressFunc;
   end;
@@ -309,7 +330,7 @@ function FrameHeader(const F: TDbgFrame): string;
 implementation
 
 uses
-  CommCtrl, SdFileNames, SdEvalDlg, SdSettings, SdCrashLog;
+  CommCtrl, SdFileNames, SdEvalDlg, SdSettings, SdCrashLog, SdSysInfo, SdDiag, SdDbgRemote;
 
 function FrameHeader(const F: TDbgFrame): string;
 begin
@@ -403,6 +424,7 @@ constructor TDebugController.Create(AOwner: TForm);
 begin
   inherited Create;
   FOwner := AOwner;
+  FSessionIgnored := TStringList.Create;
   FGroups := TStringList.Create;
   ClearWatchGroups;
   FLocalTexts := TNodeTexts.Create;
@@ -426,6 +448,7 @@ end;
 
 destructor TDebugController.Destroy;
 begin
+  FSessionIgnored.Free;
   FClearTimer.Free;
   FDbg.OnStateChange := nil;
   FDbg.OnStop := nil;
@@ -592,6 +615,8 @@ begin
   { Debugger Options: Language Exceptions, OS Exceptions }
   FDbg.StopOnDelphiExceptions := DebuggerOptions.StopOnDelphi;
   IgnoredExceptionNames(FDbg.IgnoredExceptions);
+  FDbg.IgnoredExceptions.AddStrings(FSessionIgnored);
+  FSessionIgnored.Clear;
   SetLength(Rules, Length(DebuggerOptions.OSExceptions));
   for I := 0 to High(Rules) do
   begin
@@ -603,9 +628,15 @@ begin
   FDbg.SetOSRules(Rules);
 end;
 
+function TDebugController.SessionIgnored: TStrings;
+begin
+  Result := FSessionIgnored;
+end;
+
 function TDebugController.Run(const Exe, Params, WorkDir: string; SourceDirs: TStrings; StopAtEntry: Boolean;
   const Env: string): Boolean;
 begin
+  TakeMachine;
   PrepareSession(SourceDirs);
   FDbg.StopAtEntry := StopAtEntry;
   FDbg.Environment := Env;
@@ -617,12 +648,81 @@ end;
 
 function TDebugController.Attach(Pid: Cardinal; SourceDirs: TStrings): Boolean;
 begin
+  TakeMachine;
   PrepareSession(SourceDirs);
   FDbg.StopAtEntry := False;
   Result := FDbg.Attach(Pid);
   if not Result then
     MessageBox(FOwner.Handle, PChar('Unable to attach to the process:'#13#10 + FDbg.LastError), 'Error',
       MB_OK or MB_ICONERROR);
+end;
+
+function TDebugController.UseMachine(const Host, RemoteExe: string; out Error: string): Boolean;
+var
+  RT: TDbgRemoteTarget;
+begin
+  Result := not Active;
+  Error := '';
+  if not Result then
+  begin
+    Error := 'A program is already being debugged';
+    Exit;
+  end;
+  FDbg.RemoteExeName := '';
+  if Trim(Host) = '' then
+  begin
+    if FDbg.Target.IsRemote then FDbg.Target := nil;
+    FMachineChosen := True;
+    Exit;
+  end;
+  { the connection to that agent kept from before while it still answers (the agent may have been restarted), else a
+    new one }
+  if not ((FDbg.Target is TDbgRemoteTarget) and TDbgRemoteTarget(FDbg.Target).IsAt(Host) and
+    not TDbgRemoteTarget(FDbg.Target).Lost and TDbgRemoteTarget(FDbg.Target).Alive) then
+  begin
+    { an agent serves one client: the connection to another one goes first }
+    if FDbg.Target.IsRemote then FDbg.Target := nil;
+    RT := TDbgRemoteTarget.ConnectTo(Host, Error);
+    Result := RT <> nil;
+    if not Result then Exit;
+    FDbg.Target := RT;
+    AddLogKind('Remote: ' + RT.Description, ekProcess);
+    AddHistory(Settings, RemoteMachinesHistory, Trim(Host));
+  end;
+  FDbg.RemoteExeName := RemoteExe;
+  FMachineChosen := True;
+end;
+
+procedure TDebugController.ForgetMachine;
+begin
+  FMachineChosen := False;
+  FDbg.RemoteExeName := '';
+end;
+
+{ the machine UseMachine chose for this session, else this one }
+procedure TDebugController.TakeMachine;
+var
+  Error: string;
+begin
+  if not FMachineChosen then UseMachine('', '', Error);
+  FMachineChosen := False;
+end;
+
+function TDebugController.MachineProcesses(const Host: string; out List: TDbgProcessList; out About, Error: string): Boolean;
+begin
+  List := nil;
+  About := '';
+  Result := UseMachine(Host, '', Error);
+  if Result then
+  begin
+    List := FDbg.Target.ListProcesses;
+    if FDbg.Target is TDbgRemoteTarget then
+      About := TDbgRemoteTarget(FDbg.Target).Description
+    else
+      About := Format('%s, %s (this computer)', [ComputerName, WindowsDescription]);
+  end;
+  { listed only: the next session chooses its machine itself (the connection stays for it) }
+  FMachineChosen := False;
 end;
 
 procedure TDebugController.Detach;
@@ -756,6 +856,7 @@ const
 var
   S: string;
 begin
+  if Assigned(FOnLogEvent) then FOnLogEvent(Self, Kind, Text);
   if (Kind <> lkException) and not DebuggerOptions.LogKinds[Kinds[Kind]] then Exit;
   S := Prefix[Kind] + Text;
   { a debug string is the program's text: it has no process info to take away ("Done. Process
@@ -788,8 +889,11 @@ begin
   FExecLine := 0;
   ForgetWatchPlaces;
   ClearViews;
-  { a detached program runs on (the engine logged the detach) }
-  if DebuggerOptions.LogKinds[ekProcess] and not FDbg.Detached then
+  { a detached program runs on (the engine logged the detach); one of another machine whose agent was lost too }
+  if (FDbg.Target is TDbgRemoteTarget) and TDbgRemoteTarget(FDbg.Target).Lost then
+    AddLogKind(Format('Remote: %s - the program runs on there without the debugger',
+      [TDbgRemoteTarget(FDbg.Target).LostError]), ekProcess)
+  else if DebuggerOptions.LogKinds[ekProcess] and not FDbg.Detached then
     AddLogKind(Format('Process terminated with exit code %d', [ExitCode]), ekProcess);
   if Assigned(FOnStateChange) then FOnStateChange(Self);
 end;
@@ -2505,7 +2609,7 @@ begin
         Ask.Add(Vars[I].Expr);
     if Ask.Count > 0 then
     begin
-      FOnDeclaredTypes(F.FileName, F.Line, Ask, Types);
+      FOnDeclaredTypes(F.FileName, F.Line, Ask, Types, DateTypes);
       for I := 0 to Ask.Count - 1 do
       begin
         K := 0;

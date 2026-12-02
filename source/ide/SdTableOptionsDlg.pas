@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTableOptionsDlg;
 
-{ D7 Studio - the To-Do List's Table Properties: Delphi 7's,
+{ D6 Studio - the To-Do List's Table Properties: Delphi 7's,
   for Copy As | HTML Table (SdTodo's TSdTodoTable).
   Table: caption, border width, width in percent, cell spacing and padding, background colour,
   alignment; Columns: the six columns (listed by their own names, as Delphi lists them) with

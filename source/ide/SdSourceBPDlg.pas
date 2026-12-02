@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSourceBPDlg;
 
-{ D7 Studio - Delphi 7's breakpoint dialogs (Run | Add Breakpoint, the Breakpoints view's Add and
+{ D6 Studio - Delphi 7's breakpoint dialogs (Run | Add Breakpoint, the Breakpoints view's Add and
   Properties): Add Source Breakpoint, and in the same form its relatives
   Add Address Breakpoint and Add Data Breakpoint, which have the same rows
   with other labels: Address instead of the file name, no line (address) or Length in its place

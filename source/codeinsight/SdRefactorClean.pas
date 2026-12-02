@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRefactorClean;
 
-{ D7 Studio - the refactorings that clean code up: Remove With (the names a with statement gives
+{ D6 Studio - the refactorings that clean code up: Remove With (the names a with statement gives
   named through its expressions), Clean Uses (the units a unit does without out of its uses clauses,
   those only its implementation needs moved there), Safe Delete (a declaration nothing names taken
   out) and Const Parameters (the parameters a routine never changes made const). As SdRefactor's:
@@ -853,8 +853,7 @@ begin
       { the class, its forward declarations, the bodies of its methods and the comment that marks them }
       AddBlock(Info.FileName, Src, S.DeclStart, S.FullEnd);
       for K := 0 to RT.N - 4 do
-        if RT.IsId(K, Info.Name) and (RT.T[K].Start <> S.DeclStart) and RT.IsSy(K + 1, syEqual) and
-          RT.IsKw(K + 2, kwClass) and RT.IsSy(K + 3, sySemicolon) then
+        if ClassForwardAt(RT, K, Info.Name, S.DeclStart) then
           AddBlock(Info.FileName, Src, RT.T[K].Start, RT.EndOf(K + 3));
       U.GetImpls(L, Info.Name, '');
       A := MaxInt;

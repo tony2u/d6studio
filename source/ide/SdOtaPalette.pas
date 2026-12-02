@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,14 +9,14 @@
 
 unit SdOtaPalette;
 
-{ D7 Studio - Delphi 7's component palette as experts reach it.
+{ D6 Studio - Delphi 7's component palette as experts reach it.
   Experts read Delphi's palette through its main form, past the Open Tools API:
   Application.FindComponent('AppBuilder'), then the components TabControl (the pages: Tabs,
   TabIndex, OnChange) and Palette (the tools of the page shown, through the published properties
   of Palettes.TPalette: SelectedIndex, PalToolCount, SelectedToolName, SelectedTool, Selector,
   OnChange). CompBar lists every component so, and drops one by choosing its tool and clicking
   on the form.
-  D7 Studio has no palette (the Components view replaced it). TSdIdePalette makes the two with
+  D6 Studio has no palette (the Components view replaced it). TSdIdePalette makes the two with
   Delphi's names, owned by the main form, in a panel that is never shown - an expert that sets
   TabControl.Visible shows nothing -, and fills them from SdDesignHost's palette: the pages and
   tools the Components view shows, hidden ones left out. A tool chosen through them is placed by

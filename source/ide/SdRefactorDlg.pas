@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,14 +9,14 @@
 
 unit SdRefactorDlg;
 
-{ D7 Studio - what a refactoring asks before it shows its changes: a name, a type, the visibility
+{ D6 Studio - what a refactoring asks before it shows its changes: a name, a type, the visibility
   of a new member, one choice of the refactoring's own, the value it is about (read only), a check
   box. The rows a refactoring does not ask for are hidden and the ones below move up. }
 
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls;
+  Windows, Messages, SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls, SdInputDlg;
 
 type
   TRefDlgRow = (rrName, rrType, rrAccess, rrChoice, rrValue, rrCheck);
@@ -24,7 +24,9 @@ type
 
   { what a refactoring asks: Rows - the rows shown; Access - as the Code Explorer's (0 published,
     1 private, 2 protected, 3 public); Choices - the choice row's items, one per line; ValueCaption,
-    Value - the read-only row; CheckCaption, Checked - the check box }
+    Value - the read-only row; CheckCaption, Checked - the check box; NameCheck - what is wrong with
+    the name typed ('' nothing; nil: it must be a new Pascal identifier). The dialog also asks other
+    questions of a name and a choice (a new build configuration) }
   TRefDlgData = record
     Caption: string;
     Rows: TRefDlgRows;
@@ -35,6 +37,7 @@ type
     ValueCaption, Value: string;
     CheckCaption: string;
     Checked: Boolean;
+    NameCheck: TInputCheck;
   end;
 
   TRefactorDlg = class(TForm)
@@ -57,6 +60,7 @@ type
     procedure btnOKClick(Sender: TObject);
   private
     FRows: TRefDlgRows;
+    FNameCheck: TInputCheck;
     procedure Arrange;
   public
     class function Execute(AOwner: TComponent; var Data: TRefDlgData): Boolean;
@@ -90,8 +94,14 @@ begin
 end;
 
 procedure TRefactorDlg.btnOKClick(Sender: TObject);
+var
+  Err: string;
 begin
-  if (rrName in FRows) and not DialogValid(Self, CheckNewName(Trim(edName.Text)), edName) then Exit;
+  if rrName in FRows then
+  begin
+    if Assigned(FNameCheck) then Err := FNameCheck(Trim(edName.Text)) else Err := CheckNewName(Trim(edName.Text));
+    if not DialogValid(Self, Err, edName) then Exit;
+  end;
   if (rrType in FRows) and not DialogValid(Self, Trim(edType.Text) <> '', 'Give it a type', edType) then Exit;
   ModalResult := mrOk;
 end;
@@ -128,6 +138,7 @@ begin
   D := TRefactorDlg.Create(AOwner);
   try
     D.FRows := Data.Rows;
+    D.FNameCheck := Data.NameCheck;
     D.Caption := Data.Caption;
     D.edName.Text := Data.Name;
     D.edType.Text := Data.TypeName;

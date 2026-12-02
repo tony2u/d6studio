@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdImportDlg;
 
-{ Tools | Import Delphi 7 Settings (offered once at D7 Studio's first start too): what of Delphi 7's
-  settings that D7 Studio keeps apart to take into D7 Studio's, as a tree with check boxes - the groups
+{ Tools | Import Delphi 7 Settings (offered once at D6 Studio's first start too): what of Delphi 7's
+  settings that D6 Studio keeps apart to take into D6 Studio's, as a tree with check boxes - the groups
   (SdImportCore.ImportGroups), their parts (ImportParts) and, below the parts that have them, the
   items of Delphi 7's settings (ListItems: its tools); a node's box is mixed when only some of the
   nodes below it are checked -, and Import. A part is
@@ -19,7 +19,7 @@ unit SdImportDlg;
 
   Each import writes its report, whose first lines name the folders and keys (SdImportCore's
   variables, which Execute sets), to import.log beside D6Studio.ini. One that succeeds closes the
-  dialog (Execute: True - the imported settings count from D7 Studio's next start); one that fails
+  dialog (Execute: True - the imported settings count from D6 Studio's next start); one that fails
   shows the report below the tree (mmReport, which then takes the lower part of the tree's place)
   and the dialog stays. Cancel closes it at once. }
 
@@ -59,7 +59,7 @@ type
     procedure SaveReport;
     procedure ShowReport;
   public
-    { from Delphi 7 (its key under HKEY_CURRENT_USER; its folder: the key's RootDir) into D7 Studio (its
+    { from Delphi 7 (its key under HKEY_CURRENT_USER; its folder: the key's RootDir) into D6 Studio (its
       folder, the folder of its D6Studio.ini; with or without a trailing backslash); True: imported }
     class function Execute(AOwner: TComponent; const AStudioRoot, ASettingsDir: string): Boolean;
   end;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,14 +9,14 @@
 
 unit SdDesignWin;
 
-{ D7 Studio - Borland's design-time windows: the action list editor, the collection editor,
+{ D6 Studio - Borland's design-time windows: the action list editor, the collection editor,
   the menu designer, the fields editor ... (descendants of DesignWindows.TDesignWindow).
 
   They are forms of the design packages and they float, exactly as they do in Delphi. They are
   NOT docked into the main window - the user's explicit decision, and the one exception to the
   single-window model.
 
-  What the shell adds, because D7 Studio is one big window where Delphi is many small ones:
+  What the shell adds, because D6 Studio is one big window where Delphi is many small ones:
 
   * The main window owns them (Win32 owner): they stay in front of it - one works in such a
     window and in the Object Inspector at the same time - are minimised with it and have no

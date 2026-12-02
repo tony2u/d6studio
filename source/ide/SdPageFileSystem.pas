@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPageFileSystem;
 
-{ D7 Studio - a page's file read and written through a file system other than the disk: an
+{ D6 Studio - a page's file read and written through a file system other than the disk: an
   expert's IOTAFileSystem (the Open Tools API). A page keeps the file system's ID
   (TEditorPage.FileSystem); for each read, write or check an object of the file system is made
   (PageFileSystemOf) and freed again, so that nothing of an expert's is kept past the call. }

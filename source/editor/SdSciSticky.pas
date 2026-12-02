@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSciSticky;
 
-{ D7 Studio - the code editor's sticky scroll (Editor Options | Display | Sticky scroll): the first
+{ D6 Studio - the code editor's sticky scroll (Editor Options | Display | Sticky scroll): the first
   lines of the scopes around the first line in view - a section, a class, a routine, a statement
   block - that have scrolled out at the top stay drawn over the top of the text, outer ones first.
 

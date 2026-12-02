@@ -1,0 +1,778 @@
+; D6 Studio's help: the IDE - getting started, the main window, its dock, desktops, file area and tools
+
+@topic main
+@title Welcome to D6 Studio
+@keywords D6 Studio; D6 Studio, overview; Welcome to D6 Studio; help, D6 Studio
+@see whats_new; using_help; setup; main_window
+
+D6 Studio is an integrated development environment for Borland Delphi 7 projects, written in Delphi 7. It takes the place of Delphi 7's own IDE: it compiles with Delphi 7's compiler, loads Delphi 7's design packages and experts, and keeps Delphi 7's menus in their order, its default keys and key mappings, its option pages and its dialog boxes. Its Setup also modernizes the installed Delphi 7's RTL and VCL in place: Unicode through UTF-8, per-monitor DPI awareness and the current Windows API.
+
+This help describes D6 Studio's IDE: its windows and views, its menus' commands, its dialog boxes and option pages, and the tools it brings. Each dialog box, option page and view has a topic of its own, which F1 opens while the keyboard is there.
+
+# Where to start
+- [[whats_new|What D6 Studio adds to Delphi 7]]: an overview, area by area, with a link to each feature.
+- [[setup|Installing D6 Studio]]: what Setup changes in Delphi 7, updating and uninstalling.
+- [[modern_rtl|The modernized RTL/VCL]]: what your programs get from the patched RTL and VCL.
+- [[shared_settings|D6 Studio's settings and Delphi 7's]]: what both IDEs share, and [[import_settings|importing]] the rest of Delphi 7's settings.
+- [[using_help|Getting help]]: the Help menu and F1.
+
+# The IDE
+The [[main_window|main window]] holds the code editor and the form designer as pages of its [[file_area|file area]], and every view in its [[docking|dock]]. [[desktops|Desktops]] keep arrangements of the views under a name. [[ide_insight|IDE Insight]] finds any command, file, option, component or desktop by its name. The [[file_explorer|File Explorer]] shows the project's folders, the [[bookmarks_view|Bookmarks view]] the bookmarks of every open file.
+
+# The code editor
+The [[code_editor|Code editor]] with its [[editor_options|Editor Options]]: [[encodings|file encodings]], colour themes, the [[navigation_bar|navigation bar]], the [[minimap|minimap]] and [[sticky_scroll|sticky scroll]], [[error_insight|Error Insight]], [[quick_fixes|quick fixes]] and [[code_inspections|code inspections]], [[code_lens|Code Lens]], [[peek_definition|Peek Definition]], the [[history_tab|History tab]], the [[diagram_tab|Diagram tab]], the [[markdown_preview|Markdown preview]] and the [[macros|macro recorder]].
+
+# Code tools
+[[refactoring|Refactoring]] and the [[refactorings_view|Refactorings view]], [[call_hierarchy|Call Hierarchy]], [[type_hierarchy|Type Hierarchy]], the [[browser|Browser]], [[metrics|code metrics]], the [[formatter|source formatter]], the [[code_explorer|Code Explorer]] and the [[todo_list|To-Do List]].
+
+# Designing and building
+The [[form_designer|Form designer]], the [[object_inspector|Object Inspector]], the [[components_view|Components view]], the [[project_manager|Project Manager]], [[project_options|Project Options]], [[resources|resources]] and [[env_options|Environment Options]].
+
+# Debugging, profiling and experts
+The [[debugger|integrated debugger]], [[memory_leaks|memory leaks]], the [[profiler|profiler]], [[experts|experts]], the [[ai_assistant|AI assistant]], [[git_expert|Git]], the [[ota|Open Tools API]] and the [[w11_components|Windows 11 components]].
+
+@topic whats_new
+@title What D6 Studio adds to Delphi 7
+@keywords What's new; D6 Studio, compared with Delphi 7; new features; Delphi 7 IDE, differences
+@see main; modern_rtl; setup
+
+D6 Studio keeps what your hands know from Delphi 7's IDE: its menus, its default keys and its seven key mappings, its option pages and dialog boxes, the Code Explorer and the Project Manager. This topic lists, area by area, what it adds. Each item leads to its topic.
+
+# The look
+- Every control is drawn with Windows' visual styles; list and tree views look like Explorer's, and borders are one flat line. Menus and the tool bar are flat, with an icon column and the shortcuts at the right.
+- The docked group that has the keyboard shows its caption in the title bars' colour; the others are grey. Hints are white and flat.
+- A user interface font of your choice, modern icons, and no flicker while views fill, resize or switch. See [[env_preferences|Preferences]].
+
+# The main window
+- One window: the code editor and the form designer are pages of the main window, and every tool view docks in it. See [[main_window|Main window]].
+- Docking areas at the left, right and bottom, inside the editor area and across the whole window; tabbed groups, side-by-side columns, dock guides while you drag, auto hide and floating groups. See [[docking|Docking views]].
+- Desktops on the tool bar or on the title bar, and a Desktops dialog box that saves, updates, renames and deletes them. See [[desktops|Desktops]].
+- File tabs that you can reorder, with a close box and a mark for modified files; Back and Forward remember every jump; the Tabs menu. See [[file_area|File area]].
+- A page bar above every page and one way to zoom every view. See [[page_bar_zoom|Page bar and zoom]].
+- IDE Insight (Ctrl+.) finds commands, files, options and their settings, components and desktops. See [[ide_insight|IDE Insight]].
+- The Components view in place of the component palette. See [[components_view|Components view]].
+- Search results in a view of their own, and Replace in Files. See [[search_results|Search Results]] and [[find_in_files|Find in Files]].
+- The Browser works without a compile. See [[browser|Browser]].
+- Resources of the project in the IDE: bitmaps, icons, cursors, string tables, version information, the manifest. See [[resources|Resources]].
+
+# Dialog boxes and options
+- Environment, Editor, Debugger and Formatter Options in one dialog box with a tree of the pages; Project Options in the same form. See [[env_options|Environment Options]] and [[project_options|Project Options]].
+- Dialog boxes open on the window they came from; boxes of file and folder names complete what you type and take names dropped from Explorer.
+
+# The code editor
+- Files in any encoding, each kept in its own. See [[encodings|Encodings]].
+- Colour themes, names coloured by kind, the navigation bar, code folding, line numbers and change bars, highlighting, markers on the scroll bar, a minimap and sticky scroll. See [[code_editor|Code editor]], [[ed_color|Color]], [[navigation_bar|Navigation bar]], [[minimap|Minimap]] and [[sticky_scroll|Sticky scroll]].
+- Typing aids, multiple carets, line and selection commands, a macro recorder with a macro library, and the Bookmarks view. See [[ed_typing|Typing]], [[macros|Macros]] and [[bookmarks_view|Bookmarks view]].
+- The History tab keeps the versions of every file; the Diagram tab draws the classes and the units' uses; the Preview tab shows Markdown files. See [[history_tab|History tab]], [[diagram_tab|Diagram tab]] and [[markdown_preview|Markdown preview]].
+
+# Code insight
+- Error Insight, quick fixes, unused code faded and code inspections. See [[error_insight|Error Insight]], [[quick_fixes|Quick fixes]] and [[code_inspections|Code inspections]].
+- Code Lens, Call Hierarchy, Type Hierarchy and override markers, Peek Definition, parameter names in the line, completion while you type and from units not yet used. See [[code_lens|Code Lens]], [[call_hierarchy|Call Hierarchy]], [[type_hierarchy|Type Hierarchy]], [[peek_definition|Peek Definition]], [[parameter_names|Parameter names]] and [[code_completion|Code completion]].
+
+# Refactoring, metrics and formatting
+- Rename, Extract Method, Change Parameters, Move to Unit and many more, each shown first in the Refactorings view. See [[refactoring|Refactoring]].
+- Code metrics after RAD Studio's QA Metrics. See [[metrics|Metrics]].
+- A source formatter with RAD Studio's options and presets. See [[formatter|Formatter]].
+
+# The form designer and the Object Inspector
+- Forms are designed in the main window in the frame they will have at run time; controls move and resize live; zoom, snap lines, undo and redo, the form positioner, and the designer's commands on its page bar. See [[form_designer|Form designer]].
+- Check boxes for Boolean values, pictures of values, readable values and Unicode values. See [[object_inspector|Object Inspector]].
+
+# Projects and compiling
+- The File Explorer; files dropped on the Project Manager; packages open beside the project group. See [[file_explorer|File Explorer]], [[project_manager|Project Manager]] and [[packages_beside_group|Packages beside the group]].
+- Build configurations: named sets of a project's compiler, linker and directory options - for debugging and for a release, say -, each project its own, chosen in the Project Manager. See [[build_configurations|Build configurations]].
+- Sources in UTF-8 or UTF-16 compile; resource scripts are compiled by brcc32.
+- Programs are per-monitor DPI aware by default, get a current manifest and a modern program header, and can target Windows 10 in UTF-8, Vista or XP. See [[target_windows|Target Windows]], [[dpi_awareness|DPI awareness]] and [[modern_header|Modern program header]].
+- Programs can report their unhandled exceptions, with every thread's stack, the modules and the system. See [[exception_reports|Exception reports]].
+
+# Debugging and profiling
+- Memory leaks in a view, values in the code, visualizers, objects and records opened as trees. See [[debugger|Debugger]], [[memory_leaks|Memory leaks]] and [[dbg_visualizers|Visualizers]].
+- A sampling profiler with heat in the editor. See [[profiler|Profiler]].
+
+# Files, settings and updates
+- Any character in the IDE, safe saving, and settings in one file per copy of D6 Studio.
+- Packages, experts, library, palette and templates shared with Delphi 7; the rest imported once. See [[shared_settings|D6 Studio's settings and Delphi 7's]] and [[import_settings|Tools|Import Delphi 7 Settings]].
+- A crash log and bug reports. See [[bug_report|Help|Create Bug Report]].
+- A help file of its own, with F1 in every dialog box, option page and view. See [[using_help|Getting help]].
+- Updates from the public releases. See [[updates|Updating D6 Studio]].
+
+# Experts
+- An expert manager on Environment Options; experts' windows dock like D6 Studio's own views. See [[experts|Experts]] and [[env_experts|Experts page]].
+- Two experts of D6 Studio's own: the AI assistant and Git. See [[ai_assistant|AI assistant]] and [[git_expert|Git]].
+- Components for programs in the style of Windows 11. See [[w11_components|Windows 11 components]].
+
+@topic using_help
+@title Getting help
+@keywords help, getting; F1 key; Help menu, D6 Studio; D6 Studio Help command; context-sensitive help
+@see main; main_window
+
+D6 Studio's help is the file `D6Studio.hlp`, which Setup puts in Delphi 7's Help folder. It describes the whole IDE: Help Topics shows its books, and its index and Find search its topics.
+
+# The Help menu
+
+| Command | Description |
+|---|---|
+| D6 Studio Help | Opens Help Topics of this help, at the tab you used last: Contents, Index or Find. |
+| Delphi Language Reference | Opens Delphi 7's reference of the Object Pascal language (`d7dlr.hlp`). |
+| Compiler Messages and Warnings | Opens Delphi 7's list of the compiler's errors, warnings and hints (`d7derrs.hlp`). |
+| Compiler Options and Directives | Opens Delphi 7's reference of the compiler's switches and directives (`d7dopts.hlp`). |
+| VCL Reference | Opens Delphi 7's reference of the VCL's classes, routines and types (`d7vcl.hlp`). |
+| Object and Component Reference | Opens Delphi 7's reference of its other components and objects (`d7ref.hlp`). |
+| Developer's Guide | A submenu of Delphi 7's guides: Programming with Delphi, Developing Database Applications, Creating Internet and Intranet Applications, Creating Custom Components and Developing COM-based Applications. Each opens that guide. |
+| Windows SDK | Opens Microsoft's Win32 Programmer's Reference, when Delphi 7 installed it. |
+| Check for Updates | Looks for a newer release of D6 Studio. See [[updates]]. |
+| Create Bug Report | Writes a report of the errors D6 Studio logged. See [[bug_report]]. |
+| D6 Studio in a Nutshell | Opens `FEATURES.md`, the list of what D6 Studio's IDE has that Delphi 7's IDE does not, on its Preview tab. |
+| Release Notes | Opens the release notes of D6 Studio on their Preview tab, at the heading of the version you have. See [[updates]]. |
+| About | Shows the version of D6 Studio, of Windows and of Delphi 7, and the licenses. See [[about_box]]. |
+
+This help describes the IDE. The commands between D6 Studio Help and Windows SDK open the reference files Delphi 7 installed in its Help folder, about the language, the compiler and the libraries your programs use.
+
+# F1
+Press F1 for help on the place where the keyboard is:
+- In a dialog box, on a page of an Options dialog box or in a view, F1 opens the topic of that dialog box, page or view. On a page with tabs it opens the topic of the tab shown.
+- In the Object Inspector F1 opens the VCL Reference at the property chosen; in the Object TreeView, at the class of the component chosen. The Help command of their context menus does the same.
+- In the Code editor F1 looks up the word at the cursor in Delphi 7's reference files - the language reference first, then the VCL Reference and the Object and Component Reference, the compiler options, the compiler messages and the developer's guides - and opens the first one whose index has it.
+
+Note: The help opens in Windows' WinHelp viewer. Windows 10 and later have only a stub of that viewer, so Setup installs Microsoft's viewer in its place. See [[setup]].
+
+@topic setup
+@title Installing D6 Studio
+@keywords Setup; installing D6 Studio; D6 Studio, installing; uninstalling D6 Studio; patch, applying to Delphi 7; requirements
+@see updates; modern_rtl; shared_settings; import_settings
+
+D6 Studio's Setup installs D6 Studio into the installed Delphi 7 and patches Delphi 7's RTL and VCL in place. Uninstalling D6 Studio puts Delphi 7 back as it was.
+
+# Requirements
+- An installed Delphi 7 with Update 1 (Delphi 7.1: Delphi 7's Help|About shows "Version 7.0 (Build 8.1)"), with or without the Database supplemental. Setup finds it through its registry key and stops, with Delphi 7 unchanged, when there is none, when its runtime packages are not Update 1's, or when a file it patches is not the file Borland shipped.
+- Windows 10 version 1903 or later, with the visual styles on. D6 Studio runs with UTF-8 as its code page.
+- Administrator rights.
+- No other D6 Studio installed. A D6 Studio that Setup installed into the same Delphi 7 is updated in place; any other one Setup offers to remove first.
+
+Close D6 Studio, Delphi 7, any WinHelp window and every program built with runtime packages before you run Setup or uninstall: while one of them runs, Setup names it and waits until you close it (Retry) or cancel.
+
+# What Setup changes in Delphi 7's folder
+- **The RTL and VCL are patched in place.** Setup carries none of Borland's files, only the differences: it makes each modernized file from Delphi 7's own, checks both by SHA-256 and puts the result in the original's place. It patches the runtime packages and `borlndmm.dll` in `Bin`, the DCUs and DCPs in `Lib` and `Lib\Debug`, the changed sources in `Source`, and the runtime packages in the 32-bit system folder where Delphi 7's installer put them there. The new units (`ModernMan`, `ModernManUtf8`, `Utf8Mode`, `ShellScaling`, `FastMM4` ...) come whole. See [[modern_rtl]].
+- **D6 Studio** goes into `Bin`: `D6Studio.exe`, its Scintilla editing component, `bugreport.exe`, the documents `README.md`, `FEATURES.md`, `RELEASE-NOTES.md` and `MODERNIZATION.md`, and the license.
+- **This help** goes into Delphi 7's `Help` folder.
+- **The UTF-8 compiler** `dcc32u8.exe`, Delphi 7's own `dcc32.exe` under another name with a manifest that starts it with UTF-8 as its code page, goes into `Bin`. D6 Studio compiles programs that run in UTF-8 with it. See [[target_windows]].
+- **Microsoft's WinHelp viewer** takes the place of Windows' stub of it, for every program. A Windows update may put the stub back; installing D6 Studio again brings the viewer back.
+- **Two demos** go into Delphi 7's `Demos` folder: ModernDemo, a tour of the modernized RTL/VCL, and OtaDemo, the Open Tools API demo.
+- **A backup.** Before it changes anything, Setup copies every file it will patch to `D6Studio\Backup` in Delphi 7's folder. An installation that does not finish puts back what it backed up.
+
+# Setup's pages
+Setup shows D6 Studio's license first. Its Components page lists what it installs besides D6 Studio, each part on by default; a part left out of an update is taken out of the installation that had it:
+
+| Option | Description |
+|---|---|
+| AI assistant | The AI assistant expert, in Delphi 7's `Projects\Bpl`, added to Delphi 7's installed packages. See [[ai_assistant]]. |
+| Git | The Git expert, in the same way. See [[git_expert]]. |
+| Windows 11 components | The Windows 11 components on four palette pages, their units on the library path, and the W11Demo gallery in `Demos`. See [[w11_components]]. |
+
+The Shortcuts page offers a Start menu group (D6 Studio, its documents and Uninstall D6 Studio) and a desktop shortcut. The File associations page opens `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`, `.rc` and `.tlb` files with D6 Studio; each is off by default.
+
+The experts and packages Setup installs are registered with Delphi 7, so both D6 Studio and Delphi 7's own IDE load them.
+
+# Updating
+Run the setup of a newer version, or let D6 Studio do it (see [[updates]]): it updates the installed D6 Studio in place. Its settings stay, and so does the backup of Delphi 7's files. For fresh settings, uninstall D6 Studio first.
+
+# Uninstalling
+Uninstall D6 Studio from Windows' Settings (Apps) or from its Start menu group. Uninstalling:
+- puts Borland's files back into `Bin`, `Lib`, `Source` and the system folder, and removes the files Setup added;
+- brings Windows' stub of the WinHelp viewer back;
+- removes the files D6 Studio wrote in `Bin` (its settings, `error.log`, `import.log`, `bugreport.txt`), except such files that were there before the installation;
+- removes the experts and the Windows 11 components from Delphi 7's installed packages and library path.
+What D6 Studio shares with Delphi 7 stays Delphi 7's (see [[shared_settings]]).
+
+# Patching Delphi 7 without Setup
+The patch comes with its own `patch.ps1`, which does what Setup does with the RTL and VCL. Run it from an elevated PowerShell in the patch's folder:
+
+```
+powershell -File patch.ps1 [-Delphi <Delphi 7 folder>]    patch (again: update)
+powershell -File patch.ps1 -Check                         only check; nothing changes
+powershell -File "<Delphi 7>\D6Studio\patch.ps1" -Restore Delphi 7's own files back
+```
+
+It refuses, with Delphi 7 unchanged, while a program runs from Delphi 7's `Bin` or when a file is not the one Borland shipped. `-Restore` refuses while D6 Studio is installed: its uninstaller takes the patch back. MODERNIZATION.md, in Delphi 7's `Bin`, describes the patch in full.
+
+@topic updates
+@title Updating D6 Studio
+@keywords updates; Check for Updates command; D6 Studio, updating; release notes; Release Notes command
+@see setup; update_dialog
+@link env_preferences Preferences page
+
+D6 Studio looks for newer versions among the published releases of its public repository on GitHub, and updates itself with the release's setup.
+
+# Checking for updates
+- Choose Help|Check for Updates to look for a newer release at any time. When there is one, the [[update_dialog|Update D6 Studio dialog box]] shows it; otherwise a message says that you have the latest version, or why the check failed.
+- While **Check for updates at start-up** is checked on the [[env_preferences|Preferences]] page of the Environment Options dialog box (it is by default), D6 Studio looks once a day when it starts, in the background. It shows the dialog box only when it finds a newer release.
+
+To update D6 Studio:
+1. In the Update D6 Studio dialog box, read the release notes and click Update.
+2. D6 Studio downloads the setup, checks it against the release's SHA-256, closes - asking about modified files as File|Exit does - and starts the setup.
+3. Setup updates D6 Studio in place and keeps its settings. Its last page offers to start D6 Studio again.
+
+# The release notes after an update
+At the first start of a newer version, and at the first start of a new installation, D6 Studio opens its release notes in the file area, on their Preview tab, at the version's heading. Turn this off with **Show release notes after an update** on the Preferences page. Choose Help|Release Notes to open them at any time.
+
+Note: The setup is not code-signed. The SHA-256 check shows that the download is whole and comes from the same release.
+
+@topic update_dialog
+@title Update D6 Studio dialog box
+@keywords Update D6 Studio dialog box; updates, installing; release notes, of a new version
+@see updates; setup
+@f1 TUpdateDlg
+
+The Update D6 Studio dialog box appears when Help|Check for Updates, or the daily check at start-up, finds a newer release of D6 Studio. It names the version found and the version you have, and shows the release notes of every version since yours, newest first, in the fixed-size font of the [[env_preferences|Preferences]] page.
+
+| Button | Description |
+|---|---|
+| Release Page | Opens the release's page on GitHub in your browser. |
+| Update | Downloads the setup with a progress bar, checks it against the release's SHA-256, then closes D6 Studio and starts the setup. |
+| Close | Closes the dialog box. While the setup downloads, it cancels the download. |
+
+If you cancel when D6 Studio asks about modified files as it closes, the update is cancelled too.
+
+@topic modern_rtl
+@title The modernized RTL/VCL
+@keywords modernized RTL/VCL; ModernMan unit; ModernManUtf8 unit; UTF-8 mode; per-monitor DPI awareness; FastMM4
+@see setup; target_windows; dpi_awareness; modern_header; memory_leaks
+
+Setup patches the installed Delphi 7's RTL and VCL in place, so every program you compile - in D6 Studio, in Delphi 7's own IDE or with dcc32 - uses the modernized units of Delphi 7's `Lib`. MODERNIZATION.md, in Delphi 7's `Bin`, describes them in full: every feature, its switches and what to know.
+
+# What your programs get
+- **Compatibility.** Existing code, DCUs and component packages compile and link as before; the patched runtime packages keep every export of Borland's. Most new behaviour has a global switch back to Delphi 7's (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
+- **A current manifest.** `ModernMan` in the program's uses clause, in place of `XPMan`, gives it Common Controls 6, Windows Vista to 11 compatibility, per-monitor V2 DPI awareness, long paths and `asInvoker`; `ModernManUtf8` adds UTF-8 as the code page. D6 Studio gives a program this manifest itself from its project options, so there the units are needed only by a program that is also built elsewhere.
+- **Unicode through UTF-8.** In UTF-8 mode `string` holds UTF-8, so any character works in the VCL, file names, the clipboard, sorting and formatting.
+- **Per-monitor DPI.** Forms, fonts, controls, image lists, glyphs and theme parts scale to the monitor and again when moved. An image list can be given images drawn at larger sizes.
+- **Current dialog boxes and look.** The Common Item Dialog for `TOpenDialog` and `TSaveDialog`, task dialogs for `MessageDlg`, the modern folder picker, list and tree views in Explorer's look, and the Windows 7 taskbar model.
+- **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work area.
+- **Windows API.** Delphi 7's broken bindings fixed, the Vista to 11 additions in the existing API units, and new units such as `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2` and `BCrypt`.
+- **FastMM4** is the memory manager, with leak reports. See [[memory_leaks]].
+
+# In Delphi 7's IDE
+Delphi 7's IDE writes no manifest. A program built there gets the current one only from `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a monitor above 100 % and runs in the system code page. Delphi 7's IDE keeps sources in the system code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out wrong there.
+
+Note: A program built with runtime packages needs the modernized packages of this version at run time: ship them with it.
+
+@topic shared_settings
+@title D6 Studio's settings and Delphi 7's
+@keywords settings, shared with Delphi 7; D6Studio.ini; Delphi 7, shared settings; settings, D6 Studio
+@see import_settings; setup
+@link import_settings Import Delphi 7 Settings
+
+D6 Studio reads and writes some settings where Delphi 7's IDE keeps them, so that a change made in one IDE shows in the other. It keeps the rest in its own settings file.
+
+# Shared with Delphi 7
+- the installed design packages, enabled or not, and the DLL experts: a component package installed in either IDE is on the other's palette too;
+- the library: the search path, the browsing path and the package output folders;
+- the environment variables;
+- the component palette's arrangement;
+- the code templates, the Object Repository, the menu templates and the component templates;
+- the settings of the experts and of the packages' design windows.
+
+# Kept apart
+Environment, Editor and Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters, the default project options, the Tools menu, the history lists, the recent files and the desktops are D6 Studio's own. Choose [[import_settings|Tools|Import Delphi 7 Settings]] to copy Delphi 7's into D6 Studio.
+
+D6 Studio keeps these in `D6Studio.ini` beside `D6Studio.exe`, one file per copy of D6 Studio: several copies can run at once without undoing each other's changes. A new installation starts from D6 Studio's default settings; an update keeps them.
+
+@topic import_settings
+@title Tools|Import Delphi 7 Settings
+@keywords Import Delphi 7 Settings command; Import Delphi 7 Settings dialog box; settings, importing from Delphi 7; Delphi 7, importing settings
+@see shared_settings; setup
+@f1 TImportDelphiDlg
+
+Choose Tools|Import Delphi 7 Settings to copy the settings of Delphi 7 that D6 Studio keeps apart into D6 Studio's own. The import goes one way: Delphi 7's settings do not change. What D6 Studio shares with Delphi 7 needs no import (see [[shared_settings]]).
+
+At the first start of a new installation D6 Studio offers the import once.
+
+The Import Delphi 7 Settings dialog box shows what to take as a tree with check boxes, everything checked at first. A click on a box, or Space, checks or clears a node and every node below it; a box above shows whether the boxes below it are all, partly or not checked.
+
+| Item | Meaning |
+|---|---|
+| Files | The default project options (`defproj.dof`) and the message hints (`msginfo70.ini`) of Delphi 7's `Bin`. |
+| Environment Options | Preferences, Designer, Object Inspector, Explorer and class completion, Type Library, and the To-Do List filters. |
+| Editor Options | The editor and code insight settings, the key mapping, the colours - as a colour theme - and the file types. |
+| Debugger Options | The debugger settings and paths, and the event log. |
+| Tools menu | Delphi 7's tools; open the node to leave tools out one by one. They are added to D6 Studio's. |
+| History | The history lists, the recent projects and the recent files. |
+
+Delphi 7's values replace D6 Studio's; the tools and the history lists are merged.
+
+| Button | Description |
+|---|---|
+| Import | Imports what is checked. When the import succeeds the dialog box closes; when it fails, its report shows below the tree. |
+| Cancel | Closes the dialog box without importing. |
+
+Either way the report goes to `import.log` beside `D6Studio.ini`. D6 Studio uses the imported settings when it starts again, and offers to restart at once.
+
+@topic main_window
+@title Main window
+@keywords main window; IDE, main window; tool bar; status bar; Tabs menu
+@see docking; file_area; desktops; customize_toolbars; page_bar_zoom
+@f1 TAppBuilder
+
+D6 Studio has one main window. The code editor and the form designer are pages of its [[file_area|file area]], and every tool view - the Object Inspector, the Code Explorer, the Project Manager, Messages, the debugger's views and the views of experts - docks around it (see [[docking]]). There is no component palette: the [[components_view|Components view]] takes its place.
+
+# The menus
+The menu bar has Delphi 7's menus, with Delphi 7's commands in Delphi 7's order and D6 Studio's own commands after them: File, Edit, Search, View, Project, Run, Component, Tools, Tabs and Help. The Edit and View menus group some of their commands in submenus, such as Edit|Line, Edit|Selection and View|Code Tools. Delphi 7's Window menu is the Tabs menu (see [[file_area]]). The Help menu opens this help and the references Delphi 7 installed for the language, the compiler and the libraries (see [[using_help]]).
+
+# The tool bar
+Under the menu bar one tool bar holds the buttons of Delphi 7's Standard, View, Debug and Custom tool bars, a separator where each ended. The Open button drops down the Reopen list, the Run button the process being debugged. Right-click the tool bar for its menu:
+
+| Command | Description |
+|---|---|
+| Customize | Opens the Customize dialog box: drag commands onto the tool bar and buttons off it. See [[customize_toolbars]]. |
+| Reset | Gives the tool bar its first buttons again, after a question. |
+
+At the right end of the row is the **Desktops** button: a click opens the [[desktops_dialog|Desktops dialog box]], its arrow lists the saved desktops and the desktop commands. With **Show desktops on the title bar** checked on the Preferences page, a box on the title bar takes its place. See [[desktops]].
+
+# The status bar
+From left to right: the line and column of the cursor; Modified; Insert or Overwrite; the number of errors Error Insight found in the file shown - click it for the Error List; the encoding of the file; the zoom of the page shown when it is not 100 %; and the status text. While the status text has nothing to say, it reminds you of [[ide_insight|IDE Insight]].
+
+# The title bar
+The title bar names the project, and while the debugger runs [Running] or [Stopped].
+
+# Where D6 Studio starts
+D6 Studio opens the project that was open when it closed, or the files named on its command line; it makes no new Project1. Its start-up screen shows what it is loading. The main window comes back where it was, on its monitor, maximized when it was.
+
+@topic customize_toolbars
+@title Customize dialog box
+@keywords Customize dialog box; tool bar, customizing; tool bar, adding commands; tooltips, tool bar
+@see main_window
+@f1 TCustomizeDlg
+
+The Customize dialog box changes which buttons the tool bar holds and what their tooltips show. Right-click the tool bar and choose Customize to open it.
+
+The dialog box stays open beside the IDE. While it is open, the tool bar is being customized: a button you press runs nothing but can be dragged - along the bar to another place, or off the bar, which removes it. Esc or Close ends it.
+
+# Commands page
+**Categories** lists the menus of the main menu, then the categories of the commands no menu has: Editor, Debug, Design and Help. **Commands** lists the commands of the category that have an icon; the first in every category is Separator.
+
+To add a command to the tool bar:
+1. Choose its category.
+2. Drag the command onto the tool bar. It goes before the button nearest the pointer; a little beyond the bar's ends it goes first or last.
+
+To remove a button, drag it off the tool bar while the dialog box is open.
+
+# Options page
+
+| Check box | When checked |
+|---|---|
+| Show tooltips | Shows the button's name when the pointer rests on it. |
+| Show shortcut keys on tooltips | Shows the command's shortcut in the tooltip, at its right end. |
+
+Note: The dialog box has no page for choosing tool bars: D6 Studio has one tool bar, which is always shown. To give it its first buttons again, right-click it and choose Reset.
+
+@topic desktops
+@title Desktops
+@keywords desktops; desktops, saving; desktops, debug desktop; Desktops button; title bar, desktops box
+@see desktops_dialog; desktop_save_dialog; desktop_delete_dialog; docking; main_window
+
+A desktop is an arrangement of the views - docked, auto-hidden and floating - saved under a name. Load a desktop to arrange the views that way; the debug desktop is shown while the debugger runs and the arrangement before it comes back when the debugger stops.
+
+# Where the desktops are
+- **The Desktops button** at the right end of the tool bar row opens the [[desktops_dialog|Desktops dialog box]]. Its arrow lists the saved desktops, the one shown checked; choose one to load it. Below them are the commands Desktops, Save Desktop, Delete, Set Debug Desktop and Reset Layout.
+- **The title bar.** Check **Show desktops on the title bar** on the [[env_preferences|Preferences]] page of the Environment Options dialog box (off by default) to have a box on the main window's title bar, left of its Minimize button, in place of the Desktops button. It shows the desktop on screen, or (none); a click drops down the same menu as the button's arrow.
+- **View|Desktops** has the same commands.
+
+# The commands
+
+| Command | Description |
+|---|---|
+| Desktops | Opens the Desktops dialog box. |
+| Save Desktop | Saves the arrangement on screen under the name you type or choose, in the [[desktop_save_dialog|Save Desktop dialog box]]. |
+| Delete | Deletes the desktops you select in the [[desktop_delete_dialog|Delete Saved Desktop dialog box]]. While no desktop is saved, it does nothing. |
+| Set Debug Desktop | Chooses the desktop shown while the debugger runs, in the [[desktop_save_dialog|Select debug desktop dialog box]]. |
+| Reset Layout | Shows the Default Layout desktop, D6 Studio's default arrangement of the views, and makes it the current desktop, after a question. The IDE starts with it from then on too, unless Autosave Desktop saves another arrangement or you load a desktop. The Default Layout and Debug Layout desktops are put back as D6 Studio made them; your own desktops are kept. |
+
+# At start
+With **Project desktop** checked under Autosave options on the Preferences page, D6 Studio saves the arrangement when it closes and starts with it. Unchecked, it starts with the desktop saved or loaded last.
+
+The default arrangement: the Code Explorer and the Object TreeView above the Object Inspector at the left; the Project Manager and the File Explorer above the Components view at the right, the Project Manager's group the taller; Messages and the other bottom views under the editor.
+
+# Default Layout and Debug Layout
+D6 Studio comes with two desktops of its own. **Default Layout** is the default arrangement. **Debug Layout** is the debug desktop, unless you chose another one before: while the debugger runs it shows the Call Stack, Watches and Local Variables one above another at the left, the Project Manager at the right with the [[diagnostic_tools|Diagnostic Tools window]] in a column beside it, and the Event Log, Breakpoints and Thread Status as tabs across the whole width at the bottom; the Object Inspector, the Code Explorer, the Components view, Messages and the other bottom views are closed. Both are ordinary desktops: you can update, rename or delete them, and Reset Layout puts them back.
+
+@topic desktops_dialog
+@title Desktops dialog box
+@keywords Desktops dialog box; desktops, renaming; desktops, updating; Reset Layout command
+@see desktops; docking
+@f1 TDesktopsDlg
+
+Use the Desktops dialog box to load, save, update, rename and delete desktops and to choose the debug desktop. To open it, click the Desktops button, or choose View|Desktops|Desktops.
+
+**Saved desktops** lists every desktop. The one on screen is bold and marked (shown), the debug desktop (debug); the one on screen is chosen when the dialog box opens. The line under the list says what is on screen. The commands beside the list act on the desktop chosen:
+
+| Button | Description |
+|---|---|
+| Apply | Shows the chosen desktop, makes it the current one and closes the dialog box. Enter and a double click do the same. |
+| Save As | Saves the arrangement on screen under a name you type. A name that is taken asks whether to replace that desktop. |
+| Update | Saves the arrangement on screen into the chosen desktop, after a question. |
+| Rename | Gives the chosen desktop another name. |
+| Delete | Deletes the chosen desktop, after a question. |
+| Reset Layout | Shows the Default Layout desktop, D6 Studio's default arrangement of the views, and makes it the current desktop, after a question, and closes the dialog box. The IDE starts with it from then on too, unless Autosave Desktop saves another arrangement or you load a desktop. The Default Layout and Debug Layout desktops are put back as D6 Studio made them; your own desktops are kept. |
+| Close | Closes the dialog box. |
+
+| Check box | When checked |
+|---|---|
+| Use while debugging | The chosen desktop is the debug desktop, shown while the debugger runs. |
+
+@topic desktop_save_dialog
+@title Save Desktop dialog box
+@where View|Desktops
+@keywords Save Desktop dialog box; Select debug desktop dialog box; desktops, saving; debug desktop, choosing
+@see desktops; desktops_dialog; desktop_delete_dialog
+@f1 TDesktopDlg
+
+One small dialog box serves two commands of the desktops: it names the desktop to save, or chooses the desktop for debugging. Both commands are on the arrow of the Desktops button, on the title bar's desktop box and in View|Desktops.
+
+# Saving a desktop
+Choose Save Desktop to keep the arrangement of the views on screen under a name. The dialog box is titled Save Desktop.
+
+| Option | Description |
+|---|---|
+| Save current desktop as | The name to save under. The box offers the names of the saved desktops and starts with the name of the current desktop: keep it to update that desktop, choose another to replace it, or type a new name. |
+
+OK is available once the box holds a name; it saves the arrangement, and the desktop saved becomes the current one. A name that begins with a period is not saved. To rename desktops or delete them, use the [[desktops_dialog|Desktops dialog box]].
+
+# Choosing the debug desktop
+Choose Set Debug Desktop to pick the arrangement shown while the debugger runs. The dialog box is titled Select debug desktop.
+
+| Option | Description |
+|---|---|
+| Debug desktop | A list of the saved desktops, with (none) first; the debug desktop is chosen when the dialog box opens. Choose (none) to keep the arrangement as it is while you debug. |
+
+OK makes the choice. When the debugger stops, the arrangement from before it comes back.
+
+@topic desktop_delete_dialog
+@title Delete Saved Desktop dialog box
+@where View|Desktops|Delete
+@keywords Delete Saved Desktop dialog box; desktops, deleting
+@see desktops; desktops_dialog; desktop_save_dialog
+@f1 TDesktopDeleteDlg
+
+Choose Delete from the arrow of the Desktops button, from the title bar's desktop box or from View|Desktops to remove saved desktops. The command does nothing while no desktop is saved.
+
+The dialog box lists the saved desktops in alphabetical order, the first one selected. Select every desktop to remove: click one, Ctrl+click to add or take away another, Shift+click to take a range.
+
+| Button | Description |
+|---|---|
+| Delete | Deletes the desktops selected, at once and without a further question. It is available while at least one is selected. |
+| Cancel | Closes the dialog box and keeps every desktop. |
+
+Tip: The [[desktops_dialog|Desktops dialog box]] deletes one desktop at a time, after a question, and can rename and update desktops too.
+
+@topic docking
+@title Docking views
+@keywords docking; dock guides; auto hide; floating views; views, arranging; tabbed groups
+@see desktops; main_window; file_area
+@f1 TDockFloatForm
+
+Every view of D6 Studio - and every dockable window of an expert - docks in the main window or floats in a window of its own. Views that share a place are the tabs of one group, which has a caption with the group's title, a pin and a close box. The caption is in the title bars' colour while the keyboard is in the group, grey otherwise.
+
+# Dock areas
+- **Left, right and bottom.** The left and right areas run from the tool bar down to the status bar; the bottom area lies under the editor only. A drop beside a group that is already at that edge makes a new column, so views stand side by side.
+- **Bottom, full width.** An area along the window's bottom edge, under the left and right areas; empty by default. Further drops there make new full-width rows.
+- **Inside the editor area.** Areas at the left, top, right or bottom of the pages, under the file tabs.
+
+# Dragging a view
+Drag a group by its caption, or one view by its tab. While you drag, dock guides show where the view can dock: guides at the left, right and bottom edges of the window, and a compass over the group, floating window or editor under the pointer. Drop on a guide's button to dock there - in the middle of a compass as a tab of that group, on an arm as a group before or after it or in that side of the editor area; a translucent mark shows where it will land. Drop anywhere else and the view floats. Esc cancels the drag.
+
+Note: With **Auto drag docking** unchecked on the [[env_preferences|Preferences]] page, the guides show only while you hold Ctrl; a drag without Ctrl always floats.
+
+# Floating groups
+A floating group stays above the main window, has no task bar button and is minimized with it. Drag its caption to move it; drop it on a guide's button to dock it. Double-click its caption to dock it back where it was. Floating windows, the packages' design windows among them, are listed in the Tabs menu.
+
+# Auto hide
+Click the pin on a group's caption to hide the group at the edge of its area: its views become tabs on a strip there. Click a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag its inner edge to make it wider or taller. Click the pin again to dock it. A compile that fails slides Messages out; a stop of the debugger slides its view out.
+
+# The docking commands
+Right-click a view's caption or tab: its menu ends with the dock's commands. On the caption they act on the whole group, on a tab on that view.
+
+| Command | Description |
+|---|---|
+| Docking | Dock Left, Dock Right, Dock Bottom and Dock Bottom (Full Width) move the view to that area; Dock in Editor Area moves it to the left, top, right or bottom of the editor area; Floating puts it in a window of its own, and again back where it was docked. |
+| Tabs | Puts the group's tabs at the top, bottom, left or right of its views. |
+| Show Captions | On a view's tool bar: shows each button's name beside its icon. Each view keeps its choice. |
+| Auto Hide | Hides the group at its edge, as the pin does. |
+| Close | Closes the view. The View menu shows it again where it was. |
+
+The close box on a caption closes the whole group. Splitters between areas and groups size them; Esc during a drag puts everything back.
+
+@topic file_area
+@title File area
+@keywords file area; file tabs; Tabs menu; Back command; Forward command; Open Files button
+@see page_bar_zoom; main_window; code_editor
+
+The file area in the middle of the main window shows the open files - their code, their form, their diagram, their history - and the project's resources, one page each, under a row of file tabs. Without files it shows an empty page.
+
+# The file tabs
+- Click a tab to show its file. A tab shows a close box while the pointer is on it; a middle click closes the file too.
+- A modified file's tab shows a green dot where its close box is, the others a light grey one. A file whose text is back to what was saved is no longer modified.
+- Drag a tab along the row to move it. The project's desktop keeps the order of the tabs.
+- Right-click a tab for Close, Close All and Pages, the list of the open files.
+- With **Multi-line file tabs** checked on the [[ed_display|Display]] page of the Editor Options dialog box, the tabs take as many rows as they need.
+- The **Open Files** button at the right end of the row lists the open files; choose one to show it.
+
+A form unit opens in its design view; the tabs at the bottom of its page, or F12, switch between Code and Design.
+
+# Back and Forward
+The **Back** and **Forward** buttons at the right end of the row, before the Open Files button (Alt+Left and Alt+Right), go to the place before or after the one shown. Every jump is remembered: a file shown, a declaration found, a line reached from Messages, Search Results, the To-Do List, the Code Explorer or Go to Line Number. Going back reopens a file that was closed.
+
+# The Tabs menu
+The Tabs menu is Delphi 7's Window menu:
+
+| Command | Description |
+|---|---|
+| Next Tab | Shows the tab after the one shown (Ctrl+Tab). |
+| Previous Tab | Shows the tab before it (Shift+Ctrl+Tab). |
+| the open files | Shows the file chosen; the one shown is checked. |
+| the windows | Brings a floating group or a package's design window to the front. |
+
+View|Window List (Alt+0) also lists the open pages: see the [[window_list|Window List dialog box]].
+
+@topic window_list
+@title Window List dialog box
+@where View|Window List
+@keywords Window List dialog box; Window List command; pages, switching; open files, list
+@see file_area; main_window
+@f1 TWindowListDlg
+
+Choose View|Window List, or press Alt+0, to pick one of the pages open in the file area from a list. This is handy when the file tabs no longer show every file.
+
+The list holds a line for each open page, in the order of the file tabs: the file's name for a code or design page, the title of the page for a resource. The page on screen is selected when the dialog box opens, so typing its first letter or an arrow key moves on from there.
+
+| Button | Description |
+|---|---|
+| OK | Shows the page selected and closes the dialog box. A double click on a line, or Enter, does the same. OK is available while a line is selected. |
+| Cancel | Closes the dialog box and leaves the page on screen as it is. |
+
+You can make the dialog box larger by dragging its edges; the list grows with it.
+
+@topic page_bar_zoom
+@title Page bar and zoom
+@keywords page bar; zoom; zooming, views; Zoom In command; Zoom Out command; zoom key
+@see file_area; code_editor; form_designer
+@link env_preferences Preferences page
+
+Every page of the file area has a bar at its top, the page bar, which holds what the view shown needs: first the zoom buttons, then Undo and Redo on the code and the design view, then the view's own - the navigation boxes over Pascal code, the designer's commands, the Diagram tab's buttons, the History tab's bar or a resource editor's commands. The page bar is shown while it holds something.
+
+# Zoom
+The code editor, the form designer, the Diagram tab, the Markdown preview, and the image, text and hex editors of resources zoom one way:
+
+| Command | Description |
+|---|---|
+| Zoom Out | Makes the view smaller (Ctrl+Num -). |
+| Zoom In | Makes the view larger (Ctrl+Num +). |
+| Reset Zoom | Shows the view at 100 % (Ctrl+Num /). |
+| Zoom to Fit | Shows the whole form, diagram or image. Shown only on the views that can fit. |
+
+The form designer, the diagram and the hex editor zoom in steps of 5 %, the code editor a point of its font at a time, the image editor by whole multiples. The code editor's zoom is one for every file; each form and each diagram has its own. The status bar shows the zoom of the page shown when it is not 100 %.
+
+The mouse wheel zooms while you hold the zoom key. Choose it with **Zoom key** on the [[env_preferences|Preferences]] page of the Environment Options dialog box:
+
+| Item | Meaning |
+|---|---|
+| Ctrl + wheel | The default. |
+| Ctrl+Shift + wheel | Ctrl and Shift held. |
+| Alt + wheel | Alt held. |
+| None (the wheel scrolls) | The wheel never zooms. |
+
+The wheel never zooms while a mouse button is down.
+
+@topic ide_insight
+@title View|IDE Insight
+@keywords IDE Insight; commands, finding; options, finding; Ctrl+. key
+@see main_window; desktops
+@f1 TInsightForm
+
+Choose View|IDE Insight, or press Ctrl+., to find a command, file, option, component or desktop by its name. Type part of a name: one list shows what matches, in groups.
+
+| Item | Meaning |
+|---|---|
+| Commands | The commands of the main menu, experts' commands included, with their menu and shortcut; the commands of the code editor's context menu, of the page bars and of the Diagram and History tabs. |
+| Files | The open files, the project group's projects and units, and the recent projects and files. |
+| Options | The pages of Environment, Editor, Debugger, Formatter and Project Options. |
+| Settings | Each setting on those pages, by its caption. |
+| Components | The palette's components, while you design a form. |
+| Desktops | The saved desktops. |
+
+Type a mask with `*` and `?`, or any part of a name: the names that begin with it come first. The arrow keys move through the list; Enter or a click takes the entry chosen - it runs the command, opens the file, opens the Options dialog box at the page (with the keyboard on the setting), puts the component on the form or loads the desktop. Esc, or a click anywhere else, closes the list.
+
+What you chose before comes first. With an empty box the list shows it under **Recently Used**, each entry with its kind; Delete removes the entry chosen, and **Clear Recently Used** removes them all.
+
+@topic file_explorer
+@title File Explorer
+@keywords File Explorer; File Explorer, pinning folders; files, on disk; folders, pinning
+@see project_manager; file_area
+@f1 TFileExplorerView
+
+Choose View|File Explorer to display the File Explorer, by default a tab beside the Project Manager. It shows the files and folders of the active project's folder and of any folders you pin, as a tree. Folders are read as you open them, and files made, renamed or deleted on the disk show at once.
+
+The project group's files are bold, and an open file with unsaved changes has the file tabs' green dot. Type in the box above the tree to show only the files whose names hold the text, or match a mask with `*` and `?`; Esc empties it.
+
+A double click or Enter opens a file in the IDE - a project, package or project group as a project. Programs, libraries, compiled units, images, archives and documents open with their program in Windows. Drag a file out to Explorer, onto the IDE or onto the Project Manager.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Open | Opens the file. |
+| Open with Windows | Opens the file or folder with the program Windows has for it. |
+| Add to Project | Adds the unit or resource script to the active project. |
+| New File | Makes a file in the folder chosen and opens it; a `.pas` file gets a new unit. |
+| New Folder | Makes a folder in the folder chosen. |
+| Rename | Renames the file or folder (F2); a unit is renamed with Rename Unit, everywhere it is named. |
+| Delete | Moves the file or folder to the Recycle Bin (Del), after a question. An open file cannot be deleted. |
+| Copy Path | Copies the full name to the clipboard. |
+| Show in Explorer | Shows the file or folder in Windows Explorer. |
+| Command Prompt Here | Opens a command prompt in the folder. |
+| Find in Files Here | Searches the files of the folder and of the folders below it with Find in Files. |
+| Pin This Folder | Shows the folder at the top of the tree. |
+| Pin Folder | Shows another folder, chosen in a dialog box, at the top of the tree. |
+| Unpin Folder | Takes the pinned folder out of the tree. |
+| Locate Active File | Chooses the file shown in the file area. |
+| Follow the Editor | When checked, chooses the file shown in the file area whenever it changes. |
+| Collapse All | Closes every folder. |
+| Refresh | Reads the folders again. |
+| Show | Delphi Files Only shows only Delphi's files; Build Output also shows compiled units, programs, packages, maps and backups; Hidden Files also shows hidden files and those whose names begin with a dot. |
+
+The tool bar has Refresh, Locate, Pin and Show. The status line shows the full name of the item chosen.
+
+@topic bookmarks_view
+@title Bookmarks view
+@keywords Bookmarks view; bookmarks, naming; bookmarks, list
+@see code_editor; file_area
+@f1 TBookmarksView
+
+Choose View|Code Tools|Bookmarks to display the Bookmarks view. It lists the bookmarks 0 - 9 of every open file, in the order of the file tabs and then of the lines:
+
+| Column | Meaning |
+|---|---|
+| Name | The bookmark's number, as its icon, and the name you gave it. |
+| File | The file. |
+| Line | The line of the bookmark. |
+| Text | The text of that line. |
+
+A double click or Enter goes to the bookmark. F2 names it, Del deletes it.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Go To | Shows the place of the bookmark. |
+| Toggle Bookmark | Sets a bookmark on the line of the cursor in the file shown, with the first number not in use, or takes away the bookmarks of that line. |
+| Previous Bookmark | Goes to the bookmark before the cursor, through every open file. |
+| Next Bookmark | Goes to the bookmark after the cursor. |
+| Rename | Gives the bookmark a name. |
+| Delete | Deletes the bookmark. |
+| Delete All | Deletes the bookmarks of every open file. |
+
+The tool bar has Toggle, Previous, Next, Rename and Delete.
+
+# Bookmarks in the Code editor
+A file has ten bookmarks, 0 to 9. Each marks a line and a column, and shows its number in the gutter beside the line. With the default key mapping:
+- Ctrl+Shift+ a digit sets that bookmark at the cursor; on the line where it already is, it takes the bookmark away. A bookmark set again moves to the new line.
+- Ctrl+ a digit goes to that bookmark, at the column where it was set.
+The Code editor's context menu has the same commands as Toggle Bookmarks and Goto Bookmarks, a submenu each.
+
+@topic print_dialog
+@title Print Selection dialog box
+@where File|Print
+@keywords Print Selection dialog box; Print command; printing, source code; source code, printing
+@see code_editor; file_area
+@f1 TPrintDlg
+
+Choose File|Print to print the file shown in the Code editor, or the text selected in it. The command is available while a page shows its code; the dialog box sets up the printout first.
+
+# File to print
+The name of the file, shortened in the middle when it is long.
+
+| Check box | When checked |
+|---|---|
+| Print selected block | Prints only the text selected in the editor. It is checked when the dialog box opens with text selected, and unavailable when nothing is selected. |
+
+# Options
+
+| Option | Description |
+|---|---|
+| Header/page number | Prints a line at the top of every page with the file's name and the page number. |
+| Line numbers | Prints each line's number in a margin at its left. |
+| Syntax print | Prints the text with the editor's styles: bold, italic and underlined words as the editor shows them. Unchecked, the text is plain. |
+| Use color | Prints the editor's colours on white paper. It takes effect only with Syntax print; otherwise the text is black. |
+| Wrap lines | Breaks a line too long for the page at a word, onto the next line. Unchecked, the end of such a line is cut off. |
+| Left margin | Extra space before the text, counted in characters, added to the page's own margin. |
+
+The choices are kept for the next printout.
+
+| Button | Description |
+|---|---|
+| Setup | Opens Windows' Print Setup dialog box, to choose the printer, the paper and its orientation. |
+| OK | Prints on the printer chosen. While the printout is prepared, the IDE takes no input. |
+| Cancel | Closes the dialog box without printing. |
+
+@topic compile_dialog
+@title Compiling dialog box
+@where Project|Compile
+@keywords Compiling dialog box; compiler progress; compiling, progress; compiling, cancelling
+@see main_window
+@link env_preferences Preferences page
+@f1 TCompileDlg
+
+The Compiling dialog box shows how a compile goes while dcc32 works on the project: when you compile or build it, and before the project runs. It appears while **Show compiler progress** is checked under Compiling and running on the [[env_preferences|Preferences]] page of the Environment Options dialog box (it is by default); without it the compile runs behind an hourglass pointer.
+
+| Item | Meaning |
+|---|---|
+| Project | The project being compiled; a long path is shortened in the middle. |
+| Compiling | The file the compiler reads now. When the compile ends, the label reads Done, followed by Compiled. or There are errors. |
+| Current line | The line of that file the compiler has reached. |
+| Total lines | The lines compiled so far, over every file. |
+| Hints | The hints the compiler has given. |
+| Warnings | The warnings it has given. |
+| Errors | The errors it has found. |
+
+The messages themselves go to the Messages view.
+
+| Button | Description |
+|---|---|
+| Cancel | While the compiler runs, stops it; the dialog box then closes, and the project does not run. Esc and Alt+F4 do the same. |
+| OK | Takes the place of Cancel when the compile has ended: closes the dialog box. |
+
+The dialog box closes by itself after a compile without errors when the compile comes before a run or a debug session, after each project of Compile All Projects and Build All Projects and each configuration of Build All Configurations when they compile more than one (a message box then says when all of them compiled without errors), and after every successful compile while **Auto close on successful compile** is checked on the Preferences page. After a compile with errors it stays open until you close it. It stays open until the program is finished too: its modern program header set and, before a debug session, its debug information moved out.
+
+@topic bug_report
+@title Help|Create Bug Report
+@keywords Create Bug Report command; bug report; crash log; error.log
+@see using_help; about_box
+
+D6 Studio writes every unexpected error, with its version and its call stack, to `error.log` beside its settings (`D6Studio.ini`, in Delphi 7's `Bin`). An expert's error in a notifier goes there too instead of interrupting your work.
+
+Choose Help|Create Bug Report to turn that log into `bugreport.txt` beside it, for an issue on D6 Studio's GitHub repository. D6 Studio opens the report in the editor. It holds:
+- the errors grouped, newest first, each with its count, its times and the versions that logged it;
+- their call stacks with procedures and lines, and the source lines around each line where the source is found;
+- the system: Windows, the code pages, the monitors and their scaling, Delphi 7 and its patch, the runtime packages D6 Studio loads;
+- the design packages and DLL experts of the settings;
+- the log's entries as they are.
+
+Read the report before you post it: it names folders and files of your computer.
+
+You can also run `bugreport.exe`, in Delphi 7's `Bin`, from a command prompt:
+
+```
+bugreport [<error.log>] [-Out <file>] [-Last N] [-Source <folder>] [-Context N] [-Open | -NoOpen]
+```
+
+@topic about_box
+@title About D6 Studio dialog box
+@keywords About D6 Studio dialog box; About command; version, D6 Studio; licenses
+@see using_help; updates
+@f1 TAboutDlg
+
+Choose Help|About to display the About D6 Studio dialog box. It shows:
+- D6 Studio's version, its copyright and its license, the MIT License;
+- the address of its GitHub repository - click it to open the page in your browser;
+- the version of Windows, the folder of the Delphi 7 that D6 Studio works with, and the code page D6 Studio runs in;
+- the licenses of the parts made by others: Scintilla and Lexilla, FastMM4, the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer.
+
+Choose OK to close it.

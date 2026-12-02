@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdResourceViewFrame;
 
-{ D7 Studio - the Resources view (View | Resources): the resources of
+{ D6 Studio - the Resources view (View | Resources): the resources of
   the active project's .res under its tool bar (Add | Edit, Delete | Export), in two columns -
   Resource and Details -, a folder per kind of resource as Visual Studio's Resource View has
   them. A frame inherited from the column tree's (SdColumnTreeFrame; SdResourceViewFrame.dfm: the

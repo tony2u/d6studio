@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRefactorListDlg;
 
-{ D7 Studio - what a refactoring takes of a list: the items under their groups, each with a check
+{ D6 Studio - what a refactoring takes of a list: the items under their groups, each with a check
   box (a group's box checks or unchecks its items), a choice of the refactoring's own and a check
   box. The rows a refactoring does not ask for are hidden and the ones below move up. }
 

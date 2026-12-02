@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -10,7 +10,7 @@
 unit AiChatWin;
 
 { The harness's window: a dockable tool window of the IDE (DockForm.TDockableForm, registered
-  with designide's desktop as the OTA demo's window is), laid out as a view of D7 Studio (AiUI):
+  with designide's desktop as the OTA demo's window is), laid out as a view of D6 Studio (AiUI):
   on the view's ground a tool bar - New Chat, Stop, Continue (after an error, a stop or the
   tool-round limit), Copy, Settings - in its own images (AiIcons.bmp:
   IntelliJ's), and at the row's right end the provider
@@ -19,7 +19,7 @@ unit AiChatWin;
   works); the conversation and the input box with Send (Enter; Shift+Enter starts a new line),
   each in a flat frame; all in the IDE's fonts. Esc in the window stops the assistant while it
   works, as Stop. The chat's tokens, its estimated cost and how full the model's context window is
-  go into the status line of D7 Studio's view (SdOtaViews' ExpertStatusMessage), or, in an IDE
+  go into the status line of D6 Studio's view (SdOtaViews' ExpertStatusMessage), or, in an IDE
   without one, into the window's own status line with a meter; at 80% the transcript says so once
   (until it is less full again). The conversation's events are written into the transcript as
   they stream in, in formats: the turns' headings, the answer's Markdown (AiMarkdown), the
@@ -108,9 +108,12 @@ type
     procedure LayoutProviderBox;
     procedure InitIcons;
     procedure FillProviders;
-    function CurrentBackendClass: TAiBackendClass;
+    function CurrentProvider: TAiProvider;
+    function ProviderIndex(P: TAiProvider): Integer;
     procedure ProviderChanged;
     procedure TakeSelectedProvider;
+    procedure ProvidersReloaded(Sender: TObject);
+    procedure EditProviderList;
     function EscapeStops: Boolean;
     procedure ShowStatus(const S: string);
     procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
@@ -149,7 +152,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, AiText, AiHost, AiPrompt, AiApproveDlg, AiSettingsDlg;
+  ToolsAPI, DeskUtil, AiText, AiHost, AiCatalog, AiIde, AiPrompt, AiApproveDlg, AiSettingsDlg;
 
 const
   { the window's images: IntelliJ's, the cells of the resource AiIconsResource (AiIcons.bmp,
@@ -335,10 +338,13 @@ begin
   FContextPercent := -1;
   InitLook;
   UpdateInfo;
+  AddProvidersListener(ProvidersReloaded);
+  WatchProviderFile;
 end;
 
 destructor TAiChatWindow.Destroy;
 begin
+  RemoveProvidersListener(ProvidersReloaded);
   FreeAndNil(FSession);
   FreeAndNil(FApprover);
   FreeAndNil(FMarkdown);
@@ -370,22 +376,23 @@ begin
   KitFlatEdit(ProviderCombo);
   { the row as high as the provider box, whose height follows the font }
   if TopBar.Height < ProviderCombo.Height + 2 then TopBar.Height := ProviderCombo.Height + 2;
+  KitFrameBar(TopBar, MainBar);
   KitFlatFrame(InputPanel);
   KitCueText(Input, 'Ask the assistant about your code');
 end;
 
-{ the provider box's item of B: the provider and the model its settings give it }
-function ProviderText(B: TAiBackendClass): string;
+{ the provider box's item of P: the provider and the model its settings give it }
+function ProviderText(P: TAiProvider): string;
 var
   Model: string;
 begin
-  Result := B.DisplayName;
-  Model := HarnessSettings.ReadString(B.Id + '.Model', B.DefaultModel);
+  Result := P.DisplayName;
+  Model := HarnessSettings.ReadString(P.Id + '.Model', P.DefaultModel);
   if Model <> '' then Result := Result + ' ' + MiddleDot + ' ' + Model;
 end;
 
-{ the registered backends in the provider box with their models - again after Settings, made anew
-  when a text changed (a model) - and the widest item's width }
+{ the providers in the provider box with their models - again after Settings and when the
+  provider catalog changed, made anew when a text changed (a model) - and the widest item's width }
 procedure TAiChatWindow.FillProviders;
 var
   I: Integer;
@@ -394,8 +401,13 @@ var
 begin
   L := TStringList.Create;
   try
-    for I := 0 to AiBackendCount - 1 do L.AddObject(ProviderText(AiBackendClass(I)), TObject(AiBackendClass(I)));
-    if L.Text = ProviderCombo.Items.Text then Exit;
+    for I := 0 to AiProviderCount - 1 do L.AddObject(ProviderText(AiProvider(I)), AiProvider(I));
+    { the same texts: the objects of a catalog read again }
+    if L.Text = ProviderCombo.Items.Text then
+    begin
+      for I := 0 to L.Count - 1 do ProviderCombo.Items.Objects[I] := L.Objects[I];
+      Exit;
+    end;
     ProviderCombo.Items.BeginUpdate;
     try
       ProviderCombo.Items.Clear;
@@ -417,9 +429,10 @@ begin
   end;
 end;
 
-{ the provider box at the right end of the tool bar's row, its right edge on the view's edge, in
-  line with the conversation's frame below it: as wide as its widest item, but not over the bar (8 px
-  after it); its list as wide as the widest item }
+{ the provider box at the right end of the tool bar's row, inside the frame round the row (KitFrameBar) as
+  the bar's buttons are, at the row's top as they are - 2 px from the frame's lines all round, the row 2 px higher
+  than the box: as wide as its widest item, but not over the bar (8 px after it); its list as wide as the widest
+  item }
 procedure TAiChatWindow.LayoutProviderBox;
 var
   Full, W, Most, Right: Integer;
@@ -431,15 +444,30 @@ begin
   W := Full;
   if W > Most then W := Most;
   if W < 40 then W := 40;
-  ProviderCombo.SetBounds(Right - W, (TopBar.ClientHeight - ProviderCombo.Height) div 2, W, ProviderCombo.Height);
+  ProviderCombo.SetBounds(Right - W, 0, W, ProviderCombo.Height);
   if ProviderCombo.HandleAllocated then SendMessage(ProviderCombo.Handle, CB_SETDROPPEDWIDTH, Full, 0);
 end;
 
-{ the backend of the chat: the session's, else the one the settings name }
-function TAiChatWindow.CurrentBackendClass: TAiBackendClass;
+{ the provider of the chat: the session's backend's, else the one the settings name }
+function TAiChatWindow.CurrentProvider: TAiProvider;
 begin
-  if FSession <> nil then Result := TAiBackendClass(FSession.Backend.ClassType)
-  else Result := SelectedBackendClass;
+  if FSession <> nil then Result := FSession.Backend.Provider
+  else Result := SelectedProvider;
+end;
+
+{ P's item of the provider box, by its id (a session's provider may be of a catalog read before) }
+function TAiChatWindow.ProviderIndex(P: TAiProvider): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  if P <> nil then
+    for I := 0 to ProviderCombo.Items.Count - 1 do
+      if SameText(TAiProvider(ProviderCombo.Items.Objects[I]).Id, P.Id) then
+      begin
+        Result := I;
+        Exit;
+      end;
 end;
 
 { the provider the settings name for the next turns: the session's backend made anew, and the
@@ -457,7 +485,7 @@ begin
   end;
   B := NewBackend;
   try
-    S := 'Provider: ' + ProviderText(TAiBackendClass(B.ClassType));
+    S := 'Provider: ' + ProviderText(B.Provider);
     PutLine(Wide(IdeToUtf8(S)), ckNote);
     if not B.Ready(Problem) then PutUtf8Line(Problem, ckNote);
   finally
@@ -468,26 +496,40 @@ begin
   UpdateInfo;
 end;
 
-{ a provider that Settings chose while the assistant worked, taken before the session's next turn }
+{ a provider that Settings chose while the assistant worked, taken before the session's next turn;
+  the same provider of a catalog read since then is taken without a word }
 procedure TAiChatWindow.TakeSelectedProvider;
+var
+  P: TAiProvider;
 begin
-  if (FSession <> nil) and not FSession.Busy and (FSession.Backend.ClassType <> SelectedBackendClass) then
-    ProviderChanged;
+  if (FSession = nil) or FSession.Busy then Exit;
+  P := SelectedProvider;
+  if (P = nil) or (FSession.Backend.Provider = P) then Exit;
+  if SameText(FSession.Backend.Provider.Id, P.Id) then FSession.SetBackend(NewBackend)
+  else ProviderChanged;
+end;
+
+{ the provider catalog changed: the providers, their models and what the chat's backend knows }
+procedure TAiChatWindow.ProvidersReloaded(Sender: TObject);
+begin
+  FillProviders;
+  TakeSelectedProvider;
+  UpdateInfo;
 end;
 
 procedure TAiChatWindow.ProviderComboChange(Sender: TObject);
 var
-  B: TAiBackendClass;
+  P: TAiProvider;
 begin
   if ProviderCombo.ItemIndex < 0 then Exit;
-  B := TAiBackendClass(ProviderCombo.Items.Objects[ProviderCombo.ItemIndex]);
+  P := TAiProvider(ProviderCombo.Items.Objects[ProviderCombo.ItemIndex]);
   { the box is disabled while the assistant works; a choice that came meanwhile is taken back }
-  if FWorking or (B = CurrentBackendClass) then
+  if FWorking or (ProviderIndex(CurrentProvider) = ProviderCombo.ItemIndex) then
   begin
     UpdateInfo;
     Exit;
   end;
-  HarnessSettings.WriteString('Backend', B.Id);
+  HarnessSettings.WriteString('Backend', P.Id);
   ProviderChanged;
 end;
 
@@ -559,14 +601,14 @@ var
   I: Integer;
 begin
   { the provider box shows the chat's backend and model; it cannot change while the assistant works }
-  I := ProviderCombo.Items.IndexOfObject(TObject(CurrentBackendClass));
+  I := ProviderIndex(CurrentProvider);
   if ProviderCombo.ItemIndex <> I then ProviderCombo.ItemIndex := I;
   ProviderCombo.Enabled := not FWorking and (ProviderCombo.Items.Count > 0);
   if I >= 0 then
     ProviderCombo.Hint := 'The next message goes to ' + ProviderCombo.Items[I] +
       '. Settings chooses the model and the API key.'
   else
-    ProviderCombo.Hint := 'No AI backend is registered.';
+    ProviderCombo.Hint := 'No AI provider is registered.';
   LayoutProviderBox;
   if FWorking then S := 'Working ...' else S := 'Ready';
   FContextPercent := -1;
@@ -601,7 +643,7 @@ begin
   ShowStatus(S);
 end;
 
-{ S in the status line of D7 Studio's view, which the form fills; in another IDE in the window's
+{ S in the status line of D6 Studio's view, which the form fills; in another IDE in the window's
   own }
 procedure TAiChatWindow.ShowStatus(const S: string);
 begin
@@ -837,15 +879,27 @@ end;
 
 procedure TAiChatWindow.aSettingsExecute(Sender: TObject);
 var
-  Was: TAiBackendClass;
+  Was: string;
+  EditList: Boolean;
 begin
-  Was := CurrentBackendClass;
-  if not TAiSettingsDialog.Execute(HarnessSettings) then Exit;
+  Was := CurrentProvider.Id;
+  if not TAiSettingsDialog.Execute(HarnessSettings, EditList) then Exit;
   if (FSession <> nil) and not FSession.Busy then
     FSession.MaxRounds := HarnessSettings.ReadInteger('MaxRounds', 60);
   FillProviders;
-  if SelectedBackendClass <> Was then ProviderChanged
+  if not SameText(SelectedProvider.Id, Was) then ProviderChanged
   else UpdateInfo;
+  if EditList then EditProviderList;
+end;
+
+{ the user's list of providers in the IDE's editor, made from the one the assistant came with when
+  there is none; a save applies it (AiCatalog's watch) }
+procedure TAiChatWindow.EditProviderList;
+begin
+  MakeProviderFile;
+  if not KitOpenFile(ProviderFile) then
+    MessageBox(Handle, PChar('The list of providers could not be opened: ' + ProviderFile), 'AI Assistant',
+      MB_OK or MB_ICONWARNING);
 end;
 
 procedure TAiChatWindow.aCopyExecute(Sender: TObject);

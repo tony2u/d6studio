@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -13,7 +13,7 @@ unit SdBaseView;
   without a border). What every such view does is done here once:
   - the UI font when it is made: a form docked as a child does not take the main form's font;
   - the IDE's icons - the main form's list, there at run time only - for its action lists, tool bars
-    and menus that name no images of their own, and its menus in D7 Studio's look (UIOwnerDrawMenus);
+    and menus that name no images of their own, and its menus in D6 Studio's look (UIOwnerDrawMenus);
   - no flicker: what it holds covers it, so nothing is erased (WM_ERASEBKGND) and it paints nothing
     over its children (WS_CLIPCHILDREN; a form has no CS_HREDRAW / CS_VREDRAW). A view that paints
     a ground of its own under its children sets PaintsUnderChildren in its constructor;
@@ -32,6 +32,9 @@ uses
   Windows, Messages, Classes, Controls, Forms, Menus, ActnList, ComCtrls;
 
 type
+  { a view asks the IDE to open FileName at Line (the code of a row) }
+  TSdOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
+
   TSdView = class(TForm)
     procedure ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure MenuPopup(Sender: TObject);

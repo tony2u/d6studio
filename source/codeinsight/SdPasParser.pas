@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPasParser;
 
-{ D7 Studio - tolerant Delphi 7 parser producing per-unit symbol tables.
+{ D6 Studio - tolerant Delphi 7 parser producing per-unit symbol tables.
   Never raises on malformed source; always makes progress. }
 
 {$Q-,R-,B-,H+}

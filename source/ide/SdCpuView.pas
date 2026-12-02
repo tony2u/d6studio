@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCpuView;
 
-{ D7 Studio - Delphi 7's CPU window as a view (View | Debug Windows | CPU): the disassembly (each source
+{ D6 Studio - Delphi 7's CPU window as a view (View | Debug Windows | CPU): the disassembly (each source
   line above its code, the execution point marked), the
   registers (changed ones in red), the flags, a memory dump and the machine stack of a stopped
   process; empty while it runs. Its menu: Copy (Ctrl+C) the selected lines, Copy Lines from the

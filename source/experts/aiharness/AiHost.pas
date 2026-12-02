@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -37,8 +37,8 @@ type
 { the harness's settings (made at the first call) }
 function HarnessSettings: TAiSettings;
 procedure FreeHarnessSettings;
-{ the backend class the settings name }
-function SelectedBackendClass: TAiBackendClass;
+{ the provider the settings name (else the default one), and a backend for it }
+function SelectedProvider: TAiProvider;
 function NewBackend: TAiBackend;
 { the tools of the harness }
 function NewTools: TAiToolList;
@@ -48,7 +48,8 @@ function NewSession: TAiSession;
 implementation
 
 uses
-  ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools;
+  ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
+  AiProjectTools, AiDebugTools;
 
 var
   FSettings: TAiSettings;
@@ -89,20 +90,20 @@ begin
   FreeAndNil(FSettings);
 end;
 
-function SelectedBackendClass: TAiBackendClass;
+function SelectedProvider: TAiProvider;
 begin
-  Result := FindAiBackend(HarnessSettings.ReadString('Backend', DefaultBackendId));
-  if Result = nil then Result := FindAiBackend(DefaultBackendId);
-  if (Result = nil) and (AiBackendCount > 0) then Result := AiBackendClass(0);
+  Result := FindAiProvider(HarnessSettings.ReadString('Backend', DefaultBackendId));
+  if Result = nil then Result := FindAiProvider(DefaultBackendId);
+  if (Result = nil) and (AiProviderCount > 0) then Result := AiProvider(0);
 end;
 
 function NewBackend: TAiBackend;
 var
-  C: TAiBackendClass;
+  P: TAiProvider;
 begin
-  C := SelectedBackendClass;
-  if C = nil then raise Exception.Create('No AI backend is registered.');
-  Result := C.Create(HarnessSettings);
+  P := SelectedProvider;
+  if P = nil then raise Exception.Create('No AI provider is registered.');
+  Result := P.NewBackend(HarnessSettings);
 end;
 
 function NewTools: TAiToolList;
@@ -112,6 +113,8 @@ begin
   AddCompileTools(Result);
   AddFormTools(Result);
   AddOptionTools(Result);
+  AddProjectTools(Result);
+  AddDebugTools(Result);
 end;
 
 function NewSession: TAiSession;

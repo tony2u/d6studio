@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPasLex;
 
-// D7 Studio - Delphi 7 Pascal tokenizer.
+// D6 Studio - Delphi 7 Pascal tokenizer.
 // Allocation-free scanning, conditional compilation ($IFDEF .. $IF),
 // include files, optional comment tokens (raw mode for source editing).
 

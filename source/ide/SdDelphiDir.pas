@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 unit SdDelphiDir;
 
-{ D7 Studio - where Delphi 7's files are: one lookup for every part of the IDE that reads them
+{ D6 Studio - where Delphi 7's files are: one lookup for every part of the IDE that reads them
   (the compiler, the packages, the library and its sources, the repository, the images of
   Delphi's commands, the default project icon ...).
 
-  D7 Studio runs with an installed Delphi 7 (its Lib and Bin may hold the modernized RTL/VCL):
+  D6 Studio runs with an installed Delphi 7 (its Lib and Bin may hold the modernized RTL/VCL):
   Delphi's files are that installation's - its folder is RootDir of Delphi's registry key, its
   Bin a folder of its own. Where D6Studio.exe lies does not matter (bin\, or copied into
   Delphi's Bin). }
@@ -36,7 +36,7 @@ function DelphiBin: string;
 { S with $(DELPHI) and $(BDS) (any case) replaced by DelphiRoot without its trailing backslash }
 function ExpandDelphiMacros(const S: string): string;
 
-{ a file or folder under DelphiRoot as $(DELPHI)\..., any other as it is: the lists D7 Studio
+{ a file or folder under DelphiRoot as $(DELPHI)\..., any other as it is: the lists D6 Studio
   writes (the installed packages, its repository) stay right when its folder is moved }
 function CollapseDelphiMacros(const FileName: string): string;
 
@@ -51,7 +51,7 @@ function PathHasDir(const Path, Dir: string): Boolean;
   as Delphi 7's own -r switch would) }
 function DelphiRegKey: string;
 
-{ the folder of the files D7 Studio shares with Delphi 7's IDE (delphi32.dci, delphi32.dro,
+{ the folder of the files D6 Studio shares with Delphi 7's IDE (delphi32.dci, delphi32.dro,
   delphi.dct, delphi32.dmt), with a trailing backslash: DelphiBin; the environment variable
   D6S_DELPHIFILES names another one (the test instance's copies) }
 function DelphiSharedDir: string;

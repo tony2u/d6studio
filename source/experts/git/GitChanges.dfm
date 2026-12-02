@@ -134,6 +134,17 @@ object GitChangesView: TGitChangesView
         Top = 0
         Action = aHistory
       end
+      object Sep5: TToolButton
+        Left = 242
+        Top = 0
+        Width = 8
+        Style = tbsSeparator
+      end
+      object SettingsButton: TToolButton
+        Left = 250
+        Top = 0
+        Action = aSettings
+      end
     end
   end
   object MessagePanel: TPanel

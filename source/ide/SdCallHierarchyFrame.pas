@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCallHierarchyFrame;
 
-{ D7 Studio - the Call Hierarchy view (Search | Call Hierarchy, Shift+Ctrl+Alt+H): a routine or method
+{ D6 Studio - the Call Hierarchy view (Search | Call Hierarchy, Shift+Ctrl+Alt+H): a routine or method
   and, as a tree opened level by level, the routines that call it and those that call them (Callers), or
   the routines it calls and those they call (Callees). The other side lists the calls of the chosen node:
   "(line) text", each with the Go to Line icon. A double click or Enter goes to the routine, or to the call.

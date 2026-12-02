@@ -1,0 +1,19 @@
+; The IDE's forms, views and frames that have no help of their own, each with why. Every other form of
+; D6Studio.dpr, and every page of the Options dialog, needs an F1 key: a topic's @f1 or a line of
+; delphi-f1.txt. A new form goes into one of them.
+TSplashForm = the start-up screen: it takes no keyboard
+TEditWindow = hidden: the edit window as experts find it
+TEditorPage = a page of the file area: the code view's F1 is Topic Search, the design view's the form designer's
+TSdFrame = a base class of frames
+TSdSplitView = a base class of views
+TSdColumnTree = a base class of views
+TSdView = the base class of the views
+TInputDlg = asks one value for many commands: the command's topic describes it
+TListDlg = a choice from a list for many commands: the command's topic describes it
+TNamedListDlg = the base class of the Desktops and Configuration Manager dialog boxes, never shown itself
+TPersonalNoteDlg = the author's note, text only, opened from the About box
+TObjectInspector = F1 gives Delphi 7's VCL help at the chosen property
+TObjTreeView = F1 gives Delphi 7's VCL help at the chosen component's class
+TEnvOptionsFrame = a section of the Options dialog: its pages have their keys
+TEditorOptionsFrame = a section of the Options dialog: its pages have their keys
+TProjOptionsFrame = a section of the Options dialog: its pages have their keys

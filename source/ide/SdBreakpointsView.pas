@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,13 +9,13 @@
 
 unit SdBreakpointsView;
 
-{ D7 Studio - the Breakpoints view (Delphi 7's breakpoint window): the debugger's breakpoints in a
+{ D6 Studio - the Breakpoints view (Delphi 7's breakpoint window): the debugger's breakpoints in a
   list with check boxes (the debugger's front end, SdDebugUI's TDebugController, fills it and keeps
   its OnChange and OnKeyDown), Delphi's two local menus - a breakpoint's on an item, the list's
   elsewhere - and the actions only those menus have. A view made once (TSdView: its list, menus and
   actions in the .dfm), docked by the IDE. The menus' Add items (Run | Add Breakpoint) and the dock's
-  commands at their end are the IDE's actions, given to them in code (TMainForm.CreatePanes,
-  AddDockItems). The list gets the fixed-size font from the IDE (TMainForm.ApplyFixedFont). }
+  commands at their end are the IDE's actions, given to them in code (TAppBuilder.CreatePanes,
+  AddDockItems). The list gets the fixed-size font from the IDE (TAppBuilder.ApplyFixedFont). }
 
 interface
 
@@ -122,7 +122,7 @@ begin
   RunCommand(aBPViewSource);
 end;
 
-{ the commands of the menus that D7 Studio can do }
+{ the commands of the menus that D6 Studio can do }
 procedure TBreakpointsView.Command(Sender: TObject);
 var
   Groups: TStringList;

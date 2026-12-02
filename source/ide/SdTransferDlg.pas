@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTransferDlg;
 
-{ D7 Studio - Delphi 7's Tool Options, Tools | Configure Tools:
+{ D6 Studio - Delphi 7's Tool Options, Tools | Configure Tools:
   the programs of the Tools menu - add, delete, edit (SdTransEditDlg), move, export to a file and import
   from one. The list is kept by
   SdEnvOptions ([Transfer]). }

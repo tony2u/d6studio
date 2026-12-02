@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit AiUI;
 
-{ The look of the AI harness's windows, after D7 Studio's views: flat frames and tool bars, the
+{ The look of the AI harness's windows, after D6 Studio's views: flat frames and tool bars, the
   IDE's fonts, Visual Studio's images, the view's status line, the transcript's rich text -
   ..\kit\KitUI.inc, shared with the other experts. }
 

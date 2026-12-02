@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDebugViews;
 
-{ D7 Studio - debug windows (View | Debug Windows): Delphi 7's FPU
+{ D6 Studio - debug windows (View | Debug Windows): Delphi 7's FPU
   window as a view, and what fills its Thread Status and Modules lists. They show a stopped
   process; while it runs they are empty. The CPU view and the Debug Inspector are forms of their
   own (SdCpuView, SdDebugInspector), the Watch List a frame (SdWatchViewFrame). }

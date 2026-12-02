@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 unit SdPackageAddDlg;
 
-{ D7 Studio - Add of the package editor (Delphi 7's):
+{ D6 Studio - Add of the package editor (Delphi 7's):
   the pages Add Unit (a unit into the contains clause) and Requires (a
   package into the requires clause), each with the package's search path - Delphi's pages -,
   then New Component and Import ActiveX: the page of
-  D7 Studio's New Component dialog and the controls of its Import ActiveX dialog, taken in when
+  D6 Studio's New Component dialog and the controls of its Import ActiveX dialog, taken in when
   the dialog opens. Their controls, actions and checks stay those dialogs' (no second copy). OK
   takes what the page shown asks for. }
 

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRefactorMove;
 
-{ D7 Studio - the refactorings that move code: Rename Unit (a unit, its file and its form's file
+{ D6 Studio - the refactorings that move code: Rename Unit (a unit, its file and its form's file
   renamed with every place that names it), Move to Unit (a declaration of a unit into another unit,
   the uses clauses following), Pull Members Up and Push Members Down (members of a class into its
   ancestor, into its descendants). As SdRefactor's: edits of the texts code insight reads, shown before
@@ -720,8 +720,7 @@ begin
           if K >= 0 then R.AddEdit(Info.FileName, K, NextLineStart(Src, K) - K, '');
         end;
         for K := 0 to RT.N - 4 do
-          if RT.IsId(K, Info.Name) and (RT.T[K].Start <> S.DeclStart) and RT.IsSy(K + 1, syEqual) and
-            RT.IsKw(K + 2, kwClass) and RT.IsSy(K + 3, sySemicolon) then
+          if ClassForwardAt(RT, K, Info.Name, S.DeclStart) then
           begin
             AddMoved(RT.T[K].Start, RT.EndOf(K + 3), False);
             RemoveDecl(R, Info.FileName, Src, RT, RT.T[K].Start, RT.EndOf(K + 3), False);

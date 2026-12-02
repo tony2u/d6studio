@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,10 +9,10 @@
 
 unit SdProjOptionsFrame;
 
-{ D7 Studio - Project | Options: Delphi 7's dialog:
+{ D6 Studio - Project | Options: Delphi 7's dialog:
   Forms, Application, Compiler, Compiler Messages, Linker,
   Directories/Conditionals, Version Info, Packages, and Default. The options live in the .dof
-  with Delphi's keys (D7 Studio's own ones in its section); the Forms page and the title and help
+  with Delphi's keys (D6 Studio's own ones in its section); the Forms page and the title and help
   file of the Application page edit the project source; the icon and the version information go
   into the project's .res. The Packages page is also Component | Install Packages (as in Delphi):
   its design packages are loaded and unloaded at once. Without a project the dialog edits the
@@ -72,6 +72,7 @@ type
     cbAssertions: TCheckBox;
     cbDefinitionsOnly: TCheckBox;
     cbDebugDCU: TCheckBox;
+    cbReportLeaks: TCheckBox;
     cpGroupBox3: TGroupBox;
     cbVarStrCheck: TCheckBox;
     cbFullBoolEval: TCheckBox;
@@ -109,6 +110,7 @@ type
     cbConsoleApp: TCheckBox;
     cbRemoteDebug: TCheckBox;
     chkModernHeader: TCheckBox;
+    chkExceptReports: TCheckBox;
     lkGroupBox7: TGroupBox;
     rbGenerateBPUs: TRadioButton;
     rbGenerateCObjs: TRadioButton;
@@ -276,7 +278,8 @@ type
       project and DprSource }
     procedure LoadOptions(Project: TSdProject; const DprSource: string);
     procedure SaveOptions(var DprSource: string);
-    { the dialog's caption: Project Options for <program>, Default Project Options }
+    { the dialog's caption: Project Options for <program> (with ' - <name> configuration' when the project
+      has build configurations of its own), Default Project Options }
     property Title: string read FTitle;
   end;
 
@@ -289,7 +292,7 @@ implementation
 uses
   {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
   Graphics, SdUI, SdFormSrc, SdSettings, SdFileNames, SdDesignHost, SdDelphiDir, SdDialogs, SdEnvOptions,
-  SdFormDesigner;
+  SdFormDesigner, SdBuildConfigs;
 
 {$R *.dfm}
 
@@ -300,10 +303,11 @@ const
     ('cbInOutCheck', 'I'), ('cbOverflowCheck', 'Q'), ('cbVarStrCheck', 'V'), ('cbFullBoolEval', 'B'),
     ('cbExtSyntax', 'X'), ('cbTypedPointers', 'T'), ('cbOpenParameters', 'P'), ('cbHugeStrings', 'H'),
     ('cbAssignConst', 'J'), ('cbDebugInfo', 'D'), ('cbLocalSymbols', 'L'), ('cbAssertions', 'C'));
-  { the other check boxes that are an option each (checked: not 0); the D7 Studio section's in the
+  { the other check boxes that are an option each (checked: not 0); the D6 Studio section's in the
     order they are first written into a .dof }
-  CheckBoxes: array[0..14] of TOptionCheck = (
+  CheckBoxes: array[0..16] of TOptionCheck = (
     (Name: 'cbDebugDCU'; Section: ThemeSection; Key: 'DebugDCUs'; Default: 0),
+    (Name: 'cbReportLeaks'; Section: ThemeSection; Key: ReportLeaksKey; Default: 1),
     (Name: 'cbShowHints'; Section: 'Compiler'; Key: 'ShowHints'; Default: 1),
     (Name: 'cbShowWarnings'; Section: 'Compiler'; Key: 'ShowWarnings'; Default: 1),
     (Name: 'cbIncludeNamespaces'; Section: ThemeSection; Key: 'ObjNamespaces'; Default: 0),
@@ -317,7 +321,8 @@ const
     (Name: 'SpecialBuild'; Section: 'Version Info'; Key: 'Special'; Default: 0),
     (Name: 'PrivateBuild'; Section: 'Version Info'; Key: 'Private'; Default: 0),
     (Name: 'DLL'; Section: 'Version Info'; Key: 'DLL'; Default: 0),
-    (Name: 'RuntimePackages'; Section: 'Directories'; Key: 'UsePackages'; Default: 0));
+    (Name: 'RuntimePackages'; Section: 'Directories'; Key: 'UsePackages'; Default: 0),
+    (Name: 'chkExceptReports'; Section: ThemeSection; Key: ExceptReportsKey; Default: 0));
   { the folders and lists of Directories/Conditionals: combo box, .dof section and key, history list }
   DirCombos: array[0..7] of TOptionCombo = (
     ('ddOutputDir', 'Directories', 'OutputDir', 'hlOutputDirectorry'),
@@ -941,6 +946,9 @@ begin
     HasSource := not P.IsDefaults;
     if HasSource then FTitle := 'Project Options for ' + ExtractFileName(P.ExeName)
     else FTitle := 'Default Project Options';
+    { the Compiler, Compiler Messages, Linker and Directories/Conditionals pages are the active build
+      configuration's }
+    if HasBuildConfigs(P) then FTitle := FTitle + ' - ' + ActiveBuildConfig(P) + ' configuration';
     { Forms }
     if HasSource then
     begin
@@ -1097,7 +1105,7 @@ begin
   P.SetOptInt('Linker', 'MaxStackSize', StrToIntDef(Trim(ecMaxStackSize.Text), 1048576));
   P.SetOptInt('Linker', 'ImageBase', StrToIntDef(Trim(ecImageBase.Text), $400000));
   P.SetOptStr('Linker', 'ExeDescription', Trim(ecExeDescription.Text));
-  { Application (D7 Studio's own: themes, target extension, platform, Target Windows) and Linker's
+  { Application (D6 Studio's own: themes, target extension, platform, Target Windows) and Linker's
     Modern program header }
   P.SetOptStr(ThemeSection, 'TargetExt', Trim(AppFileExt.Text));
   P.SetPlatform(TSdPlatform(cbPlatform.ItemIndex));

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCompileDlg;
 
-{ D7 Studio - the compiler progress dialog of Delphi 7 (Environment Options | Preferences |
+{ D6 Studio - the compiler progress dialog of Delphi 7 (Environment Options | Preferences |
   Show compiler progress):
 
       Project:    D:\Projects\Project1.dpr

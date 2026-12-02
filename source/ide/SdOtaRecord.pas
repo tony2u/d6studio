@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaRecord;
 
-{ D7 Studio - keystroke macros of the Open Tools API: IOTARecord, as Delphi 7
+{ D6 Studio - keystroke macros of the Open Tools API: IOTARecord, as Delphi 7
   has it. The IDE's own macro - Edit | Record Macro and Play Macro,
   Shift+Ctrl+R and Shift+Ctrl+P - is one of them (SdOtaServices: the keyboard services record into
   them and play them).
@@ -91,7 +91,7 @@ type
   a code of Delphi's means (KeyCodeToShortCut) }
 function ShortCutToKeyCode(SC: TShortCut): Integer;
 function KeyCodeToShortCut(Code: Integer): TShortCut;
-{ R as D7 Studio's own record; nil: an expert's (or nil) }
+{ R as D6 Studio's own record; nil: an expert's (or nil) }
 function OwnRecord(const R: IOTARecord): TSdOtaRecord;
 
 const

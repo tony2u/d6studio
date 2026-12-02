@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdNewImageDlg;
 
-{ D7 Studio - the size and the colours of new images: the Resources
+{ D6 Studio - the size and the colours of new images: the Resources
   view's New Bitmap (width and height), New Icon and New Cursor and the image editor's New Image
   (the usual sizes of an icon as a set - 16, 20, 24, 32, 40, 48, 64, 96, 128, 256 - and another
   one, made at once; the editor's: empty, or the image shown scaled to them). An icon or a cursor is

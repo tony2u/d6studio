@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdBookmarksView;
 
-{ D7 Studio - the Bookmarks view (View | Bookmarks): the bookmarks 0..9 of the open files in a list -
+{ D6 Studio - the Bookmarks view (View | Code Tools | Bookmarks): the bookmarks 0..9 of the open files in a list -
   their number (the icon), the names given to them, the file, the line and its text -, in the order of
   the file tabs, then of the lines. Go To (a double click, Enter) shows a bookmark's place; Toggle
   Bookmark sets one at the caret of the file shown (the first number not in use) or takes away those of

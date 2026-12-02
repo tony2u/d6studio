@@ -1,0 +1,124 @@
+@topic test_explorer
+@title Test Explorer window
+@keywords Test Explorer window; unit tests; DUnit; tests, running; Run All command (Test Explorer); Run Failed command (Test Explorer); Failed Only command (Test Explorer); Refresh command (Test Explorer)
+@f1 TTestExplorerView
+@see run_tests; test_coverage; test_marks; new_test
+
+Choose View|Test Explorer to display the Test Explorer. It lists the DUnit tests of the project group and runs them: a tab beside the Project Manager by default.
+
+The Test Explorer finds the tests in your sources: in every program of the project group that uses TestFramework, each class of its units that descends from TTestCase is a test class, and each of its published methods - and the published methods of its ancestors up to TTestCase, as DUnit runs them - is a test. The list follows your sources as you save them; **Refresh** finds the tests again at once.
+
+When the tests run, the list also shows the tests DUnit registers that the sources do not show, under *(registered)*, and marks a test class that no unit registers with RegisterTest as *not registered*.
+
+# Pages
+
+| Item | Meaning |
+|---|---|
+| Tests | The test projects, their units, classes and tests. A test shows its last result, how long it ran and, when it failed, why; a group shows how many of its tests passed or failed. |
+| Coverage | The files and routines of the last run with coverage, and how many of their lines ran ([[test_coverage]]). |
+
+Click a column header to sort by it. Double-click a test, or press Enter, to open its code - a test that failed opens at the line where it failed.
+
+# Results
+
+| Result | Meaning |
+|---|---|
+| passed | The test ran and every check held. |
+| failed | A check failed (DUnit's Check, CheckEquals, Fail ...). The message says which. |
+| error | The test raised an exception: its class and message, and the line that raised it. |
+| not run | The test has not run since the list was made. |
+| not registered | The sources show the test, but the test program does not register its class. |
+
+# Commands
+
+| Command | Description |
+|---|---|
+| Run All | Runs every test of the active test project, or of the group's first test project. |
+| Run Failed | Runs the tests that failed or ended in an error in their last run. |
+| Run | Runs the tests chosen. Choosing a class, unit or project runs all of its tests. |
+| Debug | Runs the tests chosen under the integrated debugger ([[run_tests]]). |
+| Run with Coverage | Runs the tests chosen and shows which lines of your code they ran ([[test_coverage]]). |
+| Stop | Ends the test program. |
+| Tests, Coverage | Shows a page. |
+| Failed Only | Shows only the tests that failed and their groups. |
+| Show Coverage in Editor | Shows the last coverage in the Code editor. |
+| Refresh | Finds the tests in the sources again. |
+| Go to Code, Go to Failure | Opens a test's code, or the line where it failed. |
+| Copy | Copies the row's name and values. |
+| Expand All, Collapse All | Opens or closes every row. |
+
+The tab turns red while tests have failed. The failures also go to the Tests tab of the [[messages_view|Message view]], each with the file and line where it failed.
+
+@topic run_tests
+@title Running tests
+@where Run|Run Tests
+@keywords Run Tests command (Run menu); Debug Tests command (Run menu); Run Tests with Coverage command (Run menu); test host; tests, debugging; Run Test command (Code editor); Debug Test command (Code editor); Run tests after a save
+@see test_explorer; test_coverage; test_marks
+@link test_explorer Test Explorer window
+
+Choose Run|Run Tests (Ctrl+Alt+F9) to run the DUnit tests of the active project - or, when the active project has none, of the project group's first test project. D6 Studio builds a *test host* from the test project: the project's own units and a main block of D6 Studio's that runs DUnit's registered tests and reports each result to the IDE. The test host is written into D6 Studio's data folder; your test program, and the window of DUnit it shows when you run it yourself, are not changed. The tests run without a window, in the folder Run|Parameters names (else the project's output folder), with its parameters and environment.
+
+| Command | Description |
+|---|---|
+| Run\|Run Tests | Runs the tests and shows their results in the [[test_explorer|Test Explorer]]. |
+| Run\|Debug Tests | Runs them under the integrated debugger: your breakpoints stop in the tests and in the code they test, and an exception the code raises stops as in any program. A failed check does not stop: it is a result. |
+| Run\|Run Tests with Coverage | Runs them and records which lines of the group's units ran ([[test_coverage]]). |
+| Run Test, Debug Test, Run Test with Coverage | In the Code editor's context menu while the cursor is in a test method or test class: runs that test, or every test of the class. A test method that classes inherit runs in each of them. |
+
+To run the tests after each save, check **Run tests after a save** under Compiling and running on the [[env_preferences|Preferences]] page of the Environment Options dialog box: when you save a unit of a test project, its tests run.
+
+Note: The test host runs the tests your units register in their initialization sections, as DUnit's projects do; the main block of the project source is the host's, so tests registered there are not run.
+
+Note: The tests run in a Win32 program: a test project must be a program, not a package or library, and Win64 test projects cannot run.
+
+Note: D6 Studio does not install DUnit: it uses the DUnit you have. DUnit's units (TestFramework, GUITestRunner ...) must be on the library path - D6 Studio shares Delphi 7's - or on the test project's search path. DUnit is at [[url:https://sourceforge.net/projects/dunit/|sourceforge.net/projects/dunit]]; add the folder of its units on the Library page of the Environment Options dialog box.
+
+@topic test_coverage
+@title Code coverage
+@where Run|Run Tests with Coverage
+@keywords code coverage; coverage; Run Tests with Coverage command (Run menu); Coverage page (Test Explorer); Show Coverage in Editor command (Test Explorer)
+@see run_tests; test_explorer; profiler_heat
+@link test_explorer Test Explorer window
+
+Choose Run|Run Tests with Coverage, or **Run with Coverage** in the Test Explorer, to see which lines of your code the tests run. The coverage counts the lines of the project group's units - not of the test units, of DUnit or of Delphi's units - that have code.
+
+The Coverage page of the Test Explorer lists each file and its routines with the share of their lines that ran and their numbers (*8 / 10*). Double-click a file or routine to open it.
+
+The Code editor shows the coverage in a strip beside the text: a line that ran in the *Coverage: lines run* colour (green), a line that did not in the *Coverage: lines not run* colour (red). Change the colours on the [[ed_color|Color]] page of the Editor Options dialog box. The strip goes when you edit the file, and **Show Coverage in Editor** in the Test Explorer hides or shows it.
+
+Note: Each line is recorded the first time it runs and costs nothing after that, so the tests run at nearly their full speed.
+
+@topic test_marks
+@title Test marks in the Code editor
+@keywords test marks (Code editor); gutter, test marks; tests, running from the Code editor
+@see run_tests; test_explorer
+@link test_explorer Test Explorer window
+
+The Code editor marks the tests in the gutter: each test class at its declaration, each test method at its implementation, with the image of its last result - not run, passed, failed or error (a test class: the worst of its tests). Point to a mark to see the tests it stands for and their results.
+
+Click a mark for a menu of **Run Test**, **Debug Test** and **Run Test with Coverage**: they run the test, or every test of the class.
+
+@topic new_test
+@title Test Project and Test Case
+@where File|New|Other
+@keywords Test Project (New Items); Test Case (New Items); New Test Case dialog box; DUnit, new test project; tests, writing
+@f1 TNewTestDlg
+@see test_explorer; run_tests
+
+The New page of the New Items dialog box (File|New|Other) has two items for DUnit's tests:
+
+| Item | Description |
+|---|---|
+| Test Project | A new DUnit test program: it uses TestFramework and GUITestRunner, so that Run shows DUnit's window, and the Test Explorer runs its tests. Add it to the project group of the program it tests. |
+| Test Case | A new test unit in the test project (the active project when it is one, else the group's first): the New Test Case dialog box. |
+
+# New Test Case dialog box
+
+| Option | Description |
+|---|---|
+| Unit to test | A unit of the project group. The test units are not listed. |
+| Class | The class to test, or *(the unit's routines)*. |
+| Methods to test | The public methods of the class, or the unit's routines: each one checked gets a test. |
+| Test unit | The name of the new unit; TestUnit by default. |
+
+The new unit declares a TTestCase descendant with SetUp and TearDown - which create and free an object of the class - and a test for each method, which fails until you write it. Its initialization section registers it. The unit it tests joins the test project when it is not in it.

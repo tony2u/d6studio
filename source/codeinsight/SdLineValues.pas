@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdLineValues;
 
-{ D7 Studio - the expressions whose values the code editor shows at the ends of the lines while the program is
+{ D6 Studio - the expressions whose values the code editor shows at the ends of the lines while the program is
   stopped: on each line of a range the variables, parameters, fields and properties it names, and the chains of
   members, elements and dereferences read from them - List.Count, Rec.X, A[I], P^.Next. Not a routine (a chain ends
   before a method, a call's name is none), not a type, a constant, an enumeration's value or a unit: what code

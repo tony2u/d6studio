@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSciMinimap;
 
-{ D7 Studio - the code editor's minimap: the text in miniature in a strip between the editor's text
+{ D6 Studio - the code editor's minimap: the text in miniature in a strip between the editor's text
   and its vertical scroll bar (Editor Options | Display | Scroll bars | Minimap).
 
   Every character is a cell of a few pixels in its style's colour, a line two cells high, its top and
@@ -965,9 +965,7 @@ begin
   FHot := False;
   FDirty := True;
   { the client area changes: the frame is made again (WM_NCCALCSIZE) and painted }
-  if FControl.HandleAllocated then
-    SetWindowPos(FControl.Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or
-      SWP_NOACTIVATE or SWP_FRAMECHANGED);
+  UIFrameChanged(FControl);
 end;
 
 procedure TSciMinimap.SetEntire(Value: Boolean);

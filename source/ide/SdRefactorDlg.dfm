@@ -4,7 +4,7 @@ object RefactorDlg: TRefactorDlg
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Refactor'
-  ClientHeight = 355
+  ClientHeight = 367
   ClientWidth = 380
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -113,7 +113,7 @@ object RefactorDlg: TRefactorDlg
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 304
+    Top = 316
     Width = 380
     Height = 51
     BevelOuter = bvNone

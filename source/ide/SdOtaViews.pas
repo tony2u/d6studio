@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 unit SdOtaViews;
 
-{ D7 Studio - the experts' dockable windows as views of the dock.
+{ D6 Studio - the experts' dockable windows as views of the dock.
   An expert's tool window is a dockable form of designide (DockForm.TDockableForm: CompBar's,
-  GExperts' ...), which Delphi docks into its own dock sites. D7 Studio puts it into a view of its
+  GExperts' ...), which Delphi docks into its own dock sites. D6 Studio puts it into a view of its
   dock instead: TSdExpertView, which the form fills as a docked form fills Delphi's dock site
   (its Parent). designide's TDesktopForm.FormCreate calls DeskForm.InitializeForm for every
   desktop form that is made (SdOtaDesktop), and the main form adopts the dockable ones

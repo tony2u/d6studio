@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormSrc;
 
-// D7 Studio - source text helpers used by the form designer to keep a form
+// D6 Studio - source text helpers used by the form designer to keep a form
 // unit (and the project file) in sync. All functions are pure text
 // transformations: token aware, case-insensitive on identifiers, they keep
 // the rest of the text byte-for-byte and reuse the file's line-ending style.
@@ -77,7 +77,10 @@ procedure DpkGetRequires(const Source: string; Packages: TStrings);
   contains clause); adding one that is there already is True and changes nothing }
 function DpkAddRequires(var Source: string; const Package: string): Boolean;
 function DpkRemoveRequires(var Source: string; const Package: string): Boolean;
-function DprAddUnit(var Source: string; const UnitName, RelPath, FormName: string): Boolean;
+{ a unit into the uses clause of a project source (a new clause after its heading). KeepLines: on lines
+  that are there, so that every line keeps its number (a copy for the compiler whose line numbers
+  must be the file's) }
+function DprAddUnit(var Source: string; const UnitName, RelPath, FormName: string; KeepLines: Boolean = False): Boolean;
 function DprRemoveUnit(var Source: string; const UnitName: string): Boolean;
 function DprRenameUnit(var Source: string; const OldUnitName, NewUnitName, NewRelPath: string): Boolean;
 procedure DprGetCreateForms(const Source: string; ClassNames, VarNames: TStrings);
@@ -85,6 +88,9 @@ function DprAddCreateForm(var Source: string; const FormClassName, FormVarName: 
 function DprRemoveCreateForm(var Source: string; const FormVarName: string): Boolean;
 function DprRenameCreateForm(var Source: string; const OldClass, OldVar, NewClass, NewVar: string): Boolean;
 function DprSetProgramName(var Source: string; const NewName: string): Boolean;
+{ the statements of a program's main block replaced by Statements (one line, indented as Delphi writes them);
+  False when the source has no main block }
+function DprSetMainBlock(var Source: string; const Statements: string): Boolean;
 { "Application.<Prop> := '...';" of the main block (Project Options | Application: Title,
   HelpFile): its value, '' when there is none; setting '' removes the statement, a new one goes
   after "Application.Initialize;" }
@@ -2219,7 +2225,7 @@ begin
   Result := RemoveClauseEntry(Source, Package, DpkParseRequires);
 end;
 
-function DprAddUnit(var Source: string; const UnitName, RelPath, FormName: string): Boolean;
+function DprAddUnit(var Source: string; const UnitName, RelPath, FormName: string; KeepLines: Boolean = False): Boolean;
 var
   RT: TRawToks;
   UT, ST, Ofs: Integer;
@@ -2232,7 +2238,7 @@ begin
     RT := TRawToks.Create(Source);
     try
       S := Source;
-      EOL := DetectEOL(S);
+      if KeepLines then EOL := ' ' else EOL := DetectEOL(S);
       if DprParseUses(RT, UT, ST, Entries) then
       begin
         if FindUsesEntry(RT, Entries, UnitName) >= 0 then
@@ -2350,6 +2356,22 @@ begin
       end;
     end;
     I := RT.NextCode(I);
+  end;
+end;
+
+function DprSetMainBlock(var Source: string; const Statements: string): Boolean;
+var
+  U: TUnitInfo;
+begin
+  Result := False;
+  try
+    U := ParsedView(Source);
+    if not U.IsProgram or (U.MainBegin <= 0) or (U.FinalEndOfs <= U.MainBegin) then Exit;
+    Source := Copy(Source, 1, U.MainBegin) + 'begin'#13#10'  ' + Statements + #13#10 +
+      Copy(Source, U.FinalEndOfs + 1, MaxInt);
+    Result := True;
+  except
+    Result := False;
   end;
 end;
 

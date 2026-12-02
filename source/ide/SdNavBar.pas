@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdNavBar;
 
-{ D7 Studio - the code editor's navigation bar: the boxes Class and
+{ D6 Studio - the code editor's navigation bar: the boxes Class and
   Methods/functions over the code of a Pascal file. One bar for every page, as there is one editor
   window: a form made once, lent to the page bar of the page shown while its code view shows a
   Pascal file (SdPageBar, TEditorPage.ArrangePageBar), where it takes the width the zoom bar leaves.

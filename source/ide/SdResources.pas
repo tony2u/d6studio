@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdResources;
 
-{ D7 Studio - the resources of a project as the Resources view shows them: the entries of its
+{ D6 Studio - the resources of a project as the Resources view shows them: the entries of its
   <project>.res, read and written through the Open Tools API's
   model of that file (SdOtaModules, IOTAProjectResource: an expert and the view see the same
   entries; every change is written at once).
@@ -43,7 +43,7 @@ type
     Language: Integer;
     Size: Integer;                 // the bytes of its entries
     Detail: string;                // the view's second column
-    IdeManifest: Boolean;          // the manifest D7 Studio writes for Project | Options
+    IdeManifest: Boolean;          // the manifest D6 Studio writes for Project | Options
     function TypeText: string;     // "Bitmap", "RCDATA", "PNG"
     function NameText: string;     // "MAINICON", "1"
     function Key: string;

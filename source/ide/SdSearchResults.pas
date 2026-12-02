@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,10 +9,10 @@
 
 unit SdSearchResults;
 
-{ D7 Studio - the Search Results view (Find in Files): a row per line found, "file(line): text".
+{ D6 Studio - the Search Results view (Find in Files): a row per line found, "file(line): text".
   The item keeps the file name as it can be opened (the double click opens it there); the row shows
   the line in Unicode as it was found. A view made once (TSdView: its list in the .dfm), docked by
-  the IDE. Its menu is the Messages view's (TMainForm's MsgPopup, whose
+  the IDE. Its menu is the Messages view's (TAppBuilder's MsgPopup, whose
   commands act on either view), given to its list in code. }
 
 interface
@@ -23,7 +23,7 @@ uses
 
 type
   { a row opened: the file and line it names }
-  TSearchOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
+  TSearchOpenEvent = TSdOpenEvent;
 
   TSearchResultsView = class(TSdView)
     SearchList: TListBox;

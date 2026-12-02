@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTransEditDlg;
 
-{ D7 Studio - Delphi 7's Tool Properties, Configure Tools | Add /
+{ D6 Studio - Delphi 7's Tool Properties, Configure Tools | Add /
   Edit: title, program, working directory and parameters of a program of the Tools menu; Macros
   shows the macros of the parameters (SdMain.ExpandTransferMacros), Insert puts one in. }
 

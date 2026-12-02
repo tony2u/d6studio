@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 unit SdMsgInfo;
 
-{ D7 Studio - Additional Message Info (View | Additional Message Info): Delphi 7's
+{ D6 Studio - Additional Message Info (View | Additional Message Info): Delphi 7's
   Message Hints. Every compiler message is matched against the patterns of msginfo70.ini (Delphi's
-  Bin\msginfo70.ini; D7 Studio's own copy in its settings folder once the user edits it): a
+  Bin\msginfo70.ini; D6 Studio's own copy in its settings folder once the user edits it): a
   section per kind - Hint, Warning, Error, Fatal Error -, a line per pattern,
   <pattern>=<explanation>. The view lists each message that has an explanation with it; an
   explanation that is a URL is blue and a double click opens it.
@@ -58,9 +58,9 @@ type
     property List: TListBox read FList;
   end;
 
-{ the file the explanations come from: D7 Studio's copy, else Delphi's }
+{ the file the explanations come from: D6 Studio's copy, else Delphi's }
 function MsgInfoFile: string;
-{ D7 Studio's copy of the file (made from Delphi's when there is none), for editing }
+{ D6 Studio's copy of the file (made from Delphi's when there is none), for editing }
 function EditableMsgInfoFile: string;
 function PatternMatches(const Pattern, Text: string): Boolean;
 
@@ -207,7 +207,7 @@ begin
   if not FileExists(F) then Exit;
   L := TStringList.Create;
   try
-    { read as the editor reads it - D7 Studio's copy is edited there and keeps the encoding it
+    { read as the editor reads it - D6 Studio's copy is edited there and keeps the encoding it
       has (the system code page, UTF-8 with or without its mark) - into the IDE's text, the
       messages' }
     L.Text := ReadSourceFileAs(F, IdeEncoding);

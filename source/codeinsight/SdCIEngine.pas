@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCIEngine;
 
-// D7 Studio - code insight engine core: unit cache, unit lookup on the search
+// D6 Studio - code insight engine core: unit cache, unit lookup on the search
 // path, scope / type / member resolution and display text helpers.
 
 {$Q-,R-,B-,H+}

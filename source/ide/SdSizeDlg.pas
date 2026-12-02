@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSizeDlg;
 
-{ D7 Studio - Delphi 7's Size dialog, Edit | Size: the width and
+{ D6 Studio - Delphi 7's Size dialog, Edit | Form Designer | Size: the width and
   the height of the selected controls - unchanged, the smallest, the largest or a value. }
 
 interface

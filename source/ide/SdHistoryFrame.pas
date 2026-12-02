@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,12 +9,12 @@
 
 unit SdHistoryFrame;
 
-{ D7 Studio - the History tab of a file's page: the versions D7 Studio keeps of the file (SdHistory)
+{ D6 Studio - the History tab of a file's page: the versions D6 Studio keeps of the file (SdHistory)
   and what changed between them.
 
   * On the left the timeline, the newest first: Now - the text in the editor - and the versions by
     day, each with its time, what took it (saved, unsaved changes, closed without saving, changed
-    outside D7 Studio, a label ...), the lines it added and removed against the version before it
+    outside D6 Studio, a label ...), the lines it added and removed against the version before it
     and the Pascal routines and types it changed. A unit with a form has a tab for each of its two
     files above it.
   * On the right (SdDiffPane) the chosen version against the text now (HistoryComparePrevious:

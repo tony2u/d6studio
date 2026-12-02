@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDesktopDlg;
 
-{ D7 Studio - Delphi 7's desktop dialogs on one form: Save Desktop (a name,
+{ D6 Studio - Delphi 7's desktop dialogs on one form: Save Desktop (a name,
   typed or chosen) and Select debug desktop (one of the saved desktops or <None>). }
 
 interface

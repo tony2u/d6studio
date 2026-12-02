@@ -40,9 +40,11 @@ uses
   SysUtils,
   Classes,
   ShellAPI,
+  SdHash in 'codeinsight\SdHash.pas',
   SdDbgTD32 in 'debugger\SdDbgTD32.pas',
   SdDelphiDir in 'ide\SdDelphiDir.pas',
   SdSettings in 'ide\SdSettings.pas',
+  SdDiag in 'runtime\SdDiag.pas',
   SdSysInfo in 'ide\SdSysInfo.pas',
   BugCore in 'bugreport\BugCore.pas';
 

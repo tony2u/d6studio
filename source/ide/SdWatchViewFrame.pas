@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdWatchViewFrame;
 
-{ D7 Studio - Delphi 7's Watch List as a view (View | Debug Windows | Watches). }
+{ D6 Studio - Delphi 7's Watch List as a view (View | Debug Windows | Watches). }
 
 interface
 
@@ -101,6 +101,7 @@ begin
   FTabs := TSdTabStrip.Create(Self);
   FTabs.Parent := Self;
   FTabs.Side := tsBottom;
+  FTabs.OuterLine := True;
   FTabs.OnChange := TabsChange;
   MakeChecks;
 end;

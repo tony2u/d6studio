@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdImportTypeLibDlg;
 
-{ D7 Studio - Project | Import Type Library and Component | Import ActiveX Control: Delphi 7's
+{ D6 Studio - Project | Import Type Library and Component | Import ActiveX Control: Delphi 7's
   Import Type Library and Import ActiveX dialogs (their controls, named as Delphi names them,
   laid out on the dialog grid). The
   registered libraries or ActiveX controls; where the chosen one's file is; the wrapper classes

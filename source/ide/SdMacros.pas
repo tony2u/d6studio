@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdMacros;
 
-{ D7 Studio - the macro library: keystroke macros (SdOtaRecord's records) kept by name, in the
+{ D6 Studio - the macro library: keystroke macros (SdOtaRecord's records) kept by name, in the
   order the Macro Library view shows them. A recording of the IDE's macro that ends with keys is
   added at the top; the current one is the macro Shift+Ctrl+P plays.
 

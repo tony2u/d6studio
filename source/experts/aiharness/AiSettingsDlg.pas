@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,14 +9,17 @@
 
 unit AiSettingsDlg;
 
-{ The harness's settings: the backend (the registered TAiBackend classes) and its values - model,
+{ The harness's settings: the provider (AiCore's providers: the backend classes' and those the
+  provider catalog defines) and its values - model,
   effort, what is shown of the model's reasoning, the output limit, the prompt's size at which
   the conversation is summarized (backends that can; 0: never), the server's address (Base URL;
   the backend's own when it is left as it is), the wire protocol (backends that let it be
   chosen; the others show theirs), the API key (kept encrypted for the Windows user; empty: the
   backend's environment variable) - and how many tool rounds a message may take before the
-  assistant pauses. In three sections - Model, Limits, Connection - with headings and flat rules,
-  on clWindow; the buttons in a footer below a flat line; the IDE's font (AiUI). }
+  assistant pauses - and which list of providers and models applies: the one the harness came
+  with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after the values are
+  saved. In four group boxes - Model, Limits, Connection, Providers - on clWindow; the buttons in
+  a footer below a flat line; the IDE's font (AiUI). }
 
 interface
 
@@ -25,12 +28,10 @@ uses
 
 type
   TAiSettingsDialog = class(TForm)
-    ModelHeading: TLabel;
-    ModelRule: TShape;
-    LimitsHeading: TLabel;
-    LimitsRule: TShape;
-    KeyHeading: TLabel;
-    KeyRule: TShape;
+    ModelGroup: TGroupBox;
+    LimitsGroup: TGroupBox;
+    KeyGroup: TGroupBox;
+    ProvidersGroup: TGroupBox;
     BackendLabel: TLabel;
     BackendCombo: TComboBox;
     ModelLabel: TLabel;
@@ -54,18 +55,27 @@ type
     KeyEdit: TEdit;
     KeyNote: TLabel;
     ForgetKeyCheck: TCheckBox;
+    ProvidersNote: TLabel;
+    EditListButton: TButton;
     Footer: TPanel;
     FooterLine: TShape;
     OKButton: TButton;
     CancelButton: TButton;
     procedure BackendComboChange(Sender: TObject);
     procedure OKButtonClick(Sender: TObject);
+    procedure EditListButtonClick(Sender: TObject);
   private
     FSettings: TAiSettings;
-    function Backend: TAiBackendClass;
+    FEditList: Boolean;
+    function Provider: TAiProvider;
+    procedure FillProviders(const Id: string);
     procedure LoadBackend;
+    procedure Save;
+    procedure Fail(Control: TWinControl; const Msg: string);
   public
-    class function Execute(Settings: TAiSettings): Boolean;
+    { True when the values were saved (OK, Edit the List); EditList: the user's list of providers
+      is to be opened (Edit the List) }
+    class function Execute(Settings: TAiSettings; out EditList: Boolean): Boolean;
   end;
 
 implementation
@@ -73,40 +83,54 @@ implementation
 {$R *.dfm}
 
 uses
-  AiHost, AiUI;
+  AiHttp, AiHost, AiCatalog, AiUI;
 
-class function TAiSettingsDialog.Execute(Settings: TAiSettings): Boolean;
+class function TAiSettingsDialog.Execute(Settings: TAiSettings; out EditList: Boolean): Boolean;
 var
   D: TAiSettingsDialog;
-  I: Integer;
-  Current: TAiBackendClass;
 begin
   D := TAiSettingsDialog.Create(Application);
   try
     D.FSettings := Settings;
     KitPrepareDialog(D);
-    KitSection(D.ModelHeading, D.ModelRule);
-    KitSection(D.LimitsHeading, D.LimitsRule);
-    KitSection(D.KeyHeading, D.KeyRule);
-    Current := SelectedBackendClass;
-    for I := 0 to AiBackendCount - 1 do
-    begin
-      D.BackendCombo.Items.AddObject(AiBackendClass(I).DisplayName, TObject(AiBackendClass(I)));
-      if AiBackendClass(I) = Current then D.BackendCombo.ItemIndex := I;
-    end;
-    if (D.BackendCombo.ItemIndex < 0) and (D.BackendCombo.Items.Count > 0) then D.BackendCombo.ItemIndex := 0;
+    D.FillProviders(SelectedProvider.Id);
     D.RoundsEdit.Text := IntToStr(Settings.ReadInteger('MaxRounds', 60));
+    if ProviderFileApplies then D.ProvidersNote.Caption := 'Your own list applies: ' + ProviderFile
+    else if FileExists(ProviderFile) then
+      D.ProvidersNote.Caption := 'Your own list cannot be used: the list the assistant came with applies.'
+    else D.ProvidersNote.Caption := 'The list the assistant came with applies.';
+    D.ProvidersNote.Hint := D.ProvidersNote.Caption;
     D.LoadBackend;
     Result := D.ShowModal = mrOk;
+    EditList := Result and D.FEditList;
   finally
     D.Free;
   end;
 end;
 
-function TAiSettingsDialog.Backend: TAiBackendClass;
+function TAiSettingsDialog.Provider: TAiProvider;
 begin
   if BackendCombo.ItemIndex < 0 then Result := nil
-  else Result := TAiBackendClass(BackendCombo.Items.Objects[BackendCombo.ItemIndex]);
+  else Result := TAiProvider(BackendCombo.Items.Objects[BackendCombo.ItemIndex]);
+end;
+
+{ the providers, the one of Id chosen (else the first) }
+procedure TAiSettingsDialog.FillProviders(const Id: string);
+var
+  I: Integer;
+begin
+  BackendCombo.Items.BeginUpdate;
+  try
+    BackendCombo.Items.Clear;
+    for I := 0 to AiProviderCount - 1 do
+    begin
+      BackendCombo.Items.AddObject(AiProvider(I).DisplayName, AiProvider(I));
+      if SameText(AiProvider(I).Id, Id) then BackendCombo.ItemIndex := I;
+    end;
+  finally
+    BackendCombo.Items.EndUpdate;
+  end;
+  if (BackendCombo.ItemIndex < 0) and (BackendCombo.Items.Count > 0) then BackendCombo.ItemIndex := 0;
 end;
 
 { a combo box filled with Choices and showing Value; one that takes typed text stays enabled
@@ -119,26 +143,28 @@ begin
   else C.ItemIndex := C.Items.IndexOf(Value);
 end;
 
-{ the address the dialog shows: the setting, else the backend's own }
-function ShownUrl(Settings: TAiSettings; B: TAiBackendClass): string;
+{ the address the dialog shows: the setting, else the provider's own }
+function ShownUrl(Settings: TAiSettings; Prov: TAiProvider): string;
 begin
-  Result := Trim(Settings.ReadString(B.Id + '.BaseUrl', ''));
-  if Result = '' then Result := B.DefaultBaseUrl;
+  Result := Trim(Settings.ReadString(Prov.Id + '.BaseUrl', ''));
+  if Result = '' then Result := Prov.DefaultBaseUrl;
 end;
 
 procedure TAiSettingsDialog.LoadBackend;
 var
+  Prov: TAiProvider;
   B: TAiBackendClass;
   L: TStringList;
   P: string;
 begin
-  B := Backend;
-  if B = nil then Exit;
-  P := B.Id + '.';
+  Prov := Provider;
+  if Prov = nil then Exit;
+  B := Prov.BackendClass;
+  P := Prov.Id + '.';
   L := TStringList.Create;
   try
-    B.ListModels(L);
-    FillCombo(ModelCombo, L, FSettings.ReadString(P + 'Model', B.DefaultModel));
+    Prov.ListModels(L);
+    FillCombo(ModelCombo, L, FSettings.ReadString(P + 'Model', Prov.DefaultModel));
     L.Clear;
     B.ListEfforts(L);
     FillCombo(EffortCombo, L, FSettings.ReadString(P + 'Effort', B.DefaultEffort));
@@ -146,13 +172,13 @@ begin
     B.ListReasoning(L);
     FillCombo(ReasoningCombo, L, FSettings.ReadString(P + 'Reasoning', B.DefaultReasoning));
     L.Clear;
-    B.ListProtocols(L);
-    if L.Count > 0 then FillCombo(ProtocolCombo, L, FSettings.ReadString(P + 'Protocol', B.DefaultProtocol))
+    Prov.ListProtocols(L);
+    if L.Count > 0 then FillCombo(ProtocolCombo, L, FSettings.ReadString(P + 'Protocol', Prov.DefaultProtocol))
     else
     begin
-      { the backend's one protocol, shown }
-      if B.DefaultProtocol <> '' then L.Add(B.DefaultProtocol);
-      FillCombo(ProtocolCombo, L, B.DefaultProtocol);
+      { the provider's one protocol, shown }
+      if Prov.DefaultProtocol <> '' then L.Add(Prov.DefaultProtocol);
+      FillCombo(ProtocolCombo, L, Prov.DefaultProtocol);
       ProtocolCombo.Enabled := False;
     end;
     ProtocolLabel.Enabled := ProtocolCombo.Enabled;
@@ -162,7 +188,7 @@ begin
   finally
     L.Free;
   end;
-  UrlEdit.Text := ShownUrl(FSettings, B);
+  UrlEdit.Text := ShownUrl(FSettings, Prov);
   MaxTokensEdit.Text := FSettings.ReadString(P + 'MaxTokens', IntToStr(B.DefaultMaxTokens));
   CompactEdit.Enabled := B.SupportsCompaction;
   CompactLabel.Enabled := B.SupportsCompaction;
@@ -180,12 +206,12 @@ begin
   end
   else
   begin
-    if not B.KeyRequired and (B.KeyVariable <> '') then
-      KeyNote.Caption := 'Not needed. Without a saved key, ' + B.KeyVariable + ' is sent if it is set.'
-    else if not B.KeyRequired then
+    if not Prov.KeyRequired and (Prov.KeyVariable <> '') then
+      KeyNote.Caption := 'Not needed. Without a saved key, ' + Prov.KeyVariable + ' is sent if it is set.'
+    else if not Prov.KeyRequired then
       KeyNote.Caption := 'Not needed, unless the server asks for one.'
-    else if B.KeyVariable <> '' then
-      KeyNote.Caption := 'No key is saved: the environment variable ' + B.KeyVariable + ' is used.'
+    else if Prov.KeyVariable <> '' then
+      KeyNote.Caption := 'No key is saved: the environment variable ' + Prov.KeyVariable + ' is used.'
     else
       KeyNote.Caption := 'No key is saved.';
     ForgetKeyCheck.Enabled := False;
@@ -197,54 +223,48 @@ begin
   LoadBackend;
 end;
 
-procedure TAiSettingsDialog.OKButtonClick(Sender: TObject);
+{ Msg in a box the dialog owns - over it, the dialog disabled meanwhile; an exception's box would
+  be the IDE's main window's, which the dialog can cover -, the focus back on Control (may be nil),
+  and the handler that called it ended (Abort) }
+procedure TAiSettingsDialog.Fail(Control: TWinControl; const Msg: string);
+begin
+  MessageBox(Handle, PChar(Msg), PChar(Caption), MB_OK or MB_ICONWARNING);
+  if (Control <> nil) and Control.CanFocus then Control.SetFocus;
+  Abort;
+end;
+
+{ the values checked and saved; a value that is not valid ends the caller's handler (Fail) }
+procedure TAiSettingsDialog.Save;
 var
+  Prov: TAiProvider;
   B: TAiBackendClass;
   P, Url: string;
   MaxTokens, Rounds, CompactAt: Integer;
 begin
-  B := Backend;
-  if B = nil then
-  begin
-    ModalResult := mrCancel;
-    Exit;
-  end;
+  Prov := Provider;
+  if Prov = nil then Exit;
+  B := Prov.BackendClass;
   MaxTokens := StrToIntDef(Trim(MaxTokensEdit.Text), 0);
-  if MaxTokens < 1024 then
-  begin
-    MaxTokensEdit.SetFocus;
-    raise Exception.Create('The output limit must be a number of at least 1024 tokens.');
-  end;
+  if MaxTokens < 1024 then Fail(MaxTokensEdit, 'The output limit must be a number of at least 1024 tokens.');
   Rounds := StrToIntDef(Trim(RoundsEdit.Text), 0);
-  if Rounds < 1 then
-  begin
-    RoundsEdit.SetFocus;
-    raise Exception.Create('The tool rounds must be a number of at least 1.');
-  end;
+  if Rounds < 1 then Fail(RoundsEdit, 'The tool rounds must be a number of at least 1.');
   CompactAt := 0;
   if B.SupportsCompaction then
   begin
     CompactAt := StrToIntDef(Trim(CompactEdit.Text), -1);
     if (CompactAt < 0) or ((CompactAt > 0) and (CompactAt < B.MinCompactAt)) then
-    begin
-      CompactEdit.SetFocus;
       if B.MinCompactAt > 0 then
-        raise Exception.CreateFmt('Summarize at: a number of at least %d tokens, or 0 for never.', [B.MinCompactAt])
+        Fail(CompactEdit, Format('Summarize at: a number of at least %d tokens, or 0 for never.', [B.MinCompactAt]))
       else
-        raise Exception.Create('Summarize at: a number of tokens, or 0 for never.');
-    end;
+        Fail(CompactEdit, 'Summarize at: a number of tokens, or 0 for never.');
   end;
   Url := Trim(UrlEdit.Text);
-  if ((Url = '') and (B.DefaultBaseUrl = '')) or ((Url <> '') and not SameText(Copy(Url, 1, 7), 'http://') and
-    not SameText(Copy(Url, 1, 8), 'https://')) then
-  begin
-    UrlEdit.SetFocus;
-    raise Exception.Create('Base URL: the server''s address, beginning with http:// or https://.');
-  end;
-  P := B.Id + '.';
-  FSettings.WriteString('Backend', B.Id);
-  { the backend's own address is not kept: a later version may move it }
-  if SameText(Url, B.DefaultBaseUrl) then FSettings.WriteString(P + 'BaseUrl', '')
+  if ((Url = '') and (Prov.DefaultBaseUrl = '')) or ((Url <> '') and not IsHttpUrl(Url)) then
+    Fail(UrlEdit, 'Base URL: the server''s address, beginning with http:// or https://.');
+  P := Prov.Id + '.';
+  FSettings.WriteString('Backend', Prov.Id);
+  { the provider's own address is not kept: a later version may move it }
+  if SameText(Url, Prov.DefaultBaseUrl) then FSettings.WriteString(P + 'BaseUrl', '')
   else FSettings.WriteString(P + 'BaseUrl', Url);
   if ProtocolCombo.Enabled and (ProtocolCombo.ItemIndex >= 0) then FSettings.WriteString(P + 'Protocol', ProtocolCombo.Text);
   if B.SupportsCompaction then FSettings.WriteInteger(P + 'CompactAt', CompactAt);
@@ -255,6 +275,19 @@ begin
   FSettings.WriteInteger('MaxRounds', Rounds);
   if Trim(KeyEdit.Text) <> '' then FSettings.WriteSecret(P + 'ApiKey', Trim(KeyEdit.Text))
   else if ForgetKeyCheck.Checked then FSettings.WriteString(P + 'ApiKey', '');
+end;
+
+procedure TAiSettingsDialog.OKButtonClick(Sender: TObject);
+begin
+  Save;
+  ModalResult := mrOk;
+end;
+
+{ the values saved as OK saves them, then the dialog closed for the list to be opened in the editor }
+procedure TAiSettingsDialog.EditListButtonClick(Sender: TObject);
+begin
+  Save;
+  FEditList := True;
   ModalResult := mrOk;
 end;
 

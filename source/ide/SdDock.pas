@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 unit SdDock;
 
-{ D7 Studio - the dock: tool views in tabbed groups, the groups in areas along the edges of a
+{ D6 Studio - the dock: tool views in tabbed groups, the groups in areas along the edges of a
   centre. Reusable: it knows nothing of the main window.
 
   TSdDock is a control (fill a panel with it: Align = alClient). It holds
-  * the centre (Center): the control between the areas - the editor in D7 Studio;
+  * the centre (Center): the control between the areas - the editor in D6 Studio;
   * areas (AddArea): strips along an edge. Each area takes its strip from what the areas added
     before it left, so the order of AddArea decides which area spans which (left, right, then
     bottom: the bottom area lies under the centre only). An area without visible groups takes
@@ -24,7 +24,7 @@ unit SdDock;
     that edge of the dock puts views into it while its edge's outer areas take no room, else into
     a new row at the dock's edge: an outer column, before the other outer areas of the edge.
     Centre areas (AddCenterArea) lie inside the centre, under its header (CenterHeader: a control
-    the dock places across the top of the centre - the file tabs in D7 Studio), at an edge of what
+    the dock places across the top of the centre - the file tabs in D6 Studio), at an edge of what
     the other areas left to it: laid out after all the others, they share the centre with the
     control Center, which gets the rest;
   * groups: stacked in an area (left/right: top to bottom; top/bottom: side by side) with a
@@ -115,6 +115,9 @@ type
     FFocusControl: TWinControl;
     FShowStatus: Boolean;
     FStatusText: string;
+    FStatusColor: TColor;           // its status line's ground and text (clBtnFace, clBtnText)
+    FStatusTextColor: TColor;
+    FStatusAction: TBasicAction;    // what a click on the status line runs (nil: nothing)
     FToolBar: TToolBar;             // the view's tool bar, laid out by the dock (nil: none)
     FFloatOnly: Boolean;            // floats alone, never docks (SetFloatOnly)
     FFloatHome: TRect;              // ... its window's first place
@@ -129,6 +132,9 @@ type
     procedure TextChanged;
     procedure SetShowStatus(Value: Boolean);
     procedure SetStatusText(const Value: string);
+    procedure SetStatusColor(Value: TColor);
+    procedure SetStatusTextColor(Value: TColor);
+    procedure StatusChanged;
     procedure SetToolBar(Value: TToolBar);
   public
     function Showing: Boolean;          // visible, the active panel of its group, and on the screen
@@ -150,9 +156,18 @@ type
       what it says }
     property ShowStatus: Boolean read FShowStatus write SetShowStatus;
     property StatusText: string read FStatusText write SetStatusText;
+    { its ground and the text's colour (clBtnFace, clBtnText): a view on another ground than the
+      dock's (a list on clWindow) gives its status line that ground }
+    property StatusColor: TColor read FStatusColor write SetStatusColor;
+    property StatusTextColor: TColor read FStatusTextColor write SetStatusTextColor;
+    { what a click on the status line runs while it is enabled (Windows' hand over the line then); nil:
+      the line only shows its text }
+    property StatusAction: TBasicAction read FStatusAction write FStatusAction;
     { the view's tool bar (one of its .dfm): the dock lays it out under the caption (and tabs on
       top), above the view, while the view is shown - in the look of every view's bar
-      (UIViewToolBar), on its own ground - and moves it with the view }
+      (UIViewToolBar), on its own ground, inside the view's frame: the bar paints the frame's top
+      and sides round it, the view's top border is the line under it - and moves it with the view;
+      nil: none (a bar taken away is hidden) }
     property ToolBar: TToolBar read FToolBar write SetToolBar;
     property FloatOnly: Boolean read FFloatOnly;
     { an icon of the dock's Images before the title on its tabs (the group's and the auto-hide
@@ -235,12 +250,18 @@ type
   TSdDockStatus = class(TSdControl)
   private
     FText: string;
-    procedure SetText(const Value: string);
+    FGround: TColor;
+    FInk: TColor;
+    FGroup: TSdDockGroup;           // the group whose shown panel's line it is
+    function ActionReady: Boolean;
+    procedure WMSetCursor(var Message: TWMSetCursor); message WM_SETCURSOR;
   protected
     procedure PaintBuffer(C: TCanvas); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
   public
     constructor Create(AOwner: TComponent); override;
-    property Text: string read FText write SetText;
+    { a panel's text and colours, repainted when they change }
+    procedure Take(Panel: TSdDockPanel);
   end;
 
   { the edge of the group that is out, towards the centre: its area's splitter while the group
@@ -583,6 +604,9 @@ type
     procedure HideGroup(G: TSdDockGroup);           // the close box
     procedure MovePanel(P: TSdDockPanel; A: TSdDockArea; Index: Integer = -1);   // a group of its own
     procedure MoveGroup(G: TSdDockGroup; A: TSdDockArea; Index: Integer = -1);
+    { G's size along its area, as its splitter gives it (at least MinGroup; the last visible group of the area has
+      the rest whatever its size) }
+    procedure SizeGroup(G: TSdDockGroup; ASize: Integer);
     procedure TabPanel(P: TSdDockPanel; G: TSdDockGroup);                         // a tab of G
     procedure MergeGroup(G, Target: TSdDockGroup);                                // all of G into Target
     { floating: in a window of its own at R (screen; empty: where it floated last, else beside
@@ -636,6 +660,9 @@ type
   end;
 
 implementation
+
+uses
+  ActnList;
 
 const
   Gap = 3;                // splitters
@@ -818,16 +845,42 @@ end;
 procedure TSdDockPanel.SetStatusText(const Value: string);
 begin
   FStatusText := Value;
-  if (FGroup <> nil) and (FGroup.FActive = Self) then FGroup.FStatus.Text := Value;
+  StatusChanged;
+end;
+
+procedure TSdDockPanel.SetStatusColor(Value: TColor);
+begin
+  FStatusColor := Value;
+  StatusChanged;
+end;
+
+procedure TSdDockPanel.SetStatusTextColor(Value: TColor);
+begin
+  FStatusTextColor := Value;
+  StatusChanged;
+end;
+
+{ the status line shows this panel's: its text and colours }
+procedure TSdDockPanel.StatusChanged;
+begin
+  if (FGroup <> nil) and (FGroup.FActive = Self) then FGroup.FStatus.Take(Self);
 end;
 
 procedure TSdDockPanel.SetToolBar(Value: TToolBar);
 begin
   if Value = FToolBar then Exit;
+  { a bar taken away stays where it is, hidden: the layout no longer places it }
+  if FToolBar <> nil then FToolBar.Visible := False;
   FToolBar := Value;
-  if Value = nil then Exit;
-  UIViewToolBar(Value);
-  if FGroup <> nil then FDock.PutControl(Value, FDock.HostOf(FGroup));
+  if Value <> nil then
+  begin
+    UIViewToolBar(Value);
+    if FGroup <> nil then
+    begin
+      FDock.PutControl(Value, FDock.HostOf(FGroup));
+      FDock.SetGroupMenus(FGroup);
+    end;
+  end;
   FDock.Layout;
 end;
 
@@ -1017,16 +1070,48 @@ begin
   RedrawWhole := True;
 end;
 
-procedure TSdDockStatus.SetText(const Value: string);
+procedure TSdDockStatus.Take(Panel: TSdDockPanel);
 begin
-  if Value = FText then Exit;
-  FText := Value;
+  if (Panel.FStatusText = FText) and (Panel.FStatusColor = FGround) and (Panel.FStatusTextColor = FInk) then Exit;
+  FText := Panel.FStatusText;
+  FGround := Panel.FStatusColor;
+  FInk := Panel.FStatusTextColor;
   Invalidate;
 end;
 
 procedure TSdDockStatus.PaintBuffer(C: TCanvas);
 begin
-  UIDrawViewStatus(C.Handle, ClientRect, FText);
+  UIDrawViewStatus(C.Handle, ClientRect, FText, FGround, FInk);
+end;
+
+{ the panel's StatusAction, there and enabled (an action updates its state first) }
+function TSdDockStatus.ActionReady: Boolean;
+var
+  A: TBasicAction;
+begin
+  Result := False;
+  if (FGroup = nil) or (FGroup.FActive = nil) then Exit;
+  A := FGroup.FActive.FStatusAction;
+  if A = nil then Exit;
+  A.Update;
+  Result := not (A is TCustomAction) or TCustomAction(A).Enabled;
+end;
+
+procedure TSdDockStatus.WMSetCursor(var Message: TWMSetCursor);
+begin
+  if (Message.HitTest = HTCLIENT) and ActionReady then
+  begin
+    Windows.SetCursor(Screen.Cursors[crHandPoint]);
+    Message.Result := 1;
+  end
+  else
+    inherited;
+end;
+
+procedure TSdDockStatus.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  if (Button = mbLeft) and PtInRect(ClientRect, Point(X, Y)) and ActionReady then FGroup.FActive.FStatusAction.Execute;
 end;
 
 { ---------------------------------------------------------------- TSdDockSizer }
@@ -1858,6 +1943,7 @@ begin
   Result.FTabs.Parent := Self;
   Result.FTabs.PopupMenu := FCaptionMenu;
   Result.FStatus := TSdDockStatus.Create(Self);
+  Result.FStatus.FGroup := Result;
   Result.FStatus.Visible := False;
   Result.FStatus.Parent := Self;
   PlaceGroup(Result, A, Before);
@@ -1873,6 +1959,8 @@ begin
   Result.FVisible := True;
   Result.FImageIndex := -1;
   Result.FTabTextColor := clNone;
+  Result.FStatusColor := clBtnFace;
+  Result.FStatusTextColor := clBtnText;
   AControl.Visible := False;            // Layout shows it where it belongs
   Adopt(AControl);
   FPanels.Add(Result);
@@ -2454,6 +2542,14 @@ begin
   finally
     Hidden.Free;
   end;
+end;
+
+procedure TSdDock.SizeGroup(G: TSdDockGroup; ASize: Integer);
+begin
+  if G = nil then Exit;
+  if ASize < MinGroup then ASize := MinGroup;
+  G.FSize := ASize;
+  Layout;
 end;
 
 procedure TSdDock.MovePanel(P: TSdDockPanel; A: TSdDockArea; Index: Integer);
@@ -3067,7 +3163,7 @@ begin
         Put(G.Panels[K].FControl, V, Vis and G.Panels[K].Showing, G.Panels[K]);
         Put(G.Panels[K].FToolBar, BR, Vis and G.Panels[K].Showing, nil);
       end;
-      if G.ShowsStatus then G.FStatus.Text := G.FActive.FStatusText;
+      if G.ShowsStatus then G.FStatus.Take(G.FActive);
       Put(G.FStatus, G.StatusRect, Vis and G.ShowsStatus, nil);
     end;
   finally
@@ -4290,7 +4386,7 @@ end;
 
 { The drop marker: a translucent highlight window over the target (a window of its own, so
   nothing is drawn on the screen of other programs; the test guard cloaks it like any window
-  of D7 Studio). }
+  of D6 Studio). }
 procedure TSdDock.ShowMarker(const R: TRect);
 var
   Old: TRect;

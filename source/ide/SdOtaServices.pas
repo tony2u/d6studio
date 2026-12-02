@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaServices;
 
-{ D7 Studio - the Open Tools API's services: BorlandIDEServices, as Delphi 7's IDE
+{ D6 Studio - the Open Tools API's services: BorlandIDEServices, as Delphi 7's IDE
   gives it to the packages and DLLs that extend it.
 
   * The root object answers IBorlandIDEServices; every service is an aggregated object of its own
@@ -24,7 +24,7 @@ unit SdOtaServices;
   * Wizards: what a package registers (RegisterPackageWizard - SdDesignHost passes it on) and
     what a DLL expert registers through its entry point INITWIZARD0001 (Delphi 1-3's experts,
     INITEXPERT0017 and RegisterLibraryExpert: SdOtaLegacy - as wizards too); the DLLs are named in
-    Delphi 7's registry key, which D7 Studio shares: Wizards and Experts (SdSettings.ExpertFiles).
+    Delphi 7's registry key, which D6 Studio shares: Wizards and Experts (SdSettings.ExpertFiles).
     IOTAMenuWizard: an item of the Help menu (an action of WizardActions); IOTARepositoryWizard:
     an item of File | New | Other. A package that is unloaded takes its wizards, notifiers and key
     bindings with it (OtaPackageUnloading), before its code goes.
@@ -79,7 +79,7 @@ function ExpertDllProblem(const FileName: string): string;
 var
   { called after each expert DLL has started (the start-up screen lays out what it put on it) }
   OtaExpertLoaded: procedure = nil;
-{ D7 Studio ends: the wizards are told Destroyed, the DLL experts terminated and unloaded }
+{ D6 Studio ends: the wizards are told Destroyed, the DLL experts terminated and unloaded }
 procedure OtaShutdown;
 { IOTAIDENotifier.FileNotification - False when an expert set Cancel }
 function OtaFileNotification(Code: TOTAFileNotification; const FileName: string): Boolean;
@@ -106,6 +106,9 @@ function OtaDebugText: string;
 { the rows of a list of the Messages view as the state dump shows them: a message with children
   '+' (closed) or '-' (open) before its text }
 procedure OtaMessageRows(List: TListBox; Rows: TStrings);
+{ Control is a list of the Messages view whose selected row is an expert's message: F1 there is
+  the message's own help (its ShowHelp, as in Delphi 7), not the IDE's }
+function OtaMessageHasOwnHelp(Control: TWinControl): Boolean;
 { the IDE's keystroke macro (Edit | Record Macro, Play Macro - Delphi's record of the keyboard
   services): Record starts and stops it, Play plays it in the active code editor; the state of
   the keyboard services' records - one records (not paused), one plays; the macro's items }
@@ -609,7 +612,7 @@ const
   CodeEditorCommand = 'Code Editor...';
 
 { A dialog became active: the string list editors' "Code Editor..." (a TStrings shown as a
-  source module of a file system of their own) is disabled - D7 Studio has no such modules, and
+  source module of a file system of their own) is disabled - D6 Studio has no such modules, and
   what was typed there would be lost. }
 procedure TSdIDEServices.ActiveFormChange(Sender: TObject);
 var
@@ -654,7 +657,7 @@ begin
   FNotifiers.Remove(Index);
 end;
 
-{ Delphi 7's key, which D7 Studio shares - an expert's settings are the same in both IDEs -, with the
+{ Delphi 7's key, which D6 Studio shares - an expert's settings are the same in both IDEs -, with the
   backslash in front that Delphi 7's has (measured) }
 function TSdOtaGeneral.GetBaseRegistryKey: string;
 begin
@@ -755,10 +758,10 @@ const
     'ShowTabCharacter:b ShowSpaceCharacter:b FileExtensions:s AutoIndent:b BlockIndent:i ' +
     'SourceOptionName:s SyntaxHighlighterID:s SourceOptionIDString:s';
 
-  { the options D7 Studio keeps: Delphi's name; the kind letter of each (p a path that may hold
+  { the options D6 Studio keeps: Delphi's name; the kind letter of each (p a path that may hold
     $(DELPHI), d the Code Insight delay - tenths of a second, as Delphi 7's slider has it, t the
     completion list's ground in the editor theme: no field) in EnvKinds; where it is: EnvField.
-    RootDir and BinDir are D7 Studio's names of before, the Object Inspector's colours and
+    RootDir and BinDir are D6 Studio's names of before, the Object Inspector's colours and
     InsightBGColor later Delphis' - none of them in Delphi 7's list: they answer as they are. }
   EnvNames: array[0..73] of string = ('LibraryPath', 'BrowsingPath', 'PackageDPLOutput', 'PackageDCPOutput',
     'RepositoryDir', 'AutoSaveEditorFiles', 'AutoSaveDesktop', 'AutoDragDocking', 'WarnOnPackageRebuild',
@@ -779,7 +782,7 @@ const
   EnvKinds = 'pppppbbbbbbbbbbbbbbbbbbbcccccccbbbiibbbbibbbbbbbbbbbbbbbbibbbibisibbbbbbdt';
   EnvEditorFirst = 47;          // EnvNames from here on are editor options (SaveEditorOptions)
 
-{ where D7 Studio keeps EnvNames[I] }
+{ where D6 Studio keeps EnvNames[I] }
 function EnvField(I: Integer): Pointer;
 begin
   case I of
@@ -873,7 +876,7 @@ end;
 
 { Delphi's options of the Code Explorer (Environment Options | Explorer) that are not one field each:
   ModuleExplorerSorting, ModuleExplorerCategorySort and ModuleExplorer<Key>Visible / <Key>Expand -
-  where D7 Studio keeps them, and their kind ('o' the sorting: Delphi's enumeration, 1 Alphabetical,
+  where D6 Studio keeps them, and their kind ('o' the sorting: Delphi's enumeration, 1 Alphabetical,
   2 Source - ExSortAlpha; 's' the order; 'b' a flag) }
 function ExplorerOption(const Name: string; out P: Pointer; out Kind: Char): Boolean;
 var
@@ -990,7 +993,7 @@ begin
   Result := True;
 end;
 
-{ D7 Studio's value of an option - Unassigned: one it has none of }
+{ D6 Studio's value of an option - Unassigned: one it has none of }
 function RawOption(const ValueName: string): Variant;
 var
   I: Integer;
@@ -1048,8 +1051,8 @@ begin
   if OtaHost <> nil then OtaHost.ExecuteAction('ToolsOptionsCommand');
 end;
 
-{ in Delphi 7's form of its kind (measured; EnvOptionList) - an option D7 Studio keeps no value of
-  has its kind's empty one; a name Delphi 7 does not list answers as D7 Studio keeps it }
+{ in Delphi 7's form of its kind (measured; EnvOptionList) - an option D6 Studio keeps no value of
+  has its kind's empty one; a name Delphi 7 does not list answers as D6 Studio keeps it }
 function TSdOtaEnvOptions.GetOptionValue(const ValueName: string): Variant;
 var
   Raw: Variant;
@@ -1853,7 +1856,7 @@ var
   FE: IOTAFormEditor;
   M: TSdOtaModule;
   AC: IOTAAdditionalFilesModuleCreator;
-  Given: Boolean;
+  Given, IsDataModule, IsFrame: Boolean;
 begin
   Result := nil;
   if OtaHost = nil then Exit;
@@ -1895,12 +1898,20 @@ begin
     if SameText(Kind, sText) then FileName := OtaHost.DefaultDir + OtaHost.UniqueUnitName('File') + '.txt'
     else FileName := OtaHost.DefaultDir + OtaHost.UniqueUnitName('Unit') + '.pas';
   UnitIdent := ChangeFileExt(ExtractFileName(FileName), '');
-  FormName := C.GetFormName;
-  if (FormName = '') and SameText(Kind, sForm) then FormName := OtaHost.UniqueRootName('Form');
+  { a data module's or a frame's creator gets their text and their name (DataModule2, Frame2), as
+    Delphi 7 makes them; any other ancestor a form's }
   Ancestor := C.GetAncestorName;
+  IsDataModule := SameText(Ancestor, 'DataModule');
+  IsFrame := SameText(Ancestor, 'Frame');
+  FormName := C.GetFormName;
+  if (FormName = '') and SameText(Kind, sForm) then
+    if IsDataModule or IsFrame then FormName := OtaHost.UniqueRootName(Ancestor)
+    else FormName := OtaHost.UniqueRootName('Form');
   if (Ancestor = '') and (FormName <> '') then Ancestor := 'Form';
   F := C.NewImplSource(UnitIdent, FormName, Ancestor);
   if F <> nil then Source := FileSource(F)
+  else if SameText(Kind, sForm) and IsDataModule then Source := NewDataModuleSource(UnitIdent, FormName)
+  else if SameText(Kind, sForm) and IsFrame then Source := NewFrameSource(UnitIdent, FormName)
   else if SameText(Kind, sForm) then Source := NewFormUnitSource(UnitIdent, FormName, 'T' + Ancestor)
   else if SameText(Kind, sUnit) then Source := NewUnitSource(UnitIdent)
   else Source := '';
@@ -1909,6 +1920,8 @@ begin
   begin
     F := C.NewFormFile(FormName, Ancestor);
     if F <> nil then Dfm := FileSource(F)
+    else if SameText(Kind, sForm) and IsDataModule then Dfm := NewDataModuleDfm(FormName)
+    else if SameText(Kind, sForm) and IsFrame then Dfm := NewFrameDfm(FormName)
     else if SameText(Kind, sForm) then Dfm := NewFormDfm(FormName);
   end;
   if FSName <> '' then
@@ -1939,8 +1952,9 @@ begin
       C.GetShowSource or C.GetShowForm);
 end;
 
-{ a project from its creator: its source written, opened (Owner a project group: into the open
-  group, else a new one), then the creator's resource and default modules }
+{ a project from its creator: its source written with its .res when the source links one, opened
+  (Owner a project group: into the open group, else a new one), then the creator's resource and
+  default modules }
 function TSdOtaModuleServices.CreateProject(const C: IOTAProjectCreator): IOTAModule;
 var
   Kind, FileName, Name, Source: string;
@@ -1972,6 +1986,9 @@ begin
           'begin'#13#10'  Application.Initialize;'#13#10'  Application.Run;'#13#10'end.'#13#10;
     ForceDirectories(ExtractFilePath(FileName));
     WriteFileU(FileName, Source);
+    { its resource file with it, as Delphi's wizard makes a new project's: it opens without the message
+      of a missing .res, and compiles before the IDE's first build }
+    if LinksProjectRes(Source) then NewProjectRes(FileName);
   end;
   if not OtaHost.OpenProject(FileName, not Supports(C.GetOwner, IOTAProjectGroup, G)) then Exit;
   Result := OtaModules.ModuleIntf(FileName);
@@ -4057,7 +4074,7 @@ begin
   Result := FKeyboard.AddBind(FOwner, Keys, KeyProc, Context, Flags, Keyboard);
 end;
 
-{ the menu commands' macros (mcClipCopy ...) are D7 Studio's actions: not rebound }
+{ the menu commands' macros (mcClipCopy ...) are D6 Studio's actions: not rebound }
 function TSdOtaBindingServices.AddMenuCommand(const Command: string; KeyProc: TKeyBindingProc;
   Context: Pointer): Boolean;
 begin
@@ -4122,38 +4139,27 @@ begin
   if E = nil then Result := '' else Result := ChangeFileExt(ExtractFileName(E.FileName), '');
 end;
 
+{ experts ask for every component of every package, one call each, often (CnWizards: at each
+  update of its commands): the package's list is the host's, made once per change of the palette }
 function TSdOtaPackages.GetComponentCount(PkgIndex: Integer): Integer;
 var
   E: TPackageEntry;
-  L: TStringList;
 begin
   Result := 0;
   E := OtaPackageEntry(PkgIndex);
-  if E = nil then Exit;
-  L := TStringList.Create;
-  try
-    DesignHost.GetPackageComponents(E, L);
-    Result := L.Count;
-  finally
-    L.Free;
-  end;
+  if E <> nil then Result := DesignHost.PackageComponents(E).Count;
 end;
 
 function TSdOtaPackages.GetComponentName(PkgIndex, CompIndex: Integer): string;
 var
   E: TPackageEntry;
-  L: TStringList;
+  L: TStrings;
 begin
   Result := '';
   E := OtaPackageEntry(PkgIndex);
   if E = nil then Exit;
-  L := TStringList.Create;
-  try
-    DesignHost.GetPackageComponents(E, L);
-    if (CompIndex >= 0) and (CompIndex < L.Count) then Result := L.Names[CompIndex];
-  finally
-    L.Free;
-  end;
+  L := DesignHost.PackageComponents(E);
+  if (CompIndex >= 0) and (CompIndex < L.Count) then Result := L.Names[CompIndex];
 end;
 
 { ---------------------------------------------------------------- the IDE's events }
@@ -4539,6 +4545,22 @@ begin
     else
       Rows.Add(List.Items[I]);
   end;
+end;
+
+function OtaMessageHasOwnHelp(Control: TWinControl): Boolean;
+var
+  H: TUIWindowHook;
+  L: TListBox;
+  Row: Integer;
+begin
+  Result := False;
+  if not (Control is TListBox) then Exit;
+  H := UIFindHook(Control, TSdMsgListHook);
+  if (H = nil) or (TSdMsgListHook(H).FMessages = nil) then Exit;
+  L := TListBox(Control);
+  Row := L.ItemIndex;
+  Result := (Row >= 0) and (Row < L.Items.Count) and (L.Items.Objects[Row] is TSdOtaMessage) and
+    (TSdOtaMessage(L.Items.Objects[Row]).Custom <> nil);
 end;
 
 function OtaRecordMacro: Boolean;

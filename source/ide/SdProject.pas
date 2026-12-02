@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdProject;
 
-{ D7 Studio - project model (.dpr / .dof / .cfg) and the compiler driver (dcc32 of Delphi 7,
+{ D6 Studio - project model (.dpr / .dof / .cfg) and the compiler driver (dcc32 of Delphi 7,
   dcc64 of RAD Studio for the Win64 target). }
 
 interface
@@ -88,13 +88,13 @@ type
       options go to the new .dof with the next SaveOptions, which copies the old .res there as well }
     procedure Rename(const AFileName: string);
     { the default options instead of a project (Project Options without a project, Install
-      Packages): saved as D7 Studio's defproj.dof }
+      Packages): saved as D6 Studio's defproj.dof }
     procedure LoadDefaults;
     function IsDefaults: Boolean;
     { Project Options | Default: these options become the default ones of new projects }
     procedure SaveAsDefaults;
     { the units and resource scripts of the project source - Source: the editor's text of it, in
-      its encoding E (a code page's text is its bytes); the file names become D7 Studio's text }
+      its encoding E (a code page's text is its bytes); the file names become D6 Studio's text }
     procedure ParseSource(const Source: string; const E: TSdEncoding);
     { the .dof (safely: the old one stays when the write fails) and the .cfg. SaveOptions,
       SaveAsDefaults and WriteCfg raise EInOutError (the file and the reason) when a file cannot
@@ -141,7 +141,7 @@ type
       set but gets none); as invoker by default }
     function ExecutionLevel: TSdExecutionLevel;
     procedure SetExecutionLevel(Value: TSdExecutionLevel);
-    { what D7 Studio's manifest for the project asks for (Project | Options | Application): the
+    { what D6 Studio's manifest for the project asks for (Project | Options | Application): the
       visual styles, the DPI awareness, UTF-8 as the code page, the execution level - a library or
       a package runs in its host's process: none of them }
     procedure ManifestOptions(out Themes: Boolean; out Dpi: TSdDpiAwareness; out Utf8: Boolean;
@@ -149,7 +149,7 @@ type
     { the file a $R of the project source names (Name: the editor's text, in E): * the project's
       name, .res when it has no extension, from the project's folder }
     function ResPath(const Name: string; const E: TSdEncoding): string;
-    { the program's own manifest: the first manifest D7 Studio did not write in a .res the project
+    { the program's own manifest: the first manifest D6 Studio did not write in a .res the project
       source links (Source: the editor's text, in E) - its own .res ($R *.res), a resource
       script's, a file of its own -; False when none of them holds one }
     function LinkedManifest(const Source: string; const E: TSdEncoding; out Data: string): Boolean;
@@ -166,6 +166,12 @@ type
     { Project | Options | Linker: the program's PE header as for Windows Vista and later - version
       6.0, DEP, ASLR, terminal-server aware (SdPEHeader); on by default; a Win32 program only }
     function ModernHeader: Boolean;
+    { Project | Options | Compiler | Debugging: the debugger sets System.ReportMemoryLeaksOnShutdown in
+      every module of the program, and FastMM4's leak report goes to the Memory Leaks view; on by default }
+    function ReportMemoryLeaks: Boolean;
+    { Project | Options | Linker: exception reports - the compile links their units into the program
+      (TSdScratchBuild.LinkExceptionReports); off by default; a Win32 program only }
+    function ExceptionReports: Boolean;
     { Project | Options | Application: Target Windows is Windows XP or later - the modern header
       gets version 5.1 instead of 6.0; a Win32 program only }
     function WindowsXP: Boolean;
@@ -190,6 +196,8 @@ type
     function OptInt(const Section, Key: string; Default: Integer): Integer;
     { the conditional defines of Directories/Conditionals, a line each (trimmed, no empty one) }
     function Conditionals: string;
+    { Define among the conditional defines, the options saved; False when it was there already }
+    function AddConditional(const Define: string): Boolean;
     procedure SetOptStr(const Section, Key, Value: string);
     procedure SetOptInt(const Section, Key: string; Value: Integer);
     property FileName: string read FFileName;
@@ -237,6 +245,10 @@ type
     FLineCounts: TStringList;      // file name -> highest line reported so far
     FTotalLines: Integer;
     FNotes: TStringList;           // Note
+    FFinishExe: string;            // FinishNextRun: the program ('' none) ...
+    FFinishMajor, FFinishMinor: Word;   // ... its header's version (0: the header stays)
+    FFinishMoveDebug: Boolean;     // ... Run's debug information moved out
+    FFinishMap: string;            // ... the detailed map whose symbol table it gets ('' none)
     function GetMessage(Index: Integer): TCompilerMessage;
     procedure ParseLine(const Line, WorkDir, SearchPath: string);
     procedure Progress(const Segment: string);
@@ -245,7 +257,10 @@ type
     destructor Destroy; override;
     { without -Q in Args dcc32 reports its position continuously (OnProgress) }
     function Run(const Dcc32, Args, WorkDir, SearchPath: string): Boolean;
-    { what D7 Studio found about the sources it gives dcc32: Lines (as dcc32 writes its
+    { the next Run only: when it succeeds, FinishProgram(Exe, Major, Minor, MoveDebug, SymbolMap) before it
+      returns - part of the compile, so the progress dialog stays until the program is finished }
+    procedure FinishNextRun(const Exe: string; Major, Minor: Word; MoveDebug: Boolean; const SymbolMap: string);
+    { what D6 Studio found about the sources it gives dcc32: Lines (as dcc32 writes its
       messages, with full file names) are the first messages of the next Run }
     procedure Note(Lines: TStrings);
     { the messages of a compile that failed before the compiler ran (a resource script, say):
@@ -281,11 +296,19 @@ type
   public
     constructor Create;
     destructor Destroy; override;
-    { an unsaved unit: Bytes = the file as Save would write it, Dfm = its form ('' = none) }
-    procedure AddUnit(const RealName, Bytes, Dfm: string);
+    { an unsaved unit: Bytes = the file as Save would write it, Dfm = its form ('' = none); the copy's name }
+    function AddUnit(const RealName, Bytes, Dfm: string): string;
     { another file the compile reads as the IDE holds it: the project's .res with the unsaved
       resource pages (beside the project source, where dcc32 looks for its $R *.res first) }
     procedure AddFile(const RealName, Bytes: string);
+    { a unit of D6 Studio's that the program does not name - the test host's runner, exception
+      reports -: Text, as the file UnitName.pas of the folder Dir, into the scratch build and into
+      the uses clause of the project source Src (as the compiler reads it), on its lines: the program's
+      line numbers stay the file's (the map, the symbol table, the debugger) }
+    procedure LinkUnit(var Src: string; const Dir, UnitName, Text: string);
+    { exception reports (TSdProject.ExceptionReports): SdDiag and D6StudioExceptions linked into the
+      program from D6 Studio's resources, the VCL's handler taken when the program uses Forms }
+    procedure LinkExceptionReports(Project: TSdProject; var Src: string);
     { writes the project source and the .cfg; the result is the project file to compile }
     function Prepare(Project: TSdProject; const ProjectSource: string): string;
     { S (a file name or a message) with the real names in place of the scratch ones }
@@ -341,6 +364,9 @@ type
   Bytes = the text in UTF-8 (a code-page file converted; nothing is lost, no warning) }
 function CodePageSource(const FileName, Text: string; const E: TSdEncoding; Warnings: TStrings;
   out Bytes: string; Utf8: Boolean = False): Boolean;
+{ the value of a key of the default options (Delphi 7's defproj.dof, or D6 Studio's own after Project
+  Options | Default), else Default: what a project's option is while its .dof does not have the key }
+function DefaultOptStr(const Section, Key, Default: string): string;
 { a string literal of the Pascal text has characters beyond ASCII (comments do not count) }
 function HasHighLiteral(const Text: string): Boolean;
 { a text form file has text beyond ASCII: bytes, or character codes from #128 on }
@@ -352,6 +378,8 @@ function IsProjectAddable(const FileName: string): Boolean;
 function IsAbsolutePath(const Path: string): Boolean;     // "C:..." or "\..."
 { a project source that is a library's: its first word, comments skipped, is "library" }
 function SourceIsLibrary(const Source: string): Boolean;
+{ the bytes of an RCDATA resource of D6 Studio's: a unit it links into the programs it compiles }
+function RcDataText(const Name: string): string;
 { the project source links the project's resource file ($R *.res) }
 function LinksProjectRes(const Source: string): Boolean;
 { Compiles the resource scripts of P (TSdProject.ResScripts) with Brcc32, Delphi 7's resource
@@ -383,16 +411,22 @@ function NewDataModuleDfm(const ModuleName: string): string;
 function NewFrameSource(const UnitName, FrameName: string): string;
 function NewFrameDfm(const FrameName: string): string;
 { Delphi 7's console application; LinkRes: with $R *.res after the uses clause, as Delphi 7's
-  application has it - the .res that carries the program's icon and D7 Studio's manifest }
+  application has it - the .res that carries the program's icon and D6 Studio's manifest }
 function NewConsoleSource(const ProjName: string; LinkRes: Boolean = False): string;
+{ a DUnit test program (File | New | Other | Test Project): DUnit's window runs its registered tests, with  *.res }
+function NewTestProjectSource(const ProjName: string): string;
+{ a DUnit test unit (File | New | Other | Test Case): a TTestCase of the class AClass of the unit TestedUnit - made in
+  SetUp (with Create(nil) when Component) and freed in TearDown -, or of its routines (AClass ''), a test of each of
+  Methods, which fails until it is written; registered in the unit's initialization }
+function NewTestCaseSource(const UnitName, TestedUnit, AClass: string; Component: Boolean; Methods: TStrings): string;
 { Requires: the packages of the requires clause, separated by commas }
 function NewPackageSource(const PackageName: string; const Description: string = '';
   const Requires: string = 'rtl'): string;
 { Makes <project>.res ready for the compiler - when the project source links it ($R *.res):
   creates it with the default application icon when it does not exist, and sees that it
-  carries the application manifest D7 Studio writes for the options - the visual styles of
+  carries the application manifest D6 Studio writes for the options - the visual styles of
   Windows (Themes), the DPI awareness (Dpi), UTF-8 as the code page (Utf8), the execution level
-  (Level) -, or none of D7 Studio's when none is asked for (a manifest of the project's own is
+  (Level) -, or none of D6 Studio's when none is asked for (a manifest of the project's own is
   never touched). Note says what was done to the manifest. }
 function EnsureProjectRes(const ProjectFile, Source: string; Themes: Boolean; Dpi: TSdDpiAwareness;
   Utf8: Boolean; Level: TSdExecutionLevel; var Note: string): Boolean;
@@ -418,20 +452,28 @@ function ManifestMisses(Dpi: TSdDpiAwareness; Utf8: Boolean; Level: TSdExecution
   HasDpi: TSdDpiAwareness; HasUtf8: Boolean; HasLevel: TSdExecutionLevel): string;
 { Run's TD32 debug information is kept apart from the program: Delphi 7's debugger takes it from its
   compiler in memory, so its programs carry
-  none, but D7 Studio's debugger reads what the linker writes. The linker puts it into the last
-  section, .debug; MoveDebugInfo writes the block into D7 Studio's Debug folder and takes the
+  none, but D6 Studio's debugger reads what the linker writes. The linker puts it into the last
+  section, .debug; MoveDebugInfo writes the block into D6 Studio's Debug folder and takes the
   section out of the program, as Borland's tdstrp32 did. DebugInfoFile names the block kept for
   a program exactly as it is now (a hash of its bytes is part of the name: Delphi 7's linker writes
   the same link time into every program), '' when there is none. }
 function MoveDebugInfo(const ExeName: string): Boolean;
 function DebugInfoFile(const ExeName: string): string;
+{ the same in ExeName's bytes B (the block written, B cut short; the file stays as it is) }
+function CutDebugInfo(const ExeName: string; var B: string): Boolean;
+{ what is done to a program the linker wrote, in one pass over the file (read once, only its header
+  and what changed at its end written back): its header modernized (ModernizeHeader with Major.Minor;
+  Major 0: not), the symbol table of the detailed map SymbolMap added as a section ('' none: exception
+  reports, SdDiag.ModuleSymbol), and Run's debug information moved out (MoveDebug) }
+function FinishProgram(const ExeName: string; Major, Minor: Word; MoveDebug: Boolean;
+  const SymbolMap: string): Boolean;
 { Project Options | Application | Icon: the icon group MAINICON of a project's .res, replaced
   by the images of an .ico stream (other resources stay) / written to Ico as an .ico file }
 function SetProjectIcon(const ResFile: string; Ico: TStream): Boolean;
 function ProjectIcon(const ResFile: string; Ico: TStream): Boolean;
 { the Resources view: a 32-bit resource file (one the view may write);
-  the manifest D7 Studio writes for Project | Options; the text of a new manifest of the project's
-  own - what the options would give (at least the visual styles), without D7 Studio's mark }
+  the manifest D6 Studio writes for Project | Options; the text of a new manifest of the project's
+  own - what the options would give (at least the visual styles), without D6 Studio's mark }
 function ValidResFile(const ResFile: string): Boolean;
 function IsIdeManifest(const Data: string): Boolean;
 function OwnManifestText(Project: TSdProject): string;
@@ -454,7 +496,7 @@ function VersionString(Project: TSdProject): string;
 { dcc64.exe of the newest installed RAD Studio (Delphi XE2 or later), '' = none }
 function Dcc64Exe: string;
 { the UTF-8 compiler: dcc32u8.exe in Delphi 7's Bin - its dcc32.exe under another name, which
-  the manifest dcc32u8.exe.manifest beside it starts with UTF-8 as its code page (D7 Studio's
+  the manifest dcc32u8.exe.manifest beside it starts with UTF-8 as its code page (D6 Studio's
   Setup puts both there) - for the programs that run in UTF-8: it turns their UTF-8 text into
   UTF-16 right (resourcestring, WideString literals), where dcc32 decodes it with the system code
   page. '' = none }
@@ -463,7 +505,7 @@ function Dcc32Utf8Exe: string;
 function Win64PackageDir: string;
 
 const
-  { the project options of D7 Studio in the .dof (not Delphi 7 keys: a section of their own):
+  { the project options of D6 Studio in the .dof (not Delphi 7 keys: a section of their own):
     "Enable runtime themes", the DPI awareness and the target platform }
   ThemeSection = 'D6 Studio';
   ThemeKey = 'ThemeManifest';
@@ -473,8 +515,13 @@ const
   Utf8Default = 1;
   WindowsXPKey = 'WindowsXP';
   ModernHeaderKey = 'ModernHeader';
+  ReportLeaksKey = 'ReportMemoryLeaks';
+  ExceptReportsKey = 'ExceptionReports';
   DpiKey = 'DpiAwareness';
   PlatformKey = 'Platform';
+  { the beginning of the names of the .dof's sections of the build configurations (SdBuildConfigs):
+    they belong to one project - the default options neither give nor take them }
+  BuildConfigSections = 'Build Configuration';
   { the DPI awareness as the .dof keeps it, and as Messages names it }
   DpiAwarenessKeys: array[TSdDpiAwareness] of string = ('Unaware', 'SystemAware', 'PerMonitor', 'PerMonitorV2');
   DpiAwarenessTexts: array[TSdDpiAwareness] of string = ('unaware', 'system aware', 'per monitor', 'per monitor v2');
@@ -552,7 +599,7 @@ implementation
 
 uses
   Registry, StrUtils, SdFormSrc, SdFileNames, SdDelphiDir, SdSettings, SdEnvOptions,
-  SdDebuggerOptions, SdPasLex, SdPEHeader, SdResImage;
+  SdDebuggerOptions, SdPasLex, SdPEHeader, SdResImage, SdDbgTD32, SdDiag;
 
 const
   CRLF = #13#10;
@@ -1163,7 +1210,7 @@ end;
 
 { --- the application manifest: Windows gives a program the visual styles (common controls 6)
       only when its manifest asks for them, and takes its DPI awareness from it. Delphi 7 has
-      the XPMan unit for the styles; D7 Studio puts the manifest into the project's resource
+      the XPMan unit for the styles; D6 Studio puts the manifest into the project's resource
       file, like the later Delphi versions do ("Enable runtime themes", "DPI awareness"). --- }
 
 const
@@ -1285,7 +1332,7 @@ begin
     '</assembly>' + CRLF);
 end;
 
-{ a manifest without D7 Studio's comment line: two that differ only there are the same (it named
+{ a manifest without D6 Studio's comment line: two that differ only there are the same (it named
   the option's page, which was given as Linker before) - no project's .res is written again for
   a comment }
 function ManifestBody(const S: string): string;
@@ -1427,10 +1474,6 @@ end;
 
 { ---------------------------------------------------------------- Run's debug information }
 
-const
-  TD32Sig09 = $39304246;               // 'FB09'
-  TD32Sig0A = $41304246;               // 'FB0A'
-
 function DebugInfoDir: string;
 begin
   Result := SettingsDir + 'Debug\';
@@ -1479,47 +1522,33 @@ begin
   Result := Stem + IntToHex(ContentHash(B), 8) + '.tds';
   if not FileExists(Result) then Result := '';
 end;
-function MoveDebugInfo(const ExeName: string): Boolean;
+function CutDebugInfo(const ExeName: string; var B: string): Boolean;
 var
-  B, Stem, Block: string;
-  PE, Opt, Sec, N, Last, Raw, Size, Base: Integer;
+  Stem, Block: string;
+  PE, Opt, N, Last, Raw, Size, Base: Integer;
   Init: Cardinal;
   SR: TSearchRec;
 
   function D(Ofs: Integer): Cardinal;
   begin
-    Move(B[Ofs + 1], Result, 4);
-  end;
-
-  function W(Ofs: Integer): Word;
-  begin
-    Move(B[Ofs + 1], Result, 2);
+    Result := PEDWord(B, Ofs);
   end;
 
   procedure SetD(Ofs: Integer; V: Cardinal);
   begin
-    Move(V, B[Ofs + 1], 4);
+    SetPEDWord(B, Ofs, V);
   end;
 
 begin
   Result := False;
   try
-    B := ReadFileU(ExeName);
+    Last := TD32Section(B, Base);
+    if Last = 0 then Exit;
     Size := Length(B);
-    if Size < 1024 then Exit;
-    if (D(Size - 8) <> TD32Sig09) and (D(Size - 8) <> TD32Sig0A) then Exit;
-    Base := Size - Integer(D(Size - 4));
-    if (Base <= 0) or (Base >= Size - 8) or ((D(Base) <> TD32Sig09) and (D(Base) <> TD32Sig0A)) then Exit;
     PE := PEOffset(B);
-    if PE = 0 then Exit;
-    N := W(PE + 6);
+    N := PEWord(B, PE + 6);
     Opt := PE + 24;
-    if (N < 2) or (W(Opt) <> $10B) then Exit;           // a 32-bit program with more than .debug
-    Sec := Opt + W(PE + 20);
-    Last := Sec + 40 * (N - 1);
     Raw := Integer(D(Last + 20));
-    { the block lies in the last section, which runs to the end of the file }
-    if (Raw <= 0) or (Raw > Base) or (Raw + Integer(D(Last + 16)) <> Size) then Exit;
     ForceDirectories(DebugInfoDir);
     { only the newest build's block is kept for a program }
     Stem := DebugInfoStem(ExeName) + '-';
@@ -1542,18 +1571,72 @@ begin
     SetD(Opt + 96 + 6 * 8, 0);
     SetD(Opt + 96 + 6 * 8 + 4, 0);
     FillChar(B[Last + 1], 40, 0);
-    B[PE + 6 + 1] := Chr((N - 1) and $FF);
-    B[PE + 6 + 2] := Chr((N - 1) shr 8);
+    SetPEWord(B, PE + 6, N - 1);
     B := Copy(B, 1, Raw);
     { a header that carries a checksum (ModernizeProgramHeader) keeps a right one }
     if D(Opt + 64) <> 0 then SetPEChecksum(B, PE);
     { named after the program as it is from now on }
     WriteFileU(DebugInfoDir + Stem + IntToHex(ContentHash(B), 8) + '.tds', Block);
-    WriteFileU(ExeName, B);
     Result := True;
   except
     Result := False;
   end;
+end;
+
+{ the symbol table of a detailed map file (SdDiag.TSymHeader), '' when there is none }
+function MapSymbolTable(const MapName, ExeName: string): string;
+var
+  Info: TTD32Info;
+begin
+  Result := '';
+  if not FileExists(MapName) then Exit;
+  Info := TTD32Info.Create;
+  try
+    if Info.LoadFromMap(MapName, ExeName) then Result := Info.SymbolTable;
+  finally
+    Info.Free;
+  end;
+end;
+
+function FinishProgram(const ExeName: string; Major, Minor: Word; MoveDebug: Boolean;
+  const SymbolMap: string): Boolean;
+var
+  H: THandle;
+  B, Symbols: string;
+  PE, Changed: Integer;
+  Header: Boolean;
+begin
+  Result := False;
+  try
+    { read before the program is opened for writing: the map reader reads its section table }
+    if SymbolMap <> '' then Symbols := MapSymbolTable(SymbolMap, ExeName) else Symbols := '';
+    B := ReadProgram(ExeName, H);
+    try
+      PE := PEOffset(B);
+      if PE = 0 then Exit;
+      Changed := MaxInt;
+      Header := (Major <> 0) and ModernizeHeader(B, Major, Minor);
+      if (Symbols <> '') and AddProgramSection(B, SymSectionName, Symbols, Changed) then Result := True;
+      { a modern header's checksum, or one the linker wrote, right for the bytes as they are }
+      if Header or (Result and (PEDWord(B, PE + 24 + 64) <> 0)) then
+      begin
+        SetPEChecksum(B, PE);
+        Result := True;
+      end;
+      { the checksum made right again for the bytes that stay }
+      if MoveDebug and CutDebugInfo(ExeName, B) then Result := True;
+      if Result then WriteProgramBack(H, B, Changed);
+    finally
+      CloseHandle(H);
+    end;
+  except
+    Result := False;
+  end;
+end;
+
+function MoveDebugInfo(const ExeName: string): Boolean;
+begin
+  Result := FinishProgram(ExeName, 0, 0, True, '');
 end;
 function EnsureProjectRes(const ProjectFile, Source: string; Themes: Boolean; Dpi: TSdDpiAwareness;
   Utf8: Boolean; Level: TSdExecutionLevel; var Note: string): Boolean;
@@ -1585,7 +1668,7 @@ begin
     Ours := (K >= 0) and IsIdeManifest(Items[K].Data);
     if (K >= 0) and not Ours then Exit;                         // the project's own manifest stays
     Text := ManifestText(ChangeFileExt(ExtractFileName(ProjectFile), ''), Themes, Dpi, Utf8, Level);
-    { D7 Studio's manifest as the options want it: kept; another one (other options, or an
+    { D6 Studio's manifest as the options want it: kept; another one (other options, or an
       earlier version's - the first ones were for x86 only, which a 64-bit program cannot load)
       is replaced }
     if Ours and (Text <> '') and (Pos(ManifestBody(Text), ManifestBody(Items[K].Data)) > 0) then Exit;
@@ -1751,6 +1834,78 @@ begin
   Result := Result +
     'begin' + CRLF +
     '  { TODO -oUser -cConsole Main : Insert code here }' + CRLF +
+    'end.' + CRLF;
+end;
+
+function NewTestProjectSource(const ProjName: string): string;
+begin
+  Result :=
+    'program ' + ProjName + ';' + CRLF + CRLF +
+    'uses' + CRLF +
+    '  Forms,' + CRLF +
+    '  TestFramework,' + CRLF +
+    '  GUITestRunner;' + CRLF + CRLF +
+    '{$R *.res}' + CRLF + CRLF +
+    'begin' + CRLF +
+    '  Application.Initialize;' + CRLF +
+    '  GUITestRunner.RunRegisteredTests;' + CRLF +
+    'end.' + CRLF;
+end;
+
+function NewTestCaseSource(const UnitName, TestedUnit, AClass: string; Component: Boolean; Methods: TStrings): string;
+var
+  Name, Field, Decl, Impl, Target, M: string;
+  Done: TStringList;
+  I: Integer;
+begin
+  if AClass <> '' then Target := AClass else Target := TestedUnit;
+  Name := Target;
+  if (Length(Name) > 1) and (UpCase(Name[1]) = 'T') and (Name[2] in ['A'..'Z']) then Delete(Name, 1, 1);
+  Name := 'TTest' + Name;
+  Field := '';
+  if AClass <> '' then Field := 'F' + Copy(Name, 6, MaxInt);
+  Decl := '';
+  Impl := '';
+  Done := TStringList.Create;
+  try
+    Done.Sorted := True;
+    Done.Duplicates := dupIgnore;
+    for I := 0 to Methods.Count - 1 do
+    begin
+      M := 'Test' + Methods[I];
+      if Done.IndexOf(M) >= 0 then Continue;           // overloads: one test
+      Done.Add(M);
+      Decl := Decl + '    procedure ' + M + ';' + CRLF;
+      Impl := Impl + 'procedure ' + Name + '.' + M + ';' + CRLF + 'begin' + CRLF +
+        '  Fail(''Write the test of ' + Target + '.' + Methods[I] + ''');' + CRLF + 'end;' + CRLF + CRLF;
+    end;
+  finally
+    Done.Free;
+  end;
+  Result := 'unit ' + UnitName + ';' + CRLF + CRLF +
+    'interface' + CRLF + CRLF +
+    'uses' + CRLF +
+    '  TestFramework, ' + TestedUnit + ';' + CRLF + CRLF +
+    'type' + CRLF +
+    '  ' + Name + ' = class(TTestCase)' + CRLF;
+  if Field <> '' then Result := Result + '  private' + CRLF + '    ' + Field + ': ' + AClass + ';' + CRLF;
+  Result := Result +
+    '  public' + CRLF +
+    '    procedure SetUp; override;' + CRLF +
+    '    procedure TearDown; override;' + CRLF +
+    '  published' + CRLF + Decl +
+    '  end;' + CRLF + CRLF +
+    'implementation' + CRLF + CRLF +
+    'procedure ' + Name + '.SetUp;' + CRLF + 'begin' + CRLF;
+  if Field <> '' then
+    if Component then Result := Result + '  ' + Field + ' := ' + AClass + '.Create(nil);' + CRLF
+    else Result := Result + '  ' + Field + ' := ' + AClass + '.Create;' + CRLF;
+  Result := Result + 'end;' + CRLF + CRLF +
+    'procedure ' + Name + '.TearDown;' + CRLF + 'begin' + CRLF;
+  if Field <> '' then Result := Result + '  ' + Field + '.Free;' + CRLF;
+  Result := Result + 'end;' + CRLF + CRLF + Impl +
+    'initialization' + CRLF +
+    '  RegisterTest(' + Name + '.Suite);' + CRLF +
     'end.' + CRLF;
 end;
 
@@ -1921,7 +2076,7 @@ begin
     From.ReadSections(Secs);
     for I := 0 to Secs.Count - 1 do
     begin
-      if Pos('HistoryLists', Secs[I]) = 1 then Continue;
+      if (Pos('HistoryLists', Secs[I]) = 1) or (Pos(BuildConfigSections, Secs[I]) = 1) then Continue;
       From.ReadSection(Secs[I], Keys);
       for J := 0 to Keys.Count - 1 do ToIni.WriteString(Secs[I], Keys[J], From.ReadString(Secs[I], Keys[J], ''));
     end;
@@ -2016,7 +2171,7 @@ begin
   try
     DprGetUnits(Source, Names, Paths, Forms);
     { the source is the editor's text: in a code page (Delphi 7's, or one chosen for the file) a
-      name's characters are its bytes - a file name is D7 Studio's text (EditorToAnsi) }
+      name's characters are its bytes - a file name is D6 Studio's text (EditorToAnsi) }
     for I := 0 to Names.Count - 1 do
     begin
       if (I >= Paths.Count) or (Paths[I] = '') then Continue;    // library unit, not a project file
@@ -2231,6 +2386,19 @@ begin
   Result := (Length(Path) > 1) and ((Path[2] = ':') or (Path[1] = '\'));
 end;
 
+function RcDataText(const Name: string): string;
+var
+  R: TResourceStream;
+begin
+  R := TResourceStream.Create(HInstance, Name, RT_RCDATA);
+  try
+    SetLength(Result, R.Size);
+    if R.Size > 0 then R.ReadBuffer(Result[1], R.Size);
+  finally
+    R.Free;
+  end;
+end;
+
 function SourceIsLibrary(const Source: string): Boolean;
 var
   Lex: TPasLexer;
@@ -2369,6 +2537,17 @@ end;
 function TSdProject.ModernHeader: Boolean;
 begin
   Result := (OptInt(ThemeSection, ModernHeaderKey, 1) <> 0) and (Platform = spWin32) and
+    not IsLibrary and not IsPackage;
+end;
+
+function TSdProject.ReportMemoryLeaks: Boolean;
+begin
+  Result := OptInt(ThemeSection, ReportLeaksKey, 1) <> 0;
+end;
+
+function TSdProject.ExceptionReports: Boolean;
+begin
+  Result := (OptInt(ThemeSection, ExceptReportsKey, 0) <> 0) and (Platform = spWin32) and
     not IsLibrary and not IsPackage;
 end;
 
@@ -2528,13 +2707,18 @@ begin
   Result := ExpandPathMacros(OptStr('Directories', Key, ''));
 end;
 
-{ the project's value, else the default options' (Delphi's defproj.dof or D7 Studio's), else Default }
+{ the project's value, else the default options' (Delphi's defproj.dof or D6 Studio's), else Default }
 function TSdProject.OptStr(const Section, Key, Default: string): string;
 begin
   { a key that is there answers its value (also an empty one), else the default #1: the
     ini file's ValueExists would read the names of the whole section first (asked at every idle) }
   if FDof <> nil then Result := FDof.ReadString(Section, Key, #1) else Result := #1;
-  if Result = #1 then Result := DefaultOptions.ReadString(Section, Key, Default);
+  if Result = #1 then Result := DefaultOptStr(Section, Key, Default);
+end;
+
+function DefaultOptStr(const Section, Key, Default: string): string;
+begin
+  Result := DefaultOptions.ReadString(Section, Key, Default);
 end;
 
 function TSdProject.Conditionals: string;
@@ -2551,6 +2735,25 @@ begin
     D := Trim(Copy(S, 1, I - 1));
     Delete(S, 1, I);
     if D <> '' then Result := Result + D + CRLF;
+  end;
+end;
+
+function TSdProject.AddConditional(const Define: string): Boolean;
+var
+  L: TStringList;
+  S: string;
+begin
+  L := TStringList.Create;
+  try
+    L.Text := Conditionals;
+    Result := L.IndexOf(Define) < 0;
+    if not Result then Exit;
+    S := Trim(OptStr('Directories', 'Conditionals', ''));
+    if S <> '' then S := S + ';';
+    SetOptStr('Directories', 'Conditionals', S + Define);
+    SaveOptions;
+  finally
+    L.Free;
   end;
 end;
 
@@ -2673,7 +2876,9 @@ begin
     L.Add('-M');
     L.Add(Format('-$M%d,%d', [OptInt('Linker', 'MinStackSize', 16384), OptInt('Linker', 'MaxStackSize', 1048576)]));
     L.Add('-K$' + IntToHex(OptInt('Linker', 'ImageBase', $400000), 8));
-    case OptInt('Linker', 'MapFile', 0) of
+    { exception reports: the program's symbol table is made from a detailed map }
+    if ExceptionReports then L.Add('-GD')
+    else case OptInt('Linker', 'MapFile', 0) of
       1: L.Add('-GS');
       2: L.Add('-GP');
       3: L.Add('-GD');
@@ -2734,7 +2939,7 @@ begin
     end;
     { a .cfg that says this already is left alone (also when it is read-only); one that cannot
       be written raises - the compiler would read stale options. It is in the compiler's code
-      page: the system's for dcc32, UTF-8 - D7 Studio's text - for the UTF-8 compiler }
+      page: the system's for dcc32, UTF-8 - D6 Studio's text - for the UTF-8 compiler }
     if CfgFile <> '' then S := CfgFile else S := ChangeFileExt(FFileName, '.cfg');
     if Utf8 then T := L.Text else T := IdeToSystem(L.Text, Lost);
     if not FileHolds(S, T) then WriteFileU(S, T);
@@ -3072,11 +3277,21 @@ begin
   end;
 end;
 
+procedure TSdCompiler.FinishNextRun(const Exe: string; Major, Minor: Word; MoveDebug: Boolean;
+  const SymbolMap: string);
+begin
+  FFinishExe := Exe;
+  FFinishMajor := Major;
+  FFinishMinor := Minor;
+  FFinishMoveDebug := MoveDebug;
+  FFinishMap := SymbolMap;
+end;
+
 function TSdCompiler.Run(const Dcc32, Args, WorkDir, SearchPath: string): Boolean;
 var
   ReadPipe: THandle;
   PI: TProcessInformation;
-  Cmd, Buf, Pending, Line: string;
+  Cmd, Buf, Pending, Line, Exe: string;
   Avail, Got: DWORD;
   P, I: Integer;
   Done: Boolean;
@@ -3094,7 +3309,7 @@ var
         Line := Copy(Pending, 1, P - 1);
         Delete(Pending, 1, P);
         if (Line <> '') and (Line[Length(Line)] = #13) then SetLength(Line, Length(Line) - 1);
-        { the compiler writes in the system code page, D7 Studio's text is UTF-8 (UTF-8 mode) }
+        { the compiler writes in the system code page, D6 Studio's text is UTF-8 (UTF-8 mode) }
         Line := SystemToIde(Line);
         { "file(line) " position reports overwrite each other with carriage returns; the last
           segment of the line is the final position, possibly followed by a message }
@@ -3120,6 +3335,9 @@ var
 
 begin
   Result := False;
+  { FinishNextRun's program is this Run's alone }
+  Exe := FFinishExe;
+  FFinishExe := '';
   FMessages.Clear;
   FErrors := 0;
   FWarnings := 0;
@@ -3175,6 +3393,8 @@ begin
   P := Pos(' lines, ', FSummary);
   if P > 1 then FTotalLines := StrToIntDef(Trim(Copy(FSummary, 1, P - 1)), FTotalLines);
   Result := (FExitCode = 0) and (FErrors = 0) and not FCancelled;
+  if Result and (Exe <> '') and ((FFinishMajor <> 0) or FFinishMoveDebug or (FFinishMap <> '')) then
+    FinishProgram(Exe, FFinishMajor, FFinishMinor, FFinishMoveDebug, FFinishMap);
 end;
 
 { ---------------------------------------------------------------- resource scripts }
@@ -3639,18 +3859,51 @@ begin
   Add(ScratchName, RealName);
 end;
 
-procedure TSdScratchBuild.AddUnit(const RealName, Bytes, Dfm: string);
-var
-  S: string;
+function TSdScratchBuild.AddUnit(const RealName, Bytes, Dfm: string): string;
 begin
-  S := NewName(RealName);
-  Put(S, RealName, Bytes);
-  if Dfm <> '' then Put(ChangeFileExt(S, '.dfm'), ChangeFileExt(RealName, '.dfm'), Dfm);
+  Result := NewName(RealName);
+  Put(Result, RealName, Bytes);
+  if Dfm <> '' then Put(ChangeFileExt(Result, '.dfm'), ChangeFileExt(RealName, '.dfm'), Dfm);
 end;
 
 procedure TSdScratchBuild.AddFile(const RealName, Bytes: string);
 begin
   Put(NewName(RealName), RealName, Bytes);
+end;
+
+procedure TSdScratchBuild.LinkUnit(var Src: string; const Dir, UnitName, Text: string);
+var
+  Path: string;
+  Lost: Boolean;
+begin
+  Path := AddUnit(Dir + UnitName + '.pas', Text, '');
+  if not FUtf8Compiler then Path := IdeToSystem(Path, Lost);
+  DprAddUnit(Src, UnitName, Path, '', True);
+end;
+
+procedure TSdScratchBuild.LinkExceptionReports(Project: TSdProject; var Src: string);
+const
+  { the units in their order, each with its resource of D6Studio.exe (D6StudioRes.rc) }
+  Units: array[0..1] of array[0..1] of string = (('SdDiag', 'D7SDIAG'), ('D6StudioExceptions', 'D7SEXCEPTIONS'));
+  Heading = 'unit D6StudioExceptions;';
+var
+  I: Integer;
+  Text: string;
+  Used: TStringList;
+begin
+  Used := TStringList.Create;
+  try
+    DprGetUnits(Src, Used, nil, nil);
+    for I := Low(Units) to High(Units) do
+    begin
+      Text := RcDataText(Units[I][1]);
+      if (Units[I][0] = 'D6StudioExceptions') and (Used.IndexOf('Forms') >= 0) then
+        Text := StringReplace(Text, Heading, Heading + ' {$DEFINE D6S_VCL}', []);
+      LinkUnit(Src, Project.Dir, Units[I][0], Text);
+    end;
+  finally
+    Used.Free;
+  end;
 end;
 
 function TSdScratchBuild.Prepare(Project: TSdProject; const ProjectSource: string): string;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdStringTableFrame;
 
-{ D7 Studio - the editor of a string table in its page of the file area (SdResPage), as Visual Studio's:
+{ D6 Studio - the editor of a string table in its page of the file area (SdResPage), as Visual Studio's:
   the strings by id in a list, edited in place - F2
   (the text) or a double click on a cell (its id or its text) puts an edit over it; Enter or a
   click elsewhere takes it, Esc leaves the cell as it was, Tab goes on to the next cell. Line

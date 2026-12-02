@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdUnused;
 
-{ D7 Studio - Error Insight's hints: the code of a unit nothing uses, drawn faded in the code editor.
+{ D6 Studio - Error Insight's hints: the code of a unit nothing uses, drawn faded in the code editor.
   - the units of its uses clauses that Clean Uses would take out (SdRefactorClean: not those that bring
     start-up code or a resource into a program), not Delphi's own;
   - the local variables of its routines never named, or only assigned (a value nothing reads);

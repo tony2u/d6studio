@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDbgDisasm;
 
-{ D7 Studio debugger - IA-32 instruction decoder.
+{ D6 Studio debugger - IA-32 instruction decoder.
 
   DecodeInstr gives the length and control-flow classification of the
   instruction at a code pointer (needed for source stepping); DisasmInstr
@@ -41,65 +41,10 @@ function DecodeInstr(Code: Pointer; Avail: Integer; Addr: Cardinal; out Info: TI
 { Decodes and formats one instruction; returns its length (0 if undecodable). }
 function DisasmInstr(Code: Pointer; Avail: Integer; Addr: Cardinal; out Text: string): Integer;
 
-type
-  TCallBytes = array[0..7] of Byte;       // the 8 bytes before an address
-
-{ Whether Addr is a return address: the bytes before it end with a CALL (the debugger's call
-  stack, the crash log's stack walk). RelCallBefore: call rel32, Target its destination;
-  IndirectCallBefore: call r/m32 (FF /2) in its lengths, AbsSlot the address of the pointer for
-  call dword ptr [abs32] (an import slot), else 0. }
-function RelCallBefore(const B: TCallBytes; Addr: Cardinal; out Target: Cardinal): Boolean;
-function IndirectCallBefore(const B: TCallBytes; out AbsSlot: Cardinal): Boolean;
-
 implementation
 
 uses
   SysUtils;
-
-function RelCallBefore(const B: TCallBytes; Addr: Cardinal; out Target: Cardinal): Boolean;
-begin
-  Result := B[3] = $E8;
-  if Result then Target := Addr + Cardinal(PInteger(@B[4])^) else Target := 0;
-end;
-
-function IndirectCallBefore(const B: TCallBytes; out AbsSlot: Cardinal): Boolean;
-var
-  Md, Rm: Byte;
-begin
-  Result := False;
-  AbsSlot := 0;
-  if (B[6] = $FF) and ((B[7] and $38) = $10) then
-  begin
-    Md := B[7] shr 6;
-    Rm := B[7] and 7;
-    if (Md = 3) or ((Md = 0) and (Rm <> 4) and (Rm <> 5)) then Result := True;
-  end;
-  if not Result and (B[5] = $FF) and ((B[6] and $38) = $10) then
-  begin
-    Md := B[6] shr 6;
-    Rm := B[6] and 7;
-    if ((Md = 1) and (Rm <> 4)) or ((Md = 0) and (Rm = 4) and ((B[7] and 7) <> 5)) then Result := True;
-  end;
-  if not Result and (B[4] = $FF) and ((B[5] and $38) = $10) then
-  begin
-    Md := B[5] shr 6;
-    Rm := B[5] and 7;
-    if (Md = 1) and (Rm = 4) then Result := True;
-  end;
-  if not Result and (B[2] = $FF) and ((B[3] and $38) = $10) then
-  begin
-    Md := B[3] shr 6;
-    Rm := B[3] and 7;
-    if ((Md = 2) and (Rm <> 4)) or ((Md = 0) and (Rm = 5)) then Result := True;
-    if Result and (Md = 0) and (Rm = 5) then AbsSlot := PCardinal(@B[4])^;
-  end;
-  if not Result and (B[1] = $FF) and ((B[2] and $38) = $10) then
-  begin
-    Md := B[2] shr 6;
-    Rm := B[2] and 7;
-    if ((Md = 2) and (Rm = 4)) or ((Md = 0) and (Rm = 4) and ((B[3] and 7) = 5)) then Result := True;
-  end;
-end;
 
 type
   PByteArr = ^TByteArr;

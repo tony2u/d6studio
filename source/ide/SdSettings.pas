@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdSettings;
 
-{ D7 Studio - persistent settings (D6Studio.ini in the folder of D6Studio.exe). }
+{ D6 Studio - persistent settings (D6Studio.ini in the folder of D6Studio.exe). }
 
 interface
 
@@ -63,6 +63,9 @@ procedure ReadOptions(const Table: TSdOptions; Ini: TCustomIniFile; const Sectio
   const Sources: array of TDelphiValues);
 { ... written into Section of Ini, in the table's order }
 procedure WriteOptions(const Table: TSdOptions; Ini: TCustomIniFile; const Section: string);
+{ the keys of SrcSection of Src as DstSection of Dst, which loses what it had before (read first: the same section
+  of the same file, another case of its name, is copied onto itself) }
+procedure CopyIniSection(Src: TCustomIniFile; const SrcSection: string; Dst: TCustomIniFile; const DstSection: string);
 
 procedure LoadSettings;
 { Writes what this instance changed into the settings file (see the implementation). Quiet: a
@@ -77,7 +80,7 @@ procedure WriteIniFile(Ini: TMemIniFile);
   .dro): read as SdEncoding.SystemFileToIde, written as IdeToSystemFile - safely, as WriteIniFile }
 function OpenSystemIniFile(const FileName: string): TMemIniFile;
 procedure WriteSystemIniFile(Ini: TMemIniFile);
-{ the folder of D7 Studio's settings and its other files of the user (D6Studio.ini, error.log,
+{ the folder of D6 Studio's settings and its other files of the user (D6Studio.ini, error.log,
   D6Studio.dof, the repository and templates ...), with a trailing backslash: the folder of
   D6Studio.exe - each copy has its own (also one copied into Delphi's Bin: its two files whose
   names Delphi's Bin has as well are D6Studio.dof and D6Studio.msginfo.ini, SdProject /
@@ -85,7 +88,7 @@ procedure WriteSystemIniFile(Ini: TMemIniFile);
 function SettingsDir: string;
 { the crash log, error.log in SettingsDir: SdCrashLog's entries, which bugreport.exe reads }
 function ErrorLogFile: string;
-{ D7 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D6Studio,
+{ D6 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D6Studio,
   for the test instance (D6S_HOME) Software\D6Studio\Test - the experts' and Borland's design-time
   windows' settings were kept there; they are Delphi 7's key's now (SdDelphiDir.DelphiRegKey), and
   ShareExpertSettings copies them there once }
@@ -93,7 +96,7 @@ function SettingsRegKey: string;
 { the settings experts and Borland's design windows kept under SettingsRegKey copied into Delphi 7's
   key, which they share now: each subkey Delphi 7's lacks - nothing overwritten -, not the lists of
   before (Experts, Wizards, Version Control) nor the test instance's key; then D6Studio.ini's copies
-  of what D7 Studio shares now are deleted (the lists, the library, the palette, the variables, the
+  of what D6 Studio shares now are deleted (the lists, the library, the palette, the variables, the
   Tools menu's migrate.exe of earlier versions); once (D6Studio.ini [Shared] ExpertSettings). Before the packages and
   experts load. }
 procedure ShareExpertSettings;
@@ -107,9 +110,14 @@ procedure AddRecent(const Section, FileName: string; MaxCount: Integer = 10);
 procedure GetRecent(const Section: string; List: TStrings; MaxCount: Integer = 10);
 procedure SetRecent(const Section: string; List: TStrings);
 { Delphi's history lists of the option combo boxes: section "HistoryLists\<Name>" with Count and
-  Item0.. (newest first) - in the project's .dof or in D7 Studio's settings }
+  Item0.. (newest first) - in the project's .dof or in D6 Studio's settings }
 procedure LoadHistory(Ini: TCustomIniFile; const Name: string; Items: TStrings);
 procedure AddHistory(Ini: TCustomIniFile; const Name, Value: string);
+
+const
+  { the computers of D6 Studio Remote Debugger reached before (Run on a remote machine, Attach to Process), the
+    last first }
+  RemoteMachinesHistory = 'hlRemoteMachines';
 { ... a whole list written (newest first) }
 procedure SaveHistory(Ini: TCustomIniFile; const Name: string; Items: TStrings);
 { Value as the newest entry of a list of recent values: once (case does not count), at most
@@ -127,12 +135,12 @@ procedure RememberFileEncoding(const FileName: string; const E: TSdEncoding);
 { a package that only extends Borland's IDE itself and cannot work in another host (its file
   name decides) }
 function IsSkippedPackage(const FileName: string): Boolean;
-{ the design packages Delphi 7 has installed - D7 Studio shares its list -, in its order, without
+{ the design packages Delphi 7 has installed - D6 Studio shares its list -, in its order, without
   Borland's IDE's own (IsSkippedPackage): "file=description" (DelphiRegKey's Known Packages), the
   file's $(DELPHI) expanded, a leading '-' when it is disabled (Disabled Packages); False when
-  Delphi 7 has no such list (D7 Studio then starts with Borland's standard packages) }
+  Delphi 7 has no such list (D6 Studio then starts with Borland's standard packages) }
 function SettingsPackages(Names: TStrings): Boolean;
-{ D7 Studio's packages written into Delphi 7's list: Entries as SettingsPackages gives them (each
+{ D6 Studio's packages written into Delphi 7's list: Entries as SettingsPackages gives them (each
   package with its state and description), Removed the files taken out of the list. Every other
   package of Delphi 7's list - Borland's IDE's own, one installed in Delphi 7 meanwhile - stays as
   it is, and so do its places and the names Delphi 7 wrote; a new package is added at the end }
@@ -141,7 +149,7 @@ procedure WritePackages(Entries, Removed: TStrings);
   or Delphi's "(Untitled)", else the package's own DESCRIPTION, else its file name without the
   extension }
 function PackageDescription(const FileName, Stored: string): string;
-{ the experts' DLLs Delphi 7 loads - D7 Studio shares its list: Wizards, then Experts of
+{ the experts' DLLs Delphi 7 loads - D6 Studio shares its list: Wizards, then Experts of
   DelphiRegKey (any value name, the file as its value; each DLL may have either entry point);
   $(DELPHI) expanded, each file once; not Disabled Experts }
 procedure ExpertFiles(Files: TStrings);
@@ -152,7 +160,7 @@ const
   ExpertWizard = 2;       // ... of Wizards
 
 { the DLL experts of DelphiRegKey as its keys list them - Wizards, then Experts (the order they load
-  in), then Disabled Experts (D7 Studio's, beside Delphi 7's Disabled Packages: the ones that do not
+  in), then Disabled Experts (D6 Studio's, beside Delphi 7's Disabled Packages: the ones that do not
   load) -, as "name=file" lines, the file as written there, the flags above as Objects }
 procedure ReadExpertList(List: TStrings);
 { ... written back: each key made exactly the list's entries of it, in the list's order - an enabled
@@ -299,6 +307,21 @@ begin
       end;
 end;
 
+procedure CopyIniSection(Src: TCustomIniFile; const SrcSection: string; Dst: TCustomIniFile; const DstSection: string);
+var
+  L: TStringList;
+  I: Integer;
+begin
+  L := TStringList.Create;
+  try
+    Src.ReadSectionValues(SrcSection, L);
+    Dst.EraseSection(DstSection);
+    for I := 0 to L.Count - 1 do Dst.WriteString(DstSection, L.Names[I], ValueFromIndex(L, I));
+  finally
+    L.Free;
+  end;
+end;
+
 procedure WriteIniFile(Ini: TMemIniFile);
 var
   L: TStringList;
@@ -409,7 +432,7 @@ begin
     Result := IncludeTrailingPathDelimiter(Result);
     Exit;
   end;
-  { the folder of the EXE, not %APPDATA%\D6Studio: there every copy of D7 Studio used that one
+  { the folder of the EXE, not %APPDATA%\D6Studio: there every copy of D6 Studio used that one
     file, and a copy whose $(DELPHI) is another folder found none of the packages of this one's
     list }
   Result := ExtractFilePath(ParamStr(0));
@@ -426,7 +449,7 @@ begin
   if GetEnvironmentVariable('D6S_HOME') <> '' then Result := Result + '\Test';
 end;
 
-{ what D6Studio.ini kept of the settings D7 Studio shares with Delphi 7 now, deleted: the package
+{ what D6Studio.ini kept of the settings D6 Studio shares with Delphi 7 now, deleted: the package
   list (the Add dialog's folder stays), the DLL experts, the version control manager, the palette,
   the environment variables, the library's folders, and the Tools menu's entry of migrate.exe
   (Tools | Import Delphi 7 Settings took its place) - the entries after it renumbered }
@@ -579,9 +602,9 @@ begin
   CopySettings(Settings, Loaded);
 end;
 
-{ Several D7 Studios may run at once, and each writes its settings when it closes: the last one
+{ Several D6 Studios may run at once, and each writes its settings when it closes: the last one
   put back what it had read at its start over what the others had changed meanwhile (a font
-  chosen in one was lost when a D7 Studio started earlier closed after it). The file is therefore read again and gets only what this
+  chosen in one was lost when a D6 Studio started earlier closed after it). The file is therefore read again and gets only what this
   instance changed: the keys it wrote with another value, the keys and sections that went. A
   failure (a read-only file, a full disk) is not swallowed: it goes to error.log and the caller
   gets False. }
@@ -850,7 +873,7 @@ begin
 end;
 
 const
-  { Delphi 7's keys of the DLL experts, in the order they load; D7 Studio's of the disabled ones }
+  { Delphi 7's keys of the DLL experts, in the order they load; D6 Studio's of the disabled ones }
   ExpertKeys: array[0..2] of string = ('Wizards', 'Experts', 'Disabled Experts');
   ExpertKeyFlags: array[0..2] of Integer = (ExpertEnabled or ExpertWizard, ExpertEnabled, 0);
 

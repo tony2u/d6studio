@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -23,7 +23,9 @@ unit AiCompat;
       (Ollama: GET /api/ps; LM Studio: GET /api/v1/models), and the transcript says how to raise
       it when it is too small. Ollama does not take tool_choice;
     * a custom endpoint: any OpenAI-compatible server by its Base URL, its protocol chosen in the
-      settings; nothing is known of its models. }
+      settings; nothing is known of its models. The providers a provider catalog defines are
+      served by its class, with their own address, key variable, protocol and models.
+  Their models are the provider catalog's (AiCatalog, providers.json). }
 
 interface
 
@@ -39,8 +41,6 @@ type
   public
     class function Id: string; override;
     class function DisplayName: string; override;
-    class procedure ListModels(L: TStrings); override;
-    class function DefaultModel: string; override;
     class function DefaultBaseUrl: string; override;
     class function KeyVariable: string; override;
   end;
@@ -64,8 +64,6 @@ type
   public
     class function Id: string; override;
     class function DisplayName: string; override;
-    class procedure ListModels(L: TStrings); override;
-    class function DefaultModel: string; override;
     class function DefaultBaseUrl: string; override;
     class function KeyVariable: string; override;
   end;
@@ -78,16 +76,17 @@ type
   public
     class function Id: string; override;
     class function DisplayName: string; override;
-    class procedure ListModels(L: TStrings); override;
-    class function DefaultModel: string; override;
     class function DefaultBaseUrl: string; override;
     class function KeyVariable: string; override;
   end;
 
+  { a server the user names; it also serves the providers a provider catalog defines, which give
+    it their address, key variable and protocol (TAiProvider.CreateDefined) }
   TAiCustomEndpointBackend = class(TAiOpenAICompatible)
   public
     class function Id: string; override;
     class function DisplayName: string; override;
+    class function ListedLast: Boolean; override;
     class procedure ListReasoning(L: TStrings); override;
     class function DefaultReasoning: string; override;
     class function KeyRequired: Boolean; override;
@@ -128,22 +127,6 @@ end;
 class function TAiOpenRouterBackend.DisplayName: string;
 begin
   Result := 'OpenRouter';
-end;
-
-{ models with tool calling and reasoning in OpenRouter's catalogue on 2026-11-22 }
-class procedure TAiOpenRouterBackend.ListModels(L: TStrings);
-begin
-  L.Add('openai/gpt-6.2-sol');
-  L.Add('anthropic/claude-opus-5.5');
-  L.Add('google/gemini-4-neon');
-  L.Add('moonshotai/kimi-k3.1-pro');
-  L.Add('z-ai/glm-5.3');
-  L.Add('deepseek/deepseek-v4.1-flash');
-end;
-
-class function TAiOpenRouterBackend.DefaultModel: string;
-begin
-  Result := 'openai/gpt-6.2-sol';
 end;
 
 class function TAiOpenRouterBackend.DefaultBaseUrl: string;
@@ -201,21 +184,6 @@ end;
 class function TAiOllamaBackend.DisplayName: string;
 begin
   Result := 'Ollama';
-end;
-
-{ coding models with tool calling of Ollama's library on 2026-11-22; the -cloud tag runs on
-  Ollama's servers (signed in, or with a key) }
-class procedure TAiOllamaBackend.ListModels(L: TStrings);
-begin
-  L.Add('qwen3-coder:30b');
-  L.Add('gpt-oss:20b');
-  L.Add('devstral:24b');
-  L.Add('gpt-oss:120b-cloud');
-end;
-
-class function TAiOllamaBackend.DefaultModel: string;
-begin
-  Result := 'qwen3-coder:30b';
 end;
 
 class function TAiOllamaBackend.DefaultBaseUrl: string;
@@ -292,17 +260,6 @@ begin
   Result := 'LM Studio';
 end;
 
-class procedure TAiLMStudioBackend.ListModels(L: TStrings);
-begin
-  L.Add('qwen/qwen3-coder-30b');
-  L.Add('openai/gpt-oss-20b');
-end;
-
-class function TAiLMStudioBackend.DefaultModel: string;
-begin
-  Result := 'qwen/qwen3-coder-30b';
-end;
-
 class function TAiLMStudioBackend.DefaultBaseUrl: string;
 begin
   Result := 'http://localhost:1234/v1';
@@ -365,6 +322,11 @@ end;
 class function TAiCustomEndpointBackend.DisplayName: string;
 begin
   Result := 'OpenAI-compatible endpoint';
+end;
+
+class function TAiCustomEndpointBackend.ListedLast: Boolean;
+begin
+  Result := True;
 end;
 
 { Responses only: reasoning.summary; 'default' sends none }

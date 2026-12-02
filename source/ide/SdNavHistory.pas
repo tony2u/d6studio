@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,13 +9,14 @@
 
 unit SdNavHistory;
 
-{ D7 Studio - the browse history behind Back and Forward before the file tabs: Delphi 7's hotlinks as
+{ D6 Studio - the browse history behind Back and Forward before the file tabs: Delphi 7's hotlinks as
   its editor window keeps them. A list of
   places and the one shown (Index). A jump drops the places after the one shown and that one too,
   adds where it came from - unless the list ends with that place - and where it went, which is
-  then the one shown. Back and Forward show the place before and after it; their drop-down menus
-  list the places before it (the nearest first) and after it. D7 Studio records more jumps than
-  Delphi's code browsing (TMainForm.NavMark) and keeps the last MaxPlaces places. }
+  then the one shown. Back and Forward show the place before and after it, the place they leave
+  taking the caret's line first (Left); the menus BackMenu and ForwardMenu list the places before
+  it (the nearest first) and after it. D6 Studio records more jumps than
+  Delphi's code browsing (TAppBuilder.NavMark) and keeps the last MaxPlaces places. }
 
 interface
 
@@ -39,6 +40,9 @@ type
   public
     constructor Create;
     procedure Jumped(const From, Dest: TSdNavPlace);
+    { Back or Forward leaves the place shown: it takes Here - where the caret is now in its file, and
+      the view -, so that coming back to it shows the line left, not the one it was reached at }
+    procedure Left(const Here: TSdNavPlace);
     procedure Delete(I: Integer);                          // a place that cannot be shown any more
     procedure Renamed(const OldName, NewName: string);     // a file saved under another name
     procedure Clear;
@@ -91,6 +95,12 @@ begin
   if (FCount = 0) or not SamePlace(FPlaces[FCount - 1], From) then Add(From);
   Add(Dest);
   FIndex := FCount - 1;
+end;
+
+procedure TSdNavHistory.Left(const Here: TSdNavPlace);
+begin
+  if (FIndex >= 0) and (FIndex < FCount) and SameText(FPlaces[FIndex].FileName, Here.FileName) then
+    FPlaces[FIndex] := Here;
 end;
 
 procedure TSdNavHistory.Delete(I: Integer);

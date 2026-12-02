@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -33,12 +33,7 @@ uses
   AiJson, AiText, AiIde;
 
 type
-  TFormTool = class(TAiTool)
-  public
-    function Summarize(Input: TJson): string; override;
-  end;
-
-  TListComponentsTool = class(TFormTool)
+  TListComponentsTool = class(TAiPathTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -46,7 +41,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TGetPropertiesTool = class(TFormTool)
+  TGetPropertiesTool = class(TAiPathTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -55,12 +50,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TFormChangeTool = class(TFormTool)
-  public
-    function IsChange: Boolean; override;
-  end;
-
-  TSetPropertyTool = class(TFormChangeTool)
+  TSetPropertyTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -70,7 +60,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TAddComponentTool = class(TFormChangeTool)
+  TAddComponentTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -80,7 +70,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TDeleteComponentTool = class(TFormChangeTool)
+  TDeleteComponentTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -456,18 +446,6 @@ begin
   if Info = nil then Info := GetPropInfo(C, 'Text');
   if (Info <> nil) and (Info^.PropType^.Kind in [tkString, tkLString]) then
     Result := ' ' + string(Info^.Name) + '=''' + Copy(GetStrProp(C, Info), 1, 60) + '''';
-end;
-
-{ ---------------------------------------------------------------- form tools }
-
-function TFormTool.Summarize(Input: TJson): string;
-begin
-  Result := FileNamePart(Input.Str('path'));
-end;
-
-function TFormChangeTool.IsChange: Boolean;
-begin
-  Result := True;
 end;
 
 { ---------------------------------------------------------------- form_list_components }

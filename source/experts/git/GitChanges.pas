@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,11 +11,11 @@ unit GitChanges;
 
 { The Git view: the changes of the active project's repository and the commands on them - a
   dockable tool window of the IDE (DockForm.TDockableForm, registered with designide's desktop),
-  laid out as a view of D7 Studio (GitUI): on the view's ground a tool bar - Refresh, Commit, Fetch,
-  Pull, Push, Branch, Stash, History - in IntelliJ's images, the branch on its right (ahead and
+  laid out as a view of D6 Studio (GitUI): on the view's ground a tool bar - Refresh, Commit, Fetch,
+  Pull, Push, Branch, Stash, History, Settings - in IntelliJ's images, the branch on its right (ahead and
   behind its upstream); the commit message with Commit and Amend, then the changes in groups -
   Merge Conflicts, Staged Changes, Changes, Untracked Files -, each in a flat frame; the status line
-  at the foot of D7 Studio's view (KitViewStatus), else the window's own.
+  at the foot of D6 Studio's view (KitViewStatus), else the window's own.
   * The list: a group's header (a click opens or closes it, and does not select it) and its files -
     the state's letter, the name, the folder. Commands act on the selected files; a header selected
     with the keyboard stands for its group's files (not for Open). Double click / Enter: the diff
@@ -73,6 +73,8 @@ type
     StashButton: TToolButton;
     Sep4: TToolButton;
     HistoryButton: TToolButton;
+    Sep5: TToolButton;
+    SettingsButton: TToolButton;
     BranchLabel: TLabel;
     MessagePanel: TPanel;
     MessageMemo: TMemo;
@@ -353,6 +355,7 @@ begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [MainBar], [ChangesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFlatToolBar(MainBar);
+  KitFrameBar(TopBar, MainBar);
   KitFlatFrame(MessagePanel);
   KitFlatFrame(ChangesList);
   KitFlatFrame(EmptyPanel);

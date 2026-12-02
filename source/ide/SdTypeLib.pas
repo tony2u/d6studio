@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTypeLib;
 
-{ D7 Studio - COM type libraries: the registered libraries and
+{ D6 Studio - COM type libraries: the registered libraries and
   ActiveX controls (HKCR\TypeLib, HKCR\CLSID\...\Control), and the Pascal unit of a library as
   Delphi 7's importer writes it (Project | Import Type Library, Component | Import ActiveX
   Control, the Text of the Type Library view): <Library>_TLB.pas with the GUIDs, enumerations,

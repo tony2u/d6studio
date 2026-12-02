@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDocComment;
 
-{ D7 Studio - a declaration's documentation: the comment that describes it, as the code tips show it.
+{ D6 Studio - a declaration's documentation: the comment that describes it, as the code tips show it.
   - /// lines right above it: an XML doc comment - <summary>, <param name="...">, <returns>, <remarks>
     (other tags give their text; <see cref="X"/> gives X); without tags, its text;
   - else the comment right above it: // lines, or a block in braces or (* *) that begins its line - at most

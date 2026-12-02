@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCompTemplateDlg;
 
-{ D7 Studio - Component | Create Component Template: Delphi 7's Component Template Information.
+{ D6 Studio - Component | Create Component Template: Delphi 7's Component Template Information.
   The template's
   name, its page (a category of the Components view) and its icon - its first component's, or a
   bitmap chosen with Change. }

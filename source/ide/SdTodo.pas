@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,12 +9,12 @@
 
 unit SdTodo;
 
-{ D7 Studio - the To-Do List (View | To-Do List): Delphi 7's.
+{ D6 Studio - the To-Do List (View | To-Do List): Delphi 7's.
   The items are the TODO / DONE comments of the project's
   files, of the open files and of the project's To-Do file (Add puts its items there); the list
   shows those its filters let through, in Delphi's sort order. Kept in [ToDo List] of D7
   Studio's settings under Delphi's names (its desktop's SortOrder, ShowHints, ShowChecked; its
-  registry's HiddenCategories, HiddenOwners, HiddenItems - read from the registry, D7 Studio's
+  registry's HiddenCategories, HiddenOwners, HiddenItems - read from the registry, D6 Studio's
   key in Delphi's layout, while the settings have none) and the table options of Copy As | HTML
   Table. }
 
@@ -199,7 +199,7 @@ function TodoFindComment(const Text: string; Item: TSdTodoItem): Integer;
 { the project's To-Do file: the full path of the "%ToDo 'X.todo'" entry (in braces) of its source
   (Delphi's entry of a project file that is no unit), '' when there is none }
 function TodoFileOf(const ProjectSource, ProjectDir: string): string;
-{ the image the To-Do List shows for an item of D7 Studio's own, an index of SdIcons' IconList
+{ the image the To-Do List shows for an item of D6 Studio's own, an index of SdIcons' IconList
   (Delphi's three: a unit of the project, another open file, the project's To-Do file); -1 for an
   expert's item, which draws its own (INTAToDoItem.DrawImage) }
 function TodoImageIndex(Item: TSdTodoItem): Integer;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdColorEditDlg;
 
-{ D7 Studio - a colour of the image editor: red, green, blue and - for
+{ D6 Studio - a colour of the image editor: red, green, blue and - for
   an image of 32 bits - alpha, 0 ... 255; the same as hex (RRGGBB, AARRGGBB); the colour as it was
   and as it is now, side by side over a checkerboard; Windows' colour dialog for a colour of its
   own. }

@@ -74,27 +74,37 @@ function SelectedText(View: IOTAEditView): string;
 
 type
   { an expert's self-test in the IDE, made by a menu command: it runs (Run) from a timer, so that
-    the command returns at once. Its lines go to the log, the file the environment variable
-    LogVariable names (none: no log): PASS or FAIL for each check, an exception that ends the run
+    the command returns at once. Its environment variables share a prefix: <Prefix>_LOG names the
+    log (none: no log), <Prefix>_DIR the scratch folder (Dir, with a backslash), <Prefix>_DIALOGS
+    asks for the pictures. The log gets PASS or FAIL for each check, an exception that ends the run
     as FAIL exception with its code address (KitAddrInfo: the package's map names the routine), and
-    last DONE passed=N failed=M. Dir: the scratch folder DirVariable names, with a backslash }
+    DONE passed=N failed=M. With <Prefix>_DIALOGS set it then gets ready for pictures
+    (PrepareForPictures), writes PICTURES, shows every dialog of the expert in turn (ShowDialogs:
+    each modal - the test that started it takes its picture and closes it) and writes DIALOGS }
   TKitSelfTest = class
   private
     FTimer: TTimer;
+    FPictures: Boolean;
     procedure Tick(Sender: TObject);
+    procedure ShowForPictures;
   protected
     FLog: string;
     FDir: string;
     FPassed: Integer;
     FFailed: Integer;
     procedure Run; virtual; abstract;
-    { after the DONE line: nothing }
+    { what the pictures show, made ready: data in the views (the base: nothing) }
+    procedure PrepareForPictures; virtual;
+    { every dialog of the expert, one after the other, each with sample values: an expert's self-test
+      names them all, a new dialog too }
+    procedure ShowDialogs; virtual; abstract;
+    { after the DONE line and the pictures: nothing }
     procedure Finished; virtual;
     procedure Say(const S: string);
     { PASS Name, else FAIL Name: Detail - its lines joined by ' | ', at most 1500 characters }
     procedure Check(Cond: Boolean; const Name: string; const Detail: string = '');
   public
-    constructor Create(const LogVariable, DirVariable: string);
+    constructor Create(const Prefix: string);
     destructor Destroy; override;
   end;
 
@@ -546,11 +556,12 @@ end;
 
 { ---------------------------------------------------------------- TKitSelfTest }
 
-constructor TKitSelfTest.Create(const LogVariable, DirVariable: string);
+constructor TKitSelfTest.Create(const Prefix: string);
 begin
   inherited Create;
-  FLog := GetEnvironmentVariable(LogVariable);
-  FDir := IncludeTrailingPathDelimiter(GetEnvironmentVariable(DirVariable));
+  FLog := GetEnvironmentVariable(Prefix + '_LOG');
+  FDir := IncludeTrailingPathDelimiter(GetEnvironmentVariable(Prefix + '_DIR'));
+  FPictures := GetEnvironmentVariable(Prefix + '_DIALOGS') <> '';
   FTimer := TTimer.Create(nil);
   FTimer.Interval := 200;
   FTimer.OnTimer := Tick;
@@ -571,7 +582,24 @@ begin
     on E: Exception do Say('FAIL exception: ' + E.ClassName + ': ' + E.Message + ' at ' + KitAddrInfo(ExceptAddr));
   end;
   Say(Format('DONE passed=%d failed=%d', [FPassed, FFailed]));
+  if FPictures then ShowForPictures;
   Finished;
+end;
+
+procedure TKitSelfTest.ShowForPictures;
+begin
+  try
+    PrepareForPictures;
+    Say('PICTURES');
+    ShowDialogs;
+    Say('DIALOGS');
+  except
+    on E: Exception do Say('FAIL pictures: ' + E.ClassName + ': ' + E.Message);
+  end;
+end;
+
+procedure TKitSelfTest.PrepareForPictures;
+begin
 end;
 
 procedure TKitSelfTest.Finished;

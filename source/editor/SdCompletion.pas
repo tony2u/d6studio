@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCompletion;
 
-{ D7 Studio - code-completion list and parameter-hint window.
+{ D6 Studio - code-completion list and parameter-hint window.
   Both are transient popups that never take the keyboard focus from the editor. }
 
 interface
@@ -26,7 +26,7 @@ type
 
   TCompletionPopup = class;
 
-  { the rows of a list that is not D7 Studio's own: an expert's symbol list of the Open Tools API
+  { the rows of a list that is not D6 Studio's own: an expert's symbol list of the Open Tools API
     (SdOtaCodeInsight). It draws them and hears the mouse on them; the keys, the text typed and
     the list's end are its owner's }
   TCompletionSource = class
@@ -53,7 +53,7 @@ type
     FAuto: Boolean;              // opened by itself while typing (not by Ctrl+Space or '.')
     FBold: TFont;
     FAbove: Boolean;             // placed above the line (no room below it): its bottom stays there
-    FSource: TCompletionSource;  // an expert's rows (nil: D7 Studio's own list, FItems)
+    FSource: TCompletionSource;  // an expert's rows (nil: D6 Studio's own list, FItems)
     FTextLeft: Integer;          // ... where a row's text starts (px)
     FLinkRow: Integer;           // ... the row under the pointer that is a link (-1: none)
     FOnSelect: TNotifyEvent;
@@ -90,7 +90,7 @@ type
     function StepSelection(Key: Word): Boolean;
     function FilteredCount: Integer;
     function SelectionIsTyped: Boolean;
-    { D7 Studio's own list: the name a row shows (editor text), the row whose name is the text
+    { D6 Studio's own list: the name a row shows (editor text), the row whose name is the text
       typed (-1: none), that text }
     function RowName(Index: Integer): string;
     function ExactRow: Integer;
@@ -115,7 +115,7 @@ type
     property TextLeft: Integer read FTextLeft;
     property Font;                              // the rows' fonts (a source draws with them)
     property BoldFont: TFont read FBold;
-    { D7 Studio's own list: the chosen row's item (nil: none, or an expert's list) }
+    { D6 Studio's own list: the chosen row's item (nil: none, or an expert's list) }
     function SelectedItem: PCIItem;
     { the list's place on the screen }
     function ScreenRect: TRect;
@@ -176,7 +176,7 @@ const
 implementation
 
 uses
-  Math, UxTheme, SdSciDefs, SdEditorOptions;
+  Math, UxTheme, Forms, SdSciDefs, SdEditorOptions;
 
 const
   VisibleRows = 8;
@@ -670,7 +670,7 @@ begin
   FitHeight;
 end;
 
-{ D7 Studio's own list (an expert's takes its keys through its owner) }
+{ D6 Studio's own list (an expert's takes its keys through its owner) }
 function TCompletionPopup.HandleKey(var Key: Word; Shift: TShiftState): Boolean;
 begin
   Result := False;
@@ -805,7 +805,7 @@ begin
   if Row <> FLinkRow then
   begin
     FLinkRow := Row;
-    if Row >= 0 then Windows.SetCursor(LoadCursor(0, IDC_HAND))
+    if Row >= 0 then Windows.SetCursor(Screen.Cursors[crHandPoint])
     else Windows.SetCursor(LoadCursor(0, IDC_ARROW));
   end;
 end;
@@ -832,7 +832,7 @@ procedure TCompletionPopup.WMSetCursor(var Message: TWMSetCursor);
 begin
   if FActive and (FSource <> nil) and (FLinkRow >= 0) and (Message.HitTest = HTCLIENT) then
   begin
-    Windows.SetCursor(LoadCursor(0, IDC_HAND));
+    Windows.SetCursor(Screen.Cursors[crHandPoint]);
     Message.Result := 1;
   end
   else

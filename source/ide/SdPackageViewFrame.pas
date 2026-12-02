@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPackageViewFrame;
 
-{ D7 Studio - Delphi 7's package editor as a view of the dock:
+{ D6 Studio - Delphi 7's package editor as a view of the dock:
   under its tool bar (Compile | Add, Remove | Install, Options) the package in two columns, Files
   and Path - Contains with the units of the contains clause, Requires with the packages of the
   requires clause (their .dcp where the compiler finds it). A frame inherited from the column

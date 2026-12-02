@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCallHierarchy;
 
-{ D7 Studio - the call hierarchy of a routine or method: the routines that call it (the places Code
+{ D6 Studio - the call hierarchy of a routine or method: the routines that call it (the places Code
   Lens counts - LensPlaces -, each grouped under the routine around it) and the routines it calls (the
   names of its body that code insight resolves to a routine), one level at a time.
   A routine is shown where it is implemented, else where it is declared. A virtual method's callers

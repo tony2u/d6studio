@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdEnvOptions;
 
-{ D7 Studio - the values of Tools | Environment Options (Delphi 7's pages) and
+{ D6 Studio - the values of Tools | Environment Options (Delphi 7's pages) and
   where they are kept ([Environment] ... in D6Studio.ini). The parts of the IDE read them here.
   The grid of the form designer stays in DesignEnv (SdFormDesigner), "Show compiler progress"
   in SdSettings. The library folders and the environment variables are Delphi 7's own,
@@ -50,10 +50,13 @@ type
     { Preferences }
     AutosaveEditor, AutosaveDesktop, DesktopSymbols, AutoDragDocking: Boolean;
     WarnPackageRebuild, MinimizeOnRun: Boolean;
+    RunTestsOnSave: Boolean;          // Compiling and running: a test project's tests run after a save of its units
+    NewProjectConfigs: Boolean;       // ... a project File | New makes gets Debug and Release build configurations (SdBuildConfigs)
     ShowCompilerProgress: Boolean;    // the modal "Compiling" dialog
     AutoCloseCompilerProgress: Boolean;   // ... closes by itself after every successful compile
     RepositoryDir: string;
     CheckForUpdates: Boolean;         // a check for a newer release once a day at start-up (SdUpdate)
+    ShowReleaseNotes: Boolean;        // the release notes in a tab at a newer version's first start (TAppBuilder.ShowReleaseNotesAfterUpdate)
     TitleBarDesktops: Boolean;        // the box of the current desktop on the main window's title bar (SdCaptionBox), else the tool row's Desktops bar
     { Designer (grid, snap and component captions: DesignEnv) }
     ShowDesignerHints, ShowExtendedHints, NewFormsAsText, AutoCreateForms: Boolean;
@@ -66,7 +69,7 @@ type
     LibraryPath, BplOutputDir, DcpOutputDir, BrowsingPath: string;
     { Explorer (the Code Explorer; the Browser's view and scope) }
     ExAutoShow, ExHighlightIncomplete, ExShowSyntax, ExSortAlpha, ExFinishProperties: Boolean;
-    ExSyncEditor: Boolean;              // the Code Explorer and the editor follow each other (D7 Studio's)
+    ExSyncEditor: Boolean;              // the Code Explorer and the editor follow each other (D6 Studio's)
     ExBrowserView, ExBrowserScope: Integer;
     ExCategorySort: string;             // every category's key in their order, ';' separated
     ExVisible, ExExpand: array[TExpCategory] of Boolean;
@@ -77,13 +80,15 @@ type
     { Environment Variables: the user's overrides (Name=Value) - Delphi 7's, shared (its key's
       Environment Variables) }
     VarOverrides: TStringList;
-    { Components (D7 Studio's view of the palette; kept in [Components] as before) }
+    { Components (D6 Studio's view of the palette; kept in [Components] as before) }
     CompClassic, CompHideCategory: Boolean;
     CompSort: Integer;                  // SdCompBar.TSdCompSort (Component Bar's sort modes)
+    CompMatchAnywhere: Boolean;         // the filter keeps names that hold it further on (Component Bar's Extended)
+    CompToolBar, CompLetterBar, CompLettersLeft: Boolean;  // the view's tool bar, its letter bar, that at the list's left
     CompResetDelay: Integer;            // seconds after which typing in the list starts a new filter
     CompColor: TColor;                  // the list's colour (clDefault: the look's)
     CompHotkey: Word;                   // the shortcut of View | Components (0: none)
-    { Metrics (D7 Studio's: Project | Metrics; [Metrics], a key per metric - on, aggregation, limits) }
+    { Metrics (D6 Studio's: Project | Metrics; [Metrics], a key per metric - on, aggregation, limits) }
     Metrics: TMetricSettings;
     MetricOpts: TMetricOptions;
     constructor Create;
@@ -92,7 +97,7 @@ type
     { into the settings and the settings file; False: the file could not be written - the
       reason is SdSettings.SettingsSaveError (the values are kept and written again later) }
     function Save: Boolean;
-    { sets the overridden variables in the environment of D7 Studio - the programs it starts and
+    { sets the overridden variables in the environment of D6 Studio - the programs it starts and
       the compiler inherit them; the original values are restored for variables no longer
       overridden }
     procedure ApplyVariables;
@@ -139,7 +144,7 @@ function ExpSortText(const Order: TExpCategories): string;
 { a path of the options as Windows knows it: $(DELPHI), $(BDS) and $(NAME) of any environment
   variable expanded }
 function ExpandPathMacros(const S: string): string;
-{ the environment of the system (Name=Value), as it was before D7 Studio's overrides }
+{ the environment of the system (Name=Value), as it was before D6 Studio's overrides }
 procedure GetSystemVariables(List: TStrings);
 { the folders of a ';' separated path list, macros expanded, added to List once each; with a
   BaseDir the relative ones become full paths from it }
@@ -165,7 +170,7 @@ const
   Sec = 'Environment';
   CompSec = 'Components';
   MetricSec = 'Metrics';
-  { the subkeys of Delphi 7's key D7 Studio shares: the library's folders, the user's variables }
+  { the subkeys of Delphi 7's key D6 Studio shares: the library's folders, the user's variables }
   LibrarySec = 'Library';
   VariablesSec = 'Environment Variables';
 
@@ -415,10 +420,13 @@ begin
       OptFlag('AutoDragDocking', AutoDragDocking),
       OptFlag('WarnPackageRebuild', WarnPackageRebuild),
       OptFlag('MinimizeOnRun', MinimizeOnRun),
+      OptFlag('RunTestsOnSave', RunTestsOnSave),
+      OptFlag('NewProjectConfigs', NewProjectConfigs),
       OptFlag('ShowCompilerProgress', ShowCompilerProgress),
       OptFlag('AutoCloseCompilerProgress', AutoCloseCompilerProgress),
       OptStr('RepositoryDir', RepositoryDir),
       OptFlag('CheckForUpdates', CheckForUpdates),
+      OptFlag('ShowReleaseNotes', ShowReleaseNotes),
       OptFlag('TitleBarDesktops', TitleBarDesktops),
       OptFlag('ShowDesignerHints', ShowDesignerHints),
       OptFlag('ShowExtendedHints', ShowExtendedHints),
@@ -473,6 +481,10 @@ begin
       OptFlag('Classic', CompClassic),
       OptFlag('HideCategory', CompHideCategory),
       OptInt('Sort', CompSort),
+      OptFlag('MatchAnywhere', CompMatchAnywhere),
+      OptFlag('LetterBar', CompLetterBar),
+      OptFlag('LettersLeft', CompLettersLeft),
+      OptFlag('ToolBar', CompToolBar),
       OptInt('ResetDelay', CompResetDelay),
       OptColor('Color', CompColor)]);
 end;
@@ -493,11 +505,14 @@ begin
   AutoDragDocking := True;
   WarnPackageRebuild := False;
   MinimizeOnRun := False;
+  RunTestsOnSave := False;
+  NewProjectConfigs := False;
   ShowCompilerProgress := True;
   { Delphi 7's dialog waits for OK after Compile, Build and Syntax Check }
   AutoCloseCompilerProgress := False;
   RepositoryDir := '';
   CheckForUpdates := True;
+  ShowReleaseNotes := True;
   TitleBarDesktops := False;
   ShowDesignerHints := True;
   ShowExtendedHints := True;
@@ -541,6 +556,10 @@ begin
   CompClassic := True;
   CompHideCategory := False;
   CompSort := 0;
+  CompMatchAnywhere := True;
+  CompLetterBar := True;
+  CompLettersLeft := False;
+  CompToolBar := False;
   CompResetDelay := 2;
   CompColor := clDefault;
   ReadOptions(EnvTable(Self), Settings, Sec, []);
@@ -598,7 +617,7 @@ begin
 end;
 
 var
-  OriginalVars: TStringList;          // Name=Value before D7 Studio overrode it ('' = not set)
+  OriginalVars: TStringList;          // Name=Value before D6 Studio overrode it ('' = not set)
 
 procedure GetSystemVariables(List: TStrings);
 var

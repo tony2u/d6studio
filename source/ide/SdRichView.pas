@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdRichView;
 
-{ D7 Studio - a rich text document (SdRichDoc) laid out and shown: its text wrapped in the width of
-  the view in the view's font (headings larger, bold), code in the code editor's font and its
+{ D6 Studio - a rich text document (SdRichDoc) laid out and shown: its text wrapped in the width of
+  the view in Editor Options' preview font (headings larger, bold), code in the code editor's font and its
   colours (SdSciEdit.HighlightCode: the language's lexer, the editor's theme), quotes with a bar,
   lists with bullets, numbers or task boxes, tables with their columns fitted to the width, rules,
   pictures of the files beside the document (BaseFolder; PNG, JPEG, GIF, BMP, ICO through GDI+).
@@ -414,11 +414,11 @@ end;
 
 { --- fonts --- }
 
-{ the body's font height in pixels at 100 % (the view's font: the monitor's DPI is in it) }
+{ the body's font height in pixels at 100 %: Editor Options' preview font size at the monitor's DPI
+  (the view's font carries it) }
 function TSdRichView.BodyPixels: Integer;
 begin
-  Result := Abs(Font.Height);
-  if Result = 0 then Result := MulDiv(9, Font.PixelsPerInch, 72);
+  Result := MulDiv(PreviewPoints(EditorOptions), Font.PixelsPerInch, 72);
 end;
 
 function TSdRichView.FontKey(Code: Boolean; Size: Integer; Bold, Italic, Strike, Underline: Boolean): Integer;
@@ -448,7 +448,7 @@ begin
     Px := Px * CodePercent div 100;
   end
   else
-    Face := Font.Name;
+    Face := PreviewFace(EditorOptions, Font.Name);
   StrPLCopy(LF.lfFaceName, Face, SizeOf(LF.lfFaceName) - 1);
   LF.lfHeight := -Max(1, MulDiv(Px, FZoom, 100));
   if Key and 16 <> 0 then LF.lfWeight := FW_BOLD else LF.lfWeight := FW_NORMAL;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdMessageView;
 
-{ D7 Studio - the Messages view: the compiler's messages (Build, the
+{ D6 Studio - the Messages view: the compiler's messages (Build, the
   list of the .dfm) and the message groups experts add through IOTAMessageServices, one list each,
   with Delphi 7's tabs below them - only when there is more than one group. The view holds the
   lists and the tabs; what a list shows and what its double click does are the main window's
@@ -70,6 +70,7 @@ begin
   FTabs := TSdTabStrip.Create(Self);
   FTabs.Parent := Self;
   FTabs.Side := tsBottom;
+  FTabs.OuterLine := True;
   FTabs.Visible := False;
   FTabs.OnChange := TabsChange;
 end;

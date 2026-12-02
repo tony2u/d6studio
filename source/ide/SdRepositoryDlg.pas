@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRepositoryDlg;
 
-{ D7 Studio - Tools | Repository: Delphi 7's Object Repository dialog. The pages in their order (add, delete -
+{ D6 Studio - Tools | Repository: Delphi 7's Object Repository dialog. The pages in their order (add, delete -
   an empty one -, rename, move), the objects of the chosen page (edit its title, description,
   page, author and icon; delete it), and the defaults: a form is the New Form (File | New | Form)
   or the Main Form (File | New | Application), a project the New Project. It works on a copy of

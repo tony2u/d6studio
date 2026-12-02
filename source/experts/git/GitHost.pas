@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -158,6 +158,7 @@ type
     procedure DoDiff(Task: TGitTask);
     procedure DoBlame(Task: TGitTask);
     procedure DoLastMessage(Task: TGitTask);
+    procedure ModifiedModules(Mods: TInterfaceList; Wanted: TGitPathList);
   public
     constructor Create;
     destructor Destroy; override;
@@ -1086,94 +1087,97 @@ begin
       'The IDE keeps the options it read, and writes them when the project is saved: open the project again to use the new ones.');
 end;
 
-function TGitHost.SaveFiles(const Why: string): Boolean;
+{ the open modules with unsaved changes (not the project group) one of whose files is in the repository -
+  among Wanted's paths, unless it is nil - into Mods }
+procedure TGitHost.ModifiedModules(Mods: TInterfaceList; Wanted: TGitPathList);
 var
   S: IOTAModuleServices;
   M: IOTAModule;
-  Mods: array of IOTAModule;
   Files: TStringList;
   I, J, N: Integer;
+  Path: string;
+begin
+  Files := TStringList.Create;
+  try
+    S := ModuleServices;
+    for I := 0 to S.ModuleCount - 1 do
+    begin
+      M := S.Modules[I];
+      if Supports(M, IOTAProjectGroup) or not ModuleModified(M) then Continue;
+      ModuleFiles(M, Files);
+      for J := 0 to Files.Count - 1 do
+      begin
+        Path := PathOf(Files[J]);
+        if ((Wanted = nil) and (Path <> '')) or ((Wanted <> nil) and Wanted.Find(Path, N)) then
+        begin
+          Mods.Add(M);
+          Break;
+        end;
+      end;
+    end;
+  finally
+    Files.Free;
+  end;
+end;
+
+function TGitHost.SaveFiles(const Why: string): Boolean;
+var
+  Mods: TInterfaceList;
+  I, N: Integer;
   Text: string;
 begin
   Result := True;
   FLastSaved := 0;
   if FRepo = nil then Exit;
-  N := 0;
-  Files := TStringList.Create;
+  Mods := TInterfaceList.Create;
   try
-    S := ModuleServices;
-    for I := 0 to S.ModuleCount - 1 do
-    begin
-      M := S.Modules[I];
-      if Supports(M, IOTAProjectGroup) or not ModuleModified(M) then Continue;
-      ModuleFiles(M, Files);
-      for J := 0 to Files.Count - 1 do
-        if PathOf(Files[J]) <> '' then
+    ModifiedModules(Mods, nil);
+    N := Mods.Count;
+    if N = 0 then Exit;
+    Text := '';
+    for I := 0 to N - 1 do
+      if I < 8 then Text := Text + #13#10 + '    ' + ExtractFileName((Mods[I] as IOTAModule).FileName);
+    if N > 8 then Text := Text + #13#10 + '    ...';
+    if N = 1 then Text := 'A file of the repository has unsaved changes:' + Text
+    else Text := Format('%d files of the repository have unsaved changes:', [N]) + Text;
+    case GitConfirm(Text + #13#10#13#10 + Why + ' Save them first?', MB_YESNOCANCEL or MB_ICONQUESTION) of
+      IDYES:
+        for I := 0 to N - 1 do
         begin
-          SetLength(Mods, N + 1);
-          Mods[N] := M;
-          Inc(N);
-          Break;
+          { a file that is not saved stops the command: git would work with what is on disk }
+          if not (Mods[I] as IOTAModule).Save(False, True) then
+          begin
+            Result := False;
+            Exit;
+          end;
+          Inc(FLastSaved);
         end;
+      IDNO: ;
+    else
+      Result := False;
     end;
   finally
-    Files.Free;
-  end;
-  if N = 0 then Exit;
-  Text := '';
-  for I := 0 to N - 1 do
-    if I < 8 then Text := Text + #13#10 + '    ' + ExtractFileName(Mods[I].FileName);
-  if N > 8 then Text := Text + #13#10 + '    ...';
-  if N = 1 then Text := 'A file of the repository has unsaved changes:' + Text
-  else Text := Format('%d files of the repository have unsaved changes:', [N]) + Text;
-  case GitConfirm(Text + #13#10#13#10 + Why + ' Save them first?', MB_YESNOCANCEL or MB_ICONQUESTION) of
-    IDYES:
-      for I := 0 to N - 1 do
-      begin
-        { a file that is not saved stops the command: git would work with what is on disk }
-        if not Mods[I].Save(False, True) then
-        begin
-          Result := False;
-          Exit;
-        end;
-        Inc(FLastSaved);
-      end;
-    IDNO: ;
-  else
-    Result := False;
+    Mods.Free;
   end;
 end;
 
 procedure TGitHost.UnsavedModules(Paths, L: TStrings);
 var
-  S: IOTAModuleServices;
-  M: IOTAModule;
-  Files: TStringList;
+  Mods: TInterfaceList;
   Wanted: TGitPathList;
-  I, J, N: Integer;
+  I: Integer;
 begin
   L.Clear;
   if (FRepo = nil) or (Paths.Count = 0) then Exit;
-  Files := TStringList.Create;
+  Mods := TInterfaceList.Create;
   Wanted := TGitPathList.Create;
   try
     Wanted.Assign(Paths);
-    S := ModuleServices;
-    for I := 0 to S.ModuleCount - 1 do
-    begin
-      M := S.Modules[I];
-      if Supports(M, IOTAProjectGroup) or not ModuleModified(M) then Continue;
-      ModuleFiles(M, Files);
-      for J := 0 to Files.Count - 1 do
-        if Wanted.Find(PathOf(Files[J]), N) then
-        begin
-          L.Add(M.FileName);
-          Break;
-        end;
-    end;
+    ModifiedModules(Mods, Wanted);
+    for I := 0 to Mods.Count - 1 do L.Add((Mods[I] as IOTAModule).FileName);
   finally
     Wanted.Free;
-    Files.Free;
+    Mods.Free;
   end;
 end;
 

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDiagram;
 
-{ D7 Studio - the Diagram tab of a Pascal page, beside Code and Design: boxes in layers, each below
+{ D6 Studio - the Diagram tab of a Pascal page, beside Code and Design: boxes in layers, each below
   the boxes it links to, joined by lines that end in an arrow head at those. A box has a head (an
   icon, its name, the box that opens and closes it) and, while it is open, its members in
   compartments; a box of something outside (Foreign) is its name alone, in grey. A layer that is

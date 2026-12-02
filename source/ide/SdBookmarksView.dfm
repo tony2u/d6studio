@@ -11,6 +11,7 @@ inherited BookmarksView: TBookmarksView
     Caption = 'Bookmarks'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0
@@ -20,6 +21,7 @@ inherited BookmarksView: TBookmarksView
       Left = 0
       Top = 0
       Action = aBmToggle
+      Caption = 'Toggle'
     end
     object tbSep1: TToolButton
       Left = 23
@@ -31,11 +33,13 @@ inherited BookmarksView: TBookmarksView
       Left = 31
       Top = 0
       Action = aBmPrev
+      Caption = 'Previous'
     end
     object tbNext: TToolButton
       Left = 54
       Top = 0
       Action = aBmNext
+      Caption = 'Next'
     end
     object tbSep2: TToolButton
       Left = 77
@@ -47,11 +51,13 @@ inherited BookmarksView: TBookmarksView
       Left = 85
       Top = 0
       Action = aBmRename
+      Caption = 'Rename'
     end
     object tbDelete: TToolButton
       Left = 108
       Top = 0
       Action = aBmDelete
+      Caption = 'Delete'
     end
   end
   object BookmarkList: TListView

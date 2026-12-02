@@ -9,7 +9,7 @@
 
 { The look of the IDE experts' windows (source\experts\kit: the AI harness's unit AiUI, the Git expert's
   GitUI), after D6 Studio's views: the view's ground clBtnFace with
-  its tool bar on it, the content in a flat 1 px frame in clBtnShadow, tool buttons with a square box
+  its tool bar inside the content's flat 1 px frame in clBtnShadow, tool buttons with a square box
   in a tint of the accent colour, the IDE's fonts and icons, the status line at the foot of D7
   Studio's view. D6 Studio's own routines (SdUI) are in its EXE and the experts also load in Delphi
   7's IDE, so they are written here again for them.
@@ -18,6 +18,7 @@
     KitCommandIcons: the commands' images - the IDE's, else glyphs of the icon font;
     KitGlyphIcons: the glyphs alone;
   - KitFlatFrame, KitPaintFrame: the flat 1 px frame of a window with WS_BORDER; KitFlatEdit;
+    KitFrameBar: the row of a view's tool bar inside the view's frame;
   - KitListRange: a list box's horizontal range, kept when the list gets a new window;
   - the IDE's fonts: KitIdeFont, KitCodeFont (the editor's), KitUseIdeFont (a form in them);
   - the IDE's icons: KitIdeImages, KitIdeActionImage (by the names of Delphi's actions);
@@ -187,6 +188,12 @@ procedure KitPaintFrame(Wnd: HWND);
 { an edit or a combo box framed by the same flat line instead of the theme's frame (D6 Studio's
   UIFlatBorder) }
 procedure KitFlatEdit(Control: TWinControl);
+{ Row, the panel at a view's top that holds its tool bar Bar, inside the view's frame as D6 Studio's view bars are:
+  the frame's top and sides and 2 px above and beside what it holds, in its colour, are its non-client area; Bar at
+  the row's top and the row 2 px higher than Bar (higher where what else it holds needs it), as D6 Studio's bars;
+  the control under it, along the whole width (KitFlatFrame), gives the line between them. Once: after the row's
+  height is set (KitUseIdeFont) }
+procedure KitFrameBar(Row: TWinControl; Bar: TControl);
 
 { List's horizontal range Width pixels (LB_SETHORIZONTALEXTENT), set now and again whenever the list
   gets a new window: the VCL makes a control's window again when the control, or a form that holds
@@ -494,6 +501,14 @@ type
     procedure Hook(var Message: TMessage); override;
   end;
 
+{ a control's non-client area calculated again (WM_NCCALCSIZE) and painted, at once if it has a window }
+procedure KitFrameChanged(Control: TWinControl);
+begin
+  if Control.HandleAllocated then
+    SetWindowPos(Control.Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or
+      SWP_NOACTIVATE or SWP_FRAMECHANGED);
+end;
+
 procedure KitPaintFrame(Wnd: HWND);
 var
   DC: HDC;
@@ -521,9 +536,7 @@ end;
 procedure KitFlatFrame(Control: TWinControl);
 begin
   if FindHook(Control, TFrameLook) = nil then TFrameLook.Create(Control);
-  if Control.HandleAllocated then
-    SetWindowPos(Control.Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or
-      SWP_NOACTIVATE or SWP_FRAMECHANGED);
+  KitFrameChanged(Control);
 end;
 
 { ---------------------------------------------------------------- list ranges }
@@ -628,6 +641,79 @@ begin
   if FindHook(Control, TEditFrameLook) = nil then TEditFrameLook.Create(Control);
   if Control.HandleAllocated then
     RedrawWindow(Control.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
+end;
+
+{ ---------------------------------------------------------------- a tool bar's row inside the frame }
+
+const
+  BarSpace = 2;           // above and beside what the row holds, inside the frame's lines
+
+type
+  TBarFrameLook = class(TKitWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+{ the frame's top and sides over the row's window and the space inside them in its colour; the bottom is open }
+procedure PaintBarFrame(C: TWinControl);
+var
+  DC: HDC;
+  R: TRect;
+begin
+  if not C.HandleAllocated then Exit;
+  GetWindowRect(C.Handle, R);
+  OffsetRect(R, -R.Left, -R.Top);
+  DC := GetWindowDC(C.Handle);
+  try
+    ExcludeClipRect(DC, R.Left + 1 + BarSpace, R.Top + 1 + BarSpace, R.Right - 1 - BarSpace, R.Bottom);
+    FillRectColor(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
+    FillRectColor(DC, Rect(R.Left, R.Top + 1, R.Left + 1, R.Bottom), clBtnShadow);
+    FillRectColor(DC, Rect(R.Right - 1, R.Top + 1, R.Right, R.Bottom), clBtnShadow);
+    FillRectColor(DC, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom), TControlAccess(C).Color);
+  finally
+    ReleaseDC(C.Handle, DC);
+  end;
+end;
+
+procedure TBarFrameLook.Hook(var Message: TMessage);
+begin
+  case Message.Msg of
+    WM_NCCALCSIZE:
+      begin
+        CallOld(Message);
+        with TWMNCCalcSize(Message).CalcSize_Params^.rgrc[0] do
+        begin
+          Inc(Left, 1 + BarSpace);
+          Inc(Top, 1 + BarSpace);
+          Dec(Right, 1 + BarSpace);
+        end;
+      end;
+    WM_NCPAINT:
+      begin
+        PaintBarFrame(Control);
+        Message.Result := 0;
+      end;
+    CM_COLORCHANGED:
+      begin
+        CallOld(Message);
+        PaintBarFrame(Control);
+      end;
+  else
+    CallOld(Message);
+  end;
+end;
+
+procedure KitFrameBar(Row: TWinControl; Bar: TControl);
+var
+  H: Integer;
+begin
+  if FindHook(Row, TBarFrameLook) <> nil then Exit;
+  H := Row.ClientHeight;
+  if H < Bar.Height + 2 then H := Bar.Height + 2;
+  Bar.Top := 0;
+  TBarFrameLook.Create(Row);
+  KitFrameChanged(Row);
+  Row.Height := H + 1 + BarSpace;
 end;
 
 { ---------------------------------------------------------------- the IDE's fonts }
@@ -1382,8 +1468,7 @@ begin
     if GetWindowLong(Handle, GWL_EXSTYLE) and WS_EX_CLIENTEDGE <> 0 then
     begin
       SetWindowLong(Handle, GWL_EXSTYLE, GetWindowLong(Handle, GWL_EXSTYLE) and not WS_EX_CLIENTEDGE);
-      SetWindowPos(Handle, 0, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or
-        SWP_FRAMECHANGED);
+      KitFrameChanged(Self);
     end;
     Perform(EM_SETTYPOGRAPHYOPTIONS, TO_ADVANCEDTYPOGRAPHY, TO_ADVANCEDTYPOGRAPHY);
     Perform(EM_SETEVENTMASK, 0, 0);

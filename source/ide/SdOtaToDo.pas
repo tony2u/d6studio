@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdOtaToDo;
 
-{ D7 Studio - the To-Do List of the Open Tools API: IOTAToDoServices as Delphi 7
-  has them, over D7 Studio's To-Do List (SdTodo; the view is the main window's).
+{ D6 Studio - the To-Do List of the Open Tools API: IOTAToDoServices as Delphi 7
+  has them, over D6 Studio's To-Do List (SdTodo; the view is the main window's).
 
   * The experts' managers (IOTAToDoManager) and notifiers are lists as Delphi 7's: a removed one
     takes the later ones one index down, and an index out of range raises EListError.
@@ -19,11 +19,11 @@ unit SdOtaToDo;
     typing while the view shows, the active project changed, an action on an expert's item), as
     Delphi 7's only once its window was made: before the view was first shown nothing is asked:
     what an item says (GetText, GetPriority, GetChecked, GetKind ...) is read then into an item of
-    D7 Studio's list (TSdTodoItem.Ext), and the view, its sort, filters, hints and Copy As use
+    D6 Studio's list (TSdTodoItem.Ext), and the view, its sort, filters, hints and Copy As use
     that. Only the actions (Open, Edit, Delete, the check box, a double click), their enabled
     states and DrawImage call the expert again (OtaTodoAction, OtaTodoDrawImage). Experts are
     called in the main thread only (Delphi also calls them from its parser thread).
-  * GetItemCount / GetItem are the items the view shows, D7 Studio's own comments included: an
+  * GetItemCount / GetItem are the items the view shows, D6 Studio's own comments included: an
     own item is an INTAToDoItem over a copy of it (TSdOtaOwnTodoItem: Delphi's TSourceToDoItem /
     TProjectToDoItem). Out of range GetItem raises EListError, as Delphi's.
   * The active project changed: the items collected again. IOTAToDoManager.ProjectChanged is not
@@ -95,7 +95,7 @@ uses
   RTLConsts, SdIcons;
 
 type
-  { an item of D7 Studio's own as INTAToDoItem: a copy of the list's item (those are made anew at
+  { an item of D6 Studio's own as INTAToDoItem: a copy of the list's item (those are made anew at
     every refresh) - Delphi's TSourceToDoItem (a comment of a source file) and TProjectToDoItem
     (an item of the project's To-Do file) }
   TSdOtaOwnTodoItem = class(TInterfacedObject, INTAToDoItem)

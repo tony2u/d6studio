@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdEvalDlg;
 
-{ D7 Studio - Run | Evaluate/Modify: evaluates an expression in the stopped program and
+{ D6 Studio - Run | Evaluate/Modify: evaluates an expression in the stopped program and
   assigns a new value to it. }
 
 interface

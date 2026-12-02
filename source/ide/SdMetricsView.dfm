@@ -24,6 +24,7 @@ inherited MetricsView: TMetricsView
     Caption = 'Metrics'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDbgEngine;
 
-{ D7 Studio debugger - native Win32 debugger engine for Delphi 7 executables.
+{ D6 Studio debugger - native Win32 debugger engine for Delphi 7 executables.
 
   TDebugger launches a program under the Win32 debug API on a dedicated thread,
   manages breakpoints, source-line stepping, exceptions, call stacks and
@@ -53,7 +53,7 @@ unit SdDbgEngine;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval;
+  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval, SdDbgModules, SdDbgLeaks, SdDbgTarget;
 
 type
   TDbgState = (dsNone, dsRunning, dsPaused);
@@ -68,14 +68,7 @@ type
     RunHandled: Boolean;
   end;
 
-  TDbgFrame = record
-    Address: Cardinal;       // current EIP for frame 0, return address for callers
-    FrameBase: Cardinal;     // EBP of the frame (0 if unknown)
-    ProcName: string;        // e.g. 'Unit1.TForm1.Button1Click'; '' if unknown
-    ModuleName: string;      // exe/dll file name
-    FileName: string;        // full path when resolvable through SourceDirs, else the name from the debug info
-    Line: Integer;           // 0 if none
-  end;
+  TDbgFrame = SdDbgModules.TDbgFrame;
   TDbgFrameArray = array of TDbgFrame;
 
   TDbgVar = SdDbgEval.TDbgVar;
@@ -189,6 +182,8 @@ type
   TDbgLogEvent = procedure(Sender: TObject; Kind: TDbgLogKind; const Text: string) of object;
   TDbgExitEvent = procedure(Sender: TObject; ExitCode: Cardinal) of object;
   TDbgErrorEvent = procedure(Sender: TObject; E: Exception) of object;
+  { FastMM4's leak report of a module of the program: the handler owns Report from then on }
+  TDbgLeaksEvent = procedure(Sender: TObject; Report: TDbgLeakNode) of object;
 
   { an exception the debug thread caught to go on, reported in the host's thread (OnError): its
     message names the original's class and message }
@@ -204,14 +199,12 @@ type
   public
     Pid: Cardinal;
     Name: string;
-    Handle: THandle;
     SeenBP: Boolean;           // its loader breakpoint went by
   end;
 
   TDbgThread = class
   public
     ThreadId: Cardinal;
-    Handle: THandle;
     TLB: Cardinal;
     StartAddr: Cardinal;
     AtBP: Cardinal;            // stopped on our breakpoint at this address (lift it when resuming)
@@ -223,27 +216,7 @@ type
     HeldByCall: Boolean;       // a call on it did not return: held (one of SuspendCount) until the program goes on
   end;
 
-  TDbgModule = class
-  public
-    Base, Size: Cardinal;
-    Name, Path: string;
-    Info: TTD32Info;           // nil when there is no debug information
-    OwnsInfo: Boolean;
-    ExecLo, ExecHi: array[0..7] of Cardinal;
-    ExecCount: Integer;
-    SrcPaths: TStringList;     // resolved source file names (index = source file index)
-    ExpLoaded: Boolean;        // export table (used for names when there is no debug info)
-    ExpByName: array of Cardinal;   // name RVAs in the PE's (name sorted) order
-    ExpOrd: array of Word;
-    ExpFuncs: array of Cardinal;    // function RVAs by ordinal index
-    ExpKeys: TStringList;           // 'TClass@Method' of the Delphi exports (Objects: the name index), sorted
-    ExpAddr: array of Cardinal;     // function RVAs sorted by address ...
-    ExpAddrName: array of Cardinal; // ... and their name RVAs
-    { ... and their names, read from the process once (ExportName): '' not read yet, a name read
-      ends in #0 (also one that could not be read) }
-    ExpAddrNames: array of string;
-    destructor Destroy; override;
-  end;
+  TDbgModule = SdDbgModules.TDbgModule;
 
   TBPLoc = class
   public
@@ -288,18 +261,12 @@ type
     PassiveTick: Cardinal;
   end;
 
-  TFrameEx = record
-    Addr: Cardinal;
-    EBP: Cardinal;
-    ESP: Cardinal;
-    RetLoc: Cardinal;
-  end;
-  TFrameExArray = array of TFrameEx;
+  TFrameEx = SdDbgModules.TFrameEx;
+  TFrameExArray = SdDbgModules.TFrameExArray;
 
-  TDebugger = class
+  TDebugger = class(TDbgProcessView)
   private
     FWnd: HWND;
-    FLock: TRTLCriticalSection;
     FQueueLock: TRTLCriticalSection;
     FQueue: TList;
     FMsgPosted: Boolean;
@@ -310,7 +277,6 @@ type
     FState: TDbgState;
     FLastError: string;
     FSourceDirs: TStringList;
-    FSrcDirs: TStringList;           // snapshot used by the session
     FIgnored: TStringList;
     FIgnoreAll: Boolean;           // a breakpoint's 'Ignore subsequent exceptions'
     FDataSlots: array[0..3] of TDbgBreakpoint;   // the data breakpoints in debug registers 0-3
@@ -340,11 +306,14 @@ type
     FShowWindowCmd: Integer;
     FExeName, FParams, FWorkDir: string;
     FExeInfo: TTD32Info;
-    FProcessHandle, FMainThreadHandle: THandle;
+    FTarget: TDbgTarget;             // the machine the program runs on: every call of the debug API
+    FRemoteExe: string;              // the program's path on another machine ('' FExeName)
+    FModuleDirs: TStringList;        // where the files of another machine's modules are looked for here
+    FEvFile: WideString;             // the last debug event's image file (TDbgEvent.FilePath)
+    FEvText: string;                 // ... its debug string's bytes (TDbgEvent.Text)
     FProcessId, FMainThreadId: Cardinal;
     FExitCode: Cardinal;
     FThreads: TList;
-    FModules: TList;
     FBreakpoints: TList;
     FLocs: TList;
     FTemps: array of TTempBP;
@@ -380,6 +349,10 @@ type
     FStopAtEntry: Boolean;
     FEnvironment: string;
     FSessStopAtEntry: Boolean;       // latched by Start
+    FReportLeaks: Boolean;
+    FLeakBox: Cardinal;              // user32's MessageBoxA, where FastMM4's leak box is caught (0: not yet)
+    FLeakLogs: TStringList;          // FastMM4's event logs: their sizes when their module was loaded
+    FOnLeaks: TDbgLeaksEvent;
     FOnStateChange: TDbgNotifyEvent;
     FOnStop: TDbgStopEvent;
     FOnLog: TDbgLogEvent;
@@ -396,6 +369,7 @@ type
     function GetIgnored: TStrings;
     function GetBreakpoint(Index: Integer): TDbgBreakpoint;
     procedure SetCurrentFrame(Value: Integer);
+    procedure SetTarget(Value: TDbgTarget);
     procedure WndProc(var Msg: TMessage);
     procedure DispatchEvents;
     procedure Enqueue(Item: TObject);
@@ -428,17 +402,20 @@ type
     { threads / modules }
     function FindThread(Id: Cardinal): TDbgThread;
     function MainThread: TDbgThread;
-    function AddModule(Base: Cardinal; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
-    function ModuleByAddr(Addr: Cardinal): TDbgModule;
-    procedure RemoveModule(Base: Cardinal);
-    function ModuleFileFromHandle(H: THandle): string;
+    { the next debug event of the target (its file and text in FEvFile / FEvText): False none in Timeout ms }
+    function NextEvent(var DE: TDebugEvent; Timeout: Cardinal): Boolean;
+    function DebugStringText(const DS: TOutputDebugStringInfo): string;
+    { the file here of the module at Base of another machine's process, whose path there is Path: Path itself, the
+      same name in ModuleDirs or Also - the first whose header is the image's ('' none) }
+    function LocalModule(const Path, Also: string; Base: Cardinal): string;
+    { another machine's program loaded at Base: Shown its path there; its debug information that of the file here
+      that is the same build (FExeName first), none - said in the log - when there is no such file }
+    procedure TakeRemoteExe(Base: Cardinal; out Shown: string);
     procedure SetDebugHook(M: TDbgModule; Value: Byte = 2);
-    procedure LoadExports(M: TDbgModule);
-    function FindExport(M: TDbgModule; const Name: string): Cardinal;
-    procedure ExportKeys(M: TDbgModule);
-    function ExportName(M: TDbgModule; I: Integer): string;
-    function ExportNameAt(M: TDbgModule; Addr: Cardinal): string;
-    function ReadCStrRaw(Addr: Cardinal; MaxLen: Integer): string;
+    function WriteSystemByte(M: TDbgModule; const Name: string; Value: Byte): Cardinal;
+    procedure PrepareModule(M: TDbgModule);
+    function LeakBoxHit(T: TDbgThread; var Ctx: TContext): Boolean;
+    function LeakLogText(const Module: string): string;
     procedure SuspendOthers(T: TDbgThread);
     procedure ResumeOthers(T: TDbgThread);
     procedure ResumeAll(T: TDbgThread);
@@ -446,7 +423,6 @@ type
     procedure HoldForCall(O: TDbgThread);
     procedure CallOtherException(var DE: TDebugEvent; var Cont: Cardinal);
     { memory / context }
-    function ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
     function WriteMemRaw(Addr: Cardinal; const Buf; Size: Integer): Boolean;
     function WriteCodeByte(Addr: Cardinal; B: Byte): Boolean;
     function GetCtx(T: TDbgThread; var Ctx: TContext): Boolean;
@@ -458,16 +434,8 @@ type
     function ReadClassNameOf(Obj: Cardinal): string;
     function ReadExceptionMessage(Obj: Cardinal): string;
     { symbols }
-    function IsCodeAddr(Addr: Cardinal): Boolean;
-    function IsReturnAddr(Addr: Cardinal; out CallTarget: Cardinal): Boolean;
-    function ThunkTarget(Addr: Cardinal): Cardinal;
-    function FindProcStart(Addr: Cardinal; out ProcStart: Cardinal; out Framed: Boolean): Boolean;
-    function FindLineAbs(Addr: Cardinal; out M: TDbgModule; out L: TTDLine): Boolean;
-    function HasLineAbs(Addr: Cardinal): Boolean;
-    function ResolveSource(M: TDbgModule; Src: Integer): string;
     function MatchSource(M: TDbgModule; Src: Integer; const FileName, Name, CompName: string; Exact: Boolean): Boolean;
     function LineAddrs(const FileName: string; Line: Integer; out Addrs: TCardinalArray): Boolean;
-    function LocationOf(Addr: Cardinal; out Frame: TDbgFrame): Boolean;
     function ExeBaseName: string;
     { stack }
     function WalkStack(T: TDbgThread; EIP, EBP, ESP: Cardinal; Max: Integer): TFrameExArray;
@@ -522,6 +490,12 @@ type
     function IsThunkInstr(Addr: Cardinal): Boolean;
     function SetupRangeRun(T: TDbgThread; const Ctx: TContext): Boolean;
     function EvalCondition(T: TDbgThread; const Cond: string): Boolean;
+  protected
+    function ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
+    { a source the IDE named in a breakpoint: where a file of that name lives }
+    function SourceByName(const Name: string): string; override;
+    { the breakpoints placed in a module that is unloaded go with it }
+    procedure ModuleRemoving(M: TDbgModule); override;
   public
     constructor Create;                  // must be created in the UI thread (allocates a hidden message window)
     destructor Destroy; override;        // terminates a live debuggee and joins the thread
@@ -542,6 +516,9 @@ type
     { True: the next Start stops with srEntry on the begin line of the program's main block
       (what F7/F8 do in the Delphi IDE when no program is running); default False }
     property StopAtEntry: Boolean read FStopAtEntry write FStopAtEntry;
+    { every module's System.ReportMemoryLeaksOnShutdown is set as it is loaded: FastMM4 reports what the
+      program leaked when it ends (OnLeaks) }
+    property ReportLeaks: Boolean read FReportLeaks write FReportLeaks;
     { the environment block of the next Start ("A=1"#0"B=2"#0#0), '' = the IDE's own }
     property Environment: string read FEnvironment write FEnvironment;
     // control (asynchronous: they return immediately; results arrive through the events)
@@ -584,10 +561,8 @@ type
     procedure ChangeBreakpointTo(BP, Settings: TDbgBreakpoint);   // every setting, as ChangeBreakpoint
     { BP enabled or disabled, its other settings as they are (ChangeBreakpoint) }
     procedure SetBreakpointEnabled(BP: TDbgBreakpoint; Value: Boolean);
-    { the lock of the breakpoints' state that the debug thread changes while the program runs
-      (HitCount): held around reading or writing it from the IDE's thread }
-    procedure Lock;
-    procedure Unlock;
+    { Lock / Unlock (TDbgProcessView's) also guard the breakpoints' state that the debug thread changes
+      while the program runs (HitCount): held around reading or writing it from the IDE's thread }
     function BreakpointCount: Integer;
     property Breakpoints[Index: Integer]: TDbgBreakpoint read GetBreakpoint;
     function BreakpointById(Id: Cardinal): TDbgBreakpoint;   // nil: there is none (any more)
@@ -644,6 +619,8 @@ type
       an instruction that begins a source line }
     procedure TraceToSource;
     function ReadMemory(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+    { the code as the program has it: ReadMemory }
+    function ReadCode(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
     { Size bytes at Addr page by page: Readable[I] whether byte I could be read (a page that cannot
       be read does not take the others with it); the result is the number of bytes from Addr on
       that could be read, up to the first that could not }
@@ -668,6 +645,16 @@ type
       Open Tools API's IOTAProcess / IOTAThread }
     property ProcessId: Cardinal read FProcessId;
     function ThreadHandle(ThreadId: Cardinal): THandle;
+    { the registers of the program's thread ThreadId that Ctx.ContextFlags names (dsPaused) }
+    function ThreadContext(ThreadId: Cardinal; var Ctx: TContext): Boolean;
+    { the program's path on another machine for the next Start ('' none: ExeName, the same path); ExeName is its
+      file here, which gives the debug information when the two are the same build }
+    property RemoteExeName: string read FRemoteExe write FRemoteExe;
+    { the folders where the files of another machine's modules are looked for here (their debug information) }
+    property ModuleDirs: TStringList read FModuleDirs;
+    { the machine the program runs on: this one's TDbgLocalTarget, or another one's for the next
+      session (only while none runs; the debugger owns it, nil gives this machine's back) }
+    property Target: TDbgTarget read FTarget write SetTarget;
     // state
     property State: TDbgState read FState;
     property ExeName: string read FExeName;
@@ -677,6 +664,9 @@ type
     property OnStop: TDbgStopEvent read FOnStop write FOnStop;
     property OnLog: TDbgLogEvent read FOnLog write FOnLog;
     property OnExit: TDbgExitEvent read FOnExit write FOnExit;
+    { FastMM4's leak box of a module: caught before it shows (the program goes on as if OK was pressed),
+      its report with FullDebugMode's leaked blocks and their stacks resolved }
+    property OnLeaks: TDbgLeaksEvent read FOnLeaks write FOnLeaks;
     { the Valid flag of breakpoints may have changed (process start/exit, module load/unload) }
     property OnBreakpointsChanged: TDbgNotifyEvent read FOnBreakpointsChanged write FOnBreakpointsChanged;
     { an exception the engine caught to go on (the IDE logs it): one of the event handlers above
@@ -701,33 +691,11 @@ uses
 const
   WM_DBG_EVENT = WM_USER + $2A7;
 
-  EXC_BREAKPOINT        = $80000003;
-  EXC_SINGLE_STEP       = $80000004;
-  EXC_WX86_BREAKPOINT   = $4000001F;
-  EXC_WX86_SINGLE_STEP  = $4000001E;
-  EXC_ACCESS_VIOLATION  = $C0000005;
-  EXC_THREAD_NAME       = $406D1388;
-  EXC_CONTROL_C         = $40010005;
-  EXC_CONTROL_BREAK     = $40010008;
-  EXC_DBG_PRINT         = $40010006;
-  EXC_DBG_PRINT_WIDE    = $4001000A;
-  { STATUS_INVALID_EXCEPTION_HANDLER: with DEP Windows takes no exception handler outside a module }
-  EXC_INVALID_HANDLER   = $C00001A5;
 
-  cDelphiException    = $0EEDFADE;
-  cDelphiReRaise      = $0EEDFADF;
-  cDelphiExcept       = $0EEDFAE0;
-  cDelphiFinally      = $0EEDFAE1;
-  cDelphiTerminate    = $0EEDFAE2;
-  cDelphiUnhandled    = $0EEDFAE3;
-  cNonDelphiException = $0EEDFAE4;
-  cDelphiExitFinally  = $0EEDFAE5;
-
-  TRAP_FLAG = $100;
   MAX_STACK_FRAMES = 256;
 
 type
-  TEventKind = (evState, evStop, evLog, evExit, evBPs, evError, evTrigger);
+  TEventKind = (evState, evStop, evLog, evExit, evBPs, evError, evTrigger, evLeaks);
 
   TQueuedEvent = class
   public
@@ -739,6 +707,8 @@ type
     ExitCode: Cardinal;
     Seq: Integer;
     BreakpointId: Cardinal;    // evTrigger
+    Leaks: TDbgLeakNode;       // evLeaks, until a handler takes it
+    destructor Destroy; override;
   end;
 
   TDbgWorker = class(TThread)
@@ -776,68 +746,11 @@ type
     function CallCode(Addr: Cardinal; const Regs, Stack: array of Cardinal; out EAX, EDX: Cardinal;
       out ST0: Extended; out Error: string): Boolean; override;
     function FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal; override;
+    function HandleFile(Handle: Cardinal; out Path: string; out Size, Position: Int64): Boolean; override;
   end;
 
 var
-  NtdllProcsLoaded: Boolean;
   BreakpointIds: Integer;            // TDbgBreakpoint.Id
-  { the debug object of a thread (ntdll; the kernel32 functions of the debugger are WindowsEx's,
-    bound at run time there) }
-  PDbgUiGetThreadDebugObject: function: THandle; stdcall;
-  PDbgUiSetThreadDebugObject: procedure(H: THandle); stdcall;
-
-procedure LoadNtdllProcs;
-var
-  K: HMODULE;
-begin
-  if NtdllProcsLoaded then Exit;
-  K := GetModuleHandle('ntdll.dll');
-  if K <> 0 then
-  begin
-    @PDbgUiGetThreadDebugObject := GetProcAddress(K, 'DbgUiGetThreadDebugObject');
-    @PDbgUiSetThreadDebugObject := GetProcAddress(K, 'DbgUiSetThreadDebugObject');
-  end;
-  NtdllProcsLoaded := True;
-end;
-
-{ Every thread that debugs a process owns a debug object. It is not released when the thread
-  ends, and it keeps the (dead) debuggee process objects alive - close it explicitly. }
-procedure CloseThreadDebugObject;
-var
-  H: THandle;
-begin
-  if Assigned(PDbgUiGetThreadDebugObject) and Assigned(PDbgUiSetThreadDebugObject) then
-  begin
-    H := PDbgUiGetThreadDebugObject;
-    if H <> 0 then
-    begin
-      PDbgUiSetThreadDebugObject(0);
-      CloseHandle(H);
-    end;
-  end;
-end;
-
-{ the long name of a file, as a usable name: a long name outside the code page stays the short
-  one (SdFileNames) }
-function LongPath(const S: string): string;
-begin
-  Result := UsablePath(DisplayPath(S));
-end;
-
-function IsAbsPath(const S: string): Boolean;
-begin
-  Result := (Length(S) > 2) and ((S[2] = ':') or ((S[1] = '\') and (S[2] = '\')));
-end;
-
-{ TDbgModule }
-
-destructor TDbgModule.Destroy;
-begin
-  if OwnsInfo then Info.Free;
-  SrcPaths.Free;
-  ExpKeys.Free;
-  inherited Destroy;
-end;
 
 { TBPLoc }
 
@@ -1029,6 +942,15 @@ begin
   Result := FDbg.FindCode(ClassName, Routine, ExportName);
 end;
 
+{ the file behind a handle of the program: the target's (the program's own position in it) }
+function TEngineHost.HandleFile(Handle: Cardinal; out Path: string; out Size, Position: Int64): Boolean;
+var
+  W: WideString;
+begin
+  Result := FDbg.FTarget.HandleFile(Handle, W, Size, Position);
+  if Result then Path := WideToAnsi(PWideChar(W)) else Path := '';
+end;
+
 function TEngineHost.AddrToSymbol(Addr: Cardinal): string;
 var
   M: TDbgModule;
@@ -1041,23 +963,28 @@ begin
   if (PI >= 0) and (M.Info.Procs[PI]^.Start = Addr - M.Base) then Result := M.Info.ProcName(PI);
 end;
 
+destructor TQueuedEvent.Destroy;
+begin
+  Leaks.Free;
+  inherited Destroy;
+end;
+
 { TDebugger: construction }
 
 constructor TDebugger.Create;
 begin
   inherited Create;
-  LoadNtdllProcs;
-  InitializeCriticalSection(FLock);
+  FTarget := TDbgLocalTarget.Create;
+  FModuleDirs := TStringList.Create;
   InitializeCriticalSection(FQueueLock);
   FQueue := TList.Create;
   FSourceDirs := TStringList.Create;
-  FSrcDirs := TStringList.Create;
   FIgnored := TStringList.Create;
   FChildren := TList.Create;
   FThreads := TList.Create;
-  FModules := TList.Create;
   FBreakpoints := TList.Create;
   FLocs := TList.Create;
+  FLeakLogs := TStringList.Create;
   FStopOnDelphi := True;
   FStopOnOS := True;
   FShowWindowCmd := -1;
@@ -1094,29 +1021,19 @@ begin
   for I := 0 to FBreakpoints.Count - 1 do TObject(FBreakpoints[I]).Free;
   FBreakpoints.Free;
   FLocs.Free;
+  FLeakLogs.Free;
   FThreads.Free;
-  FModules.Free;
   FExeInfo.Free;
   FSourceDirs.Free;
-  FSrcDirs.Free;
   FIgnored.Free;
   FChildren.Free;
+  FTarget.Free;
+  FModuleDirs.Free;
   CloseHandle(FStartEvent);
   CloseHandle(FCallDone);
   CloseHandle(FCmdEvent);
-  DeleteCriticalSection(FLock);
   DeleteCriticalSection(FQueueLock);
   inherited Destroy;
-end;
-
-procedure TDebugger.Lock;
-begin
-  EnterCriticalSection(FLock);
-end;
-
-procedure TDebugger.Unlock;
-begin
-  LeaveCriticalSection(FLock);
 end;
 
 function TDebugger.GetSourceDirs: TStrings;
@@ -1221,6 +1138,7 @@ var
   E: TQueuedEvent;
   Decision: TDbgTrigger;
   Current: Boolean;
+  R: TDbgLeakNode;
 begin
   Items := TList.Create;
   try
@@ -1280,6 +1198,13 @@ begin
                   if Current then PostCommand(dcResume);
                 end;
               end;
+            evLeaks:
+              if Assigned(FOnLeaks) then
+              begin
+                R := E.Leaks;
+                E.Leaks := nil;
+                FOnLeaks(Self, R);
+              end;
             evError:
               raise EDbgThreadError.Create(E.Msg);   // reported below, from this thread's stack
           end;
@@ -1299,40 +1224,51 @@ end;
 { memory / context }
 
 function TDebugger.ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
-var
-  N: DWORD;
 begin
-  Result := False;
-  if (FProcessHandle = 0) or (Size <= 0) then Exit;
-  N := 0;
-  Result := ReadProcessMemory(FProcessHandle, Pointer(Addr), @Buf, Size, N) and (Integer(N) = Size);
+  Result := FTarget.ReadMem(Addr, Buf, Size);
 end;
 
 function TDebugger.WriteMemRaw(Addr: Cardinal; const Buf; Size: Integer): Boolean;
-var
-  N: DWORD;
 begin
-  Result := False;
-  if (FProcessHandle = 0) or (Size <= 0) then Exit;
-  N := 0;
-  Result := WriteProcessMemory(FProcessHandle, Pointer(Addr), @Buf, Size, N) and (Integer(N) = Size);
+  Result := FTarget.WriteMem(Addr, Buf, Size);
 end;
 
 function TDebugger.WriteCodeByte(Addr: Cardinal; B: Byte): Boolean;
-var
-  Old, Dummy: DWORD;
 begin
-  Result := False;
-  if FProcessHandle = 0 then Exit;
-  Old := 0;
-  if VirtualProtectEx(FProcessHandle, Pointer(Addr), 1, PAGE_EXECUTE_READWRITE, Old) then
-  begin
-    Result := WriteMemRaw(Addr, B, 1);
-    VirtualProtectEx(FProcessHandle, Pointer(Addr), 1, Old, Dummy);
-  end
-  else
-    Result := WriteMemRaw(Addr, B, 1);
-  FlushInstructionCache(FProcessHandle, Pointer(Addr), 1);
+  Result := FTarget.WriteCode(Addr, B, 1);
+end;
+
+function TDebugger.ReadCode(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+begin
+  Result := ReadMemory(Addr, Buf, Size);
+end;
+
+{ a breakpoint set by the IDE tells where a file of that name lives }
+function TDebugger.SourceByName(const Name: string): string;
+var
+  I: Integer;
+  Dir: string;
+begin
+  Result := '';
+  Lock;
+  try
+    for I := 0 to FBreakpoints.Count - 1 do
+    begin
+      Dir := TDbgBreakpoint(FBreakpoints[I]).FileName;
+      if IsAbsPath(Dir) and SameText(ExtractFileName(Dir), ExtractFileName(Name)) and FileExists(Dir) then
+      begin
+        Result := LongPath(ExpandFileName(Dir));
+        Exit;
+      end;
+    end;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TDebugger.ModuleRemoving(M: TDbgModule);
+begin
+  RemoveLocsInRange(M.Base, M.Base + M.Size);
 end;
 
 function TDebugger.ReadMemory(Addr: Cardinal; var Buf; Size: Integer): Boolean;
@@ -1394,13 +1330,13 @@ function TDebugger.GetCtx(T: TDbgThread; var Ctx: TContext): Boolean;
 begin
   FillChar(Ctx, SizeOf(Ctx), 0);
   Ctx.ContextFlags := CONTEXT_FULL;
-  Result := (T <> nil) and GetThreadContext(T.Handle, Ctx);
+  Result := (T <> nil) and FTarget.GetContext(T.ThreadId, Ctx);
 end;
 
 function TDebugger.SetCtx(T: TDbgThread; var Ctx: TContext): Boolean;
 begin
   Ctx.ContextFlags := CONTEXT_FULL;
-  Result := (T <> nil) and SetThreadContext(T.Handle, Ctx);
+  Result := (T <> nil) and FTarget.SetContext(T.ThreadId, Ctx);
 end;
 
 procedure TDebugger.SetEIP(T: TDbgThread; EIP: Cardinal);
@@ -1509,294 +1445,197 @@ begin
       end;
 end;
 
-function TDebugger.ModuleFileFromHandle(H: THandle): string;
+function TDebugger.NextEvent(var DE: TDebugEvent; Timeout: Cardinal): Boolean;
 var
-  Buf: array[0..1023] of WideChar;
-  N: DWORD;
-  W: WideString;
+  E: TDbgEvent;
 begin
-  Result := '';
-  if (H = 0) or (H = INVALID_HANDLE_VALUE) then Exit;
-  { the Unicode version: an ANSI name of a folder outside the code page has '?' where its 8.3 name
+  Result := FTarget.WaitEvent(E, Timeout);
+  if not Result then Exit;
+  DE := E.DE;
+  { the Unicode name: an ANSI name of a folder outside the code page has '?' where its 8.3 name
     would work (UsablePath makes the name) }
-  N := GetFinalPathNameByHandleW(H, Buf, Length(Buf) - 1, 0);
-  if (N = 0) or (N >= DWORD(Length(Buf))) then Exit;
-  W := Buf;
-  if Copy(W, 1, 8) = '\\?\UNC\' then
-    W := '\\' + Copy(W, 9, MaxInt)
-  else if Copy(W, 1, 4) = '\\?\' then
-    Delete(W, 1, 4);
-  Result := UsablePath(W);
+  if E.FilePath <> '' then FEvFile := UsablePath(E.FilePath) else FEvFile := '';
+  FEvText := E.Text;
 end;
 
-function TDebugger.AddModule(Base: Cardinal; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
-var
-  Hdr: array[0..$3FF] of Byte;
-  H: TPEHeaderInfo;
-  I: Integer;
-  VS: Cardinal;
-begin
-  Result := TDbgModule.Create;
-  Result.Base := Base;
-  Result.Path := Path;
-  Result.Name := ExtractFileName(Path);
-  Result.Info := Info;
-  Result.OwnsInfo := OwnsInfo;
-  Result.Size := $1000;
-  // section table from the mapped image: its code sections
-  if ReadMemRaw(Base, Hdr, SizeOf(Hdr)) and ParsePEHeader(Hdr, SizeOf(Hdr), H) then
-  begin
-    Result.Size := H.SizeOfImage;
-    for I := 0 to High(H.Sections) do
-    begin
-      VS := H.Sections[I].VSize;
-      if H.Sections[I].RawSize > VS then VS := H.Sections[I].RawSize;
-      if ((H.Sections[I].Flags and $20000020) <> 0) and (Result.ExecCount < 8) then
-      begin
-        Result.ExecLo[Result.ExecCount] := Base + H.Sections[I].VA;
-        Result.ExecHi[Result.ExecCount] := Base + H.Sections[I].VA + VS;
-        Inc(Result.ExecCount);
-      end;
-    end;
-  end;
-  if (Result.Size = $1000) and (Info <> nil) and (Info.SizeOfImage > 0) then Result.Size := Info.SizeOfImage;
-  Lock;
-  try
-    FModules.Add(Result);
-  finally
-    Unlock;
-  end;
-end;
-
-{ under the lock: the debug thread adds and frees modules while the IDE asks (SourceLineAt); a
-  caller in the IDE's thread holds the lock while it uses the module }
-function TDebugger.ModuleByAddr(Addr: Cardinal): TDbgModule;
+function TDebugger.LocalModule(const Path, Also: string; Base: Cardinal): string;
 var
   I: Integer;
-begin
-  Lock;
-  try
-    for I := 0 to FModules.Count - 1 do
-    begin
-      Result := TDbgModule(FModules[I]);
-      if (Addr >= Result.Base) and (Addr - Result.Base < Result.Size) then Exit;
-    end;
-    Result := nil;
-  finally
-    Unlock;
-  end;
-end;
-
-procedure TDebugger.RemoveModule(Base: Cardinal);
-var
-  I: Integer;
-  M: TDbgModule;
-begin
-  Lock;
-  try
-    for I := 0 to FModules.Count - 1 do
-    begin
-      M := TDbgModule(FModules[I]);
-      if M.Base = Base then
-      begin
-        RemoveLocsInRange(M.Base, M.Base + M.Size);
-        FModules.Delete(I);
-        M.Free;
-        Break;
-      end;
-    end;
-  finally
-    Unlock;
-  end;
-end;
-
-function TDebugger.ReadCStrRaw(Addr: Cardinal; MaxLen: Integer): string;
-var
-  Trunc: Boolean;
-begin
-  // '' when unreadable: export names are looked up, not shown
-  ReadCString(ReadMemRaw, Addr, MaxLen, Result, Trunc);
-end;
-
-procedure TDebugger.LoadExports(M: TDbgModule);
-var
-  Hdr: array[0..$3FF] of Byte;
-  Dir: array[0..39] of Byte;
-  H: TPEHeaderInfo;
-  I, N: Integer;
-  ExpRVA, ExpSize, NFuncs, NNames, AFuncs, ANames, AOrds, F: Cardinal;
-begin
-  if M.ExpLoaded then Exit;
-  M.ExpLoaded := True;
-  if not ReadMemRaw(M.Base, Hdr, SizeOf(Hdr)) or not ParsePEHeader(Hdr, SizeOf(Hdr), H) then Exit;
-  ExpRVA := H.ExportRVA;
-  ExpSize := H.ExportSize;
-  if (ExpRVA = 0) or not ReadMemRaw(M.Base + ExpRVA, Dir, SizeOf(Dir)) then Exit;
-  NFuncs := PCardinal(@Dir[20])^;
-  NNames := PCardinal(@Dir[24])^;
-  AFuncs := PCardinal(@Dir[28])^;
-  ANames := PCardinal(@Dir[32])^;
-  AOrds := PCardinal(@Dir[36])^;
-  if (NFuncs = 0) or (NFuncs > 200000) or (NNames > NFuncs) then Exit;
-  SetLength(M.ExpFuncs, NFuncs);
-  if not ReadMemRaw(M.Base + AFuncs, M.ExpFuncs[0], NFuncs * 4) then
-  begin
-    M.ExpFuncs := nil;
-    Exit;
-  end;
-  if NNames > 0 then
-  begin
-    SetLength(M.ExpByName, NNames);
-    SetLength(M.ExpOrd, NNames);
-    if not ReadMemRaw(M.Base + ANames, M.ExpByName[0], NNames * 4) or
-      not ReadMemRaw(M.Base + AOrds, M.ExpOrd[0], NNames * 2) then
-    begin
-      M.ExpByName := nil;
-      M.ExpOrd := nil;
-      Exit;
-    end;
-  end;
-  // address sorted table of the named, non-forwarded code exports
-  SetLength(M.ExpAddr, NNames);
-  SetLength(M.ExpAddrName, NNames);
-  N := 0;
-  for I := 0 to Integer(NNames) - 1 do
-    if M.ExpOrd[I] < NFuncs then
-    begin
-      F := M.ExpFuncs[M.ExpOrd[I]];
-      if (F = 0) or ((F >= ExpRVA) and (F < ExpRVA + ExpSize)) then Continue;
-      M.ExpAddr[N] := F;
-      M.ExpAddrName[N] := M.ExpByName[I];
-      Inc(N);
-    end;
-  SetLength(M.ExpAddr, N);
-  SetLength(M.ExpAddrName, N);
-  if N > 1 then SortPairs(M.ExpAddr, M.ExpAddrName, 0, N - 1);
-  SetLength(M.ExpAddrNames, N);
-end;
-
-function TDebugger.FindExport(M: TDbgModule; const Name: string): Cardinal;
-var
-  L, H, Mid, C: Integer;
-  S: string;
-begin
-  Result := 0;
-  Lock;
-  try
-    LoadExports(M);
-  finally
-    Unlock;
-  end;
-  L := 0;
-  H := High(M.ExpByName);
-  while L <= H do
-  begin
-    Mid := (L + H) shr 1;
-    S := ReadCStrRaw(M.Base + M.ExpByName[Mid], 512);
-    C := CompareStr(S, Name);
-    if C = 0 then
-    begin
-      if M.ExpOrd[Mid] <= High(M.ExpFuncs) then Result := M.Base + M.ExpFuncs[M.ExpOrd[Mid]];
-      Exit;
-    end;
-    if C < 0 then L := Mid + 1 else H := Mid - 1;
-  end;
-end;
-
-{ the name of export I of the address sorted table (ExpAddr), read from the process once: the stack
-  walk of every stop names its frames in the packages and system DLLs through the same ones }
-function TDebugger.ExportName(M: TDbgModule; I: Integer): string;
-begin
-  Lock;
-  try
-    Result := M.ExpAddrNames[I];
-    if Result = '' then
-    begin
-      Result := ReadCStrRaw(M.Base + M.ExpAddrName[I], 256) + #0;
-      M.ExpAddrNames[I] := Result;
-    end;
-  finally
-    Unlock;
-  end;
-  SetLength(Result, Length(Result) - 1);
-end;
-
-function TDebugger.ExportNameAt(M: TDbgModule; Addr: Cardinal): string;
-var
-  L, H, Mid, Best: Integer;
-  RVA, Ofs: Cardinal;
-  S: string;
+  Candidates: TStringList;
 begin
   Result := '';
-  if (M = nil) or (Addr < M.Base) then Exit;
-  Lock;
+  Candidates := TStringList.Create;
   try
-    LoadExports(M);
+    Candidates.Add(Also);
+    Candidates.Add(Path);
+    for I := 0 to FModuleDirs.Count - 1 do
+      Candidates.Add(IncludeTrailingPathDelimiter(FModuleDirs[I]) + ExtractFileName(Path));
+    for I := 0 to Candidates.Count - 1 do
+      if (Candidates[I] <> '') and ImageMatches(Base, Candidates[I]) then
+      begin
+        Result := Candidates[I];
+        Exit;
+      end;
   finally
-    Unlock;
+    Candidates.Free;
   end;
-  RVA := Addr - M.Base;
-  Best := -1;
-  L := 0;
-  H := High(M.ExpAddr);
-  while L <= H do
-  begin
-    Mid := (L + H) shr 1;
-    if M.ExpAddr[Mid] <= RVA then
-    begin
-      Best := Mid;
-      L := Mid + 1;
-    end
-    else
-      H := Mid - 1;
-  end;
-  if Best < 0 then Exit;
-  S := '';
-  L := 0;
-  while (Best >= 0) and (L < 12) do
-  begin
-    S := ExportName(M, Best);
-    // Delphi packages also export data that lives between the routines (RTTI '@$xp$..',
-    // class tables 'Unit@TClass@', variables): only names with a parameter signature are code
-    if (S = '') or (S[1] <> '@') or (Pos('$q', S) > 0) then Break;
-    S := '';
-    Dec(Best);
-    Inc(L);
-  end;
-  if (S = '') or (Best < 0) then Exit;
-  Ofs := RVA - M.ExpAddr[Best];
-  if Ofs > $4000 then Exit;       // too far from any export to mean anything
-  if S[1] = '@' then
-    Result := CleanProcName(S)                          // Delphi package export: Unit.Routine
-  else
-    Result := ChangeFileExt(M.Name, '') + '.' + S;      // plain DLL export
-  if Ofs > 0 then Result := Format('%s+$%x', [Result, Ofs]);
 end;
 
-procedure TDebugger.SetDebugHook(M: TDbgModule; Value: Byte);
+procedure TDebugger.TakeRemoteExe(Base: Cardinal; out Shown: string);
 var
-  RVA: Cardinal;
-  B: Byte;
+  Local: string;
+begin
+  if FEvFile <> '' then Shown := FEvFile
+  else if FRemoteExe <> '' then Shown := FRemoteExe
+  else Shown := FExeName;
+  Local := LocalModule(Shown, FExeName, Base);
+  if SameText(Local, FExeName) then Exit;
+  FreeAndNil(FExeInfo);
+  FExeInfo := TTD32Info.Create;
+  if Local <> '' then FExeInfo.LoadAny(Local)
+  else
+    QueueLog(lkProcess, Format('No debug information: %s on the other machine is not the program built here (%s)',
+      [Shown, FExeName]));
+end;
+
+{ the text of the last event's OutputDebugString (ANSI or UTF-16), without its line break }
+function TDebugger.DebugStringText(const DS: TOutputDebugStringInfo): string;
+var
+  Raw: string;
+begin
+  Result := '';
+  if FEvText = '' then Exit;
+  Raw := FEvText + #0#0#0#0;
+  if DS.fUnicode <> 0 then Result := WideToAnsi(PWideChar(PChar(Raw))) else Result := ProgramText(PChar(Raw));
+  while (Result <> '') and (Result[Length(Result)] in [#13, #10]) do SetLength(Result, Length(Result) - 1);
+end;
+
+{ System.DebugHook = 2 makes the Delphi RTL announce exception handling to the debugger (0: not any
+  more - Detach); the target puts the 0 back itself if the debugger goes away without a Detach }
+procedure TDebugger.SetDebugHook(M: TDbgModule; Value: Byte);
+const
+  Off: Byte = 0;
+var
   A: Cardinal;
 begin
-  // the RTL inside a runtime package exports the variable
-  if (M <> nil) and (M.Info = nil) and SameText(Copy(M.Name, 1, 3), 'rtl') and
-    SameText(ExtractFileExt(M.Name), '.bpl') then
+  A := WriteSystemByte(M, 'DebugHook', Value);
+  if (A <> 0) and (Value <> 0) then FTarget.KeepOnDetach(A, Off, 1);
+end;
+
+{ the Byte variable Name of the unit System in module M set to Value: every module linked with its own
+  copy of the RTL has its own; the RTL inside a runtime package exports it. The result: its address
+  (0: M has none) }
+function TDebugger.WriteSystemByte(M: TDbgModule; const Name: string; Value: Byte): Cardinal;
+var
+  RVA: Cardinal;
+begin
+  Result := 0;
+  if M = nil then Exit;
+  if (M.Info = nil) and SameText(Copy(M.Name, 1, 3), 'rtl') and SameText(ExtractFileExt(M.Name), '.bpl') then
+    Result := FindExport(M, '@System@' + Name)
+  else if (M.Info <> nil) and M.Info.FindGlobalAddr('System', Name, RVA) then
+    Result := M.Base + RVA;
+  if Result <> 0 then WriteMemRaw(Result, Value, 1);
+end;
+
+{ a module that joined the process, before its code runs: the RTL's variables the session wants, the
+  size of its FastMM4 event log (what the run adds to it is this run's), and in user32 the breakpoint
+  that catches FastMM4's leak box }
+procedure TDebugger.PrepareModule(M: TDbgModule);
+var
+  Loc: TBPLoc;
+begin
+  if M = nil then Exit;
+  SetDebugHook(M);
+  if FReportLeaks then WriteSystemByte(M, 'ReportMemoryLeaksOnShutdown', 1);
+  if (M.Path <> '') and (FLeakLogs.IndexOfName(M.Name) < 0) then
+    FLeakLogs.Add(M.Name + '=' + IntToStr(FileStampU(LeakLogName(M.Path)).Size));
+  if (FLeakBox = 0) and SameText(M.Name, 'user32.dll') then
   begin
-    A := FindExport(M, '@System@DebugHook');
-    B := Value;
-    if A <> 0 then WriteMemRaw(A, B, 1);
-    Exit;
+    Lock;
+    try
+      FLeakBox := FindExport(M, 'MessageBoxA');
+      if FLeakBox <> 0 then
+      begin
+        Loc := GetLoc(FLeakBox);
+        Inc(Loc.TempRefs);
+        UpdateLoc(Loc);
+      end;
+    finally
+      Unlock;
+    end;
   end;
-  // System.DebugHook = 2 makes the Delphi RTL announce exception handling to the debugger (0:
-  // not any more - Detach)
-  // (every module linked with its own copy of the RTL has its own DebugHook)
-  if (M = nil) or (M.Info = nil) then Exit;
-  if M.Info.FindGlobalAddr('System', 'DebugHook', RVA) then
-  begin
-    B := Value;
-    WriteMemRaw(M.Base + RVA, B, 1);
+end;
+
+{ what FastMM4's event log of Module got since the module was loaded ('' none) }
+function TDebugger.LeakLogText(const Module: string): string;
+var
+  I: Integer;
+  Path: string;
+  From: Integer;
+begin
+  Result := '';
+  Path := '';
+  Lock;
+  try
+    for I := 0 to FModules.Count - 1 do
+      if SameText(TDbgModule(FModules[I]).Name, Module) then Path := TDbgModule(FModules[I]).Path;
+  finally
+    Unlock;
   end;
+  if Path = '' then Exit;
+  Path := LeakLogName(Path);
+  if not FileExistsU(Path) then Exit;
+  From := StrToIntDef(FLeakLogs.Values[Module], 0);
+  try
+    Result := Copy(ReadFileU(Path), From + 1, MaxInt);
+  except
+    Result := '';
+  end;
+end;
+
+{ the thread T stands at MessageBoxA (Ctx its registers): when the box is FastMM4's leak report, its
+  report goes to the IDE (OnLeaks) - the blocks of the event log too, their stacks resolved while the
+  program still runs - and the call returns IDOK without the box; False: another box, shown as usual }
+function TDebugger.LeakBoxHit(T: TDbgThread; var Ctx: TContext): Boolean;
+var
+  Args: array[0..4] of Cardinal;     // the return address, hWnd, lpText, lpCaption, uType
+  Caption, Module: string;
+  R: TDbgLeakNode;
+  E: TQueuedEvent;
+begin
+  Result := False;
+  if not ReadMemRaw(Ctx.Esp, Args, SizeOf(Args)) or (Args[3] = 0) then Exit;
+  Caption := ReadCStrRaw(Args[3], 1024);
+  if not IsLeakCaption(Caption, Module) then Exit;
+  if Module = '' then Module := ExeBaseName;
+  R := ParseLeakMessage(Module, ReadCStrRaw(Args[2], 65536));
+  try
+    ParseLeakLog(R, LeakLogText(Module));
+    if R.ChildCount > 0 then
+    begin
+      Lock;
+      try
+        ResolveFrames(R, LocationOf);
+      finally
+        Unlock;
+      end;
+    end;
+  except
+    on X: Exception do QueueError('leak report', X);
+  end;
+  QueueLog(lkProcess, Format('Memory leaks: %d in %s. Process %s (%d)', [R.Count, Module, ExeBaseName, FProcessId]));
+  E := TQueuedEvent.Create;
+  E.Kind := evLeaks;
+  E.Leaks := R;
+  Enqueue(E);
+  { stdcall: the callee takes its four arguments off the stack }
+  Ctx.Eip := Args[0];
+  Ctx.Esp := Ctx.Esp + SizeOf(Args);
+  Ctx.Eax := IDOK;
+  SetCtx(T, Ctx);
+  T.AtBP := 0;
+  Result := True;
 end;
 
 { While T steps over a lifted breakpoint the other threads must not run past it. A thread that
@@ -1812,7 +1651,7 @@ begin
   begin
     O := TDbgThread(FThreads[I]);
     if (O <> T) and (O.SteppingOverBP = 0) then
-      if SuspendThread(O.Handle) <> $FFFFFFFF then Inc(O.SuspendCount);
+      if FTarget.SuspendThread(O.ThreadId) then Inc(O.SuspendCount);
   end;
 end;
 
@@ -1826,7 +1665,7 @@ begin
     O := TDbgThread(FThreads[I]);
     if (O <> T) and (O.SuspendCount > 0) then
     begin
-      ResumeThread(O.Handle);
+      FTarget.ResumeThread(O.ThreadId);
       Dec(O.SuspendCount);
     end;
   end;
@@ -1837,7 +1676,7 @@ procedure TDebugger.ResumeAll(T: TDbgThread);
 begin
   while T.SuspendCount > 0 do
   begin
-    ResumeThread(T.Handle);
+    FTarget.ResumeThread(T.ThreadId);
     Dec(T.SuspendCount);
   end;
 end;
@@ -1872,7 +1711,7 @@ end;
   a thread made while the call runs, one whose event came meanwhile }
 procedure TDebugger.HoldForCall(O: TDbgThread);
 begin
-  if (O <> nil) and (O.SuspendCount = 0) and (SuspendThread(O.Handle) <> $FFFFFFFF) then Inc(O.SuspendCount);
+  if (O <> nil) and (O.SuspendCount = 0) and FTarget.SuspendThread(O.ThreadId) then Inc(O.SuspendCount);
 end;
 
 { symbols }
@@ -1880,195 +1719,6 @@ end;
 function TDebugger.ExeBaseName: string;
 begin
   Result := ExtractFileName(FExeName);
-end;
-
-function TDebugger.IsCodeAddr(Addr: Cardinal): Boolean;
-var
-  M: TDbgModule;
-  I: Integer;
-begin
-  Result := False;
-  M := ModuleByAddr(Addr);
-  if M = nil then Exit;
-  if M.ExecCount = 0 then
-  begin
-    Result := True;
-    Exit;
-  end;
-  for I := 0 to M.ExecCount - 1 do
-    if (Addr >= M.ExecLo[I]) and (Addr < M.ExecHi[I]) then
-    begin
-      Result := True;
-      Exit;
-    end;
-end;
-
-function TDebugger.IsReturnAddr(Addr: Cardinal; out CallTarget: Cardinal): Boolean;
-var
-  B: TCallBytes;
-  Tgt, Slot: Cardinal;
-begin
-  Result := False;
-  CallTarget := 0;
-  if (Addr < $10008) or not IsCodeAddr(Addr) then Exit;
-  if not ReadMemory(Addr - 8, B, 8) then Exit;
-  // call rel32 into code
-  if RelCallBefore(B, Addr, Tgt) and IsCodeAddr(Tgt) then
-  begin
-    CallTarget := Tgt;
-    Result := True;
-    Exit;
-  end;
-  // call r/m32; through an import slot the target can be read
-  Result := IndirectCallBefore(B, Slot);
-  if Result and (Slot <> 0) then
-    if ReadMemRaw(Slot, Tgt, 4) and IsCodeAddr(Tgt) then CallTarget := Tgt;
-end;
-
-function TDebugger.ThunkTarget(Addr: Cardinal): Cardinal;
-var
-  B: array[0..5] of Byte;
-  P: Cardinal;
-begin
-  Result := 0;
-  if not ReadMemory(Addr, B, 6) then Exit;
-  if (B[0] = $FF) and (B[1] = $25) then
-  begin
-    P := PCardinal(@B[2])^;
-    if not ReadMemRaw(P, Result, 4) then Result := 0;
-  end
-  else if B[0] = $E9 then
-    Result := Addr + 5 + Cardinal(PInteger(@B[1])^)
-  else if B[0] = $EB then
-    Result := Addr + 2 + Cardinal(Integer(ShortInt(B[1])));
-end;
-
-function TDebugger.FindProcStart(Addr: Cardinal; out ProcStart: Cardinal; out Framed: Boolean): Boolean;
-var
-  M: TDbgModule;
-  PI: Integer;
-  B: array[0..2] of Byte;
-begin
-  Result := False;
-  ProcStart := 0;
-  Framed := False;
-  M := ModuleByAddr(Addr);
-  if (M = nil) or (M.Info = nil) then Exit;
-  PI := M.Info.ProcByAddr(Addr - M.Base);
-  if PI < 0 then Exit;
-  ProcStart := M.Base + M.Info.Procs[PI]^.Start;
-  Result := True;
-  if ReadMemory(ProcStart, B, 3) then
-    Framed := (B[0] = $55) and (B[1] = $8B) and (B[2] = $EC);
-end;
-
-function TDebugger.FindLineAbs(Addr: Cardinal; out M: TDbgModule; out L: TTDLine): Boolean;
-begin
-  Result := False;
-  FillChar(L, SizeOf(L), 0);
-  Lock;
-  try
-    M := ModuleByAddr(Addr);
-    if (M = nil) or (M.Info = nil) then Exit;
-    Result := M.Info.AddrToLine(Addr - M.Base, L);
-  finally
-    Unlock;
-  end;
-end;
-
-function TDebugger.HasLineAbs(Addr: Cardinal): Boolean;
-var
-  M: TDbgModule;
-  L: TTDLine;
-begin
-  Result := FindLineAbs(Addr, M, L);
-end;
-
-function TDebugger.ResolveSource(M: TDbgModule; Src: Integer): string;
-var
-  Name, Dir, ExeDir, S: string;
-  I: Integer;
-
-  function TryFile(const F: string): Boolean;
-  begin
-    Result := FileExists(F);
-    if Result then S := LongPath(ExpandFileName(F));
-  end;
-
-begin
-  Result := '';
-  if (M = nil) or (M.Info = nil) or (Src < 0) or (Src >= M.Info.SrcCount) then Exit;
-  Lock;
-  try
-    if M.SrcPaths = nil then M.SrcPaths := TStringList.Create;
-    while M.SrcPaths.Count < M.Info.SrcCount do M.SrcPaths.Add('');
-    Result := M.SrcPaths[Src];
-  finally
-    Unlock;
-  end;
-  if (Result <> '') and (Result[1] = '*') then
-  begin
-    Delete(Result, 1, 1);
-    Exit;
-  end;
-  if Result <> '' then Exit;
-  { the compiler wrote the name in the system code page; D7 Studio's names are UTF-8 (UTF-8 mode) }
-  Name := SystemToIde(M.Info.SrcName[Src]);
-  S := '';
-  ExeDir := ExtractFilePath(M.Path);
-  if IsAbsPath(Name) then
-    TryFile(Name);
-  if S = '' then
-  begin
-    if not IsAbsPath(Name) then
-    begin
-      if not TryFile(ExeDir + Name) then
-        for I := 0 to FSrcDirs.Count - 1 do
-        begin
-          Dir := IncludeTrailingPathDelimiter(FSrcDirs[I]);
-          if TryFile(Dir + Name) then Break;
-        end;
-    end;
-    if S = '' then
-    begin
-      // by bare file name
-      if not TryFile(ExeDir + ExtractFileName(Name)) then
-        for I := 0 to FSrcDirs.Count - 1 do
-        begin
-          Dir := IncludeTrailingPathDelimiter(FSrcDirs[I]);
-          if TryFile(Dir + ExtractFileName(Name)) then Break;
-        end;
-    end;
-  end;
-  if S = '' then
-  begin
-    // a breakpoint set by the IDE tells us where a file of that name lives
-    Lock;
-    try
-      for I := 0 to FBreakpoints.Count - 1 do
-      begin
-        Dir := TDbgBreakpoint(FBreakpoints[I]).FileName;
-        if IsAbsPath(Dir) and SameText(ExtractFileName(Dir), ExtractFileName(Name)) and FileExists(Dir) then
-        begin
-          S := LongPath(ExpandFileName(Dir));
-          Break;
-        end;
-      end;
-    finally
-      Unlock;
-    end;
-  end;
-  Lock;
-  try
-    // '*' marks a failed lookup; those are retried after the next AddBreakpoint
-    if S = '' then
-      M.SrcPaths[Src] := '*' + Name
-    else
-      M.SrcPaths[Src] := S;
-  finally
-    Unlock;
-  end;
-  if S = '' then Result := Name else Result := S;
 end;
 
 { Source file Src of M is FileName: by its name (Name, the file name of FileName) - the debug
@@ -2142,231 +1792,14 @@ begin
   end;
 end;
 
-function TDebugger.LocationOf(Addr: Cardinal; out Frame: TDbgFrame): Boolean;
-var
-  M: TDbgModule;
-  PI: Integer;
-  L: TTDLine;
-begin
-  Frame.Address := Addr;
-  Frame.FrameBase := 0;
-  Frame.ProcName := '';
-  Frame.ModuleName := '';
-  Frame.FileName := '';
-  Frame.Line := 0;
-  Result := False;
-  M := ModuleByAddr(Addr);
-  if M = nil then Exit;
-  Frame.ModuleName := M.Name;
-  Result := True;
-  if M.Info = nil then
-  begin
-    // no debug information: name the frame after the nearest exported symbol
-    Frame.ProcName := ExportNameAt(M, Addr);
-    Exit;
-  end;
-  PI := M.Info.ProcByAddr(Addr - M.Base);
-  if PI >= 0 then Frame.ProcName := M.Info.ProcName(PI);
-  if M.Info.AddrToLine(Addr - M.Base, L) then
-  begin
-    Frame.Line := L.Line;
-    Frame.FileName := ResolveSource(M, L.Src);
-  end;
-end;
-
 { stack walking }
 
 function TDebugger.WalkStack(T: TDbgThread; EIP, EBP, ESP: Cardinal; Max: Integer): TFrameExArray;
 var
-  N: Integer;
-  StackTop, RetLoc, Ret, CallerEBP, ProcStart, Tgt, Best, A, V, LookAddr: Cardinal;
-  HaveProc, Framed, Found, EbpOK, EbpExact, BestExact: Boolean;
-  Info: TInstrInfo;
-  Code: array[0..15] of Byte;
-  Chunk: array[0..1023] of Cardinal;
-  ChunkBase: Cardinal;
-  ChunkValid: Boolean;
-  ScanEnd: Cardinal;
-  ExtraAfterBest: Integer;
-  Res: TFrameExArray;
-
-  function StackWord(Addr: Cardinal; out W: Cardinal): Boolean;
-  begin
-    if not ChunkValid or (Addr < ChunkBase) or (Addr + 4 > ChunkBase + SizeOf(Chunk)) then
-    begin
-      ChunkBase := Addr;
-      ChunkValid := ReadMemRaw(ChunkBase, Chunk, SizeOf(Chunk));
-      if not ChunkValid then
-      begin
-        Result := ReadMemRaw(Addr, W, 4);
-        Exit;
-      end;
-    end;
-    W := Chunk[(Addr - ChunkBase) shr 2];
-    Result := True;
-  end;
-
-  function TargetMatches(Target: Cardinal): Boolean;
-  begin
-    Result := (Target = ProcStart) or (ThunkTarget(Target) = ProcStart);
-  end;
-
-  { no symbols for the code at Addr: a call is taken to be the one that entered it when its
-    target (followed through jump thunks) lies shortly before Addr }
-  function CalleeNear(Target, Addr: Cardinal): Boolean;
-  var
-    Hop: Integer;
-    Next: Cardinal;
-  begin
-    for Hop := 1 to 3 do
-    begin
-      Next := ThunkTarget(Target);
-      if (Next = 0) or not IsCodeAddr(Next) then Break;
-      Target := Next;
-    end;
-    Result := (Target <= Addr) and (Addr - Target < $4000);
-  end;
-
+  TLB: Cardinal;
 begin
-  Res := nil;
-  N := 0;
-  StackTop := 0;
-  if (T <> nil) and (T.TLB <> 0) then ReadMemRaw(T.TLB + 4, StackTop, 4);
-  if (StackTop <= ESP) or (StackTop - ESP > $4000000) then StackTop := ESP + $100000;
-  ChunkValid := False;
-  ChunkBase := 0;
-  while N < Max do
-  begin
-    SetLength(Res, N + 1);
-    Res[N].Addr := EIP;
-    Res[N].EBP := EBP;
-    Res[N].ESP := ESP;
-    Res[N].RetLoc := 0;
-    if (ESP >= StackTop) or (EIP < $10000) then Break;
-    if N = 0 then LookAddr := EIP else LookAddr := EIP - 1;
-    HaveProc := FindProcStart(LookAddr, ProcStart, Framed);
-    Found := False;
-    RetLoc := 0;
-    CallerEBP := EBP;
-    if N = 0 then
-    begin
-      // exact instruction pointer: prologue / return instruction special cases
-      if HaveProc and Framed then
-      begin
-        if EIP = ProcStart then
-        begin
-          RetLoc := ESP;
-          CallerEBP := EBP;
-          Found := True;
-        end
-        else if EIP = ProcStart + 1 then
-        begin
-          RetLoc := ESP + 4;
-          if not ReadMemRaw(ESP, CallerEBP, 4) then CallerEBP := EBP;
-          Found := True;
-        end;
-      end;
-      if not Found and ReadMemory(EIP, Code, SizeOf(Code)) and DecodeInstr(@Code, SizeOf(Code), EIP, Info) and
-        (Info.Kind = ikRet) then
-      begin
-        RetLoc := ESP;
-        CallerEBP := EBP;
-        Found := True;
-      end;
-      if Found and not (ReadMemRaw(RetLoc, Ret, 4) and IsReturnAddr(Ret, Tgt)) then Found := False;
-    end;
-    // candidate through the EBP chain
-    EbpOK := False;
-    EbpExact := False;
-    if not Found and (EBP >= ESP) and (EBP + 8 <= StackTop) and ((EBP and 3) = 0) and
-      ReadMemRaw(EBP + 4, Ret, 4) and IsReturnAddr(Ret, Tgt) then
-    begin
-      EbpOK := True;
-      EbpExact := not HaveProc or (Tgt = 0) or TargetMatches(Tgt);
-    end;
-    if not Found and EbpOK and EbpExact and HaveProc and Framed then
-    begin
-      RetLoc := EBP + 4;
-      if not ReadMemRaw(EBP, CallerEBP, 4) then CallerEBP := 0;
-      Found := True;
-    end;
-    if not Found then
-    begin
-      // scan the stack for a plausible return address
-      Best := 0;
-      BestExact := False;
-      ExtraAfterBest := 0;
-      A := (ESP + 3) and not Cardinal(3);
-      ScanEnd := A + $8000;
-      if ScanEnd > StackTop then ScanEnd := StackTop;
-      if EbpOK and (EBP + 8 < ScanEnd) and (Framed or not HaveProc) then ScanEnd := EBP + 8;
-      while A + 4 <= ScanEnd do
-      begin
-        if not StackWord(A, V) then Break;
-        if (V >= $10000) and IsCodeAddr(V) and IsReturnAddr(V, Tgt) then
-        begin
-          if not HaveProc then
-          begin
-            // module without symbols (system DLL, runtime package)
-            if (Tgt <> 0) and CalleeNear(Tgt, LookAddr) then
-            begin
-              Best := A;
-              BestExact := True;
-              Break;
-            end;
-            if (Tgt = 0) and (Best = 0) and not EbpOK then Best := A;
-          end
-          else if (Tgt <> 0) and TargetMatches(Tgt) then
-          begin
-            Best := A;
-            BestExact := True;
-            Break;
-          end;
-          if HaveProc and (Tgt = 0) and (Best = 0) then Best := A;     // indirect call: possible
-        end;
-        if Best <> 0 then
-        begin
-          Inc(ExtraAfterBest);
-          if ExtraAfterBest > 96 then Break;
-        end;
-        Inc(A, 4);
-      end;
-      if (Best <> 0) and EbpOK and not BestExact and (Best >= EBP) then Best := 0;
-      if (Best <> 0) and EbpOK and (Best = EBP + 4) then Best := 0;    // that is the frame pointer's own slot
-      if Best <> 0 then
-      begin
-        RetLoc := Best;
-        Found := True;
-        CallerEBP := EBP;
-        if HaveProc and Framed and (RetLoc >= ESP + 4) and ((N > 0) or (EIP >= ProcStart + 3)) then
-        begin
-          // a framed routine saved the caller's EBP right below its return address, and its
-          // own frame pointer is the address of that slot
-          if ReadMemRaw(RetLoc - 4, V, 4) and (V > RetLoc) and (V < StackTop) and ((V and 3) = 0) then
-          begin
-            CallerEBP := V;
-            Res[N].EBP := RetLoc - 4;
-          end;
-        end;
-      end
-      else if EbpOK then
-      begin
-        // nothing better: trust the frame pointer
-        RetLoc := EBP + 4;
-        if not ReadMemRaw(EBP, CallerEBP, 4) then CallerEBP := 0;
-        Found := True;
-      end;
-    end;
-    if not Found or not ReadMemRaw(RetLoc, Ret, 4) then Break;
-    Res[N].RetLoc := RetLoc;
-    // frames must move up the stack (which also keeps the walk from running in circles)
-    if RetLoc + 4 <= ESP then Break;
-    ESP := RetLoc + 4;
-    EBP := CallerEBP;
-    EIP := Ret;
-    Inc(N);
-  end;
-  Result := Res;
+  if T <> nil then TLB := T.TLB else TLB := 0;
+  Result := WalkFrames(TLB, EIP, EBP, ESP, Max);
 end;
 
 function TDebugger.CurFrames: TFrameExArray;
@@ -2476,7 +1909,7 @@ var
   B: Byte;
 begin
   Want := (Loc.TempRefs > 0) or HasEnabledBP(Loc);
-  if Want and not Loc.Installed and (FProcessHandle <> 0) then
+  if Want and not Loc.Installed and FTarget.HasProcess then
   begin
     if ReadMemRaw(Loc.Addr, B, 1) then
     begin
@@ -2486,7 +1919,7 @@ begin
   end
   else if not Want and Loc.Installed then
   begin
-    if FProcessHandle <> 0 then WriteCodeByte(Loc.Addr, Loc.OrigByte);
+    if FTarget.HasProcess then WriteCodeByte(Loc.Addr, Loc.OrigByte);
     Loc.Installed := False;
   end;
   if (Loc.TempRefs <= 0) and (Loc.UserBPs.Count = 0) and not Loc.Installed then
@@ -2526,7 +1959,7 @@ var
   B: Byte;
 begin
   UnresolveBP(BP);
-  if FProcessHandle = 0 then Exit;
+  if not FTarget.HasProcess then Exit;
   case BP.Kind of
     bkAddress:
       { valid where there is memory (a module that is loaded later resolves it then) }
@@ -2565,7 +1998,7 @@ var
   BP: TDbgBreakpoint;
   Addrs: TCardinalArray;
 begin
-  if FProcessHandle = 0 then Exit;
+  if not FTarget.HasProcess then Exit;
   for I := 0 to FBreakpoints.Count - 1 do
   begin
     BP := TDbgBreakpoint(FBreakpoints[I]);
@@ -2967,7 +2400,7 @@ begin
     begin
       BP := TDbgBreakpoint(FBreakpoints[I]);
       if BP.Kind <> bkData then Continue;
-      Ok := (FProcessHandle <> 0) and (BP.DataLength in [1, 2, 4]) and (BP.Address mod Cardinal(BP.DataLength) = 0);
+      Ok := FTarget.HasProcess and (BP.DataLength in [1, 2, 4]) and (BP.Address mod Cardinal(BP.DataLength) = 0);
       BP.Valid := Ok and (not BP.Enabled or (N < 4));
       if not (Ok and BP.Enabled and (N < 4)) then Continue;
       FDataSlots[N] := BP;
@@ -2980,13 +2413,13 @@ begin
     begin
       FillChar(Ctx, SizeOf(Ctx), 0);
       Ctx.ContextFlags := CONTEXT_DEBUG_REGISTERS;
-      if not GetThreadContext(TDbgThread(FThreads[I]).Handle, Ctx) then Continue;
+      if not FTarget.GetContext(TDbgThread(FThreads[I]).ThreadId, Ctx) then Continue;
       Ctx.Dr0 := Addr[0];
       Ctx.Dr1 := Addr[1];
       Ctx.Dr2 := Addr[2];
       Ctx.Dr3 := Addr[3];
       Ctx.Dr7 := Dr7;
-      SetThreadContext(TDbgThread(FThreads[I]).Handle, Ctx);
+      FTarget.SetContext(TDbgThread(FThreads[I]).ThreadId, Ctx);
     end;
   finally
     Unlock;
@@ -3004,7 +2437,7 @@ begin
   Traced := True;
   FillChar(Ctx, SizeOf(Ctx), 0);
   Ctx.ContextFlags := CONTEXT_DEBUG_REGISTERS;
-  Result := GetThreadContext(T.Handle, Ctx) and (Ctx.Dr6 and $F <> 0);
+  Result := FTarget.GetContext(T.ThreadId, Ctx) and (Ctx.Dr6 and $F <> 0);
   if not Result then Exit;
   Traced := Ctx.Dr6 and $4000 <> 0;
   Lock;
@@ -3019,7 +2452,7 @@ begin
     Unlock;
   end;
   Ctx.Dr6 := 0;
-  SetThreadContext(T.Handle, Ctx);
+  FTarget.SetContext(T.ThreadId, Ctx);
 end;
 
 function TDebugger.DataBPStops(BP: TDbgBreakpoint; T: TDbgThread; out Msg: string): Boolean;
@@ -3634,7 +3067,7 @@ begin
   for I := 0 to FThreads.Count - 1 do
   begin
     T := TDbgThread(FThreads[I]);
-    if SuspendThread(T.Handle) <> $FFFFFFFF then Inc(T.SuspendCount);
+    if FTarget.SuspendThread(T.ThreadId) then Inc(T.SuspendCount);
   end;
   FEventThreadId := 0;
   try
@@ -3698,7 +3131,7 @@ begin
     T.HeldByCall := False;
     if T.SuspendCount > 0 then
     begin
-      ResumeThread(T.Handle);
+      FTarget.ResumeThread(T.ThreadId);
       Dec(T.SuspendCount);
     end;
   end;
@@ -3709,59 +3142,33 @@ end;
 { Attach: the debug thread debugs the running process (a detach or the end of the thread lets it
   run on); its handle comes with its CREATE_PROCESS event }
 function TDebugger.AttachProcess: Boolean;
+var
+  Error: string;
 begin
-  Result := DebugActiveProcess(FAttachPid);
+  Result := FTarget.AttachProcess(FAttachPid, Error);
   if not Result then
   begin
-    FLastError := Format('Cannot attach to process %d: %s', [FAttachPid, SysErrorMessage(GetLastError)]);
+    FLastError := Format('Cannot attach to process %d: %s', [FAttachPid, Error]);
     Exit;
   end;
-  DebugSetProcessKillOnExit(False);
   FProcessId := FAttachPid;
-  FProcessHandle := 0;
-  FMainThreadHandle := 0;
 end;
 
 function TDebugger.LaunchProcess: Boolean;
 var
-  SI: TStartupInfo;
-  PI: TProcessInformation;
-  Cmd, Dir: string;
-  PDir: PChar;
-  Flags: DWORD;
+  Exe, Cmd, Dir, Error: string;
 begin
-  FillChar(SI, SizeOf(SI), 0);
-  SI.cb := SizeOf(SI);
-  if FShowWindowCmd >= 0 then
-  begin
-    SI.dwFlags := STARTF_USESHOWWINDOW;
-    SI.wShowWindow := FShowWindowCmd;
-  end;
-  Cmd := '"' + FExeName + '"';
+  { on another machine: its path there }
+  if FRemoteExe <> '' then Exe := FRemoteExe else Exe := FExeName;
+  Cmd := '"' + Exe + '"';
   if FParams <> '' then Cmd := Cmd + ' ' + FParams;
-  UniqueString(Cmd);
   Dir := FWorkDir;
-  if Dir = '' then Dir := ExtractFileDir(FExeName);
-  if Dir = '' then PDir := nil else PDir := PChar(Dir);
-  { Debug spawned processes: the processes it starts are debugged as well (and live on when it
-    ends: the end of the debug thread does not take them along) }
-  if FDebugSpawned then Flags := DEBUG_PROCESS else Flags := DEBUG_ONLY_THIS_PROCESS;
-  { Run | Parameters | Environment Block: an environment of its own ('' = the IDE's) }
-  if FEnvironment <> '' then
-    Result := CreateProcess(nil, PChar(Cmd), nil, nil, False, Flags or CREATE_NEW_CONSOLE,
-      PChar(FEnvironment), PDir, SI, PI)
-  else
-    Result := CreateProcess(nil, PChar(Cmd), nil, nil, False, Flags or CREATE_NEW_CONSOLE, nil, PDir, SI, PI);
-  if Result and FDebugSpawned then DebugSetProcessKillOnExit(False);
-  if not Result then
-  begin
-    FLastError := SysErrorMessage(GetLastError);
-    Exit;
-  end;
-  FProcessHandle := PI.hProcess;
-  FMainThreadHandle := PI.hThread;
-  FProcessId := PI.dwProcessId;
-  FMainThreadId := PI.dwThreadId;
+  if Dir = '' then Dir := ExtractFileDir(Exe);
+  { Debug spawned processes: the processes it starts are debugged as well; Run | Parameters |
+    Environment Block: an environment of its own ('' = the IDE's) }
+  Result := FTarget.StartProcess(ToWide(Cmd, CP_ACP), ToWide(Dir, CP_ACP), FEnvironment, FShowWindowCmd,
+    FDebugSpawned, FProcessId, FMainThreadId, Error);
+  if not Result then FLastError := Error;
 end;
 
 procedure TDebugger.SessionCleanup;
@@ -3773,6 +3180,8 @@ begin
     for I := 0 to FLocs.Count - 1 do TObject(FLocs[I]).Free;
     FLocs.Clear;
     FTemps := nil;
+    FLeakBox := 0;
+    FLeakLogs.Clear;
     for I := 0 to FBreakpoints.Count - 1 do
       with TDbgBreakpoint(FBreakpoints[I]) do
       begin
@@ -3784,23 +3193,15 @@ begin
     FDataDirty := False;
     FIgnoreAll := False;
     FCallStub := 0;                    // its memory went with the process
-    for I := 0 to FModules.Count - 1 do TObject(FModules[I]).Free;
-    FModules.Clear;
+    ClearModules;
     for I := 0 to FThreads.Count - 1 do TObject(FThreads[I]).Free;
     FThreads.Clear;
-    for I := 0 to FChildren.Count - 1 do
-    begin
-      if TDbgChild(FChildren[I]).Handle <> 0 then CloseHandle(TDbgChild(FChildren[I]).Handle);
-      TObject(FChildren[I]).Free;
-    end;
+    for I := 0 to FChildren.Count - 1 do TObject(FChildren[I]).Free;
     FChildren.Clear;
     FCurThread := nil;
     ForgetFrames;
     FStep.Active := False;
-    if FProcessHandle <> 0 then CloseHandle(FProcessHandle);
-    if FMainThreadHandle <> 0 then CloseHandle(FMainThreadHandle);
-    FProcessHandle := 0;
-    FMainThreadHandle := 0;
+    FTarget.ReleaseProcess;
   finally
     Unlock;
   end;
@@ -3813,7 +3214,7 @@ begin
   if FAttachPid <> 0 then Ok := AttachProcess else Ok := LaunchProcess;
   if not Ok then
   begin
-    CloseThreadDebugObject;
+    FTarget.EndDebugging;
     FStartResult := False;
     SetEvent(FStartEvent);
     Exit;
@@ -3836,7 +3237,7 @@ begin
         debugger (as Detach leaves it), the session ends below all the same }
       QueueError('debug loop', E);
       try
-        if FEventPending then ContinueDebugEvent(FContPid, FContTid, DBG_CONTINUE);
+        if FEventPending then FTarget.ContinueEvent(FContPid, FContTid, DBG_CONTINUE);
         FEventPending := False;
         if not FProcessGone then
         begin
@@ -3871,16 +3272,14 @@ var
 begin
   while not FProcessGone do
   begin
-    if not WaitForDebugEvent(DE, 100) then
+    if not NextEvent(DE, 100) then
     begin
       // timeout: housekeeping; make sure the process still exists
-      if WaitForSingleObject(FProcessHandle, 0) = WAIT_OBJECT_0 then
+      if FTarget.ProcessEnded(Code) then
       begin
         // the process is gone but its exit event has not been delivered: drain once more
-        if not WaitForDebugEvent(DE, 500) then
+        if not NextEvent(DE, 500) then
         begin
-          Code := 0;
-          GetExitCodeProcess(FProcessHandle, Code);
           FExitCode := Code;
           Break;
         end;
@@ -3915,7 +3314,7 @@ begin
     if FEventPending then
     begin
       if FCalled then Cont := DBG_CONTINUE;
-      ContinueDebugEvent(FContPid, FContTid, Cont);
+      FTarget.ContinueEvent(FContPid, FContTid, Cont);
     end;
     FEventPending := False;
     FCalled := False;
@@ -3937,7 +3336,7 @@ begin
       QueueLog(lkProcess, Format('Process Exit: Process %s (%d). Exit code: %d', [ExeBaseName, FProcessId,
         Integer(FExitCode)]));
     SessionCleanup;
-    CloseThreadDebugObject;
+    FTarget.EndDebugging;
   finally
     Lock;
     try
@@ -3953,31 +3352,6 @@ begin
 end;
 
 { ---------------------------------------------------------------- calls of the evaluator }
-
-{ 'TClass@Method' of every Delphi export of M ('@Unit@TClass@Method$signature') }
-procedure TDebugger.ExportKeys(M: TDbgModule);
-var
-  I, P: Integer;
-  S, Key: string;
-begin
-  if M.ExpKeys <> nil then Exit;
-  M.ExpKeys := TStringList.Create;
-  LoadExports(M);
-  for I := 0 to High(M.ExpByName) do
-  begin
-    S := ReadCStrRaw(M.Base + M.ExpByName[I], 256);
-    if (S = '') or (S[1] <> '@') then Continue;
-    P := Pos('$', S);
-    if P > 0 then S := Copy(S, 1, P - 1);
-    P := LastDelimiter('@', S);
-    if P <= 1 then Continue;
-    Key := Copy(S, P + 1, MaxInt);
-    S := Copy(S, 1, P - 1);
-    Key := Copy(S, LastDelimiter('@', S) + 1, MaxInt) + '@' + Key;
-    if M.ExpOrd[I] <= High(M.ExpFuncs) then M.ExpKeys.AddObject(Key, TObject(I));
-  end;
-  M.ExpKeys.Sorted := True;
-end;
 
 function TDebugger.FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal;
 var
@@ -4111,10 +3485,11 @@ const
   Stub: array[0..1] of Byte = ($CC, $CC);
 var
   Save, Ctx: TContext;
+  Kept: TDbgCall;
   Ret, Handler, SP, Code, Start, SEH, Frame, ExcObj: Cardinal;
   I: Integer;
   DE: TDebugEvent;
-  Cont, N: Cardinal;
+  Cont: Cardinal;
   Done, Ok: Boolean;
   Raised, ExcMsg: string;
 begin
@@ -4141,24 +3516,32 @@ begin
     end;
   if FCallStub = 0 then
   begin
-    FCallStub := Cardinal(VirtualAllocEx(FProcessHandle, nil, 4096, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-    if (FCallStub = 0) or not WriteProcessMemory(FProcessHandle, Pointer(FCallStub), @Stub, SizeOf(Stub), N) then
+    FCallStub := FTarget.AllocCode(Stub, SizeOf(Stub));
+    if FCallStub = 0 then
     begin
-      FCallStub := 0;
       Error := 'no memory for the call in the program';
       Exit;
     end;
-    FlushInstructionCache(FProcessHandle, Pointer(FCallStub), SizeOf(Stub));
   end;
   Ret := FCallStub;
   Handler := FCallStub + 1;
   FillChar(Save, SizeOf(Save), 0);
   Save.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT or CONTEXT_DEBUG_REGISTERS;
-  if not GetThreadContext(T.Handle, Save) or not ReadMemRaw(T.TLB, SEH, 4) then
+  if not FTarget.GetContext(T.ThreadId, Save) or not ReadMemRaw(T.TLB, SEH, 4) then
   begin
     Error := SysErrorMessage(GetLastError);
     Exit;
   end;
+  { what a remote debugger's agent needs to end the call and put the thread back when the connection goes while it
+    runs }
+  Kept.Tid := T.ThreadId;
+  Kept.Ret := Ret;
+  Kept.Handler := Handler;
+  Kept.TLB := T.TLB;
+  Kept.SEH := SEH;
+  Kept.Ctx := Save;
+  Kept.Ctx.Dr6 := 0;
+  FTarget.KeepCallOnDetach(Kept);
   { the call's exception frame (the one before, the handler), the stack arguments, the return
     address - each written; fs:[0] last, only when they are there }
   SP := (Save.Esp - $2000) and not 15;
@@ -4175,6 +3558,8 @@ begin
   if not Ok then
   begin
     Error := 'the call cannot be written to the thread''s stack';
+    Kept.Tid := 0;
+    FTarget.KeepCallOnDetach(Kept);
     Exit;
   end;
   Ctx := Save;
@@ -4187,10 +3572,12 @@ begin
   Ctx.Dr6 := 0;
   Ctx.Dr7 := 0;
   Ctx.ContextFlags := CONTEXT_FULL or CONTEXT_DEBUG_REGISTERS;
-  if not SetThreadContext(T.Handle, Ctx) then
+  if not FTarget.SetContext(T.ThreadId, Ctx) then
   begin
     Error := SysErrorMessage(GetLastError);
     WriteMemRaw(T.TLB, SEH, 4);
+    Kept.Tid := 0;
+    FTarget.KeepCallOnDetach(Kept);
     Exit;
   end;
   SuspendOthers(T);
@@ -4199,7 +3586,7 @@ begin
   try
     if FEventPending then
     begin
-      if not ContinueDebugEvent(FContPid, FContTid, DBG_CONTINUE) then
+      if not FTarget.ContinueEvent(FContPid, FContTid, DBG_CONTINUE) then
       begin
         Error := 'the thread cannot run the call: ' + SysErrorMessage(GetLastError);
         Exit;
@@ -4210,12 +3597,18 @@ begin
     Start := GetTickCount;
     Done := False;
     repeat
-      if not WaitForDebugEvent(DE, 100) then
+      if not NextEvent(DE, 100) then
       begin
-        if GetTickCount - Start > CallTimeout then
+        if FTarget.ProcessEnded(Code) then
+        begin
+          // gone before its exit event came, or a remote debugger's connection lost: the debug loop sees to it
+          Error := 'the program ended in the call';
+          Done := True;
+        end
+        else if GetTickCount - Start > CallTimeout then
         begin
           // it does not return: T is held where it is until the program goes on, nothing is pending
-          if SuspendThread(T.Handle) <> $FFFFFFFF then
+          if FTarget.SuspendThread(T.ThreadId) then
           begin
             Inc(T.SuspendCount);
             T.HeldByCall := True;
@@ -4238,7 +3631,7 @@ begin
         begin
           FillChar(Ctx, SizeOf(Ctx), 0);
           Ctx.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT;
-          if GetThreadContext(T.Handle, Ctx) then
+          if FTarget.GetContext(T.ThreadId, Ctx) then
           begin
             EAX := Ctx.Eax;
             EDX := Ctx.Edx;
@@ -4251,7 +3644,7 @@ begin
           (Code = EXC_INVALID_HANDLER) then
         begin
           { the call's frame was reached: its handler ran - or, in a program with DEP (NX
-            compatible: D7 Studio's modern program header), Windows refused it, a handler outside
+            compatible: D6 Studio's modern program header), Windows refused it, a handler outside
             a module (FCallStub), and raised this instead; the exception that got there is Raised }
           if Raised = '' then Raised := 'an exception';
           Error := 'the call raised ' + Raised;
@@ -4305,7 +3698,7 @@ begin
       end;
       if not Done then
       begin
-        ContinueDebugEvent(DE.dwProcessId, DE.dwThreadId, Cont);
+        FTarget.ContinueEvent(DE.dwProcessId, DE.dwThreadId, Cont);
         FEventPending := False;
       end;
     until Done;
@@ -4313,8 +3706,10 @@ begin
     FInCall := False;
     Save.Dr6 := 0;
     Save.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT or CONTEXT_DEBUG_REGISTERS;
-    SetThreadContext(T.Handle, Save);
+    FTarget.SetContext(T.ThreadId, Save);
     WriteMemRaw(T.TLB, SEH, 4);
+    Kept.Tid := 0;
+    FTarget.KeepCallOnDetach(Kept);
     ResumeOthers(T);
   end;
 end;
@@ -4359,24 +3754,6 @@ begin
   end;
 end;
 
-{ the text of an OutputDebugString of process H (ANSI or UTF-16), without its line break }
-function DebugStringOf(H: THandle; const DS: TOutputDebugStringInfo): string;
-var
-  Buf: array of Byte;
-  Len: Integer;
-  Done: Cardinal;
-begin
-  Result := '';
-  Len := DS.nDebugStringLength;
-  if Len <= 0 then Exit;
-  if DS.fUnicode <> 0 then Len := Len * 2;
-  SetLength(Buf, Len + 4);
-  FillChar(Buf[0], Length(Buf), 0);
-  ReadProcessMemory(H, DS.lpDebugStringData, @Buf[0], Len, Done);
-  if DS.fUnicode <> 0 then Result := WideToAnsi(PWideChar(@Buf[0])) else Result := ProgramText(PChar(@Buf[0]));
-  while (Result <> '') and (Result[Length(Result)] in [#13, #10]) do SetLength(Result, Length(Result) - 1);
-end;
-
 function TDebugger.FindChild(Pid: Cardinal): TDbgChild;
 var
   I: Integer;
@@ -4403,11 +3780,8 @@ begin
       begin
         C := TDbgChild.Create;
         C.Pid := DE.dwProcessId;
-        DuplicateHandle(GetCurrentProcess, DE.CreateProcessInfo.hProcess, GetCurrentProcess, @C.Handle,
-          0, False, DUPLICATE_SAME_ACCESS);
-        C.Name := ModuleFileFromHandle(DE.CreateProcessInfo.hFile);
+        C.Name := FEvFile;
         if C.Name = '' then C.Name := Format('process_%d', [C.Pid]);
-        if DE.CreateProcessInfo.hFile <> 0 then CloseHandle(DE.CreateProcessInfo.hFile);
         FChildren.Add(C);
         QueueLog(lkProcess, Format('Process Start: %s. Base Address: $%.8x. Process %s (%d)',
           [C.Name, Cardinal(DE.CreateProcessInfo.lpBaseOfImage), ExtractFileName(C.Name), C.Pid]));
@@ -4418,13 +3792,10 @@ begin
         QueueLog(lkProcess, Format('Process Exit: Process %s (%d). Exit code: %d',
           [ExtractFileName(C.Name), C.Pid, Integer(DE.ExitProcess.dwExitCode)]));
         FChildren.Remove(C);
-        if C.Handle <> 0 then CloseHandle(C.Handle);
         C.Free;
       end;
-    LOAD_DLL_DEBUG_EVENT:
-      if DE.LoadDll.hFile <> 0 then CloseHandle(DE.LoadDll.hFile);
     OUTPUT_DEBUG_STRING_EVENT:
-      if C <> nil then QueueLog(lkDebugString, DebugStringOf(C.Handle, DE.DebugString));
+      if C <> nil then QueueLog(lkDebugString, DebugStringText(DE.DebugString));
     EXCEPTION_DEBUG_EVENT:
       begin
         Code := DE.Exception.ExceptionRecord.ExceptionCode;
@@ -4445,7 +3816,6 @@ procedure TDebugger.PrepareDetach;
 var
   I: Integer;
   Loc: TBPLoc;
-  Ctx: TContext;
   T: TDbgThread;
 begin
   Lock;
@@ -4469,15 +3839,7 @@ begin
       T.AtBP := 0;
       T.SteppingOverBP := 0;
       T.HeldByCall := False;
-      ClearTrapFlag(T);
-      FillChar(Ctx, SizeOf(Ctx), 0);
-      Ctx.ContextFlags := CONTEXT_DEBUG_REGISTERS;
-      if GetThreadContext(T.Handle, Ctx) then
-      begin
-        Ctx.Dr6 := 0;
-        Ctx.Dr7 := 0;
-        SetThreadContext(T.Handle, Ctx);
-      end;
+      FTarget.ClearDebugState(T.ThreadId);
       ResumeAll(T);
     end;
   finally
@@ -4491,8 +3853,8 @@ procedure TDebugger.DetachProcesses;
 var
   I: Integer;
 begin
-  DebugActiveProcessStop(FProcessId);
-  for I := 0 to FChildren.Count - 1 do DebugActiveProcessStop(TDbgChild(FChildren[I]).Pid);
+  FTarget.DetachProcess(FProcessId);
+  for I := 0 to FChildren.Count - 1 do FTarget.DetachProcess(TDbgChild(FChildren[I]).Pid);
 end;
 
 procedure TDebugger.HandleEvent(var DE: TDebugEvent; var Cont: Cardinal);
@@ -4513,23 +3875,19 @@ begin
   case DE.dwDebugEventCode of
     CREATE_PROCESS_DEBUG_EVENT:
       begin
-        // an attached process: a handle of our own (the event's belongs to the system)
-        if FProcessHandle = 0 then
-          DuplicateHandle(GetCurrentProcess, DE.CreateProcessInfo.hProcess, GetCurrentProcess, @FProcessHandle,
-            0, False, DUPLICATE_SAME_ACCESS);
         T := TDbgThread.Create;
         T.ThreadId := DE.dwThreadId;
-        T.Handle := DE.CreateProcessInfo.hThread;
         T.TLB := Cardinal(DE.CreateProcessInfo.lpThreadLocalBase);
         T.StartAddr := Cardinal(DE.CreateProcessInfo.lpStartAddress);
         FThreads.Add(T);
         FMainThreadId := DE.dwThreadId;
+        Path := FExeName;
+        if FTarget.IsRemote then TakeRemoteExe(Cardinal(DE.CreateProcessInfo.lpBaseOfImage), Path);
         if (FExeInfo <> nil) and (FExeInfo.HasTD32 or FExeInfo.IsMap) then
-          M := AddModule(Cardinal(DE.CreateProcessInfo.lpBaseOfImage), FExeName, FExeInfo, False)
+          M := AddModule(Cardinal(DE.CreateProcessInfo.lpBaseOfImage), Path, FExeInfo, False)
         else
-          M := AddModule(Cardinal(DE.CreateProcessInfo.lpBaseOfImage), FExeName, nil, False);
-        if DE.CreateProcessInfo.hFile <> 0 then CloseHandle(DE.CreateProcessInfo.hFile);
-        SetDebugHook(M);
+          M := AddModule(Cardinal(DE.CreateProcessInfo.lpBaseOfImage), Path, nil, False);
+        PrepareModule(M);
         Lock;
         try
           ResolveAllBPs;
@@ -4541,13 +3899,12 @@ begin
           AddTemp(M.Base + FExeInfo.EntryRVA, 0, tcNone, 0, tpEntry);
         if FAttachPid <> 0 then S := 'Process Attach' else S := 'Process Start';
         QueueLog(lkProcess, Format('%s: %s. Base Address: $%.8x. Process %s (%d)',
-          [S, FExeName, M.Base, ExeBaseName, FProcessId]));
+          [S, Path, M.Base, ExeBaseName, FProcessId]));
       end;
     CREATE_THREAD_DEBUG_EVENT:
       begin
         T := TDbgThread.Create;
         T.ThreadId := DE.dwThreadId;
-        T.Handle := DE.CreateThread.hThread;
         T.TLB := Cardinal(DE.CreateThread.lpThreadLocalBase);
         T.StartAddr := Cardinal(DE.CreateThread.lpStartAddress);
         FThreads.Add(T);
@@ -4582,7 +3939,7 @@ begin
       FExitCode := DE.ExitProcess.dwExitCode;
     LOAD_DLL_DEBUG_EVENT:
       begin
-        Path := ModuleFileFromHandle(DE.LoadDll.hFile);
+        Path := FEvFile;
         if Path = '' then
         begin
           // fall back to the image name pointer in the debuggee
@@ -4599,16 +3956,15 @@ begin
           end;
         end;
         if Path = '' then Path := Format('module_%.8x', [Cardinal(DE.LoadDll.lpBaseOfDll)]);
-        if DE.LoadDll.hFile <> 0 then CloseHandle(DE.LoadDll.hFile);
-        Info := nil;
-        if FileExists(Path) and not SameText(ExtractFileExt(Path), '.drv') then
+        { another machine's module: the debug information of its file here, when that is the same build }
+        if not FTarget.IsRemote then Info := DebugInfoOf(Path)
+        else
         begin
-          // DLLs / packages built with -V carry their own TD32 information (or D7 Studio keeps it)
-          Info := TTD32Info.Create;
-          if not Info.LoadWithSide(Path) then FreeAndNil(Info);
+          S := LocalModule(Path, '', Cardinal(DE.LoadDll.lpBaseOfDll));
+          if S <> '' then Info := DebugInfoOf(S) else Info := nil;
         end;
         M := AddModule(Cardinal(DE.LoadDll.lpBaseOfDll), Path, Info, True);
-        SetDebugHook(M);
+        PrepareModule(M);
         if (Info <> nil) or HasBPKind(bkAddress) then
         begin
           Lock;
@@ -4638,7 +3994,7 @@ begin
       end;
     OUTPUT_DEBUG_STRING_EVENT:
       if DE.DebugString.nDebugStringLength > 0 then
-        QueueLog(lkDebugString, DebugStringOf(FProcessHandle, DE.DebugString));
+        QueueLog(lkDebugString, DebugStringText(DE.DebugString));
     EXCEPTION_DEBUG_EVENT:
       HandleException(DE, Cont);
   end;
@@ -4808,6 +4164,7 @@ begin
   SetEIP(T, Addr);
   T.AtBP := Addr;
   if not GetCtx(T, Ctx) then Exit;
+  if (Addr = FLeakBox) and LeakBoxHit(T, Ctx) then Exit;
   TI := FindTemp(Addr, T, Ctx);
   if TI >= 0 then
   begin
@@ -5082,35 +4439,15 @@ begin
   end;
 end;
 
-{ the image of a running process (Attach): the Unicode name, as a usable one }
-function ProcessImageName(Pid: Cardinal): string;
-var
-  H: THandle;
-  Buf: array[0..1023] of WideChar;
-  Size: DWORD;
-  W: WideString;
-begin
-  Result := '';
-  H := OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, Pid);
-  if H = 0 then Exit;
-  try
-    Size := Length(Buf);
-    if QueryFullProcessImageNameW(H, 0, Buf, Size) then
-    begin
-      SetString(W, Buf, Size);
-      Result := UsablePath(W);
-    end;
-  finally
-    CloseHandle(H);
-  end;
-end;
-
 function TDebugger.Attach(ProcessId: Cardinal): Boolean;
 var
   Name: string;
+  W: WideString;
 begin
   Result := False;
-  Name := ProcessImageName(ProcessId);
+  { the image of the running process: the Unicode name, as a usable one }
+  W := FTarget.ProcessImage(ProcessId);
+  if W <> '' then Name := UsablePath(W) else Name := '';
   if Name = '' then
   begin
     FLastError := Format('Cannot open process %d: %s', [ProcessId, SysErrorMessage(GetLastError)]);
@@ -5169,7 +4506,9 @@ begin
     end;
   end;
   FExeName := ExpandFileName(ExeName);
-  if not FileExists(FExeName) then
+  { a program of another machine: its file there may have none here (no debug information, unless
+    ModuleDirs holds the same build) }
+  if not FileExists(FExeName) and not FTarget.IsRemote then
   begin
     FLastError := 'File not found: ' + FExeName;
     Exit;
@@ -5254,19 +4593,23 @@ begin
   PostCommand(dcRunToLine);
 end;
 
+{ The flags are set before the break-in is asked for, never after: the debug thread may serve the pause
+  while BreakIn is still on its way (a remote target's request waits for the connection), and its
+  SyntheticPause marks the break-in thread's late int 3 to be swallowed (FBreakInPending) }
 procedure TDebugger.Pause;
 begin
-  if (FState <> dsRunning) or (FProcessHandle = 0) or FPauseRequested then Exit;
+  if (FState <> dsRunning) or not FTarget.HasProcess or FPauseRequested then Exit;
   FPauseTick := GetTickCount;
   FBreakInThreadId := 0;
+  FBreakInPending := False;       // a new request: no older break-in's int 3 is awaited any more
+  FPauseFallback := False;
   FPauseRequested := True;
-  if FPauseByBreakIn and DebugBreakProcess(FProcessHandle) then
+  if not (FPauseByBreakIn and FTarget.BreakIn) then
   begin
-    FPauseFallback := False;
-    FBreakInPending := False;
-  end
-  else
     FPauseFallback := True;       // the debug thread freezes the threads instead
+    { served already by the debug thread meanwhile: no break-in thread will come }
+    if not FPauseRequested then FBreakInPending := False;
+  end;
 end;
 
 { The program ends; the session ends with its exit event (evExit). A stand is over at once: the
@@ -5274,7 +4617,7 @@ end;
   process has gone (SessionCleanup) }
 procedure TDebugger.Stop;
 begin
-  if (FState = dsNone) and (FProcessHandle = 0) then Exit;
+  if (FState = dsNone) and not FTarget.HasProcess then Exit;
   Lock;
   try
     FTerminating := True;
@@ -5282,7 +4625,7 @@ begin
   finally
     Unlock;
   end;
-  if FProcessHandle <> 0 then TerminateProcess(FProcessHandle, 0);
+  FTarget.Terminate;
   SetEvent(FCmdEvent);
 end;
 
@@ -5336,7 +4679,7 @@ begin
   try
     FBreakpoints.Add(Result);
     try
-      if FProcessHandle <> 0 then ResolveBP(Result);
+      if FTarget.HasProcess then ResolveBP(Result);
     except
       Result.Valid := False;
     end;
@@ -5388,7 +4731,7 @@ begin
           for J := 0 to M.SrcPaths.Count - 1 do
             if (M.SrcPaths[J] <> '') and (M.SrcPaths[J][1] = '*') then M.SrcPaths[J] := '';
       end;
-      if FProcessHandle <> 0 then ResolveBP(Result);
+      if FTarget.HasProcess then ResolveBP(Result);
     except
       Result.Valid := False;
     end;
@@ -5463,7 +4806,7 @@ begin
     if FBreakpoints.IndexOf(BP) < 0 then Exit;
     BP.HitCount := 0;
     try
-      if FProcessHandle <> 0 then ResolveBP(BP);
+      if FTarget.HasProcess then ResolveBP(BP);
     except
       BP.Valid := False;
     end;
@@ -5553,13 +4896,33 @@ begin
 end;
 
 function TDebugger.ThreadHandle(ThreadId: Cardinal): THandle;
-var
-  T: TDbgThread;
 begin
   Lock;
   try
-    T := FindThread(ThreadId);
-    if T <> nil then Result := T.Handle else Result := 0;
+    if FindThread(ThreadId) <> nil then Result := FTarget.ThreadHandle(ThreadId) else Result := 0;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TDebugger.SetTarget(Value: TDbgTarget);
+begin
+  if Value = FTarget then Exit;
+  if FState <> dsNone then raise Exception.Create('the debugger''s machine cannot change during a session');
+  if FWorker <> nil then
+  begin
+    FWorker.WaitFor;
+    FreeAndNil(FWorker);
+  end;
+  FTarget.Free;
+  if Value = nil then FTarget := TDbgLocalTarget.Create else FTarget := Value;
+end;
+
+function TDebugger.ThreadContext(ThreadId: Cardinal; var Ctx: TContext): Boolean;
+begin
+  Lock;
+  try
+    Result := (FindThread(ThreadId) <> nil) and FTarget.GetContext(ThreadId, Ctx);
   finally
     Unlock;
   end;
@@ -5934,7 +5297,7 @@ begin
   if (FState <> dsPaused) or (FCurThread = nil) then Exit;
   FillChar(Ctx, SizeOf(Ctx), 0);
   Ctx.ContextFlags := CONTEXT_FLOATING_POINT;
-  if not GetThreadContext(FCurThread.Handle, Ctx) then Exit;
+  if not FTarget.GetContext(FCurThread.ThreadId, Ctx) then Exit;
   F.Control := Ctx.FloatSave.ControlWord and $FFFF;
   F.Status := Ctx.FloatSave.StatusWord and $FFFF;
   F.Tag := Ctx.FloatSave.TagWord and $FFFF;
@@ -6158,7 +5521,7 @@ var
   I: Integer;
 begin
   Result := False;
-  if (Lines = nil) or (FProcessHandle = 0) or (Count <= 0) then Exit;
+  if (Lines = nil) or not FTarget.HasProcess or (Count <= 0) then Exit;
   Result := DecodeAt(Addr, Count, Instrs);
   for I := 0 to High(Instrs) do Lines.Add(Format('%.8X  %s', [Instrs[I].Addr, Instrs[I].Text]));
 end;

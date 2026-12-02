@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdUndo;
 
-{ D7 Studio - the undo and redo steps of an editor (the form designer, the hex editor, the image
+{ D6 Studio - the undo and redo steps of an editor (the form designer, the hex editor, the image
   editor): two stacks of objects the stack owns. A step done goes onto the undo stack and empties
   the redo stack; beyond Limit steps the oldest goes. Undo takes the newest undo step out
   (TakeUndo) and puts on the redo stack what makes it again (AddRedo) - the same step for an

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 unit SdObjTreeView;
 
-{ D7 Studio - the Object TreeView: the components of the form of the active page, menu items, actions
+{ D6 Studio - the Object TreeView: the components of the form of the active page, menu items, actions
   and collection items with them, a placed frame's
   components under it. A view made once (TSdView: its tree, its menu and the actions only that menu
   has in the .dfm), docked by the IDE. The menu's Hide and Help
-  and the dock's commands at its end are the IDE's (TMainForm.CreatePanes, AddDockItems); Add Item
+  and the dock's commands at its end are the IDE's (TAppBuilder.CreatePanes, AddDockItems); Add Item
   and Delete are carried out by the IDE (OnCommand). The form does not take the name of Delphi's
   (TObjectTreeView): experts look for that class. }
 

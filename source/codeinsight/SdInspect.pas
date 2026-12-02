@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdInspect;
 
-{ D7 Studio - code inspections: Error Insight's warnings, code that compiles but is likely wrong or unclear, found in
+{ D6 Studio - code inspections: Error Insight's warnings, code that compiles but is likely wrong or unclear, found in
   the routines' bodies of a text without errors.
   - Likely bugs: an object a routine makes and frees with statements between and no try ... finally around them;
     raise of a typecast (raise EFoo('x'), not EFoo.Create); Format's literal format and its arguments that do not
@@ -282,6 +282,7 @@ type
     procedure Add(Kind: TInspection; Start, Len: Integer; const Msg: string);
     function KindOf(Tok: Integer): TCIKind;
     procedure AskKinds;
+    function TryPart(I: Integer; out K, EndOfs: Integer): Boolean;
     procedure FindParts;
     function BodyTokens(R: Integer; out A, B: Integer): Boolean;
     function HasComment(A, B: Integer): Boolean;
@@ -388,23 +389,37 @@ begin
   Result := (Pos('//', T) > 0) or (Pos('{', T) > 0) or (Pos('(*', T) > 0);
 end;
 
+{ the block word I is a try statement's finally or except, its statement closed: K its token, EndOfs where the
+  statement's end begins }
+function TInspector.TryPart(I: Integer; out K, EndOfs: Integer): Boolean;
+var
+  O: Integer;
+begin
+  Result := False;
+  K := -1;
+  EndOfs := -1;
+  if (Bl.Words[I].Role <> wrMiddle) or (Bl.Words[I].Kind <> bkTry) then Exit;
+  O := Bl.Words[I].Opener;
+  if (O < 0) or (Bl.Words[O].Closer < 0) then Exit;
+  K := RT.FirstAt(Bl.Words[I].Start);
+  if not (RT.IsKw(K, kwFinally) or RT.IsKw(K, kwExcept)) then Exit;
+  EndOfs := Bl.Words[Bl.Words[O].Closer].Start;
+  Result := True;
+end;
+
 procedure TInspector.FindParts;
 var
-  I, O, N, K: Integer;
+  I, N, K, E: Integer;
 begin
   N := 0;
   for I := 0 to Bl.WordCount - 1 do
   begin
-    if (Bl.Words[I].Role <> wrMiddle) or (Bl.Words[I].Kind <> bkTry) then Continue;
-    O := Bl.Words[I].Opener;
-    if (O < 0) or (Bl.Words[O].Closer < 0) then Continue;
-    K := RT.FirstAt(Bl.Words[I].Start);
-    if not (RT.IsKw(K, kwFinally) or RT.IsKw(K, kwExcept)) then Continue;
+    if not TryPart(I, K, E) then Continue;
     SetLength(PartStarts, N + 1);
     SetLength(PartEnds, N + 1);
     SetLength(PartFinally, N + 1);
     PartStarts[N] := RT.EndOf(K);
-    PartEnds[N] := Bl.Words[Bl.Words[O].Closer].Start;
+    PartEnds[N] := E;
     PartFinally[N] := RT.IsKw(K, kwFinally);
     Inc(N);
   end;
@@ -825,16 +840,14 @@ end;
   Continue not of a loop inside it) }
 procedure TInspector.TryParts;
 var
-  I, O, A, B, K: Integer;
+  I, A, B, K, E: Integer;
   Empty, Loop: Boolean;
 begin
   for I := 0 to Bl.WordCount - 1 do
   begin
-    if (Bl.Words[I].Role <> wrMiddle) or (Bl.Words[I].Kind <> bkTry) then Continue;
-    O := Bl.Words[I].Opener;
-    if (O < 0) or (Bl.Words[O].Closer < 0) then Continue;
-    A := RT.FirstAt(Bl.Words[I].Start) + 1;
-    B := RT.FirstAt(Bl.Words[Bl.Words[O].Closer].Start);
+    if not TryPart(I, K, E) then Continue;
+    A := K + 1;
+    B := RT.FirstAt(E);
     if RT.IsKw(A - 1, kwExcept) then
     begin
       Empty := True;
@@ -851,7 +864,7 @@ begin
         if RT.IsSy(K, sySemicolon) or RT.IsKw(K, kwElse) or RT.IsKw(K, kwBegin) or RT.IsKw(K, kwEnd) then Inc(K)
         else Empty := False;
       end;
-      if Empty and not HasComment(RT.EndOf(A - 1), Bl.Words[Bl.Words[O].Closer].Start) then
+      if Empty and not HasComment(RT.EndOf(A - 1), E) then
         Add(inEmptyExcept, RT.T[A - 1].Start, RT.T[A - 1].Len, SEmptyExcept);
     end
     else if RT.IsKw(A - 1, kwFinally) then

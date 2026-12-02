@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdListDlg;
 
-{ D7 Studio - a list to choose from: View Unit, View Form, Remove From Project, component classes
+{ D6 Studio - a list to choose from: View Unit, View Form, Remove From Project, component classes
   with their palette icons (View | Component List, the components of a package). The filter box above the list keeps the rows that hold
   its text (or match its mask with * and ?), those that start with it first; the arrow keys move in
   the list while it has the focus. OK (or a double click on a row) takes the row chosen. }

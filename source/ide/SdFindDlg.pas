@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFindDlg;
 
-{ D7 Studio - the Find Text dialog (Search | Find). }
+{ D6 Studio - the Find Text dialog (Search | Find). }
 
 interface
 

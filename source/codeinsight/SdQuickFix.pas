@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdQuickFix;
 
-{ D7 Studio - quick fixes of Error Insight's errors (Edit | Quick Fix, Alt+Enter; the light bulb in the
+{ D6 Studio - quick fixes of Error Insight's errors (Edit | Quick Fix, Alt+Enter; the light bulb in the
   code editor's gutter; the Error List's menu): what can be done about an error, by its message.
   - Undeclared identifier: a declared name spelled almost the same, the units that declare it (into
     the uses clause), a local variable or a field of the class (the refactorings' Declare Variable /

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdImageTextDlg;
 
-{ D7 Studio - the image editor's text tool: the text (lines), its font
+{ D6 Studio - the image editor's text tool: the text (lines), its font
   (the font dialog; kept for the next time) and Smooth edges - an image of 32 bits takes the text
   with its edges blended, other images whole pixels. }
 

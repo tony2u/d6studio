@@ -1,6 +1,48 @@
 [FileVersion]
 Version=6.0
 
+[Parameters]
+RunParams=
+HostApplication=
+Launcher=
+UseLauncher=0
+DebugCWD=
+RemotePath=
+RemoteHost=
+RemoteParams=
+RemoteDebug=0
+
+[Version Info]
+IncludeVerInfo=1
+AutoIncBuild=0
+MajorVer=1
+MinorVer=5
+Release=0
+Build=0
+Debug=0
+PreRelease=0
+Special=0
+Private=0
+DLL=0
+Locale=1033
+CodePage=1252
+
+[D6 Studio]
+TargetExt=
+Platform=Win32
+ThemeManifest=1
+Utf8CodePage=1
+WindowsXP=0
+IncludeSystemVars=1
+DpiAwareness=PerMonitorV2
+ExecutionLevel=asInvoker
+DebugDCUs=0
+ModernHeader=1
+ObjNamespaces=0
+ObjExportAll=0
+ReportMemoryLeaks=1
+ExceptionReports=0
+
 [Compiler]
 A=8
 B=0
@@ -103,46 +145,6 @@ Conditionals=
 DebugSourceDirs=
 UsePackages=1
 
-[Parameters]
-RunParams=
-HostApplication=
-Launcher=
-UseLauncher=0
-DebugCWD=
-RemotePath=
-RemoteHost=
-RemoteParams=
-RemoteDebug=0
-
-[Version Info]
-IncludeVerInfo=1
-AutoIncBuild=0
-MajorVer=1
-MinorVer=1
-Release=0
-Build=2
-Debug=0
-PreRelease=0
-Special=0
-Private=0
-DLL=0
-Locale=1033
-CodePage=1252
-
-[D6 Studio]
-DebugDCUs=0
-ObjNamespaces=0
-ObjExportAll=0
-TargetExt=
-Platform=Win32
-ThemeManifest=1
-Utf8CodePage=1
-ModernHeader=1
-WindowsXP=0
-IncludeSystemVars=1
-DpiAwareness=PerMonitorV2
-ExecutionLevel=asInvoker
-
 [HistoryLists\hlOutputDirectorry]
 Count=1
 Item0=..\bin
@@ -154,13 +156,11 @@ Item0=..\dcu
 [Version Info Keys]
 CompanyName=
 FileDescription=D6 Studio
-FileVersion=1.1.0.2
+FileVersion=1.5.0.0
 InternalName=D6Studio
 LegalCopyright=
 LegalTrademarks=
 OriginalFilename=D6Studio.exe
 ProductName=D6 Studio
-ProductVersion=1.0.0.0
+ProductVersion=1.5.0.0
 Comments=
-
-

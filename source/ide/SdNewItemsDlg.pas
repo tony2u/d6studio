@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdNewItemsDlg;
 
-{ D7 Studio - Delphi 7's New Items, File | New | Other: the
+{ D6 Studio - Delphi 7's New Items, File | New | Other: the
   page New with the wizards and the pages of Delphi's Object Repository (Delphi32.dro: forms,
   dialogs, projects, data modules); and the
   page of the open project with its forms; Copy / Inherit / Use for a form of the repository,
@@ -25,7 +25,7 @@ uses
 type
   TNewItemKind = (nkApplication, nkBatchFile, nkComponent, nkConsole, nkDataModule, nkDll, nkForm,
     nkFrame, nkPackage, nkText, nkThread, nkUnit, nkFormTemplate, nkProjectTemplate, nkProjectForm,
-    nkWizard);
+    nkWizard, nkTestProject, nkTestCase);
   { a form of the repository is copied into the project, inherited from, or used as it is }
   TNewItemMode = (nmCopy, nmInherit, nmUse);
 
@@ -88,7 +88,7 @@ uses
 const
   NewPage = 'New';
   WizardsPage = 'Wizards';
-  NewItems: array[0..11] of record N: string; K: TNewItemKind; I: TSdIcon end = (
+  NewItems: array[0..13] of record N: string; K: TNewItemKind; I: TSdIcon end = (
     (N: 'Application'; K: nkApplication; I: iiProject),
     (N: 'Batch File'; K: nkBatchFile; I: iiBatchFile),
     (N: 'Component'; K: nkComponent; I: iiNonVisual),
@@ -98,11 +98,13 @@ const
     (N: 'Form'; K: nkForm; I: iiForm),
     (N: 'Frame'; K: nkFrame; I: iiFrameTool),
     (N: 'Package'; K: nkPackage; I: iiPmPackage),
+    (N: 'Test Case'; K: nkTestCase; I: iiTestCase),
+    (N: 'Test Project'; K: nkTestProject; I: iiTestProject),
     (N: 'Text'; K: nkText; I: iiTextFile),
     (N: 'Thread Object'; K: nkThread; I: iiThread),
     (N: 'Unit'; K: nkUnit; I: iiUnit));
 
-  { the wizards of Delphi 7's own packages, by name: D7 Studio's icon in place of the package's glyph
+  { the wizards of Delphi 7's own packages, by name: D6 Studio's icon in place of the package's glyph
     (any other: iiWizard) }
   DelphiWizards: array[0..3] of record N: string; I: TSdIcon end = (
     (N: 'Service'; I: iiService),
@@ -111,7 +113,7 @@ const
     (N: 'XML Data Binding'; I: iiXmlBinding));
 
 { the icon for a wizard of one of Delphi 7's own packages (its code in a package of Delphi's Bin - a
-  Delphi 1-3 expert's that D7 Studio wraps too); False for any other wizard, which keeps its glyph }
+  Delphi 1-3 expert's that D6 Studio wraps too); False for any other wizard, which keeps its glyph }
 function DelphiWizardIcon(const W: IOTARepositoryWizard; const Name: string; var Icon: TSdIcon): Boolean;
 var
   M: HMODULE;
@@ -173,7 +175,7 @@ begin
       It.Page := R.Values['Page'];
       if It.Page = '' then It.Page := 'Forms';
       It.Description := R.Values['Description'];
-      { an icon file of Delphi's folder is Delphi's own: the item gets D7 Studio's }
+      { an icon file of Delphi's folder is Delphi's own: the item gets D6 Studio's }
       It.IconFile := ExpandDelphiMacros(R.Values['Icon']);
       if (It.IconFile <> '') and PathIsUnder(ExpandFileName(It.IconFile), DelphiRoot) then It.IconFile := '';
       if Pages.IndexOf(It.Page) < 0 then Pages.Add(It.Page);
@@ -181,7 +183,7 @@ begin
     end;
     { the experts' repository wizards (Delphi 1-3's form and project experts among them): on
       their page - none: Wizards, as in Delphi 7; New: after Delphi's items there -, without an
-      icon of their own the form's; those of Delphi 7's own packages with D7 Studio's icons }
+      icon of their own the form's; those of Delphi 7's own packages with D6 Studio's icons }
     AtNew := High(NewItems) + 1;
     Wizards := TInterfaceList.Create;
     try

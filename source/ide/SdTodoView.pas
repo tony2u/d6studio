@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,12 +9,12 @@
 
 unit SdTodoView;
 
-{ D7 Studio - the To-Do List view (Delphi 7's TToDoListWindow): the items of the To-Do List
+{ D6 Studio - the To-Do List view (Delphi 7's TToDoListWindow): the items of the To-Do List
   (SdTodo's TSdTodoList, which the IDE collects) with their check boxes, the sorted column's arrow,
   the whole text of a cut cell as a hint, the local menu and the actions only that menu has. A
   view made once (TSdView: its list, menu and actions in the .dfm), docked by the IDE. What needs the IDE - the items' files, the project, the experts' To-Do
   managers - goes through Host (TTodoHost); the dock's commands at the menu's end are the IDE's
-  (TMainForm.AddDockItems). }
+  (TAppBuilder.AddDockItems). }
 
 interface
 
@@ -458,7 +458,7 @@ begin
   aTodoCopyHtml.Enabled := aTodoCopyText.Enabled;           // Delphi's: as Copy As | Text
 end;
 
-{ Open, Add, Edit, Delete: an expert's item through its expert, D7 Studio's through the IDE }
+{ Open, Add, Edit, Delete: an expert's item through its expert, D6 Studio's through the IDE }
 procedure TTodoListView.ItemCommand(Sender: TObject);
 var
   It: TSdTodoItem;
@@ -466,7 +466,7 @@ begin
   It := SelectedItem;
   if Sender = aTodoOpen then
   begin
-    { an expert's item: its Show; D7 Studio's: the line of its comment }
+    { an expert's item: its Show; D6 Studio's: the line of its comment }
     if (It <> nil) and (It.Ext <> nil) then FHost.ExpertCommand(It, taShow) else TodoListDblClick(TodoList);
   end
   else if Sender = aTodoAdd then FHost.Add

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCodeLens;
 
-{ D7 Studio - Code Lens: how many places name each declaration of a unit - its routines and methods (counted
+{ D6 Studio - Code Lens: how many places name each declaration of a unit - its routines and methods (counted
   where they are implemented), its types, its classes' and records' fields and properties, its constants and
   variables -, in the unit itself and in the project's units that use it.
   A declaration is known by its path - 'TFOO.BAR' -, not by its place: the counts of another unit
@@ -51,6 +51,8 @@ type
     FCount: Integer;
     procedure Add(Ofs: Integer; const Path: string);
     procedure Collect(Tab: TSymTable; const Prefix: string);
+    function Compare(I, J: Integer): Integer;
+    procedure Swap(I, J: Integer);
     procedure Sort;
   public
     constructor Create(U: TUnitInfo);
@@ -101,7 +103,7 @@ function NormName(const FileName: string): string;
 implementation
 
 uses
-  SdPasLex, SdRefactor;
+  SdPasLex, SdRefactor, SdHash;
 
 type
   TLensEntry = class
@@ -199,35 +201,23 @@ begin
       Collect(S.TypeDesc.Members, P + '.');
   end;
 end;
-procedure TPathMap.Sort;
-
-  procedure QSort(L, R: Integer);
-  var
-    I, J, P, T: Integer;
-    S: string;
-  begin
-    repeat
-      I := L;
-      J := R;
-      P := FOfs[(L + R) shr 1];
-      repeat
-        while FOfs[I] < P do Inc(I);
-        while FOfs[J] > P do Dec(J);
-        if I <= J then
-        begin
-          T := FOfs[I]; FOfs[I] := FOfs[J]; FOfs[J] := T;
-          S := FPaths[I]; FPaths[I] := FPaths[J]; FPaths[J] := S;
-          Inc(I);
-          Dec(J);
-        end;
-      until I > J;
-      if L < J then QSort(L, J);
-      L := I;
-    until I >= R;
-  end;
-
+function TPathMap.Compare(I, J: Integer): Integer;
 begin
-  if FCount > 1 then QSort(0, FCount - 1);
+  Result := FOfs[I] - FOfs[J];
+end;
+
+procedure TPathMap.Swap(I, J: Integer);
+var
+  T: Integer;
+  S: string;
+begin
+  T := FOfs[I]; FOfs[I] := FOfs[J]; FOfs[J] := T;
+  S := FPaths[I]; FPaths[I] := FPaths[J]; FPaths[J] := S;
+end;
+
+procedure TPathMap.Sort;
+begin
+  QuickSort(0, FCount - 1, Compare, Swap);
 end;
 
 function TPathMap.PathAt(Ofs: Integer): string;

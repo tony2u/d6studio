@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormatter;
 
-{ D7 Studio - the source formatter.
+{ D6 Studio - the source formatter.
 
   Pascal (.pas, .dpr, .dpk, .inc) by the options of RAD Studio's Delphi formatter - their names,
   values and the presets Default, Compact and Wide - without its right-margin wrapping; form
@@ -122,7 +122,7 @@ const
   { CAPITALIZATION }
   caAsIs = 0; caLower = 1; caUpper = 2; caFirstUpper = 3; caFirstOccurrence = 4;
 
-  { RAD Studio's presets (bin\config\Formatter_Default / _Compact / _Wide.config). D7 Studio does
+  { RAD Studio's presets (bin\config\Formatter_Default / _Compact / _Wide.config). D6 Studio does
     not wrap at a right margin, so what RAD Studio joins only because its wrapping breaks it again
     is kept as it is: Keep user line breaks, and "As is" for the parameter lists, the function
     result, the inheritance lists and the uses / label lists where RAD Studio says No. }
@@ -213,7 +213,7 @@ const
     (Key: 'AlignMaxUnalignedLines'; Kind: vkInt; Values: (0, 0, 0); Min: 0; Max: 10));
 
 type
-  { a preset that comes with D7 Studio: a base (another one, or RAD Studio's of Preset) and the
+  { a preset that comes with D6 Studio: a base (another one, or RAD Studio's of Preset) and the
     options it changes, "Key=Value;..." with RAD Studio's names and values }
   TFmtBuiltinPreset = record
     Name: string;
@@ -273,7 +273,7 @@ function FmtValueToText(F: TFmtOption; V: Integer): string;
 function FmtValueFromText(F: TFmtOption; const S: string; var V: Integer): Boolean;
 { RAD Studio's formatter profile (Formatter.config, XML): the Delphi options of Text into O (the
   others stay) - Count: how many were read; and O as a whole profile (with RAD Studio's defaults
-  for what D7 Studio does not offer: right margin, line break characters, generics, anonymous
+  for what D6 Studio does not offer: right margin, line break characters, generics, anonymous
   methods) }
 procedure FmtFromRadConfig(const Text: string; var O: TFmtValues; var Count: Integer);
 function FmtToRadConfig(const O: TFmtValues): string;
@@ -695,7 +695,7 @@ begin
     else Cat := 'DelphiAlign';
     Line(FmtOptionInfo[F].Key, TypeName(FmtOptionInfo[F].Kind), Cat, FmtValueToText(F, O[F]));
   end;
-  { RAD Studio's options that D7 Studio does not offer, at RAD Studio's defaults }
+  { RAD Studio's options that D6 Studio does not offer, at RAD Studio's defaults }
   Line('RightMargin', 'System.Int32', 'DelphiLinebreaks', '80');
   Line('LineBreak', 'Borland.Together.OpenAPI3.Config.LF_TYPE', 'DelphiLinebreaks', 'SystemDefault');
   Line('TemplateBracketSpaces', 'System.Boolean', 'DelphiSpaces', 'False');
@@ -1170,7 +1170,7 @@ begin
   end;
   if T.IsDir then Directive(I);
   // the comments of a uses clause are kept as they are: in a project file the comment after a
-  // unit names its form for Delphi (and for D7 Studio)
+  // unit names its form for Delphi (and for D6 Studio)
   if (Top.Kind = frDecl) and (Top.Sub = Ord(kwUses)) then T.Flags := T.Flags or tfNoCase;
   if (I > 0) and (T.NL = 0) then Exit;             // at the end of a line: no indent
   { (a directive that stands alone on its line in the output goes to the left margin and has the

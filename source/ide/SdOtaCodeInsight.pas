@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,14 +9,14 @@
 
 unit SdOtaCodeInsight;
 
-{ D7 Studio - code insight of the Open Tools API: IOTACodeInsightServices, Delphi
-  7's kibitz manager (coreide70's Codcmplt) over D7 Studio's editor pages.
+{ D6 Studio - code insight of the Open Tools API: IOTACodeInsightServices, Delphi
+  7's kibitz manager (coreide70's Codcmplt) over D6 Studio's editor pages.
 
-  * The managers: index 0 is D7 Studio's own code insight as Delphi's Pascal manager
+  * The managers: index 0 is D6 Studio's own code insight as Delphi's Pascal manager
     (TSdPascalCIManager, 'Borland.CodeInsight.Pascal'); experts add theirs. The manager of a file
     is chosen as Delphi chooses it, at each invocation: from the newest down, the first that
-    handles the file and is enabled - so an expert's manager for .pas files replaces D7 Studio's
-    own, and an expert may switch the built-in one off. The built-in one chosen: D7 Studio's own
+    handles the file and is enabled - so an expert's manager for .pas files replaces D6 Studio's
+    own, and an expert may switch the built-in one off. The built-in one chosen: D6 Studio's own
     code insight runs as it always does (its triggers, its list, its hints; its methods are
     there for experts that call it); an expert's: a session below; none: nothing. A removed
     manager's index stays taken (GetCodeInsightManager gives an empty manager for it): Delphi
@@ -48,8 +48,8 @@ unit SdOtaCodeInsight;
 
 interface
 
-uses SdOtaD7,
-  Windows, Messages, SysUtils, Classes, Graphics, ToolsAPI, SdOtaCore, SdEditorPage,
+uses
+  Windows, Messages, SysUtils, Classes, Graphics, ToolsAPI, SdOtaD7, SdOtaCore, SdEditorPage,
   SdCompletion;
 
 type
@@ -59,7 +59,7 @@ type
   private
     FManagers: TSdNotifierList;          // IOTACodeInsightManager by index (a package's that went: a hole)
     FHtml: IOTACodeInsightManager;       // Delphi 7's markup manager (TSdHtmlCIManager), index 0 at the start
-    FBuiltIn: IOTACodeInsightManager;    // D7 Studio's own (TSdPascalCIManager), index 1 at the start
+    FBuiltIn: IOTACodeInsightManager;    // D6 Studio's own (TSdPascalCIManager), index 1 at the start
     FBuiltInObj: TObject;
     FRemoved: IOTACodeInsightManager;    // what a removed manager's index gives
     FViewer: IOTACodeInsightViewer;
@@ -149,7 +149,7 @@ type
   end;
 
 { the page's code insight for the main window's TIDEServices (SdEditorPage's CI methods): without
-  the services nothing is taken and D7 Studio's own code insight runs }
+  the services nothing is taken and D6 Studio's own code insight runs }
 function OtaCIInvoke(Page: TEditorPage; Key: Char; Pos: Integer): Boolean;
 function OtaCIOwnAllowed(Page: TEditorPage): Boolean;
 function OtaCIKeyDown(Page: TEditorPage; var Key: Word; Shift: TShiftState): Boolean;
@@ -186,7 +186,7 @@ type
     procedure RowBrowse(Index: Integer); override;
   end;
 
-  { the list shown, as IOTACodeInsightViewer: an expert's (the session's) or D7 Studio's own }
+  { the list shown, as IOTACodeInsightViewer: an expert's (the session's) or D6 Studio's own }
   TSdCIViewer = class(TInterfacedObject, IOTACodeInsightViewer)
   private
     function ChosenRow(out Own: Boolean): Integer;
@@ -228,7 +228,7 @@ type
   end;
 
   { Delphi 7's first manager, for markup files (Borland.CodeInsight.HTML, "Markup Language";
-    measured): D7 Studio has no code insight of theirs - it offers nothing }
+    measured): D6 Studio has no code insight of theirs - it offers nothing }
   TSdHtmlCIManager = class(TSdRemovedCIManager, IOTACodeInsightManager)
   private
     FEnabled: Boolean;
@@ -241,7 +241,7 @@ type
     function HandlesFile(const AFileName: string): Boolean;
   end;
 
-  { D7 Studio's own code insight as Delphi's Pascal manager (delphide70's TPascalKibitzManager):
+  { D6 Studio's own code insight as Delphi's Pascal manager (delphide70's TPascalKibitzManager):
     its name, its switch, the files it takes and Delphi's answers; its data - the list, the
     parameters, the hint, the declaration - from SdCodeInsight at the caret of the edit view
     (GetEditView: also a query context's) }
@@ -1046,7 +1046,7 @@ begin
   FParams := PL;
   Anchor := EditPosToOffset(Ed, EdPos);
   P := Ed.ScreenPointBelow(Anchor);
-  { an expert's hints: its own language, no documentation of D7 Studio's }
+  { an expert's hints: its own language, no documentation of D6 Studio's }
   ParamHint.SetDoc(NoDocComment, -1);
   ParamHint.ShowHints(P, Hints, Sel, Ed.TextHeight + 4, Delim + ' ');
   FParamShown := True;
@@ -1299,7 +1299,7 @@ end;
 { ---------------------------------------------------------------- IOTACodeInsightServices }
 
 { a query context's view; else the session's page's; else the active page's - focused or not
-  (D7 Studio's editor may not have the focus while an expert works with it) }
+  (D6 Studio's editor may not have the focus while an expert works with it) }
 procedure TSdOtaCodeInsightServices.GetEditView(out EditView: IOTAEditView);
 var
   P: TEditorPage;
@@ -1335,7 +1335,7 @@ begin
     CodeInsightManager := nil;
 end;
 
-{ the session ends without Done, and D7 Studio's own list and hint close }
+{ the session ends without Done, and D6 Studio's own list and hint close }
 procedure TSdOtaCodeInsightServices.CancelCodeInsightProcessing;
 var
   P: TEditorPage;
@@ -1390,7 +1390,7 @@ begin
 end;
 
 { Delphi's: not while a query context is set, nor outside an invocation (its editor is then
-  none); Replace: the token at the caret (the manager's characters; D7 Studio's own list: an
+  none); Replace: the token at the caret (the manager's characters; D6 Studio's own list: an
   identifier's) - one undo step, the caret after the text }
 procedure TSdOtaCodeInsightServices.InsertText(const Str: string; Replace: Boolean);
 var
@@ -1604,7 +1604,7 @@ end;
 
 { ---------------------------------------------------------------- TSdCIViewer }
 
-{ the list shown: an expert's or D7 Studio's own }
+{ the list shown: an expert's or D6 Studio's own }
 function ListUp: Boolean;
 begin
   Result := (CIServices <> nil) and (CompletionPopup <> nil) and
@@ -1634,7 +1634,7 @@ end;
 
 { the row an expert's viewer sees chosen (Delphi 7's, measured): text typed, its exact match - none
   else -, no text, the row chosen; none of a list whose rows the expert draws
-  (INTACustomDrawCodeInsightViewer: Delphi 7's list has no text of theirs). Own: D7 Studio's own list;
+  (INTACustomDrawCodeInsightViewer: Delphi 7's list has no text of theirs). Own: D6 Studio's own list;
   -1: none }
 function TSdCIViewer.ChosenRow(out Own: Boolean): Integer;
 var
@@ -1655,7 +1655,7 @@ begin
   else Result := CompletionPopup.ItemIndex;
 end;
 
-{ as Delphi 7's: the chosen row's text (ChosenRow) - of D7 Studio's own list the typed text's
+{ as Delphi 7's: the chosen row's text (ChosenRow) - of D6 Studio's own list the typed text's
   row only, as Delphi 7's own list gives none for a part of a name (measured) }
 function TSdCIViewer.GetSelectedString: string;
 var
@@ -1895,7 +1895,7 @@ begin
   if PreValidating then Result := Result + ['.', ')', ']'];
 end;
 
-{ D7 Studio's engine needs no compiler: allowed as asked }
+{ D6 Studio's engine needs no compiler: allowed as asked }
 procedure TSdPascalCIManager.AllowCodeInsight(var Allow: Boolean; const Key: Char);
 begin
 end;
@@ -2039,7 +2039,7 @@ procedure TSdPascalCIManager.ParameterCodeInsightAnchorPos(var EdPos: TOTAEditPo
 begin
 end;
 
-{ asked again at each move: D7 Studio's engine is quick }
+{ asked again at each move: D6 Studio's engine is quick }
 function TSdPascalCIManager.ParameterCodeInsightParamIndex(EdPos: TOTAEditPos): Integer;
 begin
   Result := -1;
@@ -2264,7 +2264,7 @@ begin
   if Item(Index) = nil then Result := '' else Result := Txt(Item(Index)^.Name);
 end;
 
-{ as D7 Studio's own list shows it: a routine's parameters and result, else ': ' and the type }
+{ as D6 Studio's own list shows it: a routine's parameters and result, else ': ' and the type }
 function TSdCISymbolList.GetSymbolTypeText(Index: Integer): string;
 var
   It: PCIItem;

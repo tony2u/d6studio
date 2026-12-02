@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTypeLibViewFrame;
 
-{ D7 Studio - the Type Library view (View | Type Library): a type
+{ D6 Studio - the Type Library view (View | Type Library): a type
   library - a project's .tlb, or any file that holds one (.tlb, .olb, .dll, .ocx, .exe) - as
   Delphi 7's Type Library editor shows it, to read: on one side the library and its types
   (interfaces, dispinterfaces, CoClasses, enumerations, records, unions, aliases, modules), each

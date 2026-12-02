@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdImageEditFrame;
 
-{ D7 Studio - the image editor of a resource's page in the file area
+{ D6 Studio - the image editor of a resource's page in the file area
   (SdResPage): a bitmap, or the images of an icon or a cursor (the list beside the tools: New
   Image, Delete Image), pixel by pixel - Delphi's Image Editor's tools, Visual Studio's keys.
 

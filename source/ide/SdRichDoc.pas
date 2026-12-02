@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRichDoc;
 
-{ D7 Studio - a document of rich text, whatever it was made of: a tree of blocks - paragraphs,
+{ D6 Studio - a document of rich text, whatever it was made of: a tree of blocks - paragraphs,
   headings, code, quotes, lists and their items, tables with their rows and cells, rules, literal
   markup - whose text is runs of styled text, with the document's links and images. SdMarkdown makes
   one of Markdown, SdRichView lays one out and shows it; PlainText gives it as plain text. The text is
@@ -86,8 +86,9 @@ type
     function ImageCount: Integer;
     function LinkTarget(I: Integer): WideString;            // '' for no link
     function ImageSource(I: Integer): WideString;
-    { the heading whose Anchor is Name (without '#', any letter case); nil: none }
-    function FindAnchor(const Name: WideString): TSdBlock;
+    { the heading whose Anchor is Name (without '#', any letter case) - Prefix: the first whose Anchor
+      begins with Name -; nil: none }
+    function FindAnchor(const Name: WideString; Prefix: Boolean = False): TSdBlock;
     { every heading an Anchor of its own: HeadingAnchor, a second one of the same text '-1', ... }
     procedure MakeAnchors;
     { the document as plain text: the blocks a blank line apart, a paragraph on one line, items
@@ -300,16 +301,22 @@ begin
   if (I >= 0) and (I < Length(FImages)) then Result := FImages[I] else Result := '';
 end;
 
-function TSdRichDoc.FindAnchor(const Name: WideString): TSdBlock;
+function TSdRichDoc.FindAnchor(const Name: WideString; Prefix: Boolean): TSdBlock;
 var
   Key: WideString;
+
+  function Matches(const Anchor: WideString): Boolean;
+  begin
+    if Prefix then Result := Copy(Anchor, 1, Length(Key)) = Key
+    else Result := Anchor = Key;
+  end;
 
   function Search(B: TSdBlock): TSdBlock;
   var
     I: Integer;
   begin
     Result := nil;
-    if (B.Kind = bkHeading) and (B.Anchor = Key) then
+    if (B.Kind = bkHeading) and Matches(B.Anchor) then
     begin
       Result := B;
       Exit;

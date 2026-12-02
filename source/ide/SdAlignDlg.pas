@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdAlignDlg;
 
-{ D7 Studio - Delphi 7's Alignment dialog, Edit | Align: how the
+{ D6 Studio - Delphi 7's Alignment dialog, Edit | Align: how the
   selected controls are aligned horizontally and vertically. }
 
 interface

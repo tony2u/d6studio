@@ -1,0 +1,1170 @@
+; D6 Studio's help: the code tools - refactoring, browsing, metrics, the formatter, Code Explorer, To-Do List
+
+@topic refactoring
+@title About refactoring
+@keywords refactoring; refactoring, overview; Refactor command (Edit menu); Refactor button (Code editor); Refactoring command (Code editor context menu)
+@see refactorings_view; refactor_dialogs; code_editor; quick_fixes
+@link refactorings_view Refactorings view
+
+A refactoring changes the structure of your code without changing what it does: it renames a symbol everywhere it is used, makes a method of selected statements, moves a declaration to another unit, and so on. D6 Studio works out every change in the project group's units and form files, shows the changes in the [[refactorings_view|Refactorings view]] and makes them only when you click **Apply**.
+
+# Starting a refactoring
+
+Put the caret on the symbol, statement or expression you want to change (select the statements or the expression where a refactoring works on a selection), then choose the refactoring from one of these menus:
+
+- Edit|Refactor.
+- The **Refactor** drop-down button on the page bar above the code.
+- **Refactoring** in the Code editor's context menu.
+
+Extract Method, Introduce Variable and Sync Edit are also on the menu of the selection button that appears after selected text. The refactorings are available on the code of a Pascal file that can be changed.
+
+# What happens next
+
+1. If the refactoring needs to know something - a new name, a type, where to put a declaration, which members to take - it asks in a dialog box. See [[refactor_dialogs]].
+2. It finds every place it must change. If the change cannot be made so that the code still compiles, a message tells you why and nothing changes.
+3. The changes appear in the Refactorings view: each file and each changed place, with the file before and after compared. Clear the check box of a place to leave it out.
+4. Click **Apply** to make the changes, or **Discard** to drop them.
+
+An open file is changed in its editor, as one step that Edit|Undo takes back. A closed file is written on the disk; its text before the change is kept in its History (see [[history_tab]]). Forms that name a renamed component, event handler or class are changed too, and an open form designer follows.
+
+# The refactorings
+
+| Command | Description |
+|---|---|
+| [[refactor_rename]] | Renames a variable, constant, type, routine, method, field, property or parameter everywhere it is used (F2). |
+| [[refactor_rename_unit]] | Renames a unit, its file and its form file, and every place that names the unit. |
+| [[refactor_declare_var]] | Declares the undeclared name at the caret as a local variable (Shift+Ctrl+V). |
+| [[refactor_declare_field]] | Declares the undeclared name at the caret as a field of the class. |
+| [[refactor_find_unit]] | Adds the unit that declares the name at the caret to the uses clause (Shift+Ctrl+A). |
+| [[refactor_extract_method]] | Makes the selected statements a method or routine of their own (Shift+Ctrl+M). |
+| [[refactor_introduce_var]] | Keeps the selected expression in a new local variable. |
+| [[refactor_inline_var]] | Replaces a local variable that is assigned once by its value. |
+| [[refactor_extract_const]] | Makes a number, string or constant expression a named constant. |
+| [[refactor_extract_resstring]] | Makes the string at the caret a resource string (Shift+Ctrl+L). |
+| [[refactor_convert_format]] | Turns a string concatenation into a call of Format. |
+| [[refactor_change_params]] | Adds, removes, reorders, renames and retypes a routine's parameters and changes its calls (Shift+Ctrl+X). |
+| [[refactor_implement_methods]] | Declares and implements the interface methods a class lacks and overrides of its ancestors' virtual methods. |
+| [[refactor_encapsulate_field]] | Puts a field behind a property. |
+| [[refactor_complete_case]] | Gives a case statement on an enumeration a branch for each value it lacks. |
+| [[refactor_remove_with]] | Takes a with statement away. |
+| [[refactor_const_params]] | Makes the parameters a routine never changes const. |
+| [[refactor_clean_uses]] | Removes the units a unit does not need and moves those only its implementation needs. |
+| [[refactor_safe_delete]] | Deletes a declaration that nothing uses. |
+| [[refactor_move_to_unit]] | Moves a type, routine, constant or variable to another unit of the project. |
+| [[refactor_pull_up]] | Moves members of a class into its ancestor. |
+| [[refactor_push_down]] | Moves members of a class into its descendants. |
+| [[refactor_sync_edit]] | Edits every occurrence of a name in the selected text at once. |
+
+The shortcuts are those of the Default key mapping.
+
+# Which files are changed
+
+A refactoring reaches the project files and units of the projects loaded in the project group, the packages open beside it, and every Pascal file open in the Code editor. It reads a closed file as the editor would, and an open file as the editor has it, unsaved changes included.
+
+Note: A refactoring that would make code that no longer compiles is refused, with the reason. Run the refactoring again after you have dealt with it.
+
+Tip: Search|Replace in Files also shows its changes in the Refactorings view, where you can leave out single matches before you apply them. See [[find_in_files]].
+
+@topic refactorings_view
+@title Refactorings view
+@where View|Code Tools|Refactorings
+@keywords Refactorings view; refactoring, applying changes; refactoring, previewing changes; Apply command (Refactorings view); Discard command (Refactorings view)
+@see refactoring; history_tab; find_in_files
+@link refactoring About refactoring
+@f1 TRefactoringsView
+
+The Refactorings view shows the changes a refactoring (or Search|Replace in Files) has prepared, before anything is changed. It appears by itself when a refactoring has its changes ready; choose View|Code Tools|Refactorings to display it again.
+
+The tree on the left lists each file that changes, with the number of its changes, and under it each changed place as its line number and the line as it will read. A node **Before you apply** at the top, when present, holds what you should know first - for example a call the refactoring could not change, or a unit Clean Uses keeps and why.
+
+Each file and each change has a check box, checked at first. Clear a change's box to leave it out; a file's box checks or clears all of its changes. A file with all of its changes cleared is not touched.
+
+On the right, the chosen change's file is shown before and after the refactoring, compared in the Code editor's colours: the changed words are marked and unchanged stretches are folded. Double-click a change, or press Enter, to open its line in the editor.
+
+The strip at the foot of the view tells the refactoring and how many changes it makes in how many files.
+
+# Tool bar and context menu
+
+| Command | Description |
+|---|---|
+| Apply | Makes the checked changes. If a file has changed since the refactoring was prepared, nothing is changed and a message asks you to run the refactoring again. |
+| Discard | Drops the changes. Nothing is changed. |
+| Side by Side | Shows the file before and after in two columns side by side instead of one inline comparison. D6 Studio remembers the choice. |
+
+When you apply, an open file is changed in its editor as one undo step; a closed file is written on the disk and its text before is kept in its History. Files that the refactoring renames (Rename Unit) are renamed, and the Project Manager follows.
+
+@topic refactor_dialogs
+@title Refactoring dialog boxes
+@keywords Refactor dialog box; refactoring, dialog boxes; Visibility (refactoring); Declare it in (Extract Constant)
+@see refactoring; refactor_change_params
+@link refactoring About refactoring
+@f1 TRefactorDlg; TRefactorListDlg
+
+A refactoring that needs to know something asks in a dialog box whose title is the refactoring's name. Rename and Rename Unit ask only for the new name, Find Unit and Move to Unit ask you to choose a unit from a list, and Change Parameters has a dialog box of its own (see [[refactor_change_params]]). The other refactorings use one of the two dialog boxes below; each shows only the rows its refactoring needs.
+
+# Values of a declaration
+
+Declare Variable, Declare Field, Extract Method, Introduce Variable, Extract Constant, Extract Resource String and Encapsulate Field ask for the values of what they declare.
+
+| Option | Description |
+|---|---|
+| Name | The name of the new variable, field, method, constant, resource string or property. The refactoring proposes one. |
+| Type | The type of the new variable or field, guessed from how the name or the expression is used. |
+| Visibility | The section of the class the new member goes into: published, private, protected or public. |
+| Declare it in | (Extract Constant) Where the constant is declared: the routine, the unit's implementation or the unit's interface. |
+| Value, Expression, String, Field | The value, expression, string or field the refactoring is about, for you to read. |
+| Replace every occurrence in the routine | (Introduce Variable) Also replaces the same expression further on in the routine. |
+| Replace the same value everywhere there | (Extract Constant) Also replaces the same value in the routine, or in the unit's code, by the constant. |
+| Write through a setter method | (Encapsulate Field) The property writes the field through a new Set method instead of directly. |
+
+# Lists of items
+
+Implement Methods, Clean Uses, Const Parameters, Pull Members Up and Push Members Down show what they can take as a tree of check boxes, under groups. Check the items to take; a group's box checks or clears all of its items. OK needs at least one item checked. Below the tree:
+
+| Option | Description |
+|---|---|
+| Visibility of the interfaces' methods | (Implement Methods) The section of the class the methods of its interfaces go into. |
+| Call the inherited method in an override | (Implement Methods) An override calls the inherited method. |
+| Into the ancestor | (Pull Members Up) The ancestor the members move into. |
+
+@topic refactor_rename
+@title Edit|Refactor|Rename
+@keywords Rename command (Refactor); renaming symbols; refactoring, renaming symbols; symbols, renaming
+@see refactoring; refactor_rename_unit; refactorings_view
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Rename (F2) to rename the symbol at the caret - a variable, constant, type, routine, method, field, property or parameter - everywhere the project group uses it.
+
+The dialog box asks for the new name. The refactoring finds every place of the symbol as Find Declaration resolves it, so other symbols of the same name are left alone. Along with the symbol it renames:
+
+- the overloads and the implementations of a routine;
+- a parameter's name in the routine's other heading;
+- the declarations and overrides of a virtual method in the files it reaches;
+- a component, an event handler or a form's class in the form files too; an open form designer follows.
+
+A local symbol, a private member or a declaration of an implementation part is looked for in its own unit only.
+
+Rename refuses a name the scope already has, the compiler's own names, a symbol declared outside the files it reaches (in Delphi's units, for example) and a method that overrides one declared there. To rename a unit, use [[refactor_rename_unit]].
+
+@topic refactor_rename_unit
+@title Edit|Refactor|Rename Unit
+@keywords Rename Unit command (Refactor); units, renaming; refactoring, renaming units
+@see refactoring; refactor_rename; refactorings_view
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Rename Unit to rename a unit, its file and its form file, and every place that names it.
+
+The unit renamed is the one named at the caret, else the unit of the file shown. The dialog box asks for the new name. The refactoring changes the unit's heading, every uses clause and qualified name (`Unit1.Name`) that names it, and the projects' entries with their paths. When you click Apply, the unit's file and its form file are renamed - an open unit is saved under its new name and its page follows.
+
+Rename Unit refuses a program (use File|Save Project As) and a name that another unit on the search path or another file already has.
+
+@topic refactor_declare_var
+@title Edit|Refactor|Declare Variable
+@keywords Declare Variable command (Refactor); variables, declaring; refactoring, declaring variables
+@see refactoring; refactor_declare_field; refactor_dialogs; quick_fixes
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Declare Variable (Shift+Ctrl+V) to declare the undeclared name at the caret as a local variable of the routine.
+
+The dialog box shows the name and a type guessed from how the name is used - from what is assigned to it, what it is assigned to, the parameter it is passed to, or Integer for the variable of a for loop. Change them as needed. The variable goes after the last declaration of the routine's var section; a routine without one gets a new section before its `begin`.
+
+@topic refactor_declare_field
+@title Edit|Refactor|Declare Field
+@keywords Declare Field command (Refactor); fields, declaring; refactoring, declaring fields
+@see refactoring; refactor_declare_var; refactor_dialogs
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Declare Field to declare the undeclared name at the caret as a field of the class. The caret must be in a method of the class.
+
+The dialog box shows the name, a type guessed from how the name is used, and the visibility. The field goes into the class's section of that visibility, which is added when the class has none.
+
+@topic refactor_find_unit
+@title Edit|Refactor|Find Unit
+@keywords Find Unit command (Refactor); uses clause, adding units; refactoring, adding units to uses
+@see refactoring; quick_fixes; code_completion
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Find Unit (Shift+Ctrl+A) to add the unit that declares the name at the caret to the uses clause.
+
+A list shows the units on the search path whose interface declares the name and that the unit does not use yet, each with what the name is there. Choose one. It goes into the uses clause of the part the name stands in - the interface's or the implementation's -, which is added when there is none.
+
+@topic refactor_extract_method
+@title Edit|Refactor|Extract Method
+@keywords Extract Method command (Refactor); methods, extracting; refactoring, extracting methods
+@see refactoring; refactor_dialogs; refactor_introduce_var
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Extract Method (Shift+Ctrl+M) to make the selected statements a method (or routine) of their own and to put a call in their place.
+
+Select whole statements of a routine's body. The dialog box asks for the new name and, in a method, the section of the class it is declared in. Then:
+
+- the routine's variables and parameters the statements use become parameters of the new method - var parameters when their new value is used afterwards;
+- a value that the statements only produce makes the new method a function, called as `X := NewMethod(...)`;
+- variables used nowhere else move into the new method;
+- in a method, the new method is a method of the class, its body after the routine; elsewhere it is a routine before the one it came from.
+
+Extract Method refuses a selection that is part of a statement or that holds Exit, goto, a label, Break or Continue of a loop around it, or code inside a with statement.
+
+@topic refactor_introduce_var
+@title Edit|Refactor|Introduce Variable
+@keywords Introduce Variable command (Refactor); variables, introducing; refactoring, introducing variables
+@see refactoring; refactor_inline_var; refactor_dialogs
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Introduce Variable to keep the selected expression in a new local variable, assigned before the statement it is in.
+
+The dialog box shows the expression and asks for the variable's name and type. With **Replace every occurrence in the routine** checked, the same expression further on in the routine is replaced by the variable too.
+
+@topic refactor_inline_var
+@title Edit|Refactor|Inline Variable
+@keywords Inline Variable command (Refactor); variables, inlining; refactoring, inlining variables
+@see refactoring; refactor_introduce_var
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Inline Variable to replace the local variable at the caret by its value. The variable must be assigned once, by a statement of its own, and only read afterwards. Each read is replaced by the value (in parentheses where the operators around it need them), and the assignment and the declaration are removed. No dialog box appears.
+
+@topic refactor_extract_const
+@title Edit|Refactor|Extract Constant
+@keywords Extract Constant command (Refactor); constants, extracting; refactoring, extracting constants
+@see refactoring; refactor_extract_resstring; refactor_dialogs
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Extract Constant to make the number or string at the caret, or the selected constant expression, a named constant.
+
+The dialog box proposes a name and asks where to declare the constant - in the routine, the unit's implementation or the unit's interface; a const section is added where there is none. With **Replace the same value everywhere there** checked, the same value is replaced by the constant in the whole routine, or in the unit's code.
+
+@topic refactor_extract_resstring
+@title Edit|Refactor|Extract Resource String
+@keywords Extract Resource String command (Refactor); resource strings, extracting; refactoring, extracting resource strings
+@see refactoring; refactor_extract_const
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Extract Resource String (Shift+Ctrl+L) to make the string at the caret, in a routine, a resource string of the unit. Adjoining pieces such as `'a'#13'b'` count as one string.
+
+The dialog box shows the string and proposes a name. The resource string goes into the unit's resourcestring section, which is added after the implementation's uses clause when there is none.
+
+@topic refactor_convert_format
+@title Edit|Refactor|Convert to Format
+@keywords Convert to Format command (Refactor); Format function, converting concatenations; refactoring, converting to Format
+@see refactoring
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Convert to Format to turn the string concatenation at the caret, or the selected one, into a call of Format. For example, `'Total: ' + IntToStr(N)` becomes `Format('Total: %d', [N])`.
+
+The literals become the format string, IntToStr becomes `%d`, FloatToStr `%g`, IntToHex `%.Nx`, and any other value `%s`. SysUtils is added to the uses clause when the unit does not use it. No dialog box appears.
+
+@topic refactor_change_params
+@title Edit|Refactor|Change Parameters
+@keywords Change Parameters command (Refactor); Change Parameters dialog box; parameters, changing; refactoring, changing parameters
+@see refactoring; refactor_const_params
+@link refactoring About refactoring
+@f1 TChangeParamsDlg
+
+Choose Edit|Refactor|Change Parameters (Shift+Ctrl+X) to add, remove, reorder, rename and retype the parameters of the routine at the caret. Every heading of the routine and every call change with them.
+
+The Change Parameters dialog box lists the parameters with their name, type, kind, default value and, for a new parameter, the value its calls pass. Choose a parameter to change it in the boxes under the list. **Heading** shows the routine's heading as it will be.
+
+| Option | Description |
+|---|---|
+| Add | Adds a parameter at the end of the list. |
+| Remove | Removes the chosen parameter. Its argument is taken out of every call. |
+| Move Up, Move Down | Moves the chosen parameter one place. The calls' arguments follow. |
+| Name | The parameter's name. |
+| Type | The parameter's type. |
+| Kind | (value), const, var or out. |
+| Default value | The parameter's default value. Defaults are written in the routine's declaration only. |
+| Value at the calls | For a new parameter: the value every existing call passes. |
+
+When a call leaves out a parameter that has a default value at the end, it stays left out. Change Parameters refuses overloaded routines. A call through an address or a method pointer is not changed; the Refactorings view notes it.
+
+@topic refactor_implement_methods
+@title Edit|Refactor|Implement Methods
+@keywords Implement Methods command (Refactor); methods, implementing; interfaces, implementing methods; overriding methods
+@see refactoring; refactor_dialogs; type_hierarchy
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Implement Methods to add to the class at the caret the methods it still needs. Put the caret in the class's declaration or in one of its methods.
+
+A list shows, grouped by where they come from, the methods of the class's interfaces that it lacks and the virtual, dynamic and abstract methods of its ancestors that it does not override. The interfaces' methods and the abstract methods are checked at first. Check the ones you want:
+
+- an interface's method is declared in the section chosen under **Visibility of the interfaces' methods** (public at first);
+- an override is declared in its ancestor's visibility and, with **Call the inherited method in an override** checked, calls the inherited method (an abstract one is never called).
+
+Each method is implemented where the Code Explorer's New would put its body.
+
+@topic refactor_encapsulate_field
+@title Edit|Refactor|Encapsulate Field
+@keywords Encapsulate Field command (Refactor); fields, encapsulating; properties, creating from fields
+@see refactoring; refactor_dialogs
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Encapsulate Field to put the field at the caret behind a property.
+
+The dialog box proposes the property's name (the field's without its F) and asks for its visibility. The field becomes private - renamed F... when it had the property's name - and the property reads and writes it, or writes through a new Set method when **Write through a setter method** is checked. The class's own methods keep using the field; every other place uses the property.
+
+Encapsulate Field refuses where a property cannot stand: the field's address taken, the field passed as a var or out argument or to a routine that assigns it (Inc, Dec, Include ...), or a part of a record, array, string or set field assigned.
+
+@topic refactor_complete_case
+@title Edit|Refactor|Complete Case
+@keywords Complete Case command (Refactor); case statements, completing; enumerated types, case statements
+@see refactoring
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Complete Case to give the case statement around the caret, on an enumerated type, an empty branch (`skSquare: ;`) for each value that none of its branches names. Lists and ranges of values count. The branches go before the statement's else. No dialog box appears.
+
+@topic refactor_remove_with
+@title Edit|Refactor|Remove With
+@keywords Remove With command (Refactor); with statements, removing; refactoring, removing with statements
+@see refactoring; code_inspections
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Remove With to take away the with statement at the caret. Each name the with statement gave its code is named through its expression instead. An expression that is not a plain name - a call, a typecast, an index - is first kept in a new local variable. A block the statement held is unwrapped and its lines move back one level. No dialog box appears.
+
+Remove With refuses a statement in which code insight does not know a name, or the type of an expression.
+
+@topic refactor_const_params
+@title Edit|Refactor|Const Parameters
+@keywords Const Parameters command (Refactor); parameters, const; refactoring, const parameters
+@see refactoring; refactor_change_params; refactor_dialogs
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Const Parameters to make const the string, record, array, Variant and interface parameters that their routine never changes.
+
+A list shows such parameters of the unit by routine. Those of the routine at the caret are checked; when the caret is in no routine, all of them are. Routines that an event, a procedural value, an interface or an ancestor outside the files needs as they are, are not listed. The checked parameters become const in every heading of their routine.
+
+@topic refactor_clean_uses
+@title Edit|Refactor|Clean Uses
+@keywords Clean Uses command (Refactor); uses clause, cleaning; units, removing unused; refactoring, cleaning uses clauses
+@see refactoring; refactor_dialogs; diagram_tab; error_insight
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Clean Uses to remove from the unit's uses clauses the units it does not need, and to move to the implementation the units of the interface that only the implementation needs.
+
+A list shows the units in three groups:
+
+| Item | Meaning |
+|---|---|
+| Remove | Units that nothing in the unit names. Checked. |
+| Move to the implementation | Units of the interface's uses clause that only the implementation names. Checked. |
+| Keep (reason) | Units that look unused but stay, with the reason: their source is not found, or a program of the group would lose their initialization code or a resource they link. Not checked; check one to remove it anyway. |
+
+Delphi 7's own units are left as they are and not listed. Clean Uses refuses a program or a package, and a uses clause with compiler directives between its units.
+
+Tip: To see why a unit uses another, open the unit's Diagram tab in Units mode. See [[diagram_tab]].
+
+@topic refactor_safe_delete
+@title Edit|Refactor|Safe Delete
+@keywords Safe Delete command (Refactor); declarations, deleting; refactoring, safe delete
+@see refactoring
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Safe Delete to delete the declaration at the caret when nothing in the files uses it: a routine with its declarations and implementations, a class with its methods' bodies, a property, a field, a variable, a constant or a type. When something still uses it, a message lists the places (file and line), and nothing changes. No dialog box appears.
+
+Safe Delete refuses a unit, a parameter (use [[refactor_change_params]]), a value of an enumeration, an overloaded routine, a method that is overridden or that implements an interface's method, and a symbol a form file names.
+
+@topic refactor_move_to_unit
+@title Edit|Refactor|Move to Unit
+@keywords Move to Unit command (Refactor); declarations, moving to another unit; refactoring, moving declarations
+@see refactoring; refactor_pull_up
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Move to Unit to move the type, routine, constant or variable at the caret into another unit of the project. A class moves with its methods' bodies.
+
+A list asks for the target unit. The declaration goes into the target's interface when the source's interface declared it or another unit names it, else into its implementation. The uses clauses follow: the target uses what the declaration needs, and the source and the units that name the declaration use the target.
+
+What the declaration names that only the source's implementation declares - and nothing else in the source names - moves along with it. Move to Unit refuses, with the reason, a move that would leave code that no longer compiles: such a declaration that other code of the source uses too, a private member it reaches, the form's class, a name the target already declares, an overloaded routine, or two units that would use each other in their interfaces.
+
+@topic refactor_pull_up
+@title Edit|Refactor|Pull Members Up
+@keywords Pull Members Up command (Refactor); members, moving to ancestor; refactoring, pulling members up
+@see refactoring; refactor_push_down; type_hierarchy
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Pull Members Up to move members of the class at the caret into one of its ancestors in the project.
+
+A list shows the class's members, the one at the caret checked; **Into the ancestor** chooses the ancestor, the nearest first. The members are declared in the ancestor's sections (a private member going to a class in another unit becomes protected) and implemented there; the ancestor's unit gets the units they need.
+
+The refactoring refuses when a member that moves uses one that stays, when the ancestor or one of its other descendants has a member of the same name, or - for another unit - when the members name something only the source's implementation declares.
+
+@topic refactor_push_down
+@title Edit|Refactor|Push Members Down
+@keywords Push Members Down command (Refactor); members, moving to descendants; refactoring, pushing members down
+@see refactoring; refactor_pull_up; type_hierarchy
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Push Members Down to move members of the class at the caret into each of its direct descendants in the project. The list's caption names the descendants; check the members to move. They are declared and implemented in each descendant.
+
+The refactoring refuses when a member that moves uses one that stays, when a descendant already has a member of the same name, or when code other than the descendants' methods uses the members.
+
+@topic refactor_sync_edit
+@title Edit|Refactor|Sync Edit
+@keywords Sync Edit command (Refactor); editing several names at once; names, editing all occurrences
+@see refactoring; refactor_rename; code_editor
+@link refactoring About refactoring
+
+Choose Edit|Refactor|Sync Edit to edit every occurrence of a name in the selected text at once. The names that occur more than once in the selection (outside comments and strings) are boxed, and the places of the first one are selected together: what you type changes them all.
+
+- Tab and Shift+Tab go to the next and the previous name.
+- A click on another boxed name selects its places.
+- Esc, or the caret leaving the names, ends Sync Edit.
+
+Sync Edit changes only the selected text and shows no preview. To rename a symbol everywhere it is used, use [[refactor_rename]].
+
+@topic browser
+@title Browser
+@where View|Browser
+@keywords Browser; Project Browser, D6 Studio; symbols, browsing; references, finding; Find References
+@see type_hierarchy; call_hierarchy; code_explorer; env_explorer
+@link env_explorer Explorer page
+@f1 TSdBrowser
+
+Choose View|Browser (Shift+Ctrl+B) to display the Browser, where you look through the symbols of the active project: what each unit declares, the class hierarchy, and every place that names a symbol. It is a view of the main window, by default a tab of the bottom group.
+
+One side shows the symbols of the active project three ways - **Globals** (what its units declare, in alphabetical order), **Classes** (the class hierarchy from TObject down; interfaces under IInterface) and **Units**. The other side shows the chosen symbol: a line with its icon and declaration, then **Scope** (its members, a unit's symbols and the units it uses), **Inheritance** (a class's ancestors, then everything derived from it) and **References** (per file, every place that names the symbol, as its line number and text).
+
+The sides lie side by side when the view is wider than tall, and one above the other otherwise; drag the gap between them to resize them. Double-click a symbol or a place, or press Enter, to go there in the editor.
+
+# What D6 Studio's Browser browses
+
+The Browser needs no compile: it reads the active project's file and units as the editor has them, unsaved changes included. It is built again when it is shown, after a successful compile and after you save one of the project's files while it is shown. The [[env_explorer|Explorer page]] of the Environment Options dialog box sets what it browses: with **All symbols** under **Browser scope**, also every unit the project's units use, directly or not; with **Project symbols only**, the project's units and the units of its classes' ancestors. **Initial browser view** chooses the tab it starts with.
+
+Search|Browse Symbol shows its symbol in the Browser; a symbol outside the Browser's scope opens at its declaration.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Go to Declaration | Shows the chosen symbol's declaration (or the chosen place) in the editor. |
+| Browse | Makes the chosen member, ancestor or used unit the symbol shown. |
+| Back | Goes back to the symbol shown before. |
+| Refresh | Browses the project again. |
+| Details | Shows or hides the side of the chosen symbol. |
+| Properties | Opens the Explorer page of the Environment Options dialog box. |
+
+@topic call_hierarchy
+@title Call Hierarchy
+@where Search|Call Hierarchy
+@keywords Call Hierarchy view; Call Hierarchy command (Search menu); routines, callers; routines, callees; calls, finding
+@see type_hierarchy; browser; code_lens
+@link code_lens Code Lens
+@f1 TSdCallHierarchy
+
+Choose Search|Call Hierarchy (Shift+Ctrl+Alt+H) to display the Call Hierarchy view for the routine at the caret: the routine named there, or else the one whose implementation holds the caret. The command is also on the Go To submenu of the Code editor's context menu, and first in a routine's Code Lens list.
+
+The tree shows the routine at the top and under it, as you open each level:
+
+- **Callers** - the routines that call it, under each the routines that call that one, and so on;
+- **Callees** - the routines it calls, and the routines they call.
+
+Each node shows the routine, its file and line, and how many calls it makes there. A routine that already appears above it is marked (recursive) and does not open; a routine outside the project group's files (Delphi's RTL or VCL) does not open either. A virtual method's callers include the calls through an ancestor's declaration or an override, marked (through ...). Code outside routines - a unit's initialization, a program's main block - is a node named after the unit.
+
+Beside the tree, the chosen node's calls are listed, each as its line number and text. Double-click a node or a call, or press Enter, to go there.
+
+# Tool bar and context menu
+
+| Command | Description |
+|---|---|
+| Go to Routine | Shows the chosen routine (or call) in the editor. |
+| Go to Call | Shows the first call of the chosen routine in the editor. |
+| Callers | Shows the routines that call it, and those that call them. |
+| Callees | Shows the routines it calls, and those they call. |
+| Refresh | Looks for the calls again in the files as they are now. |
+| Details | Shows or hides the list of calls. |
+
+The calls are looked for in the units of the project group's projects, the packages open beside it and the open Pascal files.
+
+@topic type_hierarchy
+@title Type Hierarchy
+@where Search|Type Hierarchy
+@keywords Type Hierarchy view; Type Hierarchy command (Search menu); classes, ancestors and descendants; interfaces, implementing classes; override markers
+@see call_hierarchy; browser; refactor_implement_methods
+@link browser Browser
+@f1 TSdTypeHierarchy
+
+Choose Search|Type Hierarchy (Ctrl+H) to display the Type Hierarchy view for the class or interface at the caret: the one named there, or else the one whose declaration or method holds the caret. The command is also on the Go To submenu of the Code editor's context menu.
+
+The tree shows the type in one of three modes, chosen on the tool bar:
+
+| Command | Description |
+|---|---|
+| Class Hierarchy | Its ancestors from TObject down to it, then the types derived from it. |
+| Supertypes | The type, under it its ancestor and the interfaces it names, and theirs. |
+| Subtypes | The type, under it the types derived from it; for an interface also the classes that implement it. |
+| Go to Declaration | Shows the chosen type or member in the editor. |
+| Refresh | Reads the types again. |
+| Details | Shows or hides the list of members. |
+
+Each node shows the type, its file and line. Beside the tree, the chosen type's members are listed; a method that overrides an ancestor's says so, and so does a method that descendants override. Double-click a type or member, or press Enter, to go there. The types are read from the project group's units, the packages open beside it, the open files, and the units of their ancestors (Delphi's VCL too).
+
+# Override markers
+
+A method that overrides an ancestor's method, or that a descendant overrides, has an icon in the Code editor's gutter at its declaration and its implementation. Rest the mouse pointer on the icon to see which methods; click it for a menu that goes to each of them or opens the Type Hierarchy. To turn the markers off, clear **Show override markers in the gutter** on the Code Insight page of the Editor Options dialog box (see [[ed_codeinsight]]).
+
+@topic metrics
+@title Project|Metrics
+@keywords Metrics command (Project menu); code metrics; metrics, overview; QA metrics; cyclomatic complexity; maintainability index
+@see metrics_view; env_metrics
+@link metrics_view Metrics view
+
+Choose Project|Metrics to measure the code of the active project and show the results in the [[metrics_view|Metrics view]]. The metrics are those of RAD Studio's QA Metrics; each is computed for each routine, class and unit and for the project.
+
+The run reads the project's units one after the other; the view's status strip tells how far it is, and Esc stops it. The results stay until the next run.
+
+# The metrics
+
+| Metric | Meaning |
+|---|---|
+| LOC - Lines of code | The lines from a routine's heading to the end of its body; a class: its declaration and its methods; a unit: the file. |
+| CLOC - Code lines | The lines of LOC that hold code, not only comments or white space. |
+| CMT - Comment ratio | The lines with a comment for every 100 code lines. |
+| CC - Cyclomatic complexity | 1 + the decisions of a routine's body: if, while, for, repeat, each case arm, each and / or of a condition, each exception handler. |
+| ND - Nesting depth | The deepest nesting of begin, try, case, repeat and asm blocks in a routine's body. |
+| NOP - Parameters | The parameters of a routine. |
+| NOL - Local declarations | The local variables and constants of a routine. |
+| NOA - Attributes | The fields a class declares (not those it inherits). |
+| NOM - Methods | The methods a class declares; a unit: its routines with a body. |
+| NPR - Properties | The properties a class declares. |
+| WMC - Weighted methods per class | The sum of the cyclomatic complexity of a class's methods. |
+| DIT - Depth of inheritance | The ancestors of a class up to TObject. |
+| NOC - Child classes | The classes of the project derived from the class directly. |
+| CBO - Coupling between objects | The other classes and interfaces a class uses or that use it (its ancestors not counted). |
+| RFC - Response for a class | The methods of a class and the methods and routines they call. |
+| LCOM - Lack of cohesion of methods | The pairs of methods that use no field of the class in common, less the pairs that do (at least 0). |
+| CE - Units used | The units in the uses clauses of a unit. |
+| CA - Used by | The units of the project whose uses clauses name the unit. |
+| HLEN - Halstead length | The operators and operands of a routine's body. |
+| HVOC - Halstead vocabulary | The distinct operators and operands of a routine's body. |
+| HVOL - Halstead volume | Length x log2(vocabulary). |
+| HDIF - Halstead difficulty | (distinct operators / 2) x (operands / distinct operands). |
+| HEFF - Halstead effort | Difficulty x volume. |
+| MI - Maintainability index | 0 to 100, from the volume, the cyclomatic complexity and the lines: higher is easier to maintain. |
+
+The groups of the Environment Options dialog box's Metrics page are Size and complexity (LOC to WMC), Inheritance (DIT, NOC), Coupling and cohesion (CBO to CA) and Halstead (HLEN to MI).
+
+# Aggregation and limits
+
+A metric that is not defined at a level - the cyclomatic complexity of a class, say - shows there the sum, average, maximum or minimum of the values below it, as its aggregation says. Each metric can have a lower and an upper limit. A value is judged against them at the metric's own level, and where the aggregation is the maximum or the minimum. The metrics computed, their aggregations and limits are set on the [[env_metrics|Metrics page]] of the Environment Options dialog box.
+
+@topic metrics_view
+@title Metrics view
+@where View|Code Tools|Metrics
+@keywords Metrics view; metrics, viewing results; metrics, exporting; code metrics, limits
+@see metrics; env_metrics
+@link metrics Project|Metrics
+@f1 TMetricsView
+
+Choose View|Code Tools|Metrics to display the Metrics view. Project|Metrics shows it with new results.
+
+The view lists the results as a tree - the project, its units, their classes and routines - with a column per metric that is computed. Click the arrow before a row, or press Left and Right, to close or open it.
+
+- A value over its upper limit is red, a value under its lower limit blue, and the row's name is bold.
+- Rest the mouse pointer on a column's header to see what the metric counts, and on a value to see its aggregation and the limit it passes.
+- Click a column's header to sort every level by it; click it again to sort the other way.
+- Double-click a row, or press Enter, to open its code.
+
+The status strip at the foot of the view shows how far a run is, then how many units, classes and routines were measured, how many are outside their limits, and the time.
+
+# Tool bar and context menu
+
+| Command | Description |
+|---|---|
+| Go to Code | Opens the code of the row. |
+| Copy | Copies the row's name and values. |
+| Run on Project | Computes the metrics of the active project (Run on the tool bar). |
+| Run on Unit | Computes the metrics of the unit shown in the editor (Unit on the tool bar). |
+| Expand All, Collapse All | Opens or closes every row. |
+| Only Outside Limits | Shows only the rows with a value outside its limits (Outside on the tool bar). |
+| Export | Writes the results as an HTML file (the tree indented, the limits' colours) or a CSV file, by the extension you give. |
+| Options | Opens the Metrics page of the Environment Options dialog box. |
+
+@topic env_metrics
+@title Metrics
+@where Tools|Environment Options
+@keywords Metrics page; Environment Options dialog box, Metrics page; metrics, limits; metrics, aggregation
+@see metrics; metrics_view
+@link env_options Environment options
+@f1 TEnvOptionsFrame.tsMetrics
+
+Use the Metrics page of the Environment Options dialog box to choose which code metrics Project|Metrics computes, and each metric's aggregation and limits.
+
+# Metrics
+
+The list shows every metric with its group, aggregation and limits. Check a metric to compute it and to give it a column in the Metrics view. Choose a metric to change its values in the boxes below the list.
+
+| Option | Description |
+|---|---|
+| Aggregation | How a level where the metric is not defined shows the values below it: Sum, Average, Maximum or Minimum. |
+| Lower limit | A value under it is outside the limits (shown blue). 0: no limit. |
+| Upper limit | A value over it is outside the limits (shown red). 0: no limit. |
+| Defaults | Gives every metric its default values back. |
+
+# Options
+
+| Check box | When checked |
+|---|---|
+| Count a form's components as its fields | Counts the components of a form (the fields before its first visibility word) as fields of its class for NOA, LCOM and CBO. |
+| Depth of inheritance counts the ancestors outside the project | Counts the ancestors in Delphi's units too for DIT; cleared, only the project's classes count. |
+
+The metrics' descriptions are in the [[metrics]] topic.
+
+@topic formatter
+@title Source formatter
+@keywords formatter; source code, formatting; Format Source command (Edit menu); Format Project Sources command (Project menu); formatting, presets; Formatter Preview window
+@see formatter_options; fmt_general; fmt_indentation
+@link formatter_options Tools|Formatter Options
+@f1 TFormatterPreview
+
+D6 Studio's formatter lays out Pascal source and form files by the options of Tools|Formatter Options, which are those of RAD Studio's Delphi formatter.
+
+# Commands
+
+| Command | Description |
+|---|---|
+| Format Source | (Edit menu and the Code editor's context menu, Ctrl+D) Formats the lines the selection touches, or the whole file when nothing is selected - a Pascal file (.pas, .dpr, .dpk, .inc) or a form shown as text. One undo step takes it back. |
+| Format Project Sources | (Project menu) Formats the project file and its units and, if the General page says so, their text form files. Open files are formatted in their editors (not saved), the others on the disk in their own encoding. It asks first if the General page says so, and then tells how many files it wrote and what it could not format. |
+| Formatter Options | (Tools menu) Opens the Formatter Options pages. See [[formatter_options]]. |
+
+With **Format a Pascal source each time it is saved** on the General page, a Pascal file is formatted each time you save it.
+
+# It never breaks your code
+
+The formatter checks that its result holds the same words, numbers, symbols and comments as the source. When it would not, nothing changes and a message names the line. Breakpoints and bookmarks stay on their lines, as only the parts of the text that change are replaced.
+
+# Form files
+
+A text form file is written in Delphi's own layout; there is nothing to set. A binary form file is left as it is.
+
+# Formatter Preview window
+
+Click **Preview** under the Formatter Options pages to show a sample formatted with the values on the pages. The window stays beside the dialog box and formats the sample again at each change.
+
+@topic formatter_options
+@title Formatter Options
+@where Tools|Formatter Options
+@keywords Formatter Options; Formatter Options, presets; presets, formatter; Formatter.config; RAD Studio formatter profiles
+@see formatter; fmt_indentation; fmt_general
+@link formatter Source formatter
+@f1 TFormatterFrame
+
+Choose Tools|Formatter Options to set how the formatter lays out Pascal source. The options are RAD Studio's Delphi formatter options under their own names, on these pages:
+
+- [[fmt_indentation]]
+- [[fmt_spaces]]
+- [[fmt_linebreaks]]
+- [[fmt_statements]]
+- [[fmt_emptylines]]
+- [[fmt_capitalization]]
+- [[fmt_align]]
+- [[fmt_general]]
+
+A value **As is** or **Preserve spacing** leaves that part of the code as you wrote it. The options take effect when you click OK.
+
+# Presets
+
+Under the pages, the **Preset** box and its buttons work on the values of all pages at once. The box shows the preset that the values shown are, if any.
+
+| Option | Description |
+|---|---|
+| Preset | Choose a preset to load its values. The built-in presets are RAD Studio Default, RAD Studio Compact and RAD Studio Wide, DelForExp Default and DelForExp Borland (the Delphi 7 era formatter expert's), Borland Style Guide, JEDI Code Format and Free Pascal (compiler, RTL); your own presets follow them. |
+| Load | Loads the chosen preset's values again. |
+| Save As | Saves the values shown as a preset of your own: a new one, or over one of yours after asking. The built-in presets cannot be overwritten. |
+| Delete | Deletes the chosen preset, after asking. Only your own presets can be deleted. |
+| Preview | Shows the sample formatted with the values of the pages in the Formatter Preview window. |
+
+The values of a new installation are those of the RAD Studio Default preset, with **Keep user line breaks** on and some list options **As is**: D6 Studio does not wrap long lines at a right margin.
+
+@topic fmt_indentation
+@title Indentation
+@where Tools|Formatter Options
+@keywords Indentation page (Formatter Options); formatter, indentation; indentation, formatter options; tab size, formatter
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsIndentation
+
+Use the Indentation page of Formatter Options to set how far the formatter indents each kind of line.
+
+# Indentation
+
+| Option | Description |
+|---|---|
+| Tab size | The width of a tab character, in columns. |
+| Indent size | The number of columns of one indentation level. |
+| Continuation indent | The extra indentation of a statement's continued lines, past the statement's own column. |
+| Do not indent after position | Lines are not indented beyond this column. 0: no limit. |
+| Indent comments | No: a comment line keeps its column; Yes: it takes the indentation of the code that follows it; With additional indent: one level more than that. |
+| Indent labels | Where a label goes: To left margin, Decrease one indent (one level less than the statements), or None (at the statements' indentation). |
+
+# Indent
+
+| Check box | When checked |
+|---|---|
+| Use tab characters to indent | Indents with tab characters (and blanks for the rest) instead of blanks only. |
+| Indent assembly sections | Indents the lines of an asm block; they move together and keep their layout inside. |
+| Indent compiler directives | Indents a compiler directive that stands on a line of its own; cleared, it goes to the left margin. |
+| Indent blocks between Begin and End | Indents the statements between begin and end one level. |
+| Indent Begin and End keywords | Indents begin and end one level more than the statement they belong to. |
+| Indent function bodies | Indents a routine's begin ... end one level more than its heading. |
+| Indent inner functions | Indents nested routines one level more than the routine they are in. |
+| Indent interface, implementation, and other sections | Indents the declarations of a unit's sections one level. |
+| Indent class definition bodies | Indents the visibility words of a class, and the members under them, one level more than the class's declaration. |
+| Indent nested brackets and parentheses | Indents a continued line one more level for each bracket that is open. |
+| Indent case contents | Indents the statements of a case branch one level more than its label. |
+| Indent case labels | Indents the labels of a case statement one level more than the word case. |
+| Indent Else in case statements | Indents the else of a case statement as far as its labels, and the statements after it with it. |
+
+@topic fmt_spaces
+@title Spaces
+@where Tools|Formatter Options
+@keywords Spaces page (Formatter Options); formatter, spaces; spaces, formatter options; operators, spacing
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsSpaces
+
+Use the Spaces page of Formatter Options to set where the formatter puts blanks.
+
+The lists of this page offer None, Before only, After only, Before and after, and Preserve spacing (leaves the blanks as they are).
+
+| Option | Description |
+|---|---|
+| Set spacing around assignment operators | The blanks around `:=`. |
+| Set spacing around binary operators | The blanks around operators such as `+`, `-`, `=`, `<`, `and`. |
+| Set spacing around unary prefix operators | The blanks around a sign, `@` or `not` before a value. |
+| Set spacing around colons | The blanks around the colon of a declaration, a parameter or a case label. |
+| Set spacing around colons in format | The blanks around the colons of a Write or Str format (`X:10:2`). |
+| Set spacing around commas | The blanks around commas. |
+| Set spacing around semicolons | The blanks around semicolons inside a line (parameter lists). |
+| Set spacing for // comments | The blanks before and after the `//` of a comment at a line's end. |
+| Set spacing for { and (* comments | Inner only (inside the braces), Outer only (around them), Inner and outer, None, or Preserve spacing. |
+| Spaces before parenthesis in functions | Yes: a blank between a routine's name and its parameter list; No: none; Preserve spacing. |
+| Resolve space conflicts as | What to do where two options disagree about the same place: No space, Space, or Preserve spacing. |
+
+| Check box | When checked |
+|---|---|
+| Set spacing for parentheses | Puts a blank inside parentheses: `( A, B )`. |
+| Set spacing for square brackets | Puts a blank inside square brackets: `[ 1 ]`. |
+
+Two words or numbers that would run together always keep a blank between them.
+
+@topic fmt_linebreaks
+@title Line Breaks
+@where Tools|Formatter Options
+@keywords Line Breaks page (Formatter Options); formatter, line breaks; line breaks, formatter options; uses clause, formatting
+@see formatter_options; fmt_statements; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsLineBreaks
+
+Use the Line Breaks page of Formatter Options to set where the formatter starts new lines.
+
+# Line breaks
+
+| Check box | When checked |
+|---|---|
+| Keep user line breaks | Keeps the line breaks you made where no option asks for or against one. |
+| Trim source | Removes the empty lines at the start of the file and the blanks after its last line. |
+| Line breaks after semicolons | Starts a new line after each statement's semicolon. |
+| Line breaks before Then | Puts then on a line of its own. |
+| Line break inside 'Else If' | Puts the if of else if on the next line. |
+| Line breaks in Property declarations | Puts the read, write and other parts of a property declaration on lines of their own. |
+| Remove line breaks inside 'End Else Begin' | Writes end else begin on one line. |
+| Remove line breaks inside 'End Else If' | Writes end else if on one line. |
+
+# Declarations and lists
+
+The lists offer Yes (a line break), No (none) and As is (as written).
+
+| Option | Description |
+|---|---|
+| Line break after label | A line break after a label's colon. |
+| Line breaks in Var and Const sections | Each declaration of a var or const section on a line of its own, under the keyword. |
+| Line breaks after Uses keywords | A line break after uses. |
+| Line breaks in Uses clauses | Each unit of a uses clause on a line of its own. |
+| Line breaks in Label, Export, Requires, Contains clauses | Each entry of these lists on a line of its own. |
+| Line breaks in Inheritance lists | Each name of a class's ancestor and interfaces on a line of its own: No, Yes with the first name on the same line, Yes with the first name on the next line, or As is. |
+| Line breaks in array initializations | The values of a typed array constant on lines of their own: No, Yes, As is, or Only first dimension. |
+
+@topic fmt_statements
+@title Statements
+@where Tools|Formatter Options
+@keywords Statements page (Formatter Options); formatter, statements; begin and end, formatting; parameters, one per line
+@see formatter_options; fmt_linebreaks; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsStatements
+
+Use the Statements page of Formatter Options to set the line breaks around begin, single statements and parameter lists. Each list offers Yes (a line break), No (none) and As is (as written).
+
+| Option | Description |
+|---|---|
+| Line breaks before Begin in control statements | begin on a new line after if ... then, while ... do, for ... do, else and so on. |
+| Line breaks after Begin in control statements | A new line after the begin of a control statement. |
+| Line breaks after Begin in method definitions | A new line after the begin of a routine's body. |
+| Line break after Begin | A new line after any other begin. |
+| Line breaks before single instructions in control statements | A single statement after then, else or do on a line of its own. |
+| Line breaks before single instructions in try-except blocks | A single statement of a try, except or finally part on a line of its own. |
+| One parameter per line in function definitions | Each parameter of a routine's heading on a line of its own. |
+| One parameter per line in function calls | Each argument of a call on a line of its own. |
+| New line for a function return type | A function's result type on a line of its own. |
+
+@topic fmt_emptylines
+@title Empty Lines
+@where Tools|Formatter Options
+@keywords Empty Lines page (Formatter Options); formatter, empty lines; blank lines, formatter options
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsEmptyLines
+
+Use the Empty Lines page of Formatter Options to set how many empty lines the formatter keeps and puts between parts of a unit. Apart from the first, each value is a minimum: where you have more empty lines, they stay, up to **Max number of adjacent empty lines**.
+
+| Option | Description |
+|---|---|
+| Max number of adjacent empty lines | The most empty lines of yours kept in a row. |
+| Number of empty lines as separator in interface section | The empty lines between the declarations of the interface section. |
+| Number of empty lines as separator in implementation section | The empty lines between the routines of the implementation section. |
+| Number of empty lines before subsections | The empty lines before a var, const, type or other section inside a section. |
+| Number of empty lines before Type keyword | The empty lines before type. |
+| Number of empty lines before visibility modifiers | The empty lines before private, protected, public and published in a class. |
+| Number of empty lines around section keywords | The empty lines before and after interface, implementation, initialization and finalization. |
+| Number of empty lines around compiler directives | The empty lines between a line of compiler directives and code. |
+
+@topic fmt_capitalization
+@title Capitalization
+@where Tools|Formatter Options
+@keywords Capitalization page (Formatter Options); formatter, capitalization; reserved words, capitalization; case of identifiers
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsCapitalization
+
+Use the Capitalization page of Formatter Options to set the case the formatter writes words in. Each list offers As is, lowercase, UPPERCASE, First character in uppercase, and As first occurrence (as the word is written where it first appears in the file).
+
+| Option | Description |
+|---|---|
+| Capitalization of reserved words and directives | Reserved words (begin, procedure) and directives where they are directives (virtual, read, private). |
+| Capitalization of compiler directives | The names of compiler directives (`{$IFDEF}`). |
+| Capitalization of numbers | The letters of hexadecimal numbers and exponents (`$FF`, `1E3`). |
+| Capitalization of other words | Identifiers. |
+
+The names in the program's or unit's heading keep their case.
+
+@topic fmt_align
+@title Align
+@where Tools|Formatter Options
+@keywords Align page (Formatter Options); formatter, alignment; alignment, formatter options; comments, aligning
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsAlign
+
+Use the Align page of Formatter Options to line up parts of consecutive lines in a column. Alignment works on lines in a row with the same indentation.
+
+# Alignment
+
+| Check box | When checked |
+|---|---|
+| Align assignment operators | Lines up the `:=` of consecutive assignments. |
+| Align '=' in constants | Lines up the `=` of consecutive constant declarations. |
+| Align '=' in type declarations | Lines up the `=` of consecutive type declarations. |
+| Align '=' in initializations | Lines up the `=` of consecutive initialized variables and typed constants. |
+| Align type names | Lines up the type names of consecutive declarations. |
+| Align ':' before type names | Lines up the colons before the type names, with the names. |
+| Align types of parameters | Lines up the types of a routine's parameters written one per line. |
+| Align fields in properties | Lines up the parts of consecutive property declarations. |
+| Align end-of-line comments | Lines up the comments at the ends of consecutive lines. |
+
+# Limits
+
+| Option | Description |
+|---|---|
+| Alignment maximum column | Nothing is aligned beyond this column. 0: no limit. |
+| Maximum unaligned lines | How many lines that do not take part may lie between two lines that are still aligned together. |
+
+@topic fmt_general
+@title General
+@where Tools|Formatter Options
+@keywords General page (Formatter Options); formatter, format on save; formatter, form files; Formatter.config, importing and exporting
+@see formatter_options; formatter
+@link formatter_options Formatter Options
+@f1 TFormatterFrame.tsGeneral
+
+Use the General page of Formatter Options to set when D6 Studio formats, and to exchange the values with RAD Studio.
+
+# Formatting
+
+| Check box | When checked |
+|---|---|
+| Format a Pascal source each time it is saved | Formats a Pascal file each time you save it, and its form's text with it while the form is shown as text. |
+| Confirm before formatting the project sources | Format Project Sources asks before it formats. |
+| Format Project Sources also writes the form files (.dfm) in Delphi's layout | Format Project Sources also formats the text form files of the units that are not open. |
+
+# RAD Studio profiles
+
+RAD Studio keeps its formatter options in profile files (Formatter.config).
+
+| Button | Description |
+|---|---|
+| Import | Reads a RAD Studio profile into the values shown on the pages. Options the profile lacks keep their values. |
+| Export | Writes the values shown as a complete RAD Studio profile, which RAD Studio reads. |
+
+@topic code_explorer
+@title Code Explorer
+@where View|Code Explorer
+@keywords Code Explorer; Code Explorer, adding items; Code Explorer, renaming items; Code Explorer, searching; Code Explorer, synchronizing with the editor; New command (Code Explorer context menu)
+@see env_explorer; browser; navigation_bar
+@link env_explorer Explorer page
+@f1 TCodeExplorerView
+
+The Code Explorer shows the Pascal unit on the active page of the file area as a tree: its classes with their members, its interfaces, routines, types, variables and constants, and the units it uses. From the tree you can jump to a declaration, add a field, method, property, routine, variable or used unit, and rename a class or member.
+
+To display it, choose View|Code Explorer, or View Explorer (Shift+Ctrl+E) on the Code editor's context menu. It is a view of the main window, by default in the left area with the Object TreeView as a second tab; dock, float or hide it as any other view (see [[docking]]). Its caption names the file it shows. The tree is empty while the active page is not a Pascal file.
+
+The tree follows your typing: half a second after you stop, it is made again from the text as the editor has it, unsaved changes included. The nodes you opened stay open, and the node you chose stays chosen.
+
+# What the tree shows
+
+The top of the tree holds the unit's declarations, grouped by category - Classes, Interfaces, Procedures, Types, Variables/Constants and Uses -, a category in a folder of its own unless the Explorer page says otherwise. Under a class are its members, grouped in the folders Private, Protected, Public and Published; a routine declared more than once with overload has a row for each of its declarations under its name.
+
+The [[env_explorer|Explorer page]] of the Environment Options dialog box decides how the tree looks:
+
+- **Explorer categories** - which categories get a folder, in which order, and which folders are open when a unit is first shown. A category without a folder lays its items out beside the others. When none of Private, Protected and Public is a folder, a class's members are grouped by kind instead: Fields, Properties, Methods. By default every category is a folder except Classes, and every folder starts closed.
+- **Explorer sorting** - **Alphabetical** sorts each level by name; **Source** keeps the order of the declarations in the unit.
+- **Show declaration syntax** - adds the parameters, result type or type after each name.
+- **Highlight incomplete class items** - shows in bold a method that is declared but has no implementation (or the other way round) and a property that has a type but neither read nor write.
+- **Synchronize with the editor** - see below.
+
+# Going to the code
+
+Press Enter, or double-click a node, to show its declaration in the Code editor with the keyboard in the editor. A method's or routine's node goes to its implementation when it has one.
+
+To find a node by its name, type the beginning of the name while the tree has the keyboard: letters, digits and the period are looked for at the start of the nodes' names, from the chosen node on, closed folders included. The search text is forgotten a second after your last key.
+
+| Key | Description |
+|---|---|
+| Letters, digits, period | Add a character to the search text and choose the next node whose name begins with it. |
+| Space | Chooses the next node that matches the search text. |
+| Backspace | Takes the last character off the search text. |
+| Esc | Forgets the search text. |
+| Enter | Shows the chosen node's code in the editor. |
+| Ins | New. |
+| F2, Ctrl+R, Ctrl+Enter | Rename. |
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| New | Adds an item next to the chosen node (Ins). See "Adding items" below. |
+| Rename | Renames the chosen class, routine, method, field, variable, constant or property (Ctrl+R or F2). |
+| View Editor | Shows the code page of the file and gives the editor the keyboard. |
+| Properties | Opens the Explorer page of the Environment Options dialog box. |
+
+The commands that dock, float and hide the view follow these.
+
+# Adding items
+
+1. Choose the node beside which the item belongs: a class, or one of its members, to add a member; a routine, variable or constant of the unit to add a routine or variable; an entry of Uses to add a used unit.
+2. Choose New from the context menu, or press Ins. An edit box appears first in the level the item goes into.
+3. Type the declaration and press Enter. Esc cancels.
+
+| What you type | What is added |
+|---|---|
+| A name, a colon and a type (Count: Integer) | In a class, a field of the section the item was added under (Public when it was not under a section folder). In the unit, a variable of the interface section. |
+| A procedure, function, constructor or destructor heading | In a class, the method's declaration in the section and its empty body in the implementation section. In the unit, a procedure or function declared at the end of the interface section with its empty body at the end of the unit. |
+| property, a name, a type, read and write | A property of the class. |
+| A unit name (under Uses) | The unit at the end of the interface section's uses clause. |
+
+New is not offered on types, interfaces, the members of an interface or the rows of an overloaded routine. When the item cannot be added - the name is in use, the text is no declaration - a message says why and the unit stays as it was.
+
+# Renaming items
+
+Choose Rename (or press F2), type the new name and press Enter. Rename changes the declaration in the unit: a class's declaration and the class name in its methods' implementations, every declaration and implementation heading of a routine or method (all of its overloads), a field, variable or constant. A property takes with it the members its read, write and stored name after it: F, Get, Set, Stored or IsStored followed by its name. In a form's unit, renaming the form's class, a component or an event handler changes the form too.
+
+Rename does not change code that uses the name, in this unit or in others. To rename a symbol everywhere, use [[refactor_rename]].
+
+Note: New and Rename change the unit only while its file can be edited. A compile that starts while you type a new item or name ends the edit without a change.
+
+# Synchronizing with the editor
+
+With **Synchronize with the editor** checked on the [[env_explorer|Explorer page]] of the Environment Options dialog box, the Code Explorer and the editor follow each other:
+
+- a node you choose shows its code in the editor, while the keyboard stays in the tree;
+- the caret moving in the editor chooses the node of the declaration it is in.
+
+Cleared (the default), choosing a node leaves the editor where it is; press Enter or double-click to go to the code.
+
+@topic todo_list
+@title To-Do List
+@where View|To-Do List
+@keywords To-Do List; to-do lists; TODO comments; DONE comments; to-do lists, sorting; to-do lists, experts' items
+@see todo_add; todo_filter; todo_table; experts
+@link todo_add Add To-Do Item dialog box
+@f1 TTodoListView
+
+The To-Do List collects the tasks noted in the active project's source as TODO and DONE comments, so that you see all of them in one place, sort and filter them, mark them done and jump to them. Choose View|To-Do List to display it. It is a view of the main window, by default a tab of the bottom group; dock, float or hide it as any other view (see [[docking]]).
+
+# Where the items come from
+
+The list reads the comments of:
+
+- the files of the active project (its source and units);
+- the files open in the Code editor, of the project or not;
+- the project's to-do file, which holds the items added from the list itself (see Add below).
+
+Open files are read as the editor has them, unsaved changes included. While the list is shown it is collected again after each pause in your typing. Experts that keep to-do items of their own (through the Open Tools API) add them as rows of the list, each with the expert's own picture.
+
+# The comments
+
+An item is a comment, in braces, in (* *) or after //, whose first word is TODO or DONE (in any case). After that word come, in any order, the optional parts, then a colon and the item's text:
+
+```
+{ TODO 2 -oAnna -cDatabase : Close the query when the form closes }
+// DONE -cUI : Disable Save while nothing is changed
+```
+
+| Part | Meaning |
+|---|---|
+| TODO or DONE | An open item, or one that is done. |
+| A number from 1 to 5 | The priority. Sorted by priority, 1 comes first; an item without a number has none. |
+| -o and a name | The owner: the words up to the next - or the colon. |
+| -c and a name | The category: the words up to the next - or the colon. |
+| : text | The item's text, to the end of the comment. The colon is required. |
+
+You can type such comments yourself, or let the [[todo_add|Add To-Do Item dialog box]] write them: choose Add To-Do Item on the Code editor's context menu (Shift+Ctrl+T) to put one at the caret.
+
+# The list
+
+| Column | Meaning |
+|---|---|
+| Action Item | The item's text, after a check box and a picture. The check box is checked when the item is done: click it to mark the item done or open again, which changes TODO to DONE in its comment or back. The picture tells where the item is: a unit of the project, another open file, or the project's to-do file; an expert's item shows its expert's picture. |
+| ! | The priority. |
+| Module | The file of the comment. |
+| Owner | The owner. |
+| Category | The category. |
+
+A done item is struck out. An item shows grey when it cannot be changed from the list: its file is not open in the Code editor, or is read-only. Click a column's header to sort by it; click it again to reverse the order. With **Show ToolTips when Clipped**, resting the mouse pointer on a cut-off text shows all of it, and an item whose text has several lines shows them.
+
+Press Enter, or double-click an item, to open its comment in the Code editor. An item of the project's to-do file has no source to show: double-click it to open it in the Edit To-Do Item dialog box.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Open | Shows the chosen item's comment in the Code editor. |
+| Add... | Adds an item to the project's to-do file with the [[todo_add|Add To-Do Item dialog box]]. Available while a project is open. |
+| Edit... | Changes the chosen item's text, priority, owner, category or state with the Edit To-Do Item dialog box. Shown while an item is chosen. |
+| Delete | Removes the chosen item's comment from its file, without asking. Shown while an item is chosen. |
+| Sort | Sorts the list by Action Item, Status, Type, Priority, Module, Owner or Category. Choosing the current order again reverses it. |
+| Filter | Categories..., Owners... and Item Types... hide the items of the categories, owners and kinds you choose, with the [[todo_filter|Filter To-Do List dialog box]]. |
+| Show Completed Items | Shows the items that are done. Cleared, only the open items are listed. |
+| Show ToolTips when Clipped | Shows the whole text of a cut-off cell when the mouse pointer rests on it. |
+| Copy As | Text copies the listed items to the Clipboard, one line each with the columns separated by tabs. HTML Table copies them as an HTML table, laid out by Table Properties; it needs an open project. |
+| Table Properties... | Sets the look of the HTML table with the [[todo_table|Table Properties dialog box]]. |
+
+The commands that dock, float and hide the view follow these. Edit and Delete change an item of a file open in the Code editor as one step that Edit|Undo takes back; the file is saved when you save it. An item of the project's to-do file is changed in that file at once. An expert's item is opened, changed and deleted by its expert, which may refuse.
+
+# Sort orders
+
+By default the list is sorted by module, and the items of a file follow its order. Priority puts priority 1 first and the items without a priority last; Status puts the open items before the done ones; Type puts the comments of source files before the items of the to-do file. Items with the same value are sorted by their text.
+
+The sort order, the filters, Show Completed Items, Show ToolTips when Clipped and the table's properties are kept from one session to the next.
+
+Note: An item is written in its file's own encoding, a Unicode file's too: text beyond the system code page is kept.
+
+@topic todo_add
+@title Add To-Do Item dialog box
+@where Code editor context menu; To-Do List context menu
+@keywords Add To-Do Item dialog box; Edit To-Do Item dialog box; Add To-Do Item command (Code editor context menu); Add command (To-Do List context menu); Edit command (To-Do List context menu); to-do items, adding
+@see todo_list; todo_filter
+@link todo_list To-Do List
+@f1 TAddTodoDlg
+
+The Add To-Do Item dialog box writes a to-do item as a TODO or DONE comment; the [[todo_list|To-Do List]] lists it from then on. It opens from three places:
+
+- **Add To-Do Item** on the Code editor's context menu (Shift+Ctrl+T) puts the new comment at the caret. Your Windows user name is proposed as the owner.
+- **Add...** on the To-Do List's context menu puts the new item at the top of the project's to-do file (see below). The dialog box proposes the values of the item you last added or edited from the list, its text selected, and has no Done check box.
+- **Edit...** on the To-Do List's context menu (or a double-click on an item of the to-do file) opens it as **Edit To-Do Item** with the chosen item's values.
+
+| Option | Description |
+|---|---|
+| Text | What there is to do. A comment added at the caret holds the text on one line, a closing brace in it written as a parenthesis; an empty text adds nothing. |
+| Priority | A number from 1 to 5, or 0 for an item without a priority. |
+| Owner | Who is to do it. The list offers the owners of the items the To-Do List shows; you can type any other name. |
+| Category | A word that groups items. The list offers the categories of the items the To-Do List shows. |
+| Done | Writes the item as done (DONE instead of TODO). |
+
+Click OK to write the item. A priority that is not a number from 0 to 5 keeps the dialog box open with an error message.
+
+# Editing an item
+
+Edit changes only the parts of the comment that you changed, and leaves the rest of it as it is: a part you add is put after TODO or DONE, and an owner or category you empty is taken out with its -o or -c. In a // comment the text stays on its line. Edit is available for the items of files open in the Code editor that are not read-only, and for the items of the project's to-do file.
+
+# The project's to-do file
+
+The items added from the To-Do List go into a file of the project's name with the extension .todo, beside the project file. The first Add creates it and names it in the project source, as {%ToDo 'Project1.todo'}, so that the project keeps it; each new item goes in on a line of its own at the top of the file.
+
+@topic todo_filter
+@title Filter To-Do List dialog box
+@where To-Do List context menu
+@keywords Filter To-Do List dialog box; Filter command (To-Do List context menu); to-do lists, filtering; Categories command (To-Do List); Owners command (To-Do List); Item Types command (To-Do List)
+@see todo_list; todo_add
+@link todo_list To-Do List
+@f1 TTodoFilterDlg
+
+The Filter To-Do List dialog box chooses which items the [[todo_list|To-Do List]] shows. It opens from the Filter submenu of the To-Do List's context menu, for one kind of value at a time:
+
+| Command | The list holds |
+|---|---|
+| Categories... | The items' categories (Filter by Category). |
+| Owners... | The items' owners (Filter by Owner). |
+| Item Types... | Where the items come from (Filter by Origin): Current project source files, Open source files, Project To-Do file, and the kinds of items that experts add. |
+
+The categories and owners listed are those of the items the To-Do List shows, with the ones you have hidden. The values are in alphabetical order, each with a check box. Clear a value's box to hide its items; check it to show them again.
+
+| Button | Description |
+|---|---|
+| Show All | Checks every value. |
+| OK | Applies the choice. |
+| Cancel | Closes the dialog box and leaves the list as it was. |
+
+An item without a category or owner is never hidden by those filters. A comment in a file that is both a file of the project and open in the editor stays listed while either of its two types is shown. The filters are kept from one session to the next, also for values that no item has at the moment.
+
+@topic todo_table
+@title Table Properties dialog box
+@where To-Do List context menu
+@keywords Table Properties dialog box; HTML Table command (To-Do List); to-do lists, copying as HTML; to-do lists, HTML table
+@see todo_list
+@link todo_list To-Do List
+@f1 TTableOptionsDlg
+
+The Table Properties dialog box sets the layout of the HTML table that Copy As|HTML Table on the [[todo_list|To-Do List]]'s context menu copies to the Clipboard. Choose Table Properties... on the To-Do List's context menu to open it. The settings are kept from one session to the next.
+
+# Table page
+
+The settings of the table as a whole.
+
+| Option | Description |
+|---|---|
+| Caption | The text above the table. When a project becomes the active one, its file name is put here. |
+| Border Width | The width of the table's border in pixels; 0 draws none. |
+| Width (Percent) | The table's width as a share of the page's. |
+| Cell Spacing | The space between the cells, in pixels. |
+| Cell Padding | The space between a cell's border and its text, in pixels. |
+| Background Color | The colour behind the table. Click the ... button beside the sample to choose another in the Color dialog box. |
+| Alignment | Where the table stands on the page: Left, Right or Center. |
+
+# Columns page
+
+The settings of each column. Choose a column in the **Column** list - Action Item, Status, Priority, Owner, Category or Module - and set its values; they are kept when you choose another column.
+
+| Option | Description |
+|---|---|
+| Title | The text of the column's header cell. |
+| Height (Pixels) | The height of the column's cells; 0 leaves it to the browser. |
+| Width (Percent) | The column's width as a share of the table's. |
+| Wrap Text | Lets a long text break onto several lines in its cell. |
+| Visible | Includes the column in the table. |
+| Alignment | Where the text stands in its cell: Left, Right or Center. |
+| Vertical Alignment | Top, Middle or Bottom of the cell. |
+| Size | The font size, as HTML counts it: 1 to 7, 3 the normal size. |
+| Face | The font's name; empty leaves it to the browser. |
+| Color | The text's colour. Click the ... button beside the sample to choose another. |
+| Bold, Italic | The text's style. |
+
+The Status column says Pending or Completed; a cell without a value shows a dash.
+
+Click OK to keep the settings. A value of the Table page that is not a number keeps the dialog box open with an error message; a value of a column that is not a number is ignored.

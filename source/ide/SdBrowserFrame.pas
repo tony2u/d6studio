@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdBrowserFrame;
 
-{ D7 Studio - the Browser (View | Browser, Shift+Ctrl+B): Delphi 7's project
+{ D6 Studio - the Browser (View | Browser, Shift+Ctrl+B): Delphi 7's project
   browser as a docked view. On one side the symbols three
   ways - Globals (what the units browsed declare, alphabetical), Classes (the hierarchy from
   TObject down to the project's classes), Units -; on the other the chosen symbol: a line with
@@ -939,19 +939,14 @@ function TSdBrowser.FindSym(const FileName: string; Line: Integer): TCIBrowseSym
   end;
 
 var
-  I: Integer;
   BU: TCIBrowseUnit;
 begin
   Result := nil;
   if FModel = nil then Exit;
-  for I := 0 to FModel.Units.Count - 1 do
-  begin
-    BU := TCIBrowseUnit(FModel.Units[I]);
-    if not SameText(BU.FileName, FileName) then Continue;
-    Result := Search(BU.Syms);
-    if (Result = nil) and (Line <= 1) then Result := BU.Sym;
-    Exit;
-  end;
+  BU := FModel.UnitOfFile(FileName);
+  if BU = nil then Exit;
+  Result := Search(BU.Syms);
+  if (Result = nil) and (Line <= 1) then Result := BU.Sym;
 end;
 
 function TSdBrowser.ShowSymbol(Sym: TCIBrowseSym): Boolean;

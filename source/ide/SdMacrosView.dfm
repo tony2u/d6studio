@@ -24,6 +24,7 @@ inherited MacrosView: TMacrosView
     Caption = 'Macro Library'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0

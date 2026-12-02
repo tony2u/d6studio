@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdRefactorGen;
 
-{ D7 Studio - the refactorings that write code: Implement Methods (the methods a class's interfaces
+{ D6 Studio - the refactorings that write code: Implement Methods (the methods a class's interfaces
   lack, its ancestors' virtual methods overridden), Encapsulate Field (a field behind a property),
   Complete Case (a branch for every value of an enumeration), Extract Constant (a literal named) and
   Convert to Format (a concatenation as Format). As SdRefactor's: edits of the texts code insight

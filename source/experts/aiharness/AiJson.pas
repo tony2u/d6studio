@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -23,7 +23,13 @@ uses
 type
   TJsonKind = (jkNull, jkFalse, jkTrue, jkNumber, jkString, jkArray, jkObject, jkRaw);
 
-  EJsonError = class(Exception);
+  { a text that is no JSON: what is wrong (Reason) and where (Offset, 0-based); an operation that
+    does not fit the value: Offset -1 }
+  EJsonError = class(Exception)
+  public
+    Reason: string;
+    Offset: Integer;
+  end;
 
   TJson = class
   private
@@ -181,8 +187,13 @@ begin
 end;
 
 procedure TJsonParser.Error(const Msg: string);
+var
+  E: EJsonError;
 begin
-  raise EJsonError.CreateFmt('JSON: %s at offset %d', [Msg, FPos - 1]);
+  E := EJsonError.CreateFmt('JSON: %s at offset %d', [Msg, FPos - 1]);
+  E.Reason := Msg;
+  E.Offset := FPos - 1;
+  raise E;
 end;
 
 procedure TJsonParser.SkipWhite;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -38,7 +38,8 @@ unit AiClaude;
       one and return no summary).
   The model's context window and whether it summarizes come from the Models API (max_input_tokens,
   capabilities.context_management.compact_20260112), asked before a model's first request until
-  it answers; until then from what this unit knows (ClaudeContextWindow, ClaudeCompaction).
+  it answers; until then the window from the provider's list (the provider catalog's), else what
+  this unit knows (ClaudeContextWindow, ClaudeCompaction). Its prices are the list's too.
   The assistant's blocks are kept as the API sent them and echoed unchanged; after a fallback
   inside a message, the thinking and tool_use blocks before the last "fallback" block are left
   out of the echo (they belong to the declined attempt), and their tool calls are not run.
@@ -91,10 +92,8 @@ type
     destructor Destroy; override;
     class function Id: string; override;
     class function DisplayName: string; override;
-    class procedure ListModels(L: TStrings); override;
     class procedure ListEfforts(L: TStrings); override;
     class procedure ListReasoning(L: TStrings); override;
-    class function DefaultModel: string; override;
     class function DefaultEffort: string; override;
     class function DefaultReasoning: string; override;
     class function DefaultMaxTokens: Integer; override;
@@ -109,7 +108,6 @@ type
     function ModelCompacts: Boolean; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiMessage; override;
-    function EstimateCost(const Usage: TAiUsage): Double; override;
     { the request body (UTF-8 JSON), and Betas for it - public for the tests }
     function BuildRequest(Conversation: TAiConversation; const System: string; Tools: TAiToolList): string;
     { the beta features the last BuildRequest's request uses (the anthropic-beta header) }
@@ -238,14 +236,6 @@ begin
   Result := 'Claude (Anthropic API)';
 end;
 
-class procedure TAiClaudeBackend.ListModels(L: TStrings);
-begin
-  L.Add('claude-opus-5-5');
-  L.Add('claude-sonnet-5-5');
-  L.Add('claude-haiku-5-5');
-  L.Add('claude-fable-5-2');
-end;
-
 class procedure TAiClaudeBackend.ListEfforts(L: TStrings);
 begin
   L.Add('low');
@@ -260,11 +250,6 @@ begin
   L.Add('summarized');
   L.Add('updates');
   L.Add('omitted');
-end;
-
-class function TAiClaudeBackend.DefaultModel: string;
-begin
-  Result := 'claude-opus-5-5';
 end;
 
 class function TAiClaudeBackend.DefaultEffort: string;
@@ -321,19 +306,22 @@ begin
 end;
 
 { what the model of the settings offers: from the Models API when Ask (GET /v1/models/<id>, once
-  per model), else - and when the API does not answer - from what this unit knows }
+  per model), else - and when the API does not answer - the provider's list, then what this unit
+  knows }
 procedure TAiClaudeBackend.ModelInfo(Ask: Boolean);
 var
   M: string;
   Headers: TStringList;
   J, V: TJson;
+  Info: TAiModelInfo;
 begin
   M := ModelName;
   if M <> FInfoModel then
   begin
     FInfoModel := M;
     FInfoAsked := False;
-    FWindow := ClaudeContextWindow(M);
+    if Provider.FindModel(M, Info) and (Info.Window > 0) then FWindow := Info.Window
+    else FWindow := ClaudeContextWindow(M);
     FCompaction := ClaudeCompaction(M);
   end;
   if not Ask or FInfoAsked or (ApiKey = '') then Exit;
@@ -375,26 +363,8 @@ end;
 
 function TAiClaudeBackend.Ready(out Problem: string): Boolean;
 begin
-  Problem := '';
-  if ApiKey = '' then
-    Problem := 'There is no API key for Claude: enter one in the AI Assistant''s settings, or set the ' +
-      'environment variable ANTHROPIC_API_KEY.';
+  Problem := KeyProblem;
   Result := Problem = '';
-end;
-
-function TAiClaudeBackend.EstimateCost(const Usage: TAiUsage): Double;
-var
-  M: string;
-  InP, OutP, ReadP, WriteP: Double;
-begin
-  Result := -1;
-  M := ModelName;
-  if M = 'claude-opus-5-5' then begin InP := 4; OutP := 20; ReadP := 0.20; WriteP := 5; end
-  else if M = 'claude-sonnet-5-5' then begin InP := 2; OutP := 10; ReadP := 0.10; WriteP := 2.5; end
-  else if M = 'claude-fable-5-2' then begin InP := 8; OutP := 40; ReadP := 0.20; WriteP := 10; end
-  else if M = 'claude-haiku-5-5' then begin InP := 0.10; OutP := 0.50; ReadP := 0.01; WriteP := 0.125; end
-  else Exit;
-  Result := UsageCost(Usage, InP, ReadP, WriteP, OutP);
 end;
 
 { ---------------------------------------------------------------- the request }

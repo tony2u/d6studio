@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdEnvOptionsFrame;
 
-{ D7 Studio - Tools | Environment Options: Delphi 7's dialog, D7 Studio's additions on its pages
+{ D6 Studio - Tools | Environment Options: Delphi 7's dialog, D6 Studio's additions on its pages
   (Preferences: Auto close on successful compile under Show compiler progress, User interface -
   the UI font, the fixed-size font, the zoom key, the dialogs' background; Designer: Show form positioner,
   Snap lines) and its own pages Experts (SdExpertList), Components and Metrics. The values: SdEnvOptions, the form grid in
@@ -36,6 +36,7 @@ type
     RepositoryBtn: TButton;
     gbUpdates: TGroupBox;
     cbCheckUpdates: TCheckBox;
+    cbReleaseNotes: TCheckBox;
     DockingBox: TGroupBox;
     DockHint: TLabel;
     cbAutoDragDocking: TCheckBox;
@@ -45,6 +46,8 @@ type
     cbAutoCloseProgress: TCheckBox;
     cbWarnPackageRebuild: TCheckBox;
     cbMinimizeOnRun: TCheckBox;
+    cbRunTestsOnSave: TCheckBox;
+    cbNewProjectConfigs: TCheckBox;
     gbUserInterface: TGroupBox;
     lblUIFont: TLabel;
     cbUIFont: TComboBox;
@@ -177,6 +180,9 @@ type
     gbCompView: TGroupBox;
     chkCompClassic: TCheckBox;
     chkCompCategories: TCheckBox;
+    chkCompToolBar: TCheckBox;
+    chkCompLetterBar: TCheckBox;
+    chkCompLettersLeft: TCheckBox;
     gbCompBar: TGroupBox;
     lblCompSort: TLabel;
     lblCompReset: TLabel;
@@ -188,6 +194,7 @@ type
     udCompReset: TUpDown;
     cbCompColor: TColorBox;
     hkComp: THotKey;
+    chkCompMatchAnywhere: TCheckBox;
     lblCompNote: TLabel;
     tsMetrics: TTabSheet;
     gbMetricList: TGroupBox;
@@ -376,8 +383,8 @@ begin
   { Preferences | User interface: the UI font (default: the message font of the system), the
     fixed-size font of the debugger's views and the update notes (default: SdUI.UIAssignFixedFont),
     the keys that make the wheel zoom in the order of TSdWheelZoomKey (SdZoom) }
-  FillFontChoice(cbUIFont, cbUIFontSize);
-  FillFontChoice(cbFixedFont, cbFixedFontSize);
+  FillFontChoice(cbUIFont, cbUIFontSize, UIFontSizes);
+  FillFontChoice(cbFixedFont, cbFixedFontSize, UIFontSizes);
   for K := Low(TSdWheelZoomKey) to High(TSdWheelZoomKey) do cbZoomKey.Items.Add(WheelZoomKeyNames[K]);
 end;
 
@@ -417,6 +424,8 @@ begin
   ShowProgressClick(nil);
   cbWarnPackageRebuild.Checked := E.WarnPackageRebuild;
   cbMinimizeOnRun.Checked := E.MinimizeOnRun;
+  cbRunTestsOnSave.Checked := E.RunTestsOnSave;
+  cbNewProjectConfigs.Checked := E.NewProjectConfigs;
   LoadFontChoice(cbUIFont, cbUIFontSize, 'FontName', 'FontSize');
   LoadFontChoice(cbFixedFont, cbFixedFontSize, UIFixedFontNameKey, UIFixedFontSizeKey);
   cbZoomKey.ItemIndex := Ord(WheelZoomKeyOf(Settings.ReadString('UI', 'ZoomKey', '')));
@@ -424,6 +433,7 @@ begin
   else cbDialogBackground.ItemIndex := 0;
   ecRepositoryDir.Text := E.RepositoryDir;
   cbCheckUpdates.Checked := E.CheckForUpdates;
+  cbReleaseNotes.Checked := E.ShowReleaseNotes;
   cbTitleBarDesktops.Checked := E.TitleBarDesktops;
   { Designer }
   cbDisplayGrid.Checked := DesignEnv.ShowGrid;
@@ -515,6 +525,10 @@ begin
   udCompReset.Position := E.CompResetDelay;
   cbCompColor.Selected := E.CompColor;
   hkComp.HotKey := E.CompHotkey;
+  chkCompToolBar.Checked := E.CompToolBar;
+  chkCompLetterBar.Checked := E.CompLetterBar;
+  chkCompLettersLeft.Checked := E.CompLettersLeft;
+  chkCompMatchAnywhere.Checked := E.CompMatchAnywhere;
   { Metrics }
   FMetrics := E.Metrics;
   FillMetrics;
@@ -539,6 +553,8 @@ begin
   E.AutoCloseCompilerProgress := cbAutoCloseProgress.Checked;
   E.WarnPackageRebuild := cbWarnPackageRebuild.Checked;
   E.MinimizeOnRun := cbMinimizeOnRun.Checked;
+  E.RunTestsOnSave := cbRunTestsOnSave.Checked;
+  E.NewProjectConfigs := cbNewProjectConfigs.Checked;
   SaveFontChoice(cbUIFont, cbUIFontSize, 'FontName', 'FontSize');
   SaveFontChoice(cbFixedFont, cbFixedFontSize, UIFixedFontNameKey, UIFixedFontSizeKey);
   if cbZoomKey.ItemIndex >= 0 then
@@ -546,6 +562,7 @@ begin
   if cbDialogBackground.ItemIndex >= 0 then Settings.WriteInteger('UI', 'DialogBackground', cbDialogBackground.ItemIndex);
   E.RepositoryDir := Trim(ecRepositoryDir.Text);
   E.CheckForUpdates := cbCheckUpdates.Checked;
+  E.ShowReleaseNotes := cbReleaseNotes.Checked;
   E.TitleBarDesktops := cbTitleBarDesktops.Checked;
   DesignEnv.ShowGrid := cbDisplayGrid.Checked;
   DesignEnv.SnapToGrid := cbSnapToGrid.Checked;
@@ -621,6 +638,10 @@ begin
   E.CompResetDelay := udCompReset.Position;
   E.CompColor := cbCompColor.Selected;
   E.CompHotkey := hkComp.HotKey;
+  E.CompToolBar := chkCompToolBar.Checked;
+  E.CompLetterBar := chkCompLetterBar.Checked;
+  E.CompLettersLeft := chkCompLettersLeft.Checked;
+  E.CompMatchAnywhere := chkCompMatchAnywhere.Checked;
   for I := 0 to lvMetrics.Items.Count - 1 do
     FMetrics[TMetricId(lvMetrics.Items[I].Data)].On := lvMetrics.Items[I].Checked;
   E.Metrics := FMetrics;

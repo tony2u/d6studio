@@ -2,8 +2,9 @@
 
 An AI assistant for the Delphi 6 IDE, built as an Open Tools API expert (a design-time package).
 It works with the code open in the IDE: it reads and searches it, edits it in the editor, compiles
-it, and changes forms in the designer. It uses only Delphi 6's standard ToolsAPI, so it loads in
-D6 Studio and in Delphi 6's own IDE.
+it, and changes forms in the designer. It opens, makes, builds and runs projects, and debugs their
+programs with the IDE's debugger. It uses only Delphi 7's standard ToolsAPI, so it loads in
+D6 Studio and in Delphi 7's own IDE.
 
 The model backend is abstract (`TAiBackend`). The backends:
 - **Claude**, through Anthropic's Messages API;
@@ -35,8 +36,10 @@ The model backend is abstract (`TAiBackend`). The backends:
    - **Protocol**: the custom endpoint's choice, Chat Completions (default) or Responses. The other
      providers show theirs.
    - **API key**.
+   - **Providers**: which list of providers and models applies, and **Edit the list...** (see
+     "Providers and models" below).
 
-   | Provider | Default model | Base URL | Key | Protocol |
+   | Provider | Default model (of the list) | Base URL | Key | Protocol |
    |---|---|---|---|---|
    | Claude | `claude-opus-5-5` | `https://api.anthropic.com` | `ANTHROPIC_API_KEY` | Messages API |
    | OpenAI | `gpt-6.2-sol` | `https://api.openai.com/v1` | `OPENAI_API_KEY` | Responses |
@@ -61,16 +64,85 @@ The model backend is abstract (`TAiBackend`). The backends:
    After the first answer the assistant learns the context the server gave the model, and says
    so in the transcript when it is too small.
 
+## Providers and models
+
+The models each provider offers - its list, its default model, each model's context window and
+prices - are not in the code. They are a list in JSON, the provider catalog: `providers.json` beside
+the sources (`AiCatalog`), which the package links (the resource `AIPROVIDERS` of `AiIcons.rc`).
+
+**You can keep a list of your own.** **Edit the list...** in Settings saves the settings as OK
+does, writes `%LOCALAPPDATA%\D7AiHarness\providers.json` from the list the assistant came with when
+it is not there yet, and opens it in the IDE's editor.
+- While that file is there, it is the list, in place of the one the assistant came with: a provider
+  it does not name has no models.
+- A change applies when the file is saved. The provider box and Settings show it at once, and a
+  chat takes it at its next message.
+- When the file is not valid JSON, a box says where (line and column) and the providers stay as they
+  were. An entry that cannot be used is left out and named in the same box.
+- Delete the file to go back to the list the assistant came with. Settings says which list applies.
+
+An entry with a built-in provider's id (`Claude`, `OpenAI`, `OpenRouter`, `Ollama`, `LMStudio`,
+`OpenAICompatible`) gives that provider its models. It may also change the provider's name, Base
+URL, key variable, whether it needs a key and - for those that speak OpenAI's API - its protocol:
+point Claude at a proxy, or OpenAI at another server. An entry with another id **defines a provider**:
+an OpenAI-compatible service, served by the custom endpoint's backend with its own address, key
+variable, protocol and models. It appears in the provider box before *OpenAI-compatible endpoint*,
+and its settings are kept under its id, like the others'.
+
+An entry is left out when:
+- its id is not a letter followed by letters, digits, `-` or `_` (at most 32 characters);
+- its `baseUrl` is not an `http://` or `https://` address, or a provider it defines has none;
+- its `protocol` is neither `Chat Completions` nor `Responses`;
+- its `keyVariable` is not a plain name.
+
+The format (`"format": 1`; a list of another format is not read):
+
+```json
+{
+  "format": 1,
+  "providers": [
+    {
+      "id": "Claude",
+      "defaultModel": "claude-opus-5-5",
+      "models": [
+        { "id": "claude-opus-5-5", "window": 1000000, "input": 4, "cacheRead": 0.20, "cacheWrite": 5, "output": 20 }
+      ]
+    },
+    {
+      "id": "MyCloud",
+      "name": "My Cloud",
+      "baseUrl": "https://api.mycloud.example/v1",
+      "protocol": "Chat Completions",
+      "keyVariable": "MYCLOUD_API_KEY",
+      "keyRequired": true,
+      "defaultModel": "big-coder",
+      "models": [ { "id": "big-coder", "window": 262144 } ]
+    }
+  ]
+}
+```
+
+- `models` replaces the provider's list.
+- `window` is the context window in tokens.
+- The prices are US dollars per million tokens: `input`, `cacheRead`, `cacheWrite`, `output`. A
+  missing price is unknown, and then the assistant shows no cost unless the provider reports one
+  (OpenRouter).
+- Without `defaultModel`, the first model is the default.
+- A member left out keeps the provider's own value. For a provider of its own: `name` is the id,
+  `protocol` is `Chat Completions`, and `keyRequired` is `true`.
+- Members the list does not know are not read; the file the assistant writes begins with a
+  `_comment`.
+
 ## Using it
 
 - **The window looks like the IDE's own views** (in D6 Studio: its floating and docked panels).
   Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
-  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider box at the row's right end, in line with the conversation's frame. The conversation and the input box
+  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider box at the row's right end, the row inside the conversation's frame. The conversation and the input box
   below it, with its Send button, lie in flat 1 px frames; the dialogs' boxes are flat too. The text is in the IDE's
   font, code in the code editor's font (its Editor Options; in D6 Studio a change there shows at once,
   also in the code already in the transcript).
 - **The provider box** at the right end of the tool bar lists the providers, each with the model of
-  its settings (`Claude (Anthropic API) · claude-opus-5-5`). The next message goes to the one you
+  its settings (`Claude (Anthropic API) 路 claude-opus-5-5`). The next message goes to the one you
   choose, with the whole conversation; the transcript says which provider and model answer from
   there on, and what is missing (an API key). The choice is saved, as Settings' Provider. The box
   is disabled while the assistant works; a provider chosen in Settings meanwhile is taken at the
@@ -95,18 +167,23 @@ The model backend is abstract (`TAiBackend`). The backends:
   goes to the end and follows the answer again. Docking, floating or resizing the view keeps
   your place: at the bottom it keeps following, scrolled up the same line stays at the top.
 - The assistant works with its tools (below). The transcript shows each tool call in grey
-  (`› read_file  Unit1.pas`) and its outcome below it: `✓ lines 1-120 of 300`, or a red `✕` and
+  (`鈥?read_file  Unit1.pas`) and its outcome below it: `鉁?lines 1-120 of 300`, or a red `鉁昤 and
   the error.
-- **Every change is shown before it is made.** The dialog shows what changes as one list of lines:
-  the lines that stay in grey, the ones that go on a red ground (`-`), the ones that come on a
-  green ground (`+`), and how many lines it adds, removes or replaces. Then you choose:
+- **Every change is shown before it is made**, and so is every build and every run of the program.
+  The dialog shows what changes as one list of lines: the lines that stay in grey, the ones that go
+  on a red ground (`-`), the ones that come on a green ground (`+`), and how many lines it adds,
+  removes or replaces. For an action - a build, a run, a step of the debugger, closing the projects
+  - it shows what the action does and on what. Then you choose:
   - **Allow**;
   - **Allow all in this chat**;
   - **Deny**, optionally with a reason that goes to the assistant.
 
-  Reading and searching never ask.
+  Reading and searching never ask, nor do opening a project, the debugger's state, breakpoints,
+  pausing the program and an evaluation that calls no code in it.
 - **Edits go into the editor buffer.** The file opens if needed. You can undo an edit, and nothing
-  is saved unless you allow `save_files`.
+  is saved unless you allow `save_files`. When its work is done and compiles, the assistant saves the
+  files it changed itself (you approve it) rather than leaving *File | Save All* to you: it leaves
+  you only what its tools cannot do.
 - **Stop**, or **Esc** in the window (the input box, the transcript, Send), ends the assistant's
   work. **Continue** sends the conversation again after an error, a stop, a declined answer or the
   tool-round limit. **New Chat** starts over.
@@ -145,9 +222,23 @@ The model backend is abstract (`TAiBackend`). The backends:
 | `open_file` | Shows a file at a line in the code editor | no |
 | `edit_file` | Replaces text that occurs once (or every occurrence) in the editor buffer | yes |
 | `insert_text` | Inserts at a line, at the cursor, or in place of the selection | yes |
-| `create_file` | A new file (system code page, CR LF), opened, optionally added to the project | yes |
+| `create_file` | A new file (system code page, CR LF), opened, optionally added to the project; not a project file (`.dpr`, `.dpk`) or a form (`.dfm`) - those come from `new_project` / `new_module`, which give them their `.res`, options and unit as the IDE does | yes |
 | `save_files` | Saves files with unsaved changes | yes |
-| `compile_project` | Compiles with dcc32, unsaved changes included, into a scratch folder; returns the messages with file and line and lists them in the Messages view (group "AI Harness") | no |
+| `compile_project` | Compiles with dcc32, unsaved changes included, into a scratch folder; returns the messages with file and line and lists them in the Messages view (group "AI Harness"). A project file that is not open is compiled from disk | no |
+| `build_project` | Builds an open project with the IDE's own compiler into its own output folder, as Project \| Compile (make) or Project \| Build; when that fails, the messages of the scratch compile | yes |
+| `run_program` | Builds, then runs the program: on its own (or waited for, with its exit code and console output), or under the IDE's debugger as Run \| Run, waiting until it stops | yes |
+| `debug_control` | The debugger's commands: continue, step over, trace into, run to a line, pause, reset; waits until the program stops again | yes, but pause |
+| `debug_state` | Where the program stopped: the line and the source around it, the call stack, the threads, the IDE's exception notification | no |
+| `debug_breakpoint` | Adds (with a condition or pass count), removes and lists source breakpoints | no |
+| `debug_evaluate` | Evaluates an expression in the stopped program, as Evaluate/Modify (`,h` and the other formats) | only when it may call code |
+| `open_project` | Opens a project, package or project group as File \| Open Project; in a new group, or added to the open one | no |
+| `close_project` | Closes the projects as File \| Close All; unsaved files: the IDE asks, or their changes are dropped | yes |
+| `new_project` | A new application (with its main form), console application, library or package, made by the IDE's own wizard - the source, the `.dof`, the `.res` - and saved | yes |
+| `new_module` | A new form, data module, frame or unit, made by the IDE's wizard, saved, added to the active project | yes |
+| `add_project_resource` | Puts `{$R *.res}` into a project file that lacks it and saves the project; the IDE writes the `.res` (icon, version information) | yes |
+| `remove_from_project` | Takes a file out of a project; it stays on disk | yes |
+| `delete_file` | Deletes a file - a unit with its form - to the Recycle Bin (or for good); not a unit of an open project | yes |
+| `rename_file` | Renames a unit as Save As does - its name, its form, the projects' uses clauses - and deletes the old files; any other file on disk | yes |
 | `form_list_components` | A form's components as a tree, with positions and captions | no |
 | `form_get_properties` | A component's published properties and values, nested objects too | no |
 | `form_set_property` | Sets a property as the Object Inspector does (`Font.Style = [fsBold]`) | yes |
@@ -169,6 +260,26 @@ The model backend is abstract (`TAiBackend`). The backends:
 - **Paths.** dcc32 reads the system code page. Paths with other characters reach it in their short
   (8.3) form, and the names it prints are mapped back to the real files.
 
+`build_project` and `run_program` build with the IDE's own builder (`IOTAProjectBuilder`), so the
+program lands where the project's options put it: its output folder (a package in its package output
+folder, or the IDE's). The builder tells an expert only whether it succeeded, so when it fails the
+compile above runs too and gives the messages. A library or package runs through the project's host
+application.
+
+**The debugger.** `run_program` with `debug` starts the program with the IDE's own Run \| Run, with
+the project's run parameters; the debugger's commands are the Open Tools API's (`IOTAProcess.Run`,
+`Pause`, `Terminate`). The debugger answers at once and runs on: the tool waits in the worker thread,
+asking the debugger's state in the main thread every 100 ms, until the program stops, ends or the
+time given runs out. A stop is told from the state before the command by where it stopped, or by a
+run seen in between. Then it reports the state as `debug_state` does: the line, the source around it,
+the call stack (25 frames), the threads, and the IDE's exception notification while it is shown.
+
+**Projects and files.** `new_project` and `new_module` hand the IDE creators that give no text of
+their own (`IOTAProjectCreator50`, `IOTAModuleCreator`): the IDE writes the source it writes for
+File \| New, and the files are saved at once. `rename_file` renames a unit through
+`IOTAModule.FileName`, as Save As does, so the IDE renames the unit and the uses clause of its
+projects.
+
 ## How it works
 
 | Unit | What it holds |
@@ -176,16 +287,16 @@ The model backend is abstract (`TAiBackend`). The backends:
 | `AiText` | UTF-8 and code page conversions, files with their encodings, lines, Base64, DPAPI (`..\kit\KitText.inc`) |
 | `AiJson` | JSON: a document tree, a parser and a writer (UTF-8, number literals kept) |
 | `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread), a parser of server-sent events |
-| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation, `TAiSettings` |
+| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first), `TAiSettings` |
 | `AiAgent` | `TAiSession`, the agent loop in a worker thread |
 | `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information |
 | `AiClaude` | The Claude backend |
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
 | `AiCompat` | The OpenAI-compatible providers: OpenRouter, Ollama, LM Studio, a custom endpoint |
-| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, Delphi 6's folder |
+| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 7's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
-| `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler |
-| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools` | The tools |
+| `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
+| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools` | The tools |
 | `AiPrompt` | The system prompt and the IDE's state sent with each message |
 | `AiHost` | The settings (registry) and the sessions made from them |
 | `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg` | The window and the dialogs |
@@ -394,6 +505,17 @@ again.
 - `compile_project` compiles the unsaved changes of the project's units, the ones the project file
   names, and of their forms. Other files with unsaved changes (include files, units found on the
   search path) are compiled from disk, and the result says so.
+- `build_project` and `run_program` need the project open in the IDE (`open_project`). In Delphi 7
+  a failed build may wait for OK in the IDE's progress box when *Show compiler progress* is on.
+- Under the debugger the program gets the project's run parameters (`set_project_option`
+  `RunParams`); `parameters` is for a run without it. A run without it that is not waited for shows
+  its windows as Run does; its console output is caught only when it is waited for.
+- The exception the program stopped at is read from the IDE's notification: D6 Studio's gives its
+  class and message, Delphi 7's only that there is one (its text is in labels with no window).
+- `debug_evaluate` does not wait for an evaluation the debugger finishes later (one that calls code
+  in the program); it reads fields and variables at once.
+- `remove_from_project` goes through the IDE's Remove, which asks once more, as Delphi 7's does.
+  `rename_file` does not change the uses clauses of other units that name the unit.
 - `search_code` searches plain text, not regular expressions.
 - The transcript is plain text: Markdown is not rendered. Conversations are not saved.
 - A chat is summarized only by models that can do it, at the prompt size set. A single request

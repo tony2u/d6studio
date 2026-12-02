@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPEHeader;
 
-{ D7 Studio - the PE header of a program Delphi 7's linker wrote.
+{ D6 Studio - the PE header of a program Delphi 7's linker wrote.
 
   The linker writes a header for Windows NT 4: operating system and subsystem version 4.0, no
   DLL characteristics. Windows treats a program of a subsystem before 6.0 as one of before Vista
@@ -22,6 +22,23 @@ interface
 
 { the offset of a program's PE header in its bytes (0: not a program) }
 function PEOffset(const Data: string): Integer;
+
+{ a program's bytes B as numbers, little-endian, at offset Ofs (from 0) }
+function PEWord(const B: string; Ofs: Integer): Word;
+function PEDWord(const B: string; Ofs: Integer): Cardinal;
+procedure SetPEWord(var B: string; Ofs: Integer; V: Word);
+procedure SetPEDWord(var B: string; Ofs: Integer; V: Cardinal);
+
+{ the TD32 debug information the linker put at the end of a 32-bit program (Linker | Include TD32
+  debug info) in its last section: that section header's offset, Base the block's start; 0 when the
+  program has none }
+function TD32Section(const B: string; out Base: Integer): Integer;
+
+{ a section Name (up to 8 characters) holding Data - initialized, read-only - added to a 32-bit
+  program's bytes B: last, or before the TD32 section, which moves up and stays last (its debug
+  directory follows it); At: the offset from which B's bytes after the headers changed. False: not a
+  32-bit program, or its headers have no room for one more }
+function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
 
 { the checksum of the header made right for the bytes as they are (the image help's
   MapFileAndCheckSum: the file's 16-bit words summed with their carries folded back, the field
@@ -36,15 +53,28 @@ procedure SetPEChecksum(var Data: string; PE: Integer);
   written. }
 function ModernizeProgramHeader(const ExeName: string; Major: Word = 6; Minor: Word = 0): Boolean;
 
+{ the same in a program's bytes B, its checksum left as it is; False: not a 32-bit program }
+function ModernizeHeader(var B: string; Major: Word = 6; Minor: Word = 0): Boolean;
+
+{ A program changed in place - its header, and perhaps cut short at its end - without writing it
+  whole again (a virus scanner checks a file written anew): ReadProgram gives its bytes and the
+  file open for writing (H: the caller closes it, also after an exception), WriteProgramBack
+  writes B, the bytes as they are to be, into it - the header (SizeOfHeaders), the bytes from
+  ChangedFrom (an offset) on, and the end }
+function ReadProgram(const ExeName: string; out H: THandle): string;
+procedure WriteProgramBack(H: THandle; const B: string; ChangedFrom: Integer = MaxInt);
+
 implementation
 
 uses
-  Windows, SdFileNames;
+  Windows, SysUtils, SdFileNames;
 
 const
   IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE_ = $0040;
   IMAGE_DLLCHARACTERISTICS_NX_COMPAT_ = $0100;
   IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE_ = $8000;
+  TD32Sig09 = $39304246;               // 'FB09'
+  TD32Sig0A = $41304246;               // 'FB0A'
 
 function PEOffset(const Data: string): Integer;
 begin
@@ -53,6 +83,144 @@ begin
   Move(Data[$3C + 1], Result, 4);
   if (Result <= 0) or (Result + 24 > Length(Data)) or (Copy(Data, Result + 1, 4) <> 'PE'#0#0) then
     Result := 0;
+end;
+
+function PEWord(const B: string; Ofs: Integer): Word;
+begin
+  Move(B[Ofs + 1], Result, 2);
+end;
+
+function PEDWord(const B: string; Ofs: Integer): Cardinal;
+begin
+  Move(B[Ofs + 1], Result, 4);
+end;
+
+procedure SetPEWord(var B: string; Ofs: Integer; V: Word);
+begin
+  Move(V, B[Ofs + 1], 2);
+end;
+
+procedure SetPEDWord(var B: string; Ofs: Integer; V: Cardinal);
+begin
+  Move(V, B[Ofs + 1], 4);
+end;
+
+function TD32Section(const B: string; out Base: Integer): Integer;
+var
+  PE, Opt, N, Last, Raw, Size: Integer;
+
+  function IsSig(V: Cardinal): Boolean;
+  begin
+    Result := (V = TD32Sig09) or (V = TD32Sig0A);
+  end;
+
+begin
+  Result := 0;
+  Base := 0;
+  Size := Length(B);
+  if (Size < 1024) or not IsSig(PEDWord(B, Size - 8)) then Exit;
+  Base := Size - Integer(PEDWord(B, Size - 4));
+  if (Base <= 0) or (Base >= Size - 8) or not IsSig(PEDWord(B, Base)) then Exit;
+  PE := PEOffset(B);
+  if PE = 0 then Exit;
+  N := PEWord(B, PE + 6);
+  Opt := PE + 24;
+  if (N < 2) or (PEWord(B, Opt) <> $10B) then Exit;           // a 32-bit program with more than .debug
+  Last := Opt + PEWord(B, PE + 20) + 40 * (N - 1);
+  Raw := Integer(PEDWord(B, Last + 20));
+  { the block lies in the last section, which runs to the end of the file }
+  if (Raw <= 0) or (Raw > Base) or (Raw + Integer(PEDWord(B, Last + 16)) <> Size) then Exit;
+  Result := Last;
+end;
+
+function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
+const
+  Characteristics = $40000040;         // initialized data, readable
+var
+  PE, Opt, N, Sec, NewHdr, Dbg, Base, I, Dir, DirOfs, E: Integer;
+  FA, SA, VA, Raw, RawLen, VLen, DVA, DRaw, DirRVA, DirSize, First: Cardinal;
+  Hdr: string;
+
+  function AlignUp(V, A: Cardinal): Cardinal;
+  begin
+    Result := (V + A - 1) div A * A;
+  end;
+
+begin
+  Result := False;
+  At := MaxInt;
+  PE := PEOffset(B);
+  if (PE = 0) or (Data = '') then Exit;
+  Opt := PE + 24;
+  if (Length(B) < Opt + 96 + 7 * 8) or (PEWord(B, Opt) <> $10B) or (PEDWord(B, Opt + 92) < 7) then Exit;
+  N := PEWord(B, PE + 6);
+  Sec := Opt + PEWord(B, PE + 20);
+  SA := PEDWord(B, Opt + 32);
+  FA := PEDWord(B, Opt + 36);
+  if (N = 0) or (SA = 0) or (FA = 0) then Exit;
+  { room for one more section header: within the headers, before the first section's data, unused -
+    zeros, or the empty header Delphi 7's linker leaves after the last section (no name, no size: the
+    slot of the TD32 section when it links one) }
+  NewHdr := Sec + 40 * N;
+  First := PEDWord(B, Opt + 60);
+  for I := 0 to N - 1 do
+    if (PEDWord(B, Sec + 40 * I + 16) <> 0) and (PEDWord(B, Sec + 40 * I + 20) < First) then
+      First := PEDWord(B, Sec + 40 * I + 20);
+  if Cardinal(NewHdr + 40) > First then Exit;
+  if (Copy(B, NewHdr + 1, 8) <> StringOfChar(#0, 8)) or (PEDWord(B, NewHdr + 8) <> 0) or
+     (PEDWord(B, NewHdr + 16) <> 0) then Exit;
+  RawLen := AlignUp(Length(Data), FA);
+  VLen := AlignUp(Length(Data), SA);
+  Dbg := TD32Section(B, Base);
+  if Dbg = 0 then
+  begin
+    { after the last section }
+    VA := PEDWord(B, Opt + 56);
+    Raw := AlignUp(Length(B), FA);
+    B := B + StringOfChar(#0, Raw - Cardinal(Length(B))) + Data + StringOfChar(#0, RawLen - Cardinal(Length(Data)));
+  end
+  else
+  begin
+    { in the TD32 section's place: it moves up by the new section's sizes, its header one slot on }
+    DVA := PEDWord(B, Dbg + 12);
+    DRaw := PEDWord(B, Dbg + 20);
+    VA := DVA;
+    Raw := DRaw;
+    B := Copy(B, 1, DRaw) + Data + StringOfChar(#0, RawLen - Cardinal(Length(Data))) + Copy(B, DRaw + 1, MaxInt);
+    Hdr := Copy(B, Dbg + 1, 40);
+    Move(Hdr[1], B[NewHdr + 1], 40);
+    SetPEDWord(B, NewHdr + 12, DVA + VLen);
+    SetPEDWord(B, NewHdr + 20, DRaw + RawLen);
+    { the debug directory and the data its entries point to, in the moved section }
+    Dir := Opt + 96 + 6 * 8;
+    DirRVA := PEDWord(B, Dir);
+    DirSize := PEDWord(B, Dir + 4);
+    if (DirRVA >= DVA) and (DirRVA < DVA + PEDWord(B, NewHdr + 8)) then
+    begin
+      SetPEDWord(B, Dir, DirRVA + VLen);
+      DirOfs := Integer(DirRVA - DVA + DRaw + RawLen);
+      E := DirOfs;
+      while (E + 28 <= DirOfs + Integer(DirSize)) and (E + 28 <= Length(B)) do
+      begin
+        if PEDWord(B, E + 20) >= DVA then SetPEDWord(B, E + 20, PEDWord(B, E + 20) + VLen);
+        if PEDWord(B, E + 24) >= DRaw then SetPEDWord(B, E + 24, PEDWord(B, E + 24) + RawLen);
+        Inc(E, 28);
+      end;
+    end;
+    NewHdr := Dbg;
+  end;
+  Hdr := Copy(Name, 1, 8) + StringOfChar(#0, 40);
+  Move(Hdr[1], B[NewHdr + 1], 40);
+  SetPEDWord(B, NewHdr + 8, Length(Data));
+  SetPEDWord(B, NewHdr + 12, VA);
+  SetPEDWord(B, NewHdr + 16, RawLen);
+  SetPEDWord(B, NewHdr + 20, Raw);
+  SetPEDWord(B, NewHdr + 36, Characteristics);
+  SetPEWord(B, PE + 6, N + 1);
+  SetPEDWord(B, Opt + 56, PEDWord(B, Opt + 56) + VLen);       // SizeOfImage
+  SetPEDWord(B, Opt + 8, PEDWord(B, Opt + 8) + RawLen);        // SizeOfInitializedData
+  At := Raw;
+  Result := True;
 end;
 
 procedure SetPEChecksum(var Data: string; PE: Integer);
@@ -82,47 +250,85 @@ begin
   Move(Sum, Data[Field + 1], 4);
 end;
 
-function ModernizeProgramHeader(const ExeName: string; Major: Word = 6; Minor: Word = 0): Boolean;
+function ModernizeHeader(var B: string; Major: Word = 6; Minor: Word = 0): Boolean;
 var
-  B: string;
   PE, Opt: Integer;
   Dll: Word;
   Relocs: Cardinal;
+begin
+  Result := False;
+  PE := PEOffset(B);
+  if PE = 0 then Exit;
+  Opt := PE + 24;
+  { a 32-bit program with the data directories up to the relocations' }
+  if (Length(B) < Opt + 96 + 6 * 8) or (PEWord(B, Opt) <> $10B) or (PEWord(B, PE + 22) and IMAGE_FILE_DLL <> 0) then Exit;
+  SetPEWord(B, Opt + 40, Major);           // operating system version
+  SetPEWord(B, Opt + 42, Minor);
+  SetPEWord(B, Opt + 48, Major);           // subsystem version
+  SetPEWord(B, Opt + 50, Minor);
+  Dll := PEWord(B, Opt + 70) or IMAGE_DLLCHARACTERISTICS_NX_COMPAT_ or IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE_;
+  Relocs := PEDWord(B, Opt + 96 + 5 * 8 + 4);
+  if (Relocs <> 0) and (PEWord(B, PE + 22) and IMAGE_FILE_RELOCS_STRIPPED = 0) then
+    Dll := Dll or IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE_;
+  SetPEWord(B, Opt + 70, Dll);
+  Result := True;
+end;
 
-  function W(Ofs: Integer): Word;
-  begin
-    Move(B[Ofs + 1], Result, 2);
+function ReadProgram(const ExeName: string; out H: THandle): string;
+var
+  Size, Done: DWORD;
+begin
+  H := OpenU(ExeName, GENERIC_READ or GENERIC_WRITE, OPEN_EXISTING);
+  try
+    Size := GetFileSize(H, nil);
+    SetLength(Result, Size);
+    if (Size > 0) and not (ReadFile(H, Result[1], Size, Done, nil) and (Done = Size)) then RaiseLastOSError;
+  except
+    CloseHandle(H);
+    H := INVALID_HANDLE_VALUE;
+    raise;
   end;
+end;
 
-  procedure SetW(Ofs: Integer; V: Word);
-  begin
-    Move(V, B[Ofs + 1], 2);
-  end;
+procedure WriteProgramBack(H: THandle; const B: string; ChangedFrom: Integer = MaxInt);
+var
+  PE, Size: Integer;
+  Done: DWORD;
+begin
+  PE := PEOffset(B);
+  if PE = 0 then Exit;
+  Move(B[PE + 24 + 60 + 1], Size, 4);      // OptionalHeader.SizeOfHeaders
+  if (Size <= 0) or (Size > Length(B)) then Size := Length(B);
+  if (SetFilePointer(H, 0, nil, FILE_BEGIN) = $FFFFFFFF) or not WriteFile(H, B[1], Size, Done, nil) or
+    (Integer(Done) <> Size) then
+    RaiseLastOSError;
+  if (ChangedFrom > Size) and (ChangedFrom < Length(B)) and
+     ((SetFilePointer(H, ChangedFrom, nil, FILE_BEGIN) = $FFFFFFFF) or
+      not WriteFile(H, B[ChangedFrom + 1], Length(B) - ChangedFrom, Done, nil) or
+      (Integer(Done) <> Length(B) - ChangedFrom)) then
+    RaiseLastOSError;
+  if (SetFilePointer(H, Length(B), nil, FILE_BEGIN) = $FFFFFFFF) or not SetEndOfFile(H) then
+    RaiseLastOSError;
+end;
 
+function ModernizeProgramHeader(const ExeName: string; Major: Word = 6; Minor: Word = 0): Boolean;
+var
+  H: THandle;
+  B: string;
 begin
   Result := False;
   try
-    B := ReadFileU(ExeName);
-    PE := PEOffset(B);
-    if PE = 0 then Exit;
-    Opt := PE + 24;
-    { a 32-bit program with the data directories up to the relocations' }
-    if (Length(B) < Opt + 96 + 6 * 8) or (W(Opt) <> $10B) or (W(PE + 22) and IMAGE_FILE_DLL <> 0) then Exit;
-    SetW(Opt + 40, Major);                   // operating system version
-    SetW(Opt + 42, Minor);
-    SetW(Opt + 48, Major);                   // subsystem version
-    SetW(Opt + 50, Minor);
-    Dll := W(Opt + 70) or IMAGE_DLLCHARACTERISTICS_NX_COMPAT_ or IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE_;
-    Move(B[Opt + 96 + 5 * 8 + 4 + 1], Relocs, 4);
-    if (Relocs <> 0) and (W(PE + 22) and IMAGE_FILE_RELOCS_STRIPPED = 0) then
-      Dll := Dll or IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE_;
-    SetW(Opt + 70, Dll);
-    SetPEChecksum(B, PE);
-    WriteFileU(ExeName, B);
-    Result := True;
+    B := ReadProgram(ExeName, H);
+    try
+      if not ModernizeHeader(B, Major, Minor) then Exit;
+      SetPEChecksum(B, PEOffset(B));
+      WriteProgramBack(H, B);
+      Result := True;
+    finally
+      CloseHandle(H);
+    end;
   except
     Result := False;
   end;
 end;
-
 end.

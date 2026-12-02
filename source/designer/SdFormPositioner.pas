@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormPositioner;
 
-{ D7 Studio - the form positioner of the form designer.
+{ D6 Studio - the form positioner of the form designer.
 
   In the lower right corner of the design surface: the monitors in miniature - each with its work
   area and Windows' display number - and the designed form where it opens at run time. Dragging

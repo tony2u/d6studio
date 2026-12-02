@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,7 +11,7 @@ unit GitViews;
 
 { What the Git expert's views share: the texts of the branch and of the status line, how a changed
   file is drawn in a list - its state's letter in a colour, its name, its folder in grey, in the
-  list's colours (clHighlight when it is selected, no focus rectangle: D7 Studio's lists) -, the
+  list's colours (clHighlight when it is selected, no focus rectangle: D6 Studio's lists) -, the
   views' registration with the IDE's desktop and their status line, and the editor's text of a file
   as git compares it. Text of git's is UTF-8 and drawn as UTF-16, so names beyond the IDE's code page
   show as they are. The questions and messages to the user are GitHost's (GitConfirm, GitInform,
@@ -51,7 +51,7 @@ const
   giPreviousChange = 19;
   giNextChange = 20;
 
-{ ' · ' in the IDE's code page: the separator of a status line's parts }
+{ ' 路 ' in the IDE's code page: the separator of a status line's parts }
 function GitDot: string;
 { the branch with its distance to its upstream - arrows where the IDE shows Unicode, else + and - -
   or '(detached abc1234)'; '' before the first commit (an IDE string) }
@@ -83,7 +83,7 @@ procedure RegisterView(AClass: TDesktopFormClass; const Section: string; Field: 
 procedure UnregisterView(var Field);
 { a view goes: the host forgets it (Listener: its HostChanged, if it has one) }
 procedure ViewGoes(View: TCustomForm; Listener: TNotifyEvent);
-{ S in the view's status line: the foot of D7 Studio's view, else the view's own Panel }
+{ S in the view's status line: the foot of D6 Studio's view, else the view's own Panel }
 procedure ShowViewStatus(View: TCustomForm; Panel: TPanel; Lbl: TLabel; const S: string);
 
 { the text of file FileName (an IDE name) as git compares it: the editor's - also what is not

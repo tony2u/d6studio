@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdTabStrip;
 
-{ D7 Studio - tabs. Every tab of the IDE is drawn by
-  UIDrawTab: flat, the chosen one in the window colour with a bar in the colour of the title bars.
+{ D6 Studio - tabs. Every tab of the IDE is drawn by
+  UIDrawTab: flat, the chosen one in the window colour, outlined by the views' flat line.
   * TSdTabStrip: a strip of tabs on a side of the view it switches - the tabs of the dock's
     groups (TSdDockTabs: below, above, left or right of the view), the Code /
     Design tabs of a form unit's page (below) and the inspector's Properties / Events (above).
@@ -20,9 +20,7 @@ unit SdTabStrip;
     the strip is too short. Painted through a bitmap it keeps and never erased (no flicker); a
     change of the hot or the chosen tab repaints those two tabs only.
   * TSdFileTabs: the editor's file tabs - Windows' tab control (it scrolls its tabs and keeps
-    every file name), painted over with the same tabs and close boxes; the row of tabs only.
-  * TSdPressBoxes: the close boxes of the file tabs (and the buttons of the dock's captions): which one
-    is under the pointer, which one is pressed, which one a click acts on. }
+    every file name), painted over with the same tabs and close boxes; the row of tabs only. }
 
 interface
 
@@ -30,8 +28,6 @@ uses
   Windows, Messages, Classes, Graphics, Controls, ComCtrls, CommCtrl, ImgList, SdUI;
 
 type
-  { box Index - the close box of tab Index, a button of a caption (False: there is no such box) }
-  TSdTabBoxFunc = function(Index: Integer; out R: TRect): Boolean of object;
   TSdTabCloseEvent = procedure(Sender: TObject; Index: Integer) of object;
   { tab FromIndex is now at ToIndex (TStrings.Move: the others between them moved one place) }
   TSdTabMoveEvent = procedure(Sender: TObject; FromIndex, ToIndex: Integer) of object;
@@ -46,28 +42,6 @@ type
 function TabReorderStep(X, Dir, Lo, Hi: Integer; HasPrev, HasNext: Boolean): Integer;
 
 type
-  { Boxes that act when a press ends on them: the close boxes of a row of tabs, the buttons of a
-    caption. A box is hot under the pointer and pressed while a press that began on it is over
-    it; letting go there is a click. Positions come from the mouse messages; the control
-    repaints the boxes that change. }
-  TSdPressBoxes = class
-  private
-    FControl: TWinControl;
-    FBox: TSdTabBoxFunc;
-    FHot, FDown: Integer;           // -1: none
-    procedure Repaint(Index: Integer);
-    procedure SetHot(Value: Integer);
-  public
-    constructor Create(AControl: TWinControl; ABox: TSdTabBoxFunc);
-    function BoxAt(X, Y: Integer): Integer;
-    function State(Index: Integer): TUIButtonState;
-    function Press(X, Y: Integer): Boolean;          // the left button went down: on a box?
-    procedure Move(X, Y: Integer);
-    function Release(X, Y: Integer): Integer;        // let go: the tab to close, or -1
-    procedure Reset;                                 // the pointer left, the capture went, tabs changed
-    function Pressed: Boolean;
-  end;
-
   TSdTabStrip = class(TSdControl)
   private
     FTabs: TStringList;
@@ -76,8 +50,12 @@ type
     FHot: Integer;
     FSide: TUITabSide;
     FImages: TCustomImageList;
+    FLines: array[0..1] of Boolean;   // OuterLine, InnerLine
     FOnChange: TNotifyEvent;
+    FOnTabPress: TNotifyEvent;
     procedure SetImages(Value: TCustomImageList);
+    function GetLine(Index: Integer): Boolean;
+    procedure SetLine(Index: Integer; Value: Boolean);
     function GetTabs: TStrings;
     procedure SetTabIndex(Value: Integer);
     procedure SetSide(Value: TUITabSide);
@@ -121,14 +99,23 @@ type
     procedure LooksChanged;
     property Side: TUITabSide read FSide write SetSide;   // where the strip lies next to the view
     property Images: TCustomImageList read FImages write SetImages;   // the tabs' icons (TabImage)
+    { the views' flat line along the strip's outer edge (the side away from its view): a strip inside
+      a view, between its content and the dock's tabs - the view's groups (the Watch List's, Messages') }
+    property OuterLine: Boolean index 0 read GetLine write SetLine;
+    { the views' flat line along the strip's edge towards its view, under every tab: a strip above a
+      view's content that has no frame of its own (a flat split view's tabs: History) }
+    property InnerLine: Boolean index 1 read GetLine write SetLine;
     property Tabs: TStrings read GetTabs;         // titles (Objects free for the owner)
     property TabIndex: Integer read FTabIndex write SetTabIndex;   // setting it calls no OnChange
     property OnChange: TNotifyEvent read FOnChange write FOnChange;   // a click chose a tab
+    { a left press on a tab - the chosen one too, which changes nothing - after it was chosen: what the
+      strip switches takes the keyboard (a press on the tab shown while another view has it) }
+    property OnTabPress: TNotifyEvent read FOnTabPress write FOnTabPress;
   end;
 
   { The file tabs: Windows' tab control measures, scrolls and hit-tests the tabs and keeps their
     titles (also names outside the code page: SetTabTextW); it is the row of tabs only (the pages
-    lie below it, beside it Back and Forward: TMainForm's FTabRow), painted over with the tabs as
+    lie below it, beside it Back and Forward: TAppBuilder's FTabRow), painted over with the tabs as
     UIDrawTab's. A click on a tab's close box calls OnClose instead of choosing the tab. A tab
     pressed (and so chosen) and dragged along the row changes places with a neighbour the moment
     the pointer reaches it, in the direction the pointer moves (TabReorderStep, as the dock's tabs;
@@ -144,6 +131,8 @@ type
     FPressOrigin: Integer;        // ... its place when the press began
     FLastX: Integer;              // ... where the pointer was at the last move (the press first)
     FDragging: Boolean;           // ... the pointer moved with the button down: the row holds the mouse
+    FItemHeight: Integer;         // the tabs' height as comctl32 makes them (0: not measured yet)
+    FRowInset: Integer;           // where comctl32 begins a row of tabs, from the control's left (FitRowHeight)
     FOnMove: TSdTabMoveEvent;
     function BoxOf(Index: Integer; out R: TRect): Boolean;
     procedure SetHotTab(Value: Integer);
@@ -170,9 +159,14 @@ type
     { the left edge of Windows' scroll arrows of the row (an up-down control while the tabs do not fit
       one row), client coordinates; -1: none }
     function ArrowsLeft: Integer;
-    { the tabs made higher (TabHeight) when RowHeight is less than MinHeight: what lies beside
-      them in the row (Back / Forward, the open files' drop-down) is as high as the row }
+    { the tabs' height (TabHeight): comctl32's own less RowTrim, raised when the row would be lower
+      than MinHeight: what lies beside them in the row (Back / Forward, the open files' drop-down)
+      is as high as the row }
     procedure FitRowHeight(MinHeight: Integer);
+    { the room comctl32 leaves before a row's first tab (2 px), measured with the height by
+      FitRowHeight - not scrolled then -; 0 before: what holds the control may let it start that
+      far left of its own edge, so that the first tab lines up with the pages below }
+    property RowInset: Integer read FRowInset;
     function TabTextW(Index: Integer): WideString;
     procedure SetTabTextW(Index: Integer; const W: WideString);
     { a modified file's tab: a green dot where its close box is (others a grey one), the box in its
@@ -205,99 +199,6 @@ begin
   if (Dir > 0) and HasNext and (X >= Hi) then Result := 1
   else if (Dir < 0) and HasPrev and (X < Lo) then Result := -1
   else Result := 0;
-end;
-
-{ ---------------------------------------------------------------- TSdPressBoxes }
-
-constructor TSdPressBoxes.Create(AControl: TWinControl; ABox: TSdTabBoxFunc);
-begin
-  inherited Create;
-  FControl := AControl;
-  FBox := ABox;
-  FHot := -1;
-  FDown := -1;
-end;
-
-function TSdPressBoxes.BoxAt(X, Y: Integer): Integer;
-var
-  R: TRect;
-begin
-  Result := 0;
-  while FBox(Result, R) do
-  begin
-    if PtInRect(R, Point(X, Y)) then Exit;
-    Inc(Result);
-  end;
-  Result := -1;
-end;
-
-function TSdPressBoxes.State(Index: Integer): TUIButtonState;
-begin
-  if Index < 0 then Result := bsNormal
-  else if FDown >= 0 then
-  begin
-    if (Index = FDown) and (Index = FHot) then Result := bsDown else Result := bsNormal;
-  end
-  else if Index = FHot then Result := bsHot
-  else Result := bsNormal;
-end;
-
-procedure TSdPressBoxes.Repaint(Index: Integer);
-var
-  R: TRect;
-begin
-  if (Index >= 0) and FControl.HandleAllocated and FBox(Index, R) then
-    InvalidateRect(FControl.Handle, @R, False);
-end;
-
-procedure TSdPressBoxes.SetHot(Value: Integer);
-begin
-  if Value = FHot then Exit;
-  Repaint(FHot);
-  FHot := Value;
-  Repaint(FHot);
-end;
-
-function TSdPressBoxes.Press(X, Y: Integer): Boolean;
-var
-  I: Integer;
-begin
-  I := BoxAt(X, Y);
-  SetHot(-1);
-  FDown := I;
-  SetHot(I);
-  Result := I >= 0;
-end;
-
-procedure TSdPressBoxes.Move(X, Y: Integer);
-begin
-  SetHot(BoxAt(X, Y));
-end;
-
-function TSdPressBoxes.Release(X, Y: Integer): Integer;
-var
-  I: Integer;
-begin
-  Result := -1;
-  if FDown < 0 then Exit;
-  I := BoxAt(X, Y);
-  if I = FDown then Result := I;
-  Repaint(FDown);
-  FDown := -1;
-  SetHot(-1);
-  SetHot(I);
-end;
-
-procedure TSdPressBoxes.Reset;
-begin
-  Repaint(FDown);
-  FDown := -1;
-  SetHot(-1);
-end;
-
-function TSdPressBoxes.Pressed: Boolean;
-begin
-  Result := FDown >= 0;
 end;
 
 { ---------------------------------------------------------------- TSdTabStrip }
@@ -542,7 +443,27 @@ begin
       UIDrawTab(DC, FRects[I], ToWide(FTabs[I], CP_ACP), S, FSide, False, bsNormal, TabImages, TabImage(I),
         TabTextColor(I));
     end;
+  if FLines[1] then UIEdgeLine(DC, ClientRect, UITowardsView(FSide), clBtnShadow);
+  if FLines[0] then
+  begin
+    UIEdgeLine(DC, ClientRect, FSide, clBtnShadow);
+    { the line lies on the chosen tab's outer edge too: its accent over it again }
+    if (FTabIndex >= 0) and (FTabIndex <= High(FRects)) then UIDrawTabAccent(DC, FRects[FTabIndex], FSide);
+  end;
 end;
+
+function TSdTabStrip.GetLine(Index: Integer): Boolean;
+begin
+  Result := FLines[Index];
+end;
+
+procedure TSdTabStrip.SetLine(Index: Integer; Value: Boolean);
+begin
+  if Value = FLines[Index] then Exit;
+  FLines[Index] := Value;
+  Invalidate;
+end;
+
 
 procedure TSdTabStrip.CMMouseLeave(var Message: TMessage);
 begin
@@ -565,6 +486,7 @@ begin
   inherited;
   I := TabAt(X, Y);
   if (I >= 0) and (I <> FTabIndex) and (Button in [mbLeft, mbRight]) then Choose(I);
+  if (I >= 0) and (Button = mbLeft) and Assigned(FOnTabPress) then FOnTabPress(Self);
 end;
 
 procedure TSdTabStrip.MouseMove(Shift: TShiftState; X, Y: Integer);
@@ -577,8 +499,9 @@ end;
 { ---------------------------------------------------------------- TSdFileTabs }
 
 const
-  ItemPadX = 6;           // comctl32's own padding at each end of a title, and above and below it
-  ItemPadY = 3;
+  ItemPadX = 6;           // comctl32's own padding at each end of a title
+  ItemPadY = 4;           // above and below it: 1 more than comctl32's 3, the tabs 2 px higher
+  RowTrim = 1;            // ... and then 1 px lower (FitRowHeight): the padding moves in steps of 2
 
 constructor TSdFileTabs.Create(AOwner: TComponent);
 begin
@@ -656,17 +579,25 @@ begin
   if Result.Top < Result.Bottom - Result.Top then Result.Top := 0;
 end;
 
-{ with a small UI font (Tahoma 8) the tabs were 20 px and the tool buttons beside them 22 px
-  (a 16 px image and its frame - a tool bar makes no button lower): the buttons' bottom was cut
-  off, so the tabs are raised to the buttons' height }
+{ comctl32's height is measured once, before TabHeight changes it, so that the trim is not taken
+  again at the next call. With a small UI font (Tahoma 8) the tabs were 20 px and the tool buttons
+  beside them 22 px (a 16 px image and its frame - a tool bar makes no button lower): the buttons'
+  bottom was cut off, so the tabs are raised to the buttons' height }
 procedure TSdFileTabs.FitRowHeight(MinHeight: Integer);
 var
   R: TRect;
+  H: Integer;
 begin
-  if RowHeight >= MinHeight then Exit;
-  if HandleAllocated and (Tabs.Count > 0) and
-    (SendMessage(Handle, TCM_GETITEMRECT, 0, Integer(@R)) <> 0) then
-    TabHeight := MinHeight - R.Top;     // the row ends at the item's bottom (RowHeight)
+  if not HandleAllocated or (Tabs.Count = 0) or
+    (SendMessage(Handle, TCM_GETITEMRECT, 0, Integer(@R)) = 0) then Exit;
+  if FItemHeight = 0 then
+  begin
+    FItemHeight := R.Bottom - R.Top;
+    FRowInset := R.Left;
+  end;
+  H := FItemHeight - RowTrim;
+  if R.Top + H < MinHeight then H := MinHeight - R.Top;    // the row ends at the item's bottom (RowHeight)
+  if H <> R.Bottom - R.Top then TabHeight := H;
 end;
 
 function TSdFileTabs.TabTextW(Index: Integer): WideString;

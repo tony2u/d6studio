@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDbgEval;
 
-{ D7 Studio debugger - expression evaluator and Delphi-style value formatter.
+{ D6 Studio debugger - expression evaluator and Delphi-style value formatter.
 
   Works on debuggee memory through an abstract host (implemented by
   SdDbgEngine) and on the TD32 type information (SdDbgTD32). }
@@ -39,10 +39,21 @@ type
   TDbgVarArray = array of TDbgVar;
 
   { the debugger visualizers: values shown in a form that says more than Delphi 7's text -
-    dvDateTime a date and time (a TDateTime whose type the IDE knows, a Variant's varDate), dvColor
-    a TColor by its name, dvStrings a TStrings' lines, dvVariant a Variant's type, dvSet a set's
-    members as its rows }
-  TDbgVisualizer = (dvDateTime, dvColor, dvStrings, dvVariant, dvSet);
+    dvDateTime a date and time (a TDateTime whose type the IDE knows, a Variant's varDate, a
+    TFileTime, a TSystemTime), dvColor a TColor by its name, dvStrings a TStrings' lines (and their
+    objects), dvVariant a Variant's type and a variant array's elements as its rows, dvSet a set's
+    members as its rows, dvObjects a component's name (a control's place too) and an exception's message,
+    dvLists a TList's, a TCollection's or a TBits' items, dvStreams a stream's size and position (a file
+    stream's file), dvInterfaces the object behind an interface, dvGeometry a TRect, TPoint or TSize,
+    dvGuid a TGUID as text with its registered name, dvHResult an HRESULT's name and message, dvGraphics
+    a TFont, TPen or TBrush, dvThreads a TThread's ID and state, dvWindows an HWND's class and text,
+    dvBytes an array of Byte as hexadecimal and text, dvData a dataset's record and fields and a field's
+    value (where calls are allowed), dvEvents a method pointer as its object's method, dvItems a tree
+    node's and a list item's text and data, dvMessages a window message's name and parameters, dvSettings
+    a registry key's and an ini file's path }
+  TDbgVisualizer = (dvDateTime, dvColor, dvStrings, dvVariant, dvSet, dvObjects, dvLists, dvStreams,
+    dvInterfaces, dvGeometry, dvGuid, dvHResult, dvGraphics, dvThreads, dvWindows, dvBytes, dvData, dvEvents,
+    dvItems, dvMessages, dvSettings);
   TDbgVisualizers = set of TDbgVisualizer;
   { what a view does to the rows it got before it shows them (the IDE's part of the visualizers) }
   TDbgVarsEvent = procedure(var Vars: TDbgVarArray) of object;
@@ -71,6 +82,9 @@ type
     function CallCode(Addr: Cardinal; const Regs, Stack: array of Cardinal; out EAX, EDX: Cardinal;
       out ST0: Extended; out Error: string): Boolean; virtual;
     function FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal; virtual;
+    { the file the program's handle Handle is open on: its path, its size and the handle's position;
+      False when it is no handle of a file on a disk. The default: none }
+    function HandleFile(Handle: Cardinal; out Path: string; out Size, Position: Int64): Boolean; virtual;
   end;
 
   EDbgEval = class(Exception);
@@ -100,9 +114,10 @@ type
   end;
 
   { the elements of a list the evaluator shows as "(a, b, ...)": in memory one after another
-    (Info, Base, Addr, ElemSize, ElemType), or the lines of a TStrings (Strings: Obj, ByCalls) }
+    (View -1; Info, Base, Addr, ElemSize, ElemType), or the items of an object an entry of the object
+    views shows as a list (View its index: a TStrings' lines, a TList's items ...; Obj) }
   TEvList = record
-    Strings, ByCalls: Boolean;
+    View: Integer;
     Info: TTD32Info;
     Base, Addr, ElemType: Cardinal;
     ElemSize: Integer;
@@ -110,6 +125,18 @@ type
   end;
 
   TTokKind = (ttEOF, ttIdent, ttInt, ttFloat, ttStr, ttSym);
+
+  { a variant array (not by reference): its elements' type (varInteger ...), their memory, the size of one, its
+    dimensions - per dimension, the first first, its first index and number of indices -, and the indices a
+    slice of it fixes, the first first (a Variant value of the program's memory whose S is "1," is the slice
+    V[1] of a variant array V of two dimensions or more) }
+  TEvVarArray = record
+    VT: Word;
+    Data: Cardinal;
+    ElemSize, Dims: Integer;
+    Low, Count: array[0..31] of Integer;
+    Fixed: array of Integer;
+  end;
 
   { the rows of a list the evaluator makes (fields, elements, locals, the Debug Inspector's methods
     and properties): the array grows by doubling (a thousand elements were a thousand copies of
@@ -142,7 +169,9 @@ type
     FFrameReady: Boolean;
     FAllowCalls: Boolean;
     FVisualizers: TDbgVisualizers;
-    FTopClass: Cardinal;          // SearchClass: the class the search began with (virtual methods)
+    FInView: Boolean;             // ViewValue: "_" is FViewObj, the object an entry of ObjViews shows
+    FViewObj: TEvValue;
+    FTopClass: Cardinal;         // SearchClass: the class the search began with (virtual methods)
     FScratch, FScratchUsed: Cardinal;   // the memory of the calls of this evaluation
     FFrameInfo: TTD32Info;
     FFrameBase: Cardinal;
@@ -153,6 +182,8 @@ type
     FDynInfo: TTD32Info;
     FDynIdx: Cardinal;
     procedure Err(const Msg: string);
+    procedure ErrMem(Addr: Cardinal);
+    procedure ReadOrErr(Addr: Cardinal; var Buf; Size: Integer);
     procedure InitFrame;
     { lexer }
     procedure NextTok;
@@ -237,17 +268,33 @@ type
     function CharLit(C: Integer): string;
     function FloatText(X: Extended; Prec: Integer): string;
     function Shows(Visualizer: TDbgVisualizer): Boolean;
-    function IsColorValue(const V: TEvValue; const T: TTDTypeInfo): Boolean;
+    function NamedInt(const V: TEvValue; const T: TTDTypeInfo): Integer;
     procedure LoadSetBits(const V: TEvValue; const T: TTDTypeInfo; var Bits: array of Byte);
-    function StringsCount(const V: TEvValue; out Count: Integer; out ByCalls: Boolean): Boolean;
-    function StringsItem(const V: TEvValue; ByCalls: Boolean; Index: Integer): TEvValue;
-    function StringsItemExpr(const Expr: string; ByCalls: Boolean; Index: Integer): string;
-    function StringsText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
+    function ViewValue(const Obj: TEvValue; const Expr: string): TEvValue;
+    function ViewExprText(const Expr, ObjExpr: string): string;
+    function CastTo(const TypeName: string; const V: TEvValue): TEvValue;
+    function ClassNames(Obj: Cardinal): string;
+    function ObjView(const V: TEvValue; From: Integer; out Count: Integer; Swatches: Boolean = False): Integer;
+    function ObjListItem(const V: TEvValue; View, Index: Integer): TEvValue;
+    function RenderView(const V: TEvValue; View, Count, Depth: Integer; out S: string): Boolean;
+    function RenderTemplate(const V: TEvValue; const T: string; View, Count, Depth: Integer): string;
+    function ObjectText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
+    procedure ObjectRows(const V: TEvValue; const Expr: string; Rows: TVarRows);
+    function BitsText(P: Cardinal; Count: Integer): string;
+    function BytesText(Addr: Cardinal; Count: Integer): string;
+    function IsByteType(Info: TTD32Info; TypeIdx: Cardinal): Boolean;
+    function VariantArray(Addr: Cardinal; const Slice: string; out A: TEvVarArray): Boolean;
+    function VariantElem(const V: TEvValue; const A: TEvVarArray; Index: Int64): TEvValue;
+    function VariantElemType(VT: Word): Cardinal;
+    function RecordText(const V: TEvValue; const T: TTDTypeInfo; out S: string): Boolean;
+    function IntfObject(Intf: Cardinal): Cardinal;
+    function AsClass(const V, T: TEvValue): TEvValue;
+    function ObjectName(Obj: Cardinal): string;
     function ListItem(const L: TEvList; Index: Integer): TEvValue;
     function ListText(const L: TEvList; Count, Depth: Integer): string;
     procedure SetVisual(var R: TDbgVar; const V: TEvValue);
     function FormatSet(const V: TEvValue; const T: TTDTypeInfo): string;
-    function VariantArrayText(VT: Word; SA: Cardinal): string;
+    function VariantArrayText(const A: TEvVarArray): string;
     function FormatVariant(Addr: Cardinal): string;
     function FormatOrdinal(Info: TTD32Info; TypeIdx: Cardinal; Value: Int64): string;
     function FormatValue(const V: TEvValue; Depth: Integer): string;
@@ -302,11 +349,11 @@ type
 function ReadCString(Read: TDbgReadMem; P: Cardinal; MaxLen: Integer; out S: string;
   out Truncated: Boolean): Boolean;
 
-{ UTF-16 text of the debuggee in the code page the IDE's ANSI windows show (UTF-8: D7 Studio runs
+{ UTF-16 text of the debuggee in the code page the IDE's ANSI windows show (UTF-8: D6 Studio runs
   in UTF-8 mode; Delphi 7 would convert with the user locale's code page). }
 function WideToAnsi(const W: WideString): string;
 { the bytes of an ANSI string of the debuggee as the IDE shows text: as they are when they are
-  UTF-8 (a program in UTF-8 mode - D7 Studio's default for programs), else read in the system code
+  UTF-8 (a program in UTF-8 mode - D6 Studio's default for programs), else read in the system code
   page (a program without it) }
 function ProgramText(const S: string): string;
 
@@ -328,6 +375,33 @@ function DbgDateTimeText(X: Extended; const TypeName: string): string;
 
 { the TColor visualizer's text of Color: its name (clRed, clBtnFace), else $00BBGGRR }
 function DbgColorText(Color: Integer): string;
+
+{ the HRESULT visualizer's text of Code: its name when it is a well-known one, its number and Windows'
+  message for it (E_NOINTERFACE ($80004002): No such interface supported) }
+function DbgHResultText(Code: Integer): string;
+
+{ the TGUID visualizer's text of G: the GUID in its braces, and the name of the interface or class the
+  registry has for it in brackets }
+function DbgGuidText(const G: TGUID): string;
+
+{ the date-and-time visualizer's text of a TFileTime (UTC): as local time, then as UTC; '' when Windows
+  cannot convert it }
+function DbgFileTimeText(const FT: TFileTime): string;
+
+{ the date-and-time visualizer's text of a TSystemTime; '' when it holds no valid date and time }
+function DbgSystemTimeText(const ST: TSystemTime): string;
+
+{ the window message visualizer's name of the message Msg: WM_LBUTTONDOWN, the VCL's CM_ and CN_ messages,
+  a registered message's name, WM_USER + n, WM_APP + n }
+function DbgMessageName(Msg: Cardinal): string;
+
+{ the window message visualizer's text of a message: its name and parameters - a mouse message's place and
+  keys (WM_LBUTTONDOWN (X 20, Y 16, MK_LBUTTON)), another's WParam and LParam }
+function DbgMessageText(Msg, WParam, LParam: Cardinal): string;
+
+{ the HWND visualizer's text of Wnd: $0001A2B3 (Button 'OK') - its class and text, read without a message
+  to the window (its thread is stopped) -, (no window) when it names none, 0 for none }
+function DbgWindowText(Wnd: Cardinal): string;
 
 implementation
 
@@ -367,6 +441,14 @@ function TDbgEvalHost.FindCode(const ClassName, Routine: string; out ExportName:
 begin
   ExportName := '';
   Result := 0;
+end;
+
+function TDbgEvalHost.HandleFile(Handle: Cardinal; out Path: string; out Size, Position: Int64): Boolean;
+begin
+  Path := '';
+  Size := 0;
+  Position := 0;
+  Result := False;
 end;
 
 procedure InitValue(var V: TEvValue);
@@ -634,6 +716,446 @@ begin
   if not ColorToIdent(Color, Result) then Result := '$' + IntToHex(Color, 8);
 end;
 
+function DbgHResultText(Code: Integer): string;
+type
+  THResultName = record
+    Code: Cardinal;
+    Name: string;
+  end;
+const
+  Names: array[0..33] of THResultName = (
+    (Code: $00000000; Name: 'S_OK'), (Code: $00000001; Name: 'S_FALSE'),
+    (Code: $8000FFFF; Name: 'E_UNEXPECTED'), (Code: $80004001; Name: 'E_NOTIMPL'),
+    (Code: $80004002; Name: 'E_NOINTERFACE'), (Code: $80004003; Name: 'E_POINTER'),
+    (Code: $80004004; Name: 'E_ABORT'), (Code: $80004005; Name: 'E_FAIL'),
+    (Code: $8000000A; Name: 'E_PENDING'), (Code: $8000000B; Name: 'E_BOUNDS'),
+    (Code: $80070005; Name: 'E_ACCESSDENIED'), (Code: $80070006; Name: 'E_HANDLE'),
+    (Code: $8007000E; Name: 'E_OUTOFMEMORY'), (Code: $80070057; Name: 'E_INVALIDARG'),
+    (Code: $80040110; Name: 'CLASS_E_NOAGGREGATION'), (Code: $80040111; Name: 'CLASS_E_CLASSNOTAVAILABLE'),
+    (Code: $80040154; Name: 'REGDB_E_CLASSNOTREG'), (Code: $800401F0; Name: 'CO_E_NOTINITIALIZED'),
+    (Code: $800401F3; Name: 'CO_E_CLASSSTRING'), (Code: $80010106; Name: 'RPC_E_CHANGED_MODE'),
+    (Code: $8001010E; Name: 'RPC_E_WRONG_THREAD'), (Code: $80020001; Name: 'DISP_E_UNKNOWNINTERFACE'),
+    (Code: $80020003; Name: 'DISP_E_MEMBERNOTFOUND'), (Code: $80020004; Name: 'DISP_E_PARAMNOTFOUND'),
+    (Code: $80020005; Name: 'DISP_E_TYPEMISMATCH'), (Code: $80020006; Name: 'DISP_E_UNKNOWNNAME'),
+    (Code: $80020009; Name: 'DISP_E_EXCEPTION'), (Code: $8002000A; Name: 'DISP_E_OVERFLOW'),
+    (Code: $8002000B; Name: 'DISP_E_BADINDEX'), (Code: $8002000E; Name: 'DISP_E_BADPARAMCOUNT'),
+    (Code: $8002802B; Name: 'TYPE_E_ELEMENTNOTFOUND'), (Code: $80030002; Name: 'STG_E_FILENOTFOUND'),
+    (Code: $80030005; Name: 'STG_E_ACCESSDENIED'), (Code: $80030008; Name: 'STG_E_INSUFFICIENTMEMORY'));
+var
+  I: Integer;
+  Msg: string;
+begin
+  Result := '';
+  for I := Low(Names) to High(Names) do
+    if Names[I].Code = Cardinal(Code) then
+    begin
+      Result := Names[I].Name;
+      { the success codes say all with their names }
+      if Code >= 0 then Exit;
+      Result := Result + ' ($' + IntToHex(Code, 8) + ')';
+      Break;
+    end;
+  if Result = '' then Result := '$' + IntToHex(Code, 8);
+  { a failure's message: a success code's number would read as a Win32 error's (2: file not found) }
+  if Code >= 0 then Exit;
+  Msg := SysErrorMessage(Code);
+  if Msg <> '' then Result := Result + ': ' + Msg;
+end;
+
+{ the default value of the registry key Key of HKEY_CLASSES_ROOT; '' when there is none }
+function ClassesRootName(const Key: string): string;
+var
+  K: HKEY;
+  Size, Kind: DWORD;
+begin
+  Result := '';
+  if RegOpenKeyEx(HKEY_CLASSES_ROOT, PChar(Key), 0, KEY_READ, K) <> ERROR_SUCCESS then Exit;
+  try
+    Size := 0;
+    if (RegQueryValueEx(K, nil, nil, @Kind, nil, @Size) <> ERROR_SUCCESS) or (Kind <> REG_SZ) or (Size <= 1) then
+      Exit;
+    SetLength(Result, Size);
+    if RegQueryValueEx(K, nil, nil, @Kind, PByte(Result), @Size) <> ERROR_SUCCESS then
+      Result := ''
+    else
+      Result := Trim(PChar(Result));
+  finally
+    RegCloseKey(K);
+  end;
+end;
+
+function DbgGuidText(const G: TGUID): string;
+var
+  Name: string;
+begin
+  Result := GUIDToString(G);
+  Name := ClassesRootName('Interface\' + Result);
+  if Name = '' then Name := ClassesRootName('CLSID\' + Result);
+  if Name <> '' then Result := Result + ' (' + Name + ')';
+end;
+
+function DbgFileTimeText(const FT: TFileTime): string;
+var
+  U, L: TSystemTime;
+begin
+  Result := '';
+  if not FileTimeToSystemTime(FT, U) then Exit;
+  if not SystemTimeToTzSpecificLocalTime(nil, U, L) then Exit;
+  Result := DbgSystemTimeText(L);
+  if Result <> '' then Result := Result + ' local, ' + DbgSystemTimeText(U) + ' UTC';
+end;
+
+var
+  { user32's InternalGetWindowText: a window's text without a message to the window }
+  PInternalGetWindowText: function(Wnd: HWND; Text: PWideChar; MaxCount: Integer): Integer; stdcall;
+  InternalGetWindowTextBound: Boolean;
+
+{ the text of the window Wnd, read without a message to it (its thread may be stopped); '' when it has none
+  or is no window }
+function WindowTextOf(Wnd: Cardinal): string;
+var
+  Buf: array[0..255] of WideChar;
+begin
+  Result := '';
+  if (Wnd = 0) or not IsWindow(Wnd) then Exit;
+  if not InternalGetWindowTextBound then
+  begin
+    @PInternalGetWindowText := GetProcAddress(GetModuleHandle(user32), 'InternalGetWindowText');
+    InternalGetWindowTextBound := True;
+  end;
+  if Assigned(PInternalGetWindowText) and (PInternalGetWindowText(Wnd, Buf, Length(Buf)) > 0) then
+    Result := WideToAnsi(PWideChar(@Buf));
+end;
+
+function DbgWindowText(Wnd: Cardinal): string;
+var
+  Buf: array[0..255] of WideChar;
+  Cls, Text: string;
+begin
+  if Wnd = 0 then
+  begin
+    Result := '0';
+    Exit;
+  end;
+  Result := '$' + IntToHex(Wnd, 8);
+  { destroyed, or never one: an uninitialised variable }
+  if not IsWindow(Wnd) then
+  begin
+    Result := Result + ' (no window)';
+    Exit;
+  end;
+  if GetClassNameW(Wnd, Buf, Length(Buf)) > 0 then Cls := WideToAnsi(PWideChar(@Buf)) else Cls := '?';
+  Text := WindowTextOf(Wnd);
+  if Text <> '' then Cls := Cls + ' ' + QuotedStr(Text);
+  Result := Result + ' (' + Cls + ')';
+end;
+
+{ the name of the predefined registry key K (HKEY_CURRENT_USER ...), else $hexadecimal }
+function DbgKeyText(K: Cardinal): string;
+const
+  Names: array[0..6] of string = ('HKEY_CLASSES_ROOT', 'HKEY_CURRENT_USER', 'HKEY_LOCAL_MACHINE', 'HKEY_USERS',
+    'HKEY_PERFORMANCE_DATA', 'HKEY_CURRENT_CONFIG', 'HKEY_DYN_DATA');
+begin
+  if (K >= $80000000) and (K <= $80000006) then Result := Names[K - $80000000] else Result := '$' + IntToHex(K, 8);
+end;
+
+function DbgSystemTimeText(const ST: TSystemTime): string;
+var
+  D, T: TDateTime;
+begin
+  Result := '';
+  if TryEncodeDate(ST.wYear, ST.wMonth, ST.wDay, D) and
+    TryEncodeTime(ST.wHour, ST.wMinute, ST.wSecond, ST.wMilliseconds, T) then
+    Result := DbgDateTimeText(D + T, 'TDateTime');
+end;
+
+type
+  (* an object a visualizer shows. Its expressions are the evaluator's, the object being "_" (ViewValue):
+    Cond must be True for the entry to show it ('': always); Text is the template of its text (RenderView) -
+    "{@}" the class's name, "{n}" the number of items, "{items}" the first items, "{expression}" a value as
+    the debugger shows it, "{s:expression}" a string as it is (the entry does not show an object for which it
+    is empty), "{r:expression}" a string as it is, empty too, "{t:expression|template}" the template when the
+    expression is True, "{w:expression}" a blank and the text of the window of a handle when it has one,
+    "{h:expression}" the path, size and position of the file of a handle, "{b:pointer|count}" the numbers of
+    the bits set in Count bits from the pointer; a list has Count, the number of its items, and Item, item %d -
+    its rows come before the fields -, Beside what a row shows after an item's value when it is an object
+    (%d); Swatch a TColor the views draw beside the text *)
+  TObjView = record
+    Vis: TDbgVisualizer;
+    Cls: string;           // the class the object inherits from
+    Calls: Boolean;        // its expressions call the program's methods: only where calls are allowed
+    Cond, Text, Count, Item, Beside, Swatch: string;
+  end;
+
+  { what an entry of IntViews shows of an integer of its type }
+  TIntViewKind = (ivColor, ivHResult, ivWindow, ivKey);
+  TIntView = record
+    Vis: TDbgVisualizer;
+    Name: string;          // the type's name in the debug information
+    Kind: TIntViewKind;
+  end;
+
+  { what an entry of RecViews shows of a record of its type; rvMessage: a TMessage or a TWM... record (the
+    message, its WParam and LParam first), rvMsg: a TMsg (the window, then the message) }
+  TRecViewKind = (rvRect, rvPoint, rvSize, rvGuid, rvFileTime, rvSystemTime, rvMessage, rvMsg);
+  TRecView = record
+    Vis: TDbgVisualizer;
+    Name: string;          // the type's name in the debug information; ending in '*': its start
+    Size: Integer;         // 0: any size from 12 bytes on
+    Kind: TRecViewKind;
+  end;
+
+const
+  ListTemplate = '{@}({n}) {items}';
+  FontSize = '(-_.FResource^.Font.Height * 144 + _.FPixelsPerInch) div (2 * _.FPixelsPerInch)';
+  { a control's place and size, and whether it is hidden; its text: a windowed control's window's, while it
+    has one, else the one it keeps itself }
+  ControlBounds = ' ({_.FLeft}, {_.FTop}, {_.FWidth} x {_.FHeight}){t:not _.FVisible|, hidden}';
+  WindowCaption = '{w:_.FHandle}' + ControlBounds;
+  ControlCaption = '{t:_.FText <> nil| {_.FText}}' + ControlBounds;
+  { a component's class, its name before it when it has one }
+  NamedClass = '{t:_.FName <> ''''|{r:_.FName}: }{@}';
+  { a tree node's or a list item's data, when it has some }
+  ItemData = '{t:_.FData <> nil|, Data {_.FData}}';
+
+  { the objects the visualizers show by their class, read through their fields, or their methods where calls
+    are allowed (Calls); the first entry whose visualizer is on, whose class the object inherits from, whose
+    Cond holds and whose Count and Text can be read shows it - a class before its ancestors }
+  ObjViews: array[0..31] of TObjView = (
+    (Vis: dvStrings; Cls: 'TStringList'; Calls: False; Cond: ''; Text: ListTemplate; Count: '_.FCount';
+      Item: '_.FList^[%d].FString'; Beside: '_.FList^[%d].FObject'; Swatch: ''),
+    (Vis: dvStrings; Cls: 'TStrings'; Calls: True; Cond: ''; Text: ListTemplate; Count: '_.Count';
+      Item: '_.Strings[%d]'; Beside: '_.Objects[%d]'; Swatch: ''),
+    (Vis: dvLists; Cls: 'TObjectList'; Calls: False; Cond: ''; Text: ListTemplate; Count: '_.FCount';
+      Item: 'TObject(_.FList^[%d])'; Beside: ''; Swatch: ''),
+    (Vis: dvLists; Cls: 'TList'; Calls: False; Cond: ''; Text: ListTemplate; Count: '_.FCount';
+      Item: '_.FList^[%d]'; Beside: ''; Swatch: ''),
+    (Vis: dvLists; Cls: 'TCollection'; Calls: False; Cond: ''; Text: ListTemplate; Count: '_.FItems.FCount';
+      Item: 'TObject(_.FItems.FList^[%d])'; Beside: ''; Swatch: ''),
+    (Vis: dvLists; Cls: 'TInterfaceList'; Calls: False; Cond: ''; Text: ListTemplate;
+      Count: '_.FList.FList.FCount'; Item: 'IInterface(_.FList.FList.FList^[%d])'; Beside: ''; Swatch: ''),
+    (Vis: dvLists; Cls: 'TBits'; Calls: False; Cond: ''; Text: '{@}({_.FSize}) {b:_.FBits|_.FSize}'; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvStreams; Cls: 'TCustomMemoryStream'; Calls: False; Cond: '';
+      Text: '{@}(Size {_.FSize}, Position {_.FPosition})'; Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvStreams; Cls: 'TStringStream'; Calls: False; Cond: '';
+      Text: '{@}(Size {Length(_.FDataString)}, Position {_.FPosition})'; Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvStreams; Cls: 'THandleStream'; Calls: False; Cond: ''; Text: '{@}({h:_.FHandle})'; Count: ''; Item: '';
+      Beside: ''; Swatch: ''),
+    (Vis: dvStreams; Cls: 'TStream'; Calls: True; Cond: ''; Text: '{@}(Size {_.Size}, Position {_.Position})';
+      Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvData; Cls: 'TDataSet'; Calls: True; Cond: '_.Active'; Text: '{@}(record {_.RecNo} of {_.RecordCount})';
+      Count: '_.FFields.FList.FCount'; Item: 'TObject(_.FFields.FList.FList^[%d])'; Beside: ''; Swatch: ''),
+    (Vis: dvData; Cls: 'TDataSet'; Calls: True; Cond: ''; Text: '{@}(inactive)'; Count: ''; Item: ''; Beside: '';
+      Swatch: ''),
+    (Vis: dvData; Cls: 'TField'; Calls: True; Cond: '_.IsNull'; Text: '{s:_.FFieldName} = Null'; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvData; Cls: 'TField'; Calls: True; Cond: ''; Text: '{s:_.FFieldName} = {_.AsString}'; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvGraphics; Cls: 'TFont'; Calls: False; Cond: '';
+      Text: '{@}({s:_.FResource^.Font.Name}, {' + FontSize + '} pt, {_.FResource^.Font.Style}, {_.FColor})';
+      Count: ''; Item: ''; Beside: ''; Swatch: '_.FColor'),
+    (Vis: dvGraphics; Cls: 'TPen'; Calls: False; Cond: '';
+      Text: '{@}({_.FResource^.Pen.Style}, {_.FResource^.Pen.Width}, {_.FResource^.Pen.Color})'; Count: '';
+      Item: ''; Beside: ''; Swatch: '_.FResource^.Pen.Color'),
+    (Vis: dvGraphics; Cls: 'TBrush'; Calls: False; Cond: '';
+      Text: '{@}({_.FResource^.Brush.Style}, {_.FResource^.Brush.Color})'; Count: ''; Item: ''; Beside: '';
+      Swatch: '_.FResource^.Brush.Color'),
+    (Vis: dvGraphics; Cls: 'TBitmap'; Calls: False; Cond: '';
+      Text: '{@}({_.FImage.FDIB.dsBm.bmWidth} x {_.FImage.FDIB.dsBm.bmHeight}{t:_.FImage.FDIB.dsbmih.biBitCount > 0|' +
+        ', {_.FImage.FDIB.dsbmih.biBitCount} bits})'; Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvGraphics; Cls: 'TIcon'; Calls: False; Cond: ''; Text: '{@}({_.FImage.FSize.X} x {_.FImage.FSize.Y})';
+      Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvGraphics; Cls: 'TPicture'; Calls: False; Cond: ''; Text: '{@}({_.FGraphic})'; Count: ''; Item: '';
+      Beside: ''; Swatch: ''),
+    (Vis: dvThreads; Cls: 'TThread'; Calls: False; Cond: '';
+      Text: '{@}(ThreadID {_.FThreadID}{t:_.FFinished|, finished}{t:_.FTerminated and not _.FFinished|, ' +
+        'terminated}{t:_.FSuspended and not _.FFinished|, suspended}{t:not (_.FFinished or _.FTerminated or ' +
+        '_.FSuspended)|, running})'; Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvItems; Cls: 'TTreeNode'; Calls: False; Cond: ''; Text: '{@}({_.FText}' + ItemData + ')'; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvItems; Cls: 'TListItem'; Calls: False; Cond: ''; Text: '{@}({_.FCaption}' + ItemData + ', {_.FSubItems})';
+      Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvSettings; Cls: 'TRegistry'; Calls: False; Cond: ''; Text: '{@}({_.FRootKey}\{r:_.FCurrentPath})';
+      Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvSettings; Cls: 'TMemIniFile'; Calls: False; Cond: ''; Text: '{@}({_.FFileName}) {items}';
+      Count: '_.FSections.FCount'; Item: '_.FSections.FList^[%d].FString'; Beside: '_.FSections.FList^[%d].FObject';
+      Swatch: ''),
+    (Vis: dvSettings; Cls: 'TCustomIniFile'; Calls: False; Cond: ''; Text: '{@}({_.FFileName})'; Count: ''; Item: '';
+      Beside: ''; Swatch: ''),
+    (Vis: dvObjects; Cls: 'TWinControl'; Calls: False; Cond: '_.FHandle <> 0'; Text: NamedClass + WindowCaption;
+      Count: ''; Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvObjects; Cls: 'TControl'; Calls: False; Cond: ''; Text: NamedClass + ControlCaption; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvObjects; Cls: 'TMenuItem'; Calls: False; Cond: ''; Text: NamedClass + ' {_.FCaption}'; Count: '';
+      Item: ''; Beside: ''; Swatch: ''),
+    (Vis: dvObjects; Cls: 'TComponent'; Calls: False; Cond: ''; Text: '{s:_.FName}: {@}'; Count: ''; Item: '';
+      Beside: ''; Swatch: ''),
+    (Vis: dvObjects; Cls: 'Exception'; Calls: False; Cond: ''; Text: '{@}({_.FMessage})'; Count: ''; Item: '';
+      Beside: ''; Swatch: ''));
+
+  { the integers the visualizers show by their type's name: types of their own, not aliases of Integer }
+  IntViews: array[0..3] of TIntView = (
+    (Vis: dvColor; Name: 'TColor'; Kind: ivColor),
+    (Vis: dvHResult; Name: 'HRESULT'; Kind: ivHResult),
+    (Vis: dvWindows; Name: 'HWND'; Kind: ivWindow),
+    (Vis: dvSettings; Name: 'HKEY'; Kind: ivKey));
+
+  { the records the visualizers show by their type's name: Delphi 7 names some by the Windows SDK's
+    structure (tagSIZE, _FILETIME), others by their own (TRect) }
+  RecViews: array[0..13] of TRecView = (
+    (Vis: dvGeometry; Name: 'TRect'; Size: 16; Kind: rvRect),
+    (Vis: dvGeometry; Name: 'tagRECT'; Size: 16; Kind: rvRect),
+    (Vis: dvGeometry; Name: 'TPoint'; Size: 8; Kind: rvPoint),
+    (Vis: dvGeometry; Name: 'tagPOINT'; Size: 8; Kind: rvPoint),
+    (Vis: dvGeometry; Name: 'tagSIZE'; Size: 8; Kind: rvSize),
+    (Vis: dvGeometry; Name: 'TSize'; Size: 8; Kind: rvSize),
+    (Vis: dvGuid; Name: 'TGUID'; Size: 16; Kind: rvGuid),
+    (Vis: dvDateTime; Name: '_FILETIME'; Size: 8; Kind: rvFileTime),
+    (Vis: dvDateTime; Name: 'TFileTime'; Size: 8; Kind: rvFileTime),
+    (Vis: dvDateTime; Name: '_SYSTEMTIME'; Size: 16; Kind: rvSystemTime),
+    (Vis: dvDateTime; Name: 'TSystemTime'; Size: 16; Kind: rvSystemTime),
+    (Vis: dvMessages; Name: 'TMessage'; Size: 16; Kind: rvMessage),
+    (Vis: dvMessages; Name: 'TWM*'; Size: 0; Kind: rvMessage),
+    (Vis: dvMessages; Name: 'tagMSG'; Size: 28; Kind: rvMsg));
+
+  { the window messages by their numbers: Windows' WM_ (below WM_USER) and the VCL's CM_ - '|0201=WM_LBUTTONDOWN|' }
+  MessageNames = 
+    '|0000=WM_NULL|0001=WM_CREATE|0002=WM_DESTROY|0003=WM_MOVE|0005=WM_SIZE|0006=WM_ACTIVATE|0007=WM_SETFOCUS|' +
+    '0008=WM_KILLFOCUS|000A=WM_ENABLE|000B=WM_SETREDRAW|000C=WM_SETTEXT|000D=WM_GETTEXT|000E=WM_GETTEXTLENGTH|' +
+    '000F=WM_PAINT|0010=WM_CLOSE|0011=WM_QUERYENDSESSION|0012=WM_QUIT|0013=WM_QUERYOPEN|0014=WM_ERASEBKGND|' +
+    '0015=WM_SYSCOLORCHANGE|0016=WM_ENDSESSION|0017=WM_SYSTEMERROR|0018=WM_SHOWWINDOW|0019=WM_CTLCOLOR|' +
+    '001A=WM_WININICHANGE|001B=WM_DEVMODECHANGE|001C=WM_ACTIVATEAPP|001D=WM_FONTCHANGE|001E=WM_TIMECHANGE|' +
+    '001F=WM_CANCELMODE|0020=WM_SETCURSOR|0021=WM_MOUSEACTIVATE|0022=WM_CHILDACTIVATE|0023=WM_QUEUESYNC|' +
+    '0024=WM_GETMINMAXINFO|0026=WM_PAINTICON|0027=WM_ICONERASEBKGND|0028=WM_NEXTDLGCTL|002A=WM_SPOOLERSTATUS|' +
+    '002B=WM_DRAWITEM|002C=WM_MEASUREITEM|002D=WM_DELETEITEM|002E=WM_VKEYTOITEM|002F=WM_CHARTOITEM|' +
+    '0030=WM_SETFONT|0031=WM_GETFONT|0032=WM_SETHOTKEY|0033=WM_GETHOTKEY|0037=WM_QUERYDRAGICON|' +
+    '0039=WM_COMPAREITEM|003D=WM_GETOBJECT|0041=WM_COMPACTING|0044=WM_COMMNOTIFY|0046=WM_WINDOWPOSCHANGING|' +
+    '0047=WM_WINDOWPOSCHANGED|0048=WM_POWER|004A=WM_COPYDATA|004B=WM_CANCELJOURNAL|004E=WM_NOTIFY|' +
+    '0050=WM_INPUTLANGCHANGEREQUEST|0051=WM_INPUTLANGCHANGE|0052=WM_TCARD|0053=WM_HELP|0054=WM_USERCHANGED|' +
+    '0055=WM_NOTIFYFORMAT|007B=WM_CONTEXTMENU|007C=WM_STYLECHANGING|007D=WM_STYLECHANGED|007E=WM_DISPLAYCHANGE|' +
+    '007F=WM_GETICON|0080=WM_SETICON|0081=WM_NCCREATE|0082=WM_NCDESTROY|0083=WM_NCCALCSIZE|0084=WM_NCHITTEST|' +
+    '0085=WM_NCPAINT|0086=WM_NCACTIVATE|0087=WM_GETDLGCODE|00A0=WM_NCMOUSEMOVE|00A1=WM_NCLBUTTONDOWN|' +
+    '00A2=WM_NCLBUTTONUP|00A3=WM_NCLBUTTONDBLCLK|00A4=WM_NCRBUTTONDOWN|00A5=WM_NCRBUTTONUP|' +
+    '00A6=WM_NCRBUTTONDBLCLK|00A7=WM_NCMBUTTONDOWN|00A8=WM_NCMBUTTONUP|00A9=WM_NCMBUTTONDBLCLK|' +
+    '00AB=WM_NCXBUTTONDOWN|00AC=WM_NCXBUTTONUP|00AD=WM_NCXBUTTONDBLCLK|00FE=WM_INPUT_DEVICE_CHANGE|' +
+    '00FF=WM_INPUT|0100=WM_KEYDOWN|0101=WM_KEYUP|0102=WM_CHAR|0103=WM_DEADCHAR|0104=WM_SYSKEYDOWN|' +
+    '0105=WM_SYSKEYUP|0106=WM_SYSCHAR|0107=WM_SYSDEADCHAR|0109=WM_UNICHAR|010D=WM_IME_STARTCOMPOSITION|' +
+    '010E=WM_IME_ENDCOMPOSITION|010F=WM_IME_COMPOSITION|0110=WM_INITDIALOG|0111=WM_COMMAND|0112=WM_SYSCOMMAND|' +
+    '0113=WM_TIMER|0114=WM_HSCROLL|0115=WM_VSCROLL|0116=WM_INITMENU|0117=WM_INITMENUPOPUP|0119=WM_GESTURE|' +
+    '011A=WM_GESTURENOTIFY|011F=WM_MENUSELECT|0120=WM_MENUCHAR|0121=WM_ENTERIDLE|0122=WM_MENURBUTTONUP|' +
+    '0123=WM_MENUDRAG|0124=WM_MENUGETOBJECT|0125=WM_UNINITMENUPOPUP|0126=WM_MENUCOMMAND|0127=WM_CHANGEUISTATE|' +
+    '0128=WM_UPDATEUISTATE|0129=WM_QUERYUISTATE|0132=WM_CTLCOLORMSGBOX|0133=WM_CTLCOLOREDIT|' +
+    '0134=WM_CTLCOLORLISTBOX|0135=WM_CTLCOLORBTN|0136=WM_CTLCOLORDLG|0137=WM_CTLCOLORSCROLLBAR|' +
+    '0138=WM_CTLCOLORSTATIC|0200=WM_MOUSEMOVE|0201=WM_LBUTTONDOWN|0202=WM_LBUTTONUP|0203=WM_LBUTTONDBLCLK|' +
+    '0204=WM_RBUTTONDOWN|0205=WM_RBUTTONUP|0206=WM_RBUTTONDBLCLK|0207=WM_MBUTTONDOWN|0208=WM_MBUTTONUP|' +
+    '0209=WM_MBUTTONDBLCLK|020A=WM_MOUSEWHEEL|020B=WM_XBUTTONDOWN|020C=WM_XBUTTONUP|020D=WM_XBUTTONDBLCLK|' +
+    '020E=WM_MOUSEHWHEEL|0210=WM_PARENTNOTIFY|0211=WM_ENTERMENULOOP|0212=WM_EXITMENULOOP|0213=WM_NEXTMENU|' +
+    '0220=WM_MDICREATE|0221=WM_MDIDESTROY|0222=WM_MDIACTIVATE|0223=WM_MDIRESTORE|0224=WM_MDINEXT|' +
+    '0225=WM_MDIMAXIMIZE|0226=WM_MDITILE|0227=WM_MDICASCADE|0228=WM_MDIICONARRANGE|0229=WM_MDIGETACTIVE|' +
+    '0230=WM_MDISETMENU|0231=WM_ENTERSIZEMOVE|0232=WM_EXITSIZEMOVE|0233=WM_DROPFILES|0234=WM_MDIREFRESHMENU|' +
+    '0238=WM_POINTERDEVICECHANGE|0239=WM_POINTERDEVICEINRANGE|023A=WM_POINTERDEVICEOUTOFRANGE|0240=WM_TOUCH|' +
+    '0241=WM_NCPOINTERUPDATE|0242=WM_NCPOINTERDOWN|0243=WM_NCPOINTERUP|0245=WM_POINTERUPDATE|' +
+    '0246=WM_POINTERDOWN|0247=WM_POINTERUP|0249=WM_POINTERENTER|024A=WM_POINTERLEAVE|024B=WM_POINTERACTIVATE|' +
+    '024C=WM_POINTERCAPTURECHANGED|024D=WM_TOUCHHITTESTING|024E=WM_POINTERWHEEL|024F=WM_POINTERHWHEEL|' +
+    '0251=WM_POINTERROUTEDTO|0252=WM_POINTERROUTEDAWAY|0253=WM_POINTERROUTEDRELEASED|0281=WM_IME_SETCONTEXT|' +
+    '0282=WM_IME_NOTIFY|0283=WM_IME_CONTROL|0284=WM_IME_COMPOSITIONFULL|0285=WM_IME_SELECT|0286=WM_IME_CHAR|' +
+    '0288=WM_IME_REQUEST|0290=WM_IME_KEYDOWN|0291=WM_IME_KEYUP|02A0=WM_NCMOUSEHOVER|02A1=WM_MOUSEHOVER|' +
+    '02A2=WM_NCMOUSELEAVE|02A3=WM_MOUSELEAVE|02B1=WM_WTSSESSION_CHANGE|02E0=WM_DPICHANGED|' +
+    '02E2=WM_DPICHANGED_BEFOREPARENT|02E3=WM_DPICHANGED_AFTERPARENT|02E4=WM_GETDPISCALEDSIZE|0300=WM_CUT|' +
+    '0301=WM_COPY|0302=WM_PASTE|0303=WM_CLEAR|0304=WM_UNDO|0305=WM_RENDERFORMAT|0306=WM_RENDERALLFORMATS|' +
+    '0307=WM_DESTROYCLIPBOARD|0308=WM_DRAWCLIPBOARD|0309=WM_PAINTCLIPBOARD|030A=WM_VSCROLLCLIPBOARD|' +
+    '030B=WM_SIZECLIPBOARD|030C=WM_ASKCBFORMATNAME|030D=WM_CHANGECBCHAIN|030E=WM_HSCROLLCLIPBOARD|' +
+    '030F=WM_QUERYNEWPALETTE|0310=WM_PALETTEISCHANGING|0311=WM_PALETTECHANGED|0312=WM_HOTKEY|0319=WM_APPCOMMAND|' +
+    '031A=WM_THEMECHANGED|031D=WM_CLIPBOARDUPDATE|031E=WM_DWMCOMPOSITIONCHANGED|031F=WM_DWMNCRENDERINGCHANGED|' +
+    '0320=WM_DWMCOLORIZATIONCOLORCHANGED|0321=WM_DWMWINDOWMAXIMIZEDCHANGE|0323=WM_DWMSENDICONICTHUMBNAIL|' +
+    '0326=WM_DWMSENDICONICLIVEPREVIEWBITMAP|033F=WM_GETTITLEBARINFOEX|B000=CM_ACTIVATE|B001=CM_DEACTIVATE|' +
+    'B002=CM_GOTFOCUS|B003=CM_LOSTFOCUS|B004=CM_CANCELMODE|B005=CM_DIALOGKEY|B006=CM_DIALOGCHAR|' +
+    'B007=CM_FOCUSCHANGED|B008=CM_PARENTFONTCHANGED|B009=CM_PARENTCOLORCHANGED|B00A=CM_HITTEST|' +
+    'B00B=CM_VISIBLECHANGED|B00C=CM_ENABLEDCHANGED|B00D=CM_COLORCHANGED|B00E=CM_FONTCHANGED|' +
+    'B00F=CM_CURSORCHANGED|B010=CM_CTL3DCHANGED|B011=CM_PARENTCTL3DCHANGED|B012=CM_TEXTCHANGED|' +
+    'B013=CM_MOUSEENTER|B014=CM_MOUSELEAVE|B015=CM_MENUCHANGED|B016=CM_APPKEYDOWN|B017=CM_APPSYSCOMMAND|' +
+    'B018=CM_BUTTONPRESSED|B019=CM_SHOWINGCHANGED|B01A=CM_ENTER|B01B=CM_EXIT|B01C=CM_DESIGNHITTEST|' +
+    'B01D=CM_ICONCHANGED|B01E=CM_WANTSPECIALKEY|B01F=CM_INVOKEHELP|B020=CM_WINDOWHOOK|B021=CM_RELEASE|' +
+    'B022=CM_SHOWHINTCHANGED|B023=CM_PARENTSHOWHINTCHANGED|B024=CM_SYSCOLORCHANGE|B025=CM_WININICHANGE|' +
+    'B026=CM_FONTCHANGE|B027=CM_TIMECHANGE|B028=CM_TABSTOPCHANGED|B029=CM_UIACTIVATE|B02A=CM_UIDEACTIVATE|' +
+    'B02B=CM_DOCWINDOWACTIVATE|B02C=CM_CONTROLLISTCHANGE|B02D=CM_GETDATALINK|B02E=CM_CHILDKEY|B02F=CM_DRAG|' +
+    'B030=CM_HINTSHOW|B031=CM_DIALOGHANDLE|B032=CM_ISTOOLCONTROL|B033=CM_RECREATEWND|B034=CM_INVALIDATE|' +
+    'B035=CM_SYSFONTCHANGED|B036=CM_CONTROLCHANGE|B037=CM_CHANGED|B038=CM_DOCKCLIENT|B039=CM_UNDOCKCLIENT|' +
+    'B03A=CM_FLOAT|B03B=CM_BORDERCHANGED|B03C=CM_BIDIMODECHANGED|B03D=CM_PARENTBIDIMODECHANGED|' +
+    'B03E=CM_ALLCHILDRENFLIPPED|B03F=CM_ACTIONUPDATE|B040=CM_ACTIONEXECUTE|B041=CM_HINTSHOWPAUSE|' +
+    'B042=CM_DOCKNOTIFICATION|B043=CM_MOUSEWHEEL|B044=CM_ISSHORTCUT|B045=CM_RAWX11EVENT|B12C=CM_DPICHANGED|';
+
+function DbgMessageName(Msg: Cardinal): string;
+const
+  CN_BASE = $BC00;
+var
+  P: Integer;
+  Buf: array[0..255] of Char;
+
+  function TableName(M: Cardinal): string;
+  begin
+    Result := '';
+    if M > $FFFF then Exit;
+    P := Pos('|' + IntToHex(M, 4) + '=', MessageNames);
+    if P = 0 then Exit;
+    Result := Copy(MessageNames, P + 6, MaxInt);
+    SetLength(Result, Pos('|', Result) - 1);
+  end;
+
+begin
+  Result := TableName(Msg);
+  if Result <> '' then Exit;
+  { the VCL's notifications: CN_BASE + a WM_ message }
+  if (Msg >= CN_BASE) and (Msg < $C000) then
+  begin
+    Result := TableName(Msg - CN_BASE);
+    if Copy(Result, 1, 3) = 'WM_' then
+    begin
+      Result := 'CN_' + Copy(Result, 4, MaxInt);
+      Exit;
+    end;
+  end;
+  { a registered message: Windows keeps its name with the clipboard formats' }
+  if (Msg >= $C000) and (Msg <= $FFFF) and (GetClipboardFormatName(Msg, Buf, SizeOf(Buf)) > 0) then
+    Result := Buf
+  else if (Msg >= $8000) and (Msg < $C000) then
+    Result := Format('WM_APP + %d', [Msg - $8000])
+  else if (Msg >= $0400) and (Msg < $8000) then
+    Result := Format('WM_USER + %d', [Msg - $0400])
+  else
+    Result := '$' + IntToHex(Msg, 4);
+end;
+
+function DbgMessageText(Msg, WParam, LParam: Cardinal): string;
+const
+  KeyNames: array[0..6] of string = ('MK_LBUTTON', 'MK_RBUTTON', 'MK_SHIFT', 'MK_CONTROL', 'MK_MBUTTON',
+    'MK_XBUTTON1', 'MK_XBUTTON2');
+var
+  I: Integer;
+  Keys: string;
+begin
+  Result := DbgMessageName(Msg);
+  { the mouse messages: the place in their LParam, the keys and buttons down in their WParam's low word (the
+    wheel's: its turn in the high word) }
+  if (Msg >= $0200) and (Msg <= $020E) then
+  begin
+    Result := Result + Format(' (X %d, Y %d', [SmallInt(LParam and $FFFF), SmallInt(LParam shr 16)]);
+    if (Msg = $020A) or (Msg = $020E) then Result := Result + Format(', Delta %d', [SmallInt(WParam shr 16)]);
+    Keys := '';
+    for I := Low(KeyNames) to High(KeyNames) do
+      if WParam and (1 shl I) <> 0 then
+      begin
+        if Keys <> '' then Keys := Keys + ' ';
+        Keys := Keys + KeyNames[I];
+      end;
+    if Keys <> '' then Result := Result + ', ' + Keys;
+    Result := Result + ')';
+  end
+  else
+    Result := Result + Format(' (WParam $%.8x, LParam $%.8x)', [WParam, LParam]);
+end;
+
 { Bit is one of the set whose Size bytes are Bits }
 function SetBit(const Bits: array of Byte; Size: Integer; Bit: Int64): Boolean;
 begin
@@ -674,6 +1196,18 @@ end;
 procedure TDbgEvaluator.Err(const Msg: string);
 begin
   raise EDbgEval.Create(Msg);
+end;
+
+{ the program's memory at Addr cannot be read }
+procedure TDbgEvaluator.ErrMem(Addr: Cardinal);
+begin
+  Err(Format('Cannot read memory at $%.8x', [Addr]));
+end;
+
+{ Size bytes of the program's memory at Addr into Buf, else ErrMem }
+procedure TDbgEvaluator.ReadOrErr(Addr: Cardinal; var Buf; Size: Integer);
+begin
+  if not FHost.ReadMem(Addr, Buf, Size) then ErrMem(Addr);
 end;
 
 procedure TDbgEvaluator.InitFrame;
@@ -954,8 +1488,7 @@ var
 begin
   case V.Kind of
     evMem:
-      if not FHost.ReadMem(V.Addr, Buf, Size) then
-        Err(Format('Cannot read memory at $%.8x', [V.Addr]));
+      ReadOrErr(V.Addr, Buf, Size);
     evReg:
       begin
         if not FHost.GetReg(V.Reg, R) then Err('Register value is not available');
@@ -1095,14 +1628,13 @@ end;
 function TDbgEvaluator.LenAt(P: Cardinal): Cardinal;
 begin
   // the length stored before the data of a long string or a dynamic array
-  if not RdDWord(P - 4, Result) then Err(Format('Cannot read memory at $%.8x', [P - 4]));
+  if not RdDWord(P - 4, Result) then ErrMem(P - 4);
 end;
 
 function TDbgEvaluator.ReadCStr(P: Cardinal; MaxLen: Integer; out Truncated: Boolean): string;
 begin
   // a dangling PChar is an error, not an empty string
-  if not ReadCString(FHost.ReadMem, P, MaxLen, Result, Truncated) then
-    Err(Format('Cannot read memory at $%.8x', [P]));
+  if not ReadCString(FHost.ReadMem, P, MaxLen, Result, Truncated) then ErrMem(P);
 end;
 
 function TDbgEvaluator.ReadWStr(P: Cardinal; CharCount: Integer; ZeroTerm: Boolean; out Truncated: Boolean): string;
@@ -1132,7 +1664,7 @@ begin
     if not FHost.ReadMem(P, Buf, Chunk) then
     begin
       // nothing readable is an error; a string running into an unreadable page is cut short
-      if Total = 0 then Err(Format('Cannot read memory at $%.8x', [P]));
+      if Total = 0 then ErrMem(P);
       Truncated := True;
       Break;
     end;
@@ -1266,26 +1798,15 @@ begin
   Result := ReadVMTClassName(VMT);
 end;
 
-function TDbgEvaluator.InheritsFromName(Obj: Cardinal; const AClassName: string): Boolean;
-var
-  VMT, P: Cardinal;
-  Guard: Integer;
+{ AClassName is one of Names, the class names TDbgEvaluator.ClassNames gives }
+function NamesHaveClass(const Names, AClassName: string): Boolean;
 begin
-  Result := False;
-  if (Obj < $10000) or not RdDWord(Obj, VMT) then Exit;
-  Guard := 0;
-  while (VMT >= $10000) and (Guard < 64) do
-  begin
-    Inc(Guard);
-    if SameText(ReadVMTClassName(VMT), AClassName) then
-    begin
-      Result := True;
-      Exit;
-    end;
-    // vmtParent holds a pointer to a variable containing the parent class
-    if not RdDWord(VMT + Cardinal(vmtParent), P) or (P < $10000) then Exit;
-    if not RdDWord(P, VMT) then Exit;
-  end;
+  Result := Pos('|' + UpperCase(AClassName) + '|', Names) > 0;
+end;
+
+function TDbgEvaluator.InheritsFromName(Obj: Cardinal; const AClassName: string): Boolean;
+begin
+  Result := NamesHaveClass(ClassNames(Obj), AClassName);
 end;
 
 { value constructors }
@@ -1777,6 +2298,12 @@ end;
 
 function TDbgEvaluator.ResolveIdent(const Name: string): TEvValue;
 begin
+  { an expression of an entry of ObjViews: "_" is its object }
+  if FInView and (Name = '_') then
+  begin
+    Result := FViewObj;
+    Exit;
+  end;
   if not FFrameReady then InitFrame;
   if LookupWith(Name, False, Result) then Exit;
   if LookupLocal(Name, Result) then Exit;
@@ -1968,6 +2495,7 @@ var
   ES: Integer;
   P, Len: Cardinal;
   B: Byte;
+  VA: TEvVarArray;
 begin
   if not (V.Kind in [evMem, evReg, evConst]) or not TypeOf(V, T) then Err('Array or string expected before "["');
   case T.Kind of
@@ -2019,6 +2547,12 @@ begin
         if (Index < 1) or (Index > Len) then
           Err(Format('String index %d is out of bounds (1..%d)', [Index, Len]));
         Result := MemValue(V.Info, V.Base, P + Cardinal((Index - 1) * 2), T_WCHAR);
+      end;
+    tkVariant:
+      begin
+        if (V.Kind <> evMem) or not VariantArray(V.Addr, V.S, VA) then
+          Err('Variant array expected before "["');
+        Result := VariantElem(V, VA, Index);
       end;
     tkShortString:
       begin
@@ -2442,6 +2976,12 @@ begin
   Result := ParseFactor;
   while True do
   begin
+    if IsKeyword('as') then
+    begin
+      NextTok;
+      Result := AsClass(Result, ParseFactor);
+      Continue;
+    end;
     if IsSym('*') or IsSym('/') then
       Op := FTokStr
     else if IsKeyword('div') or IsKeyword('mod') or IsKeyword('and') or IsKeyword('shl') or IsKeyword('shr') then
@@ -3107,10 +3647,22 @@ begin
   Result := (FFmt = #0) and (Visualizer in FVisualizers);
 end;
 
-{ V (of type T) is a TColor: Graphics' subrange, known by its name }
-function TDbgEvaluator.IsColorValue(const V: TEvValue; const T: TTDTypeInfo): Boolean;
+{ the entry of IntViews that shows V (of type T), a 4-byte integer of a type known by its name - a TColor
+  (Graphics' subrange), an HRESULT (System's "type Longint"), an HWND -, when its visualizer is on; -1: none }
+function TDbgEvaluator.NamedInt(const V: TEvValue; const T: TTDTypeInfo): Integer;
+var
+  Name: string;
+  I: Integer;
 begin
-  Result := (T.Kind = tkInteger) and (T.Size = 4) and SameText(TypeNameOf(V), 'TColor');
+  Result := -1;
+  if (T.Kind <> tkInteger) or (T.Size <> 4) then Exit;
+  Name := TypeNameOf(V);
+  for I := Low(IntViews) to High(IntViews) do
+    if SameText(Name, IntViews[I].Name) and Shows(IntViews[I].Vis) then
+    begin
+      Result := I;
+      Exit;
+    end;
 end;
 
 { the bytes of the set V (of type T, 1 to 32 bytes) }
@@ -3120,82 +3672,569 @@ begin
   LoadRaw(V, Bits[0], T.Size);
 end;
 
-{ V is an object of a TStrings class whose lines can be read: a TStringList's (and its
-  descendants') from its fields, another's through its methods when calls are allowed (ByCalls) }
-function TDbgEvaluator.StringsCount(const V: TEvValue; out Count: Integer; out ByCalls: Boolean): Boolean;
+{ the value of Expr, an expression of an entry of ObjViews in which "_" is the object Obj - '_.FCount',
+  'Length(_.FDataString)', a property read by its method where calls are allowed -, parsed by the
+  evaluator's own parser; the expression being parsed, when there is one, goes on afterwards }
+function TDbgEvaluator.ViewValue(const Obj: TEvValue; const Expr: string): TEvValue;
+var
+  SaveText, SaveStr: string;
+  SavePos: Integer;
+  SaveTok: TTokKind;
+  SaveInt: Int64;
+  SaveFloat: Extended;
+  SaveInView: Boolean;
+  SaveObj: TEvValue;
+begin
+  SaveText := FText;
+  SavePos := FPos;
+  SaveTok := FTok;
+  SaveStr := FTokStr;
+  SaveInt := FTokInt;
+  SaveFloat := FTokFloat;
+  SaveInView := FInView;
+  SaveObj := FViewObj;
+  try
+    FInView := True;
+    FViewObj := Obj;
+    FText := Expr;
+    FPos := 1;
+    NextTok;
+    Result := ParseExpr;
+    if FTok <> ttEOF then Err('Cannot read ' + Expr);
+  finally
+    FText := SaveText;
+    FPos := SavePos;
+    FTok := SaveTok;
+    FTokStr := SaveStr;
+    FTokInt := SaveInt;
+    FTokFloat := SaveFloat;
+    FInView := SaveInView;
+    FViewObj := SaveObj;
+  end;
+end;
+
+{ Expr, an expression of an entry of ObjViews, as a user would write it: its "_" the object's expression
+  ObjExpr ('TObject(_.FList^[0])' of 'OL': 'TObject(OL.FList^[0])') }
+function TDbgEvaluator.ViewExprText(const Expr, ObjExpr: string): string;
+const
+  IdentChars = ['A'..'Z', 'a'..'z', '0'..'9', '_'];
+var
+  I: Integer;
+  Quoted: Boolean;
+begin
+  Result := '';
+  Quoted := False;
+  for I := 1 to Length(Expr) do
+  begin
+    if Expr[I] = '''' then Quoted := not Quoted;
+    if not Quoted and (Expr[I] = '_') and ((I = 1) or not (Expr[I - 1] in IdentChars)) and
+      ((I = Length(Expr)) or not (Expr[I + 1] in IdentChars)) then
+      Result := Result + ChildExpr(ObjExpr, '')
+    else
+      Result := Result + Expr[I];
+  end;
+end;
+
+{ V as a value of the type TypeName (its typecast) }
+function TDbgEvaluator.CastTo(const TypeName: string; const V: TEvValue): TEvValue;
+var
+  T: TEvValue;
+begin
+  if not LookupType(TypeName, T) then Err(Format('Undeclared identifier: "%s"', [TypeName]));
+  Result := CastValue(T, V);
+end;
+
+{ '|TSTRINGLIST|TSTRINGS|TPERSISTENT|TOBJECT|': the names of the object's class and its ancestors, read
+  once for every entry the object is compared with }
+function TDbgEvaluator.ClassNames(Obj: Cardinal): string;
+var
+  VMT, P: Cardinal;
+  Guard: Integer;
+begin
+  Result := '|';
+  if (Obj < $10000) or not RdDWord(Obj, VMT) then Exit;
+  Guard := 0;
+  while (VMT >= $10000) and (Guard < 64) do
+  begin
+    Inc(Guard);
+    Result := Result + UpperCase(ReadVMTClassName(VMT)) + '|';
+    // vmtParent holds a pointer to a variable containing the parent class
+    if not RdDWord(VMT + Cardinal(vmtParent), P) or (P < $10000) or not RdDWord(P, VMT) then Exit;
+  end;
+end;
+
+{ the entry of ObjViews from From on that shows the object V - the first whose visualizer is on, whose class
+  V's object inherits from, whose Cond holds and whose Count, when it has one, can be read (Count: the number
+  of items; -1 without) -; -1: none. Swatches: only the entries with a Swatch (the others' expressions are not
+  read - they may call the program) }
+function TDbgEvaluator.ObjView(const V: TEvValue; From: Integer; out Count: Integer; Swatches: Boolean): Integer;
 var
   T: TTDTypeInfo;
   P: Cardinal;
-  R, L: TEvValue;
+  N: Int64;
+  Names: string;
+  I: Integer;
 begin
-  Result := False;
-  Count := 0;
-  ByCalls := False;
+  Result := -1;
+  Count := -1;
   if not TypeOf(V, T) or (T.Kind <> tkObject) then Exit;
   try
     P := LoadPtr(V);
-    if (P = 0) or not InheritsFromName(P, 'TStrings') then Exit;
-    if InheritsFromName(P, 'TStringList') and FindMember(V, 'FCount', R) and FindMember(V, 'FList', L) then
-      Count := LoadInt(R)
-    else if FAllowCalls and FindMember(V, 'Count', R) then
-    begin
-      Count := LoadInt(R);
-      ByCalls := True;
-    end
-    else
-      Exit;
-    Result := (Count >= 0) and (Count < $8000000);
+    if P = 0 then Exit;
   except
-    on EDbgEval do Result := False;
+    on EDbgEval do Exit;
+  end;
+  Names := '';
+  for I := From to High(ObjViews) do
+    if Shows(ObjViews[I].Vis) and (FAllowCalls or not ObjViews[I].Calls) and
+      (not Swatches or (ObjViews[I].Swatch <> '')) then
+    begin
+      if Names = '' then Names := ClassNames(P);
+      if not NamesHaveClass(Names, ObjViews[I].Cls) then Continue;
+      try
+        if (ObjViews[I].Cond <> '') and (LoadInt(ViewValue(V, ObjViews[I].Cond)) = 0) then Continue;
+        if ObjViews[I].Count <> '' then
+        begin
+          N := LoadInt(ViewValue(V, ObjViews[I].Count));
+          if (N < 0) or (N >= $8000000) then Continue;
+          Count := N;
+        end;
+        Result := I;
+        Exit;
+      except
+        on EDbgEval do ;
+      end;
+    end;
+end;
+
+{ item Index of the object V that ObjViews' entry View shows as a list }
+function TDbgEvaluator.ObjListItem(const V: TEvValue; View, Index: Integer): TEvValue;
+begin
+  Result := ViewValue(V, Format(ObjViews[View].Item, [Index]));
+end;
+
+{ the text of the object V by the template of ObjViews' entry View (Count: its number of items); False when a
+  part of it cannot be read or a string part (s:) is empty }
+function TDbgEvaluator.RenderView(const V: TEvValue; View, Count, Depth: Integer; out S: string): Boolean;
+begin
+  try
+    S := TrimRight(RenderTemplate(V, ObjViews[View].Text, View, Count, Depth));
+    Result := True;
+  except
+    // any exception: garbage of an object not made yet can make the RTL fail - Delphi 7's text then
+    Result := False;
   end;
 end;
 
-{ line Index of the TStrings V (StringsCount) }
-function TDbgEvaluator.StringsItem(const V: TEvValue; ByCalls: Boolean; Index: Integer): TEvValue;
+{ the text of the template T for the object V (RenderView); raises EDbgEval when a part cannot be read or a
+  string part (s:) is empty }
+function TDbgEvaluator.RenderTemplate(const V: TEvValue; const T: string; View, Count, Depth: Integer): string;
 var
-  R: TEvValue;
-begin
-  if ByCalls then
-  begin
-    if not FindMember(V, 'Strings', R) then Err('Cannot read the lines');
-    Result := CallValue(R, [IntConst(Index)]);
-  end
-  else
-  begin
-    if not FindMember(V, 'FList', R) or not FindMember(IndexValue(Deref(R), Index), 'FString', Result) then
-      Err('Cannot read the lines');
-  end;
-end;
-
-{ the expression of line Index of the TStrings Expr, read as StringsItem reads it }
-function TDbgEvaluator.StringsItemExpr(const Expr: string; ByCalls: Boolean; Index: Integer): string;
-begin
-  if ByCalls then
-    Result := ChildExpr(Expr, Format('.Strings[%d]', [Index]))
-  else
-    Result := ChildExpr(Expr, Format('.FList^[%d].FString', [Index]));
-end;
-
-{ the TStrings visualizer's text of V: its class, the number of lines, the first lines }
-function TDbgEvaluator.StringsText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
-var
-  Count: Integer;
+  Part, Expr, Alt, Path: string;
+  I, J, K, Level: Integer;
   L: TEvList;
+  Size, Position: Int64;
 begin
-  Result := StringsCount(V, Count, L.ByCalls);
-  if not Result then Exit;
-  S := Format('%s(%d)', [ReadClassName(LoadPtr(V)), Count]);
-  if Count = 0 then Exit;
-  L.Strings := True;
-  L.Obj := V;
-  S := S + ' ' + ListText(L, Count, Depth);
+  Result := '';
+  I := 1;
+  while I <= Length(T) do
+  begin
+    if T[I] <> '{' then
+    begin
+      Result := Result + T[I];
+      Inc(I);
+      Continue;
+    end;
+    { the part up to its brace: a "t:" part holds a template, its braces included }
+    J := I + 1;
+    Level := 1;
+    while J <= Length(T) do
+    begin
+      if T[J] = '{' then Inc(Level)
+      else if T[J] = '}' then
+      begin
+        Dec(Level);
+        if Level = 0 then Break;
+      end;
+      Inc(J);
+    end;
+    Part := Copy(T, I + 1, J - I - 1);
+    I := J + 1;
+    Expr := Copy(Part, 3, MaxInt);
+    Alt := '';
+    K := Pos('|', Expr);
+    if K > 0 then
+    begin
+      Alt := Copy(Expr, K + 1, MaxInt);
+      Expr := Copy(Expr, 1, K - 1);
+    end;
+    if Part = '@' then
+      Result := Result + ReadClassName(LoadPtr(V))
+    else if Part = 'n' then
+      Result := Result + IntToStr(Count)
+    else if Part = 'items' then
+    begin
+      { the items may be lists again, a list may hold itself: as deep as records and arrays }
+      if (Count > 0) and (Depth > MAX_FORMAT_DEPTH) then
+        Result := Result + '(...)'
+      else if Count > 0 then
+      begin
+        L.View := View;
+        L.Obj := V;
+        Result := Result + ListText(L, Count, Depth);
+      end;
+    end
+    else if (Length(Part) > 2) and (Part[2] = ':') and (Part[1] in ['s', 'r', 't', 'w', 'h', 'b']) then
+      case Part[1] of
+        's', 'r':
+          begin
+            Path := LoadStr(ViewValue(V, Expr));
+            if (Path = '') and (Part[1] = 's') then Err('Empty');
+            Result := Result + Path;
+          end;
+        't': if LoadInt(ViewValue(V, Expr)) <> 0 then Result := Result + RenderTemplate(V, Alt, View, Count, Depth);
+        'w':
+          begin
+            Part := WindowTextOf(LoadPtr(ViewValue(V, Expr)));
+            if Part <> '' then Result := Result + ' ' + QuoteStr(Part);
+          end;
+        'h':
+          begin
+            if not FHost.HandleFile(LoadPtr(ViewValue(V, Expr)), Path, Size, Position) then Err('No file');
+            Result := Result + Format('%s, Size %d, Position %d', [QuoteStr(Path), Size, Position]);
+          end;
+        'b': Result := Result + BitsText(LoadPtr(ViewValue(V, Expr)), LoadInt(ViewValue(V, Alt)));
+      end
+    else
+      Result := Result + FormatValue(ViewValue(V, Part), Depth + 1);
+  end;
+end;
+
+{ the visualizers' text of the object V (ObjViews): the first entry that shows it and whose template can be
+  read; False: Delphi 7's text }
+function TDbgEvaluator.ObjectText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
+var
+  View, Count: Integer;
+begin
+  Result := False;
+  View := ObjView(V, 0, Count);
+  while (View >= 0) and not Result do
+  begin
+    Result := RenderView(V, View, Count, Depth, S);
+    if not Result then View := ObjView(V, View + 1, Count);
+  end;
+end;
+
+{ the rows of the items of the object V (the value of Expr) that an entry of ObjViews shows as a list,
+  before its fields: an item's expression is the entry's Item for that object; an object Beside it (a
+  string list's) follows its value }
+procedure TDbgEvaluator.ObjectRows(const V: TEvValue; const Expr: string; Rows: TVarRows);
+var
+  View, N, I: Integer;
+  B: TEvValue;
+  R: TDbgVar;
+begin
+  View := ObjView(V, 0, N);
+  if (View < 0) or (ObjViews[View].Item = '') then Exit;
+  if N > MAX_CHILDREN then N := MAX_CHILDREN;
+  for I := 0 to N - 1 do
+  begin
+    { an item that cannot be read gets its message; the others and the fields are still listed }
+    InitDbgVar(R, ViewExprText(Format(ObjViews[View].Item, [I]), Expr));
+    R.Name := Format('[%d]', [I]);
+    try
+      R := MakeVar(R.Name, R.Expr, ObjListItem(V, View, I));
+      if ObjViews[View].Beside <> '' then
+      begin
+        B := ViewValue(V, Format(ObjViews[View].Beside, [I]));
+        if LoadPtr(B) <> 0 then R.Value := R.Value + ' -> ' + FormatValue(B, 1);
+      end;
+    except
+      on E: EDbgEval do if R.Value = '' then R.Value := '<' + E.Message + '>';
+    end;
+    Rows.Vars[Rows.Add(R.Name)] := R;
+  end;
+end;
+
+{ the TBits visualizer's text of the Count bits at P: the numbers of the set ones, '[1, 3, 8]' - the first
+  MAX_ARRAY_DISPLAY of them }
+function TDbgEvaluator.BitsText(P: Cardinal; Count: Integer): string;
+var
+  Buf: array of Byte;
+  I, N, Shown: Integer;
+begin
+  if Count > 65536 then Count := 65536;
+  N := (Count + 7) div 8;
+  SetLength(Buf, N + 1);
+  if N > 0 then ReadOrErr(P, Buf[0], N);
+  Result := '[';
+  Shown := 0;
+  for I := 0 to Count - 1 do
+    if Buf[I shr 3] and (1 shl (I and 7)) <> 0 then
+    begin
+      if Shown = MAX_ARRAY_DISPLAY then
+      begin
+        Result := Result + ', ...';
+        Break;
+      end;
+      if Shown > 0 then Result := Result + ', ';
+      Result := Result + IntToStr(I);
+      Inc(Shown);
+    end;
+  Result := Result + ']';
+end;
+
+{ the byte array visualizer's text of Count bytes at Addr: the first MAX_ARRAY_DISPLAY in hexadecimal, then
+  as text between bars, a byte that is no printable ASCII character as '.' - '48 65 6C 6C 6F 00 |Hello.|' }
+function TDbgEvaluator.BytesText(Addr: Cardinal; Count: Integer): string;
+var
+  Buf: array[0..MAX_ARRAY_DISPLAY - 1] of Byte;
+  I, N: Integer;
+  Text: string;
+begin
+  N := Count;
+  if N > MAX_ARRAY_DISPLAY then N := MAX_ARRAY_DISPLAY;
+  ReadOrErr(Addr, Buf, N);
+  Result := '';
+  Text := '';
+  for I := 0 to N - 1 do
+  begin
+    if I > 0 then Result := Result + ' ';
+    Result := Result + IntToHex(Buf[I], 2);
+    if (Buf[I] >= 32) and (Buf[I] < 127) then Text := Text + Chr(Buf[I]) else Text := Text + '.';
+  end;
+  Result := Result + ' |' + Text + '|';
+  if Count > N then Result := Result + Format(' ... (%d bytes)', [Count]);
+end;
+
+{ the type TypeIdx is Byte - by its name, not any subrange of one unsigned byte (an array of 10..20 is no
+  array of bytes): the elements the byte array visualizer shows }
+function TDbgEvaluator.IsByteType(Info: TTD32Info; TypeIdx: Cardinal): Boolean;
+var
+  T: TTDTypeInfo;
+begin
+  Result := GetT(Info, TypeIdx, T) and (T.Kind = tkInteger) and (T.Size = 1) and not T.Signed and
+    ((TypeIdx = T_UCHAR) or ((Info <> nil) and SameText(Info.TypeName(TypeIdx), 'Byte')));
+end;
+
+{ the variant at Addr is a variant array (not by reference) - of its SAFEARRAY, the header (cDims and
+  fFeatures, cbElements, cLocks, pvData) and per dimension, the last first, cElements and lLbound -; Slice the
+  indices of the slice of it a value stands for ("1,"; '': the whole); A what it holds }
+function TDbgEvaluator.VariantArray(Addr: Cardinal; const Slice: string; out A: TEvVarArray): Boolean;
+var
+  VD: array[0..15] of Byte;
+  H: array[0..3] of Cardinal;
+  Bounds: array[0..63] of Cardinal;
+  SA: Cardinal;
+  D, P, N: Integer;
+  S: string;
+begin
+  Result := False;
+  A.Dims := 0;
+  A.Fixed := nil;
+  if not FHost.ReadMem(Addr, VD, 16) then Exit;
+  A.VT := PWord(@VD[0])^;
+  if (A.VT and $2000 = 0) or (A.VT and $4000 <> 0) then Exit;
+  A.VT := A.VT and $0FFF;
+  SA := PCardinal(@VD[8])^;
+  if (SA = 0) or not FHost.ReadMem(SA, H, SizeOf(H)) then Exit;
+  A.Dims := H[0] and $FFFF;
+  A.ElemSize := H[1];
+  A.Data := H[3];
+  if (A.Dims < 1) or (A.Dims > 32) or (A.ElemSize <= 0) or (A.Data = 0) or
+    not FHost.ReadMem(SA + 16, Bounds, A.Dims * 8) then Exit;
+  for D := 0 to A.Dims - 1 do
+  begin
+    A.Count[D] := Bounds[(A.Dims - 1 - D) * 2];
+    A.Low[D] := Integer(Bounds[(A.Dims - 1 - D) * 2 + 1]);
+    if A.Count[D] < 0 then Exit;
+  end;
+  S := Slice;
+  P := Pos(',', S);
+  while P > 0 do
+  begin
+    N := Length(A.Fixed);
+    if N >= A.Dims - 1 then Exit;
+    SetLength(A.Fixed, N + 1);
+    A.Fixed[N] := StrToIntDef(Copy(S, 1, P - 1), 0);
+    Delete(S, 1, P);
+    P := Pos(',', S);
+  end;
+  Result := True;
+end;
+
+{ element Index of the variant array A of the Variant V along its next dimension: a slice while dimensions are
+  left, else the element - of the type VariantElemType gives, a varOleStr's as a string, a varVariant's as a
+  Variant -; the elements lie with the first index running fastest }
+function TDbgEvaluator.VariantElem(const V: TEvValue; const A: TEvVarArray; Index: Int64): TEvValue;
+var
+  P, BStr: Cardinal;
+  Trunc: Boolean;
+  D, Next: Integer;
+  Offset, Stride: Int64;
+begin
+  Next := Length(A.Fixed);
+  if (Index < A.Low[Next]) or (Index >= A.Low[Next] + A.Count[Next]) then
+    Err(Format('Index %d is out of bounds (%d..%d)', [Index, A.Low[Next], A.Low[Next] + A.Count[Next] - 1]));
+  if Next < A.Dims - 1 then
+  begin
+    Result := V;
+    Result.S := V.S + IntToStr(Index) + ',';
+    Exit;
+  end;
+  Offset := 0;
+  Stride := 1;
+  for D := 0 to A.Dims - 1 do
+  begin
+    if D < Next then Offset := Offset + (A.Fixed[D] - A.Low[D]) * Stride
+    else Offset := Offset + (Index - A.Low[D]) * Stride;
+    Stride := Stride * A.Count[D];
+  end;
+  P := A.Data + Cardinal(Offset * A.ElemSize);
+  case A.VT of
+    $0008:                                      // varOleStr: the element is a BSTR
+      begin
+        if not RdDWord(P, BStr) then ErrMem(P);
+        Result := StrConst(ReadWideStr(BStr, Trunc));
+      end;
+    $000C: Result := MemValue(V.Info, V.Base, P, V.TypeIdx);   // varVariant: a Variant
+  else
+    if VariantElemType(A.VT) = 0 then Err('The elements of this variant array cannot be read');
+    Result := MemValue(V.Info, V.Base, P, VariantElemType(A.VT));
+  end;
+end;
+
+{ the type of the debug information of the elements of a variant array of the type VT; 0: none of its own
+  (varOleStr, varVariant: IndexValue reads them) }
+function TDbgEvaluator.VariantElemType(VT: Word): Cardinal;
+begin
+  case VT of
+    $0002: Result := T_INT2;          // varSmallint
+    $0003: Result := T_INT4;          // varInteger
+    $0004: Result := T_REAL32;        // varSingle
+    $0005, $0007: Result := T_REAL64; // varDouble, varDate
+    $0006: Result := T_CURRENCY;      // varCurrency
+    $000A: Result := T_UINT4;         // varError
+    $000B: Result := T_BOOL16;        // varBoolean (WordBool)
+    $0010: Result := T_CHAR;          // varShortInt
+    $0011: Result := T_UCHAR;         // varByte
+    $0012: Result := T_UINT2;         // varWord
+    $0013: Result := T_UINT4;         // varLongWord
+    $0014: Result := T_INT8;          // varInt64
+    $0009, $000D: Result := T_PVOID;  // varDispatch, varUnknown
+  else
+    Result := 0;
+  end;
+end;
+
+{ the record view of RecViews for a type named Name of Size bytes: the name the same, or beginning with an
+  entry's name before its '*' (TWM...); the size the entry's, or any from 12 bytes on for an entry of size 0 }
+function RecViewMatches(I: Integer; const Name: string; Size: Integer): Boolean;
+var
+  Pattern: string;
+begin
+  Pattern := RecViews[I].Name;
+  if Pattern[Length(Pattern)] = '*' then
+    Result := SameText(Copy(Name, 1, Length(Pattern) - 1), Copy(Pattern, 1, Length(Pattern) - 1))
+  else
+    Result := SameText(Name, Pattern);
+  if RecViews[I].Size = 0 then Result := Result and (Size >= 12)
+  else Result := Result and (Size = RecViews[I].Size);
+end;
+
+{ the visualizers' text of the record V of type T (RecViews): a TRect's corners and size, a TPoint, a
+  TSize, a TGUID, a TFileTime's or a TSystemTime's date and time, a window message; False: Delphi 7's text }
+function TDbgEvaluator.RecordText(const V: TEvValue; const T: TTDTypeInfo; out S: string): Boolean;
+var
+  Name: string;
+  I: Integer;
+  B: array[0..7] of Integer;
+begin
+  Result := False;
+  Name := TypeNameOf(V);
+  for I := Low(RecViews) to High(RecViews) do
+    if RecViewMatches(I, Name, T.Size) then
+    begin
+      if not Shows(RecViews[I].Vis) then Exit;
+      { an entry of any size shows what lies in the record's first 12 bytes }
+      if RecViews[I].Size = 0 then LoadRaw(V, B, 12) else LoadRaw(V, B, T.Size);
+      case RecViews[I].Kind of
+        rvRect: S := Format('(%d, %d)-(%d, %d) %d x %d', [B[0], B[1], B[2], B[3], B[2] - B[0], B[3] - B[1]]);
+        rvPoint: S := Format('(%d, %d)', [B[0], B[1]]);
+        rvSize: S := Format('%d x %d', [B[0], B[1]]);
+        rvGuid: S := DbgGuidText(PGUID(@B)^);
+        rvFileTime: S := DbgFileTimeText(PFileTime(@B)^);
+        rvSystemTime: S := DbgSystemTimeText(PSystemTime(@B)^);
+        rvMessage: S := DbgMessageText(B[0], B[1], B[2]);
+        rvMsg: S := DbgMessageText(B[1], B[2], B[3]) + Format(' to $%.8x', [B[0]]);
+      end;
+      Result := S <> '';
+      Exit;
+    end;
+end;
+
+{ the object behind the interface reference Intf, when a Delphi class implements the interface: the
+  first method of the class's interface table is the compiler's stub "add dword ptr [esp+4], -Offset"
+  (Offset: where the interface lies in the object) before it jumps to QueryInterface; 0: none }
+function TDbgEvaluator.IntfObject(Intf: Cardinal): Cardinal;
+var
+  IMT, Code: Cardinal;
+  B: array[0..7] of Byte;
+  Offset: Integer;
+begin
+  Result := 0;
+  if (Intf < $10000) or not RdDWord(Intf, IMT) or not RdDWord(IMT, Code) or not FHost.ReadMem(Code, B, 8) then
+    Exit;
+  if (B[1] <> $44) or (B[2] <> $24) or (B[3] <> $04) then Exit;
+  case B[0] of
+    $83: Offset := ShortInt(B[4]);
+    $81: Offset := PInteger(@B[4])^;
+  else
+    Exit;
+  end;
+  if ReadClassName(Cardinal(Integer(Intf) + Offset)) <> '' then Result := Cardinal(Integer(Intf) + Offset);
+end;
+
+{ the object Obj as an event handler's text names it: a component by its name, another by its class and address }
+function TDbgEvaluator.ObjectName(Obj: Cardinal): string;
+begin
+  Result := '';
+  if InheritsFromName(Obj, 'TComponent') then
+  try
+    Result := LoadStr(ViewValue(CastTo('TObject', IntConst(Obj)), '_.FName'));
+  except
+    on EDbgEval do Result := '';
+  end;
+  if Result = '' then Result := Format('%s($%.8x)', [ReadClassName(Obj), Obj]);
+end;
+
+{ "V as T": the object V refers to - an object, or the object behind an interface - as the class T, which
+  it must inherit from }
+function TDbgEvaluator.AsClass(const V, T: TEvValue): TEvValue;
+var
+  TT, VT: TTDTypeInfo;
+  P, Obj: Cardinal;
+begin
+  if (T.Kind <> evType) or not GetT(T.Info, T.TypeIdx, TT) or (TT.Kind <> tkObject) then
+    Err('Class type expected after "as"');
+  if not (V.Kind in [evMem, evReg, evConst]) or not TypeOf(V, VT) or not (VT.Kind in [tkObject, tkInterface]) then
+    Err('Object or interface expected before "as"');
+  P := LoadPtr(V);
+  Obj := P;
+  if (P <> 0) and (VT.Kind = tkInterface) then
+  begin
+    Obj := IntfObject(P);
+    if Obj = 0 then Err('The object behind the interface cannot be found');
+  end;
+  if (Obj <> 0) and not InheritsFromName(Obj, TypeNameOf(T)) then Err('Invalid class typecast');
+  Result := CastValue(T, IntConst(Obj));
 end;
 
 { element Index of the list L }
 function TDbgEvaluator.ListItem(const L: TEvList; Index: Integer): TEvValue;
 begin
-  if L.Strings then
-    Result := StringsItem(L.Obj, L.ByCalls, Index)
+  if L.View >= 0 then
+    Result := ObjListItem(L.Obj, L.View, Index)
   else
     Result := MemValue(L.Info, L.Base, L.Addr + Cardinal(Index * L.ElemSize), L.ElemType);
 end;
@@ -3222,10 +4261,12 @@ begin
   Result := Result + ')';
 end;
 
-{ what the views show beside the text of V (R): a TColor's swatch, a real number's value }
+{ what the views show beside the text of V (R): a TColor's swatch, the colour of an object an entry of
+  ObjViews with a Swatch shows (a TFont's), a real number's value }
 procedure TDbgEvaluator.SetVisual(var R: TDbgVar; const V: TEvValue);
 var
   T: TTDTypeInfo;
+  View, N: Integer;
 begin
   R.Swatch := False;
   R.IsFloat := False;
@@ -3237,33 +4278,44 @@ begin
       R.FloatValue := LoadFloat(V);
       R.IsFloat := True;
     end
-    else if Shows(dvColor) and IsColorValue(V, T) then
+    else if T.Kind = tkInteger then
     begin
-      R.SwatchColor := LoadInt(V);
-      R.Swatch := True;
+      View := NamedInt(V, T);
+      if (View >= 0) and (IntViews[View].Kind = ivColor) then
+      begin
+        R.SwatchColor := LoadInt(V);
+        R.Swatch := True;
+      end;
+    end
+    else if T.Kind = tkObject then
+    begin
+      View := ObjView(V, 0, N, True);
+      if View >= 0 then
+      begin
+        R.SwatchColor := LoadInt(ViewValue(V, ObjViews[View].Swatch));
+        R.Swatch := True;
+      end;
     end;
   except
     R.IsFloat := False;
+    R.Swatch := False;
   end;
 end;
 
-{ the Variant visualizer's text of a variant array: its element type and bounds, from its
-  SAFEARRAY at SA }
-function TDbgEvaluator.VariantArrayText(VT: Word; SA: Cardinal): string;
+{ the Variant visualizer's text of a variant array or a slice of it: its element type, the indices the slice
+  fixes and the bounds of the others - 'Variant array of varInteger [1, 0..2]' }
+function TDbgEvaluator.VariantArrayText(const A: TEvVarArray): string;
 var
-  Dims: Word;
-  Bounds: array[0..63] of Cardinal;    // per dimension, the last first: count, low bound
-  I: Integer;
+  D: Integer;
 begin
-  Result := 'Variant array of ' + VariantTypeName(VT and $0FFF);
-  if (SA = 0) or not FHost.ReadMem(SA, Dims, 2) or (Dims = 0) or (Dims > 32) or
-    not FHost.ReadMem(SA + 16, Bounds, Dims * 8) then Exit;
-  Result := Result + ' [';
-  for I := 0 to Dims - 1 do
+  Result := 'Variant array of ' + VariantTypeName(A.VT) + ' [';
+  for D := 0 to A.Dims - 1 do
   begin
-    if I > 0 then Result := Result + ', ';
-    Result := Result + Format('%d..%d', [Integer(Bounds[(Dims - 1 - I) * 2 + 1]),
-      Integer(Bounds[(Dims - 1 - I) * 2 + 1]) + Integer(Bounds[(Dims - 1 - I) * 2]) - 1]);
+    if D > 0 then Result := Result + ', ';
+    if D < Length(A.Fixed) then
+      Result := Result + IntToStr(A.Fixed[D])
+    else
+      Result := Result + Format('%d..%d', [A.Low[D], A.Low[D] + A.Count[D] - 1]);
   end;
   Result := Result + ']';
 end;
@@ -3353,6 +4405,7 @@ var
   VT: Word;
   Trunc: Boolean;
   S: string;
+  A: TEvVarArray;
 begin
   if not FHost.ReadMem(Addr, VD, 16) then
   begin
@@ -3362,8 +4415,10 @@ begin
   VT := PWord(@VD[0])^;
   if (VT and $2000) <> 0 then
   begin
-    if Shows(dvVariant) and (VT and $4000 = 0) then
-      Result := VariantArrayText(VT, PCardinal(@VD[8])^)
+    if Shows(dvVariant) and VariantArray(Addr, '', A) then
+      Result := VariantArrayText(A)
+    else if Shows(dvVariant) and (VT and $4000 = 0) then
+      Result := 'Variant array of ' + VariantTypeName(VT and $0FFF)
     else
       Result := 'Variant array';
     Exit;
@@ -3423,7 +4478,7 @@ function TDbgEvaluator.FormatValue(const V: TEvValue; Depth: Integer): string;
 var
   T, E: TTDTypeInfo;
   X: Int64;
-  P, Len, Code, Data: Cardinal;
+  P, Len, Code, Data, Obj: Cardinal;
   S, Nm: string;
   Trunc: Boolean;
   I, N, ES: Integer;
@@ -3431,6 +4486,7 @@ var
   C: Int64;
   Elem: TEvValue;
   MP: array[0..1] of Cardinal;
+  VA: TEvVarArray;
 
   function Hex(Value: Int64; Size: Integer): string;
   begin
@@ -3445,7 +4501,13 @@ var
   var
     L: TEvList;
   begin
-    L.Strings := False;
+    { the byte array visualizer: hexadecimal and text }
+    if Shows(dvBytes) and (Count > 0) and IsByteType(V.Info, ElemType) then
+    begin
+      Result := BytesText(BaseAddr, Count);
+      Exit;
+    end;
+    L.View := -1;
     L.Info := V.Info;
     L.Base := V.Base;
     L.Addr := BaseAddr;
@@ -3486,12 +4548,21 @@ begin
           Result := Hex(X, T.Size)
         else if FFmt = 'c' then
           Result := CharLit(X and $FF)
-        else if Shows(dvColor) and IsColorValue(V, T) then
-          Result := DbgColorText(X)
-        else if (T.Size = 4) and not T.Signed then
-          Result := IntToStr(X and $FFFFFFFF)
         else
-          Result := IntToStr(X);
+        begin
+          N := NamedInt(V, T);
+          if N >= 0 then
+            case IntViews[N].Kind of
+              ivColor: Result := DbgColorText(X);
+              ivHResult: Result := DbgHResultText(X);
+              ivWindow: Result := DbgWindowText(X);
+              ivKey: Result := DbgKeyText(X);
+            end
+          else if (T.Size = 4) and not T.Signed then
+            Result := IntToStr(X and $FFFFFFFF)
+          else
+            Result := IntToStr(X);
+        end;
       end;
     tkBoolean, tkChar, tkWideChar, tkEnum:
       begin
@@ -3553,7 +4624,7 @@ begin
         P := LoadPtr(V);
         if P = 0 then
           Result := 'nil'
-        else if not (Shows(dvStrings) and StringsText(V, Depth, Result)) then
+        else if not ObjectText(V, Depth, Result) then
         begin
           Nm := ReadClassName(P);
           if Nm = '' then Nm := TypeNameOf(V);
@@ -3563,7 +4634,21 @@ begin
     tkInterface:
       begin
         P := LoadPtr(V);
-        if P = 0 then Result := 'nil' else Result := Format('%s($%.8x)', [TypeNameOf(V), P]);
+        if P = 0 then
+          Result := 'nil'
+        else
+        begin
+          { the interface visualizer: the object behind it, as an object is shown }
+          Obj := 0;
+          if Shows(dvInterfaces) then Obj := IntfObject(P);
+          if Obj <> 0 then
+          try
+            Result := TypeNameOf(V) + ' -> ' + FormatValue(CastTo('TObject', IntConst(Obj)), Depth + 1);
+          except
+            on EDbgEval do Obj := 0;
+          end;
+          if Obj = 0 then Result := Format('%s($%.8x)', [TypeNameOf(V), P]);
+        end;
       end;
     tkProcedure:
       begin
@@ -3586,12 +4671,28 @@ begin
         else
         begin
           Nm := FHost.AddrToSymbol(Code);
-          if Nm = '' then Nm := '$' + IntToHex(Code, 8);
-          Result := Format('(%s, $%.8x)', [Nm, Data]);
+          { the event handler visualizer: the object's method - Target1.Clicked }
+          if Shows(dvEvents) and (Nm <> '') and (Data <> 0) and (ReadClassName(Data) <> '') then
+          begin
+            while Pos('.', Nm) > 0 do Delete(Nm, 1, Pos('.', Nm));
+            Result := ObjectName(Data) + '.' + Nm;
+          end
+          else
+          begin
+            if Nm = '' then Nm := '$' + IntToHex(Code, 8);
+            Result := Format('(%s, $%.8x)', [Nm, Data]);
+          end;
         end;
       end;
     tkVariant:
-      if V.Kind = evMem then Result := FormatVariant(V.Addr) else Result := '?';
+      if V.Kind <> evMem then
+        Result := '?'
+      else if V.S = '' then
+        Result := FormatVariant(V.Addr)
+      else if VariantArray(V.Addr, V.S, VA) then        // a slice of a variant array
+        Result := VariantArrayText(VA)
+      else
+        Err('The variant array has changed');
     tkShortString: Result := QuoteStr(ProgramText(LoadShortStr(V)));
     tkAnsiString:
       begin
@@ -3653,6 +4754,7 @@ begin
     tkRecord, tkClass:
       begin
         if V.Kind <> evMem then Err('Cannot read record');
+        if RecordText(V, T, Result) then Exit;
         if Depth > MAX_FORMAT_DEPTH then
         begin
           Result := '(...)';
@@ -3687,6 +4789,7 @@ function TDbgEvaluator.HasChildren(const V: TEvValue): Boolean;
 var
   T, E: TTDTypeInfo;
   P: Cardinal;
+  VA: TEvVarArray;
 begin
   Result := False;
   if not (V.Kind in [evMem, evReg, evConst]) or (V.TypeIdx = 0) or not TypeOf(V, T) then Exit;
@@ -3696,6 +4799,9 @@ begin
       tkSet: Result := Shows(dvSet) and (T.Size >= 1) and (T.Size <= 32);
       tkArray: Result := (V.Kind = evMem) and (T.Count > 0);
       tkObject: Result := LoadPtr(V) <> 0;
+      tkInterface: Result := Shows(dvInterfaces) and (IntfObject(LoadPtr(V)) <> 0);
+      tkVariant: Result := Shows(dvVariant) and (V.Kind = evMem) and VariantArray(V.Addr, V.S, VA) and
+        (VA.Count[Length(VA.Fixed)] > 0);
       tkDynArray:
         begin
           P := LoadPtr(V);
@@ -3750,8 +4856,8 @@ end;
 
 function TDbgEvaluator.ChildExpr(const Parent, Suffix: string): string;
 var
-  I: Integer;
-  Simple: Boolean;
+  I, Depth: Integer;
+  Simple, Quoted: Boolean;
 begin
   Simple := Parent <> '';
   for I := 1 to Length(Parent) do
@@ -3760,6 +4866,20 @@ begin
       Simple := False;
       Break;
     end;
+  { one pair of brackets round the whole of it: "(Intf as TClass)" }
+  if not Simple and (Parent <> '') and (Parent[1] = '(') and (Parent[Length(Parent)] = ')') then
+  begin
+    Depth := 0;
+    Quoted := False;
+    for I := 1 to Length(Parent) do
+    begin
+      if Parent[I] = '''' then Quoted := not Quoted
+      else if not Quoted and (Parent[I] = '(') then Inc(Depth)
+      else if not Quoted and (Parent[I] = ')') then Dec(Depth);
+      if (Depth = 0) and (I < Length(Parent)) then Break;
+      Simple := I = Length(Parent);
+    end;
+  end;
   if Simple then
     Result := Parent + Suffix
   else
@@ -3998,10 +5118,11 @@ begin
     V.Value := FormatValue(Val, 0);
     V.Expandable := HasChildren(Val);
     SetVisual(V, Val);
-    if Val.Kind = evMem then V.Address := Val.Addr;
+    { a slice of a variant array (S) lies in no memory of its own: no address, nothing to modify }
+    if (Val.Kind = evMem) and (Val.S = '') then V.Address := Val.Addr;
     if Val.TypeIdx <> 0 then V.Size := SizeOfType(Val.Info, Val.TypeIdx);
     if V.Size < 0 then V.Size := 0;
-    V.CanModify := Val.Kind in [evMem, evReg];
+    V.CanModify := (Val.Kind = evReg) or ((Val.Kind = evMem) and (Val.S = ''));
     Result := True;
   except
     on E: EDbgEval do Error := E.Message;
@@ -4062,16 +5183,26 @@ end;
 { the rows of the parts of Val (of type T, the value of Expr): fields, elements, what it points to }
 procedure TDbgEvaluator.ChildRows(const Val: TEvValue; const T: TTDTypeInfo; const Expr: string; Rows: TVarRows);
 var
-  E: TTDTypeInfo;
+  E, OT: TTDTypeInfo;
   P, Len, Dyn: Cardinal;
   I, ES, N: Integer;
-  ByCalls: Boolean;
+  VA: TEvVarArray;
   Bits: array[0..31] of Byte;
   Fields: TTDFieldArray;
   Nm: string;
+  Obj: TEvValue;
 
 begin
   case T.Kind of
+    tkVariant:
+      { the Variant visualizer: a variant array's elements, read as IndexValue reads them }
+      if Shows(dvVariant) and (Val.Kind = evMem) and VariantArray(Val.Addr, Val.S, VA) then
+      begin
+        N := VA.Count[Length(VA.Fixed)];
+        if N > MAX_CHILDREN then N := MAX_CHILDREN;
+        for I := VA.Low[Length(VA.Fixed)] to VA.Low[Length(VA.Fixed)] + N - 1 do
+          AddVar(Rows, Format('[%d]', [I]), ChildExpr(Expr, Format('[%d]', [I])), VariantElem(Val, VA, I));
+      end;
     tkRecord, tkClass:
       if Val.Kind = evMem then
         CollectFields(Val.Info, Val.Base, Val.TypeIdx, Val.Addr, Expr, Rows, 0);
@@ -4080,15 +5211,23 @@ begin
         P := LoadPtr(Val);
         if P <> 0 then
         begin
-          { the TStrings visualizer: the lines before the fields }
-          if Shows(dvStrings) and StringsCount(Val, N, ByCalls) then
-          begin
-            if N > MAX_CHILDREN then N := MAX_CHILDREN;
-            for I := 0 to N - 1 do
-              AddVar(Rows, Format('[%d]', [I]), StringsItemExpr(Expr, ByCalls, I), StringsItem(Val, ByCalls, I));
-          end;
+          { the list visualizers (a TStrings' lines, a TList's items ...): the items before the fields }
+          ObjectRows(Val, Expr, Rows);
           if not DynamicClass(Val.Info, P, Dyn) then Dyn := T.ElemType;
           CollectFields(Val.Info, Val.Base, Dyn, P, Expr, Rows, 0);
+        end;
+      end;
+    tkInterface:
+      { the interface visualizer: the rows of the object behind it, read through "Expr as TClass" }
+      if Shows(dvInterfaces) then
+      begin
+        P := IntfObject(LoadPtr(Val));
+        if P <> 0 then
+        begin
+          Nm := ReadClassName(P);
+          if not LookupType(Nm, Obj) then Nm := 'TObject';    // a class without debug information
+          Obj := CastTo(Nm, IntConst(P));
+          if TypeOf(Obj, OT) then ChildRows(Obj, OT, '(' + Expr + ' as ' + Nm + ')', Rows);
         end;
       end;
     tkSet:

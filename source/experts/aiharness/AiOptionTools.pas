@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -41,12 +41,11 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TSetProjectOptionTool = class(TAiTool)
+  TSetProjectOptionTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
-    function IsChange: Boolean; override;
     function Summarize(Input: TJson): string; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
@@ -237,26 +236,6 @@ var
 begin
   for I := 0 to Names.Count - 1 do
     if ReadOption(Options, Names, I, Text) then B.Add('  ' + Names[I] + ' = ' + Text + NoteOf(Names[I], Text));
-end;
-
-function EnvironmentOptions: IOTAEnvironmentOptions;
-begin
-  try
-    Result := (BorlandIDEServices as IOTAServices).GetEnvironmentOptions;
-  except
-    Result := nil;
-  end;
-end;
-
-function ProjectOptionsOf(P: IOTAProject): IOTAProjectOptions;
-begin
-  Result := nil;
-  if P = nil then Exit;
-  try
-    Result := P.ProjectOptions;
-  except
-    Result := nil;
-  end;
 end;
 
 { the options of Options: every one (ListAll), else the groups Groups - with the warnings turned off
@@ -497,13 +476,7 @@ begin
   Kind := tkUnknown;
   Old := Unassigned;
   Problem := '';
-  P := FindProject(ArgIde(Input, 'project'));
-  if P = nil then
-  begin
-    if Trim(Input.Str('project')) <> '' then Problem := 'There is no project ' + ArgIde(Input, 'project') + ' in the IDE.'
-    else Problem := 'No project is open.';
-    Exit;
-  end;
+  if not ProjectArg(Input, 'project', P, Problem) then Exit;
   O := ProjectOptionsOf(P);
   Names := TStringList.Create;
   try
@@ -616,11 +589,6 @@ begin
   SchemaProp(Schema, 'value', 'string', 'The new value as text: a number, True / False, or the text.', True);
   SchemaProp(Schema, 'project', 'string', 'A project of the group: its file or name (default: the active project).',
     False);
-end;
-
-function TSetProjectOptionTool.IsChange: Boolean;
-begin
-  Result := True;
 end;
 
 function TSetProjectOptionTool.Summarize(Input: TJson): string;

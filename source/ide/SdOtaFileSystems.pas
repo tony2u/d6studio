@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaFileSystems;
 
-{ D7 Studio - an expert's file system (IOTAFileSystem, IOTAModuleServices.AddFileSystem) as the
+{ D6 Studio - an expert's file system (IOTAFileSystem, IOTAModuleServices.AddFileSystem) as the
   file system of a page (SdPageFileSystem): the calls Delphi 7's editor buffer makes.
 
   * Read: GetFileStream(Name, fmOpenRead or fmShareDenyNone); the bytes, the age the stream's

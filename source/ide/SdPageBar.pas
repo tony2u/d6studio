@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPageBar;
 
-{ D7 Studio - the tool bar at the top of a page of the file area. A file's page (its Code, Design and
+{ D6 Studio - the tool bar at the top of a page of the file area. A file's page (its Code, Design and
   Diagram views) and a resource's page each have one, inside the page's frame above what the page
   shows, in the look of every page's bar: the tool row's ground, 2 px around what it holds, a flat
   line under it. It holds the zoom bar first when the view zooms, then what the page shows there -
@@ -188,11 +188,18 @@ begin
         C.Visible := False;
         C.Parent := Self;
       end;
-      C.Align := alNone;
-      TControlAccess(C).Color := UIBarColor;
+      { only when they differ: Delphi 7's SetAlign aligns the parent again even for the value it has,
+        and that goes up through the page, the centre and the dock to the form - at every caret move,
+        as the page bar is arranged again then }
+      if C.Align <> alNone then C.Align := alNone;
+      if TControlAccess(C).Color <> UIBarColor then TControlAccess(C).Color := UIBarColor;
       if C is TToolBar then
       begin
+        { its buttons as high as the bar's client area - the edits' height, the boxes it may hold -:
+          the same margin above and below them (lower buttons in the middle of it left the odd
+          pixel under them) }
         TToolBar(C).AutoSize := False;
+        if TToolBar(C).ButtonHeight < FInner then TToolBar(C).ButtonHeight := FInner;
         C.Height := TToolBar(C).ButtonHeight;
       end
       else
@@ -213,15 +220,24 @@ begin
 end;
 
 { the items side by side from the left, in the middle of the height, a separator between two; the
-  stretching one as wide as the others leave }
+  stretching one as wide as the others leave. Nothing is moved or painted when every item and
+  separator is where it lies already: the bar is arranged again at every caret move }
 procedure TSdPageBar.Layout;
 var
   I, X, W, H, Fixed, N: Integer;
   C: TControl;
   Ctls: array of TWinControl;
   Bnds: array of TRect;
+  OldSeps: array of Integer;
+  OldSepHeight: Integer;
+  Same: Boolean;
+  R: TRect;
 begin
   if FItems = nil then Exit;
+  SetLength(OldSeps, Length(FSeps));
+  for I := 0 to High(FSeps) do OldSeps[I] := FSeps[I];
+  OldSepHeight := FSepHeight;
+  Same := True;
   Fixed := 0;
   FSepHeight := FInner - 1;
   for I := 0 to FItems.Count - 1 do
@@ -248,17 +264,25 @@ begin
     if C = FStretch then W := InnerWidth - Fixed else W := PageBarItemWidth(C);
     if W < 0 then W := 0;
     H := C.Height;                   // Arrange's: a tool bar's buttons, a strip's FInner
+    R := Bounds(X, (FInner - H) div 2, W, H);
+    if not EqualRect(C.BoundsRect, R) then Same := False;
     if C is TWinControl then
     begin
       N := Length(Ctls);
       SetLength(Ctls, N + 1);
       SetLength(Bnds, N + 1);
       Ctls[N] := TWinControl(C);
-      Bnds[N] := Bounds(X, (FInner - H) div 2, W, H);
+      Bnds[N] := R;
     end
     else
-      C.SetBounds(X, (FInner - H) div 2, W, H);
+      C.SetBounds(R.Left, R.Top, W, H);
     Inc(X, W);
+  end;
+  if Same and (FSepHeight = OldSepHeight) and (Length(FSeps) = Length(OldSeps)) then
+  begin
+    for I := 0 to High(FSeps) do
+      if FSeps[I] <> OldSeps[I] then Same := False;
+    if Same then Exit;
   end;
   if Length(Ctls) > 0 then UIMoveControls(Ctls, Bnds);
   if HandleAllocated then Invalidate;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -13,11 +13,11 @@ unit SdImportOptions;
   Editor and Debugger Options, the To-Do List's filters; the Tools menu; the history lists and the
   recent files.
 
-  Where D7 Studio reads a value in Delphi 7's layout (TDelphiValues: [Editor], [Debugger],
+  Where D6 Studio reads a value in Delphi 7's layout (TDelphiValues: [Editor], [Debugger],
   [Editor Source Options\<ID>], [ToDo List]) the key keeps Delphi's name and text; its own keys
   ([Environment], [Designer] ...) get the value converted - flags as 1 / 0. Delphi 7's editor
-  colours become D7 Studio's colour theme in use (ImportColors, SdEditorThemes). A value of
-  Delphi 7 replaces D7 Studio's; lists (tools, histories) are merged. D7 Studio reads none of these
+  colours become D6 Studio's colour theme in use (ImportColors, SdEditorThemes). A value of
+  Delphi 7 replaces D6 Studio's; lists (tools, histories) are merged. D6 Studio reads none of these
   options from Delphi 7's key: a value its settings lack is its own default.
 
   Each procedure imports the parts of its group that the run takes (SdImportCore.Wanted); the tools
@@ -44,7 +44,7 @@ uses
   SysUtils, Graphics, SdDelphiDir, SdImportCore, SdEditorThemes;
 
 type
-  { how a value of Delphi 7 becomes D7 Studio's: as it is, a flag 1 / 0, a path ($(DELPHI)\...),
+  { how a value of Delphi 7 becomes D6 Studio's: as it is, a flag 1 / 0, a path ($(DELPHI)\...),
     a list of paths, a full file name (no macro) }
   TConv = (cvText, cvFlag, cvPath, cvPathList, cvFile);
 
@@ -58,12 +58,12 @@ const
     'Gutter Width|Editor Font|Font Size';
   InsightNames = 'Auto Code Completions|Auto Code Parameters|Declaration Information|' +
     'Code Complete Delay';
-  { the keymappings of D7 Studio (SdKeymaps), Delphi 7's names }
+  { the keymappings of D6 Studio (SdKeymaps), Delphi 7's names }
   KeymapNames = 'Default|IDE Classic|BRIEF Emulation|Epsilon|Visual Studio Emulation|' +
     'Visual Basic Emulation|New IDE Emacs';
   { the theme Delphi 7's colours make when they are no built-in theme's }
   Delphi7ThemeName = 'Delphi 6';
-  { D7 Studio's colours before themes: [Editor Highlight] and these keys of [Editor] }
+  { D6 Studio's colours before themes: [Editor Highlight] and these keys of [Editor] }
   OldHighlightSection = 'Editor Highlight';
   OldScrollBarKey = 'ScrollBarColor';
   { a file type's values ([Editor Source Options\<ID>], Editor\Source Options\<ID>) }
@@ -80,7 +80,7 @@ const
   { the kinds of the event log: Log <kind>, <kind> Foreground, <kind> Background }
   LogKinds = 'Breakpoint Message|Process Message|Thread Message|Module Message|Output Message|' +
     'Window Message|Comment';
-  { the Object Inspector's colours of Delphi 7 (D7 Studio's OIColor0, 2 .. 7: Gutter has none) }
+  { the Object Inspector's colours of Delphi 7 (D6 Studio's OIColor0, 2 .. 7: Gutter has none) }
   OIColorValues: array[0..6] of string = ('Background Color', 'Category Color', 'Column Name Color',
     'Column Value Color', 'Non Default Color', 'Reference Color', 'Readonly Property Color');
   OIColorKeys: array[0..6] of string = ('OIColor0', 'OIColor2', 'OIColor3', 'OIColor4', 'OIColor5',
@@ -134,7 +134,7 @@ begin
   end;
 end;
 
-{ Pairs: Delphi's name, D7 Studio's key, ... }
+{ Pairs: Delphi's name, D6 Studio's key, ... }
 procedure CopyMapped(const SubKey, Section: string; const Pairs: array of string; Conv: TConv);
 var
   I: Integer;
@@ -203,7 +203,7 @@ begin
   Result := FindDelphiValue(SubKey, Name, V) and (FlagText(V) = '1');
 end;
 
-{ D7 Studio's colours of before themes go: Delphi 7's take their place }
+{ D6 Studio's colours of before themes go: Delphi 7's take their place }
 procedure DropOldColors;
 var
   E: TEditorElement;
@@ -231,7 +231,7 @@ end;
 { Delphi 7's editor colours - its Color page's elements (Editor\Highlight: a colour's text,
   "Use defaults for" as Delphi 7's factory colour) and its completion list's (Code Insight) - as D7
   Studio's colour theme in use: the built-in theme that has the same colours (Delphi 7's Classic is
-  D7 Studio's), else the user's theme "Delphi 7", made anew. What Delphi 7 has no element for - the
+  D6 Studio's), else the user's theme "Delphi 7", made anew. What Delphi 7 has no element for - the
   frame, the highlights - is the theme's Default. }
 procedure ImportColors;
 var
@@ -303,7 +303,7 @@ begin
   Types := TStringList.Create;
   try
     DelphiSubKeys('Editor\Source Options', IDs);
-    { a list in the settings is the whole list (D7 Studio drops what it does not name) }
+    { a list in the settings is the whole list (D6 Studio drops what it does not name) }
     if StudioSettings.ValueExists('Editor Source Options', 'Types') then
     begin
       Types.CommaText := StudioSettings.ReadString('Editor Source Options', 'Types', '');
@@ -407,7 +407,7 @@ begin
     else if (Pos('V-TABLE', U) > 0) or (Pos('ALL ', U) > 0) then SetSetting('Environment', 'TLSafeCall', '0')
     else Warn(Format('Type Library | SafeCallMapping "%s" is not known: not imported', [V]));
   end;
-  { the folder of imported units: set unless it is D7 Studio's default (<settings>\Imports) }
+  { the folder of imported units: set unless it is D6 Studio's default (<settings>\Imports) }
   if FindDelphiValue('ActiveX Controls', 'UnitDirName', V) and (V <> '') then
   begin
     V := ExpandDelphiMacros(V);
@@ -509,7 +509,7 @@ begin
     Exit;
   end;
   N := StrToIntDef(S, 0);
-  { D7 Studio's list as Title|Path|WorkingDir|Params lines }
+  { D6 Studio's list as Title|Path|WorkingDir|Params lines }
   Cur := TStringList.Create;
   Lines := TStringList.Create;
   try
@@ -532,7 +532,7 @@ begin
       if not FindDelphiValue('Transfer', 'Path' + S, P) then P := '';
       if not FindDelphiValue('Transfer', 'WorkingDir' + S, W) then W := '';
       if not FindDelphiValue('Transfer', 'Params' + S, A) then A := '';
-      { D7 Studio does not expand $(DELPHI) in a tool's program and folder: full names }
+      { D6 Studio does not expand $(DELPHI) in a tool's program and folder: full names }
       P := ExpandDelphiMacros(P);
       W := ExpandDelphiMacros(W);
       { the same title: Delphi 7's tool takes its place }
@@ -575,7 +575,7 @@ end;
 { --- history lists and recent files --- }
 
 const
-  { Delphi's history lists D7 Studio keeps: Delphi's name=D7 Studio's }
+  { Delphi's history lists D6 Studio keeps: Delphi's name=D6 Studio's }
   HistoryNames: array[0..12] of string = ('hlSearchText=hlFindText', 'hlReplaceText=hlReplaceText',
     'hlLibraryPath=hlLibraryPath', 'hlDPLOutput=hlDPLOutput', 'hlDCPOutput=hlDCPOutput',
     'hIBrowsingPath=hIBrowsingPath', 'hlAddModule=hlAddModule', 'hlBreakFileName=hlBreakFileName',
@@ -595,7 +595,7 @@ begin
   if Items.Count < Max then Items.Add(S);
 end;
 
-{ a history list: D7 Studio's entries, then Delphi's it lacks (any case), at most HistoryMax }
+{ a history list: D6 Studio's entries, then Delphi's it lacks (any case), at most HistoryMax }
 procedure ImportHistoryList(const DelphiName, StudioName: string; Paths: Boolean);
 var
   Sec, V: string;
@@ -624,7 +624,7 @@ begin
 end;
 
 { Closed Files / Closed Projects (File_0=SourceModule,'<file>',...): the files that exist, after
-  D7 Studio's own ([RecentFiles] / [RecentProjects] File0.., newest first) }
+  D6 Studio's own ([RecentFiles] / [RecentProjects] File0.., newest first) }
 procedure ImportRecent(const SubKey, Section: string);
 var
   Vals, Items, Lines: TStringList;

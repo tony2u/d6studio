@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,11 +9,11 @@
 
 unit SdUpdate;
 
-{ D7 Studio - the check for updates: the latest published release of D7 Studio's public repository
+{ D6 Studio - the check for updates: the latest published release of D6 Studio's public repository
   on GitHub (its API's releases/latest: drafts and pre-releases are not offered), compared with the
   running program's file version; the download of the release's setup and of its .sha256 file into
-  a folder of %TEMP%, the setup checked against that SHA-256; Setup started once D7 Studio has
-  ended (D6Studio.dpr), as it replaces D7 Studio's files and updates an installed D7 Studio in
+  a folder of %TEMP%, the setup checked against that SHA-256; Setup started once D6 Studio has
+  ended (D6Studio.dpr), as it replaces D6 Studio's files and updates an installed D6 Studio in
   place.
 
   The checks and the download run in worker threads (TSdUpdateCheck, TSdUpdateDownload); the main
@@ -34,7 +34,7 @@ const
 type
   TSdRelease = record
     Version: string;      // the tag without its 'v': '1.0.2.0'
-    Title: string;        // the release's name, 'D7 Studio 1.0.2.0'
+    Title: string;        // the release's name, 'D6 Studio 1.0.2.0'
     PageUrl: string;      // the release's page on GitHub
     Notes: string;        // its notes (Markdown), CR LF lines, in the IDE's encoding
     SetupName: string;    // D6Studio-<version>-setup.exe
@@ -75,11 +75,11 @@ type
     procedure Cancel;
   end;
 
-{ the running D7 Studio's version, '1.0.1.0' ('0.0.0.0' when it has none) }
+{ the running D6 Studio's version, '1.0.1.0' ('0.0.0.0' when it has none) }
 function CurrentVersion: string;
 { < 0, 0, > 0 as version A is older than, the same as or newer than B (numbers between the dots) }
 function CompareVersions(const A, B: string): Integer;
-{ True when Release is newer than the running D7 Studio }
+{ True when Release is newer than the running D6 Studio }
 function IsNewerRelease(const Release: TSdRelease): Boolean;
 { the release in the JSON of GitHub's API; False when it is not one with a setup }
 function ParseRelease(const Json: string; out R: TSdRelease): Boolean;

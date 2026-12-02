@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdInsight;
 
-{ D7 Studio - IDE Insight (View | IDE Insight, Ctrl+.): one box that finds what the IDE has -
+{ D6 Studio - IDE Insight (View | IDE Insight, Ctrl+.): one box that finds what the IDE has -
   commands, files, Options pages and their settings, components, desktops - by a part of its name. A pop-up at the top
   of the main window: the search box over a list in groups, one per kind, each group's entries in
   this order: those chosen before (the newest first), those whose name starts with the text, those
@@ -18,8 +18,8 @@ unit SdInsight;
   text the list shows the entries chosen before under one heading, Recently Used, newest first, each
   with its kind at the right; Delete takes the selected one off it, and its last row, Clear Recently
   Used, empties it.
-  The caller makes the entries and does what the one chosen stands for (TMainForm.ShowInsight). Go to
-  Symbol (Search | Go to Symbol, TMainForm.GotoSymbol) is the same pop-up over the project's symbols,
+  The caller makes the entries and does what the one chosen stands for (TAppBuilder.ShowInsight). Go to
+  Symbol (Search | Go to Symbol, TAppBuilder.GotoSymbol) is the same pop-up over the project's symbols,
   matched by TSdNameFilter.Score - CamelCase, the best match first -, with its own list of entries
   chosen before. }
 

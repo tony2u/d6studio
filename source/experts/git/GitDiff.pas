@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,9 +11,9 @@ unit GitDiff;
 
 { The Git Diff view: the changes of a file - in the work tree, in the index, in a commit, in the
   editor against HEAD - or a file's blame, as lines in the code editor's font. A dockable tool window
-  (DockForm.TDockableForm) laid out as a view of D7 Studio (GitUI): its tool bar - Previous Change,
+  (DockForm.TDockableForm) laid out as a view of D6 Studio (GitUI): its tool bar - Previous Change,
   Next Change, Open in Editor, Refresh - in IntelliJ's images, what is shown on its right; the
-  lines in a flat frame; the status line at the foot of D7 Studio's view, else the window's own.
+  lines in a flat frame; the status line at the foot of D6 Studio's view, else the window's own.
   * A diff: per file its name, its notes (new, deleted, renamed, binary), its hunks - the hunk's
     header on a shade, the lines with the old and the new line number, removed ones on red, added
     ones on green (KitDrawDiffLine, as the AI harness's approval).
@@ -214,6 +214,7 @@ begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [DiffBar], [DiffMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFlatToolBar(DiffBar);
+  KitFrameBar(TopBar, DiffBar);
   KitFlatFrame(DiffList);
   FitRows;
   DiffList.DoubleBuffered := True;
@@ -249,7 +250,7 @@ begin
   if FDiff <> nil then UpdateStatus;
 end;
 
-{ D7 Studio applied its options: the kit has given the list the editor's font (KitUseIdeFont's
+{ D6 Studio applied its options: the kit has given the list the editor's font (KitUseIdeFont's
   hook runs before the form) }
 procedure TGitDiffView.WndProc(var Message: TMessage);
 begin

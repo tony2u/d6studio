@@ -54,8 +54,8 @@ procedure WriteBugReport(const Options: TBugReportOptions; out Summary: string);
 implementation
 
 uses
-  Windows, SysUtils, Forms, ShellScaling, SdDbgTD32, SdCrashLog, SdFileNames, SdEncoding,
-  SdSettings, SdDelphiDir, SdSysInfo;
+  Windows, SysUtils, SdDbgTD32, SdCrashLog, SdFileNames, SdEncoding,
+  SdSettings, SdDelphiDir, SdSysInfo, SdDiag;
 
 const
   StackShown = 6;            // the frames of the top of the stack that tell two errors apart
@@ -797,14 +797,13 @@ begin
   Field('Code page', S + ', user locale ' + UserLocaleName);
   S := DepPolicyText;
   if S <> '' then Field('DEP', S);
-  for I := 0 to Screen.MonitorCount - 1 do
-    with Screen.Monitors[I] do
-    begin
-      N := GetDpiForMonitorHandle(Handle);
-      S := Format('%d x %d at (%d, %d), %d dpi (%d %%)', [Width, Height, Left, Top, N, MulDiv(N, 100, 96)]);
-      if Primary then S := S + ', primary';
-      Field(Format('Monitor %d', [I + 1]), S);
-    end;
+  L := TStringList.Create;
+  try
+    L.Text := MonitorsDescription;
+    for I := 0 to L.Count - 1 do Field(Format('Monitor %d', [I + 1]), L[I]);
+  finally
+    L.Free;
+  end;
   Field('Delphi 6', DelphiRoot);
   Field('delphi32.exe', FileFacts(FindOnPath(DelphiBin, 'delphi32.exe')));
   { the modernized RTL/VCL: D6 Studio's Setup and patch.ps1 list the files they patched }

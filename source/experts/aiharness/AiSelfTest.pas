@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -12,12 +12,15 @@ unit AiSelfTest;
 { The harness's self-test in the IDE: with AIHARNESS_SELFTEST_LOG set,
   Tools | AI Harness Self-Test opens the scratch project of AIHARNESS_SELFTEST_DIR (Project1.dpr
   with Unit1 and its form) and runs every tool on it through the Open Tools API, the changes
-  previewed and executed as an approved call would be; then a whole turn of the agent loop
+  previewed and executed as an approved call would be - the project's build, its program run on its own
+  and under the debugger, new units and a new project among them; then a whole turn of the agent loop
   with a scripted backend (no network): a tool call, its result, the answer. Each check writes
   PASS or FAIL to the log, the last line is DONE. It starts from a timer, so that the menu
   command returns at once. A tool that raises is reported with the exception's class, message
   and code address (module and offset: the package's map, built with -Map, names the routine),
-  and the test goes on. }
+  and the test goes on. With AIHARNESS_SELFTEST_DIALOGS set it then opens the assistant's window
+  and shows the dialogs - a change to approve, Settings - in turn (TKitSelfTest: the test that
+  starts it takes the pictures and closes the dialogs). }
 
 interface
 
@@ -28,7 +31,7 @@ implementation
 
 uses
   Windows, Messages, SysUtils, Classes, Forms, ExtCtrls, ToolsAPI, AiJson, AiText, AiCore, AiAgent, AiClaude,
-  AiOpenAI, AiIde, AiHost, AiPrompt;
+  AiOpenAI, AiIde, AiHost, AiPrompt, AiApproveDlg, AiSettingsDlg, AiChatWin;
 
 type
   TSelfTest = class(TKitSelfTest)
@@ -43,10 +46,14 @@ type
     { the last tool's result holds Sub }
     function Has(const Sub: string): Boolean;
     procedure TestTools;
+    procedure TestBuildAndDebug;
+    procedure TestProjectTools;
     procedure CheckRequest(const Body, Backend, ToolType, SchemaMember, HistoryMember: string);
     procedure TestSession;
   protected
     procedure Run; override;
+    procedure PrepareForPictures; override;
+    procedure ShowDialogs; override;
   public
     destructor Destroy; override;
   end;
@@ -81,7 +88,7 @@ var
 procedure StartSelfTest;
 begin
   if Test <> nil then Exit;
-  Test := TSelfTest.Create('AIHARNESS_SELFTEST_LOG', 'AIHARNESS_SELFTEST_DIR');
+  Test := TSelfTest.Create('AIHARNESS_SELFTEST');
 end;
 
 procedure StopSelfTest;
@@ -96,8 +103,11 @@ begin
   Method;
 end;
 
+{ asked while a tool waits (dcc32, the debugger): the IDE goes on meanwhile, as it does while the worker
+  thread waits }
 function TDirectContext.Cancelled: Boolean;
 begin
+  Application.ProcessMessages;
   Result := False;
 end;
 
@@ -220,7 +230,7 @@ begin
         FText := 'invalid input: ' + Problem;
         Exit;
       end;
-      if T.IsChange and not T.Preview(Input, Change, Res) then
+      if T.AsksFirst(Input) and not T.Preview(Input, Change, Res) then
       begin
         FText := 'preview: ' + Utf8ToIde(Res.Text);
         Exit;
@@ -261,7 +271,37 @@ begin
   if ActiveProject = nil then Exit;
   FTools := NewTools;
   TestTools;
+  TestBuildAndDebug;
+  TestProjectTools;
   TestSession;
+end;
+
+{ the assistant's window, whose picture the test takes with the dialogs' }
+procedure TSelfTest.PrepareForPictures;
+begin
+  ShowChatWindow;
+end;
+
+{ the change approval, with a change of the scratch project's unit, and Settings }
+procedure TSelfTest.ShowDialogs;
+var
+  Change: TAiChangePreview;
+  Reason: string;
+  EditList: Boolean;
+begin
+  Change := TAiChangePreview.Create;
+  try
+    Change.Title := 'Edit Unit1.pas, lines 27-29';
+    Change.FileName := FDir + 'Unit1.pas';
+    Change.Before := 'procedure TForm1.FormCreate(Sender: TObject);'#13#10'begin'#13#10'end;';
+    Change.After := 'procedure TForm1.FormCreate(Sender: TObject);'#13#10'begin'#13#10 +
+      '  Caption := ''Hello'';'#13#10'end;';
+    if FTools = nil then FTools := NewTools;
+    TAiApproveDialog.Execute(FTools.Find('edit_file'), Change, Reason);
+  finally
+    Change.Free;
+  end;
+  TAiSettingsDialog.Execute(HarnessSettings, EditList);
 end;
 
 procedure TSelfTest.TestTools;
@@ -368,6 +408,10 @@ begin
     'function Twice(X: Integer): Integer;\n\nimplementation\n\nfunction Twice(X: Integer): Integer;\nbegin\n' +
     '  Result := 2 * X;\nend;\n\nend.\n"}') and FileExists(FDir + 'Unit2.pas'), 'create_file');
   Check(not Tool('create_file', '{"path":"Unit2.pas","content":"x"}') and Has('exists already'), 'create_file existing');
+  Check(not Tool('create_file', '{"path":"Other.dpr","content":"program Other;\n\nbegin\nend.\n"}') and
+    Has('new_project') and not FileExists(FDir + 'Other.dpr'), 'create_file refuses a project file');
+  Check(not Tool('create_file', '{"path":"Other.dfm","content":"object Form2: TForm2\nend\n"}') and
+    Has('new_module') and not FileExists(FDir + 'Other.dfm'), 'create_file refuses a form file');
   Check(Tool('list_project_files', '{}') and Has('Unit2.pas'), 'create_file added to the project');
   Check(Tool('compile_project', '{}') and Has('successfully'), 'compile_project with the new unit');
   { saving }
@@ -397,7 +441,206 @@ begin
   end;
 end;
 
-{ a backend's request (Body): eighteen tools with unique names, each of the type ToolType (''
+{ ---------------------------------------------------------------- dialogs the IDE asks }
+
+type
+  { presses a button of the IDE's next message dialog (its caption, e.g. '&Yes') while a tool waits for it }
+  TDialogAnswer = class
+  private
+    FTimer: TTimer;
+    FButton: string;
+    procedure Tick(Sender: TObject);
+  public
+    constructor Create(const AButton: string);
+    destructor Destroy; override;
+  end;
+
+var
+  AnswerButton: string;
+  AnswerFound: HWND;
+
+function FindAnswerButton(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+var
+  Buf: array[0..63] of Char;
+begin
+  Result := True;
+  if (GetWindowText(Wnd, Buf, SizeOf(Buf)) > 0) and SameText(StrPas(Buf), AnswerButton) and IsWindowVisible(Wnd) then
+  begin
+    AnswerFound := Wnd;
+    Result := False;
+  end;
+end;
+
+function FindAnswerDialog(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+begin
+  Result := True;
+  if IsWindowVisible(Wnd) then EnumChildWindows(Wnd, @FindAnswerButton, 0);
+  if AnswerFound <> 0 then Result := False;
+end;
+
+constructor TDialogAnswer.Create(const AButton: string);
+begin
+  inherited Create;
+  FButton := AButton;
+  FTimer := TTimer.Create(nil);
+  FTimer.Interval := 200;
+  FTimer.OnTimer := Tick;
+end;
+
+destructor TDialogAnswer.Destroy;
+begin
+  FTimer.Free;
+  inherited;
+end;
+
+procedure TDialogAnswer.Tick(Sender: TObject);
+begin
+  AnswerButton := FButton;
+  AnswerFound := 0;
+  EnumThreadWindows(GetCurrentThreadId, @FindAnswerDialog, 0);
+  if AnswerFound <> 0 then PostMessage(AnswerFound, BM_CLICK, 0, 0);
+end;
+
+{ the number after Prefix in Text; 0 when there is none }
+function NumberAfter(const Text, Prefix: string): Integer;
+var
+  P, Q: Integer;
+begin
+  Result := 0;
+  P := Pos(Prefix, Text);
+  if P = 0 then Exit;
+  P := P + Length(Prefix);
+  Q := P;
+  while (Q <= Length(Text)) and (Text[Q] in ['0'..'9']) do Inc(Q);
+  Result := StrToIntDef(Copy(Text, P, Q - P), 0);
+end;
+
+{ a path as a JSON string }
+function JPath(const F: string): string;
+begin
+  Result := JsonQuote(IdeToUtf8(F));
+end;
+
+{ the project's resource file, its build into its own output, its program run on its own and under
+  the debugger: a breakpoint, its stop, the state, an evaluation, a step, the end }
+procedure TSelfTest.TestBuildAndDebug;
+var
+  Dpr, Unit1, Text: string;
+  Line, Pid: Integer;
+  H: THandle;
+begin
+  Dpr := FDir + 'Project1.dpr';
+  Unit1 := FDir + 'Unit1.pas';
+  Check(Tool('add_project_resource', '{}') and Has('links its resource file'), 'add_project_resource');
+  CheckD(Contains(ReadFileBytes(Dpr), '{$R *.res}'), 'add_project_resource saved', ReadFileBytes(Dpr));
+  Check(not Tool('add_project_resource', '{}') and Has('links its .res already'), 'add_project_resource twice');
+  { the IDE's build into the project's folder }
+  Check(Tool('build_project', '{}') and Has('Built ') and FileExists(FDir + 'Project1.exe'), 'build_project');
+  CheckD(FileExists(FDir + 'Project1.res'), 'build_project wrote the .res', '');
+  Check(Tool('edit_file', '{"path":"Unit1.pas","old_text":"FCount: Integer;","new_text":"FCount: Intger;"}'),
+    'edit_file error in for the build');
+  Check(not Tool('build_project', '{}') and Has('The IDE''s build failed') and Has('Undeclared identifier: ''Intger'''),
+    'build_project reports the error');
+  Check(Tool('edit_file', '{"path":"Unit1.pas","old_text":"FCount: Intger;","new_text":"FCount: Integer;"}') and
+    Tool('save_files', '{}'), 'edit_file error out for the build');
+  { without the debugger: waited for and ended at the time limit, then left running and ended here }
+  Check(Tool('run_program', '{"wait_for_exit":true,"timeout_seconds":2}') and Has('did not end within 2 seconds'),
+    'run_program waits');
+  Check(Tool('run_program', '{}') and Has('is running (process id '), 'run_program');
+  Pid := NumberAfter(FText, 'process id ');
+  if Pid <> 0 then
+  begin
+    H := OpenProcess(PROCESS_TERMINATE, False, Pid);
+    if H <> 0 then
+    begin
+      TerminateProcess(H, 0);
+      CloseHandle(H);
+    end;
+  end;
+  { under the debugger }
+  Text := ReadFileBytes(Dpr);
+  Line := LineOfPos(Text, Pos('Application.CreateForm', Text));
+  Check(Tool('debug_breakpoint', Format('{"action":"add","path":"Project1.dpr","line":%d}', [Line])) and
+    Has('Application.CreateForm'), 'debug_breakpoint add');
+  Check(Tool('debug_breakpoint', '{"action":"list"}') and Has(Format('Project1.dpr(%d)', [Line])), 'debug_breakpoint list');
+  Check(Tool('run_program', '{"debug":true,"timeout_seconds":60}') and Has(Format('Project1.dpr(%d)', [Line])) and
+    Has('Call stack'), 'run_program under the debugger stops at the breakpoint');
+  Check(Tool('debug_state', '{}') and Has('is stopped') and Has('runs next'), 'debug_state');
+  Check(Tool('debug_evaluate', '{"expression":"Form1 = nil"}') and Has('= True'), 'debug_evaluate');
+  Check(not Tool('debug_evaluate', '{"expression":"NoSuchName"}'), 'debug_evaluate error');
+  Check(Tool('debug_control', '{"action":"step_over","timeout_seconds":30}') and Has(Format('Project1.dpr(%d)', [Line + 1])),
+    'debug_control step_over');
+  Check(not Tool('run_program', '{"debug":true}') and Has('already'), 'run_program while debugging');
+  Check(Tool('debug_control', '{"action":"reset","timeout_seconds":30}') and Has('The program ended'), 'debug_control reset');
+  Check(Tool('debug_state', '{}') and Has('runs no program'), 'debug_state after the end');
+  Check(Tool('debug_breakpoint', Format('{"action":"remove","path":"Project1.dpr","line":%d}', [Line])) and
+    Tool('debug_breakpoint', '{"action":"list"}') and Has('no source breakpoints'), 'debug_breakpoint remove');
+end;
+
+{ new units, renamed, taken out and deleted; a new project, the projects closed, one compiled from disk
+  and opened again }
+procedure TSelfTest.TestProjectTools;
+var
+  Dpr, NewDir: string;
+  A: TDialogAnswer;
+begin
+  Dpr := FDir + 'Project1.dpr';
+  Check(Tool('new_module', '{"path":"Unit3.pas","form_name":"Form3"}') and FileExists(FDir + 'Unit3.pas') and
+    FileExists(FDir + 'Unit3.dfm'), 'new_module form');
+  Check(Tool('list_project_files', '{}') and Has('Unit3.pas') and Has('(form Form3)'), 'new_module in the project');
+  Check(Tool('new_module', '{"path":"Unit5.pas","kind":"unit"}') and FileExists(FDir + 'Unit5.pas') and
+    not FileExists(FDir + 'Unit5.dfm'), 'new_module unit');
+  Check(Tool('new_module', '{"path":"Unit6.pas","kind":"data_module"}') and FileExists(FDir + 'Unit6.dfm'),
+    'new_module data module');
+  CheckD(Contains(ReadFileBytes(FDir + 'Unit6.pas'), '= class(TDataModule)') and
+    not Contains(ReadFileBytes(FDir + 'Unit6.dfm'), 'Caption'), 'new_module data module''s unit and form',
+    ReadFileBytes(FDir + 'Unit6.pas') + ReadFileBytes(FDir + 'Unit6.dfm'));
+  Check(Tool('new_module', '{"path":"Unit7.pas","kind":"frame","form_name":"Frame7"}') and
+    FileExists(FDir + 'Unit7.dfm'), 'new_module frame');
+  CheckD(Contains(ReadFileBytes(FDir + 'Unit7.pas'), 'TFrame7 = class(TFrame)'), 'new_module frame''s unit',
+    ReadFileBytes(FDir + 'Unit7.pas'));
+  Check(Tool('compile_project', '{}') and Has('successfully'), 'compile_project with the data module and the frame');
+  Check(Tool('rename_file', '{"path":"Unit3.pas","new_path":"Unit4.pas"}') and FileExists(FDir + 'Unit4.pas') and
+    FileExists(FDir + 'Unit4.dfm') and not FileExists(FDir + 'Unit3.pas') and not FileExists(FDir + 'Unit3.dfm'),
+    'rename_file');
+  CheckD(Contains(ReadFileBytes(FDir + 'Unit4.pas'), 'unit Unit4;'), 'rename_file renamed the unit',
+    ReadFileBytes(FDir + 'Unit4.pas'));
+  Check(Tool('list_project_files', '{}') and Has('Unit4.pas') and not Has('Unit3.pas'), 'rename_file in the project');
+  Check(Tool('compile_project', '{}') and Has('successfully'), 'compile_project with the new units');
+  Check(not Tool('delete_file', '{"path":"Unit4.pas"}') and Has('remove_from_project'),
+    'delete_file refuses a unit of the project');
+  A := TDialogAnswer.Create('&Yes');
+  try
+    Check(Tool('remove_from_project', '{"path":"Unit4.pas"}') and Has('Removed'), 'remove_from_project');
+    Check(Tool('remove_from_project', '{"path":"Unit5.pas"}'), 'remove_from_project unit');
+  finally
+    A.Free;
+  end;
+  Check(Tool('list_project_files', '{}') and not Has('Unit4.pas') and not Has('Unit5.pas'), 'remove_from_project took');
+  Check(Tool('delete_file', '{"path":"Unit4.pas","to_recycle_bin":false}') and not FileExists(FDir + 'Unit4.pas') and
+    not FileExists(FDir + 'Unit4.dfm'), 'delete_file');
+  Check(Tool('delete_file', '{"path":"Unit5.pas","to_recycle_bin":false}') and not FileExists(FDir + 'Unit5.pas'),
+    'delete_file unit');
+  Check(Tool('save_files', '{}') or Has('None of these'), 'save_files before the new project');
+  { a new application with its main form, in a group of its own }
+  NewDir := FDir + 'np\';
+  Check(Tool('new_project', '{"path":' + JPath(NewDir + 'Hello.dpr') + '}') and FileExists(NewDir + 'Hello.dpr') and
+    FileExists(NewDir + 'Unit1.pas') and FileExists(NewDir + 'Unit1.dfm'), 'new_project');
+  CheckD(FileExists(NewDir + 'Hello.res'), 'new_project with its .res', '');
+  CheckD((ActiveProject <> nil) and SameText(ActiveProject.FileName, NewDir + 'Hello.dpr'), 'new_project active', '');
+  CheckD(Contains(ReadFileBytes(NewDir + 'Hello.dpr'), 'CreateForm'), 'new_project with its main form',
+    ReadFileBytes(NewDir + 'Hello.dpr'));
+  Check(Tool('compile_project', '{}') and Has('successfully'), 'compile_project of the new project');
+  Check(not Tool('new_project', '{"path":' + JPath(NewDir + 'Hello.dpr') + '}') and Has('exists already'),
+    'new_project existing');
+  Check(Tool('close_project', '{}') and (ActiveProject = nil), 'close_project');
+  Check(Tool('compile_project', '{"project":' + JPath(NewDir + 'Hello.dpr') + '}') and Has('successfully'),
+    'compile_project of a project not open');
+  Check(Tool('open_project', '{"path":' + JPath(Dpr) + '}') and (ActiveProject <> nil) and
+    SameText(ActiveProject.FileName, Dpr), 'open_project');
+  Check(Tool('open_project', '{"path":' + JPath(Dpr) + '}') and Has('open already'), 'open_project again');
+end;
+{ a backend's request (Body): every tool, with unique names, each of the type ToolType (''
   none) with an object schema in SchemaMember, and the IDE's state first in the history
   (HistoryMember); the checks' names end with Backend }
 procedure TSelfTest.CheckRequest(const Body, Backend, ToolType, SchemaMember, HistoryMember: string);
@@ -409,7 +652,7 @@ begin
   Req := TJson.Parse(Body);
   Names := TStringList.Create;
   try
-    CheckD(Req.Arr('tools').Count = 18, 'eighteen tools' + Backend, IntToStr(Req.Arr('tools').Count));
+    CheckD(Req.Arr('tools').Count = FTools.Count, 'every tool' + Backend, IntToStr(Req.Arr('tools').Count));
     for I := 0 to Req.Arr('tools').Count - 1 do
     begin
       T := Req.Arr('tools').Item(I);
@@ -420,7 +663,7 @@ begin
     end;
     Names.Sorted := True;
     Names.Duplicates := dupIgnore;
-    CheckD(Names.Count = 18, 'tool names unique' + Backend, Names.CommaText);
+    CheckD(Names.Count = FTools.Count, 'tool names unique' + Backend, Names.CommaText);
     CheckD(Contains(Req.Arr(HistoryMember).Item(0).Arr('content').Item(0).Str('text'), '<ide_context>'),
       'ide context in the request' + Backend, Req.Arr(HistoryMember).Item(0).ToJson);
   finally

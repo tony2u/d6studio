@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -14,7 +14,7 @@ unit AiApproveDlg;
   share as context, between them the lines that go (red ground, '-') and the lines that come
   (green ground, '+') - and the user's answer: allow it, allow every change of this
   conversation, or deny it with words for the assistant. There is no default button: Enter in
-  the reason box must not allow a change. The look is a task dialog's, as D7 Studio's messages:
+  the reason box must not allow a change. The look is a task dialog's, as D6 Studio's messages:
   the content on clWindow, the buttons in a footer below a flat line; the IDE's fonts, the lines in
   its editor's. }
 
@@ -141,11 +141,13 @@ begin
     D.DiffList.ItemHeight := D.DiffList.Canvas.TextHeight('Ag') + 3;
     D.TitleLabel.Caption := Change.Title;
     D.FillDiff(Change.Before, Change.After, Removed, Added);
-    if Removed = 0 then Counts := Format('Adds %s.', [Lines(Added)])
+    if Change.IsAction then Counts := ''
+    else if Removed = 0 then Counts := Format('Adds %s.', [Lines(Added)])
     else if Added = 0 then Counts := Format('Removes %s.', [Lines(Removed)])
     else Counts := Format('Replaces %s with %d.', [Lines(Removed), Added]);
-    if Change.Notes <> '' then Notes := Change.Notes + '  ' + Counts + '  (' + Tool.Name + ')'
-    else Notes := 'The assistant asks to use ' + Tool.Name + '.  ' + Counts;
+    if Counts <> '' then Counts := '  ' + Counts;
+    if Change.Notes <> '' then Notes := Change.Notes + Counts + '  (' + Tool.Name + ')'
+    else Notes := 'The assistant asks to use ' + Tool.Name + '.' + Counts;
     D.NotesLabel.Caption := Notes;
     case D.ShowModal of
       mrYes: Result := aaAllow;

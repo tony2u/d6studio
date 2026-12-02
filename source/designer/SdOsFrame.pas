@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOsFrame;
 
-{ D7 Studio - the frame of a real top-level window of this system, painted by hand.
+{ D6 Studio - the frame of a real top-level window of this system, painted by hand.
 
   The form being designed is a child window. Windows gives a child window with a caption the
   old "basic" frame, which looks like no window the finished program will ever have. With

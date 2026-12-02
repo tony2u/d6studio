@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,9 +11,8 @@ unit GitSettingsDlg;
 
 { The Git expert's settings: where git.exe is (empty: found on the PATH or in Git for Windows' folder;
   the one found, with its version, is named below the box) and whether the views read the status
-  again when files of the work tree change. In the look of a task dialog, as the AI harness's
-  settings: sections with headings and flat rules on clWindow, the buttons in a footer below a flat
-  line (GitUI). The values are under the IDE's registry key, in Git (GitHost). }
+  again when files of the work tree change. As the AI harness's settings: group boxes on clWindow,
+  the buttons in a footer below a flat line (GitUI). The values are under the IDE's registry key, in Git (GitHost). }
 
 interface
 
@@ -22,14 +21,12 @@ uses
 
 type
   TGitSettingsDialog = class(TForm)
-    GitHeading: TLabel;
-    GitRule: TShape;
+    GitGroup: TGroupBox;
     PathLabel: TLabel;
     PathEdit: TEdit;
     BrowseButton: TButton;
     FoundLabel: TLabel;
-    RefreshHeading: TLabel;
-    RefreshRule: TShape;
+    RefreshGroup: TGroupBox;
     AutoRefreshBox: TCheckBox;
     Footer: TPanel;
     FooterLine: TShape;
@@ -62,8 +59,6 @@ begin
   D := TGitSettingsDialog.Create(Application);
   try
     KitPrepareDialog(D);
-    KitSection(D.GitHeading, D.GitRule);
-    KitSection(D.RefreshHeading, D.RefreshRule);
     D.PathEdit.Text := H.ReadSetting('GitPath', '');
     D.AutoRefreshBox.Checked := H.ReadSetting('AutoRefresh', '1') <> '0';
     D.ShowFound;

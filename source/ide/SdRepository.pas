@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,23 +9,23 @@
 
 unit SdRepository;
 
-{ D7 Studio - the Object Repository and the component templates.
+{ D6 Studio - the Object Repository and the component templates.
 
   * The repository (File | New | Other, Add to Repository, Tools | Repository): Delphi 7's
-    Delphi32.dro of its Bin (SdDelphiDir.DelphiSharedDir), which D7 Studio shares - read and
+    Delphi32.dro of its Bin (SdDelphiDir.DelphiSharedDir), which D6 Studio shares - read and
     written as Delphi 7 does, in the system code page. An item is a section named after its
     template's files without the extension (a form's unit, a project's project file): Type
     (FormTemplate, ProjectTemplate), Name, Page, Icon, Description, Author, DefaultMainForm,
     DefaultNewForm, DefaultProject, Ancestor - every key of a section is kept as it is, also the
-    ones D7 Studio does not know. The files are full paths, as Delphi 7 writes them - the section
+    ones D6 Studio does not know. The files are full paths, as Delphi 7 writes them - the section
     names, Icon and Ancestor ($(DELPHI)\... is read too).
   * The component templates (Component | Create Component Template): Delphi 7's delphi.dct of its
-    Bin, which D7 Studio shares - Delphi 7's binary file, "Borland Palette Template Library.",
+    Bin, which D6 Studio shares - Delphi 7's binary file, "Borland Palette Template Library.",
     #13#10#26, a version (0, 2, 0, 0), then a record per template: its size (a 32-bit number), its
     kind and name ("dfm*TPanelButton") and its palette page (short strings), its bitmap (the size,
     a .bmp file), its data (the size; the bounds - left, top, right, bottom - as TWriter writes
     integers, the components' binary streams one after another) and a 32-bit number (0 here: no
-    code of the components' events). A template D7 Studio does not change is written back as it
+    code of the components' events). A template D6 Studio does not change is written back as it
     was read. They are items of the Components view; adding one pastes its components. }
 
 interface
@@ -95,7 +95,7 @@ type
     Bounds: TRect;                   // the components' place on the form they came from
     Streams: TTemplateStreams;
     Trailer: string;                 // what Delphi 7 writes after the streams (#0#0)
-    { the record as read from Delphi 7's file, written back as it was (with what D7 Studio does
+    { the record as read from Delphi 7's file, written back as it was (with what D6 Studio does
       not keep: the code of the components' events); '' for a new or changed template }
     Raw: string;
   end;
@@ -118,7 +118,7 @@ type
 
 
 function DelphiRepositoryFile: string;
-{ Delphi 7's component templates, which D7 Studio shares: delphi.dct of its Bin }
+{ Delphi 7's component templates, which D6 Studio shares: delphi.dct of its Bin }
 function DelphiTemplatesFile: string;
 
 implementation
@@ -126,7 +126,7 @@ implementation
 uses
   SdSettings, SdDelphiDir, SdFileNames, SdEncoding;
 
-{ Delphi 7's Object Repository, which D7 Studio shares: Delphi32.dro of its Bin }
+{ Delphi 7's Object Repository, which D6 Studio shares: Delphi32.dro of its Bin }
 function DelphiRepositoryFile: string;
 begin
   Result := DelphiSharedDir + 'Delphi32.dro';

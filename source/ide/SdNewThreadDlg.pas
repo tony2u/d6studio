@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdNewThreadDlg;
 
-{ D7 Studio - Delphi 7's New Thread Object, File | New |
+{ D6 Studio - Delphi 7's New Thread Object, File | New |
   Other | Thread Object: the class name, and for a named thread the name the debugger shows. }
 
 interface

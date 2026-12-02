@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormatterPreview;
 
-{ D7 Studio - the Formatter's preview (Tools | Formatter Options | Preview...;
+{ D6 Studio - the Formatter's preview (Tools | Formatter Options | Preview...;
   a live window): a window beside the Options dialog with a sample formatted with the values on the
   Formatter's pages, again at each change while it is open. The Formatter's section
   (SdFormatterFrame) makes it when Preview is first pressed and owns it; its window is owned by
@@ -44,7 +44,7 @@ implementation
 {$R *.dfm}
 
 uses
-  MultiMon, SdUI, SdSciDefs;
+  SdUI, SdSciDefs;
 
 const
   { what the preview formats: a little of everything the options are about }
@@ -100,7 +100,7 @@ begin
   if (FDialog <> nil) and FDialog.HandleAllocated then Params.WndParent := FDialog.Handle;
 end;
 
-{ the editor fills the window (made in code: a control of D7 Studio's) }
+{ the editor fills the window (made in code: a control of D6 Studio's) }
 procedure TFormatterPreview.FormCreate(Sender: TObject);
 var
   W: TSciWindow;
@@ -119,14 +119,11 @@ end;
 procedure TFormatterPreview.ShowBeside;
 var
   D, R, A: TRect;
-  Info: TMonitorInfo;
 begin
   if not Visible and (FDialog <> nil) then
   begin
     GetWindowRect(FDialog.Handle, D);
-    Info.cbSize := SizeOf(Info);
-    if GetMonitorInfo(MonitorFromWindow(FDialog.Handle, MONITOR_DEFAULTTONEAREST), @Info) then A := Info.rcWork
-    else A := D;
+    A := UIWorkArea(FDialog.Handle);
     R := Rect(D.Right, D.Top, D.Right + Width, D.Bottom);
     if R.Right > A.Right then
       if D.Left - Width >= A.Left then R := Rect(D.Left - Width, D.Top, D.Left, D.Bottom)

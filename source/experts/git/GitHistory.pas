@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,10 +11,10 @@ unit GitHistory;
 
 { The Git History view: the commits of the repository - of the current branch, or of every branch and
   tag - or of one file (its renames followed), newest first, with the chosen commit's message and
-  files. A dockable tool window (DockForm.TDockableForm) laid out as a view of D7 Studio (GitUI): its
+  files. A dockable tool window (DockForm.TDockableForm) laid out as a view of D6 Studio (GitUI): its
   tool bar - Refresh, All Branches, Whole Repository, Copy Commit Id - in IntelliJ's images,
   what is shown on its right; the commits (message, author, date, commit) in a flat frame, under them
-  the commit's message and its files in flat frames; the status line at the foot of D7 Studio's view,
+  the commit's message and its files in flat frames; the status line at the foot of D6 Studio's view,
   else the window's own.
   * Double click: a commit's changes - in a file's history the file's, under the name it had in that
     commit -, or a file's changes in the commit (GitDiff).
@@ -201,6 +201,7 @@ begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [HistBar], [CommitMenu, FilesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFlatToolBar(HistBar);
+  KitFrameBar(TopBar, HistBar);
   KitFlatFrame(ListPanel);
   KitFlatFrame(InfoPanel);
   KitFlatFrame(FilesList);

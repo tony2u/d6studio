@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdMarkdown;
 
-{ D7 Studio - Markdown read into a rich text document (SdRichDoc). CommonMark's blocks - ATX and
+{ D6 Studio - Markdown read into a rich text document (SdRichDoc). CommonMark's blocks - ATX and
   setext headings, paragraphs, block quotes, bullet and numbered lists (tight or loose), fenced and
   indented code, thematic breaks, HTML blocks (kept as literal markup; comments left out), link
   reference definitions - and inlines - emphasis and strong emphasis by CommonMark's delimiter

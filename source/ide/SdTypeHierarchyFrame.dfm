@@ -43,6 +43,7 @@ inherited SdTypeHierarchy: TSdTypeHierarchy
     Caption = 'Type Hierarchy'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0

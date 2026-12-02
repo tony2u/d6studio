@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -37,12 +37,7 @@ const
   MaxSearchFiles = 5000;
 
 type
-  TReadTool = class(TAiTool)
-  public
-    function Summarize(Input: TJson): string; override;
-  end;
-
-  TIdeStateTool = class(TReadTool)
+  TIdeStateTool = class(TAiTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -50,7 +45,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TProjectFilesTool = class(TReadTool)
+  TProjectFilesTool = class(TAiTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -58,7 +53,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TReadFileTool = class(TReadTool)
+  TReadFileTool = class(TAiTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -67,7 +62,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TSearchTool = class(TReadTool)
+  TSearchTool = class(TAiTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -76,7 +71,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TListFolderTool = class(TReadTool)
+  TListFolderTool = class(TAiTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -84,7 +79,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TOpenFileTool = class(TReadTool)
+  TOpenFileTool = class(TAiPathTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -92,13 +87,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TChangeTool = class(TAiTool)
-  public
-    function IsChange: Boolean; override;
-    function Summarize(Input: TJson): string; override;
-  end;
-
-  TEditFileTool = class(TChangeTool)
+  TEditFileTool = class(TAiChangeTool)
   private
     function Plan(const Text: string; Input: TJson; Starts: TList; out Old, New, Problem: string): Boolean;
   public
@@ -109,7 +98,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TInsertTextTool = class(TChangeTool)
+  TInsertTextTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -118,7 +107,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TCreateFileTool = class(TChangeTool)
+  TCreateFileTool = class(TAiChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -127,7 +116,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TSaveFilesTool = class(TChangeTool)
+  TSaveFilesTool = class(TAiChangeTool)
   private
     procedure FilesToSave(Input: TJson; L: TStrings);
   public
@@ -175,32 +164,6 @@ begin
   Result := (Pos(#0, Text) > 0) or (Copy(Text, 1, 4) = 'TPF0');
 end;
 
-{ the lines around the lines First..Last of Text, numbered }
-function Snippet(const Text: string; First, Last: Integer): string;
-var
-  Shown, Total, From: Integer;
-begin
-  From := First - 3;
-  if From < 1 then From := 1;
-  Result := NumberedLines(Text, From, Last - From + 4, Shown, Total);
-end;
-
-{ ---------------------------------------------------------------- base classes }
-
-function TReadTool.Summarize(Input: TJson): string;
-begin
-  Result := '';
-end;
-
-function TChangeTool.IsChange: Boolean;
-begin
-  Result := True;
-end;
-
-function TChangeTool.Summarize(Input: TJson): string;
-begin
-  Result := FileNamePart(Input.Str('path'));
-end;
 
 { ---------------------------------------------------------------- get_ide_state }
 
@@ -312,12 +275,7 @@ var
   MI: IOTAModuleInfo;
   S: string;
 begin
-  P := FindProject(ArgIde(Input, 'project'));
-  if P = nil then
-  begin
-    Res.Fail('No such project is open.');
-    Exit;
-  end;
+  if not ProjectArgOrFail(Input, Res, P) then Exit;
   B := TStringList.Create;
   try
     B.Add('Project: ' + P.FileName);
@@ -901,7 +859,6 @@ begin
   SchemaProp(Schema, 'replace_selection', 'boolean', 'Replace the code editor''s selected text.', False);
 end;
 
-{ where the text goes: the editor and the offsets }
 { where the text goes: the editor and the offsets; Break: the text goes after the last line of a
   file whose last line has no line break, so a line break must come first }
 function InsertPlace(Input: TJson; out E: IOTASourceEditor; out StartPos, EndPos: Integer; out Where, Problem: string;
@@ -1055,8 +1012,9 @@ function TCreateFileTool.Description: string;
 begin
   Result := 'Creates a new file with the given content (in the system code page, with CR LF line ends) and opens ' +
     'it in the editor; with add_to_project it is added to the active project (a unit then appears in the ' +
-    'project''s uses clause). It fails when the file exists: change existing files with edit_file. The user is ' +
-    'asked to approve it.';
+    'project''s uses clause). It fails when the file exists: change existing files with edit_file. Not for ' +
+    'project files (.dpr, .dpk) or forms (.dfm): new_project and new_module make those as the IDE does. The user ' +
+    'is asked to approve it.';
 end;
 
 procedure TCreateFileTool.DefineInput(Schema: TJson);
@@ -1068,13 +1026,28 @@ end;
 
 function TCreateFileTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
 var
-  F: string;
+  F, Ext: string;
 begin
   Result := False;
   F := ArgPath(Input, 'path');
   if F = '' then
   begin
     Res.Fail('The path is empty.');
+    Exit;
+  end;
+  { a project or a form written as text lacks what the IDE's creators give it: the project's resource file
+    ($R *.res: the manifest, the icon, the version information) and options, the form's unit wiring }
+  Ext := LowerCase(ExtractFileExt(F));
+  if (Ext = '.dpr') or (Ext = '.dpk') then
+  begin
+    Res.Fail(IdeToUtf8(F) + ' is a project file: make a new project with new_project, which writes its source, ' +
+      'its .res and its options as the IDE does.');
+    Exit;
+  end;
+  if Ext = '.dfm' then
+  begin
+    Res.Fail(IdeToUtf8(F) + ' is a form file: make a new form with new_module, which writes its unit and its ' +
+      '.dfm as the IDE does; change a form with the form tools.');
     Exit;
   end;
   if FileExists(F) or (FindSourceEditor(F) <> nil) then
@@ -1147,8 +1120,8 @@ end;
 function TSaveFilesTool.Description: string;
 begin
   Result := 'Saves files that have unsaved changes in the IDE to disk: the files named, or every open file with ' +
-    'unsaved changes. Edits stay in the editor until they are saved; compile_project compiles them unsaved, so ' +
-    'saving is needed only when the user wants the files on disk. The user is asked to approve it.';
+    'unsaved changes. Edits stay in the editor until they are saved (compile_project compiles them unsaved): when ' +
+    'your work is done, save the files you changed. The user is asked to approve it.';
 end;
 
 procedure TSaveFilesTool.DefineInput(Schema: TJson);

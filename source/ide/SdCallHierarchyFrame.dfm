@@ -44,6 +44,7 @@ inherited SdCallHierarchy: TSdCallHierarchy
     Caption = 'Call Hierarchy'
     EdgeBorders = []
     Flat = True
+    List = True
     ParentShowHint = False
     ShowHint = True
     TabOrder = 0

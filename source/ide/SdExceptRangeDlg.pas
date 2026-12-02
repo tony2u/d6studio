@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdExceptRangeDlg;
 
-{ D7 Studio - Debugger Options | OS Exceptions | Add: Delphi 7's Add Exception Range:
+{ D6 Studio - Debugger Options | OS Exceptions | Add: Delphi 7's Add Exception Range:
   the lowest and highest exception code, hexadecimal }
 
 interface

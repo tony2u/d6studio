@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,13 +9,13 @@
 
 unit SdOtaEditWindow;
 
-{ D7 Studio - Delphi 7's edit window as experts find it past the Open Tools API.
+{ D6 Studio - Delphi 7's edit window as experts find it past the Open Tools API.
 
   Delphi 7's code editor is a form of its own (class TEditWindow, named EditWindow_0). It holds
   the editor control (class TEditControl, named Editor), the editor's menu EditorLocalMenu, the
   menus BackMenu and ForwardMenu and the file tabs (class TXTabControl, named TabControl).
   Experts such as GExperts and CnWizards find these by class and name: from INTAEditWindow.Form,
-  in Screen.Forms, or from the control that has the focus. D7 Studio's editor is the file area's
+  in Screen.Forms, or from the control that has the focus. D6 Studio's editor is the file area's
   one Scintilla window (SdSciEdit's TSciWindow) on the main window, so:
   * Editor is that window: the main window makes it as a TEditControl - Delphi's class name, a
     TCustomControl -, and this form owns it (its parent stays the main window's file area). Its
@@ -30,8 +30,8 @@ unit SdOtaEditWindow;
 
   Experts that take Editor for Delphi's control call that control's own routines on it, exported
   by coreide70.bpl and resolved by name: GetTextAtLine, GetAttributeAtPos, MarkLinesDirty and
-  EdRefresh (CnWizards does). D7 Studio runs none of coreide70's editor code. CreateEditWindow
-  writes a jump to D7 Studio's answer at the entry of each, before any expert is loaded: an expert
+  EdRefresh (CnWizards does). D6 Studio runs none of coreide70's editor code. CreateEditWindow
+  writes a jump to D6 Studio's answer at the entry of each, before any expert is loaded: an expert
   that patches a routine saves the bytes it finds at its entry. }
 
 interface
@@ -83,7 +83,7 @@ type
 
 { The edit window, made once the main window is there and before the experts are loaded.
   coreide70.bpl is loaded first from CoreIdeFolder (where the packages and DLLs it needs are)
-  and its editor control's routines are answered by D7 Studio. A routine it lacks no expert can
+  and its editor control's routines are answered by D6 Studio. A routine it lacks no expert can
   call either, and without coreide70.bpl no expert can call any. The window is not made when a
   routine could not be answered: an expert would run Delphi's code on the editor. The menus and
   the file area's editor window (SciFileWindow, a TEditControl) become the window's components;
@@ -228,7 +228,7 @@ begin
 end;
 
 { the code editor's menu is the control's PopupMenu, where experts find it and add their items;
-  D7 Studio shows it itself when the right button is released (TMainServices.EditorContextMenu):
+  D6 Studio shows it itself when the right button is released (TMainServices.EditorContextMenu):
   the VCL's own popup would show it a second time }
 procedure TEditControl.WMContextMenu(var Message: TWMContextMenu);
 begin
@@ -462,7 +462,7 @@ begin
   Result := True;
 end;
 
-{ coreide70.bpl's routines of Delphi's editor control answered by D7 Studio (see CreateEditWindow);
+{ coreide70.bpl's routines of Delphi's editor control answered by D6 Studio (see CreateEditWindow);
   False: a routine could not be answered }
 function InstallCoreIdeHooks(const Folder: string): Boolean;
 const

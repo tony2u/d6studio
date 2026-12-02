@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdBrowseSymbolDlg;
 
-{ D7 Studio - Delphi 7's Browse Symbol, Search | Browse
+{ D6 Studio - Delphi 7's Browse Symbol, Search | Browse
   Symbol: the name of a symbol (Unit, Class, Class.Member) whose declaration is shown. }
 
 interface

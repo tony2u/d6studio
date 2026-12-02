@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,15 +9,15 @@
 
 unit SdEditorOptions;
 
-{ D7 Studio - the editor's options (Tools | Editor Options): the
+{ D6 Studio - the editor's options (Tools | Editor Options): the
   values of Delphi 7's Editor Properties - General, Source Options (per source file type),
   Display, Key Mappings, Code Insight -, the colour theme of the Color page (SdEditorThemes) and
-  D7 Studio's own options.
+  D6 Studio's own options.
 
   Kept in the settings alone ([Editor], [Editor Source Options] and a section per file type,
   Delphi's value names - SdSettings.TDelphiValues; Tools | Import Delphi 7 Settings copies Delphi
   7's into them; the user's themes in [Editor Theme\<name>]). Where the settings have none
-  yet, the values are Delphi 7's factory defaults and the theme is D7 Studio's Light. The colours
+  yet, the values are Delphi 7's factory defaults and the theme is D6 Studio's Light. The colours
   of earlier versions ([Editor Highlight], the scroll bars' and the completion list's colours)
   become a theme once (ConvertOldColors). }
 
@@ -49,7 +49,7 @@ type
     { Source Options }
     FileTypes: TEditorFileTypes;
     { Display. CreateBackup: Delphi's Create backup file, kept for the Open Tools API (an expert's file
-      system makes the backup); D7 Studio writes no backup of its own - KeepHistory keeps the files'
+      system makes the backup); D6 Studio writes no backup of its own - KeepHistory keeps the files'
       versions for the History tab (SdHistory), HistoryLimit of them per file }
     BriefCursors, CreateBackup, SortPagesMenu, ShowRightMargin, VisibleGutter, KeepHistory: Boolean;
     RightMargin, GutterWidth, HistoryLimit: Integer;
@@ -65,17 +65,17 @@ type
     { Code Insight }
     AutoComplete, AutoParameters, TooltipEval, TooltipDecl: Boolean;
     CodeDelay: Integer;             // tenths of a second, 1..15 (Delphi's slider)
-    ErrorInsight: Boolean;          // D7 Studio's own: a Pascal text's errors marked after a pause (Diagnose)
-    DocComments: Boolean;           // D7 Studio's own: a declaration's comment in the code tips (SdDocComment)
-    FadeUnused: Boolean;            // D7 Studio's own: Error Insight's hints - code nothing uses faded (SdUnused)
-    CodeLens: Boolean;              // D7 Studio's own: Code Lens - how many places name each declaration (SdCodeLens)
+    ErrorInsight: Boolean;          // D6 Studio's own: a Pascal text's errors marked after a pause (Diagnose)
+    DocComments: Boolean;           // D6 Studio's own: a declaration's comment in the code tips (SdDocComment)
+    FadeUnused: Boolean;            // D6 Studio's own: Error Insight's hints - code nothing uses faded (SdUnused)
+    CodeLens: Boolean;              // D6 Studio's own: Code Lens - how many places name each declaration (SdCodeLens)
     CodeLensPlace: Integer;         // ... where its counts go: CodeLensByKind, CodeLensAbove, CodeLensLineEnd
-    ParamNames: Boolean;            // D7 Studio's own: the parameter names before a call's arguments (SdParamNames)
-    CompleteAllUnits: Boolean;      // D7 Studio's own: completion offers the names of the units not used, adding the unit (SdUnitIndex)
-    OverrideMarks: Boolean;         // D7 Studio's own: the gutter's markers of overriding and overridden methods (SdTypeHierarchy)
-    Inspections: Boolean;           // D7 Studio's own: Error Insight's warnings, the code inspections (SdInspect) ...
+    ParamNames: Boolean;            // D6 Studio's own: the parameter names before a call's arguments (SdParamNames)
+    CompleteAllUnits: Boolean;      // D6 Studio's own: completion offers the names of the units not used, adding the unit (SdUnitIndex)
+    OverrideMarks: Boolean;         // D6 Studio's own: the gutter's markers of overriding and overridden methods (SdTypeHierarchy)
+    Inspections: Boolean;           // D6 Studio's own: Error Insight's warnings, the code inspections (SdInspect) ...
     InspectionsOff: string;         // ... those turned off: their keys, ',' between them
-    { D7 Studio's own }
+    { D6 Studio's own }
     ShowLineNumbers, ShowFolding, ShowChangeBars, HighlightBraces, HighlightOccurrences: Boolean;
     SparseLineNumbers: Boolean;     // ... the numbers of line 1, every 5th line and the caret's, dots between (TSciEdit.UpdateLineMarks)
     FoldPreview: Boolean;           // the code a folded line hides, in a tip over its box (TSciEdit.FoldPreview)
@@ -88,12 +88,14 @@ type
     StickyLines: Integer;           // ... as many at most, StickyLinesMin .. StickyLinesMax
     MultiLineTabs: Boolean;        // the file tabs in as many rows as they need (off: one row and its list button)
     SelectionButton: Boolean;       // a button by the selection that opens the menu of its commands (TSciEdit.SelectionButton)
-    { D7 Studio's Highlighting page }
+    PreviewFontName: string;        // the Markdown preview's text (SdRichView): its face ('': the UI font's) ...
+    PreviewFontSize: Integer;       // ... and its size in points (0: PreviewFontSizeDefault; PreviewPoints)
+    { D6 Studio's Highlighting page }
     HighlightIdentifiers, HighlightBlocks, RainbowBrackets, HighlightFindMatches,
       HighlightCurrentLine, IndentGuides: Boolean;
     HighlightFlowControl: Boolean;  // Exit, Break, Continue, Halt, Abort, raise, goto in Flow control's colour
     CustomIdentifiers: string;      // the identifiers in Custom identifier's colour, separated by blanks or commas
-    { D7 Studio's Typing page }
+    { D6 Studio's Typing page }
     AutoClosePairs, BlockCompletion, SmartIndent, CaretClick: Boolean;
     Zoom: Integer;                  // Scintilla's zoom of every editor, in points (0: none)
   end;
@@ -119,6 +121,13 @@ const
   StickyLinesMin = 1;
   StickyLinesMax = 10;
   StickyLinesDefault = 5;
+  { TEditorOptions.FontName / FontSize: Delphi 7's editor font, the sizes offered }
+  EditorFontNameDefault = 'Courier New';
+  EditorFontSizeDefault = 10;
+  EditorFontSizes: array[0..12] of Integer = (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
+  { TEditorOptions.PreviewFontSize: the size of its "(Default)", the sizes offered }
+  PreviewFontSizeDefault = 11;
+  PreviewFontSizes: array[0..10] of Integer = (8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
 
 var
   EditorOptions: TEditorOptions;
@@ -135,7 +144,7 @@ function EditorFileTypeOfID(const ID: string): Integer;
   text: the text's tokens and the completion list take the plain text's colours (the names by
   kind Identifier's; SdEditorThemes.PascalFore / PascalBack), the frame
   (gutter, guides, folding marks, the highlights) shades of them, the selection, search match,
-  hot link and the completion list's kinds D7 Studio's Light or Dark colours for such a ground,
+  hot link and the completion list's kinds D6 Studio's Light or Dark colours for such a ground,
   the debugger's lines Delphi 7's. The scroll bars' Default stays clDefault: SdSciScroll works the
   thumb out from the ground }
 function ElementFore(const C: TEditorColors; E: TEditorElement): TColor;
@@ -147,6 +156,9 @@ function ErrorMarkColor(const C: TEditorColors): TColor;
 { the plain text's ground is dark (Dark, Classic, any dark one the user made): the editor's frame
   and the code tips follow it }
 function EditorIsDark(const C: TEditorColors): Boolean;
+{ the Markdown preview's font: its face (UIFace, the UI font's, for "(Default)") and its size in points }
+function PreviewFace(const O: TEditorOptions; const UIFace: string): string;
+function PreviewPoints(const O: TEditorOptions): Integer;
 { the themes: the built-ins, then O's own in their order }
 procedure ThemeNames(const O: TEditorOptions; List: TStrings);
 { the index of the user's theme Name in O.Themes (any case; -1: none) }
@@ -274,8 +286,8 @@ begin
   O.RightMargin := 80;
   O.VisibleGutter := True;
   O.GutterWidth := 30;
-  O.FontName := 'Courier New';
-  O.FontSize := 10;
+  O.FontName := EditorFontNameDefault;
+  O.FontSize := EditorFontSizeDefault;
   O.Keymapping := DefaultKeymapping;
   { the colours: Light, unless the settings have another theme }
   O.ColorTheme := DefaultThemeName;
@@ -311,6 +323,8 @@ begin
   O.NavigationBar := True;
   O.StickyScroll := True;
   O.StickyLines := StickyLinesDefault;
+  O.PreviewFontName := '';
+  O.PreviewFontSize := 0;
   O.MultiLineTabs := False;
   O.SelectionButton := True;
   O.HighlightIdentifiers := True;
@@ -352,7 +366,7 @@ begin
     OptStr('Tab Stops', F.TabStops)]);
 end;
 
-{ Delphi's own highlighters other than Pascal colour nothing in D7 Studio: a type that names one
+{ Delphi's own highlighters other than Pascal colour nothing in D6 Studio: a type that names one
   has none }
 procedure ReadFileType(Ini: TCustomIniFile; var F: TEditorFileType);
 var
@@ -426,7 +440,7 @@ end;
 
 { the values of [Editor]: each key once, for reading and writing (in this order). Source 0:
   Delphi's editor options, 1: its Code Insight values, 2: its debugger's (ToolTip Watches); -1:
-  D7 Studio's own keys, in the settings only. Color SpeedSetting, Delphi's name of its colour
+  D6 Studio's own keys, in the settings only. Color SpeedSetting, Delphi's name of its colour
   scheme, names the theme in use }
 function EditorTable(var O: TEditorOptions): TSdOptions;
 begin
@@ -477,6 +491,8 @@ begin
     OptFlag('NavigationBar', O.NavigationBar, -1),
     OptFlag('StickyScroll', O.StickyScroll, -1),
     OptInt('StickyLines', O.StickyLines, -1),
+    OptStr('PreviewFont', O.PreviewFontName, -1),
+    OptInt('PreviewFontSize', O.PreviewFontSize, -1),
     OptFlag('MultiLineTabs', O.MultiLineTabs, -1),
     OptFlag('SelectionButton', O.SelectionButton, -1),
     OptFlag('KeepFileHistory', O.KeepHistory, -1),
@@ -669,7 +685,7 @@ begin
   end;
 end;
 
-{ The colours of D7 Studio before themes - Delphi 7's 28 elements ([Editor Highlight]), the scroll
+{ The colours of D6 Studio before themes - Delphi 7's 28 elements ([Editor Highlight]), the scroll
   bars' colour and the completion list's colours ([Editor], Delphi's names) -, which it always
   wrote: a built-in theme when they are its colours, else a theme of the user's made of them (a
   built-in's name gets " (custom)"), in use from then on. Only what differs from the built-in of
@@ -735,7 +751,7 @@ var
   O: TEditorOptions;
   S: TDelphiValues;
   Pas: Integer;
-{ the keys of D7 Studio's first editor page (Environment Options | Editor) become Delphi's names:
+{ the keys of D6 Studio's first editor page (Environment Options | Editor) become Delphi's names:
   the user's choices there count before Delphi 7's }
 procedure MigrateOldKeys(Ini: TCustomIniFile);
 
@@ -765,14 +781,17 @@ begin
     S.Free;
   end;
   if (O.CodeDelay < 1) or (O.CodeDelay > 15) then O.CodeDelay := 10;
-  if (O.FontSize < 6) or (O.FontSize > 72) then O.FontSize := 10;
+  if (O.FontSize < 6) or (O.FontSize > 72) then O.FontSize := EditorFontSizeDefault;
+  if (O.PreviewFontSize < 6) or (O.PreviewFontSize > 72) then O.PreviewFontSize := 0;
+  if (Screen <> nil) and (O.PreviewFontName <> '') and (Screen.Fonts.IndexOf(O.PreviewFontName) < 0) then
+    O.PreviewFontName := '';
   if (O.Zoom < -10) or (O.Zoom > 20) then O.Zoom := 0;     // Scintilla's range
-  if (Screen <> nil) and (Screen.Fonts.IndexOf(O.FontName) < 0) then O.FontName := 'Courier New';
+  if (Screen <> nil) and (Screen.Fonts.IndexOf(O.FontName) < 0) then O.FontName := EditorFontNameDefault;
   ReadThemes(Ini, O);
   ConvertOldColors(Ini, O);
   if not SelectTheme(O, O.ColorTheme) then SelectTheme(O, DefaultThemeName);
   ReadFileTypes(Ini, O);
-  { D7 Studio's first editor page kept the Pascal type's indent and tabs }
+  { D6 Studio's first editor page kept the Pascal type's indent and tabs }
   Pas := 0;
   if not Ini.SectionExists(SecSource + '\' + O.FileTypes[Pas].ID) and Ini.ValueExists(SecEditor, 'IndentSize') then
   begin
@@ -929,7 +948,7 @@ end;
 { --- colours --- }
 
 var
-  LightDark: array[Boolean] of TEditorColors;     // D7 Studio's Light (False) and Dark (True)
+  LightDark: array[Boolean] of TEditorColors;     // D6 Studio's Light (False) and Dark (True)
 
 const
   { Rainbow brackets: today's editors' light and dark palettes }
@@ -979,6 +998,11 @@ begin
     { the values of a stop: blue, a changed one red, of today's debuggers }
     eeInlineValue: if Dark then Result := $00F0BE78 else Result := $00AA6400;
     eeInlineValueChanged: if Dark then Result := $006E6EF0 else Result := $001E1EC8;
+    { the profile's heat: orange }
+    eeProfileHeat: if Dark then Result := $0040A0FF else Result := $000064E6;
+    { a test run's coverage: green the lines run, red the lines not run }
+    eeCoverageHit: if Dark then Result := $0064C864 else Result := $00309630;
+    eeCoverageMiss: if Dark then Result := $006464F0 else Result := $002828D2;
     eeCompProcedure..eeCompAbstract: Result := LightDark[UIIsDark(ElementBack(C, eeCompletion))][E].Fore;
   else
     Result := Fg;          // the caret, the completion list's text
@@ -1036,6 +1060,16 @@ end;
 function EditorIsDark(const C: TEditorColors): Boolean;
 begin
   Result := UIIsDark(ElementBack(C, eePlainText));
+end;
+
+function PreviewFace(const O: TEditorOptions; const UIFace: string): string;
+begin
+  if O.PreviewFontName <> '' then Result := O.PreviewFontName else Result := UIFace;
+end;
+
+function PreviewPoints(const O: TEditorOptions): Integer;
+begin
+  if O.PreviewFontSize > 0 then Result := O.PreviewFontSize else Result := PreviewFontSizeDefault;
 end;
 
 procedure ReadUserTheme(Ini: TCustomIniFile; const Section: string; var C: TEditorColors);

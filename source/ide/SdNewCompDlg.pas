@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdNewCompDlg;
 
-{ D7 Studio - Delphi 7's New Component,
+{ D6 Studio - Delphi 7's New Component,
   Component | New Component: ancestor type, class name, palette page, unit file
   name, search path; OK writes the unit, Install... writes it and installs it into a package
   (Component | Install Component). }

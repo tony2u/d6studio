@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdExplorerEdit;
 
-{ D7 Studio - what the Code Explorer's New and Rename write into a unit's text (as Delphi 7
+{ D6 Studio - what the Code Explorer's New and Rename write into a unit's text (as Delphi 7
   writes them: a new field, method, property or uses entry; a renamed field, method, property
   or class). Each
   function takes the parser's picture of the text (TUnitInfo, its Source the text) and gives the

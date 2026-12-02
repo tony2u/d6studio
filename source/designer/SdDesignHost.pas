@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDesignHost;
 
-{ D7 Studio - host for the Delphi design-time packages.
+{ D6 Studio - host for the Delphi design-time packages.
 
   Loads designide-based packages (dcl*.bpl) into the process, captures their component
   registrations (palette pages), keeps the list of IDesignNotification sinks, and provides the
@@ -43,7 +43,7 @@ type
     { its name in the palette's layout (Environment Options | Palette): the class name, 'Frames'
       for the Frames tool }
     function LayoutName: string;
-    { its class can go onto the forms D7 Studio designs, VCL forms: the class group of its class
+    { its class can go onto the forms D6 Studio designs, VCL forms: the class group of its class
       (ClassGroupOf) is the VCL's or none's - not CLX's, whose components Delphi 7's palette shows
       for CLX forms only. Asked each time: a package's GroupDescendentsWith may move a class into
       another group after it registered }
@@ -73,6 +73,12 @@ type
     Group: Integer;                    // editor group of everything it registered
     Error: string;
     Deferred: Boolean;                 // an IDE expert waiting for the main window (LoadDeferredPackages)
+    { the components it registered as TDesignHost.PackageComponents last listed them, for the
+      host's palette version and the module they were listed for }
+    Components: TStringList;
+    ComponentsVersion: Integer;
+    ComponentsModule: HMODULE;
+    destructor Destroy; override;
   end;
 
   THostLogEvent = procedure(const Text: string) of object;
@@ -85,6 +91,7 @@ type
     FPages: TList;
     FTemplates: TList;               // the component templates' items (not in FItems)
     FItems: TStringList;
+    FPaletteVersion: Integer;          // raised whenever FItems or an item's page or module changes
     FPackages: TList;
     FRemovedPackages: TStringList;     // files taken out of the list since it was saved (SavePackageList)
     FBitmaps: TStringList;
@@ -132,7 +139,7 @@ type
       its menus while it registers) - once the main window is there; from then on every package
       loads at once }
     procedure LoadDeferredPackages;
-    { the package list of D7 Studio (Component | Install Packages) }
+    { the package list of D6 Studio (Component | Install Packages) }
     function FindPackage(const FileName: string): TPackageEntry;
     function InstallPackage(const FileName: string; var Error: string): TPackageEntry;
     function RemovePackage(E: TPackageEntry; var Error: string): Boolean;
@@ -145,6 +152,11 @@ type
     function PackageInUse(E: TPackageEntry): string;
     { the components a loaded package registered: "TClass=Page", the objects their classes }
     procedure GetPackageComponents(E: TPackageEntry; List: TStrings);
+    { the same list, the package's own: made again only after the palette changed, so that asking
+      for one component after another costs no scan of the palette each time (the Open Tools API's
+      GetComponentCount / GetComponentName, which experts call for every installed component);
+      valid until the palette changes next }
+    function PackageComponents(E: TPackageEntry): TStrings;
     { Environment Options | Palette, kept as Delphi keeps it: "<page>=TClass;TClass;..." per page
       in palette order (the Frames tool as Frames: TPaletteItem.LayoutName), "<page>.Hidden=..."
       for components taken off it ([Palette] of the
@@ -232,7 +244,7 @@ function ClassUnitName(AClass: TClass): string;
   file names): without its leading T - TButton -> Button }
 function ComponentDisplayName(const ClassName: string): string;
 
-{ D7 Studio's answers to what packages call the IDE through - the procedure variables of Classes,
+{ D6 Studio's answers to what packages call the IDE through - the procedure variables of Classes,
   ActnList, DesignIntf, ExptIntf (registration) and of designide's DeskUtil / DeskForm (desktop
   forms) - set, again after every package or DLL loaded: a module that brings Delphi 7's IDE core
   (coreide70.bpl, which the Translation Environment's dclite70 requires) runs that package's
@@ -402,7 +414,7 @@ begin
 end;
 
 { the custom module class itself (the designer's behaviour for such modules: menu verbs, the
-  validation of components) has no counterpart in D7 Studio's designer: the base class is kept -
+  validation of components) has no counterpart in D6 Studio's designer: the base class is kept -
   a module that descends from it is designed as the data module or form it is }
 procedure HookRegisterCustomModule(Group: Integer; ComponentBaseClass: TComponentClass;
   CustomModuleClass: TCustomModuleClass);
@@ -580,6 +592,14 @@ begin
   inherited;
 end;
 
+{ TPackageEntry }
+
+destructor TPackageEntry.Destroy;
+begin
+  Components.Free;
+  inherited;
+end;
+
 { TDesignHost }
 
 constructor TDesignHost.Create;
@@ -675,7 +695,7 @@ begin
   BaseRegistryKey := '\' + DelphiRegKey;
   { The component designer and its environment: Borland's design-time windows (action list
     editor, collection editor, menu designer ...) ask ComponentDesigner.ActiveDesigner for
-    them. Their own files are Delphi 7's, which D7 Studio shares: the menu templates are
+    them. Their own files are Delphi 7's, which D6 Studio shares: the menu templates are
     delphi32.dmt of its Bin (SdDelphiDir.DelphiSharedDir); their window settings are under D7
     Studio's registry key - the test instance uses a key of its own. }
   Base := DelphiSharedDir + 'delphi32';
@@ -822,6 +842,7 @@ var
   P: TPalettePage;
 begin
   P := NeedPage(Page);
+  Inc(FPaletteVersion);
   for I := Low(Classes) to High(Classes) do
   begin
     if Classes[I] = nil then Continue;
@@ -892,7 +913,7 @@ begin
 end;
 
 const
-  { Delphi 7's key of the palette's arrangement, which D7 Studio shares: a value per page (in the
+  { Delphi 7's key of the palette's arrangement, which D6 Studio shares: a value per page (in the
     pages' order) - its components as "Unit.TClass;" (".TClass" without a unit, ".Frames" the Frames
     tool) -, and "<page>.Hidden" the components taken off it }
   PaletteKey = 'Palette';
@@ -984,7 +1005,7 @@ end;
 
 { a layout (PaletteLayout's text; '' none: Delphi 7's palette as its packages register it) written
   as Delphi 7's arrangement: each component as Delphi 7 wrote it, else "Unit.TClass" of its class;
-  the components and pages of Delphi 7's that D7 Studio does not know - their packages not loaded
+  the components and pages of Delphi 7's that D6 Studio does not know - their packages not loaded
   here - stay where they were }
 procedure TDesignHost.WritePaletteSettings(const Text: string);
 var
@@ -1004,14 +1025,14 @@ var
     else Result := '.' + C;
   end;
 
-  { a component of Delphi 7's that D7 Studio knows (the layout places it, or not) }
+  { a component of Delphi 7's that D6 Studio knows (the layout places it, or not) }
   function Known(const C: string): Boolean;
   begin
     Result := SameText(C, FramesToolName) or (FindItem(C) <> nil);
   end;
 
   { the layout's list Name (a page, or "<page>.Hidden") as Delphi 7's value, followed by the
-    components of Delphi 7's list of that name that D7 Studio does not know }
+    components of Delphi 7's list of that name that D6 Studio does not know }
   procedure AddPage(const Name: string);
   var
     J: Integer;
@@ -1175,6 +1196,7 @@ var
   end;
 
 begin
+  Inc(FPaletteVersion);
   Order := TList.Create;
   try
     { every component back to its registered page, shown }
@@ -1553,18 +1575,32 @@ begin
 end;
 
 procedure TDesignHost.GetPackageComponents(E: TPackageEntry; List: TStrings);
+begin
+  List.Assign(PackageComponents(E));
+end;
+
+function TDesignHost.PackageComponents(E: TPackageEntry): TStrings;
 var
   I: Integer;
   Item: TPaletteItem;
 begin
-  List.Clear;
-  if not E.Loaded then Exit;
-  for I := 0 to FItems.Count - 1 do
+  if E.Components = nil then E.Components := TStringList.Create
+  else if E.Loaded and (E.ComponentsVersion = FPaletteVersion) and (E.ComponentsModule = E.Module) then
   begin
-    Item := TPaletteItem(FItems.Objects[I]);
-    if Item.Module = E.Module then
-      List.AddObject(Item.ComponentClass.ClassName + '=' + Item.Page, TObject(Item.ComponentClass));
+    Result := E.Components;
+    Exit;
   end;
+  E.Components.Clear;
+  if E.Loaded then
+    for I := 0 to FItems.Count - 1 do
+    begin
+      Item := TPaletteItem(FItems.Objects[I]);
+      if Item.Module = E.Module then
+        E.Components.AddObject(Item.ComponentClass.ClassName + '=' + Item.Page, TObject(Item.ComponentClass));
+    end;
+  E.ComponentsVersion := FPaletteVersion;
+  E.ComponentsModule := E.Module;
+  Result := E.Components;
 end;
 
 function TDesignHost.InstallReport(E: TPackageEntry): string;
@@ -1667,6 +1703,7 @@ begin
     RemovePaletteItem(Item);
   end;
   { palette }
+  Inc(FPaletteVersion);
   for I := FItems.Count - 1 downto 0 do
   begin
     Item := TPaletteItem(FItems.Objects[I]);
@@ -1812,7 +1849,7 @@ begin
   end;
 end;
 
-{ The list is Delphi 7's (SdSettings.SettingsPackages): D7 Studio's packages, their states and
+{ The list is Delphi 7's (SdSettings.SettingsPackages): D6 Studio's packages, their states and
   descriptions, and the ones taken out are merged into it (WritePackages) - what Delphi 7's IDE or
   an installer changed in it meanwhile stays }
 procedure TDesignHost.SavePackageList;
@@ -2007,6 +2044,7 @@ begin
   Item.RegPage := Item.Page;
   Item.Bitmap := LoadDelphiFramesBitmap;
   if Item.Bitmap = nil then Item.Bitmap := IconTile(iiFrameTool, 24, clWindow);
+  Inc(FPaletteVersion);
   FItems.AddObject(FramesToolName, Item);
   NeedPage(Item.Page).Items.Insert(0, Item);
 end;

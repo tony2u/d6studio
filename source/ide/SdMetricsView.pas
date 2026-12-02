@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,27 +9,26 @@
 
 unit SdMetricsView;
 
-{ D7 Studio - the Metrics view: the results of Project | Metrics (SdMetrics) - the project, its
-  units, their classes and routines as a tree in the first column of a list (a row indented by
-  its level, its state image the glyph that opens and closes it), a column per metric that is on. A value over its upper limit is red, under its lower one blue, the name of a row with
-  such a value bold. A click on a column's header sorts by it (again: the other way); a row's
-  glyph, Left / Right and + / - open and close it; a double click or Enter opens its code
-  (OnOpen). Hints tell what a column counts and a value's limits. Run / Run on Unit ask the IDE
+{ D6 Studio - the Metrics view: the results of Project | Metrics (SdMetrics) - the project, its
+  units, their classes and routines as a tree in the first column of a list (SdTreeList: a row
+  indented by its level, the glyph that opens and closes it, a click on a column's header sorts by
+  it), a column per metric that is on. A value over its upper limit is red, under its lower one blue,
+  the name of a row with such a value bold. A double click or Enter opens its code (OnOpen). Hints tell what a column counts and a value's limits. Run / Run on Unit ask the IDE
   to compute them (OnRun), Options opens their page of Environment Options (OnOptions), Export
   writes them as HTML or CSV, Copy a row's values. A view made once (TSdView), docked by the IDE: its
   tool bar goes to its panel of the dock (TSdDockPanel.ToolBar), the dock's commands to the end of its
-  menu (TMainForm.AddDockItems). }
+  menu (TAppBuilder.AddDockItems). }
 
 interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, ToolWin,
-  Menus, ActnList, Clipbrd, SdUI, SdIcons, SdMetrics, SdBaseView;
+  Menus, ActnList, Clipbrd, SdUI, SdIcons, SdMetrics, SdBaseView, SdTreeList;
 
 type
   { UnitOnly: Run on Unit - the file shown, else the active project }
   TMetricRunEvent = procedure(Sender: TObject; UnitOnly: Boolean) of object;
-  TMetricOpenEvent = procedure(Sender: TObject; const FileName: string; Line: Integer) of object;
+  TMetricOpenEvent = TSdOpenEvent;
 
   TMetricsView = class(TSdView)
     Bar: TToolBar;
@@ -78,29 +77,19 @@ type
       X, Y: Integer);
   private
     FRoot: TMetricNode;
-    FGlyphs: TImageList;               // the rows' state images: closed, open
+    FTree: TSdTreeList;                // the rows of FRoot
     FSettings: TMetricSettings;
     FIds: TMetricIds;                  // the columns: the metrics that are on
     FCols: array of TMetricId;         // the metric of each column after the first
-    FSortCol: Integer;                 // -1 none, 0 the names, else a metric's column
-    FSortDesc: Boolean;
     FCanRun, FCanRunUnit: Boolean;
-    FGlyphHit: Boolean;                // the last press was on a row's glyph (no double click then)
     FOnRun: TMetricRunEvent;
     FOnOpen: TMetricOpenEvent;
     FOnOptions: TNotifyEvent;
     function NodeAt(Item: TListItem): TMetricNode;
     function SelectedNode: TMetricNode;
-    function Shown(N: TMetricNode): Boolean;
-    procedure Fill;
     procedure MakeColumns;
-    procedure ShowSortMark;
-    procedure SetOpened(N: TMetricNode; Opened, Below: Boolean);
-    procedure Toggle(N: TMetricNode);
     procedure ExportResults;
     function RowText(N: TMetricNode): string;
-    { the hint of a point of the list (client coordinates): a column's header or a value; False none }
-    function HintAt(P: TPoint; out Text: string; out Area: TRect): Boolean;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -138,85 +127,125 @@ const
   LevelIcons: array[TMetricLevel] of TSdIcon = (iiProcedure, iiClass, iiUnit, iiProject);
 
 type
-  { the list's hints - a column's header, a value of a row -, and its rows again when its window is made
-    again: the VCL keeps the items over a new window (a view docked or floated) but not their indents }
-  THintHook = class(TUIWindowHook)
+  { the tree of the metrics in the list }
+  TMetricTree = class(TSdTreeList)
   private
     FView: TMetricsView;
   protected
-    procedure Hook(var Message: TMessage); override;
+    function ChildCount(Node: TObject): Integer; override;
+    function Child(Node: TObject; I: Integer): TObject; override;
+    function ParentOf(Node: TObject): TObject; override;
+    function Opened(Node: TObject): Boolean; override;
+    procedure SetOpened(Node: TObject; Value: Boolean); override;
+    function RowShown(Node: TObject): Boolean; override;
+    procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    procedure SortTree(Col: Integer; Desc: Boolean); override;
+    function ColumnHint(Col: Integer): string; override;
+    function CellHint(Node: TObject; Col: Integer): string; override;
   end;
 
-var
-  RefillMessage: UINT;
-
-procedure THintHook.Hook(var Message: TMessage);
-var
-  Text: string;
-  Area: TRect;
+function TMetricTree.ChildCount(Node: TObject): Integer;
 begin
-  if Message.Msg = WM_CREATE then
-  begin
-    FOldProc(Message);
-    { the items come back after the window is made: the rows again once they are there }
-    PostMessage(FControl.Handle, RefillMessage, 0, 0);
-    Exit;
-  end;
-  if (Message.Msg = RefillMessage) and (RefillMessage <> 0) then
-  begin
-    FView.Fill;
-    Exit;
-  end;
-  if Message.Msg = CM_HINTSHOW then
-    with TCMHintShow(Message).HintInfo^ do
-    begin
-      if FView.HintAt(CursorPos, Text, Area) then
-      begin
-        HintStr := Text;
-        CursorRect := Area;
-        Message.Result := 0;
-      end
-      else
-        Message.Result := 1;
-      Exit;
-    end;
-  FOldProc(Message);
+  Result := TMetricNode(Node).Count;
+end;
+
+function TMetricTree.Child(Node: TObject; I: Integer): TObject;
+begin
+  Result := TMetricNode(Node).Child(I);
+end;
+
+function TMetricTree.ParentOf(Node: TObject): TObject;
+begin
+  Result := TMetricNode(Node).Parent;
+end;
+
+function TMetricTree.Opened(Node: TObject): Boolean;
+begin
+  Result := TMetricNode(Node).Tag and OpenedTag <> 0;
+end;
+
+procedure TMetricTree.SetOpened(Node: TObject; Value: Boolean);
+begin
+  with TMetricNode(Node) do
+    if Value then Tag := Tag or OpenedTag else Tag := Tag and not OpenedTag;
+end;
+
+{ a row is shown unless Only Outside Limits hides it: nothing outside its limits in it or below it }
+function TMetricTree.RowShown(Node: TObject): Boolean;
+var
+  N: TMetricNode;
+begin
+  N := TMetricNode(Node);
+  Result := not FView.aMetOutside.Checked or (N.Level = mlProject) or TreeOutside(N, FView.FSettings, FView.FIds);
+end;
+
+procedure TMetricTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
+var
+  N: TMetricNode;
+  K: Integer;
+begin
+  N := TMetricNode(Node);
+  Caption := N.Name;
+  Image := IconIndex(LevelIcons[N.Level]);
+  for K := 0 to High(FView.FCols) do
+    if FView.FCols[K] in N.Has then Cells.Add(MetricValueText(FView.FCols[K], N.Values[FView.FCols[K]]))
+    else Cells.Add('');
+end;
+
+procedure TMetricTree.SortTree(Col: Integer; Desc: Boolean);
+begin
+  if Root = nil then Exit;
+  if Col = 0 then SortMetricTree(TMetricNode(Root), miLOC, True, Desc)
+  else if Col <= Length(FView.FCols) then SortMetricTree(TMetricNode(Root), FView.FCols[Col - 1], False, Desc);
+end;
+
+{ a column's header: what it counts }
+function TMetricTree.ColumnHint(Col: Integer): string;
+var
+  M: TMetricId;
+begin
+  Result := '';
+  if Col > Length(FView.FCols) then Exit;
+  M := FView.FCols[Col - 1];
+  Result := MetricDefs[M].Name + #13#10 + MetricDefs[M].Hint;
+end;
+
+{ a value: the metric, its limits, how a value of a level above was made }
+function TMetricTree.CellHint(Node: TObject; Col: Integer): string;
+var
+  N: TMetricNode;
+  M: TMetricId;
+  S: TMetricSetting;
+begin
+  Result := '';
+  if Col > Length(FView.FCols) then Exit;
+  N := TMetricNode(Node);
+  M := FView.FCols[Col - 1];
+  if not (M in N.Has) then Exit;
+  S := FView.FSettings[M];
+  Result := MetricDefs[M].Name + ': ' + MetricValueText(M, N.Values[M]);
+  if not (N.Level in MetricDefs[M].Levels) then
+    Result := Result + ' (' + LowerCase(MetricAggrNames[S.Aggr]) + ' of the ' +
+      LowerCase(MetricLevelNames[mlRoutine]) + 's, classes or units below)';
+  if MetricCellOutside(N, M, FView.FSettings) > 0 then Result := Result + #13#10 + 'Over the upper limit: ' + MetricValueText(M, S.Upper)
+  else if MetricCellOutside(N, M, FView.FSettings) < 0 then Result := Result + #13#10 + 'Under the lower limit: ' + MetricValueText(M, S.Lower);
 end;
 
 constructor TMetricsView.Create(AOwner: TComponent);
-
-  procedure AddGlyph(Icon: TSdIcon);
-  var
-    H: HICON;
-  begin
-    H := ImageList_GetIcon(IconList.Handle, IconIndex(Icon), ILD_NORMAL);
-    ImageList_AddIcon(FGlyphs.Handle, H);
-    DestroyIcon(H);
-  end;
-
 begin
   inherited Create(AOwner);
-  MetricList.SmallImages := IconList;
-  { the glyphs of a row with children, closed and open: IconList's images, their alpha kept }
-  FGlyphs := TImageList.Create(Self);
-  FGlyphs.Handle := ImageList_Create(16, 16, ILC_COLOR32, 2, 0);
-  AddGlyph(iiNodeCollapsed);
-  AddGlyph(iiNodeExpanded);
-  MetricList.StateImages := FGlyphs;
-  THintHook.Create(MetricList, True).FView := Self;
-  MetricList.ShowHint := True;
-  MetricList.Hint := ' ';
-  FSortCol := -1;
+  FTree := TMetricTree.Create(MetricList);
+  TMetricTree(FTree).FView := Self;
   FSettings := MetricDefaults;
   MakeColumns;
 end;
 
 destructor TMetricsView.Destroy;
 begin
+  FTree.Free;
   FRoot.Free;
   inherited Destroy;
 end;
-
 
 { --- the rows --- }
 
@@ -230,16 +259,11 @@ begin
   Result := NodeAt(MetricList.Selected);
 end;
 
-{ a row is shown unless Only Outside Limits hides it: nothing outside its limits in it or below it }
-function TMetricsView.Shown(N: TMetricNode): Boolean;
-begin
-  Result := not aMetOutside.Checked or (N.Level = mlProject) or TreeOutside(N, FSettings, FIds);
-end;
-
 procedure TMetricsView.MakeColumns;
 var
   M: TMetricId;
-  C: TListColumn;
+  I: Integer;
+  Captions: array of string;
 begin
   FIds := [];
   SetLength(FCols, 0);
@@ -250,129 +274,19 @@ begin
       SetLength(FCols, Length(FCols) + 1);
       FCols[High(FCols)] := M;
     end;
-  MetricList.Columns.BeginUpdate;
-  try
-    if MetricList.Columns.Count = 0 then
-    begin
-      C := MetricList.Columns.Add;
-      C.Caption := 'Name';
-      C.Width := 280;
-    end;
-    while MetricList.Columns.Count > Length(FCols) + 1 do
-      MetricList.Columns.Delete(MetricList.Columns.Count - 1);
-    while MetricList.Columns.Count < Length(FCols) + 1 do
-    begin
-      C := MetricList.Columns.Add;
-      C.Alignment := taRightJustify;
-    end;
-  finally
-    MetricList.Columns.EndUpdate;
-  end;
-end;
-
-procedure TMetricsView.Fill;
-var
-  Keep: TMetricNode;
-  Widths: array of Integer;
-  DC: HDC;
-  OldFont: HGDIOBJ;
-  I: Integer;
-
-  procedure AddRow(N: TMetricNode; Depth: Integer);
-  var
-    It: TListItem;
-    K, W: Integer;
-    S: string;
-  begin
-    if not Shown(N) then Exit;
-    It := MetricList.Items.Add;
-    It.Caption := N.Name;
-    It.Data := N;
-    It.ImageIndex := IconIndex(LevelIcons[N.Level]);
-    It.Indent := Depth;
-    if N.Count = 0 then It.StateIndex := -1
-    else if N.Tag and OpenedTag <> 0 then It.StateIndex := 1
-    else It.StateIndex := 0;
-    for K := 0 to High(FCols) do
-    begin
-      if FCols[K] in N.Has then S := MetricValueText(FCols[K], N.Values[FCols[K]]) else S := '';
-      It.SubItems.Add(S);
-      W := UITextWidth(DC, S);
-      if W > Widths[K] then Widths[K] := W;
-    end;
-    if N = Keep then UIChooseItem(It, False);
-    if N.Tag and OpenedTag <> 0 then
-      for K := 0 to N.Count - 1 do AddRow(N.Child(K), Depth + 1);
-  end;
-
-begin
-  Keep := SelectedNode;
-  SetLength(Widths, Length(FCols));
-  DC := GetDC(0);
-  OldFont := SelectObject(DC, MetricList.Font.Handle);
-  try
-    for I := 0 to High(FCols) do Widths[I] := UITextWidth(DC, MetricDefs[FCols[I]].Id);
-    MetricList.Items.BeginUpdate;
-    try
-      MetricList.Items.Clear;
-      if FRoot <> nil then AddRow(FRoot, 0);
-    finally
-      MetricList.Items.EndUpdate;
-    end;
-  finally
-    SelectObject(DC, OldFont);
-    ReleaseDC(0, DC);
-  end;
-  { the metrics' columns as wide as their widest text, the sort mark's room included }
-  for I := 0 to High(FCols) do
-  begin
-    MetricList.Columns[I + 1].Caption := MetricDefs[FCols[I]].Id;
-    MetricList.Columns[I + 1].Width := Widths[I] + 28;
-  end;
-  ShowSortMark;
-  if MetricList.Selected <> nil then MetricList.Selected.MakeVisible(False);
-end;
-
-{ the header's arrow on the sorted column (Common Controls 6) }
-procedure TMetricsView.ShowSortMark;
-const
-  HDF_SORTDOWN = $0200;
-  HDF_SORTUP = $0400;
-var
-  H: HWND;
-  I: Integer;
-  Item: THDItem;
-begin
-  if not MetricList.HandleAllocated then Exit;
-  H := ListView_GetHeader(MetricList.Handle);
-  if H = 0 then Exit;
-  for I := 0 to Header_GetItemCount(H) - 1 do
-  begin
-    FillChar(Item, SizeOf(Item), 0);
-    Item.Mask := HDI_FORMAT;
-    if not Header_GetItem(H, I, Item) then Continue;
-    Item.fmt := Item.fmt and not (HDF_SORTUP or HDF_SORTDOWN);
-    if I = FSortCol then
-      if FSortDesc then Item.fmt := Item.fmt or HDF_SORTDOWN else Item.fmt := Item.fmt or HDF_SORTUP;
-    Header_SetItem(H, I, Item);
-  end;
+  SetLength(Captions, Length(FCols));
+  for I := 0 to High(FCols) do Captions[I] := MetricDefs[FCols[I]].Id;
+  FTree.SetColumns(Captions);
 end;
 
 procedure TMetricsView.ShowResults(Root: TMetricNode; const Settings: TMetricSettings);
 begin
+  FTree.SetRoot(nil);
   if Root <> FRoot then FRoot.Free;
   FRoot := Root;
   FSettings := Settings;
   MakeColumns;
-  if FRoot <> nil then
-  begin
-    FRoot.Tag := OpenedTag;
-    if FSortCol > 0 then
-      if FSortCol <= Length(FCols) then SortMetricTree(FRoot, FCols[FSortCol - 1], False, FSortDesc)
-      else FSortCol := -1
-    else if FSortCol = 0 then SortMetricTree(FRoot, miLOC, True, FSortDesc);
-  end;
-  Fill;
+  FTree.SetRoot(FRoot);
 end;
 
 procedure TMetricsView.Clear;
@@ -440,24 +354,6 @@ begin
   end;
 end;
 
-{ --- opening and closing rows --- }
-
-procedure TMetricsView.SetOpened(N: TMetricNode; Opened, Below: Boolean);
-var
-  I: Integer;
-begin
-  if Opened then N.Tag := N.Tag or OpenedTag else N.Tag := N.Tag and not OpenedTag;
-  if Below then
-    for I := 0 to N.Count - 1 do SetOpened(N.Child(I), Opened, True);
-end;
-
-procedure TMetricsView.Toggle(N: TMetricNode);
-begin
-  if (N = nil) or (N.Count = 0) then Exit;
-  SetOpened(N, N.Tag and OpenedTag = 0, False);
-  Fill;
-end;
-
 { the name bold when the row has a value outside its limits }
 procedure TMetricsView.MetricListCustomDrawItem(Sender: TCustomListView; Item: TListItem;
   State: TCustomDrawState; var DefaultDraw: Boolean);
@@ -501,131 +397,24 @@ end;
 
 procedure TMetricsView.MetricListMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
-var
-  It: TListItem;
 begin
-  FGlyphHit := False;
-  if Button <> mbLeft then Exit;
-  It := MetricList.GetItemAt(X, Y);
-  if It = nil then Exit;
-  if htOnStateIcon in MetricList.GetHitTestInfoAt(X, Y) then
-  begin
-    FGlyphHit := True;
-    Toggle(NodeAt(It));
-  end;
+  FTree.MouseDown(Button, X, Y);
 end;
 
 procedure TMetricsView.MetricListDblClick(Sender: TObject);
 begin
-  if not FGlyphHit then RunCommand(aMetGoto);
-  FGlyphHit := False;
+  if FTree.DblClickOpens then RunCommand(aMetGoto);
 end;
 
 procedure TMetricsView.MetricListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-var
-  N: TMetricNode;
-  I: Integer;
 begin
-  N := SelectedNode;
-  case Key of
-    VK_RETURN: RunCommand(aMetGoto);
-    VK_RIGHT, VK_ADD:
-      if (N <> nil) and (N.Count > 0) then
-      begin
-        if N.Tag and OpenedTag = 0 then Toggle(N)
-        else if (Key = VK_RIGHT) and (MetricList.Selected.Index + 1 < MetricList.Items.Count) then
-        begin
-          UIChooseItem(MetricList.Items[MetricList.Selected.Index + 1]);
-        end;
-      end
-      else if Key = VK_ADD then Key := 0;
-    VK_LEFT, VK_SUBTRACT:
-      if N <> nil then
-        if (N.Count > 0) and (N.Tag and OpenedTag <> 0) then Toggle(N)
-        else if (Key = VK_LEFT) and (N.Parent <> nil) then
-          for I := 0 to MetricList.Items.Count - 1 do
-            if NodeAt(MetricList.Items[I]) = N.Parent then
-            begin
-              UIChooseItem(MetricList.Items[I]);
-              Break;
-            end;
-  else
-    Exit;
-  end;
-  Key := 0;
+  CommandKey(Key, Shift, False, aMetGoto, nil, nil);
+  if Key <> 0 then FTree.KeyDown(Key);
 end;
 
-{ a column's header: the rows sorted by it, the names A to Z first, the values highest first; again
-  the other way }
 procedure TMetricsView.MetricListColumnClick(Sender: TObject; Column: TListColumn);
 begin
-  if FRoot = nil then Exit;
-  if Column.Index = FSortCol then FSortDesc := not FSortDesc
-  else
-  begin
-    FSortCol := Column.Index;
-    FSortDesc := Column.Index > 0;
-  end;
-  if FSortCol = 0 then SortMetricTree(FRoot, miLOC, True, FSortDesc)
-  else SortMetricTree(FRoot, FCols[FSortCol - 1], False, FSortDesc);
-  Fill;
-end;
-
-function TMetricsView.HintAt(P: TPoint; out Text: string; out Area: TRect): Boolean;
-var
-  H: HWND;
-  HR: TRect;
-  I, Col: Integer;
-  Info: TLVHitTestInfo;
-  N: TMetricNode;
-  M: TMetricId;
-  S: TMetricSetting;
-begin
-  Result := False;
-  Text := '';
-  if not MetricList.HandleAllocated then Exit;
-  { a column's header: what it counts }
-  H := ListView_GetHeader(MetricList.Handle);
-  if (H <> 0) and IsWindowVisible(H) then
-  begin
-    GetWindowRect(H, HR);
-    HR.TopLeft := MetricList.ScreenToClient(HR.TopLeft);
-    HR.BottomRight := MetricList.ScreenToClient(HR.BottomRight);
-    if PtInRect(HR, P) then
-    begin
-      for I := 1 to Header_GetItemCount(H) - 1 do
-      begin
-        Header_GetItemRect(H, I, @Area);
-        OffsetRect(Area, HR.Left, HR.Top);
-        if PtInRect(Area, P) and (I <= Length(FCols)) then
-        begin
-          M := FCols[I - 1];
-          Text := MetricDefs[M].Name + #13#10 + MetricDefs[M].Hint;
-          Result := True;
-          Exit;
-        end;
-      end;
-      Exit;
-    end;
-  end;
-  { a value: the metric, its limits, how a value of a level above was made }
-  FillChar(Info, SizeOf(Info), 0);
-  Info.pt := P;
-  if ListView_SubItemHitTest(MetricList.Handle, @Info) < 0 then Exit;
-  Col := Info.iSubItem;
-  if (Info.iItem < 0) or (Col < 1) or (Col > Length(FCols)) then Exit;
-  N := NodeAt(MetricList.Items[Info.iItem]);
-  M := FCols[Col - 1];
-  if (N = nil) or not (M in N.Has) then Exit;
-  S := FSettings[M];
-  Text := MetricDefs[M].Name + ': ' + MetricValueText(M, N.Values[M]);
-  if not (N.Level in MetricDefs[M].Levels) then
-    Text := Text + ' (' + LowerCase(MetricAggrNames[S.Aggr]) + ' of the ' +
-      LowerCase(MetricLevelNames[mlRoutine]) + 's, classes or units below)';
-  if MetricCellOutside(N, M, FSettings) > 0 then Text := Text + #13#10 + 'Over the upper limit: ' + MetricValueText(M, S.Upper)
-  else if MetricCellOutside(N, M, FSettings) < 0 then Text := Text + #13#10 + 'Under the lower limit: ' + MetricValueText(M, S.Lower);
-  ListView_GetSubItemRect(MetricList.Handle, Info.iItem, Col, LVIR_BOUNDS, @Area);
-  Result := True;
+  FTree.ColumnClick(Column);
 end;
 
 { --- the commands --- }
@@ -691,17 +480,13 @@ begin
   end
   else if (Sender = aMetExpand) or (Sender = aMetCollapse) then
   begin
-    if FRoot = nil then Exit;
-    SetOpened(FRoot, Sender = aMetExpand, True);
-    FRoot.Tag := OpenedTag;
-    Fill;
+    FTree.OpenAll(Sender = aMetExpand);
   end
   else if Sender = aMetOutside then
   begin
     aMetOutside.Checked := not aMetOutside.Checked;
     { what is outside the limits is shown opened }
-    if aMetOutside.Checked and (FRoot <> nil) then SetOpened(FRoot, True, True);
-    Fill;
+    if aMetOutside.Checked then FTree.OpenAll(True) else FTree.Fill;
   end
   else if Sender = aMetExport then
     ExportResults
@@ -718,6 +503,4 @@ begin
     if SelectedNode <> nil then Clipboard.AsText := RowText(SelectedNode);
 end;
 
-initialization
-  RefillMessage := RegisterWindowMessage('D6Studio.MetricsRefill');
 end.

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -192,8 +192,8 @@ end;
 
 function TAiRemoteBackend.ModelName: string;
 begin
-  Result := Trim(Setting('Model', DefaultModel));
-  if Result = '' then Result := DefaultModel;
+  Result := Trim(Setting('Model', Provider.DefaultModel));
+  if Result = '' then Result := Provider.DefaultModel;
 end;
 
 function TAiRemoteBackend.Effort: string;
@@ -214,9 +214,9 @@ end;
 
 function TAiRemoteBackend.BaseUrl: string;
 begin
-  Result := Trim(Setting('BaseUrl', DefaultBaseUrl));
-  if Result = '' then Result := DefaultBaseUrl;
-  while (Result <> '') and (Result[Length(Result)] = '/') do SetLength(Result, Length(Result) - 1);
+  Result := Trim(Setting('BaseUrl', Provider.DefaultBaseUrl));
+  if Result = '' then Result := Provider.DefaultBaseUrl;
+  Result := TrimUrl(Result);
 end;
 
 procedure TAiRemoteBackend.Cancel;

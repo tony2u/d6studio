@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDesignEnv;
 
-{ D7 Studio - the IDE side of Borland's component designer framework.
+{ D6 Studio - the IDE side of Borland's component designer framework.
 
   Borland's design-time windows - the action list editor, the collection editor, the menu
   designer and everything else derived from DesignWindows.TDesignWindow - do not only talk to
@@ -97,7 +97,7 @@ type
 
   { The designer of the framework, the object ComponentDesigner.ActiveDesigner returns. Borland's
     TComponentDesigner brings most of IComponentDesigner; what it leaves to the framework (VCL,
-    CLX) is added here. D7 Studio's forms are not "roots" of this designer - they are designed
+    CLX) is added here. D6 Studio's forms are not "roots" of this designer - they are designed
     by TFormDesigner - so everything about roots is empty; the designer exists for the design
     windows, which need the environment and SetSelection. }
   TSdComponentDesigner = class(TComponentDesigner, IComponentDesigner, IInternalComponentDesigner)
@@ -257,7 +257,7 @@ begin
 end;
 
 { Registry key (HKEY_CURRENT_USER) under which design-time windows store their state: Delphi 7's,
-  which D7 Studio shares (SdDelphiDir.DelphiRegKey). }
+  which D6 Studio shares (SdDelphiDir.DelphiRegKey). }
 function TSdDesignEnvironment.GetBaseRegKey: string;
 begin
   Trace('GetBaseRegKey');

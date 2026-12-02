@@ -697,15 +697,15 @@ object EditorOptionsFrame: TEditorOptionsFrame
         Left = 9
         Top = 284
         Width = 620
-        Height = 69
-        Caption = ' Editor font '
+        Height = 114
+        Caption = ' Fonts '
         TabOrder = 3
         object dpLabel4: TLabel
           Left = 9
           Top = 18
-          Width = 34
+          Width = 66
           Height = 15
-          Caption = '&Font:'
+          Caption = 'Editor &font:'
           FocusControl = FontName
           Transparent = True
         end
@@ -723,6 +723,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Top = 36
           Width = 217
           Height = 24
+          Hint = 'The font of the code editor; (Default) is Courier New'
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 0
@@ -733,22 +734,10 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Top = 36
           Width = 74
           Height = 24
+          Hint = 'The size of the code editor font; (Default) is 10'
+          Style = csDropDownList
           ItemHeight = 0
           TabOrder = 1
-          Items.Strings = (
-            '6'
-            '7'
-            '8'
-            '9'
-            '10'
-            '11'
-            '12'
-            '13'
-            '14'
-            '16'
-            '18'
-            '20'
-            '24')
           OnChange = FontChanged
         end
         object FontSample: TPanel
@@ -761,6 +750,65 @@ object EditorOptionsFrame: TEditorOptionsFrame
           ParentColor = True
           TabOrder = 2
           object shpFontSample: TShape
+            Left = 0
+            Top = 0
+            Width = 281
+            Height = 42
+            Align = alClient
+            Brush.Style = bsClear
+            Pen.Color = clBtnShadow
+          end
+        end
+        object lbPreviewFont: TLabel
+          Left = 9
+          Top = 63
+          Width = 129
+          Height = 15
+          Caption = 'Markdown preview font:'
+          FocusControl = PreviewFontName
+          Transparent = True
+        end
+        object lbPreviewFontSize: TLabel
+          Left = 238
+          Top = 63
+          Width = 23
+          Height = 15
+          Caption = 'Size:'
+          FocusControl = PreviewFontSize
+          Transparent = True
+        end
+        object PreviewFontName: TComboBox
+          Left = 9
+          Top = 81
+          Width = 217
+          Height = 24
+          Hint = 'The font of the Markdown preview; (Default) is the user interface font'
+          Style = csDropDownList
+          ItemHeight = 0
+          TabOrder = 3
+          OnChange = FontChanged
+        end
+        object PreviewFontSize: TComboBox
+          Left = 238
+          Top = 81
+          Width = 74
+          Height = 24
+          Hint = 'The size of the Markdown preview font; (Default) is 11'
+          Style = csDropDownList
+          ItemHeight = 0
+          TabOrder = 4
+          OnChange = FontChanged
+        end
+        object PreviewSample: TPanel
+          Left = 330
+          Top = 63
+          Width = 281
+          Height = 42
+          BevelOuter = bvNone
+          Caption = 'AaBbYyZz'
+          ParentColor = True
+          TabOrder = 5
+          object shpPreviewSample: TShape
             Left = 0
             Top = 0
             Width = 281
@@ -1331,9 +1379,8 @@ object EditorOptionsFrame: TEditorOptionsFrame
         AutoSize = False
         Caption = 
           'Smart indent and Block completion work in Pascal files with Auto' +
-          ' indent (Source Options). The commands - Line, Multiple Carets, E' +
-          'xpand Selection, Folding - are in the Edit menu, Zoom in the View' +
-          ' menu.'
+          ' indent (Source Options). The commands - Line, Selection, Foldin' +
+          'g - are in the Edit menu, the zoom on the page bar.'
         WordWrap = True
       end
       object gbTyping: TGroupBox

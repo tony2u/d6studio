@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFindInFilesDlg;
 
-{ D7 Studio - the Find in Files dialog (Search | Find in Files), and Replace in Files' (Search | Replace in Files):
+{ D6 Studio - the Find in Files dialog (Search | Find in Files), and Replace in Files' (Search | Replace in Files):
   the same dialog with the replacement's row, which Find in Files hides (the rows below it move up). }
 
 interface

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdChangeParamsDlg;
 
-{ D7 Studio - Change Parameters: a routine's parameters to add, remove, reorder and edit - name,
+{ D6 Studio - Change Parameters: a routine's parameters to add, remove, reorder and edit - name,
   type, kind (const, var, out), default value, and for a new one the value the calls pass -, the
   heading they make shown as it changes. }
 

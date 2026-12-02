@@ -1,0 +1,4 @@
+; Keys where F1 is the IDE's own command, not a topic: the code editor's Topic Search (the word at the cursor in
+; Delphi 7's language and VCL reference). A key: a form's or a control's class, or a class and a component's name.
+TEditControl
+TSciPeekView

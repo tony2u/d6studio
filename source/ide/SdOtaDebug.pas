@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaDebug;
 
-{ D7 Studio - the debugger of the Open Tools API: IOTADebuggerServices on the IDE's
+{ D6 Studio - the debugger of the Open Tools API: IOTADebuggerServices on the IDE's
   debugger (SdDebugUI's TDebugController and its TDebugger engine).
 
   * The breakpoints are the engine's (TDbgBreakpoint), each seen through one IOTABreakpoint made
@@ -29,12 +29,13 @@ unit SdOtaDebug;
     and nrStopped at one the program did not handle. The process's notifiers hear the threads and
     the modules that came and went, found at each stop, and their end with the session's. An object
     of a session that ended answers empty.
-  * Not done: remote debugging. }
+  * RemoteHost / HostName: the machine of D6 Studio Remote Debugger there - CreateProcess's ExeName is
+    the program's path on it. }
 
 interface
 
 uses
-  Windows, SysUtils, Classes, TlHelp32, ToolsAPI, SdOtaCore, SdDbgEngine, SdDebuggerOptions, SdDebugUI;
+  Windows, SysUtils, Classes, ToolsAPI, SdOtaCore, SdDbgEngine, SdDbgTarget, SdDebuggerOptions, SdDebugUI;
 
 type
   TSdOtaDebuggerServices = class(TAggregatedObject, IOTADebuggerServices)
@@ -966,13 +967,10 @@ begin
 end;
 
 function TSdOtaThread.GetContext: TContext;
-var
-  H: THandle;
 begin
   FillChar(Result, SizeOf(Result), 0);
   Result.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT or CONTEXT_DEBUG_REGISTERS;
-  H := GetHandle;
-  if (H = 0) or not Paused or not GetThreadContext(H, Result) then
+  if (Dbg = nil) or not Paused or not Dbg.ThreadContext(FId, Result) then
     FillChar(Result, SizeOf(Result), 0);
 end;
 
@@ -1742,33 +1740,27 @@ end;
 
 procedure TSdOtaDebuggerServices.AttachProcess(Pid: Integer; const RemoteHost: string);
 begin
-  if (OtaHost <> nil) and (RemoteHost = '') then OtaHost.DebugAttach(Pid);
+  if OtaHost <> nil then OtaHost.DebugAttach(Pid, RemoteHost);
 end;
 
 { Delphi 7's (measured): the program stops at its main block's begin; the expert runs it on }
 procedure TSdOtaDebuggerServices.CreateProcess(const ExeName, Args: string; const RemoteHost: string);
 begin
-  if (OtaHost <> nil) and (RemoteHost = '') then OtaHost.DebugRun(ExeName, Args);
+  if OtaHost <> nil then OtaHost.DebugRun(ExeName, Args, RemoteHost);
 end;
 
 procedure TSdOtaDebuggerServices.EnumerateRunningProcesses(Callback: TEnumerateProcessesCallback;
   Param: Pointer; const HostName: string);
 var
-  Snap: THandle;
-  PE: TProcessEntry32;
+  List: TDbgProcessList;
+  I: Integer;
+  About, Error: string;
 begin
-  if not Assigned(Callback) or (HostName <> '') then Exit;
-  Snap := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if Snap = INVALID_HANDLE_VALUE then Exit;
-  try
-    PE.dwSize := SizeOf(PE);
-    if Process32First(Snap, PE) then
-      repeat
-        Callback(PE.th32ProcessID, PE.szExeFile, Param);
-      until not Process32Next(Snap, PE);
-  finally
-    CloseHandle(Snap);
-  end;
+  if not Assigned(Callback) then Exit;
+  { HostName: the processes of D6 Studio Remote Debugger's machine there }
+  if HostName = '' then List := LocalProcesses
+  else if (OtaHost = nil) or not OtaHost.Debug.MachineProcesses(HostName, List, About, Error) then Exit;
+  for I := 0 to High(List) do Callback(List[I].Pid, List[I].Name, Param);
 end;
 
 function TSdOtaDebuggerServices.GetAddressBkptCount: Integer;

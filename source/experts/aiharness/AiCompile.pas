@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -29,24 +29,34 @@ unit AiCompile;
   compiled from changes that were undone since is not used. dcc32 runs in the project's folder,
   so the relative paths of the .cfg stay right. dcc32 reads its files and arguments in the
   system code page: the paths it gets are the short (8.3) ones when they hold other characters
-  (the IDE's strings are UTF-8 in D7 Studio), and the files written for it are in the system
+  (the IDE's strings are UTF-8 in D6 Studio), and the files written for it are in the system
   code page; the names it prints are mapped back. Files with unsaved changes that the project
   file does not name (include files, units found on the search path) are compiled from disk; the
   result says so.
   The compiler runs in the worker thread (the IDE stays responsive); the IDE's parts run in the
-  main thread. The messages also go to the IDE's Messages view, in the group "AI Harness". }
+  main thread. The messages also go to the IDE's Messages view, in the group "AI Harness".
+  A project file that is not open is compiled from disk the same way.
+
+  build_project builds an open project with the IDE's own compiler into the project's own output
+  (Project | Compile, Project | Build); when that fails, the compile above gives the messages with
+  file and line, which the IDE's builder does not hand to an expert. }
 
 interface
 
-uses SdOtaD7,
-  AiCore;
+uses
+  ToolsAPI, AiCore;
 
 procedure AddCompileTools(List: TAiToolList);
+
+{ builds P with the IDE's compiler into its own output - a make, or with Full a build of every unit -
+  as Project | Compile and Project | Build do; True when it succeeded. Output: the file the build
+  writes; Note: what became of it. Main thread. }
+function BuildInIde(P: IOTAProject; Full: Boolean; out Output, Note: string): Boolean;
 
 implementation
 
 uses
-  Windows, SysUtils, Classes, ToolsAPI, AiJson, AiText, AiIde, AiCompileCore, AiProcess;
+  Windows, SysUtils, Classes, AiJson, AiText, AiIde, AiCompileCore, AiProcess;
 
 const
   GroupName = 'AI Harness';
@@ -89,9 +99,40 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
+  { the IDE's build into the project's output; the compile tool's messages when it fails }
+  TBuildTool = class(TCompileTool)
+  private
+    FBuilt: Boolean;
+    FOutputFile: string;
+    FOutputNote: string;
+    procedure Build;
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function IsChange: Boolean; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
 procedure AddCompileTools(List: TAiToolList);
 begin
   List.Add(TCompileTool.Create);
+  List.Add(TBuildTool.Create);
+end;
+
+function BuildInIde(P: IOTAProject; Full: Boolean; out Output, Note: string): Boolean;
+var
+  Before: Integer;
+  Mode: TOTACompileMode;
+begin
+  Output := ProjectOutputFile(P);
+  Before := FileAge(Output);
+  if Full then Mode := cmOTABuild else Mode := cmOTAMake;
+  Result := P.ProjectBuilder.BuildProject(Mode, False, True);
+  if not FileExists(Output) then Note := 'it is not there'
+  else if FileAge(Output) <> Before then Note := 'written now'
+  else Note := 'up to date, not written again';
 end;
 
 procedure DeleteTree(const Dir: string);
@@ -311,13 +352,14 @@ begin
   Result := 'Compiles a project (the active one by default) with Delphi 6''s command-line compiler and returns its ' +
     'errors, warnings and hints with file and line. It compiles what the editor holds, unsaved changes included, ' +
     'and writes the program and the .dcu files to a scratch folder: the project''s own output folders and files ' +
-    'are not touched. Call it after you change code to check the change, and fix what it reports.';
+    'are not touched. A project file that is not open in the IDE is compiled from disk. Call it after you change ' +
+    'code to check the change, and fix what it reports. To make the program itself, use build_project.';
 end;
 
 procedure TCompileTool.DefineInput(Schema: TJson);
 begin
   SchemaProp(Schema, 'project', 'string', 'The project''s file or name, for a project of the group that is not the ' +
-    'active one.', False);
+    'active one, or the path of a project file (.dpr, .dpk) that is not open.', False);
   SchemaProp(Schema, 'show_in_ide', 'boolean', 'Also list the messages in the IDE''s Messages view (default true).', False);
 end;
 
@@ -383,13 +425,23 @@ begin
   FFound.Clear;
   FNotIncluded.Clear;
   FIncluded := 0;
-  P := FindProject(Utf8ToIde(FInput.Str('project')));
-  if P = nil then
+  P := FindProject(ArgIde(FInput, 'project'));
+  if P <> nil then FProjFile := P.FileName
+  else
   begin
-    FProblem := 'No such project is open.';
-    Exit;
+    { a project file that is not open: compiled from disk }
+    FProjFile := ArgPath(FInput, 'project');
+    if FProjFile = '' then
+    begin
+      FProblem := 'No project is open: give the path of a project file (project), or open it with open_project.';
+      Exit;
+    end;
+    if not FileExists(FProjFile) then
+    begin
+      FProblem := 'No such project is open, and there is no project file ' + IdeToUtf8(FProjFile) + '.';
+      Exit;
+    end;
   end;
-  FProjFile := P.FileName;
   Ext := LowerCase(ExtractFileExt(FProjFile));
   if (Ext <> '.dpr') and (Ext <> '.dpk') then
   begin
@@ -524,7 +576,8 @@ var
   B: TStringList;
   I, Errors, Warnings, Hints: Integer;
   M: TAiCompilerMessage;
-  Tail: string;
+  Ref: Pointer;
+  Tail, ResFile: string;
 begin
   Msgs := TAiCompilerMessages.Create;
   B := TStringList.Create;
@@ -569,6 +622,10 @@ begin
       if M.FileName <> '' then B.Add(Format('%s(%d): %s: %s', [DisplayPath(M.FileName), M.Line, M.Kind, M.Text]))
       else B.Add(M.Kind + ': ' + M.Text);
     end;
+    ResFile := ChangeFileExt(FProjFile, '.res');
+    if (FExitCode <> 0) and not FileExists(ResFile) and
+      (Pos(LowerCase(ExtractFileName(ResFile)), LowerCase(SystemToIde(FOutput))) > 0) then
+      B.Add(ExtractFileName(ResFile) + ' is missing: the IDE writes it when it builds the project (build_project).');
     if (FExitCode <> 0) and (Msgs.Count = 0) then
     begin
       Tail := Trim(SystemToIde(FOutput));
@@ -583,6 +640,99 @@ begin
     B.Free;
     Msgs.Free;
   end;
+end;
+
+{ ---------------------------------------------------------------- build_project }
+
+function TBuildTool.Name: string;
+begin
+  Result := 'build_project';
+end;
+
+function TBuildTool.Description: string;
+begin
+  Result := 'Builds a project open in the IDE (the active one by default) with the IDE''s own compiler, as Project | ' +
+    'Compile (mode make) and Project | Build (mode build) do: unsaved changes included, into the project''s own ' +
+    'output folder - its program (.exe), library (.dll) or package (.bpl). Returns whether it succeeded and the ' +
+    'file it wrote; when it fails, the errors with file and line. Use it when the developer wants the program ' +
+    'itself; run_program builds before it runs. To check a change, compile_project is enough. The user is asked ' +
+    'to approve it.';
+end;
+
+procedure TBuildTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'project', 'string', 'The project''s file or name, for a project of the group that is not the ' +
+    'active one.', False);
+  SchemaEnum(Schema, 'mode', 'make|build', 'make (default): the units changed since the last build; build: every ' +
+    'unit.', False);
+end;
+
+function TBuildTool.IsChange: Boolean;
+begin
+  Result := True;
+end;
+
+function TBuildTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+var
+  P: IOTAProject;
+begin
+  Result := ProjectArgOrFail(Input, Res, P);
+  if not Result then Exit;
+  Change.IsAction := True;
+  Change.FileName := P.FileName;
+  if Input.Str('mode') = 'build' then Change.Title := 'Build ' + DisplayPath(P.FileName) + ' (every unit)'
+  else Change.Title := 'Compile ' + DisplayPath(P.FileName);
+  Change.After := 'Writes ' + ProjectOutputFile(P);
+end;
+
+{ main thread: the IDE's build }
+procedure TBuildTool.Build;
+var
+  P: IOTAProject;
+  Problem: string;
+begin
+  FBuilt := False;
+  if not ProjectArg(FInput, 'project', P, Problem) then
+  begin
+    FProblem := IdeToUtf8(Problem);
+    Exit;
+  end;
+  if DebugProcess <> nil then
+  begin
+    FProblem := 'The program runs under the debugger: end it first (debug_control with action reset).';
+    Exit;
+  end;
+  FProjFile := P.FileName;
+  FBuilt := BuildInIde(P, FInput.Str('mode') = 'build', FOutputFile, FOutputNote);
+end;
+
+procedure TBuildTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  Head: string;
+begin
+  FInput := Input;
+  FProblem := '';
+  Context.Status('Building the project ...');
+  Context.RunInMainThread(Build);
+  if FProblem <> '' then
+  begin
+    Res.Fail(FProblem);
+    Exit;
+  end;
+  if FBuilt then
+  begin
+    Res.Ok(IdeToUtf8(Format('Built %s. Its output: %s (%s).', [FProjFile, FOutputFile, FOutputNote])), 'built');
+    Exit;
+  end;
+  { the IDE's builder hands an expert no messages: the same sources compiled in the scratch folder give them }
+  inherited Execute(Context, Input, Res);
+  if not Res.IsError and (FExitCode = 0) then
+    Head := 'The IDE''s build failed, but the same sources compile in a scratch folder: the output file may be in ' +
+      'use (is the program running?) or its folder cannot be written. The IDE''s Messages view shows why.'#10
+  else
+    Head := 'The IDE''s build failed.'#10;
+  Res.Fail(Head + Res.Text);
+  Res.Summary := 'build failed';
 end;
 
 end.

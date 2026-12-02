@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -673,8 +673,8 @@ begin
         FCurInput := Call.Input;
         FCurResult := Res;
         FCurContext := Context;
-        FCurApproved := not Tool.IsChange;
-        if Tool.IsChange then TAiTurnThread(Thread).RunSync(DoApprove);
+        FCurApproved := not Tool.AsksFirst(Call.Input);
+        if not FCurApproved then TAiTurnThread(Thread).RunSync(DoApprove);
         if FCurApproved then
         begin
           if Tool.RunsInMainThread then TAiTurnThread(Thread).RunSync(DoExecute)

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit SdFindErrorDlg;
 
-{ D7 Studio - Delphi 7's Find Error, Search | Find Error: the
-  address of a run-time error ("Access violation at address 00452A1C"); D7 Studio shows the
+{ D6 Studio - Delphi 7's Find Error, Search | Find Error: the
+  address of a run-time error ("Access violation at address 00452A1C"); D6 Studio shows the
   source line of the program that contains it. ExecuteHistoryCombo runs it and Browse Symbol
   (the same shape: one combo box with a history list). }
 

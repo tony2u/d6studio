@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -107,6 +107,10 @@ type
 { the parts of an http(s) URL; False when it is not one }
 function SplitUrl(const Url: string; out Secure: Boolean; out Host: string; out Port: Integer;
   out Path: string): Boolean;
+{ an http(s) URL with a host and a valid port (SplitUrl) }
+function IsHttpUrl(const Url: string): Boolean;
+{ Url trimmed, without the slashes at its end }
+function TrimUrl(const Url: string): string;
 
 implementation
 
@@ -188,6 +192,21 @@ begin
   end;
   Host := Rest;
   Result := Host <> '';
+end;
+
+function IsHttpUrl(const Url: string): Boolean;
+var
+  Secure: Boolean;
+  Host, Path: string;
+  Port: Integer;
+begin
+  Result := SplitUrl(Url, Secure, Host, Port, Path);
+end;
+
+function TrimUrl(const Url: string): string;
+begin
+  Result := Trim(Url);
+  while (Result <> '') and (Result[Length(Result)] = '/') do SetLength(Result, Length(Result) - 1);
 end;
 
 procedure RaiseHttp(const What: string; Code: DWORD);

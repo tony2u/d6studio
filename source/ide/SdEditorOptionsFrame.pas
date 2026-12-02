@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,10 +9,10 @@
 
 unit SdEditorOptionsFrame;
 
-{ D7 Studio - Tools | Editor Options: Delphi 7's Editor Properties. The pages are Delphi's, laid out
+{ D6 Studio - Tools | Editor Options: Delphi 7's Editor Properties. The pages are Delphi's, laid out
   for the UI font: General, Source Options (per source file type), Display (with D7
   Studio's word wrap, line numbers, folding, change bars and the scroll bars' markers), Key
-  Mappings, Code Insight; and D7 Studio's own pages Color (the editor's colour themes), Highlighting
+  Mappings, Code Insight; and D6 Studio's own pages Color (the editor's colour themes), Highlighting
   and Typing. The values are SdEditorOptions'; the section edits a copy and gives it back with OK.
   A frame: the section Editor Options of the Options dialog (SdOptionsDlg), its pages without
   tabs.
@@ -115,6 +115,12 @@ type
     FontSample: TPanel;
     shpFontSample: TShape;
     gbEditorFont: TGroupBox;
+    lbPreviewFont: TLabel;
+    lbPreviewFontSize: TLabel;
+    PreviewFontName: TComboBox;
+    PreviewFontSize: TComboBox;
+    PreviewSample: TPanel;
+    shpPreviewSample: TShape;
     tsKeyMappings: TTabSheet;
     kmLabel1: TLabel;
     kmLabel2: TLabel;
@@ -256,6 +262,7 @@ type
     function InspectionBox(K: TInspection): TCheckBox;
     procedure LoadControls;
     procedure SaveControls;
+    procedure BoxFonts(var O: TEditorOptions);
     procedure ShowFileType(Index: Integer);
     procedure KeepFileType;
     procedure FillHighlighters;
@@ -477,6 +484,7 @@ procedure TEditorOptionsFrame.LoadOptions;
 var
   I: Integer;
   W: TSciWindow;
+  Fixed: TStringList;
 begin
   FOpts := EditorOptions;
   FOpts.FileTypes := Copy(EditorOptions.FileTypes, 0, Length(EditorOptions.FileTypes));
@@ -486,7 +494,14 @@ begin
   Emulations.Items.Clear;
   for I := 0 to High(KeymapNames) do Emulations.Items.Add(KeymapNames[I]);
   FillHighlighters;
-  FixedFonts(FontName.Items);
+  Fixed := TStringList.Create;
+  try
+    FixedFonts(Fixed);
+    FillFontChoice(FontName, FontSize, EditorFontSizes, Fixed);
+  finally
+    Fixed.Free;
+  end;
+  FillFontChoice(PreviewFontName, PreviewFontSize, PreviewFontSizes);
   FillElements;
   { the Color page's sample: an editor where Delphi's placeholder lies, showing the colours of
     the section; the completion list's sample over it }
@@ -530,8 +545,9 @@ end;
 
 procedure TEditorOptionsFrame.LoadControls;
 var
-  I: Integer;
+  I, N: Integer;
   K: TInspection;
+  S: string;
 begin
   FLoading := True;
   try
@@ -589,8 +605,11 @@ begin
     cbMinimapLayout.ItemIndex := Ord(FOpts.MinimapEntire);
     chkMinimapLarge.Checked := FOpts.MinimapLarge;
     cbMinimapChange(nil);
-    SetCombo(FontName, FOpts.FontName);
-    SetCombo(FontSize, IntToStr(FOpts.FontSize));
+    { the editor's font as "(Default)" while it is Delphi 7's (BoxFonts gives that back) }
+    if SameText(FOpts.FontName, EditorFontNameDefault) then S := '' else S := FOpts.FontName;
+    if FOpts.FontSize = EditorFontSizeDefault then N := 0 else N := FOpts.FontSize;
+    ShowFontChoice(FontName, FontSize, S, N);
+    ShowFontChoice(PreviewFontName, PreviewFontSize, FOpts.PreviewFontName, FOpts.PreviewFontSize);
     { Key Mappings }
     Emulations.ItemIndex := Emulations.Items.IndexOf(FOpts.Keymapping);
     { Color }
@@ -683,9 +702,7 @@ begin
   FOpts.Minimap := ComboValue(cbMinimap, MinimapItems, FOpts.Minimap);
   FOpts.MinimapEntire := cbMinimapLayout.ItemIndex = 1;
   FOpts.MinimapLarge := chkMinimapLarge.Checked;
-  if FontName.Text <> '' then FOpts.FontName := FontName.Text;
-  FOpts.FontSize := StrToIntDef(FontSize.Text, FOpts.FontSize);
-  if (FOpts.FontSize < 6) or (FOpts.FontSize > 72) then FOpts.FontSize := 10;
+  BoxFonts(FOpts);
   if Emulations.ItemIndex >= 0 then FOpts.Keymapping := Emulations.Items[Emulations.ItemIndex];
   FOpts.AutoComplete := cbCodeCompletion.Checked;
   FOpts.AutoParameters := cbCodeParameters.Checked;
@@ -750,7 +767,7 @@ begin
   end;
 end;
 
-{ the highlighter box: D7 Studio's own highlighters. (Delphi 7 also listed the ones experts
+{ the highlighter box: D6 Studio's own highlighters. (Delphi 7 also listed the ones experts
   registered, through IOTAHighlightServices; Delphi 6's Open Tools API has no highlighter
   service, so there are none to list.) }
 procedure TEditorOptionsFrame.FillHighlighters;
@@ -860,7 +877,7 @@ begin
   CodeTemplatesDialog(Self);
 end;
 
-{ Key Mappings: the enhancement modules' order (D7 Studio has none installed) }
+{ Key Mappings: the enhancement modules' order (D6 Studio has none installed) }
 procedure TEditorOptionsFrame.ModuleMoveExecute(Sender: TObject);
 begin
   MoveListRow(Enhancements, Sender = aModuleUp);
@@ -873,11 +890,30 @@ end;
 
 { --- Display: the font sample --- }
 
-procedure TEditorOptionsFrame.FontChanged(Sender: TObject);
+{ the fonts of the boxes into O: the editor's ("(Default)": Delphi 7's), the Markdown preview's
+  ("(Default)": '' and 0, PreviewFace / PreviewPoints) }
+procedure TEditorOptionsFrame.BoxFonts(var O: TEditorOptions);
 begin
-  if FontName.Text <> '' then FontSample.Font.Name := FontName.Text;
-  FontSample.Font.Size := StrToIntDef(FontSize.Text, 10);
-  if (Sender <> nil) and not FLoading then UpdateSample;
+  O.FontName := FontChoiceName(FontName);
+  if O.FontName = '' then O.FontName := EditorFontNameDefault;
+  O.FontSize := FontChoiceSize(FontSize);
+  if O.FontSize = 0 then O.FontSize := EditorFontSizeDefault;
+  O.PreviewFontName := FontChoiceName(PreviewFontName);
+  O.PreviewFontSize := FontChoiceSize(PreviewFontSize);
+end;
+
+{ the samples in the chosen fonts, as the editor and the preview take them; the Color page's sample }
+procedure TEditorOptionsFrame.FontChanged(Sender: TObject);
+var
+  O: TEditorOptions;
+begin
+  O := FOpts;
+  BoxFonts(O);
+  FontSample.Font.Name := O.FontName;
+  FontSample.Font.Size := O.FontSize;
+  PreviewSample.Font.Name := PreviewFace(O, Font.Name);
+  PreviewSample.Font.Size := PreviewPoints(O);
+  if ((Sender = FontName) or (Sender = FontSize)) and not FLoading then UpdateSample;
 end;
 
 { General | Editor SpeedSetting: a preset of Delphi's - the keymapping, and BRIEF's cursor shapes
@@ -1246,9 +1282,7 @@ var
   I: Integer;
 begin
   Result := FOpts;
-  if FontName.Text <> '' then Result.FontName := FontName.Text;
-  Result.FontSize := StrToIntDef(FontSize.Text, FOpts.FontSize);
-  if (Result.FontSize < 6) or (Result.FontSize > 72) then Result.FontSize := FOpts.FontSize;
+  BoxFonts(Result);
   Result.ShowLineNumbers := True;
   Result.VisibleGutter := True;
   Result.ShowFolding := True;
@@ -1567,7 +1601,8 @@ begin
       if Place(SampleForLine, FSample.PosFromLine(SampleForLine)) then Exit;
     eeInlineValueChanged:
       if Place(SampleExecLine, FSample.PosFromLine(SampleExecLine)) then Exit;
-    eeGutter, eeRightMargin, eeFolding, eeScrollBar, eeCodeLens, eeCompletion..eeCompAbstract:
+    eeGutter, eeRightMargin, eeFolding, eeScrollBar, eeCodeLens, eeProfileHeat, eeCoverageHit, eeCoverageMiss,
+    eeCompletion..eeCompAbstract:
       Exit;
   else
     for P := 0 to FSample.TextLength - 1 do

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdEditorPage;
 
-{ D7 Studio - one open file: code editor, and for form units the embedded form designer.
+{ D6 Studio - one open file: code editor, and for form units the embedded form designer.
   Also implements the source bridge that keeps the Pascal unit in step with the designer
   (component fields, uses clause, event handlers, renames). }
 
@@ -20,7 +20,7 @@ uses SdOtaD7,
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
   TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdRichView, SdUnitGraph;
+  SdHistoryFrame, SdRichView, SdUnitGraph, SdProfile, SdCoverage;
 
 const
   CM_SD_DESIGNSTEP = WM_APP + 120;    // a change of the designer is over: one undo step
@@ -105,7 +105,7 @@ type
       hint at Pos, '.' and '(' typed. True: taken (or no code insight for the file now), D7
       Studio's own code insight does nothing. The defaults: nothing taken, all allowed. }
     function CIInvoke(Page: TEditorPage; Key: Char; Pos: Integer): Boolean; virtual;
-    { D7 Studio's own code insight may run on the page: its built-in manager is the file's }
+    { D6 Studio's own code insight may run on the page: its built-in manager is the file's }
     function CIOwnAllowed(Page: TEditorPage): Boolean; virtual;
     { while an expert's list or parameter hint shows on the page: its keys first (True: taken),
       the text or the caret changed, the session ended without Done (focus lost, scrolled, the
@@ -141,6 +141,14 @@ type
     procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); virtual;
     procedure UnitUsed(Page: TEditorPage; const UnitName: string; Pos: Integer); virtual;
     procedure ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer); virtual;
+    { the Test Explorer's marks of the tests in the gutter (TEditorPage.ShowTestMarks): the menu of Page's mark at Line
+      (1-based) at ScreenPt, what that mark stands for as a tip ('' none), and the marks found again after the lines
+      moved (the defaults do nothing) }
+    procedure TestMarkMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); virtual;
+    function TestMarkNote(Page: TEditorPage; Line: Integer): string; virtual;
+    procedure TestMarksWanted; virtual;
+    { Page was saved (the default does nothing) }
+    procedure PageSaved(Page: TEditorPage); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -225,7 +233,7 @@ type
 
   { the page of a file: a frame, reused - one per open file (SdEditorPage.dfm: the design panel,
     the timers and their events); the editor, the Code / Design / Diagram tabs and the diagram,
-    D7 Studio's own controls, are made in code. The editor is the file's text without a window of
+    D6 Studio's own controls, are made in code. The editor is the file's text without a window of
     its own: the file area's one window shows the editor of the page shown, over the page's slot
     (TSciWindow.Follow). Pages are unnamed (SetName): many share an owner }
   TEditorPage = class(TFrame)
@@ -309,6 +317,8 @@ type
     FOverrideVersion: Integer;         // the override markers: the text they were found in (-1: none) ...
     FOverrideGen: Integer;             // ... the texts of every page then (ErrorInsightGen)
     FOverridesShown: Boolean;          // ... some are shown
+    FCoverageGen: Integer;             // the Test Explorer's coverage shown: its run (ShowCoverage)
+    FStaleCoverage: Integer;           // ... the run whose coverage went with an edit (0: none)
     FPeek: TSciPeek;                   // Peek Definition: the definition shown under a line of the code (nil: none)
     FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
     FPeekOpened: Boolean;              // ... that page was opened for it, not shown since
@@ -332,6 +342,7 @@ type
     FBookmarkCols: array[0..9] of Integer;   // the column of each bookmark (bytes into its line)
     FBookmarkNames: array[0..9] of string;   // ... the name the Bookmarks view gave it ('' none)
     procedure ViewTabsChange(Sender: TObject);
+    procedure ViewTabsPress(Sender: TObject);
     function GetBookmarkName(N: Integer): string;
     procedure SetBookmarkName(N: Integer; const Value: string);
     procedure UpdateViewTabs;
@@ -573,6 +584,9 @@ type
     { the view Kind shown (its tab chosen), when the file has it; False: it is not shown (the code
       may be in its place: the designer could not be made) }
     function ShowPageView(Kind: TPageViewKind; TakeFocus: Boolean = True): Boolean;
+    { the keyboard to the view shown, as its tab gives it (the view's Activate): the editor, the
+      designed form, the diagram ... - while the main window is active }
+    procedure FocusView;
     { Value: the design view; else the code (also from the other views) }
     procedure ShowDesign(Value: Boolean; TakeFocus: Boolean = True);
     { the Diagram tab: Value - the unit's classes, made again from its text; else the code }
@@ -607,7 +621,7 @@ type
     procedure ApplyNavigationBar;          // ... the bar of the page shown follows a change
     { the page bar holds the zoom bar first, then what the view shown puts there - the navigation
       boxes over a Pascal file's code, the Diagram tab's buttons, the History tab's bar: the main
-      form's bars, lent to the page shown (TMainForm.ArrangePageBar, while nothing of the centre
+      form's bars, lent to the page shown (TAppBuilder.ArrangePageBar, while nothing of the centre
       reaches the screen) }
     procedure ArrangePageBar;
     property PageBar: TSdPageBar read FPageBar;
@@ -617,7 +631,7 @@ type
     procedure ToggleView;
     { code insight as Delphi's key mapping asks for it - Key #0 the list (Ctrl+Space), #1 the
       parameters (Shift+Ctrl+Space), '.' and '(' typed: an expert's manager for the file (the
-      Open Tools API), else D7 Studio's own }
+      Open Tools API), else D6 Studio's own }
     procedure InvokeCodeInsight(Key: Char);
     procedure ShowCompletion;
     procedure ShowParamHint;
@@ -691,6 +705,17 @@ type
     procedure ShowDebugValues(StopLine, MaxLen: Integer; Before, Current: TStrings);
     procedure ClearDebugValues;
     property DebugValuesShown: Boolean read FValuesShown;
+    { a profile's heat of this file's lines in the code editor (Profiler heat colour): each sampled line's share at
+      its end, a strip in the gutter by its level (P nil: none). It goes when the text changes }
+    procedure ShowProfileHeat(P: TSdProfile);
+    { the Test Explorer's: the marks of the tests in the gutter - Images[K] (indexes of the IDE's icons) at line
+      Lines[K] (1-based); they go when lines are added or removed, and the IDE is asked for them again -, and the
+      coverage of this file of the run Gen (C nil: none), which goes when the text changes and does not come back:
+      only a later run's (another Gen) is shown }
+    procedure ShowTestMarks(const Lines, Images: array of Integer; Count: Integer);
+    procedure ShowCoverage(C: TSdFileCoverage; Gen: Integer);
+    { the tests' marks as <line>:<image index>; (1-based), for the state dump }
+    function TestMarksDump: string;
     { the override markers as <line>: <what it stands for>; (1-based), for the state dump }
     function OverrideMarksDump: string;
     { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has an error that may have
@@ -752,7 +777,7 @@ function WriteSourceFile(const FileName, Text: string; const E: TSdEncoding): st
   after the write (SdHistory), Writer named in it }
 procedure RewriteSourceFile(const FileName, Text: string; const E: TSdEncoding; const Writer: string);
 { a form file's bytes as the IDE's text of it - a binary one converted, a text one's characters of
-  the system code page as D7 Studio's }
+  the system code page as D6 Studio's }
 function FormTextOfBytes(const Bytes: string): string;
 
 implementation
@@ -1121,6 +1146,23 @@ procedure TIDEServices.OverrideMenu(Page: TEditorPage; Line: Integer; const Scre
 begin
 end;
 
+procedure TIDEServices.TestMarkMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
+begin
+end;
+
+function TIDEServices.TestMarkNote(Page: TEditorPage; Line: Integer): string;
+begin
+  Result := '';
+end;
+
+procedure TIDEServices.TestMarksWanted;
+begin
+end;
+
+procedure TIDEServices.PageSaved(Page: TEditorPage);
+begin
+end;
+
 procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer);
 var
   I: Integer;
@@ -1445,6 +1487,7 @@ begin
   FViewTabs.Tabs.Add(CodeTab);
   FViewTabs.TabIndex := 0;
   FViewTabs.OnChange := ViewTabsChange;
+  FViewTabs.OnTabPress := ViewTabsPress;
   FViewTabs.Visible := False;
   FViewTabs.TabOrder := 0;            // before the design panel, as when both were made here
   FEditor := TSciEdit.Create(Self);
@@ -1900,7 +1943,7 @@ begin
         FDfmText := ReadFileU(Dfm);
         FDfmBinary := DfmIsBinary(FDfmText);
         { a text form of Delphi 7 holds the characters of the system code page as their bytes:
-          the form's text is D7 Studio's (UTF-8), as programs read such forms (DfmCodePage) }
+          the form's text is D6 Studio's (UTF-8), as programs read such forms (DfmCodePage) }
         FDfmText := FormTextOfBytes(FDfmText);
         if DfmObjectHeader(FDfmText, N, C) then
         begin
@@ -2617,6 +2660,7 @@ begin
   end;
   HistoryEndMoment;
   if IDE <> nil then IDE.PageChanged(Self);
+  if Result and (IDE <> nil) then IDE.PageSaved(Self);
 end;
 
 { The page under another name, nothing written (Delphi 7's IOTAModule.FileName): the unit's name in
@@ -3007,6 +3051,11 @@ begin
   if IDE <> nil then IDE.PageChanged(Self);
 end;
 
+procedure TEditorPage.FocusView;
+begin
+  FViews[FView].Activate(True, (GetParentForm(Self) <> nil) and GetParentForm(Self).Active);
+end;
+
 function TEditorPage.ViewTab: string;
 begin
   Result := FViews[FView].Tab;
@@ -3102,6 +3151,13 @@ begin
       if K <> FView then ShowPageView(K);
       Exit;
     end;
+end;
+
+{ a press on a view tab - the one shown too, while another view of the IDE has the keyboard - gives the
+  view shown the keyboard, as a press on the page's file tab does }
+procedure TEditorPage.ViewTabsPress(Sender: TObject);
+begin
+  FocusView;
 end;
 { --- code insight --- }
 
@@ -3319,7 +3375,7 @@ var
 begin
   AutoTimer.Enabled := False;
   if not IsPascal or (IDE = nil) or (IDE.CodeInsight = nil) or (CompletionPopup = nil) then Exit;
-  { completion while typing: only while D7 Studio's own code insight is the file's (the other
+  { completion while typing: only while D6 Studio's own code insight is the file's (the other
     ways here asked IDE.CIInvoke first) }
   if Auto and not IDE.CIOwnAllowed(Self) then Exit;
   List := TCIItemList.Create;
@@ -3452,7 +3508,7 @@ begin
   if ParamHint = nil then Exit;
   if not Force and not ParamHint.Showing then Exit;
   if not IsPascal or (IDE = nil) or (IDE.CodeInsight = nil) then Exit;
-  { a hint shown is followed only while D7 Studio's own code insight is the file's (an expert's
+  { a hint shown is followed only while D6 Studio's own code insight is the file's (an expert's
     hint is its own; Force came through IDE.CIInvoke) }
   if not Force and not IDE.CIOwnAllowed(Self) then Exit;
   if not Force and (FHintVersion = FTextVersion) and (FHintCaret = FEditor.CaretPos) then Exit;
@@ -3889,6 +3945,8 @@ var
   None: array of Integer;
   NoText: array of string;
 begin
+  None := nil;
+  NoText := nil;
   FEditor.ShowParamNames(-1, 0, None, NoText, 0);
 end;
 
@@ -4020,6 +4078,7 @@ var
   None, Starts, Lens: array of Integer;
   I: Integer;
 begin
+  None := nil;
   if FUnused <> nil then
     FEditor.ShowUnused(FUnused.FadeStarts, FUnused.FadeLens, FUnused.FadeHints, FUnused.FadeCount)
   else
@@ -4328,7 +4387,8 @@ begin
       if Value = '' then Continue;
       Diff := Value[1] = #1;
       if Diff then Delete(Value, 1, 1);
-      Note := Names.Exprs[K] + ' = ' + AnsiToEditor(ValueNote(Value, MaxLen), Encoding);
+      { Scintilla measures and draws an end-of-line annotation as UTF-8 whatever the document's code page }
+      Note := AnsiToEditor(Expr + ' = ' + ValueNote(Value, MaxLen), MakeEncoding(CP_UTF8, False));
       if (N > 0) and (Lines[N - 1] = Names.Lines[K]) then
       begin
         Texts[N - 1] := Texts[N - 1] + ', ' + Note;
@@ -4351,6 +4411,60 @@ begin
   FValuesShown := True;
 end;
 
+procedure TEditorPage.ShowProfileHeat(P: TSdProfile);
+var
+  L: TProfLineArray;
+  Lines, Levels: array of Integer;
+  Texts: array of string;
+  I: Integer;
+begin
+  L := nil;
+  if P <> nil then L := P.FileLines(FFileName);
+  SetLength(Lines, Length(L));
+  SetLength(Texts, Length(L));
+  SetLength(Levels, Length(L));
+  for I := 0 to High(L) do
+  begin
+    Lines[I] := L[I].Line - 1;
+    Texts[I] := P.LineText(L[I]);
+    Levels[I] := ProfileHeatLevel(P.Percent(L[I].Total));
+  end;
+  FEditor.ShowHeat(Lines, Texts, Levels, Length(L));
+end;
+
+procedure TEditorPage.ShowTestMarks(const Lines, Images: array of Integer; Count: Integer);
+var
+  L: array of Integer;
+  I: Integer;
+begin
+  SetLength(L, Count);
+  for I := 0 to Count - 1 do L[I] := Lines[I] - 1;
+  FEditor.ShowLineIcons(L, Images, Count);
+end;
+
+function TEditorPage.TestMarksDump: string;
+var
+  L: Integer;
+begin
+  Result := '';
+  for L := 0 to FEditor.LineCount - 1 do
+    if FEditor.LineIconAt(L) >= 0 then Result := Result + Format('%d:%d;', [L + 1, FEditor.LineIconAt(L)]);
+end;
+
+procedure TEditorPage.ShowCoverage(C: TSdFileCoverage; Gen: Integer);
+var
+  Lines: array of Integer;
+  I, N: Integer;
+begin
+  if (C <> nil) and (Gen = FStaleCoverage) then C := nil;
+  if C <> nil then FCoverageGen := Gen;
+  if C = nil then N := 0 else N := Length(C.LineNos);
+  SetLength(Lines, N);
+  for I := 0 to N - 1 do Lines[I] := C.LineNos[I] - 1;
+  if C = nil then FEditor.ShowCoverage(Lines, [False], 0)
+  else FEditor.ShowCoverage(Lines, C.LineRun, N);
+end;
+
 procedure TEditorPage.ClearDebugValues;
 var
   NoLines: array of Integer;
@@ -4359,6 +4473,9 @@ var
 begin
   if not FValuesShown then Exit;
   FValuesShown := False;
+  NoLines := nil;
+  NoTexts := nil;
+  NoChanges := nil;
   FEditor.ShowLineValues(NoLines, NoTexts, NoChanges, 0);
 end;
 
@@ -4494,8 +4611,20 @@ end;
 procedure TEditorPage.EditorModified(Sender: TObject; ModType, Position, Len, LinesAdded: Integer);
 begin
   Inc(FTextVersion);
-  { the values of a stop were read for the text as it was }
+  { the values of a stop and a profile's heat were for the text as it was }
   if FValuesShown then ClearDebugValues;
+  if FEditor.HeatShown then ShowProfileHeat(nil);
+  if FEditor.CoverageShown then
+  begin
+    FStaleCoverage := FCoverageGen;
+    ShowCoverage(nil, 0);
+  end;
+  { the tests' marks were for the lines as they were: found again }
+  if (LinesAdded <> 0) and FEditor.LineIconsShown then
+  begin
+    ShowTestMarks([0], [0], 0);
+    if IDE <> nil then IDE.TestMarksWanted;
+  end;
   Inc(ErrorInsightGen);
   NamesChanged;
   ErrorsChanged;
@@ -4590,7 +4719,7 @@ begin
     else
     begin
       ShowCompletion;
-      { as in Delphi 7: a single candidate is completed at once (D7 Studio's own list) }
+      { as in Delphi 7: a single candidate is completed at once (D6 Studio's own list) }
       if (CompletionPopup <> nil) and (CompletionPopup.FilteredCount = 1) and
         (AutoPrefixAtCaret(S) <> '') and not CompletionPopup.SelectionIsTyped then CompletionPopup.Accept;
     end;
@@ -4827,6 +4956,9 @@ begin
     IDE.QuickFixMenu(Self, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
   else if (Margin = MARGIN_SYMBOLS) and (FEditor.MarkerGet(Line) and (1 shl MK_OVERRIDE) <> 0) then
     IDE.OverrideMenu(Self, Line + 1, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
+  else if (Margin = MARGIN_SYMBOLS) and (FEditor.LineIconAt(Line) >= 0) and
+    (FEditor.MarkerGet(Line) and MK_SYMBOL_MASK = 0) then
+    IDE.TestMarkMenu(Self, Line + 1, FEditor.ScreenPointBelow(FEditor.PosFromLine(Line)))
   else if Margin in [MARGIN_NUMBERS, MARGIN_SYMBOLS] then
     IDE.ToggleBreakpoint(Self, Line + 1);
 end;
@@ -4935,11 +5067,12 @@ begin
     CodeTip.ShowLines(Lines, R, FEditor, Ground);
     Exit;
   end;
-  { the gutter's override marker: what it stands for, beside it }
+  { the gutter's override marker or a test's mark: what it stands for, beside it }
   if (Position < 0) and (CodeTip <> nil) and (FEditor.MarginAt(X) = MARGIN_SYMBOLS) then
   begin
     K := FEditor.LineFromPos(FEditor.Sci(SCI_POSITIONFROMPOINT, X, Y));
     Hint := OverrideNoteAt(K);
+    if (Hint = '') and (FEditor.LineIconAt(K) >= 0) and (IDE <> nil) then Hint := IDE.TestMarkNote(Self, K + 1);
     if Hint <> '' then
     begin
       HideTips(False);
@@ -5005,7 +5138,7 @@ begin
       if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
     end;
   end;
-  { ... and D7 Studio's own symbol insight: the declaration and its place (below the error's) }
+  { ... and D6 Studio's own symbol insight: the declaration and its place (below the error's) }
   if EditorOptions.TooltipDecl and (W <> '') and (IDE.CodeInsight <> nil) and
     IDE.CodeInsight.GetHintDoc(FFileName, GetSource, Position, Hint, Doc, EditorOptions.DocComments) and (Hint <> '') then
     AppendTipLines(Lines, DeclTipLines(EditorToAnsi(Hint, Encoding), EditorToAnsi(DocCommentText(Doc), Encoding)));

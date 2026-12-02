@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdParamNames;
 
-{ D7 Studio - the names of the parameters that a call's arguments are given: "Index:" and "Count:" shown before the
+{ D6 Studio - the names of the parameters that a call's arguments are given: "Index:" and "Count:" shown before the
   1 and the 5 of Copy(S, 1, 5). An argument that says the name already gets none: Count, Self.FCount or ACount for
   the parameter Count. A call's routine is the one parameter insight finds; of overloads the one the number of
   arguments fits - none when several fit and give the arguments other names. }

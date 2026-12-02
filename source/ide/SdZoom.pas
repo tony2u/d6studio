@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdZoom;
 
-{ D7 Studio - the views that zoom: the code editor, the form designer, the Diagram tab, the image,
+{ D6 Studio - the views that zoom: the code editor, the form designer, the Diagram tab, the image,
   text and hex editors of the resources. One interface for all of them (ISdZoomView): View | Zoom
   and the zoom bar on the page bar (ZoomBar of SdMain.dfm: its commands), the wheel and the status
   bar use it. The wheel zooms with the key of Environment Options | Preferences | Zoom key held

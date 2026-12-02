@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdCheckImages;
 
-{ D7 Studio - the state images of a tree view with check boxes, drawn by the visual style: none
+{ D6 Studio - the state images of a tree view with check boxes, drawn by the visual style: none
   (ciNone), unchecked, checked and mixed (a node of which only some children are checked). The cell
   is the image list's Width x Height at 96 DPI (the modernized VCL resamples the image lists of a
   form for its monitor), the box sits at its left. A cell wider than high keeps the box clear of

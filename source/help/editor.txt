@@ -1,0 +1,1273 @@
+; D6 Studio's help: the Code editor, Code Insight in the editor, searching, Editor Options
+
+@topic code_editor
+@title About the Code editor
+@keywords Code editor; Code editor, page tabs; Code editor, page bar; Code editor, context menu; Code tab; bookmarks, Code editor
+@see file_area; page_bar_zoom; editor_commands; editor_folding; editor_options; code_completion
+
+The Code editor is where you write and change source files. It is a page of the main window's file area: every open file has its page and its tab in the file tabs, and the Code editor shows the text of the page you choose. There is one editor window for all files: switching to another tab shows that file's text in the same window, with its own selection, scroll position and folded lines.
+
+To open a file in the Code editor, choose File|Open, double-click it in the Project Manager or the File Explorer, or put the caret on a unit's name and choose Open File at Cursor (Ctrl+Enter). On a unit with a form, F12 switches between the form and its code.
+
+# The tabs of a page
+
+Under a file's page, tabs switch between its views. A page with only one view shows no tabs.
+
+| Tab | Shows |
+|---|---|
+| Code | The text of the file in the Code editor. |
+| Design | The form of a unit that has one, in the form designer. |
+| Diagram | The classes of a unit, program or package as a class diagram, or the units it uses. See [[diagram_tab]]. |
+| Preview | A Markdown file rendered as a document. See [[markdown_preview]]. |
+| History | The versions D6 Studio has kept of the file, compared with the text now. See [[history_tab]]. |
+
+F12 goes from the Diagram, Preview or History tab back to the code; on a unit with a form it switches between the code and the form, as in Delphi 7.
+
+# The page bar
+
+Above the code, the page bar holds the commands of the code view:
+
+- the zoom bar: Zoom Out, Zoom In and Reset Zoom (see [[page_bar_zoom]]);
+- Undo and Redo;
+- the Macros drop-down button: Record Macro, Playback Macro, Play Macro Repeatedly and the Macro Library (see [[macros]]);
+- the Refactor drop-down button: the refactorings (see [[refactoring]]);
+- in a Pascal file, the Class and Methods/functions boxes of the [[navigation_bar]];
+- at the right end, the Minimap drop-down button (see [[minimap]]).
+
+# Moving around in the code
+
+| Key or action | Result |
+|---|---|
+| Ctrl+click a name, or Alt+Up | Find Declaration: opens the place where the name under the pointer or the caret is declared. |
+| Shift+Ctrl+Up, Shift+Ctrl+Down | Jumps between a method's declaration in its class and its implementation. |
+| Shift+Ctrl+0 ... Shift+Ctrl+9 | Sets or removes bookmark 0 ... 9 on the caret's line. The gutter shows its number. |
+| Ctrl+0 ... Ctrl+9 | Goes to that bookmark. |
+| Alt+G | Search\|Go to Line Number: asks for a line and goes there. |
+| Ctrl+E | Search\|Incremental Search: finds the text as you type it, letter by letter. |
+| Back and Forward | The buttons after the file tabs return to the places you jumped from. |
+
+# The context menu
+
+Right-click the text for the Code editor's context menu:
+
+| Command | Description |
+|---|---|
+| Quick Fix | What can be done about the error at the caret. See [[quick_fixes]]. |
+| Go To | Find Declaration, Peek Definition, Call Hierarchy and Type Hierarchy of the name at the caret. |
+| Close Page | Closes the file. |
+| Open File at Cursor | Opens the file or unit whose name is at the caret (Ctrl+Enter). |
+| Browse Symbol at Cursor | Shows the name at the caret in the Browser. |
+| Topic Search | Looks up the word at the caret in the help (F1). |
+| Complete Class at Cursor | Fills in the class at the caret (Shift+Ctrl+C): an empty body for each declared method that has none, a declaration for each implemented method that has none, and the fields and access methods its properties name. |
+| Add To-Do Item... | Asks for a To-Do item and writes it as a comment at the caret (Shift+Ctrl+T). See [[todo_list]]. |
+| Format Source | Formats the file with the Formatter Options (Ctrl+D). See [[formatter]]. |
+| History of Routine | The versions that changed the routine at the caret. See [[history_tab]]. |
+| Refactoring | The refactorings. See [[refactoring]]. |
+| Folding | The folding commands. See [[editor_folding]]. |
+| Cut, Copy, Paste | The clipboard. |
+| Toggle Bookmarks, Goto Bookmarks | Sets, removes and goes to the bookmarks 0 to 9. |
+| Debug | The debugger's commands at the caret: Toggle Breakpoint, Run to Cursor, Goto Address, Inspect, Evaluate/Modify, Add Watch at Cursor, View CPU. |
+| View as Form | Shows a form file as a form again, after View as Text. |
+| Read Only | Protects the file from changes, or lets you change it again. |
+| Message View | Shows the Message view. |
+| View Explorer | Shows the Code Explorer (Shift+Ctrl+E). |
+| Properties | Opens the Editor Options. |
+
+While a program is being debugged, and **Rearrange editor local menu on run** is checked in the Debugger Options, the debugger's commands come first in the menu and View as Form, Read Only and Message View move into a View submenu.
+
+# The status bar
+
+While the Code editor has the keyboard, the status bar shows the caret's line and column; Modified when the file has unsaved changes (and Recording while a keystroke macro records); Insert or Overwrite (Ins switches them); the count of Error Insight's errors; the active project's build configuration, when it has configurations of its own (click it to choose another; see [[build_configurations]]); and the file's encoding.
+
+# Features
+
+- Every file keeps its own encoding - UTF-8, UTF-16 or a code page. See [[encodings]].
+- Colour themes: Light, Dark, Classic and your own. Names are coloured by their kind (types, routines, fields, variables, parameters, constants, units). See [[ed_color]].
+- Code folding of the unit's sections, routines, types, statement blocks, regions and comments. See [[editor_folding]].
+- Line numbers, change bars for unsaved and saved changes, and markers on the scroll bar for changes, search matches, breakpoints, bookmarks and errors.
+- A [[minimap]] beside the scroll bar and [[sticky_scroll]] at the top of the text.
+- Highlighting of the matching bracket, the matching words of a block, the other places of the name at the caret and the matches of the last search. See [[ed_highlighting]].
+- Typing aids: brackets and quotes that close themselves, block completion and smart indent. See [[ed_typing]].
+- Line, selection and case commands, multiple carets and Toggle Comment. See [[editor_commands]].
+- Error Insight, quick fixes, code inspections and unused code shown faded. See [[error_insight]].
+- Code Lens counts, parameter names inside the line, Peek Definition and tips that show a declaration's comments. See [[code_insight_editor]].
+- Keystroke macros kept in a library. See [[macros]].
+- One zoom for every file, kept between sessions (Ctrl+Num +, Ctrl+Num -, Ctrl+Num /, or the mouse wheel with the zoom key).
+- Other languages - C/C++, C#, IDL, SQL, resource scripts, XML, HTML, INI-style files, batch files, make files and Markdown - are coloured in the theme's colours.
+
+While the program you debug is stopped, the values of the variables a line names can stand at the end of the line; see [[debugger]].
+
+Note: F1 in the Code editor is Topic Search: it looks the word at the caret up in the language and VCL reference installed with Delphi 7, not in this help.
+
+@topic code_insight_editor
+@title Code Insight in the Code editor
+@keywords Code Insight; Code editor, Code Insight; code parameters; code templates, inserting; tooltip symbol insight; Find Declaration command
+@see code_completion; error_insight; ed_codeinsight
+
+Code Insight is the help the Code editor gives you from what it knows of your Pascal code: the units of the project, Delphi's units and the libraries on the search paths. It reads the code as you type, unsaved changes included.
+
+| Feature | How you get it |
+|---|---|
+| Code completion | A list of the names that fit where the caret is. Ctrl+Space, or by itself after a dot and, after the delay, while you type a name. See [[code_completion]]. |
+| Code parameters | The parameters of the routine you are calling, the current one marked. Shift+Ctrl+Space, or by itself after the opening bracket. |
+| Code templates | Ctrl+J lists the templates of the file's type whose names start with the word at the caret; choose one to put its code in. A word that is a template's whole name is replaced by its code at once. See [[code_templates_dialog]]. |
+| Tooltip symbol insight | Rest the pointer on a name to see its declaration. |
+| Tooltip expression evaluation | While the program you debug is stopped, rest the pointer on an expression to see its value. |
+| Find Declaration | Ctrl+click a name, or press Alt+Up, to open its declaration. |
+| Complete Class at Cursor | Shift+Ctrl+C fills in the class at the caret. See [[code_editor]]. |
+
+Each can be turned on or off, and the delay set, on the [[ed_codeinsight]] page of Editor Options. Beyond these, the Code editor shows:
+
+- [[code_completion]] - the list opens while you type, offers names of units you do not use yet and shows the comments of a declaration.
+- [[goto_symbol]] - go to any declaration of the project group by part of its name.
+- [[peek_definition]] - a declaration shown and edited under the line, without leaving the file.
+- [[code_lens]] - how many places name each declaration.
+- [[parameter_names]] - the names of the parameters inside the line, before each argument.
+- [[error_insight]] - errors underlined before you compile, listed in the [[error_list]].
+- [[quick_fixes]] - corrections of an error made at once.
+- [[code_inspections]] - warnings of code that compiles but is likely wrong.
+- [[unused_code]] - code nothing uses, drawn faded.
+
+The options are on the Code Insight and Inspections pages of Editor Options.
+
+@topic code_completion
+@title Code completion and code tips
+@keywords code completion; code completion, units not used; Ctrl+Space; code parameters, comments; tooltip symbol insight, comments; documentation comments
+@see code_insight_editor; ed_codeinsight; quick_fixes
+
+Code completion offers the names that can stand where the caret is: after a dot the members of the object, record or unit before it, elsewhere the names in scope - local variables and parameters, the class's members, the unit's declarations and those of the units it uses, and the reserved words.
+
+# Using the list
+
+Press Ctrl+Space to open the list, or type a dot after a name: the list opens at once with its members. Each row shows the kind of the name (var, const, type, class, procedure, function, property, unit ...) in the kind's colour, then the name in bold with its parameters or type. The names are in alphabetical order; the list shows eight rows at a time.
+
+- Type on: the list keeps the names that begin with what you typed. The row whose name you typed exactly, else the first one in the same letter case, is chosen.
+- Up, Down, Page Up and Page Down choose a row; a double click puts it in.
+- Enter or Tab puts the chosen name in, replacing the word at the caret.
+- In a list you opened yourself, a symbol you type - a bracket, a semicolon, a space, an operator - puts the chosen name in and then the symbol.
+- Esc closes the list; so do Left, Right, Home and End, and a caret moved out of the word.
+
+When only one name fits the word at the caret, Ctrl+Space puts it in at once without a list.
+
+# Completion while you type
+
+With **Code completion** on (Code Insight page of Editor Options), the completion list also opens by itself once a name is two characters long, after the delay set on that page - not only after a dot. A list that opened by itself changes nothing you type: only Enter or Tab put the chosen item in; a symbol character closes it, and Esc dismisses it for the rest of the word.
+
+# Names of the units you do not use
+
+With **Complete names from all units (adds the unit to uses)** on, the list also offers the types, routines, constants and enumeration values of the units on the project's paths that the file does not use yet - the project's units, Delphi's own and those on the library path. Each such row shows its unit at the right. When you choose one, its unit is added to the uses clause of the part you are in: the implementation's, else the interface's. The units are read in the background when a project opens. The list does not offer them after a dot or inside a uses clause.
+
+# Tips that look like code
+
+The tip of a name shows its declaration coloured as the Code editor colours code, with its unit and line under it. The parameter hint marks the current parameter on a highlighted box.
+
+# Comments as documentation
+
+With **Show comments in tips** on, the tip of a name, a tip beside the chosen item of the completion list and the parameter hint also show the comment that describes the declaration:
+
+- `///` lines right above it, read as an XML documentation comment: its summary, the remarks, the result and the parameters (the parameter hint shows the current parameter's);
+- else the comment right above the declaration - `//` lines or a comment in braces, at most one empty line between (as Delphi 7's own units write them);
+- or a comment after the declaration on its own line.
+
+A routine without such a comment at its declaration shows the one at its implementation, and the other way round.
+
+# Value tips
+
+While the program you debug is stopped, the tip shows the value of the whole expression under the pointer as a tree: records, arrays and objects open in place with a click.
+
+@topic goto_symbol
+@title Search|Go to Symbol
+@keywords Go to Symbol command; symbols, finding; declarations, going to
+@see ide_insight; peek_definition; browser
+
+Choose Search|Go to Symbol (Ctrl+T) to go to the declaration of a type, routine, method, field, property, constant or variable of the project group, the packages open beside it or the open files.
+
+Type part of the name. The list matches the way names are written: `TMF` or `TMaFo` find `TMainForm`, `MF` finds `MainForm`. The best matches come first, those in the letter case you typed before the others. Each row shows the kind's icon, the class a member belongs to, and the file and line. An empty box lists the symbols you went to before. Press Enter or click a row to go there; Esc closes the list.
+
+Note: In the Default key mapping, Delphi 7's Ctrl+T deleted the word at the right of the caret. Use Ctrl+Del for that.
+
+@topic peek_definition
+@title Search|Peek Definition
+@keywords Peek Definition command; declarations, peeking; Alt+F12
+@see code_insight_editor; goto_symbol; ed_codeinsight
+
+Choose Search|Peek Definition (Alt+F12) to see the declaration of the name at the caret in a window laid into the code under the caret's line. It is also on the Go To submenu of the Code editor's context menu.
+
+The lines after the caret's line move down to make room, and the window scrolls with the text. The declaration is found as Find Declaration finds it. You can edit it there as in its own file: completion, Error Insight and Undo work as in that file's page. A file that is not open is opened in the background and closed again with the window unless you changed it.
+
+| Action | Result |
+|---|---|
+| Esc, or the window's close box | Closes the window; the keyboard goes back to the code. |
+| Click the file name in the window's header | Opens the file in its own page at that place. |
+| Alt+F12 inside the window | Peeks the name at the window's caret in the same place. |
+
+Note: On a form, Alt+F12 keeps its Delphi 7 meaning: View as Text and View as Form.
+
+@topic code_lens
+@title Code Lens
+@keywords Code Lens; references, counting; Show references (Code Lens)
+@see code_insight_editor; ed_codeinsight; call_hierarchy
+
+Code Lens shows how many places of the project name each declaration of the unit you edit, as "3 references":
+
+- on a line of its own above each routine's and method's implementation, and above each class, record and interface;
+- at the end of the line of each other type, field, property, constant and variable.
+
+**Code Lens position** on the Code Insight page of Editor Options puts all of them above their declarations, or all at the end of their lines, instead.
+
+The count takes the unit and the project's units that use it, and follows your edits after a pause. Click a count for the list of the places, each as File(line): text; choose one to go there. The list of a routine or method begins with Call Hierarchy (see [[call_hierarchy]]).
+
+The colour of the counts is the theme's Code lens element (Color page, Highlighting). Turn Code Lens on or off with **Show references (Code Lens)** on the Code Insight page; it needs Error Insight.
+
+@topic parameter_names
+@title Parameter names
+@keywords parameter names, inside the line; Show parameter names; arguments, parameter names
+@see code_insight_editor; ed_codeinsight
+
+With **Show parameter names** on (Code Insight page of Editor Options; off by default), the Code editor shows before each argument of a call the name of the parameter it is given, inside the line:
+
+```
+Copy(S, Index: 1, Count: 5)
+```
+
+An argument that already says the name - `Count`, `FCount` or `ACount` for a parameter `Count` - gets none. Of overloaded routines, the one that the number of arguments fits is used. The names are shown for the lines in view and follow as you scroll.
+
+The names are drawn in the theme's Code lens colour, a little smaller than the code. They are not part of the text: the caret, the selection and the clipboard pass over them.
+
+Note: The option is unavailable when the editor's Scintilla.dll is not the one Setup installs.
+
+@topic error_insight
+@title Error Insight
+@keywords Error Insight; errors, before compiling; wavy lines, errors; status bar, error count
+@see error_list; quick_fixes; code_inspections; unused_code; ed_codeinsight
+
+Error Insight checks the unit, program or package in the Code editor a second after you stop typing, and marks its errors before you compile:
+
+- syntax errors, in the words of Delphi 7's compiler;
+- undeclared identifiers, and members that the type before the dot does not have;
+- methods and routines declared without an implementation, and implementations whose heading differs from the declaration.
+
+An error gets a wavy underline; rest the pointer on it for its message. Errors are also marked on the scroll bar, counted in the status bar (click the count to show the list) and listed in the [[error_list]]. The project's conditional defines are taken into account. A component you have just placed on a form counts before the save adds its unit to the uses clause.
+
+Error Insight reports only what it is sure of: where it cannot know every declaration a name could come from, it reports nothing. The compiler stays the judge.
+
+After Error Insight finds no errors, it also looks for [[code_inspections]] (warnings) and [[unused_code]] (hints). [[quick_fixes]] correct many errors, warnings and hints at once.
+
+Turn it on or off with **Error Insight** on the Code Insight page of Editor Options (on by default). The colour of the underline is the theme's Error line element.
+
+@topic error_list
+@title Error List
+@keywords Error List window; Error Insight, Error List; errors, list
+@see error_insight; quick_fixes; messages_view
+@f1 TAppBuilder.ErrorList
+
+Choose View|Error List to display the Error List: the problems Error Insight found in the file shown, as rows like the compiler's messages:
+
+```
+[Error] Unit1.pas(24): Undeclared identifier: 'Missing'
+```
+
+Errors come first, then [Warning] rows of the code inspections, then [Hint] rows of unused code. Double-click a row, or press Enter, to go to its line and column.
+
+The Error List is a tab beside Messages. It comes to the front of its group when the file shown gets errors, and its tab's title is red while there are any. Warnings and hints neither colour the tab nor count in the status bar.
+
+Its context menu is the Message view's. Its **Quick Fix** submenu lists what can be done about the chosen row; see [[quick_fixes]].
+
+@topic quick_fixes
+@title Edit|Quick Fix
+@keywords Quick Fix command; quick fixes; light bulb; Alt+Enter
+@see error_insight; error_list; code_inspections; unused_code
+
+Choose Edit|Quick Fix (Alt+Enter) to see what can be done about the error at the caret, and choose a fix to make it. A fix is made at once and is undone in one step with Undo.
+
+The fixes are also offered:
+
+- by the light bulb in the gutter of the caret's line, while that line has an error with fixes - click it;
+- on the Quick Fix submenu of the Code editor's context menu;
+- on the Quick Fix submenu of the Error List's context menu, for the chosen row.
+
+| Problem | Fixes |
+|---|---|
+| Undeclared identifier | The declared name spelled almost the same; the unit that declares it added to the uses clause; a local variable, or a field of the class, declared for it. |
+| A method or routine without a body | Its body written (for a method, as Complete Class at Cursor does). |
+| A method implemented but not declared | Its declaration added to the class. |
+| A heading that differs from its declaration | The heading made as the declaration. |
+| A missing `;`, `)`, `then`, `do`, `of` or `end` | It is inserted. |
+| `=` found where `:=` is expected, or the other way round | It is replaced. |
+| A `;` before `else` | It is removed. |
+| Code inspections | See [[code_inspections]]. |
+| Unused units, variables, members and routines | Removed - one unit, or every unused unit at once. |
+
+An error without a fix shows "No quick fix for this error". Fixes are offered only while the errors are those of the text as it is.
+
+@topic code_inspections
+@title Code inspections
+@keywords code inspections; warnings, Error Insight; Inspections page
+@see error_insight; quick_fixes; ed_inspections
+
+Code inspections find code that compiles but is likely wrong or unclear. Such code gets an amber wavy underline (the theme's Warnings colour), its message under the pointer and a [Warning] row in the [[error_list]]. Warnings are not counted as errors.
+
+The inspections run after Error Insight finds no errors in the file. Each can be turned off on the [[ed_inspections]] page of Editor Options.
+
+| Inspection | Quick fix |
+|---|---|
+| An object freed outside try ... finally | The object freed in a try ... finally statement. |
+| `raise` of a typecast, not of a new exception | `.Create` inserted. |
+| Format's arguments not as its format says | - |
+| An empty except block without a comment | - |
+| A function that never sets its Result | - |
+| An override of a constructor, destructor, Loaded and similar methods without `inherited` | - |
+| Destroy called instead of Free | `Free`. |
+| Exit, Break or Continue in a finally block | - |
+| A Boolean compared with True or False | The Boolean itself, or `not` it. |
+| A name assigned to itself | The statement removed. |
+| An empty statement after then, do or else | - |
+| A `with` statement | The with statement taken away (Remove With). |
+
+@topic unused_code
+@title Unused code
+@keywords unused code; Fade unused code; hints, unused code; unused units
+@see error_insight; quick_fixes; ed_codeinsight
+
+In a unit without errors, D6 Studio draws faded what nothing uses:
+
+- units of the uses clauses that nothing needs (not Delphi 7's own units: its RTL, VCL and packages);
+- local variables that are never used, or only assigned;
+- private fields, methods and properties that nothing in the unit names;
+- routines of the implementation that nothing calls.
+
+Rest the pointer on faded code for the reason, in the compiler's words where it has them. The [[error_list]] lists them as [Hint] rows, which are not counted as errors. A quick fix removes one, or every unused unit at once (see [[quick_fixes]]).
+
+Only code that is certainly unused is faded: where Error Insight cannot tell what a name refers to, it counts as a use. A unit that includes a file gets no hints.
+
+The colour is the theme's Unused code element (Color page, Highlighting). Turn it on or off with **Fade unused code** on the Code Insight page of Editor Options; it needs Error Insight.
+
+@topic navigation_bar
+@title Navigation bar
+@keywords navigation bar; Class box; Methods/functions box; methods, going to
+@see code_editor; ed_display
+@f1 TNavigationBar
+
+The navigation bar is on the page bar over the code of a Pascal file. Its two boxes show where the caret is and take you elsewhere in the unit:
+
+| Box | Lists |
+|---|---|
+| Class | (global), then the unit's classes, objects and interfaces by name. Choose one to go to its declaration and list its routines in the second box. |
+| Methods/functions | The routines of the class shown, with their parameters; under (global) the unit's plain routines. Choose one to go to its implementation, else its declaration. |
+
+As the caret moves, the boxes show the routine whose implementation holds it and its class. A jump is recorded for Back and Forward, and the keyboard goes back to the code.
+
+Turn the navigation bar on or off with **Navigation bar** on the Display page of Editor Options.
+
+@topic minimap
+@title Minimap
+@keywords minimap; scroll bar, minimap; code, overview
+@see code_editor; ed_display; sticky_scroll
+
+The minimap lies between the code and the vertical scroll bar: the file in miniature, in its colours. A box shows the lines in view; the minimap also shows the caret's line, the selection, search matches and errors.
+
+- Click the minimap to go there; drag the box to scroll.
+- Rest the pointer on it to see the code around that line in a tip (with the preview on).
+
+The Minimap drop-down button at the right end of the page bar has four switches, which are also options on the Display page of Editor Options:
+
+| Command | Description |
+|---|---|
+| Show Minimap | Shows or hides the minimap. |
+| Minimap Preview | Shows the code under the pointer in a tip. |
+| Show Entire Code | Squeezes the whole file into the minimap's height, instead of scrolling with the view. |
+| Large Minimap | Draws the minimap twice as large, for big screens. |
+
+@topic sticky_scroll
+@title Sticky scroll
+@keywords sticky scroll; scopes, first lines; routines, heading at top
+@see code_editor; ed_display; minimap
+
+While you scroll through a routine, sticky scroll keeps the first lines of the section, class, routine and blocks (`begin`, `try`, `case`, `for ... do` ...) around the code in view at the top of the editor, the outermost first, with their line numbers. In other languages the first lines of their folds stay.
+
+Click one of these lines to go there. A caret moved under them scrolls the text back into view.
+
+Turn it on or off with **Sticky scroll** on the Display page of Editor Options, and set **Max lines** (1 to 10, 5 by default) beside it.
+
+@topic editor_folding
+@title Code folding
+@keywords code folding; folding, commands; regions, folding; Fold preview
+@see code_editor; ed_display; editor_commands
+
+With **Code folding** on (Display page of Editor Options), the gutter shows a + or - box at each block that can be folded. In a Pascal file these are:
+
+- the unit's interface, implementation, initialization and finalization sections;
+- each routine from its heading, with its var section and nested routines;
+- types with a body (class, record, interface, object);
+- uses clauses over several lines;
+- statement blocks (`begin`, `try`, `case`, `repeat`, `asm`);
+- `{$REGION}` ... `{$ENDREGION}` and `{$IFDEF}` ... `{$ENDIF}` blocks;
+- comments over several lines.
+
+A folded block ends in a box with "..."; rest the pointer on the box to see the hidden code in a tip (**Fold preview**). Click a + or - box to fold or unfold a block; Shift+click unfolds it with every block inside.
+
+Choose Edit|Folding, or Folding on the Code editor's context menu, for these commands:
+
+| Command | Key | Description |
+|---|---|---|
+| Fold All | Shift+Ctrl+K F | Folds every block. |
+| Unfold All | Shift+Ctrl+K A | Unfolds every block. |
+| Fold | Shift+Ctrl+K E | Folds the block the caret is in. |
+| Unfold | Shift+Ctrl+K U | Unfolds the block the caret is in. |
+| Toggle Fold | Shift+Ctrl+K T | Folds or unfolds the block the caret is in. |
+| Fold Methods | Shift+Ctrl+K M | Folds every routine. |
+| Fold Classes | Shift+Ctrl+K C | Folds the types: classes, records, interfaces. |
+| Fold Sections | Shift+Ctrl+K G | Folds the unit's sections. |
+| Fold Unit | Shift+Ctrl+K N | Folds the blocks no other block holds. |
+| Fold Nested Routines | Shift+Ctrl+K P | Folds the routines declared inside routines. |
+| Fold Regions | Shift+Ctrl+K R | Folds the regions. |
+| Code Folding | Shift+Ctrl+K O | Turns code folding on or off. |
+
+The keys work in every key mapping. Fold Methods, Fold Classes, Fold Sections, Fold Nested Routines and Fold Regions apply to Pascal files only.
+
+@topic editor_commands
+@title Editing commands
+@keywords Edit menu, Line; Edit menu, Selection; Toggle Comment command; multiple carets; Expand Selection command; selection button
+@see code_editor; editor_folding; ed_typing; macros
+
+D6 Studio adds these commands to the Edit menu. They act on the selection, or on the caret's line or word when nothing is selected, and each is undone in one step.
+
+# Edit|Line
+
+| Command | Key | Description |
+|---|---|---|
+| Duplicate | Shift+Ctrl+D | Duplicates the selection, else the line. |
+| Move Up | Shift+Ctrl+Alt+Up | Moves the lines up. |
+| Move Down | Shift+Ctrl+Alt+Down | Moves the lines down. |
+| Join | Shift+Ctrl+J | Joins the selected lines, else the caret's line and the next. |
+| Indent Block | Shift+Ctrl+I | Indents the lines. |
+| Unindent Block | Shift+Ctrl+U | Unindents the lines. |
+| Upper Case | | Upper case: the selection, else the word at the caret. |
+| Lower Case | | Lower case: the selection, else the word at the caret. |
+| Toggle Case | | Toggles the case of the selection, else of the word at the caret. |
+| Sort Lines | | Sorts the selected lines; lines already sorted are sorted in reverse order. |
+| Surround With | | Puts the lines into begin ... end, try ... finally or try ... except. |
+
+# Edit|Selection
+
+| Command | Key | Description |
+|---|---|---|
+| Expand Selection | Shift+Alt+= | Selects the next larger part of the code: the name, the inside of brackets, the statement, the block, the routine. |
+| Shrink Selection | Shift+Alt+- | Goes back to the selection before. |
+| Select Next Occurrence | Shift+Alt+. | Selects the next place of the word or selection as another selection. |
+| Select All Occurrences | Shift+Alt+; | Selects every place of it. |
+| Add Caret Above | Ctrl+Alt+Up | Adds a caret on the line above. |
+| Add Caret Below | Ctrl+Alt+Down | Adds a caret on the line below. |
+
+What you type goes to every caret; Esc keeps the main one. Ctrl+Alt+click adds a caret too (Typing page of Editor Options).
+
+# Other commands
+
+- **Edit|Toggle Comment** (Ctrl+/) comments out the lines, or takes their comment marks away, in every language that has line comments.
+- **Edit|Macros** records and plays keystroke macros; see [[macros]].
+- **Edit|Quick Fix** (Alt+Enter); see [[quick_fixes]].
+
+# The selection button
+
+While text is selected, a small button after the selection's last line opens a menu of what applies to it: Cut, Copy, Toggle Comment, Indent Block, Unindent Block, Duplicate, Move Up, Move Down, the case commands, Sort Lines, Surround With, Format Source and the refactorings that work on a selection. Turn it on or off with **Selection button** on the Display page of Editor Options.
+
+@topic macros
+@title Keystroke macros
+@keywords keystroke macros; macros, recording; Record Macro command; Playback Macro command; Edit menu, Macros
+@see macro_library; macro_play; editor_commands
+
+A keystroke macro records the keys you press in the Code editor and plays them back. Choose Edit|Macros, or the Macros drop-down button on the page bar:
+
+| Command | Key | Description |
+|---|---|---|
+| Record Macro | Shift+Ctrl+R | Starts recording. While a macro records, the command is Stop Recording Macro, and the status bar shows Recording. |
+| Playback Macro | Shift+Ctrl+P | Plays the current macro once. |
+| Play Macro Repeatedly... | | Plays it a number of times, or until the end of the file. See [[macro_play]]. |
+| Macro Library | | Displays the Macro Library. See [[macro_library]]. |
+
+A playback is undone in one step. Every recording is kept in the Macro Library as Macro 1, Macro 2 ..., also after D6 Studio restarts, and becomes the current macro.
+
+To record and play a macro:
+
+1. Put the caret where the macro starts and press Shift+Ctrl+R.
+2. Type the keys and run the commands you want to repeat.
+3. Press Shift+Ctrl+R again to stop.
+4. Put the caret where the macro is needed and press Shift+Ctrl+P.
+
+@topic macro_library
+@title Macro Library window
+@keywords Macro Library window; macros, library; macros, importing and exporting; .d7macros files
+@see macros; macro_play
+@f1 TMacrosView
+
+Choose View|Code Tools|Macro Library to display the Macro Library: every keystroke macro you recorded, kept between sessions. The current macro - the one Shift+Ctrl+P plays - is marked; choose another in the list to make it current.
+
+| Column | Meaning |
+|---|---|
+| Name | The macro's name. Press F2 to rename it. |
+| Keys | How many keys it holds. |
+| Content | What it does: typed text in quotes, keys by name, commands in brackets. |
+
+Its tool bar and context menu:
+
+| Command | Description |
+|---|---|
+| Record | Records a new macro in the Code editor (Stop while one records). |
+| Play | Plays the chosen macro in the Code editor (also a double click or Enter). |
+| Repeat... | Plays it several times, or until the end of the file. |
+| Rename | Renames the macro. |
+| Delete | Deletes the chosen macros (also Del). |
+| Move Up, Move Down | Changes the order of the macros. |
+| Import... | Adds the macros of macro files (`.d7macros`) at the end. You can also drop such files on the list. |
+| Export... | Writes the chosen macros to a macro file. |
+
+@topic macro_play
+@title Play Macro Repeatedly dialog box
+@where Edit|Macros
+@keywords Play Macro Repeatedly dialog box; macros, playing repeatedly
+@see macros; macro_library
+@f1 TMacroPlayDlg
+
+Use the Play Macro Repeatedly dialog box to play the current keystroke macro several times. It opens from Play Macro Repeatedly... on the Edit|Macros menu, the page bar's Macros button, or Repeat... in the Macro Library.
+
+| Option | Description |
+|---|---|
+| Number of times | Plays the macro this many times (1 to 9999). |
+| Play until the end of the file | Plays it again and again until it gets no further: the caret reaches the end of the file, or a search in the macro finds nothing more. |
+
+All the plays are undone in one step. The dialog remembers your choice.
+
+@topic encodings
+@title File encodings
+@keywords encodings; UTF-8, source files; code pages, files; Reopen with Encoding command; Convert to Encoding command; system code page
+@see code_editor; target_windows; find_in_files
+
+Each file in D6 Studio keeps its own encoding: UTF-8, UTF-8 with a byte order mark, UTF-16 (little or big endian), the system code page or another code page. A file in a code page is shown in that code page's characters - a Greek Windows-1253 file reads correctly on a Western Windows - and is saved byte for byte as it was. The status bar shows the encoding of the file shown.
+
+# How the encoding is found
+
+When D6 Studio opens a file, it reads a byte order mark; else text that is valid UTF-8 beyond plain ASCII is UTF-8; else the file is in the system code page - the code page of Windows for programs that are not Unicode. An encoding you choose for a file is remembered and wins over this.
+
+New files are written in the system code page, as Delphi 7 writes them.
+
+# Changing the encoding
+
+- **File|Reopen with Encoding...** reads the file again in the encoding you choose, when it was opened in the wrong one. Unsaved changes are lost; D6 Studio asks first.
+- **File|Convert to Encoding...** keeps the text and saves it in the encoding you choose from the next save on. When a character cannot be written in that encoding it becomes "?"; D6 Studio asks first.
+
+Both list the system code page, UTF-8, UTF-8 with BOM, UTF-16 LE and BE, and the Windows and DOS code pages.
+
+# What the compiler gets
+
+Delphi 7's compiler reads code-page text only. When you compile, D6 Studio gives it a copy of each source in the code page the program uses, and leaves your files as they are:
+
+- for a program for Windows 10 1903 or later (the default Target Windows), its sources go to the compiler in UTF-8, so its strings may hold any character;
+- for a program for Windows Vista or XP, they go in the system code page. A character the code page lacks is compiled as Delphi 7 would compile it, and a warning on its line in Messages says so.
+
+See [[target_windows]].
+
+Find, Replace, Find in Files and Replace in Files search every file in its own encoding.
+
+@topic find_in_files
+@title Find in Files dialog box
+@where Search|Find in Files
+@keywords Find in Files dialog box; Replace in Files command; Replace in Files dialog box; searching, files; regular expressions, Find in Files
+@see search_results; refactorings_view; encodings
+@f1 TFindInFilesDlg
+
+Choose Search|Find in Files (Shift+Ctrl+F) to search for a text in the files of the project, the open files or a folder. The lines found are listed in the [[search_results]] window.
+
+Choose Search|Replace in Files (Shift+Ctrl+H) to replace a text in those files: the same dialog box, titled Replace in Files, with a **Replace with** box and a Replace button.
+
+| Option | Description |
+|---|---|
+| Text to find | The text, or the regular expression, to search for. |
+| Replace with | Replace in Files only: the text that replaces each match. With regular expressions, `\1` ... stand for the groups of the match. |
+| Case sensitive | Upper and lower case must match as typed. |
+| Whole words only | A match must not be part of a longer name or number. |
+| Regular expression | Text to find is a pattern, in the syntax described under [[find_text]]. |
+| Search all files in project | Looks through every file the active project lists. |
+| Search all open files | Looks through the files that have a page in the file area. |
+| Search in directories | Looks through the files of the folder given in Directory whose names fit File mask. |
+| Include subdirectories | With Search in directories, the folders inside that folder are searched as well, at every depth. |
+| Directory | The folder to search. Type it (the box completes the name), or drop a folder from Explorer on it. |
+| File mask | The files to search: one or more masks separated by semicolons, for example `*.pas;*.inc`. |
+
+Each file is searched in its own encoding, and the lines found are shown in Unicode.
+
+Replace in Files changes nothing at once. Its changes are shown in the [[refactorings_view]], each with a check box to leave it out; nothing changes before you choose Apply. The changes to an open file are undone there in one step.
+
+@topic search_results
+@title Search Results window
+@keywords Search Results window; Find in Files, results; Why Does A Use B
+@see find_in_files; messages_view
+@f1 TSearchResultsView
+
+The Search Results window lists the lines Search|Find in Files found, one row per line, as File(line): text, with the text in Unicode. A file that could not be read is listed too. The status bar says how many matches were found in how many files.
+
+Double-click a row, or press Enter, to open the file at that line.
+
+The window is a tab beside Messages, and it comes to the front after a search. The Diagram tab's Why Does A Use B? command lists its places here too. Its context menu is the Message view's; Clear All Messages clears the messages and the search results.
+
+@topic messages_view
+@title Message view
+@keywords Message view; Messages window; View menu, Messages; compiler messages
+@see error_list; search_results
+@f1 TSdMessageView; TAppBuilder.MessageList
+
+Choose View|Messages to display the Message view. It holds the compiler's messages (Build) and the message groups that experts add, each group as a tab when there is more than one.
+
+In D6 Studio, the results of Find in Files have a window of their own, [[search_results]], and Error Insight's problems are listed in the [[error_list]]; both are tabs beside Messages. When a compile fails, Messages comes to the front, and slides out when its group is auto-hidden.
+
+Double-click a message, or press Enter, to go to its line. F1 on a message an expert added shows that expert's help for it; elsewhere in the view it shows this topic. The context menu:
+
+| Command | Description |
+|---|---|
+| Additional Message Info | Displays the hints for the chosen message. |
+| View source | Shows the line of the message in the editor. |
+| Edit Source | Goes to the line of the message in the editor. |
+| Quick Fix | The fixes of the chosen Error List row. See [[quick_fixes]]. |
+| Clear Messages | Clears the messages of this view. |
+| Save Messages... | Saves the messages of this view to a file. |
+| Close Tab | Closes the message tab. |
+| Clear All Messages | Clears the messages and the search results. |
+| Save All Messages... | Saves the messages and the search results to a file. |
+| View Editor | Goes to the Code editor. |
+
+@topic diagram_tab
+@title Diagram tab
+@keywords Diagram tab; class diagram; UML, class diagram; diagram, zoom
+@see unit_dependencies; code_editor; page_bar_zoom
+@f1 TSdDiagramView
+
+The Diagram tab of every unit, program and package draws its classes, interfaces and records as UML boxes, with lines to their ancestors and to the interfaces they implement. (Delphi 7's Diagram page showed a module's components instead.)
+
+Each box has a head with its name and, while it is open, its fields, methods and properties with their declarations. Every box starts closed. An ancestor declared in another unit is a grey box with its name only. The diagram shows the unit's text as it is when you show the tab, unsaved changes included.
+
+# Mouse and keys
+
+- Click the + or - box at a box's right to open or close it.
+- Click a box or a member to choose it; the lines of the chosen box are drawn in the selection's colour.
+- Double-click a box or member, or press Enter, to go to its declaration in the code.
+- Up and Down go through the boxes and the members of an open box; Right or + opens the chosen box, Left or - closes it.
+- F12 goes back to the code.
+
+# The tool bar
+
+On the page bar, after the zoom bar:
+
+| Button | Description |
+|---|---|
+| Classes | Shows the classes, interfaces and records of the unit. |
+| Units | Shows which units the units use. See [[unit_dependencies]]. |
+| Delphi's Units | In Units mode, shows or hides the units of Delphi and its libraries. |
+| Expand All | Opens every box. |
+| Collapse All | Closes every box. |
+| Reset | Resets the diagram: 100 %, every box closed. |
+
+The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whole diagram at the largest zoom that fits the window. The rows of boxes are arranged anew at every zoom. The same commands are on the diagram's context menu.
+
+@topic unit_dependencies
+@title Unit dependency graph
+@where Project|Unit Dependencies
+@keywords unit dependencies; Unit Dependencies command; circular unit references; Why Does A Use B; uses clauses, graph
+@see diagram_tab; search_results
+
+Choose Project|Unit Dependencies, or Units on the Diagram tab's tool bar, to see which units use which. Project|Unit Dependencies opens the active project's file in its Diagram tab in Units mode.
+
+- On a project file (`.dpr` or `.dpk`), the diagram shows every unit the project reaches; on a unit, the units it uses and the units that use it.
+- A line runs from each unit up to each unit it uses, the units used most at the top. A line through an implementation's uses clause is dashed.
+- The units of a circular reference have red borders, and the uses between them are red lines.
+- The units of Delphi and other libraries are grey boxes that are not followed further. **Delphi's Units** on the tool bar hides them.
+- Open a box to see the units of its interface's and its implementation's uses clauses. Double-click a box to open its unit, or a row to go to that name in the uses clause.
+
+The project's units, and the units in its folder or on its own search path, are followed; the graph follows your edits.
+
+# Why Does A Use B?
+
+Choose a unit B after unit A, or choose a row of A's uses clause, then choose Why Does A Use B? on the diagram's context menu. Search Results lists every place where A names something of B - or, when A uses B through other units, the shortest chain of units between them.
+
+@topic history_tab
+@title History tab
+@keywords History tab; local history; versions, files; Restore Version command; History of Routine command; file history
+@see code_editor; ed_display
+@f1 TSdHistoryView
+
+The History tab of a file's page shows the versions D6 Studio has kept of the file and compares them with the text now. The versions are kept in D6 Studio's own folder, not beside your files. A version is taken:
+
+- at every save (and the file as it was before its first one, or as another program left it);
+- every five minutes while the file has unsaved changes (one Unsaved changes version, gone at the save);
+- when you close a file without saving it, or reload it, so the text you let go is not lost;
+- when another program changes the file;
+- before and after Format Project Sources rewrites a file that is not open.
+
+Each file keeps its newest versions up to **Versions kept** (50 by default) and every labelled one. Turn the history on or off with **Keep file history** on the Display page of Editor Options; off, the tab is not shown and nothing is kept.
+
+# The timeline
+
+On the left, Now - the text in the editor - and then the versions, newest first, under their day. Each shows its time, what took it (Saved, Unsaved changes, Closed without saving, Discarded by Reload, Changed outside ...) or its label in bold, the lines added and removed, and the routines it changed. A unit with a form has tabs for the unit and its form. Above the list, a box filters the versions by a routine (All routines, or one a version changed), and Find in versions keeps the versions that contain a text.
+
+# The comparison
+
+On the right, the chosen version is compared with the text now, in the Code editor's font and colours: removed lines on a tint of the error colour, added lines on a tint of the saved lines' colour, the changed words marked, unchanged stretches folded away (click "... n unchanged lines" to show them). Choose two versions with Ctrl or Shift to compare them with each other.
+
+# The tool bar and the context menu
+
+| Command | Description |
+|---|---|
+| Previous Change, Next Change | Go to the change before or after (also Alt+Up, Alt+Down). |
+| Side by Side | Shows the two texts side by side instead of inline. |
+| Ignore White Space | Treats lines that differ only in spaces and tabs as the same. |
+| Changes Made by the Version | Compares a version with the one before it, not with the text now. |
+| Restore Version | Puts the version back into the editor as one undo step; a unit together with its form. |
+| Restore Change | Takes back only the change at the caret, as the version has it. |
+| Label... | Gives the text now, or a version, a name and keeps it for good. |
+| Remove Label | Takes the label away. |
+| Go to Code | Shows the line in the editor (also a double click or Enter). |
+| Copy | Copies the selected text. |
+
+**History of Routine** on the Code editor's context menu opens the History tab with the routine at the caret: only the versions that changed it, each shown as what it did to the routine.
+
+@topic markdown_preview
+@title Preview tab
+@keywords Preview tab; Markdown, preview; .md files
+@see code_editor; page_bar_zoom
+@f1 TSdRichView
+
+A Markdown file (`.md`, `.markdown`) has a Preview tab beside Code. It shows the file rendered as it is in the editor, unsaved changes included: headings, emphasis, lists and task lists, quotes, tables, rules, pictures beside the file, and code blocks coloured as the Code editor colours that language. GitHub's extensions - tables, task lists, strikethrough and bare web addresses - are read too.
+
+- Click a link to follow it: a link to a heading of the file scrolls there; one to another Markdown file opens that file's preview; one to another file opens it in D6 Studio; a web address opens in your browser. The pointer resting on a link shows its target.
+- Drag to select text (a double click selects a word), and copy it with Ctrl+C.
+- Its font and size are set on Editor Options, Display: see [[ed_display]]. Zoom it with the zoom bar, as the other views.
+- F12 switches between the code and the preview.
+
+The context menu:
+
+| Command | Description |
+|---|---|
+| Open Link | Follows the link under the pointer. |
+| Copy Link Address | Copies the link's target. |
+| Copy | Copies the selected text. |
+| Select All | Selects the whole document. |
+| Show Code | Goes to the Code tab, at the line of Markdown you clicked. |
+
+@topic editor_options
+@title Tools|Editor Options
+@keywords Editor Options command; Editor Options, pages; Options dialog box, Editor Options
+@see env_options; debugger_options; formatter
+
+Choose Tools|Editor Options to set how the Code editor works. The Options dialog box opens at its Editor Options section; its tree lists the pages, and OK applies the options of every section to every open editor at once. Properties on the Code editor's context menu opens the same pages.
+
+| Page | Contents |
+|---|---|
+| General | Editing behaviour, the key mapping preset and the undo limit. See [[ed_general]]. |
+| Source Options | The options of each source file type: indentation, tabs, syntax highlighting, code templates. See [[ed_source]]. |
+| Display | The margin, gutter, line numbers, folding, scroll bars, minimap, file history and font. See [[ed_display]]. |
+| Key Mappings | The key mapping and the experts' key bindings. See [[ed_keymappings]]. |
+| Color | The colour themes. See [[ed_color]]. |
+| Code Insight | Code completion, tips, Error Insight, Code Lens and the other code insight features. See [[ed_codeinsight]]. |
+| Highlighting | What the editor highlights at the caret and as you search. See [[ed_highlighting]]. |
+| Typing | The typing aids. See [[ed_typing]]. |
+| Inspections | The code inspections. See [[ed_inspections]]. |
+
+@topic ed_general
+@title General
+@where Tools|Editor Options
+@keywords General page, Editor Options; Editor Options, General page; Editor SpeedSetting; undo limit
+@see editor_options; ed_keymappings
+@f1 TEditorOptionsFrame.tsGeneral
+
+Use the General page of Editor Options to decide how typing, selecting and undoing work in the Code editor. Its options apply to every file.
+
+# Editor options
+
+| Check box | When checked |
+|---|---|
+| Insert mode | What you type pushes the text after the caret to the right. Unchecked, each character you type takes the place of the one at the caret. The Ins key switches between the two while you work. |
+| Cursor through tabs | Has no effect in D6 Studio: a tab character is always passed over in one step. Experts can still read and set it. |
+| Group undo | One Undo takes back a whole run of edits of one kind - a word you typed, a run of deletions. Unchecked, each keystroke is undone on its own. |
+| Cursor beyond EOF | You can scroll on until the last line stands at the top of the window. Unchecked, scrolling stops when the last line reaches the bottom. |
+| Undo after save | Saving leaves the undo history as it is, so you can still undo edits made before the save. Unchecked, each save empties it. |
+| BRIEF regular expressions | Find and Replace read their patterns in the syntax of the BRIEF editor (see [[find_text]]). |
+| Persistent blocks | A selection stays marked when you move the caret away from it, until you select something else. |
+| Overwrite blocks | Typing while text is selected removes the selection and puts the typed text in its place. Unchecked, the typed text goes in at the caret and the selected text stays. |
+| Double click line | A double click selects the line it is on, not the word. |
+| Find text at cursor | The Find, Replace and Find in Files dialog boxes open with the word at the caret in their text box. A selection within one line is taken in any case. |
+| Force cut and copy enabled | Edit\|Cut and Edit\|Copy stay available when nothing is selected. |
+| Preserve line ends | A file keeps the line ends it was read with (CR LF, LF or CR). Unchecked, a file with other line ends is written with CR LF. |
+| Auto-complete text to find | While you type in the text boxes of Find and Replace, they offer the rest of an earlier search from their lists. |
+
+# Other options
+
+| Option | Description |
+|---|---|
+| Editor SpeedSetting | Choosing an entry sets the check boxes and the key mapping to match another editor in one step: Default keymapping, IDE classic, BRIEF emulation, Epsilon emulation, Visual Studio emulation, Visual Basic emulation or New IDE Emacs. You can change single options afterwards. |
+| Undo limit | The number of steps Undo can go back. When the history grows well beyond it, the oldest steps are dropped. |
+
+@topic ed_source
+@title Source Options
+@where Tools|Editor Options
+@keywords Source Options page, Editor Options; Editor Options, Source Options page; source file types; syntax highlighter
+@see editor_options; ed_color
+@f1 TEditorOptionsFrame.tsSourceOptions
+
+Use the Source Options page of Editor Options to set the options of each kind of source file. Choose the type in **Source file type**: Pascal, C/C++, C#, HTML, IDL, SQL, XML or Default. A file takes the type of its extension, else Default. New adds a type of your own; Delete deletes one (the built-in types cannot be deleted).
+
+# Options
+
+| Check box | When checked |
+|---|---|
+| Auto indent mode | Enter puts the caret on the new line in the column where the text of the line above begins. |
+| Backspace unindents | Backspace with the caret on the first character of a line's text moves the line out to the next smaller indentation of the lines above it, instead of deleting one character. |
+| Keep trailing blanks | Spaces and tabs at the ends of lines are saved with the file. Unchecked, they are removed when you save. |
+| Optimal fill | Indentation that the editor makes is written with tab characters as far as they reach and spaces for the rest. |
+| Smart tab | Tab moves the caret under the start of the next word of the line above, rather than to the next tab stop. |
+| Use tab character | Tab puts a tab character into the text. Unchecked, it puts in spaces up to the next tab stop. |
+| Use syntax highlight | Files of this type are drawn in the colours of the theme. |
+| Show tab character | Tab characters are drawn as arrows, in the theme's colour of visible blanks. |
+| Show space character | Spaces are drawn as dots (and tabs as arrows). |
+
+| Option | Description |
+|---|---|
+| Block indent | The number of columns Indent Block and Unindent Block move the lines, and smart indent indents a block. |
+| Tab stops | The width of a tab character: either one number, or columns separated by spaces, whose first two give the width as their distance (`9 17` is 8). Tab stops follow at that width all along the line. |
+| Extensions | The file extensions, separated by semicolons, that belong to this type. |
+| Syntax Highlighter | None, Pascal, or a highlighter an expert has installed. Files in other languages are coloured by their extension whatever this says. |
+| Edit Code Templates... | Opens the [[code_templates_dialog]], where you keep the templates that Ctrl+J inserts. |
+
+@topic ed_display
+@title Display
+@where Tools|Editor Options
+@keywords Display page, Editor Options; Editor Options, Display page; line numbers; editor font; word wrap
+@see editor_options; minimap; sticky_scroll; history_tab; editor_folding
+@f1 TEditorOptionsFrame.tsDisplay
+
+Use the Display page of Editor Options to set what the Code editor shows.
+
+# Margin and gutter
+
+| Option | Description |
+|---|---|
+| Visible right margin | A thin vertical line marks the column set in Right margin, as a guide for the length of lines. |
+| Right margin | The column where that line stands. |
+| Visible gutter | The strip left of the text is shown. It holds the breakpoints, the execution point, the bookmarks and the light bulb of quick fixes; clicking it sets or removes a breakpoint. |
+| Gutter width | How wide that strip is, in pixels. |
+| Modified line indicators | Marks the lines changed since the file was opened: unsaved and saved changes in two colours. |
+| Line numbers | Every line, Every 5th line (line 1, every 5th line and the caret's line numbered, a dot on the others; the default) or Hidden. |
+| Code folding | Lets you fold blocks of code. See [[editor_folding]]. |
+| Fold preview | Shows the hidden code of a folded block in a tip when the pointer rests on its box. |
+
+# Display and file options
+
+| Option | Description |
+|---|---|
+| BRIEF cursor shapes | The caret is a block, as in the BRIEF editor, rather than a thin bar. |
+| Keep file history | D6 Studio keeps earlier versions of every file for the History tab. See [[history_tab]]. |
+| Versions kept | How many versions each file keeps: 10, 25, 50 (the default), 100, 200 or 500. Labelled versions are kept in addition. |
+| Sort popup pages menu | The Pages submenu of the file tabs' context menu lists the files in alphabetical order rather than in the order of the tabs. |
+| Word wrap | A line longer than the window goes on in the next row of the window instead of past its right edge. |
+| Navigation bar | Shows the Class and Methods/functions boxes on the page bar of Pascal files. See [[navigation_bar]]. |
+| Multi-line file tabs | Puts the file tabs in as many rows as they need, instead of a button that lists the files. |
+| Selection button | Shows a button after the selection that opens a menu of what applies to it. See [[editor_commands]]. |
+| Sticky scroll | Keeps the first lines of the scopes around the code in view at the top. See [[sticky_scroll]]. |
+| Max lines | How many lines sticky scroll keeps at most (1 to 10). |
+
+# Scroll bars
+
+| Option | Description |
+|---|---|
+| Markers: changes, matches, breakpoints, bookmarks, the caret | Marks these places, and errors, on the vertical scroll bar. |
+| Minimap | Enabled, Enabled + preview (the default: the code under the pointer in a tip) or Disabled. See [[minimap]]. |
+| Large minimap (double size) | Draws the minimap twice as large. |
+| Layout | Scroll with the View, or Show Entire Code squeezed into the minimap's height. |
+
+# Fonts
+
+| Option | Description |
+|---|---|
+| Editor font | The typeface of the code. The list holds the fonts installed on your computer whose characters all have one width; (Default) is Courier New. |
+| Size | The size of the code in points; (Default) is 10. The sample (AaBbYyZz) beside the lists shows your choice. |
+| Markdown preview font | The typeface of the text of the Preview tab. See [[markdown_preview]]. (Default) is the font of menus and dialogs. |
+| Size | The size of that text in points; (Default) is 11. Headings and code grow and shrink with it. |
+
+@topic ed_keymappings
+@title Key Mappings
+@where Tools|Editor Options
+@keywords Key Mappings page, Editor Options; Editor Options, Key Mappings page; key mapping modules; enhancement modules
+@see editor_options; ed_general; editor_folding
+@f1 TEditorOptionsFrame.tsKeyMappings
+
+Use the Key Mappings page of Editor Options to choose the keys of the Code editor.
+
+| Option | Description |
+|---|---|
+| Key mapping modules | Choose the set of editor keys you are used to: Default, IDE Classic, BRIEF Emulation, Epsilon, Visual Studio Emulation, Visual Basic Emulation or New IDE Emacs. While the Code editor has the keyboard, the chosen set is asked first; a key it does not define keeps its usual meaning (a menu shortcut, for example). |
+| Enhancement modules | Key bindings that experts add to the editor. A module is used while its check box is checked. |
+| Move Up, Move Down | Reorder the enhancement modules. When two modules bind the same key, the one higher in the list wins. |
+
+The folding keys (Shift+Ctrl+K and a letter) work in every key mapping; see [[editor_folding]].
+
+Note: In the Default key mapping, Ctrl+T is Search|Go to Symbol. Ctrl+Del deletes the word at the right of the caret.
+
+@topic ed_color
+@title Color
+@where Tools|Editor Options
+@keywords Color page, Editor Options; colour themes; themes, editor; Dark theme; .d7theme files; names by kind
+@see editor_options; ed_highlighting; ed_source
+@f1 TEditorOptionsFrame.tsColor
+
+Use the Color page of Editor Options to choose and change the colour theme of the Code editor. A theme colours the text, the gutter and margins, the highlights, the debugger's lines and the completion list. The sample on the right shows every element at once, and every change shows there at once.
+
+# Themes
+
+D6 Studio has three built-in themes: Light (the default), Dark and Classic (Delphi 7's colours). A built-in theme never changes: your first change to one makes a theme of your own from it, named like "Dark (custom)", which is then in use.
+
+| Option | Description |
+|---|---|
+| Theme | The theme in use: the built-in themes, then yours. |
+| Duplicate... | Copies the theme shown under a name you give. |
+| Rename... | Renames a theme of yours. |
+| Delete | Deletes a theme of yours. |
+| Import... | Reads a theme from a theme file (`.d7theme`). |
+| Export... | Writes the theme to a theme file. |
+
+# Elements
+
+| Option | Description |
+|---|---|
+| Elements | The parts a theme colours, in five groups. Choose one to change it; the sample scrolls to a place of it. Click the sample to choose the element there. |
+| Foreground | The text colour, or the colour of a line, box or guide. Default follows the theme. Type a colour as `#RRGGBB` in the box beside it. |
+| Background | The colour of the ground. Default follows the theme. |
+| Bold, Italic, Underline | The font style of a text element. |
+
+An element left at Default follows the theme: a new Plain text background changes every Pascal element that has no colour of its own.
+
+| Group | Elements |
+|---|---|
+| Pascal | Plain text, reserved words, identifiers, the names by kind (Type, Routine, Property, Field, Variable, Local variable, Parameter, Constant, Unit), Flow control, Custom identifier, symbols, comments, directives, strings, characters, numbers, hex numbers, assembler. The other languages use these colours too. |
+| Editor | Selection, search match, hot link, current line, caret, gutter and line numbers, right margin, indentation guides, visible blanks, folding marks, modified and saved lines, scroll bars. |
+| Highlighting | Matching and unmatched brackets, matching words, identifier occurrences and declarations, word occurrences, rainbow brackets, Unused code, Code lens, Warnings. |
+| Debugger | Execution point, breakpoints, error line, inline values and changed inline values, the profiler's heat, and the lines of code coverage. |
+| Code Insight | The completion list and the colours of its kinds. |
+
+Note: The Classic theme colours every name as an identifier, as Delphi 7 does. Tools|Import Delphi 7 Settings brings Delphi 7's own colours in as a theme.
+
+@topic ed_codeinsight
+@title Code Insight
+@where Tools|Editor Options
+@keywords Code Insight page, Editor Options; Editor Options, Code Insight page; Error Insight, option; Code Lens, option
+@see editor_options; code_insight_editor; code_completion; error_insight
+@f1 TEditorOptionsFrame.tsCodeInsight
+
+Use the Code Insight page of Editor Options to turn the code insight features of the Code editor on or off.
+
+# Automatic features
+
+| Option | Description |
+|---|---|
+| Code completion | Opens the completion list after a dot and, after the delay, once a name is two characters long. See [[code_completion]]. |
+| Code parameters | Typing the opening bracket of a call brings up a tip with the routine's parameter list; the parameter you are at is marked as you go on. |
+| Tooltip expression evaluation | While the program you debug is paused, resting the pointer on a variable or expression shows its current value in a tip. |
+| Tooltip symbol insight | Resting the pointer on a name shows a tip with its declaration and where it is declared. |
+| Delay | The slider sets the pause, between 0.1 and 1.5 seconds, before the completion list opens while you type. |
+| Error Insight | Underlines errors before you compile. See [[error_insight]]. |
+| Show comments in tips | Shows the comment that describes a declaration in its tips. |
+| Fade unused code | Draws code nothing uses faded. See [[unused_code]]. |
+| Show references (Code Lens) | Shows how many places name each declaration. See [[code_lens]]. |
+| Code Lens position | By kind (above routines and types, at the line's end for the rest; the default), Above or Line end. |
+| Show parameter names | Shows the names of the parameters before the arguments of calls. See [[parameter_names]]. |
+| Complete names from all units (adds the unit to uses) | Offers the names of units the file does not use, and adds the unit when you choose one. |
+| Show override markers in the gutter | Marks the methods that override an ancestor's or are overridden; click a marker for a menu of them. See [[type_hierarchy]]. |
+
+Fade unused code and Code Lens need Error Insight. The colours of the completion list are part of the colour theme (Color page, Code Insight).
+
+@topic ed_highlighting
+@title Highlighting
+@where Tools|Editor Options
+@keywords Highlighting page, Editor Options; matching brackets; rainbow brackets; current line; indentation guides; custom identifiers
+@see editor_options; ed_color
+@f1 TEditorOptionsFrame.tsHighlighting
+
+Use the Highlighting page of Editor Options to choose what the Code editor highlights. The colours are those of the colour theme on the Color page.
+
+# Matching
+
+| Option | Description |
+|---|---|
+| Matching brackets | Highlights the bracket at the caret and its partner; a bracket without one is red. |
+| Rainbow brackets | Colours nested pairs of brackets in alternating colours (off by default). |
+| Matching words | Highlights the words of the block at the caret: begin ... end, try ... except ... end, repeat ... until. |
+| Identifiers | Highlights the other places of the symbol at the caret, and its declaration. |
+| Occurrences of the selected word | Highlights the other places of the selected word (off by default). |
+| Find matches | Highlights every match of the last search, until you press Esc. |
+
+# Display
+
+| Option | Description |
+|---|---|
+| Current line | Highlights the line of the caret. |
+| Indentation guides | Draws a line at each indentation level, the one of the block at the caret highlighted. |
+
+# Words
+
+| Option | Description |
+|---|---|
+| Flow control | Colours Exit, Break, Continue, Halt, Abort, raise and goto in the theme's Flow control colour. |
+| Custom identifiers | Names you list, separated by spaces or commas, coloured in the theme's Custom identifier colour. |
+
+In a Pascal unit, the places of an identifier are found by code insight, so a local name of one routine is not another routine's. In other files the places of the word are highlighted.
+
+@topic ed_typing
+@title Typing
+@where Tools|Editor Options
+@keywords Typing page, Editor Options; typing aids; auto-close pairs; block completion; smart indent
+@see editor_options; editor_commands
+@f1 TEditorOptionsFrame.tsTyping
+
+Use the Typing page of Editor Options to turn the typing aids of the Code editor on or off.
+
+| Option | Description |
+|---|---|
+| Auto-close pairs | `(`, `[` and quotes get their partner after the caret. Typing the partner steps over it, and Backspace between the pair takes both. With text selected, the pair is put around it. |
+| Block completion | Enter after `begin`, `try`, `repeat` or `case` adds the missing `end`, `finally` ... `end` or `until`. |
+| Smart indent | The next line goes a block indent further in after `begin`, `then`, `do`, `else` and the section words; `end` and `until` go back to their block's indentation. |
+| Ctrl+Alt+click adds a caret | Ctrl+Alt+click adds a caret, for editing at several places at once. |
+
+Smart indent and Block completion work in Pascal files with **Auto indent mode** on (Source Options page). The line, selection and folding commands are on the Edit menu; see [[editor_commands]].
+
+@topic ed_inspections
+@title Inspections
+@where Tools|Editor Options
+@keywords Inspections page, Editor Options; code inspections, turning off; warnings, options
+@see editor_options; code_inspections; quick_fixes
+@f1 TEditorOptionsFrame.tsInspections
+
+Use the Inspections page of Editor Options to choose the warnings of [[code_inspections]]: code that compiles but is likely wrong or unclear.
+
+| Option | Description |
+|---|---|
+| Code inspections | Turns every inspection on or off. |
+
+# Likely bugs
+
+| Check box | When checked |
+|---|---|
+| An object freed outside try ... finally | Warns of a local object created and freed later in the routine with statements between, not in a try ... finally. |
+| raise of a typecast, not of a new exception | Warns of `raise EFoo('...')` where `raise EFoo.Create('...')` was meant. |
+| Format's arguments not as its format says | Warns when a literal format's specifiers do not match the arguments. |
+| An empty except block (without a comment) | Warns of an except block that does nothing and says nothing about why. |
+
+# Correctness
+
+| Check box | When checked |
+|---|---|
+| A function that never sets its Result | Warns of a function whose body never sets its result. |
+| An override of a constructor, destructor, Loaded ... without inherited | Warns of such an override that does not call `inherited`. |
+| Destroy called instead of Free | Warns of a call of `Destroy`. |
+| Exit, Break or Continue in a finally block | Warns of a jump out of a finally block. |
+
+# Style
+
+| Check box | When checked |
+|---|---|
+| A Boolean compared with True or False | Warns of `X = True` and the like. |
+| A name assigned to itself | Warns of `X := X`. |
+| An empty statement after then, do or else | Warns of a `;` right after them. |
+| A with statement | Warns of every `with` statement. |
+
+The warnings are underlined in the theme's Warnings colour (Color page, Highlighting) and listed in the Error List; Alt+Enter offers a quick fix where there is one.
+
+@topic code_templates_dialog
+@title Code Templates dialog box
+@where Tools|Editor Options|Source Options
+@keywords Code Templates dialog box; code templates; code templates, importing; code templates, exporting; .dci files; Ctrl+J
+@see add_code_template; ed_source; code_insight_editor
+@link ed_source Source Options page
+@f1 TCodeTemplatesDlg
+
+A code template is a piece of code you insert by its short name: type the name, or its first letters, and press Ctrl+J. Use the Code Templates dialog box to keep the list of templates. To display it, click Edit Code Templates on the Source Options page of the Editor Options.
+
+| Item | Meaning |
+|---|---|
+| Templates | Every template, with its Name and Description. Choose one to see and change its code below. |
+| Code | The code of the chosen template, coloured as Pascal. Type a vertical bar where the caret should stand after the template is inserted. |
+
+| Button | Description |
+|---|---|
+| Add... | Asks for the name and description of a new template (see [[add_code_template]]), adds it to the list and puts the caret into Code, where you type its code. |
+| Edit... | Changes the name and description of the chosen template. |
+| Delete | Removes the chosen template. |
+| Import... | Reads a code template file (`.dci`) and adds its templates to the list. A template with the name and file type of one in the list takes that one's place. |
+| Export... | Writes every template of the list to a code template file (`.dci`), to use on another computer or to share. |
+| OK | Keeps the changes. |
+| Cancel | Forgets every change made in the dialog box, the code too. |
+
+The templates are stored in Delphi 7's template file, so Delphi 7's own IDE offers the same templates, and a change in either IDE shows in both.
+
+# Inserting a template
+
+1. In the Code editor, type the template's name, or the start of it, or nothing.
+2. Press Ctrl+J.
+3. If the word is a template's whole name, the code replaces it at once. Otherwise a list of the templates whose names begin with the word opens: choose one and press Enter.
+
+The inserted lines take the indentation of the line you are on, and the caret goes to the place of the bar.
+
+@topic add_code_template
+@title Add Code Template dialog box
+@where Code Templates dialog box
+@keywords Add Code Template dialog box; Edit Code Template dialog box; code templates, adding; code templates, renaming
+@see code_templates_dialog
+@f1 TAddCodeTemplateDlg
+
+Use this dialog box to name a code template. It opens as Add Code Template when you click Add... in the Code Templates dialog box, and as Edit Code Template, filled with the template's present values, when you click Edit....
+
+| Option | Description |
+|---|---|
+| Shortcut Name | The name you type in the Code editor before Ctrl+J to insert the template. It must not be empty and cannot contain spaces. |
+| Description | A few words on what the template writes. The Ctrl+J list shows them beside the name. |
+
+Click OK to take the values. A name with a space in it, or no name, is refused with a message, and the dialog box stays open.
+
+The code of a new template is empty: type it in the Code box of the Code Templates dialog box.
+
+@topic find_text
+@title Find Text dialog box
+@where Search|Find
+@keywords Find Text dialog box; Find command; Search Again command; searching, Code editor; regular expressions, Find; F3
+@see replace_text; find_in_files; ed_general; ed_highlighting
+@f1 TFindDlg
+
+Choose Search|Find (Ctrl+F) to look for a text in the file shown in the Code editor. The Find Text dialog box opens with the text of a one-line selection, or, with **Find text at cursor** checked on the General page of Editor Options, with the word at the caret. The drop-down list keeps the texts you searched for before.
+
+| Option | Description |
+|---|---|
+| Text to find | What to look for: a plain text, or a pattern when Regular expressions is checked. |
+
+# Options
+
+| Check box | When checked |
+|---|---|
+| Case sensitive | Upper and lower case must match as typed: `Form` does not find `FORM`. |
+| Whole words only | A match must not be part of a longer name or number: `Item` does not find `Items`. |
+| Regular expressions | Text to find is a pattern (below). |
+
+# Direction
+
+| Option | Description |
+|---|---|
+| Forward | Searches towards the end of the file. |
+| Backward | Searches towards its start. |
+
+# Scope
+
+| Option | Description |
+|---|---|
+| Global | Searches the whole file. |
+| Selected text | Searches only the text that is selected when you click OK. Without a selection, the whole file is searched. |
+
+# Origin
+
+| Option | Description |
+|---|---|
+| From cursor | The search begins at the caret. |
+| Entire scope | The search begins at the start of the file, or at its end when you search backward. A search in the selected text always begins at its edge. |
+
+Click OK to go to the first match: it is selected and scrolled into view. When there is none, a message says the text was not found; the search does not go round to the other end of the file. With **Find matches** checked on the Highlighting page, every match in the file is also marked until you press Esc.
+
+Choose Search|Search Again (F3) to go to the next match with the same text and options, without the dialog box.
+
+# Regular expressions
+
+With Regular expressions checked, the patterns follow the common syntax of current languages:
+
+| Pattern | Matches |
+|---|---|
+| `.` | Any one character. |
+| `x*`, `x+`, `x?` | `x` any number of times, at least once, at most once. |
+| `[abc]`, `[a-z]`, `[^0-9]` | One character of the set, of the range, or not of it. |
+| `^`, `$` | The start and the end of a line. |
+| `\d`, `\w`, `\s` | A digit, a letter or digit or `_`, a blank. |
+| `(...)` | A group; Replace Text can put it back as `\1`, `\2` ... |
+| `\` | Before one of these signs, the sign itself: `\.` finds a dot. |
+
+A vertical bar between two patterns matches either of them.
+
+With **BRIEF regular expressions** checked on the General page of Editor Options, the patterns are read as the BRIEF editor writes them instead:
+
+| Pattern | Matches |
+|---|---|
+| `?` | Any one character. |
+| `*` | Any number of characters. |
+| `@`, `+` | What stands before it zero or more times, or one or more times. |
+| `%` or `<`, `>` | The start and the end of a line. |
+| `{...}` | A group. |
+| `[...]`, `[~...]` | One character of the set, or not of it. |
+| `\` | The next character as it is. |
+
+@topic replace_text
+@title Replace Text dialog box
+@where Search|Replace
+@keywords Replace Text dialog box; Replace command; replacing text; Prompt on replace; Replace All button
+@see find_text; find_in_files
+@f1 TReplaceDlg
+
+Choose Search|Replace (Ctrl+R) to find a text in the file shown in the Code editor and put another text in its place. The Replace Text dialog box has the options of the [[find_text]] dialog box and these:
+
+| Option | Description |
+|---|---|
+| Text to find | What to look for. |
+| Replace with | What to put in place of each match. With Regular expressions checked, `\1`, `\2` ... stand for the groups of the match. The list keeps your earlier entries. |
+| Prompt on replace | Before each replacement, a message shows the match selected and asks whether to replace it: Yes replaces it, No leaves it, Cancel stops. |
+
+Case sensitive, Whole words only, Regular expressions, Direction, Scope and Origin work as in the Find Text dialog box.
+
+| Button | Description |
+|---|---|
+| Replace All | Replaces every match from the starting point in the chosen direction - in the selection with Selected text. Without Prompt on replace this is done at once and is undone in one step; the status bar reports how many were replaced. |
+| OK | Replaces the first match only (asking first with Prompt on replace). Press F3 to find the next one. |
+| Cancel | Closes the dialog box and changes nothing. |
+
+@topic find_error
+@title Find Error dialog box
+@where Search|Find Error
+@keywords Find Error dialog box; Find Error command; run-time errors, finding the line; error addresses; access violations, source line
+@see debugger; prj_linker
+@f1 TFindErrorDlg
+
+When a program stops with a run-time error, the message gives an address, as in "Access violation at address 00452A1C". Choose Search|Find Error to find the line of your source that this address belongs to. The command is available while a project is open and nothing is being compiled.
+
+| Option | Description |
+|---|---|
+| Error Address | The address, in hexadecimal. You may write it with a leading `$` or `0x`. You can give the address as the message shows it, or as an offset into the program. The list keeps the addresses you looked up before. |
+
+Click OK. D6 Studio looks the address up in the debug information of the active project's program and opens the unit at the line, with the caret on it.
+
+The program must have been linked with that information: check **Include TD32 debug info**, or choose a **Detailed** map file, on the Linker page of Project|Options, and compile again. Messages tell you when the program has neither, when the address is not valid, or when it lies outside your program's code (in Windows or in a package, for example).
+
+Note: Look up the address with the same build of the program that showed the error. After any change and compile, the addresses move.
+
+@topic browse_symbol
+@title Browse Symbol dialog box
+@where Search|Browse Symbol
+@keywords Browse Symbol dialog box; Browse Symbol command; Browse Symbol at Cursor command; symbols, browsing; Browser, finding a symbol
+@see browser; goto_symbol; peek_definition
+@f1 TBrowseSymbolDlg
+
+Choose Search|Browse Symbol to look up a unit, type, routine, variable or constant by its name and see it in the Browser. The command is available while a project is open or a Pascal file is shown.
+
+| Option | Description |
+|---|---|
+| Symbol to find | The name to look up. It starts with the word at the caret in the Code editor, else with the name you looked up last; the list keeps the names you looked up before. |
+
+You can write the name in these forms:
+
+| Form | Example |
+|---|---|
+| A unit | `SysUtils` |
+| A type, routine, variable or constant | `TStringList`, `FreeAndNil` |
+| A member of a class or record | `TStringList.Sort` |
+| A name in a given unit | `Classes.TList` |
+
+The name is looked up as a unit of the project would see it if it used every unit of the project and the VCL's usual units (Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms, Dialogs and StdCtrls). When the [[browser]] knows the symbol, it opens with the symbol chosen; otherwise the Code editor opens the file of its declaration at that line. A name that is not found gets a message.
+
+Tip: To browse the name under the caret without the dialog box, choose Browse Symbol at Cursor on the Code editor's context menu.

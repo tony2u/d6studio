@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdFormatterFrame;
 
-{ D7 Studio - Tools | Formatter Options: RAD Studio's Delphi formatter
+{ D6 Studio - Tools | Formatter Options: RAD Studio's Delphi formatter
   options on its pages - Indentation, Spaces, Line Breaks, Statements, Empty Lines,
   Capitalization, Align, with its captions, in group boxes as Delphi's own option pages -, D7
   Studio's own (General); below them (Footer) the presets and Preview: a window with a sample

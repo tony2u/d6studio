@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdDbgTD32;
 
-{ D7 Studio debugger - symbol information.
+{ D6 Studio debugger - symbol information.
 
   Reader for the Borland TD32/TDS debug information ("FB09"/"FB0A") that
   dcc32 -V appends to an EXE/DLL/BPL (.debug section), plus a fallback loader
@@ -32,7 +32,7 @@ unit SdDbgTD32;
 interface
 
 uses
-  Windows, SysUtils, Classes;
+  Windows, SysUtils, Classes, SdHash;
 
 const
   { symbol record kinds }
@@ -150,10 +150,6 @@ const
 type
   TCardinalArray = array of Cardinal;
   TIntegerArray = array of Integer;
-
-  { the order of the items I and J of a table (< 0, 0, > 0) and their exchange: QuickSort }
-  TSortCompare = function(I, J: Integer): Integer of object;
-  TSortSwap = procedure(I, J: Integer) of object;
 
   { names in upper case with a number each, sorted by name and then number: the least number of
     a name is a binary search away (TTD32Info.FindProcByName) }
@@ -293,6 +289,7 @@ type
   TPEHeaderInfo = record
     EntryRVA, ImageBase, SizeOfImage: Cardinal;
     ExportRVA, ExportSize: Cardinal;      // 0: no export directory
+    ImportRVA, ImportSize: Cardinal;      // 0: no import directory
     Sections: TTDSectionArray;            // as far as the buffer holds them
   end;
 
@@ -438,6 +435,9 @@ type
       first such procedure in address order, -1: none (an index of the names, made at the first
       search) }
     function FindProcByName(const Name: string): Integer;
+    { the procedures and lines as a program's symbol table (SdDiag: TSymHeader and what follows it),
+      '' when there are no procedures }
+    function SymbolTable: string;
 
     { module level symbols: variables, typed constants, constants }
     function FindGlobal(const Name: string; PreferModule: Integer; OnlyModule: Boolean;
@@ -470,25 +470,31 @@ function CleanProcName(const S: string): string;
   every field is checked against Size before it is read. }
 function ParsePEHeader(const Buf; Size: Integer; out H: TPEHeaderInfo): Boolean;
 
+{ the first Count bytes of a file (all of it for MaxInt; fewer when it is shorter); '' when it cannot be read }
+function ReadFileStart(const FileName: string; Count: Integer): string;
+
+{ the names of the DLLs a PE file imports from (its import directory), added to Names; False when the file is no PE
+  file or cannot be read }
+function PEImports(const FileName: string; Names: TStrings): Boolean;
+
 { Type information of a primitive (index < $1000) type; independent of any debug info. }
 function GetPrimitiveType(Idx: Cardinal; out TI: TTDTypeInfo): Boolean;
 { Delphi name of a primitive (index < $1000) type ('Integer', 'PChar', '^Word' ...), '?' if unknown. }
 function PrimitiveTypeName(Idx: Cardinal): string;
 
-{ Sorts the items L..R of a table: Compare tells the order of two, Swap exchanges them (a quicksort:
-  items that compare equal keep no particular order). Every sort of the debugger goes through it. }
-procedure QuickSort(L, R: Integer; Compare: TSortCompare; Swap: TSortSwap);
-
-{ Sorts Keys[L..R] ascending; Values move along with their keys. }
+{ Sorts Keys[L..R] ascending; Values move along with their keys (SdHash.QuickSort). }
 procedure SortPairs(var Keys, Values: array of Cardinal; L, R: Integer);
 
 var
-  { the file that holds a program's TD32 block when it is not in the program (D7 Studio moves
+  { the file that holds a program's TD32 block when it is not in the program (D6 Studio moves
     Run's debug information out of the program); '' when there is none. Set by
     the IDE; nil: the block is looked for in the program only }
   TD32SideFile: function(const FileName: string): string = nil;
 
 implementation
+
+uses
+  SdDiag;
 
 const
   SIG_FB09 = $39304246;
@@ -504,9 +510,9 @@ var
 begin
   Result := S;
   if Result = '' then Exit;
-  // C++ style decoration: cut at '$'
+  // C++ style decoration: cut at '$' - not a C++ operator's ('@$bnew$qui', operator new), which would be '@'
   P := Pos('$', Result);
-  if P > 1 then SetLength(Result, P - 1);
+  if (P > 1) and not ((P = 2) and (Result[1] = '@')) then SetLength(Result, P - 1);
   if (Result[1] = '@') and (Length(Result) > 1) then
   begin
     P := 0;
@@ -531,36 +537,6 @@ begin
       end;
     end;
   end;
-end;
-
-{ The pivot is an item (P), followed as the exchanges move it: the comparisons and exchanges are
-  those of a quicksort that keeps the pivot's value. }
-procedure QuickSort(L, R: Integer; Compare: TSortCompare; Swap: TSortSwap);
-var
-  I, J, P: Integer;
-begin
-  if L >= R then Exit;
-  repeat
-    I := L;
-    J := R;
-    P := (L + R) shr 1;
-    repeat
-      while Compare(I, P) < 0 do Inc(I);
-      while Compare(J, P) > 0 do Dec(J);
-      if I <= J then
-      begin
-        if I <> J then
-        begin
-          Swap(I, J);
-          if P = I then P := J else if P = J then P := I;
-        end;
-        Inc(I);
-        Dec(J);
-      end;
-    until I > J;
-    if L < J then QuickSort(L, J, Compare, Swap);
-    L := I;
-  until I >= R;
 end;
 
 function CompareCardinals(A, B: Cardinal): Integer;
@@ -856,6 +832,12 @@ begin
     H.ExportRVA := U32(Opt + 96);
     H.ExportSize := U32(Opt + 100);
   end;
+  { the import directory: the second }
+  if (OptSize >= 112) and (Opt + 112 <= Size) and (U32(Opt + 92) >= 2) then
+  begin
+    H.ImportRVA := U32(Opt + 104);
+    H.ImportSize := U32(Opt + 108);
+  end;
   SetLength(H.Sections, NSec);
   for I := 0 to NSec - 1 do
   begin
@@ -874,23 +856,72 @@ begin
   Result := True;
 end;
 
-function TTD32Info.LoadPEInfo(const FileName: string): Boolean;
+function ReadFileStart(const FileName: string; Count: Integer): string;
 var
   FS: TFileStream;
-  Hdr: array[0..4095] of Byte;
-  N: Integer;
+begin
+  Result := '';
+  try
+    FS := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+    try
+      if Count > FS.Size then Count := FS.Size;
+      SetLength(Result, Count);
+      if Count > 0 then SetLength(Result, FS.Read(Result[1], Count));
+    finally
+      FS.Free;
+    end;
+  except
+    Result := '';
+  end;
+end;
+
+function PEImports(const FileName: string; Names: TStrings): Boolean;
+var
+  Data: string;
+  H: TPEHeaderInfo;
+  Desc, NameOfs: Integer;
+
+  { the file offset of an RVA: its section's raw data; -1 none }
+  function Ofs(RVA: Cardinal): Integer;
+  var
+    I: Integer;
+  begin
+    Result := -1;
+    for I := 0 to High(H.Sections) do
+      if (RVA >= H.Sections[I].VA) and (RVA < H.Sections[I].VA + H.Sections[I].RawSize) then
+      begin
+        Result := Integer(RVA - H.Sections[I].VA + H.Sections[I].RawPtr);
+        if Result >= Length(Data) then Result := -1;
+        Exit;
+      end;
+  end;
+
+begin
+  Result := False;
+  Data := ReadFileStart(FileName, MaxInt);
+  if (Data = '') or not ParsePEHeader(PChar(Data)^, Length(Data), H) then Exit;
+  Result := True;
+  if H.ImportRVA = 0 then Exit;
+  Desc := Ofs(H.ImportRVA);
+  { IMAGE_IMPORT_DESCRIPTOR: 20 bytes, the DLL's name at +12; the last is all zero }
+  while (Desc >= 0) and (Desc + 20 <= Length(Data)) and (PCardinal(@Data[Desc + 1 + 12])^ <> 0) do
+  begin
+    NameOfs := Ofs(PCardinal(@Data[Desc + 1 + 12])^);
+    if NameOfs >= 0 then Names.Add(PChar(@Data[NameOfs + 1]));
+    Inc(Desc, 20);
+  end;
+end;
+
+function TTD32Info.LoadPEInfo(const FileName: string): Boolean;
+var
+  Hdr: string;
   H: TPEHeaderInfo;
 begin
   Result := False;
   FSections := nil;
   try
-    FS := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
-    try
-      N := FS.Read(Hdr, SizeOf(Hdr));
-    finally
-      FS.Free;
-    end;
-    if not ParsePEHeader(Hdr, N, H) then Exit;
+    Hdr := ReadFileStart(FileName, 4096);
+    if (Hdr = '') or not ParsePEHeader(PChar(Hdr)^, Length(Hdr), H) then Exit;
     FEntryRVA := H.EntryRVA;
     FImageBase := H.ImageBase;
     FSizeOfImage := H.SizeOfImage;
@@ -928,7 +959,7 @@ begin
 end;
 
 { the TD32 block at the end of a file ('FB09'/'FB0A' and its length last) - the program's own,
-  or the file D7 Studio keeps it in; the PE header is the program's (read first) }
+  or the file D6 Studio keeps it in; the PE header is the program's (read first) }
 function TTD32Info.ReadBlock(const FileName: string): Boolean;
 var
   FS: TFileStream;
@@ -1771,6 +1802,83 @@ begin
   K := UpperCase(Name);
   Result := FProcFull.Find(K);
   if Result < 0 then Result := FProcShort.Find(K);
+end;
+
+function TTD32Info.SymbolTable: string;
+var
+  H: TSymHeader;
+  Procs: array of TSymProc;
+  Lines: array of TSymLine;
+  FileOfs: array of Cardinal;
+  SrcFile: TIntegerArray;          // a source file's index in the table, -1 not yet
+  Strs, Name: string;
+  I, NP, NL, F, StrLen: Integer;
+
+  { S's offset in the strings (StrLen of Strs used), added }
+  function AddStr(const S: string): Cardinal;
+  begin
+    Result := StrLen;
+    if StrLen + Length(S) + 1 > Length(Strs) then SetLength(Strs, 2 * (StrLen + Length(S) + 1));
+    if S <> '' then Move(S[1], Strs[StrLen + 1], Length(S));
+    Inc(StrLen, Length(S));
+    Strs[StrLen + 1] := #0;
+    Inc(StrLen);
+  end;
+
+begin
+  Result := '';
+  if FProcCount = 0 then Exit;
+  Strs := '';
+  StrLen := 0;
+  { the procedures by address, one for each address }
+  SetLength(Procs, FProcCount);
+  NP := 0;
+  for I := 0 to FProcCount - 1 do
+  begin
+    if (NP > 0) and (Procs[NP - 1].RVA = FProcs[I].Start) then Continue;
+    Name := ProcName(I);
+    if Name = '' then Continue;
+    Procs[NP].RVA := FProcs[I].Start;
+    Procs[NP].Name := AddStr(Name);
+    Inc(NP);
+  end;
+  { the lines by address, the files named once }
+  SetLength(SrcFile, Length(FSrcFiles));
+  for I := 0 to High(SrcFile) do SrcFile[I] := -1;
+  SetLength(Lines, FLineCount);
+  NL := 0;
+  for I := 0 to FLineCount - 1 do
+  begin
+    F := FLines[I].Src;
+    if (F < 0) or (F > High(SrcFile)) or (FLines[I].Line <= 0) or (FLines[I].Line > SymMaxLine) then Continue;
+    if SrcFile[F] < 0 then
+    begin
+      if Length(FileOfs) >= SymMaxFiles then Continue;
+      SrcFile[F] := Length(FileOfs);
+      SetLength(FileOfs, Length(FileOfs) + 1);
+      FileOfs[High(FileOfs)] := AddStr(ExtractFileName(FSrcFiles[F].Name));
+    end;
+    Lines[NL].RVA := FLines[I].Addr;
+    Lines[NL].LineFile := Cardinal(FLines[I].Line) or (Cardinal(SrcFile[F]) shl SymLineBits);
+    Inc(NL);
+  end;
+  FillChar(H, SizeOf(H), 0);
+  H.Magic := SymMagic;
+  H.Version := SymVersion;
+  H.ProcCount := NP;
+  H.ProcOfs := SizeOf(H);
+  H.LineCount := NL;
+  H.LineOfs := H.ProcOfs + Cardinal(NP) * SizeOf(TSymProc);
+  H.FileCount := Length(FileOfs);
+  H.FileOfs := H.LineOfs + Cardinal(NL) * SizeOf(TSymLine);
+  H.StrOfs := H.FileOfs + H.FileCount * 4;
+  H.StrSize := StrLen;
+  SetLength(Result, H.StrOfs + H.StrSize);
+  Move(H, Result[1], SizeOf(H));
+  if NP > 0 then Move(Procs[0], Result[H.ProcOfs + 1], NP * SizeOf(TSymProc));
+  if NL > 0 then Move(Lines[0], Result[H.LineOfs + 1], NL * SizeOf(TSymLine));
+  if H.FileCount > 0 then Move(FileOfs[0], Result[H.FileOfs + 1], H.FileCount * 4);
+  if H.StrSize > 0 then Move(Strs[1], Result[H.StrOfs + 1], H.StrSize);
 end;
 
 function TTD32Info.DecodeDataSym(Ofs: Integer; out Sym: TTDSymbol): Boolean;
@@ -3196,6 +3304,8 @@ begin
               begin
                 Nm := Trim(Copy(S, 14, MaxInt));
                 if Nm = '' then Continue;
+                { a C++ name (a C library linked in, as MidasLib's): named as the TD32 information names it }
+                if (Nm[1] = '@') and (Pos('$q', Nm) > 0) then Nm := CleanProcName(Nm);
                 if Seg = 1 then
                 begin
                   FillChar(Pr, SizeOf(Pr), 0);

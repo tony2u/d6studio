@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdTypeHierarchy;
 
-{ D7 Studio - the family of a class or interface in the Browser's model (TCodeInsight.Browse): its ancestors from
+{ D6 Studio - the family of a class or interface in the Browser's model (TCodeInsight.Browse): its ancestors from
   the root down, the interfaces a class names, its subtypes - a class's descendants; an interface's descendants and
   the classes that name it -; of a method, the ancestor's method it overrides and the descendants' methods that
   override it; and the markers of a unit's methods for the code editor's gutter. Methods are matched by name, as

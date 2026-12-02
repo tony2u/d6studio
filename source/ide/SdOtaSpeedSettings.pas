@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdOtaSpeedSettings;
 
-{ D7 Studio - the editor's speed settings of the Open Tools API: IOTASpeedSetting
+{ D6 Studio - the editor's speed settings of the Open Tools API: IOTASpeedSetting
   and IOTAEditOptions' AddSpeedSetting, GetSpeedSetting(Count), RemoveSpeedSetting and
   SetSpeedSetting - Delphi 7's one list of the editor services, which every
   IOTAEditOptions reaches.
@@ -26,7 +26,7 @@ unit SdOtaSpeedSettings;
     that are there, in that order; GetSpeedSetting out of range raises EListError, as Delphi's.
   * SetSpeedSetting(Name) finds the setting by its name (case-insensitive; none: Delphi's
     exception), remembers its name and runs it with the IOTAEditOptions it was called on. A speed
-    setting runs only when an expert asks: Editor Options' Editor SpeedSetting stays D7 Studio's.
+    setting runs only when an expert asks: Editor Options' Editor SpeedSetting stays D6 Studio's.
   * A package that goes takes its settings out first (DropModule); when the IDE ends the experts'
     settings still there are told Destroyed (Shutdown). }
 
@@ -259,7 +259,7 @@ begin
     end;
 end;
 
-{ the experts' settings told Destroyed and released (the built-ins are D7 Studio's own). An entry
+{ the experts' settings told Destroyed and released (the built-ins are D6 Studio's own). An entry
   is the IOTASpeedSetting AddSpeedSetting was given: told through it, without asking the object
   for the interface again. }
 procedure TSdSpeedSettings.Shutdown;

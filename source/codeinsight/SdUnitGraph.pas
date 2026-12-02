@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdUnitGraph;
 
-{ D7 Studio - the units' uses graph: which unit uses which, through its interface's or its
+{ D6 Studio - the units' uses graph: which unit uses which, through its interface's or its
   implementation's clause, read from the clauses' tokens (no parse) and the units found as code
   insight finds them; a project's file names its units (a program's uses, a package's contains).
   Its circular references (strongly connected components), the shortest chain of uses from one unit
@@ -129,7 +129,7 @@ function UnitUseReasons(CI: TCodeInsight; const FileName, Source, UnitName: stri
 implementation
 
 uses
-  SdPasLex, SdFormSrc, SdRefactor;
+  SdPasLex, SdFormSrc, SdRefactor, SdHash;
 
 constructor TUnitNode.Create;
 begin
@@ -220,15 +220,6 @@ begin
   Result := False;
 end;
 
-{ FNV-1a of a text: whether it changed }
-function TextHashOf(const S: string): Cardinal;
-var
-  I: Integer;
-begin
-  Result := 2166136261;
-  for I := 1 to Length(S) do Result := (Result xor Ord(S[I])) * 16777619;
-end;
-
 { the names its clauses give, each a use with its place }
 procedure TUnitGraph.ReadUses(N: TUnitNode);
 var
@@ -236,7 +227,7 @@ var
 begin
   N.Followed := True;
   if not FCI.ReadText(N.FileName, Text) then Exit;
-  N.TextHash := TextHashOf(Text);
+  N.TextHash := TextHash(Text);
   ParseUses(N, Text);
 end;
 
@@ -320,7 +311,7 @@ begin
     N := Nodes[I];
     if not N.Followed or not SameText(N.FileName, FileName) then Continue;
     if not FCI.ReadText(FileName, Text) then Continue;
-    Hash := TextHashOf(Text);
+    Hash := TextHash(Text);
     if Hash = N.TextHash then Continue;
     N.TextHash := Hash;
     FreeObjects(N.UsesList);

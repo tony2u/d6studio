@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPasBlocks;
 
-{ D7 Studio - the block structure of a Pascal text for the code editor: the reserved words that open a
+{ D6 Studio - the block structure of a Pascal text for the code editor: the reserved words that open a
   block - begin, case, try, asm, record, class,
   object, interface, dispinterface, repeat - paired with the word that closes it (end, until) and
   the words between (except, finally); the brackets with their depth and partner; the routines

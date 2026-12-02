@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdHttp;
 
-{ D7 Studio - a small HTTPS client on WinHTTP: a GET of a short answer and the download of a file,
+{ D6 Studio - a small HTTPS client on WinHTTP: a GET of a short answer and the download of a file,
   for the check for updates (SdUpdate).
 
   WinHTTP is declared here (Delphi 7 has no unit for it). It uses the system's TLS (1.2 and 1.3)

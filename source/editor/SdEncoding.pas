@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdEncoding;
 
-{ D7 Studio - the encoding of a text file.
+{ D6 Studio - the encoding of a text file.
 
   Delphi 7 compiles code-page source only, so the editor keeps a file's text as it is wherever
   it can: a file in a code page (the system's or another one) stays bytes - the editor shows
@@ -17,8 +17,8 @@ unit SdEncoding;
   (the editor then works in UTF-8) and converted back on save.
 
   Two code pages: the system's (SystemEncoding) is the one of files that do not say otherwise -
-  the one Delphi 7 and dcc32 read; D7 Studio's own text (its windows, dialogs, settings,
-  IdeEncoding) is in the process's ANSI code page, UTF-8: D7 Studio runs in UTF-8 mode (its
+  the one Delphi 7 and dcc32 read; D6 Studio's own text (its windows, dialogs, settings,
+  IdeEncoding) is in the process's ANSI code page, UTF-8: D6 Studio runs in UTF-8 mode (its
   manifest).
 
   "Editor text" below means what the editor holds: the file's bytes for a code page, UTF-8 for
@@ -42,7 +42,7 @@ type
 { the system's code page without BOM: Windows' ANSI code page of programs without UTF-8 mode
   (Utf8Mode.SystemLegacyCodePage) - dcc32's, and the one of files that do not say otherwise }
 function SystemEncoding: TSdEncoding;
-{ the code page of D7 Studio's own text (its windows, dialogs, settings, file names): the
+{ the code page of D6 Studio's own text (its windows, dialogs, settings, file names): the
   process's ANSI code page - UTF-8 in UTF-8 mode, else the system's }
 function IdeEncoding: TSdEncoding;
 function MakeEncoding(CodePage: Integer; BOM: Boolean): TSdEncoding;
@@ -71,11 +71,11 @@ function EncodeFile(const Text: string; const E: TSdEncoding; out Lost: Boolean)
 function ConvertText(const Text: string; const A, B: TSdEncoding; out Res: string; out Lost: Boolean): Boolean;
 { text of the programs of the system code page (dcc32's messages ...) -> text of the IDE, and back
   (what dcc32 reads: its .cfg ...; Lost: a character the code page lacks became '?'); the same text
-  when D7 Studio is not in UTF-8 mode }
+  when D6 Studio is not in UTF-8 mode }
 function SystemToIde(const S: string): string;
 function IdeToSystem(const S: string; out Lost: Boolean): string;
 { the bytes of a file that Delphi 7 reads too (a project's .dof, Delphi's .dro and .dci) -> IDE
-  text: the system code page, or UTF-8 when the bytes are UTF-8 beyond ASCII, as D7 Studio wrote
+  text: the system code page, or UTF-8 when the bytes are UTF-8 beyond ASCII, as D6 Studio wrote
   such files before (DetectEncoding); and IDE text -> such a file's bytes: the system code page,
   UTF-8 when the code page lacks one of its characters (nothing is lost) }
 function SystemFileToIde(const Bytes: string): string;
