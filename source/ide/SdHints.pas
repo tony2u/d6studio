@@ -34,10 +34,20 @@ type
   end;
   TTipRuns = array of TTipRun;
 
-  { a line of a tip; Rule: a flat line across the tip above it }
+  { how a line of a tip is laid out: tlCode - code or a message, wrapped at the tip's width, the rest two
+    blanks in; tlText - a paragraph or a list item of a comment, wrapped at the text's width under its
+    first word, an item's bullet or number before it; tlPre - a comment's preformatted line, never
+    wrapped (cut with '...'); tlGap - half a line between two paragraphs of a comment }
+  TTipLineKind = (tlCode, tlText, tlPre, tlGap);
+
+  { a line of a tip; Rule: a flat line across the tip above it; Level: the lists a comment's line lies
+    in; Marker: a list item's ('-', '*', '+' a bullet; '1.' ...), '' none }
   TTipLine = record
     Runs: TTipRuns;
     Rule: Boolean;
+    Kind: TTipLineKind;
+    Level: Integer;
+    Marker: string;
   end;
   TTipLines = array of TTipLine;
 
@@ -90,6 +100,7 @@ type
   private
     FLines: TTipLines;
     FWrap: Integer;              // the width its lines wrap in
+    FTextWrap: Integer;          // ... a comment's text (TipTextWidth)
     function TakeLines(const ALines: TTipLines; ASource: TObject; Ground: TColor; const At: TPoint): TSize;
   protected
     procedure PaintContent(DC: HDC; const R: TRect); override;
@@ -189,8 +200,18 @@ procedure AddTipLine(var Lines: TTipLines; const Runs: TTipRuns; Rule: Boolean =
   place): the declaration as code, its documentation (Doc: lines, SdDocComment.DocCommentText; '' none), a rule,
   the place in grey in the UI font }
 function DeclTipLines(const Hint: string; const Doc: string = ''): TTipLines;
-{ a declaration's documentation as lines in the UI font, in the text's colour }
+{ a declaration's documentation (SdDocComment.DocCommentText's blocks) as lines in the text's colour: its
+  paragraphs and list items in the UI font, its preformatted lines in the code's, half a line between
+  two paragraphs }
 function DocTipLines(const Doc: string): TTipLines;
+{ the width a code tip wraps a comment's text in (tlText): as wide as its other lines - the declaration
+  -, but at least DocMinChars and at most DocMaxChars characters of the code's font, and never wider than
+  Width, the tip's own; Width when Lines hold no such text }
+function TipTextWidth(const Lines: TTipLines; Width: Integer): Integer;
+{ Lines as a code tip lays them out in Width and its comment's text in TextWidth: a line each as it is
+  drawn (a wrapped line of code two blanks in, a comment's list item with its marker and the lines under
+  it two blanks in, a preformatted line after SdDocComment.DocPreMark, '' a paragraph's gap) - tests }
+function TipLinesLaidOut(const Lines: TTipLines; Width, TextWidth: Integer): string;
 { a text's lines in the code's font, not coloured (an expert's hint: its language is its own) }
 function TextTipLines(const Text: string): TTipLines;
 { Error Insight's messages, a line each in the UI font, in the colour of its marks }
@@ -203,12 +224,14 @@ procedure AppendTipLines(var Lines: TTipLines; const More: TTipLines);
 implementation
 
 uses
-  Forms, Math, SdUI, SdPasLex, SdEditorThemes, SdEditorOptions;
+  Forms, Math, SdUI, SdPasLex, SdEditorThemes, SdEditorOptions, SdDocComment;
 
 const
   TipPadX = 8;                    // room left and right of a hint's text (the tabs' padding)
   TipPadY = 4;                    // ... above and below it
   TipMaxChars = 120;              // the widest code tip and value row: characters of the code's font
+  DocMinChars = 50;               // a comment's text in a code tip: at least this wide (characters of the code's font) ...
+  DocMaxChars = 80;               // ... and at most this wide, else as wide as the declaration (TipTextWidth)
   TipShortcutGap = 2 * TipPadX;   // between a hint's text and its shortcut key
   TipRuleGap = TipPadY;           // above and below a rule
   TipLineGap = 2;                 // between two lines of a code tip
@@ -369,6 +392,9 @@ begin
   SetLength(Lines, N + 1);
   Lines[N].Runs := Runs;
   Lines[N].Rule := Rule;
+  Lines[N].Kind := tlCode;
+  Lines[N].Level := 0;
+  Lines[N].Marker := '';
 end;
 
 { a directive word of a declaration that is one there: not a name - not after a routine's or a
@@ -444,9 +470,11 @@ end;
 function DocTipLines(const Doc: string): TTipLines;
 var
   L: TStringList;
-  I: Integer;
+  I, N, Level: Integer;
   C: TEditorColors;
   Runs: TTipRuns;
+  Kind: TDocBlockKind;
+  Marker, Text: string;
 begin
   Result := nil;
   TipColors(C);
@@ -455,9 +483,19 @@ begin
     L.Text := Doc;
     for I := 0 to L.Count - 1 do
     begin
+      ReadDocBlock(L[I], Kind, Level, Marker, Text);
       Runs := nil;
-      AddTipRun(Runs, L[I], ElementFore(C, eePlainText), [], False);
+      AddTipRun(Runs, Text, ElementFore(C, eePlainText), [], Kind = dbPre);
       AddTipLine(Result, Runs);
+      N := High(Result);
+      case Kind of
+        dbGap: Result[N].Kind := tlGap;
+        dbPre: Result[N].Kind := tlPre;
+      else
+        Result[N].Kind := tlText;
+      end;
+      Result[N].Level := Level;
+      Result[N].Marker := Marker;
     end;
   finally
     L.Free;
@@ -557,22 +595,33 @@ type
   { a pass of LayoutTipLines: measure only, draw the accent boxes, draw the text }
   TTipPass = (tpMeasure, tpBoxes, tpText);
 
-{ Lines on DC from X, Y in Width: a line longer than Width wraps at its spaces, the rest two
-  spaces further in, a word longer than Width is cut with '...'; TipLineGap between two lines, a
-  rule above a line that has one, from RuleX1 to RuleX2; boxed runs on one accent box per line.
-  What Pass draws: nothing, the boxes, the text (and the rules) - the boxes first, as the text is
-  drawn over them. The size the lines take: one routine measures and draws, so that they always
-  agree. }
-function LayoutTipLines(DC: HDC; const Lines: TTipLines; X, Y, Width: Integer; Pass: TTipPass;
-  RuleX1, RuleX2: Integer): TSize;
+  { a word of a comment's line: its run, its text with the blanks after it, its width without them (TW)
+    and with them (W) }
+  TTipWord = record
+    Run: Integer;
+    Text: string;
+    TW, W: Integer;
+  end;
+
+{ Lines on DC from X, Y, each as its Kind says:
+  - tlCode in Width: a line longer than Width wraps at its spaces, the rest two spaces further in, a word
+    longer than Width is cut with '...'; boxed runs on one accent box per line;
+  - tlText in TextWidth: wrapped at its spaces, its lines under its first word, a list item's bullet or
+    number before it in a gutter, each list it lies in a gutter further in; its last line never holds one
+    word alone when the line above can give it its last;
+  - tlPre in its runs' font (the code's), not wrapped: cut with '...' at Width;
+  - tlGap: half a line.
+  At most MaxDocLines lines of a comment (tlText, tlPre), the last then ending with ' ...'. TipLineGap
+  between two lines, a rule above a line that has one, from RuleX1 to RuleX2. What Pass draws: nothing,
+  the boxes, the text (and the rules) - the boxes first, as the text is drawn over them. Capture: each
+  line's text as it is laid out (TipLinesLaidOut). The size the lines take: one routine measures and
+  draws, so that they always agree. }
+function LayoutTipLines(DC: HDC; const Lines: TTipLines; X, Y, Width, TextWidth: Integer; Pass: TTipPass;
+  RuleX1, RuleX2: Integer; Capture: TStrings = nil): TSize;
 var
-  L, K, P, Q, CX, LineH, H, Indent, W, TW, Y0: Integer;
+  L, Y0, Right, DocLeft, Gutter: Integer;
   BoxL, BoxR, BoxY, BoxH: Integer;     // the accent box being gathered (BoxL < 0: none)
-  Run: TTipRun;
-  Word: string;
-  Fresh: Boolean;          // the line just wrapped: spaces at its start go
   Old: HGDIOBJ;
-  R: TRect;
 
   procedure FlushBox;
   begin
@@ -582,14 +631,310 @@ var
     BoxL := -1;
   end;
 
+  { what is laid out reaches R at the right }
+  procedure Reach(R: Integer);
+  begin
+    if R > Right then Right := R;
+  end;
+
+  { a comment's line comes after line L before a line of another kind }
+  function DocFollows(L: Integer): Boolean;
+  var
+    J: Integer;
+  begin
+    Result := False;
+    for J := L + 1 to High(Lines) do
+      if Lines[J].Kind in [tlText, tlPre] then
+      begin
+        Result := True;
+        Exit;
+      end
+      else if Lines[J].Kind = tlCode then
+        Exit;
+  end;
+
+  { a line of code or a message in Width }
+  procedure LayCode(const Line: TTipLine);
+  var
+    K, P, Q, CX, LineH, H, Indent, W, TW: Integer;
+    Run: TTipRun;
+    Word, Shown: string;
+    Fresh: Boolean;          // the line just wrapped: spaces at its start go
+    R: TRect;
+  begin
+    CX := X;
+    LineH := 0;
+    Indent := -1;
+    Fresh := False;
+    Shown := '';
+    for K := 0 to High(Line.Runs) do
+    begin
+      Run := Line.Runs[K];
+      SelectObject(DC, TipFont(Run.Code, Run.Style).Handle);
+      H := DCTextHeight(DC);
+      if Indent < 0 then Indent := UITextWidth(DC, '  ');
+      if H > LineH then LineH := H;
+      { word by word: a word with the spaces after it }
+      P := 1;
+      while P <= Length(Run.Text) do
+      begin
+        Q := P;
+        while (Q <= Length(Run.Text)) and (Run.Text[Q] <> ' ') do Inc(Q);
+        while (Q <= Length(Run.Text)) and (Run.Text[Q] = ' ') do Inc(Q);
+        Word := Copy(Run.Text, P, Q - P);
+        P := Q;
+        TW := UITextWidth(DC, TrimRight(Word));
+        if (CX > X) and not Fresh and (CX + TW > X + Width) then
+        begin
+          FlushBox;
+          if Capture <> nil then Capture.Add(TrimRight(Shown));
+          Shown := '  ';
+          Inc(Y, LineH + TipLineGap);
+          LineH := H;
+          CX := X + Indent;
+          Fresh := True;
+        end;
+        if Fresh then
+        begin
+          if Trim(Word) = '' then Continue;
+          Fresh := False;
+        end;
+        Shown := Shown + Word;
+        W := UITextWidth(DC, Word);
+        if CX + TW > X + Width then
+        begin
+          { longer than the whole width: cut }
+          if Pass = tpText then
+          begin
+            R := Rect(CX, Y, X + Width, Y + H);
+            UIText(DC, TrimRight(Word), R, DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Run.Color);
+          end;
+          TW := X + Width - CX;
+          W := TW;
+        end
+        else if Pass = tpText then
+        begin
+          R := Rect(CX, Y, CX + W, Y + H);
+          UIText(DC, Word, R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, Run.Color);
+        end;
+        { a boxed run's words (not its spaces at the end) make the box; any other word ends it }
+        if not Run.Boxed then
+          FlushBox
+        else if TW > 0 then
+        begin
+          if BoxL < 0 then
+          begin
+            BoxL := CX;
+            BoxY := Y;
+            BoxH := H;
+          end;
+          BoxR := CX + TW;
+        end;
+        Reach(CX + TW);
+        Inc(CX, W);
+      end;
+    end;
+    FlushBox;
+    if LineH = 0 then LineH := DCTextHeight(DC);     // an empty line
+    Inc(Y, LineH);
+    if Capture <> nil then Capture.Add(TrimRight(Shown));
+  end;
+
+  { a comment's preformatted line: in its runs' font (the code's), not wrapped - cut with '...' at Width;
+    Last: the comment's last line shown while more of it follows, ' ...' after it }
+  procedure LayPre(const Line: TTipLine; Last: Boolean);
+  var
+    K, CX, W, H, LineH: Integer;
+    S, Shown: string;
+    R: TRect;
+  begin
+    CX := X + Line.Level * Gutter;
+    LineH := 0;
+    Shown := '';
+    for K := 0 to High(Line.Runs) do
+    begin
+      SelectObject(DC, TipFont(Line.Runs[K].Code, Line.Runs[K].Style).Handle);
+      H := DCTextHeight(DC);
+      if H > LineH then LineH := H;
+      S := Line.Runs[K].Text;
+      if Last and (K = High(Line.Runs)) then S := S + ' ...';
+      Shown := Shown + S;
+      if CX >= X + Width then Continue;
+      W := UITextWidth(DC, S);
+      R := Rect(CX, Y, Min(CX + W, X + Width), Y + H);
+      if Pass = tpText then
+        if CX + W > X + Width then
+          UIText(DC, S, R, DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Line.Runs[K].Color)
+        else
+          UIText(DC, S, R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, Line.Runs[K].Color);
+      Reach(R.Right);
+      Inc(CX, W);
+    end;
+    if LineH = 0 then
+    begin
+      SelectObject(DC, TipFont(True, []).Handle);
+      LineH := DCTextHeight(DC);
+    end;
+    Inc(Y, LineH);
+    if Capture <> nil then Capture.Add(DocPreMark + Shown);
+  end;
+
+  { a comment's paragraph or list item in TextWidth: wrapped at its spaces under its first word, an
+    item's bullet or number before it; no word alone on its last line when the line above can give it
+    its last; cut after the comment's last line shown, ' ...' after that }
+  procedure LayText(const Line: TTipLine; L: Integer);
+  var
+    Words: array of TTipWord;
+    Starts, Ends: array of Integer;   // the first and the last word of each line it is laid out in
+    K, N, P, Q, Left, TextLeft, Avail, CX, SW, LineH, H, EllW, First, Last, Count: Integer;
+    More: Boolean;
+    MarkColor: TColor;
+    Run: TTipRun;
+    S, Shown: string;
+    R: TRect;
+  begin
+    { the words, each with the blanks after it, measured in its run's font }
+    N := 0;
+    LineH := 0;
+    for K := 0 to High(Line.Runs) do
+    begin
+      Run := Line.Runs[K];
+      SelectObject(DC, TipFont(Run.Code, Run.Style).Handle);
+      H := DCTextHeight(DC);
+      if H > LineH then LineH := H;
+      P := 1;
+      while P <= Length(Run.Text) do
+      begin
+        Q := P;
+        while (Q <= Length(Run.Text)) and (Run.Text[Q] <> ' ') do Inc(Q);
+        while (Q <= Length(Run.Text)) and (Run.Text[Q] = ' ') do Inc(Q);
+        SetLength(Words, N + 1);
+        Words[N].Run := K;
+        Words[N].Text := Copy(Run.Text, P, Q - P);
+        Words[N].TW := UITextWidth(DC, TrimRight(Words[N].Text));
+        Words[N].W := UITextWidth(DC, Words[N].Text);
+        Inc(N);
+        P := Q;
+      end;
+    end;
+    SelectObject(DC, TipFont(False, []).Handle);
+    if LineH = 0 then LineH := DCTextHeight(DC);
+    EllW := UITextWidth(DC, ' ...');
+    Left := X + Line.Level * Gutter;
+    TextLeft := Left;
+    if Line.Marker <> '' then Inc(TextLeft, Gutter);
+    Avail := Max(X + TextWidth - TextLeft, Gutter);
+    { its lines: as many words as fit Avail, a word wider than that alone on its line }
+    SetLength(Starts, 1);
+    Starts[0] := 0;
+    CX := 0;
+    for K := 0 to N - 1 do
+    begin
+      if (K > Starts[High(Starts)]) and (CX + Words[K].TW > Avail) then
+      begin
+        SetLength(Starts, Length(Starts) + 1);
+        Starts[High(Starts)] := K;
+        CX := 0;
+      end;
+      Inc(CX, Words[K].W);
+    end;
+    { no word alone on the last line: the line above gives it its last word when both fit }
+    K := High(Starts);
+    if (K > 0) and (Starts[K] = N - 1) and (Starts[K] - Starts[K - 1] >= 2) and
+      (Words[N - 2].W + Words[N - 1].TW <= Avail) then
+      Starts[K] := N - 2;
+    SetLength(Ends, Length(Starts));
+    for K := 0 to High(Starts) do
+      if K < High(Starts) then Ends[K] := Starts[K + 1] - 1 else Ends[K] := N - 1;
+    { past the comment's last line shown: cut there }
+    Count := Length(Starts);
+    More := (Count > DocLeft) or ((Count = DocLeft) and DocFollows(L));
+    if Count > DocLeft then Count := DocLeft;
+    if Length(Line.Runs) > 0 then MarkColor := Line.Runs[0].Color else MarkColor := clWindowText;
+    for P := 0 to Count - 1 do
+    begin
+      if P > 0 then Inc(Y, LineH + TipLineGap);
+      First := Starts[P];
+      Last := Ends[P];
+      { the last line shown before a cut: ' ...' after it, and only the words that fit beside that }
+      if More and (P = Count - 1) then
+      begin
+        CX := 0;
+        for K := First to Last do Inc(CX, Words[K].W);
+        while (Last > First) and (CX - Words[Last].W + Words[Last].TW + EllW > Avail) do
+        begin
+          Dec(CX, Words[Last].W);
+          Dec(Last);
+        end;
+      end;
+      Shown := StringOfChar(' ', 2 * Line.Level);
+      { an item's marker on its first line: a bullet, or its number }
+      if Line.Marker <> '' then
+        if P = 0 then
+        begin
+          if Pass = tpText then
+          begin
+            SelectObject(DC, TipFont(False, []).Handle);
+            R := Rect(Left, Y, TextLeft, Y + LineH);
+            if Line.Marker[1] in ['-', '*', '+'] then
+              UITextW(DC, WideChar($2022), R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, MarkColor)
+            else
+              UIText(DC, Line.Marker, R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, MarkColor);
+          end;
+          Shown := Shown + Line.Marker + ' ';
+        end
+        else
+          Shown := Shown + '  ';
+      CX := TextLeft;
+      for K := First to Last do
+      begin
+        Run := Line.Runs[Words[K].Run];
+        SelectObject(DC, TipFont(Run.Code, Run.Style).Handle);
+        S := Words[K].Text;
+        SW := Words[K].TW;
+        if K = Last then
+        begin
+          S := TrimRight(S);
+          if More and (P = Count - 1) then
+          begin
+            S := S + ' ...';
+            SW := UITextWidth(DC, S);
+          end;
+        end;
+        Shown := Shown + S;
+        if Pass = tpText then
+          if CX + SW > TextLeft + Avail then
+          begin
+            { a word wider than the whole line: cut }
+            R := Rect(CX, Y, TextLeft + Avail, Y + LineH);
+            UIText(DC, TrimRight(S), R, DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Run.Color);
+          end
+          else
+          begin
+            R := Rect(CX, Y, CX + SW, Y + LineH);
+            UIText(DC, S, R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, Run.Color);
+          end;
+        Reach(Min(CX + SW, TextLeft + Avail));
+        Inc(CX, Words[K].W);
+      end;
+      if Capture <> nil then Capture.Add(TrimRight(Shown));
+    end;
+    Inc(Y, LineH);
+    Dec(DocLeft, Count);
+  end;
+
 begin
-  Result.cx := 0;
+  Right := X;
   Y0 := Y;
   BoxL := -1;
+  DocLeft := MaxDocLines;
   Old := SelectObject(DC, TipFont(False, []).Handle);
   try
+    Gutter := UITextWidth(DC, '00. ');
     for L := 0 to High(Lines) do
     begin
+      { a comment's lines past its last one shown: left out }
+      if (Lines[L].Kind <> tlCode) and (DocLeft <= 0) then Continue;
       if Lines[L].Rule and (L > 0) then
       begin
         Inc(Y, TipRuleGap);
@@ -598,82 +943,67 @@ begin
       end
       else if L > 0 then
         Inc(Y, TipLineGap);
-      CX := X;
-      LineH := 0;
-      Indent := -1;
-      Fresh := False;
-      for K := 0 to High(Lines[L].Runs) do
-      begin
-        Run := Lines[L].Runs[K];
-        SelectObject(DC, TipFont(Run.Code, Run.Style).Handle);
-        H := DCTextHeight(DC);
-        if Indent < 0 then Indent := UITextWidth(DC, '  ');
-        if H > LineH then LineH := H;
-        { word by word: a word with the spaces after it }
-        P := 1;
-        while P <= Length(Run.Text) do
-        begin
-          Q := P;
-          while (Q <= Length(Run.Text)) and (Run.Text[Q] <> ' ') do Inc(Q);
-          while (Q <= Length(Run.Text)) and (Run.Text[Q] = ' ') do Inc(Q);
-          Word := Copy(Run.Text, P, Q - P);
-          P := Q;
-          TW := UITextWidth(DC, TrimRight(Word));
-          if (CX > X) and not Fresh and (CX + TW > X + Width) then
+      case Lines[L].Kind of
+        tlText:
+          LayText(Lines[L], L);
+        tlPre:
           begin
-            FlushBox;
-            Inc(Y, LineH + TipLineGap);
-            LineH := H;
-            CX := X + Indent;
-            Fresh := True;
+            LayPre(Lines[L], (DocLeft = 1) and DocFollows(L));
+            Dec(DocLeft);
           end;
-          if Fresh then
+        tlGap:
           begin
-            if Trim(Word) = '' then Continue;
-            Fresh := False;
+            SelectObject(DC, TipFont(False, []).Handle);
+            Inc(Y, DCTextHeight(DC) div 2);
+            if Capture <> nil then Capture.Add('');
           end;
-          W := UITextWidth(DC, Word);
-          if CX + TW > X + Width then
-          begin
-            { longer than the whole width: cut }
-            if Pass = tpText then
-            begin
-              R := Rect(CX, Y, X + Width, Y + H);
-              UIText(DC, TrimRight(Word), R, DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Run.Color);
-            end;
-            TW := X + Width - CX;
-            W := TW;
-          end
-          else if Pass = tpText then
-          begin
-            R := Rect(CX, Y, CX + W, Y + H);
-            UIText(DC, Word, R, DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP, Run.Color);
-          end;
-          { a boxed run's words (not its spaces at the end) make the box; any other word ends it }
-          if not Run.Boxed then
-            FlushBox
-          else if TW > 0 then
-          begin
-            if BoxL < 0 then
-            begin
-              BoxL := CX;
-              BoxY := Y;
-              BoxH := H;
-            end;
-            BoxR := CX + TW;
-          end;
-          if CX + TW - X > Result.cx then Result.cx := CX + TW - X;
-          Inc(CX, W);
-        end;
+      else
+        LayCode(Lines[L]);
       end;
-      FlushBox;
-      if LineH = 0 then LineH := DCTextHeight(DC);     // an empty line
-      Inc(Y, LineH);
     end;
   finally
     SelectObject(DC, Old);
   end;
+  Result.cx := Right - X;
   Result.cy := Y - Y0;
+end;
+
+function TipTextWidth(const Lines: TTipLines; Width: Integer): Integer;
+var
+  Others: TTipLines;
+  I, N: Integer;
+  HasText: Boolean;
+begin
+  Result := Width;
+  HasText := False;
+  for I := 0 to High(Lines) do
+    if Lines[I].Kind = tlText then HasText := True;
+  if not HasText then Exit;
+  { as wide as the other lines: the declaration, its place, the preformatted lines }
+  Others := nil;
+  N := 0;
+  for I := 0 to High(Lines) do
+    if Lines[I].Kind in [tlCode, tlPre] then
+    begin
+      SetLength(Others, N + 1);
+      Others[N] := Lines[I];
+      Inc(N);
+    end;
+  Result := LayoutTipLines(TipDC, Others, 0, 0, Width, Width, tpMeasure, 0, 0).cx;
+  Result := Min(Width, Max(CodeWidth(DocMinChars), Min(Result, CodeWidth(DocMaxChars))));
+end;
+
+function TipLinesLaidOut(const Lines: TTipLines; Width, TextWidth: Integer): string;
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    LayoutTipLines(TipDC, Lines, 0, 0, Width, TextWidth, tpMeasure, 0, 0, L);
+    Result := L.Text;
+  finally
+    L.Free;
+  end;
 end;
 
 { the width of Runs on DC }
@@ -934,7 +1264,8 @@ begin
   Color := Ground;
   WA := UIWorkAreaAt(At);
   FWrap := Max(Min(CodeWidth(TipMaxChars), WA.Right - WA.Left - 2 * TipPadX - 2), 1);
-  Result := LayoutTipLines(TipDC, FLines, 0, 0, FWrap, tpMeasure, 0, 0);
+  FTextWrap := TipTextWidth(FLines, FWrap);
+  Result := LayoutTipLines(TipDC, FLines, 0, 0, FWrap, FTextWrap, tpMeasure, 0, 0);
   Inc(Result.cx, 2 * TipPadX + 2);
   Inc(Result.cy, 2 * TipPadY + 2);
 end;
@@ -968,8 +1299,8 @@ end;
 
 procedure TSdCodeTip.PaintContent(DC: HDC; const R: TRect);
 begin
-  LayoutTipLines(DC, FLines, R.Left, R.Top, FWrap, tpBoxes, 0, 0);
-  LayoutTipLines(DC, FLines, R.Left, R.Top, FWrap, tpText, R.Left - TipPadX, R.Right + TipPadX);
+  LayoutTipLines(DC, FLines, R.Left, R.Top, FWrap, FTextWrap, tpBoxes, 0, 0);
+  LayoutTipLines(DC, FLines, R.Left, R.Top, FWrap, FTextWrap, tpText, R.Left - TipPadX, R.Right + TipPadX);
 end;
 
 function TSdCodeTip.DebugText: string;

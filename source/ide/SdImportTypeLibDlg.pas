@@ -11,17 +11,17 @@ unit SdImportTypeLibDlg;
 
 { D6 Studio - Project | Import Type Library and Component | Import ActiveX Control: Delphi 7's
   Import Type Library and Import ActiveX dialogs (their controls, named as Delphi names them,
-  laid out on the dialog grid). The
-  registered libraries or ActiveX controls; where the chosen one's file is; the wrapper classes
-  the import makes; the palette page, the folder of the unit, the search path (for Install),
-  Generate Component Wrapper (Import Type Library); Install... or Create Unit. Add... puts a
-  library file into the list (kept in the settings: the registry is not written), Remove takes
-  such a file off again. }
+  laid out on the dialog grid), on TListDlg: its filter box and list hold the registered
+  libraries or ActiveX controls (a double click is Create Unit). Under them where the chosen
+  one's file is; the wrapper classes the import makes; the palette page, the folder of the unit,
+  the search path (for Install), Generate Component Wrapper (Import Type Library); Install... or
+  Create Unit (TListDlg's OK). Add... puts a library file into the list (kept in the settings:
+  the registry is not written), Remove takes such a file off again. }
 
 interface
 
 uses
-  Windows, SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls, ActnList, SdTypeLib;
+  Windows, SysUtils, Classes, Controls, Forms, StdCtrls, ActnList, SdListDlg, SdTypeLib;
 
 type
   TImportTLBInfo = record
@@ -35,13 +35,12 @@ type
     Install: Boolean;         // Install... (else Create Unit)
   end;
 
-  TImportTypeLibDlg = class(TForm)
+  TImportTypeLibDlg = class(TListDlg)
     Location: TLabel;
     Label2: TLabel;
     Label3: TLabel;
     Label4: TLabel;
     Label5: TLabel;
-    ControlList: TListBox;
     AddButton: TButton;
     RemoveButton: TButton;
     ClassNames: TMemo;
@@ -50,17 +49,11 @@ type
     BrowseButton: TButton;
     SearchPath: TEdit;
     MakeComponentBox: TCheckBox;
-    Actions: TActionList;
     aAdd: TAction;
     aRemove: TAction;
     aBrowse: TAction;
     aInstall: TAction;
-    aCreateUnit: TAction;
-    pnlFooter: TPanel;
-    lnFooter: TShape;
     InstallButton: TButton;
-    OkButton: TButton;
-    CancelBtn: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure aAddExecute(Sender: TObject);
@@ -75,11 +68,14 @@ type
   private
     FActiveX: Boolean;
     FAdded: TStringList;      // the files added with Add...
+    FRefs: TStringList;       // the list's entries, each with its TTypeLibRef; FAll's objects index it
     FInstall: Boolean;
     procedure ShowChosen;
     function Chosen: TTypeLibRef;
     function Options: TTLBOptions;
     procedure Finish(Install: Boolean);
+  protected
+    procedure ChosenChanged; override;
   public
     { ActiveX: Import ActiveX Control (the controls; wrappers for them); Added: the library files
       added with Add... (read and written back) }
@@ -109,15 +105,17 @@ uses
 
 procedure TImportTypeLibDlg.FormCreate(Sender: TObject);
 begin
-  UIPrepareForm(Self);
   FAdded := TStringList.Create;
+  FRefs := TStringList.Create;
+  inherited;
   PathBox(UnitDirName, True);
   PathListBox(SearchPath, '');
 end;
 
 procedure TImportTypeLibDlg.FormDestroy(Sender: TObject);
 begin
-  FreeTypeLibRefs(ControlList.Items);
+  FreeTypeLibRefs(FRefs);
+  FRefs.Free;
   FAdded.Free;
 end;
 
@@ -154,24 +152,26 @@ begin
         except
           { a file that is no longer a library: left out }
         end;
-    ControlList.Items.BeginUpdate;
-    try
-      FreeTypeLibRefs(ControlList.Items);
-      ControlList.Items.Assign(L);
-    finally
-      ControlList.Items.EndUpdate;
-    end;
+    FreeTypeLibRefs(FRefs);
+    FRefs.Assign(L);
   finally
     L.Free;
   end;
-  if ControlList.Items.Count > 0 then ControlList.ItemIndex := 0;
-  ShowChosen;
+  FAll.Clear;
+  for I := 0 to FRefs.Count - 1 do FAll.AddObject(FRefs[I], TObject(I));
+  Refill(0);
 end;
 
 function TImportTypeLibDlg.Chosen: TTypeLibRef;
 begin
-  if ControlList.ItemIndex >= 0 then Result := TTypeLibRef(ControlList.Items.Objects[ControlList.ItemIndex])
+  if lbItems.ItemIndex >= 0 then
+    Result := TTypeLibRef(FRefs.Objects[Integer(lbItems.Items.Objects[lbItems.ItemIndex])])
   else Result := nil;
+end;
+
+procedure TImportTypeLibDlg.ChosenChanged;
+begin
+  ShowChosen;
 end;
 
 function TImportTypeLibDlg.Options: TTLBOptions;
@@ -326,6 +326,7 @@ var
 begin
   D := TImportTypeLibDlg.Create(AOwner);
   try
+    D.FChoose := True;
     D.Prepare(ActiveX, Pages, Added, Info);
     D.Fill;
     Result := D.ShowModal = mrOk;

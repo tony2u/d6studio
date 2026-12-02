@@ -5,15 +5,15 @@
 @keywords D6 Studio; D6 Studio, overview; Welcome to D6 Studio; help, D6 Studio
 @see whats_new; using_help; setup; main_window
 
-D6 Studio is an integrated development environment for Borland Delphi 7 projects, written in Delphi 7. It takes the place of Delphi 7's own IDE: it compiles with Delphi 7's compiler, loads Delphi 7's design packages and experts, and keeps Delphi 7's menus in their order, its default keys and key mappings, its option pages and its dialog boxes. Its Setup also modernizes the installed Delphi 7's RTL and VCL in place: Unicode through UTF-8, per-monitor DPI awareness and the current Windows API.
+D6 Studio is an integrated development environment for Borland Delphi 6 projects, written in Delphi 6. It takes the place of Delphi 6's own IDE: it compiles with Delphi 6's compiler, loads Delphi 6's design packages and experts, and keeps Delphi 6's menus in their order, its default keys and key mappings, its option pages and its dialog boxes. Its Setup also modernizes the installed Delphi 6's RTL and VCL in place: Unicode through UTF-8, per-monitor DPI awareness and the current Windows API.
 
 This help describes D6 Studio's IDE: its windows and views, its menus' commands, its dialog boxes and option pages, and the tools it brings. Each dialog box, option page and view has a topic of its own, which F1 opens while the keyboard is there.
 
 # Where to start
-- [[whats_new|What D6 Studio adds to Delphi 7]]: an overview, area by area, with a link to each feature.
-- [[setup|Installing D6 Studio]]: what Setup changes in Delphi 7, updating and uninstalling.
+- [[whats_new|What D6 Studio adds to Delphi 6]]: an overview, area by area, with a link to each feature.
+- [[setup|Installing D6 Studio]]: what Setup changes in Delphi 6, updating and uninstalling.
 - [[modern_rtl|The modernized RTL/VCL]]: what your programs get from the patched RTL and VCL.
-- [[shared_settings|D6 Studio's settings and Delphi 7's]]: what both IDEs share, and [[import_settings|importing]] the rest of Delphi 7's settings.
+- [[shared_settings|D6 Studio's settings and Delphi 6's]]: what both IDEs share, and [[import_settings|importing]] the rest of Delphi 6's settings.
 - [[using_help|Getting help]]: the Help menu and F1.
 
 # The IDE
@@ -32,11 +32,11 @@ The [[form_designer|Form designer]], the [[object_inspector|Object Inspector]], 
 The [[debugger|integrated debugger]], [[memory_leaks|memory leaks]], the [[profiler|profiler]], [[experts|experts]], the [[ai_assistant|AI assistant]], [[git_expert|Git]], the [[ota|Open Tools API]] and the [[w11_components|Windows 11 components]].
 
 @topic whats_new
-@title What D6 Studio adds to Delphi 7
-@keywords What's new; D6 Studio, compared with Delphi 7; new features; Delphi 7 IDE, differences
+@title What D6 Studio adds to Delphi 6
+@keywords What's new; D6 Studio, compared with Delphi 6; new features; Delphi 6 IDE, differences
 @see main; modern_rtl; setup
 
-D6 Studio keeps what your hands know from Delphi 7's IDE: its menus, its default keys and its seven key mappings, its option pages and dialog boxes, the Code Explorer and the Project Manager. This topic lists, area by area, what it adds. Each item leads to its topic.
+D6 Studio keeps what your hands know from Delphi 6's IDE: its menus, its default keys and its seven key mappings, its option pages and dialog boxes, the Code Explorer and the Project Manager. This topic lists, area by area, what it adds. Each item leads to its topic.
 
 # The look
 - Every control is drawn with Windows' visual styles; list and tree views look like Explorer's, and borders are one flat line. Menus and the tool bar are flat, with an icon column and the shortcuts at the right.
@@ -91,7 +91,7 @@ D6 Studio keeps what your hands know from Delphi 7's IDE: its menus, its default
 
 # Files, settings and updates
 - Any character in the IDE, safe saving, and settings in one file per copy of D6 Studio.
-- Packages, experts, library, palette and templates shared with Delphi 7; the rest imported once. See [[shared_settings|D6 Studio's settings and Delphi 7's]] and [[import_settings|Tools|Import Delphi 7 Settings]].
+- Packages, experts, library, palette and templates shared with Delphi 6; the rest imported once. See [[shared_settings|D6 Studio's settings and Delphi 6's]] and [[import_settings|Tools|Import Delphi 6 Settings]].
 - A crash log and bug reports. See [[bug_report|Help|Create Bug Report]].
 - A help file of its own, with F1 in every dialog box, option page and view. See [[using_help|Getting help]].
 - Updates from the public releases. See [[updates|Updating D6 Studio]].
@@ -106,94 +106,94 @@ D6 Studio keeps what your hands know from Delphi 7's IDE: its menus, its default
 @keywords help, getting; F1 key; Help menu, D6 Studio; D6 Studio Help command; context-sensitive help
 @see main; main_window
 
-D6 Studio's help is the file `D6Studio.hlp`, which Setup puts in Delphi 7's Help folder. It describes the whole IDE: Help Topics shows its books, and its index and Find search its topics.
+D6 Studio's help is the file `D6Studio.hlp`, which Setup puts in Delphi 6's Help folder. It describes the whole IDE: Help Topics shows its books, and its index and Find search its topics.
 
 # The Help menu
 
 | Command | Description |
 |---|---|
 | D6 Studio Help | Opens Help Topics of this help, at the tab you used last: Contents, Index or Find. |
-| Delphi Language Reference | Opens Delphi 7's reference of the Object Pascal language (`d7dlr.hlp`). |
-| Compiler Messages and Warnings | Opens Delphi 7's list of the compiler's errors, warnings and hints (`d7derrs.hlp`). |
-| Compiler Options and Directives | Opens Delphi 7's reference of the compiler's switches and directives (`d7dopts.hlp`). |
-| VCL Reference | Opens Delphi 7's reference of the VCL's classes, routines and types (`d7vcl.hlp`). |
-| Object and Component Reference | Opens Delphi 7's reference of its other components and objects (`d7ref.hlp`). |
-| Developer's Guide | A submenu of Delphi 7's guides: Programming with Delphi, Developing Database Applications, Creating Internet and Intranet Applications, Creating Custom Components and Developing COM-based Applications. Each opens that guide. |
-| Windows SDK | Opens Microsoft's Win32 Programmer's Reference, when Delphi 7 installed it. |
+| Delphi Language Reference | Opens Delphi 6's reference of the Object Pascal language (`d7dlr.hlp`). |
+| Compiler Messages and Warnings | Opens Delphi 6's list of the compiler's errors, warnings and hints (`d7derrs.hlp`). |
+| Compiler Options and Directives | Opens Delphi 6's reference of the compiler's switches and directives (`d7dopts.hlp`). |
+| VCL Reference | Opens Delphi 6's reference of the VCL's classes, routines and types (`d7vcl.hlp`). |
+| Object and Component Reference | Opens Delphi 6's reference of its other components and objects (`d7ref.hlp`). |
+| Developer's Guide | A submenu of Delphi 6's guides: Programming with Delphi, Developing Database Applications, Creating Internet and Intranet Applications, Creating Custom Components and Developing COM-based Applications. Each opens that guide. |
+| Windows SDK | Opens Microsoft's Win32 Programmer's Reference, when Delphi 6 installed it. |
 | Check for Updates | Looks for a newer release of D6 Studio. See [[updates]]. |
 | Create Bug Report | Writes a report of the errors D6 Studio logged. See [[bug_report]]. |
-| D6 Studio in a Nutshell | Opens `FEATURES.md`, the list of what D6 Studio's IDE has that Delphi 7's IDE does not, on its Preview tab. |
+| D6 Studio in a Nutshell | Opens `FEATURES.md`, the list of what D6 Studio's IDE has that Delphi 6's IDE does not, on its Preview tab. |
 | Release Notes | Opens the release notes of D6 Studio on their Preview tab, at the heading of the version you have. See [[updates]]. |
-| About | Shows the version of D6 Studio, of Windows and of Delphi 7, and the licenses. See [[about_box]]. |
+| About | Shows the version of D6 Studio, of Windows and of Delphi 6, and the licenses. See [[about_box]]. |
 
-This help describes the IDE. The commands between D6 Studio Help and Windows SDK open the reference files Delphi 7 installed in its Help folder, about the language, the compiler and the libraries your programs use.
+This help describes the IDE. The commands between D6 Studio Help and Windows SDK open the reference files Delphi 6 installed in its Help folder, about the language, the compiler and the libraries your programs use.
 
 # F1
 Press F1 for help on the place where the keyboard is:
 - In a dialog box, on a page of an Options dialog box or in a view, F1 opens the topic of that dialog box, page or view. On a page with tabs it opens the topic of the tab shown.
 - In the Object Inspector F1 opens the VCL Reference at the property chosen; in the Object TreeView, at the class of the component chosen. The Help command of their context menus does the same.
-- In the Code editor F1 looks up the word at the cursor in Delphi 7's reference files - the language reference first, then the VCL Reference and the Object and Component Reference, the compiler options, the compiler messages and the developer's guides - and opens the first one whose index has it.
+- In the Code editor F1 looks up the word at the cursor in Delphi 6's reference files - the language reference first, then the VCL Reference and the Object and Component Reference, the compiler options, the compiler messages and the developer's guides - and opens the first one whose index has it.
 
 Note: The help opens in Windows' WinHelp viewer. Windows 10 and later have only a stub of that viewer, so Setup installs Microsoft's viewer in its place. See [[setup]].
 
 @topic setup
 @title Installing D6 Studio
-@keywords Setup; installing D6 Studio; D6 Studio, installing; uninstalling D6 Studio; patch, applying to Delphi 7; requirements
+@keywords Setup; installing D6 Studio; D6 Studio, installing; uninstalling D6 Studio; patch, applying to Delphi 6; requirements
 @see updates; modern_rtl; shared_settings; import_settings
 
-D6 Studio's Setup installs D6 Studio into the installed Delphi 7 and patches Delphi 7's RTL and VCL in place. Uninstalling D6 Studio puts Delphi 7 back as it was.
+D6 Studio's Setup installs D6 Studio into the installed Delphi 6 and patches Delphi 6's RTL and VCL in place. Uninstalling D6 Studio puts Delphi 6 back as it was.
 
 # Requirements
-- An installed Delphi 7 with Update 1 (Delphi 7.1: Delphi 7's Help|About shows "Version 7.0 (Build 8.1)"), with or without the Database supplemental. Setup finds it through its registry key and stops, with Delphi 7 unchanged, when there is none, when its runtime packages are not Update 1's, or when a file it patches is not the file Borland shipped.
+- An installed Delphi 6 with Update 1 (Delphi 6.1: Delphi 6's Help|About shows "Version 7.0 (Build 8.1)"), with or without the Database supplemental. Setup finds it through its registry key and stops, with Delphi 6 unchanged, when there is none, when its runtime packages are not Update 1's, or when a file it patches is not the file Borland shipped.
 - Windows 10 version 1903 or later, with the visual styles on. D6 Studio runs with UTF-8 as its code page.
 - Administrator rights.
-- No other D6 Studio installed. A D6 Studio that Setup installed into the same Delphi 7 is updated in place; any other one Setup offers to remove first.
+- No other D6 Studio installed. A D6 Studio that Setup installed into the same Delphi 6 is updated in place; any other one Setup offers to remove first.
 
-Close D6 Studio, Delphi 7, any WinHelp window and every program built with runtime packages before you run Setup or uninstall: while one of them runs, Setup names it and waits until you close it (Retry) or cancel.
+Close D6 Studio, Delphi 6, any WinHelp window and every program built with runtime packages before you run Setup or uninstall: while one of them runs, Setup names it and waits until you close it (Retry) or cancel.
 
-# What Setup changes in Delphi 7's folder
-- **The RTL and VCL are patched in place.** Setup carries none of Borland's files, only the differences: it makes each modernized file from Delphi 7's own, checks both by SHA-256 and puts the result in the original's place. It patches the runtime packages and `borlndmm.dll` in `Bin`, the DCUs and DCPs in `Lib` and `Lib\Debug`, the changed sources in `Source`, and the runtime packages in the 32-bit system folder where Delphi 7's installer put them there. The new units (`ModernMan`, `ModernManUtf8`, `Utf8Mode`, `ShellScaling`, `FastMM4` ...) come whole. See [[modern_rtl]].
+# What Setup changes in Delphi 6's folder
+- **The RTL and VCL are patched in place.** Setup carries none of Borland's files, only the differences: it makes each modernized file from Delphi 6's own, checks both by SHA-256 and puts the result in the original's place. It patches the runtime packages and `borlndmm.dll` in `Bin`, the DCUs and DCPs in `Lib` and `Lib\Debug`, the changed sources in `Source`, and the runtime packages in the 32-bit system folder where Delphi 6's installer put them there. The new units (`ModernMan`, `ModernManUtf8`, `Utf8Mode`, `ShellScaling`, `FastMM4` ...) come whole. See [[modern_rtl]].
 - **D6 Studio** goes into `Bin`: `D6Studio.exe`, its Scintilla editing component, `bugreport.exe`, the documents `README.md`, `FEATURES.md`, `RELEASE-NOTES.md` and `MODERNIZATION.md`, and the license.
-- **This help** goes into Delphi 7's `Help` folder.
-- **The UTF-8 compiler** `dcc32u8.exe`, Delphi 7's own `dcc32.exe` under another name with a manifest that starts it with UTF-8 as its code page, goes into `Bin`. D6 Studio compiles programs that run in UTF-8 with it. See [[target_windows]].
+- **This help** goes into Delphi 6's `Help` folder.
+- **The UTF-8 compiler** `dcc32u8.exe`, Delphi 6's own `dcc32.exe` under another name with a manifest that starts it with UTF-8 as its code page, goes into `Bin`. D6 Studio compiles programs that run in UTF-8 with it. See [[target_windows]].
 - **Microsoft's WinHelp viewer** takes the place of Windows' stub of it, for every program. A Windows update may put the stub back; installing D6 Studio again brings the viewer back.
-- **Two demos** go into Delphi 7's `Demos` folder: ModernDemo, a tour of the modernized RTL/VCL, and OtaDemo, the Open Tools API demo.
-- **A backup.** Before it changes anything, Setup copies every file it will patch to `D6Studio\Backup` in Delphi 7's folder. An installation that does not finish puts back what it backed up.
+- **Two demos** go into Delphi 6's `Demos` folder: ModernDemo, a tour of the modernized RTL/VCL, and OtaDemo, the Open Tools API demo.
+- **A backup.** Before it changes anything, Setup copies every file it will patch to `D6Studio\Backup` in Delphi 6's folder. An installation that does not finish puts back what it backed up.
 
 # Setup's pages
 Setup shows D6 Studio's license first. Its Components page lists what it installs besides D6 Studio, each part on by default; a part left out of an update is taken out of the installation that had it:
 
 | Option | Description |
 |---|---|
-| AI assistant | The AI assistant expert, in Delphi 7's `Projects\Bpl`, added to Delphi 7's installed packages. See [[ai_assistant]]. |
+| AI assistant | The AI assistant expert, in Delphi 6's `Projects\Bpl`, added to Delphi 6's installed packages. See [[ai_assistant]]. |
 | Git | The Git expert, in the same way. See [[git_expert]]. |
 | Windows 11 components | The Windows 11 components on four palette pages, their units on the library path, and the W11Demo gallery in `Demos`. See [[w11_components]]. |
 
 The Shortcuts page offers a Start menu group (D6 Studio, its documents and Uninstall D6 Studio) and a desktop shortcut. The File associations page opens `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`, `.rc` and `.tlb` files with D6 Studio; each is off by default.
 
-The experts and packages Setup installs are registered with Delphi 7, so both D6 Studio and Delphi 7's own IDE load them.
+The experts and packages Setup installs are registered with Delphi 6, so both D6 Studio and Delphi 6's own IDE load them.
 
 # Updating
-Run the setup of a newer version, or let D6 Studio do it (see [[updates]]): it updates the installed D6 Studio in place. Its settings stay, and so does the backup of Delphi 7's files. For fresh settings, uninstall D6 Studio first.
+Run the setup of a newer version, or let D6 Studio do it (see [[updates]]): it updates the installed D6 Studio in place. Its settings stay, and so does the backup of Delphi 6's files. For fresh settings, uninstall D6 Studio first.
 
 # Uninstalling
 Uninstall D6 Studio from Windows' Settings (Apps) or from its Start menu group. Uninstalling:
 - puts Borland's files back into `Bin`, `Lib`, `Source` and the system folder, and removes the files Setup added;
 - brings Windows' stub of the WinHelp viewer back;
 - removes the files D6 Studio wrote in `Bin` (its settings, `error.log`, `import.log`, `bugreport.txt`), except such files that were there before the installation;
-- removes the experts and the Windows 11 components from Delphi 7's installed packages and library path.
-What D6 Studio shares with Delphi 7 stays Delphi 7's (see [[shared_settings]]).
+- removes the experts and the Windows 11 components from Delphi 6's installed packages and library path.
+What D6 Studio shares with Delphi 6 stays Delphi 6's (see [[shared_settings]]).
 
-# Patching Delphi 7 without Setup
+# Patching Delphi 6 without Setup
 The patch comes with its own `patch.ps1`, which does what Setup does with the RTL and VCL. Run it from an elevated PowerShell in the patch's folder:
 
 ```
-powershell -File patch.ps1 [-Delphi <Delphi 7 folder>]    patch (again: update)
+powershell -File patch.ps1 [-Delphi <Delphi 6 folder>]    patch (again: update)
 powershell -File patch.ps1 -Check                         only check; nothing changes
-powershell -File "<Delphi 7>\D6Studio\patch.ps1" -Restore Delphi 7's own files back
+powershell -File "<Delphi 6>\D6Studio\patch.ps1" -Restore Delphi 6's own files back
 ```
 
-It refuses, with Delphi 7 unchanged, while a program runs from Delphi 7's `Bin` or when a file is not the one Borland shipped. `-Restore` refuses while D6 Studio is installed: its uninstaller takes the patch back. MODERNIZATION.md, in Delphi 7's `Bin`, describes the patch in full.
+It refuses, with Delphi 6 unchanged, while a program runs from Delphi 6's `Bin` or when a file is not the one Borland shipped. `-Restore` refuses while D6 Studio is installed: its uninstaller takes the patch back. MODERNIZATION.md, in Delphi 6's `Bin`, describes the patch in full.
 
 @topic updates
 @title Updating D6 Studio
@@ -238,32 +238,32 @@ If you cancel when D6 Studio asks about modified files as it closes, the update 
 @keywords modernized RTL/VCL; ModernMan unit; ModernManUtf8 unit; UTF-8 mode; per-monitor DPI awareness; FastMM4
 @see setup; target_windows; dpi_awareness; modern_header; memory_leaks
 
-Setup patches the installed Delphi 7's RTL and VCL in place, so every program you compile - in D6 Studio, in Delphi 7's own IDE or with dcc32 - uses the modernized units of Delphi 7's `Lib`. MODERNIZATION.md, in Delphi 7's `Bin`, describes them in full: every feature, its switches and what to know.
+Setup patches the installed Delphi 6's RTL and VCL in place, so every program you compile - in D6 Studio, in Delphi 6's own IDE or with dcc32 - uses the modernized units of Delphi 6's `Lib`. MODERNIZATION.md, in Delphi 6's `Bin`, describes them in full: every feature, its switches and what to know.
 
 # What your programs get
-- **Compatibility.** Existing code, DCUs and component packages compile and link as before; the patched runtime packages keep every export of Borland's. Most new behaviour has a global switch back to Delphi 7's (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
+- **Compatibility.** Existing code, DCUs and component packages compile and link as before; the patched runtime packages keep every export of Borland's. Most new behaviour has a global switch back to Delphi 6's (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
 - **A current manifest.** `ModernMan` in the program's uses clause, in place of `XPMan`, gives it Common Controls 6, Windows Vista to 11 compatibility, per-monitor V2 DPI awareness, long paths and `asInvoker`; `ModernManUtf8` adds UTF-8 as the code page. D6 Studio gives a program this manifest itself from its project options, so there the units are needed only by a program that is also built elsewhere.
 - **Unicode through UTF-8.** In UTF-8 mode `string` holds UTF-8, so any character works in the VCL, file names, the clipboard, sorting and formatting.
 - **Per-monitor DPI.** Forms, fonts, controls, image lists, glyphs and theme parts scale to the monitor and again when moved. An image list can be given images drawn at larger sizes.
 - **Current dialog boxes and look.** The Common Item Dialog for `TOpenDialog` and `TSaveDialog`, task dialogs for `MessageDlg`, the modern folder picker, list and tree views in Explorer's look, and the Windows 7 taskbar model.
 - **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work area.
-- **Windows API.** Delphi 7's broken bindings fixed, the Vista to 11 additions in the existing API units, and new units such as `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2` and `BCrypt`.
+- **Windows API.** Delphi 6's broken bindings fixed, the Vista to 11 additions in the existing API units, and new units such as `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2` and `BCrypt`.
 - **FastMM4** is the memory manager, with leak reports. See [[memory_leaks]].
 
-# In Delphi 7's IDE
-Delphi 7's IDE writes no manifest. A program built there gets the current one only from `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a monitor above 100 % and runs in the system code page. Delphi 7's IDE keeps sources in the system code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out wrong there.
+# In Delphi 6's IDE
+Delphi 6's IDE writes no manifest. A program built there gets the current one only from `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a monitor above 100 % and runs in the system code page. Delphi 6's IDE keeps sources in the system code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out wrong there.
 
 Note: A program built with runtime packages needs the modernized packages of this version at run time: ship them with it.
 
 @topic shared_settings
-@title D6 Studio's settings and Delphi 7's
-@keywords settings, shared with Delphi 7; D6Studio.ini; Delphi 7, shared settings; settings, D6 Studio
+@title D6 Studio's settings and Delphi 6's
+@keywords settings, shared with Delphi 6; D6Studio.ini; Delphi 6, shared settings; settings, D6 Studio
 @see import_settings; setup
-@link import_settings Import Delphi 7 Settings
+@link import_settings Import Delphi 6 Settings
 
-D6 Studio reads and writes some settings where Delphi 7's IDE keeps them, so that a change made in one IDE shows in the other. It keeps the rest in its own settings file.
+D6 Studio reads and writes some settings where Delphi 6's IDE keeps them, so that a change made in one IDE shows in the other. It keeps the rest in its own settings file.
 
-# Shared with Delphi 7
+# Shared with Delphi 6
 - the installed design packages, enabled or not, and the DLL experts: a component package installed in either IDE is on the other's palette too;
 - the library: the search path, the browsing path and the package output folders;
 - the environment variables;
@@ -272,32 +272,32 @@ D6 Studio reads and writes some settings where Delphi 7's IDE keeps them, so tha
 - the settings of the experts and of the packages' design windows.
 
 # Kept apart
-Environment, Editor and Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters, the default project options, the Tools menu, the history lists, the recent files and the desktops are D6 Studio's own. Choose [[import_settings|Tools|Import Delphi 7 Settings]] to copy Delphi 7's into D6 Studio.
+Environment, Editor and Debugger Options, the editor's colours and key mapping, the file types, the To-Do List's filters, the default project options, the Tools menu, the history lists, the recent files and the desktops are D6 Studio's own. Choose [[import_settings|Tools|Import Delphi 6 Settings]] to copy Delphi 6's into D6 Studio.
 
 D6 Studio keeps these in `D6Studio.ini` beside `D6Studio.exe`, one file per copy of D6 Studio: several copies can run at once without undoing each other's changes. A new installation starts from D6 Studio's default settings; an update keeps them.
 
 @topic import_settings
-@title Tools|Import Delphi 7 Settings
-@keywords Import Delphi 7 Settings command; Import Delphi 7 Settings dialog box; settings, importing from Delphi 7; Delphi 7, importing settings
+@title Tools|Import Delphi 6 Settings
+@keywords Import Delphi 6 Settings command; Import Delphi 6 Settings dialog box; settings, importing from Delphi 6; Delphi 6, importing settings
 @see shared_settings; setup
 @f1 TImportDelphiDlg
 
-Choose Tools|Import Delphi 7 Settings to copy the settings of Delphi 7 that D6 Studio keeps apart into D6 Studio's own. The import goes one way: Delphi 7's settings do not change. What D6 Studio shares with Delphi 7 needs no import (see [[shared_settings]]).
+Choose Tools|Import Delphi 6 Settings to copy the settings of Delphi 6 that D6 Studio keeps apart into D6 Studio's own. The import goes one way: Delphi 6's settings do not change. What D6 Studio shares with Delphi 6 needs no import (see [[shared_settings]]).
 
 At the first start of a new installation D6 Studio offers the import once.
 
-The Import Delphi 7 Settings dialog box shows what to take as a tree with check boxes, everything checked at first. A click on a box, or Space, checks or clears a node and every node below it; a box above shows whether the boxes below it are all, partly or not checked.
+The Import Delphi 6 Settings dialog box shows what to take as a tree with check boxes, everything checked at first. A click on a box, or Space, checks or clears a node and every node below it; a box above shows whether the boxes below it are all, partly or not checked.
 
 | Item | Meaning |
 |---|---|
-| Files | The default project options (`defproj.dof`) and the message hints (`msginfo70.ini`) of Delphi 7's `Bin`. |
+| Files | The default project options (`defproj.dof`) and the message hints (`msginfo70.ini`) of Delphi 6's `Bin`. |
 | Environment Options | Preferences, Designer, Object Inspector, Explorer and class completion, Type Library, and the To-Do List filters. |
 | Editor Options | The editor and code insight settings, the key mapping, the colours - as a colour theme - and the file types. |
 | Debugger Options | The debugger settings and paths, and the event log. |
-| Tools menu | Delphi 7's tools; open the node to leave tools out one by one. They are added to D6 Studio's. |
+| Tools menu | Delphi 6's tools; open the node to leave tools out one by one. They are added to D6 Studio's. |
 | History | The history lists, the recent projects and the recent files. |
 
-Delphi 7's values replace D6 Studio's; the tools and the history lists are merged.
+Delphi 6's values replace D6 Studio's; the tools and the history lists are merged.
 
 | Button | Description |
 |---|---|
@@ -315,10 +315,10 @@ Either way the report goes to `import.log` beside `D6Studio.ini`. D6 Studio uses
 D6 Studio has one main window. The code editor and the form designer are pages of its [[file_area|file area]], and every tool view - the Object Inspector, the Code Explorer, the Project Manager, Messages, the debugger's views and the views of experts - docks around it (see [[docking]]). There is no component palette: the [[components_view|Components view]] takes its place.
 
 # The menus
-The menu bar has Delphi 7's menus, with Delphi 7's commands in Delphi 7's order and D6 Studio's own commands after them: File, Edit, Search, View, Project, Run, Component, Tools, Tabs and Help. The Edit and View menus group some of their commands in submenus, such as Edit|Line, Edit|Selection and View|Code Tools. Delphi 7's Window menu is the Tabs menu (see [[file_area]]). The Help menu opens this help and the references Delphi 7 installed for the language, the compiler and the libraries (see [[using_help]]).
+The menu bar has Delphi 6's menus, with Delphi 6's commands in Delphi 6's order and D6 Studio's own commands after them: File, Edit, Search, View, Project, Run, Component, Tools, Tabs and Help. The Edit and View menus group some of their commands in submenus, such as Edit|Line, Edit|Selection and View|Code Windows. Delphi 6's Window menu is the Tabs menu (see [[file_area]]). The Help menu opens this help and the references Delphi 6 installed for the language, the compiler and the libraries (see [[using_help]]).
 
 # The tool bar
-Under the menu bar one tool bar holds the buttons of Delphi 7's Standard, View, Debug and Custom tool bars, a separator where each ended. The Open button drops down the Reopen list, the Run button the process being debugged. Right-click the tool bar for its menu:
+Under the menu bar one tool bar holds the buttons of Delphi 6's Standard, View, Debug and Custom tool bars, a separator where each ended. The Open button drops down the Reopen list, the Run button the process being debugged. Right-click the tool bar for its menu:
 
 | Command | Description |
 |---|---|
@@ -389,10 +389,10 @@ A desktop is an arrangement of the views - docked, auto-hidden and floating - sa
 # At start
 With **Project desktop** checked under Autosave options on the Preferences page, D6 Studio saves the arrangement when it closes and starts with it. Unchecked, it starts with the desktop saved or loaded last.
 
-The default arrangement: the Code Explorer and the Object TreeView above the Object Inspector at the left; the Project Manager and the File Explorer above the Components view at the right, the Project Manager's group the taller; Messages and the other bottom views under the editor.
+The default arrangement: the Code Explorer and the Object TreeView above the Object Inspector at the left; the Project Manager and the File Explorer above the Components view at the right, the Project Manager's group the taller; Messages and the other bottom views under the editor. The Browser, the Call Hierarchy, the Type Hierarchy, the Type Library view, Additional Message Info, the CPU, the FPU and the Debug Inspector open as floating windows of their own; docked, they go to the bottom group (the Debug Inspector to the Components view's group, the Type Hierarchy to the right).
 
 # Default Layout and Debug Layout
-D6 Studio comes with two desktops of its own. **Default Layout** is the default arrangement. **Debug Layout** is the debug desktop, unless you chose another one before: while the debugger runs it shows the Call Stack, Watches and Local Variables one above another at the left, the Project Manager at the right with the [[diagnostic_tools|Diagnostic Tools window]] in a column beside it, and the Event Log, Breakpoints and Thread Status as tabs across the whole width at the bottom; the Object Inspector, the Code Explorer, the Components view, Messages and the other bottom views are closed. Both are ordinary desktops: you can update, rename or delete them, and Reset Layout puts them back.
+D6 Studio comes with two desktops of its own. **Default Layout** is the default arrangement. **Debug Layout** is the debug desktop, unless you chose another one before: while the debugger runs it shows the Call Stack, Watches and Local Variables one above another at the left, the [[diagnostic_tools|Diagnostic Tools window]] in a column at the right, and the Event Log, Breakpoints and Thread Status as tabs below the editor; the Object Inspector, the Code Explorer, the Components view, the Project Manager, Messages and the other bottom views are closed. Both are ordinary desktops: you can update, rename or delete them, and Reset Layout puts them back.
 
 @topic desktops_dialog
 @title Desktops dialog box
@@ -502,7 +502,7 @@ The close box on a caption closes the whole group. Splitters between areas and g
 
 @topic file_area
 @title File area
-@keywords file area; file tabs; Tabs menu; Back command; Forward command; Open Files button
+@keywords file area; file tabs; Tabs menu; Back command; Forward command
 @see page_bar_zoom; main_window; code_editor
 
 The file area in the middle of the main window shows the open files - their code, their form, their diagram, their history - and the project's resources, one page each, under a row of file tabs. Without files it shows an empty page.
@@ -511,17 +511,15 @@ The file area in the middle of the main window shows the open files - their code
 - Click a tab to show its file. A tab shows a close box while the pointer is on it; a middle click closes the file too.
 - A modified file's tab shows a green dot where its close box is, the others a light grey one. A file whose text is back to what was saved is no longer modified.
 - Drag a tab along the row to move it. The project's desktop keeps the order of the tabs.
-- Right-click a tab for Close, Close All and Pages, the list of the open files.
-- With **Multi-line file tabs** checked on the [[ed_display|Display]] page of the Editor Options dialog box, the tabs take as many rows as they need.
-- The **Open Files** button at the right end of the row lists the open files; choose one to show it.
+- Right-click a tab for Close, Close All, Open Tabs - the list of the open files; choose one to show it - and **Multi-line Tabs**: checked, the tabs take as many rows as they need.
 
-A form unit opens in its design view; the tabs at the bottom of its page, or F12, switch between Code and Design.
+A form unit opens in its design view; the tabs at the bottom of its page, or F12, switch between Code and Design. Right-click those tabs and choose **Tabs at the Right** to put them at the right end of their strip on every page, or **Tabs at the Left** to put them back.
 
 # Back and Forward
-The **Back** and **Forward** buttons at the right end of the row, before the Open Files button (Alt+Left and Alt+Right), go to the place before or after the one shown. Every jump is remembered: a file shown, a declaration found, a line reached from Messages, Search Results, the To-Do List, the Code Explorer or Go to Line Number. Going back reopens a file that was closed.
+The **Back** and **Forward** buttons at the right end of the row (Alt+Left and Alt+Right), go to the place before or after the one shown. Every jump is remembered: a file shown, a declaration found, a line reached from Messages, Search Results, the To-Do List, the Code Explorer or Go to Line Number. Going back reopens a file that was closed. The arrow beside each button lists the places before or after the one shown, the nearest first; choose one to go there.
 
 # The Tabs menu
-The Tabs menu is Delphi 7's Window menu:
+The Tabs menu is Delphi 6's Window menu:
 
 | Command | Description |
 |---|---|
@@ -608,7 +606,7 @@ What you chose before comes first. With an empty box the list shows it under **R
 @see project_manager; file_area
 @f1 TFileExplorerView
 
-Choose View|File Explorer to display the File Explorer, by default a tab beside the Project Manager. It shows the files and folders of the active project's folder and of any folders you pin, as a tree. Folders are read as you open them, and files made, renamed or deleted on the disk show at once.
+Choose View|Project Windows|File Explorer to display the File Explorer, by default a tab beside the Project Manager. It shows the files and folders of the active project's folder and of any folders you pin, as a tree. Folders are read as you open them, and files made, renamed or deleted on the disk show at once.
 
 The project group's files are bold, and an open file with unsaved changes has the file tabs' green dot. Type in the box above the tree to show only the files whose names hold the text, or match a mask with `*` and `?`; Esc empties it.
 
@@ -646,7 +644,7 @@ The tool bar has Refresh, Locate, Pin and Show. The status line shows the full n
 @see code_editor; file_area
 @f1 TBookmarksView
 
-Choose View|Code Tools|Bookmarks to display the Bookmarks view. It lists the bookmarks 0 - 9 of every open file, in the order of the file tabs and then of the lines:
+Choose View|Code Windows|Bookmarks to display the Bookmarks view. It lists the bookmarks 0 - 9 of every open file, in the order of the file tabs and then of the lines:
 
 | Column | Meaning |
 |---|---|
@@ -746,18 +744,18 @@ The dialog box closes by itself after a compile without errors when the compile 
 @keywords Create Bug Report command; bug report; crash log; error.log
 @see using_help; about_box
 
-D6 Studio writes every unexpected error, with its version and its call stack, to `error.log` beside its settings (`D6Studio.ini`, in Delphi 7's `Bin`). An expert's error in a notifier goes there too instead of interrupting your work.
+D6 Studio writes every unexpected error, with its version and its call stack, to `error.log` beside its settings (`D6Studio.ini`, in Delphi 6's `Bin`). An expert's error in a notifier goes there too instead of interrupting your work.
 
 Choose Help|Create Bug Report to turn that log into `bugreport.txt` beside it, for an issue on D6 Studio's GitHub repository. D6 Studio opens the report in the editor. It holds:
 - the errors grouped, newest first, each with its count, its times and the versions that logged it;
 - their call stacks with procedures and lines, and the source lines around each line where the source is found;
-- the system: Windows, the code pages, the monitors and their scaling, Delphi 7 and its patch, the runtime packages D6 Studio loads;
+- the system: Windows, the code pages, the monitors and their scaling, Delphi 6 and its patch, the runtime packages D6 Studio loads;
 - the design packages and DLL experts of the settings;
 - the log's entries as they are.
 
 Read the report before you post it: it names folders and files of your computer.
 
-You can also run `bugreport.exe`, in Delphi 7's `Bin`, from a command prompt:
+You can also run `bugreport.exe`, in Delphi 6's `Bin`, from a command prompt:
 
 ```
 bugreport [<error.log>] [-Out <file>] [-Last N] [-Source <folder>] [-Context N] [-Open | -NoOpen]
@@ -772,7 +770,7 @@ bugreport [<error.log>] [-Out <file>] [-Last N] [-Source <folder>] [-Context N] 
 Choose Help|About to display the About D6 Studio dialog box. It shows:
 - D6 Studio's version, its copyright and its license, the MIT License;
 - the address of its GitHub repository - click it to open the page in your browser;
-- the version of Windows, the folder of the Delphi 7 that D6 Studio works with, and the code page D6 Studio runs in;
+- the version of Windows, the folder of the Delphi 6 that D6 Studio works with, and the code page D6 Studio runs in;
 - the licenses of the parts made by others: Scintilla and Lexilla, FastMM4, the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer.
 
 Choose OK to close it.

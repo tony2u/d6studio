@@ -3,8 +3,8 @@
 An AI assistant for the Delphi 6 IDE, built as an Open Tools API expert (a design-time package).
 It works with the code open in the IDE: it reads and searches it, edits it in the editor, compiles
 it, and changes forms in the designer. It opens, makes, builds and runs projects, and debugs their
-programs with the IDE's debugger. It uses only Delphi 7's standard ToolsAPI, so it loads in
-D6 Studio and in Delphi 7's own IDE.
+programs with the IDE's debugger. It uses only Delphi 6's standard ToolsAPI, so it loads in
+D6 Studio and in Delphi 6's own IDE.
 
 The model backend is abstract (`TAiBackend`). The backends:
 - **Claude**, through Anthropic's Messages API;
@@ -75,7 +75,7 @@ does, writes `%LOCALAPPDATA%\D7AiHarness\providers.json` from the list the assis
 it is not there yet, and opens it in the IDE's editor.
 - While that file is there, it is the list, in place of the one the assistant came with: a provider
   it does not name has no models.
-- A change applies when the file is saved. The provider box and Settings show it at once, and a
+- A change applies when the file is saved. The provider menu and Settings show it at once, and a
   chat takes it at its next message.
 - When the file is not valid JSON, a box says where (line and column) and the providers stay as they
   were. An entry that cannot be used is left out and named in the same box.
@@ -86,7 +86,7 @@ An entry with a built-in provider's id (`Claude`, `OpenAI`, `OpenRouter`, `Ollam
 URL, key variable, whether it needs a key and - for those that speak OpenAI's API - its protocol:
 point Claude at a proxy, or OpenAI at another server. An entry with another id **defines a provider**:
 an OpenAI-compatible service, served by the custom endpoint's backend with its own address, key
-variable, protocol and models. It appears in the provider box before *OpenAI-compatible endpoint*,
+variable, protocol and models. It appears in the provider menu before *OpenAI-compatible endpoint*,
 and its settings are kept under its id, like the others'.
 
 An entry is left out when:
@@ -137,16 +137,19 @@ The format (`"format": 1`; a list of another format is not read):
 
 - **The window looks like the IDE's own views** (in D6 Studio: its floating and docked panels).
   Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
-  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider box at the row's right end, the row inside the conversation's frame. The conversation and the input box
-  below it, with its Send button, lie in flat 1 px frames; the dialogs' boxes are flat too. The text is in the IDE's
+  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider's text at the
+  row's right end. One flat 1 px frame runs from the tool bar round the conversation and the input box below it, with
+  its Send button; the two have no frames of their own and lie on either side of a grey strip between two lines, which
+  moves them. The dialogs' boxes are flat too. The text is in the IDE's
   font, code in the code editor's font (its Editor Options; in D6 Studio a change there shows at once,
   also in the code already in the transcript).
-- **The provider box** at the right end of the tool bar lists the providers, each with the model of
-  its settings (`Claude (Anthropic API) 路 claude-opus-5-5`). The next message goes to the one you
-  choose, with the whole conversation; the transcript says which provider and model answer from
-  there on, and what is missing (an API key). The choice is saved, as Settings' Provider. The box
-  is disabled while the assistant works; a provider chosen in Settings meanwhile is taken at the
-  next message.
+- **The provider's text** at the right end of the tool bar shows the provider and model of the next
+  message (`Claude (Anthropic API) · claude-opus-5-5`), in grey as the Git expert's bar texts; a click
+  on it opens the provider menu: the providers, each with the model of its settings, the one in use
+  checked, then *Settings...*. The next message goes to the one you choose, with the whole
+  conversation; the transcript says which provider and model answer from there on, and what is
+  missing (an API key). The choice is saved, as Settings' Provider. The text cannot be clicked while
+  the assistant works; a provider chosen in Settings meanwhile is taken at the next message.
 - Type a message. **Enter** sends it; **Shift+Enter** starts a new line.
 - Each message carries the IDE's state at that moment: the active project, the file in the code
   editor with the cursor's line and column, and the selected text. So "this", "here" and "the
@@ -293,7 +296,7 @@ projects.
 | `AiClaude` | The Claude backend |
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
 | `AiCompat` | The OpenAI-compatible providers: OpenRouter, Ollama, LM Studio, a custom endpoint |
-| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 7's folder |
+| `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 6's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
 | `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
 | `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools` | The tools |
@@ -505,16 +508,16 @@ again.
 - `compile_project` compiles the unsaved changes of the project's units, the ones the project file
   names, and of their forms. Other files with unsaved changes (include files, units found on the
   search path) are compiled from disk, and the result says so.
-- `build_project` and `run_program` need the project open in the IDE (`open_project`). In Delphi 7
+- `build_project` and `run_program` need the project open in the IDE (`open_project`). In Delphi 6
   a failed build may wait for OK in the IDE's progress box when *Show compiler progress* is on.
 - Under the debugger the program gets the project's run parameters (`set_project_option`
   `RunParams`); `parameters` is for a run without it. A run without it that is not waited for shows
   its windows as Run does; its console output is caught only when it is waited for.
 - The exception the program stopped at is read from the IDE's notification: D6 Studio's gives its
-  class and message, Delphi 7's only that there is one (its text is in labels with no window).
+  class and message, Delphi 6's only that there is one (its text is in labels with no window).
 - `debug_evaluate` does not wait for an evaluation the debugger finishes later (one that calls code
   in the program); it reads fields and variables at once.
-- `remove_from_project` goes through the IDE's Remove, which asks once more, as Delphi 7's does.
+- `remove_from_project` goes through the IDE's Remove, which asks once more, as Delphi 6's does.
   `rename_file` does not change the uses clauses of other units that name the unit.
 - `search_code` searches plain text, not regular expressions.
 - The transcript is plain text: Markdown is not rendered. Conversations are not saved.

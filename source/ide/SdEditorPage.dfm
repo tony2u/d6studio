@@ -78,4 +78,10 @@ object EditorPage: TEditorPage
     Left = 264
     Top = 8
   end
+  object SpellTimer: TTimer
+    Enabled = False
+    OnTimer = SpellTimerTick
+    Left = 296
+    Top = 8
+  end
 end

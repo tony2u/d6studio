@@ -25,7 +25,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls,
   TypInfo, DesignIntf, DesignEditors, VCLEditors, PropertyCategories, SdUI, SdTabStrip, SdFormDesigner,
-  SdDialogs, SdEncoding, Menus, ActnList, SdBaseView;
+  SdDialogs, SdEncoding, Menus, ActnList, SdBaseView, SdSpell;
 
 type
   TPropGrid = class;
@@ -126,6 +126,10 @@ type
     FRefsOnly: Boolean;          // the Events page's pass for component references
     FByCategory: Boolean;        // Arrange | by Category
     FExpandedCats: TStringList;  // the categories expanded: they stay so when the rows are made again
+    FSpellCache: TStringList;    // the values checked for spelling (IDE text), Objects their findings (TSpellEntry)
+    procedure ClearSpellCache;
+    procedure DrawSpellMarks(DC: HDC; const W: WideString; X, Baseline: Integer);
+    procedure PaintEditSpelling;
     procedure SetSplit(Value: Integer);
     procedure ApplySplit;
     procedure UpdateRowHeight;
@@ -245,6 +249,14 @@ type
     property OnSplitChange: TNotifyEvent read FOnSplitChange write FOnSplitChange;
     property OnDropInstance: TNotifyEvent read FOnDropInstance write FOnDropInstance;   // Ctrl+Down
     property HiddenCount: Integer read FHiddenCount;
+    { the spelling (Editor Options | Spelling | Object Inspector): row Index is a caption, hint, text, title or
+      display label of a string type, one value for the selection - W that value; the misspelled words of a value
+      (SdSpell, remembered); a value put in the row (the selected one: through the in-place edit, an undo step);
+      the language or the dictionary changed: every value checked again }
+    function SpellValue(Index: Integer; out W: WideString): Boolean;
+    function SpellIssues(const W: WideString): TSpellIssues;
+    procedure SetSpellValue(Index: Integer; const W: WideString);
+    procedure SpellingChanged;
   end;
 
 
@@ -253,6 +265,8 @@ type
     ShowInstanceList, ShowClassNames, ShowStatusBar, RenderGrid, ShowReadOnly, BoldNonDefault,
     RefExpand, RefOnEvents: Boolean;
     Background, Gutter, Category, NameColor, ValueColor, NonDefault, Reference, ReadOnlyName: TColor;
+    SpellCheck: Boolean;          // Editor Options | Spelling: the captions, hints and texts checked ...
+    SpellColor: TColor;           // ... their misspelled words under a wavy line of the editor theme's Spelling colour
   end;
 
   { The Object Inspector: a view made once (TSdView), docked by the IDE. Its instance list is
@@ -274,6 +288,8 @@ type
     aOICollapse: TAction;
     aOIProperties: TAction;
     InspPopup: TPopupMenu;
+    pmInspSpelling: TMenuItem;
+    pmInspSpellBar: TMenuItem;
     pmInsp1: TMenuItem;
     pmInspViewBar: TMenuItem;
     pmInsp2: TMenuItem;
@@ -336,6 +352,8 @@ type
     property Grid: TPropGrid read FGrid;
     { the options changed: layout, rows and colours again }
     procedure OptionsChanged;
+    { the language or the dictionary changed: the values' spelling checked again }
+    procedure SpellingChanged;
   end;
 
 const
@@ -729,6 +747,8 @@ var
   Row: TInspRow;
 begin
   inherited Change;
+  { the marks of the text before go: the edit repaints only what its typing changed }
+  if OIOptions.SpellCheck then Invalidate;
   if (FGrid = nil) or FGrid.FUpdatingEdit or (FGrid.FSelRow < 0) or (FGrid.FSelRow >= FGrid.RowCount) then Exit;
   Row := FGrid.Rows[FGrid.FSelRow];
   { paAutoUpdate (Caption, Text): apply while typing - the other values the change moved (an
@@ -771,6 +791,7 @@ begin
     FClickTime := 0;
   end;
   inherited WndProc(Message);
+  if (Message.Msg = WM_PAINT) and (FGrid <> nil) and OIOptions.SpellCheck then FGrid.PaintEditSpelling;
 end;
 
 procedure TPropEdit.DblClick;
@@ -888,7 +909,134 @@ begin
   FRows.Free;
   FExpandedCats.Free;
   FBoldFont.Free;
+  ClearSpellCache;
+  FSpellCache.Free;
   inherited;
+end;
+
+{ --- the spelling --- }
+
+type
+  TSpellEntry = class
+  public
+    Issues: TSpellIssues;
+  end;
+
+const
+  { the properties whose values are checked: text a program's user reads }
+  SpellProps = ',caption,hint,text,title,displaylabel,';
+  { the values remembered at most: the cache starts again above it }
+  MaxSpellCache = 200;
+
+procedure TPropGrid.ClearSpellCache;
+var
+  I: Integer;
+begin
+  if FSpellCache = nil then Exit;
+  for I := 0 to FSpellCache.Count - 1 do FSpellCache.Objects[I].Free;
+  FSpellCache.Clear;
+end;
+
+function TPropGrid.SpellValue(Index: Integer; out W: WideString): Boolean;
+var
+  Row: TInspRow;
+begin
+  Result := False;
+  W := '';
+  if not OIOptions.SpellCheck or FEvents or (Index < 0) or (Index >= FRows.Count) then Exit;
+  Row := Rows[Index];
+  if (Row.Category <> nil) or (Row.Prop = nil) or (Pos(',' + LowerCase(Row.Name) + ',', SpellProps) = 0) or
+    not (Row.Prop.GetPropType^.Kind in [tkString, tkLString, tkWString]) or RowValueMixed(Row) then Exit;
+  W := RowValueW(Index);
+  Result := W <> '';
+end;
+
+function TPropGrid.SpellIssues(const W: WideString): TSpellIssues;
+var
+  Key: string;
+  I: Integer;
+  E: TSpellEntry;
+begin
+  Result := nil;
+  if W = '' then Exit;
+  if FSpellCache = nil then
+  begin
+    FSpellCache := TStringList.Create;
+    FSpellCache.Sorted := True;
+    FSpellCache.CaseSensitive := True;
+  end;
+  Key := WideToIde(W);
+  if FSpellCache.Find(Key, I) then
+  begin
+    Result := TSpellEntry(FSpellCache.Objects[I]).Issues;
+    Exit;
+  end;
+  if FSpellCache.Count >= MaxSpellCache then ClearSpellCache;
+  E := TSpellEntry.Create;
+  SpellCheckWide(W, srCaption, E.Issues);
+  FSpellCache.AddObject(Key, E);
+  Result := E.Issues;
+end;
+
+procedure TPropGrid.SetSpellValue(Index: Integer; const W: WideString);
+begin
+  if (Index < 0) or (Index >= FRows.Count) then Exit;
+  if Rows[Index].Wide then
+  begin
+    SetRowWide(Index, W);
+    RefreshValues;
+  end
+  else if Index = FSelRow then
+    ApplyValue(WideToIde(W));
+end;
+
+procedure TPropGrid.SpellingChanged;
+begin
+  ClearSpellCache;
+  Invalidate;
+  if FEdit.HandleAllocated then FEdit.Invalidate;
+end;
+
+{ the misspelled words of W - drawn from X in the DC's font - under wavy lines just below Baseline }
+procedure TPropGrid.DrawSpellMarks(DC: HDC; const W: WideString; X, Baseline: Integer);
+var
+  Issues: TSpellIssues;
+  I, A, B: Integer;
+  Size: TSize;
+begin
+  Issues := SpellIssues(W);
+  for I := 0 to High(Issues) do
+  begin
+    GetTextExtentPoint32W(DC, PWideChar(W), Issues[I].Start, Size);
+    A := X + Size.cx;
+    GetTextExtentPoint32W(DC, PWideChar(W), Issues[I].Start + Issues[I].Len, Size);
+    B := X + Size.cx;
+    UIDrawWavyLine(DC, A, B, Baseline + 1, OIOptions.SpellColor);
+  end;
+end;
+
+{ the selected row's value as the in-place edit holds it: from where the edit draws its first character }
+procedure TPropGrid.PaintEditSpelling;
+var
+  W: WideString;
+  DC: HDC;
+  OldFont: HFONT;
+  TM: TTextMetric;
+  P: Integer;
+begin
+  if not FEdit.HandleAllocated or not FEdit.Visible or not SpellValue(FSelRow, W) then Exit;
+  W := IdeTextToWide(FEdit.Text);
+  if SpellIssues(W) = nil then Exit;
+  DC := GetDC(FEdit.Handle);
+  try
+    OldFont := SelectObject(DC, FEdit.Font.Handle);
+    GetTextMetrics(DC, TM);
+    P := SendMessage(FEdit.Handle, EM_POSFROMCHAR, 0, 0);
+    DrawSpellMarks(DC, W, SmallInt(LoWord(P)), SmallInt(HiWord(P)) + TM.tmAscent);
+    SelectObject(DC, OldFont);
+  finally
+    ReleaseDC(FEdit.Handle, DC);
+  end;
 end;
 
 procedure TPropGrid.CreateParams(var Params: TCreateParams);
@@ -2193,7 +2341,8 @@ var
   Glyph: TValueGlyph;
   Sample: TObject;
   Value: string;
-  W: WideString;
+  W, Value2: WideString;
+  TM: TTextMetric;
 begin
   Row := Rows[Index];
   Selected := Index = FSelRow;
@@ -2293,6 +2442,11 @@ begin
         SelectObject(DC, Canvas.Font.Handle);
         TR := Rect(TextLeft(Glyph <> vgNone), VR.Top, VR.Right, VR.Bottom);
         UITextW(DC, W, TR, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX, ValueColor);
+        if (Sample = nil) and SpellValue(Index, Value2) then
+        begin
+          GetTextMetrics(DC, TM);
+          DrawSpellMarks(DC, W, TR.Left, TR.Top + (TR.Bottom - TR.Top - TM.tmHeight) div 2 + TM.tmAscent);
+        end;
       end;
       DC := Canvas.Handle;
     end;
@@ -2932,6 +3086,11 @@ begin
   if not HandleAllocated or (FStatusTop <= 0) then Exit;
   R := Rect(0, FStatusTop, ClientWidth, ClientHeight);
   InvalidateRect(Handle, @R, False);
+end;
+
+procedure TObjectInspector.SpellingChanged;
+begin
+  if FGrid <> nil then FGrid.SpellingChanged;
 end;
 
 procedure TObjectInspector.OptionsChanged;

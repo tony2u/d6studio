@@ -67,13 +67,13 @@ Tip: Search|Replace in Files also shows its changes in the Refactorings view, wh
 
 @topic refactorings_view
 @title Refactorings view
-@where View|Code Tools|Refactorings
+@where View|Code Windows|Refactorings
 @keywords Refactorings view; refactoring, applying changes; refactoring, previewing changes; Apply command (Refactorings view); Discard command (Refactorings view)
 @see refactoring; history_tab; find_in_files
 @link refactoring About refactoring
 @f1 TRefactoringsView
 
-The Refactorings view shows the changes a refactoring (or Search|Replace in Files) has prepared, before anything is changed. It appears by itself when a refactoring has its changes ready; choose View|Code Tools|Refactorings to display it again.
+The Refactorings view shows the changes a refactoring (or Search|Replace in Files) has prepared, before anything is changed. It appears by itself when a refactoring has its changes ready; choose View|Code Windows|Refactorings to display it again.
 
 The tree on the left lists each file that changes, with the number of its changes, and under it each changed place as its line number and the line as it will read. A node **Before you apply** at the top, when present, holds what you should know first - for example a call the refactoring could not change, or a unit Clean Uses keeps and why.
 
@@ -418,7 +418,7 @@ Sync Edit changes only the selected text and shows no preview. To rename a symbo
 @link env_explorer Explorer page
 @f1 TSdBrowser
 
-Choose View|Browser (Shift+Ctrl+B) to display the Browser, where you look through the symbols of the active project: what each unit declares, the class hierarchy, and every place that names a symbol. It is a view of the main window, by default a tab of the bottom group.
+Choose View|Browser (Shift+Ctrl+B) to display the Browser, where you look through the symbols of the active project: what each unit declares, the class hierarchy, and every place that names a symbol. It is a view of the main window, by default a floating window of its own; dock, float or hide it as any other view (see [[docking]]).
 
 One side shows the symbols of the active project three ways - **Globals** (what its units declare, in alphabetical order), **Classes** (the class hierarchy from TObject down; interfaces under IInterface) and **Units**. The other side shows the chosen symbol: a line with its icon and declaration, then **Scope** (its members, a unit's symbols and the units it uses), **Inheritance** (a class's ancestors, then everything derived from it) and **References** (per file, every place that names the symbol, as its line number and text).
 
@@ -443,13 +443,13 @@ Search|Browse Symbol shows its symbol in the Browser; a symbol outside the Brows
 
 @topic call_hierarchy
 @title Call Hierarchy
-@where Search|Call Hierarchy
+@where Search|Call Hierarchy; View|Code Windows|Call Hierarchy
 @keywords Call Hierarchy view; Call Hierarchy command (Search menu); routines, callers; routines, callees; calls, finding
 @see type_hierarchy; browser; code_lens
 @link code_lens Code Lens
 @f1 TSdCallHierarchy
 
-Choose Search|Call Hierarchy (Shift+Ctrl+Alt+H) to display the Call Hierarchy view for the routine at the caret: the routine named there, or else the one whose implementation holds the caret. The command is also on the Go To submenu of the Code editor's context menu, and first in a routine's Code Lens list.
+Choose Search|Call Hierarchy (Shift+Ctrl+Alt+H) to display the Call Hierarchy view for the routine at the caret: the routine named there, or else the one whose implementation holds the caret. The command is also on the Go To submenu of the Code editor's context menu, and first in a routine's Code Lens list. It is a view of the main window, by default a floating window of its own. Choose View|Code Windows|Call Hierarchy to display it again with its last routine.
 
 The tree shows the routine at the top and under it, as you open each level:
 
@@ -475,13 +475,13 @@ The calls are looked for in the units of the project group's projects, the packa
 
 @topic type_hierarchy
 @title Type Hierarchy
-@where Search|Type Hierarchy
+@where Search|Type Hierarchy; View|Code Windows|Type Hierarchy
 @keywords Type Hierarchy view; Type Hierarchy command (Search menu); classes, ancestors and descendants; interfaces, implementing classes; override markers
 @see call_hierarchy; browser; refactor_implement_methods
 @link browser Browser
 @f1 TSdTypeHierarchy
 
-Choose Search|Type Hierarchy (Ctrl+H) to display the Type Hierarchy view for the class or interface at the caret: the one named there, or else the one whose declaration or method holds the caret. The command is also on the Go To submenu of the Code editor's context menu.
+Choose Search|Type Hierarchy (Ctrl+H) to display the Type Hierarchy view for the class or interface at the caret: the one named there, or else the one whose declaration or method holds the caret. The command is also on the Go To submenu of the Code editor's context menu. It is a view of the main window, by default a floating window of its own; dock, float or hide it as any other view (see [[docking]]). Choose View|Code Windows|Type Hierarchy to display it again with its last type.
 
 The tree shows the type in one of three modes, chosen on the tool bar:
 
@@ -547,13 +547,13 @@ A metric that is not defined at a level - the cyclomatic complexity of a class, 
 
 @topic metrics_view
 @title Metrics view
-@where View|Code Tools|Metrics
+@where View|Code Windows|Metrics
 @keywords Metrics view; metrics, viewing results; metrics, exporting; code metrics, limits
 @see metrics; env_metrics
 @link metrics Project|Metrics
 @f1 TMetricsView
 
-Choose View|Code Tools|Metrics to display the Metrics view. Project|Metrics shows it with new results.
+Choose View|Code Windows|Metrics to display the Metrics view. Project|Metrics shows it with new results.
 
 The view lists the results as a tree - the project, its units, their classes and routines - with a column per metric that is computed. Click the arrow before a row, or press Left and Right, to close or open it.
 

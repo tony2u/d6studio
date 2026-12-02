@@ -33,8 +33,10 @@ uses
   Classes, SdCodeInsight, SdRefactor;
 
 type
+  { qfAddWord, qfIgnoreWord: a misspelled word (Text, IDE text) into the user's dictionary, ignored until D6 Studio
+    closes - no change of the text: the IDE makes them (SdSpell) }
   TQuickFixKind = (qfText, qfDeclareVar, qfDeclareField, qfAddUses, qfCompleteClass, qfRemoveUnits, qfSafeDelete,
-    qfRemoveWith);
+    qfRemoveWith, qfAddWord, qfIgnoreWord);
 
   TQuickFix = class
   public
@@ -54,6 +56,9 @@ function HasQuickFixes(const E: TCIError): Boolean;
   them), the likeliest first. Unused - a hint's: the units the text's hints say it does not use (nil none) }
 procedure QuickFixes(CI: TCodeInsight; const FileName, Source: string; const E: TCIError; Fixes: TList;
   Unused: TStrings = nil);
+{ a fix of Kind added to Fixes; a fix of the text: Len bytes from Start (0-based) replaced by Text }
+function AddFix(Fixes: TList; Kind: TQuickFixKind; const Caption: string; Pos: Integer): TQuickFix;
+function AddText(Fixes: TList; const Caption: string; Start, Len: Integer; const Text: string): TQuickFix;
 { the changes of fix F into R, finished (TRefactoring.Finish); False with Error when it cannot be
   made. FinishProperties: Complete Class's (Environment Options | Explorer) }
 function PlanQuickFix(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; F: TQuickFix;

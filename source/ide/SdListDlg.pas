@@ -12,7 +12,9 @@ unit SdListDlg;
 { D6 Studio - a list to choose from: View Unit, View Form, Remove From Project, component classes
   with their palette icons (View | Component List, the components of a package). The filter box above the list keeps the rows that hold
   its text (or match its mask with * and ?), those that start with it first; the arrow keys move in
-  the list while it has the focus. OK (or a double click on a row) takes the row chosen. }
+  the list while it has the focus. OK (or a double click on a row) takes the row chosen.
+  Also the base of dialogs that choose from such a list and ask more under it (Import Type
+  Library / Import ActiveX): they fill FAll, Refill shows it, ChosenChanged follows the row. }
 
 interface
 
@@ -36,11 +38,14 @@ type
     procedure aOKExecute(Sender: TObject);
     procedure aOKUpdate(Sender: TObject);
   private
-    FAll: TStringList;          // every row; objects: the row's index in the caller's list
     FClasses: TList;            // the rows' component classes by that index; nil: no icons
-    FChoose: Boolean;           // a row is chosen (OK); False: the list is only shown
-    procedure Refill(Chosen: Integer);
     procedure DrawClassRow(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+  protected
+    FAll: TStringList;          // every row; objects: the row's index in the caller's list
+    FChoose: Boolean;           // a row is chosen (OK, a double click); False: the list is only shown
+    procedure Refill(Chosen: Integer);
+    { the row chosen was set by Refill (a click or a key in the list: the list's OnClick) }
+    procedure ChosenChanged; virtual;
   public
     destructor Destroy; override;
     { Icons: Items' objects are component classes, each row shows its class's palette icon; OKCaption and
@@ -102,6 +107,11 @@ begin
   Sel := lbItems.Items.IndexOfObject(TObject(Chosen));
   if (Sel < 0) and (lbItems.Items.Count > 0) then Sel := 0;
   lbItems.ItemIndex := Sel;
+  ChosenChanged;
+end;
+
+procedure TListDlg.ChosenChanged;
+begin
 end;
 
 procedure TListDlg.edFilterChange(Sender: TObject);

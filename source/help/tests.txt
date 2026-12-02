@@ -4,7 +4,7 @@
 @f1 TTestExplorerView
 @see run_tests; test_coverage; test_marks; new_test
 
-Choose View|Test Explorer to display the Test Explorer. It lists the DUnit tests of the project group and runs them: a tab beside the Project Manager by default.
+Choose View|Project Windows|Test Explorer to display the Test Explorer. It lists the DUnit tests of the project group and runs them: a tab beside the Project Manager by default.
 
 The Test Explorer finds the tests in your sources: in every program of the project group that uses TestFramework, each class of its units that descends from TTestCase is a test class, and each of its published methods - and the published methods of its ancestors up to TTestCase, as DUnit runs them - is a test. The list follows your sources as you save them; **Refresh** finds the tests again at once.
 

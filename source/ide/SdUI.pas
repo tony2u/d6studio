@@ -402,6 +402,8 @@ procedure UIVLine(DC: HDC; X, Y1, Y2: Integer; Color: TColor);
   coordinates - the dots of neighbouring lines line up wherever they start -, or (FromStart) from
   the line's first pixel on }
 procedure UIDottedHLine(DC: HDC; X1, X2, Y: Integer; Color: TColor; FromStart: Boolean = False);
+{ a wavy line from X1 to X2 between Y and Y + 2 - under a misspelled word }
+procedure UIDrawWavyLine(DC: HDC; X1, X2, Y: Integer; Color: TColor);
 procedure UIDottedVLine(DC: HDC; X, Y1, Y2: Integer; Color: TColor; FromStart: Boolean = False);
 procedure UIText(DC: HDC; const S: string; var R: TRect; Flags: Cardinal; Color: TColor);
 procedure UITextW(DC: HDC; const W: WideString; var R: TRect; Flags: Cardinal; Color: TColor);
@@ -3371,6 +3373,29 @@ end;
 procedure UIVLine(DC: HDC; X, Y1, Y2: Integer; Color: TColor);
 begin
   UIFill(DC, Rect(X, Y1, X + 1, Y2), Color);
+end;
+
+procedure UIDrawWavyLine(DC: HDC; X1, X2, Y: Integer; Color: TColor);
+var
+  Pen, Old: HPEN;
+  X: Integer;
+  Up: Boolean;
+begin
+  if X2 <= X1 then Exit;
+  Pen := CreatePen(PS_SOLID, 1, ColorToRGB(Color));
+  Old := SelectObject(DC, Pen);
+  MoveToEx(DC, X1, Y + 2, nil);
+  X := X1;
+  Up := True;
+  while X < X2 do
+  begin
+    Inc(X, 2);
+    if X > X2 then X := X2;
+    if Up then LineTo(DC, X, Y) else LineTo(DC, X, Y + 2);
+    Up := not Up;
+  end;
+  SelectObject(DC, Old);
+  DeleteObject(Pen);
 end;
 
 procedure UIDottedHLine(DC: HDC; X1, X2, Y: Integer; Color: TColor; FromStart: Boolean);

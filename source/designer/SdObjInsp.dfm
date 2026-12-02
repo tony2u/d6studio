@@ -84,6 +84,14 @@ inherited ObjectInspector: TObjectInspector
   object InspPopup: TPopupMenu
     Left = 72
     Top = 32
+    object pmInspSpelling: TMenuItem
+      Caption = 'S&pelling'
+      Visible = False
+    end
+    object pmInspSpellBar: TMenuItem
+      Caption = '-'
+      Visible = False
+    end
     object pmInsp1: TMenuItem
       Caption = '&View'
       object pmInspViewBar: TMenuItem

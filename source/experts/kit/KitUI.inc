@@ -18,7 +18,8 @@
     KitCommandIcons: the commands' images - the IDE's, else glyphs of the icon font;
     KitGlyphIcons: the glyphs alone;
   - KitFlatFrame, KitPaintFrame: the flat 1 px frame of a window with WS_BORDER; KitFlatEdit;
-    KitFrameBar: the row of a view's tool bar inside the view's frame;
+    KitFrameBar: the row of a view's tool bar inside the view's frame; KitSplitGap: the gap between
+    two sections inside that frame;
   - KitListRange: a list box's horizontal range, kept when the list gets a new window;
   - the IDE's fonts: KitIdeFont, KitCodeFont (the editor's), KitUseIdeFont (a form in them);
   - the IDE's icons: KitIdeImages, KitIdeActionImage (by the names of Delphi's actions);
@@ -29,8 +30,8 @@
   - KitFindMenuItem: a menu's item by its name, in any submenu;
   - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats.
   The unit (interface: uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
-  StdCtrls, ComCtrls, ImgList, CommCtrl, RichEdit, Menus, ActnList; implementation: uses ToolsAPI
-  and the expert's text unit of KitText.inc) includes this file in its interface with
+  StdCtrls, ComCtrls, ImgList, CommCtrl, RichEdit, Menus, ActnList; implementation: uses ExtCtrls,
+  ToolsAPI and the expert's text unit of KitText.inc) includes this file in its interface with
   KIT_INTERFACE defined and again in its implementation. }
 
 {$IFDEF KIT_INTERFACE}
@@ -108,6 +109,7 @@ type
     FEndPosted: Boolean;      // ... KM_FOLLOWEND is on its way
     FNewTextCaption: string;
     FNewTextBox: TKitNewTextBox;
+    FFramed: Boolean;
     procedure WMSize(var Message: TWMSize); message WM_SIZE;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
@@ -132,6 +134,7 @@ type
     procedure FormatCodeRuns;
     procedure SetCodeFontName(const Value: string);
     procedure SetCodeFontSize(Value: Integer);
+    procedure SetFramed(Value: Boolean);
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure CreateWnd; override;
@@ -160,6 +163,9 @@ type
     { the caption of the box (TKitNewTextBox) over the view's foot while Behind; a click on it goes
       to the end, from where the view follows the text again. '': no box }
     property NewTextCaption: string read FNewTextCaption write FNewTextCaption;
+    { the flat 1 px frame of the views round the text (True); False: none, the view a section inside a frame
+      that holds it (KitFlatFrame on its parent) }
+    property Framed: Boolean read FFramed write SetFramed;
   published
     property Align;
     property Anchors;
@@ -190,10 +196,18 @@ procedure KitPaintFrame(Wnd: HWND);
 procedure KitFlatEdit(Control: TWinControl);
 { Row, the panel at a view's top that holds its tool bar Bar, inside the view's frame as D6 Studio's view bars are:
   the frame's top and sides and 2 px above and beside what it holds, in its colour, are its non-client area; Bar at
-  the row's top and the row 2 px higher than Bar (higher where what else it holds needs it), as D6 Studio's bars;
-  the control under it, along the whole width (KitFlatFrame), gives the line between them. Once: after the row's
-  height is set (KitUseIdeFont) }
+  the row's top and the row 2 px higher than Bar - 2 px below the buttons as above them, as D6 Studio's bars -, what
+  else it holds no higher than Bar (KitLayoutBarLabel); the control under it, along the whole width (KitFlatFrame),
+  gives the line between them. Once: after the form is laid out for the UI font (KitUseIdeFont) }
 procedure KitFrameBar(Row: TWinControl; Bar: TControl);
+{ Control, a TSplitter or a TPaintBox between two sections of a view inside its one frame (the sections without
+  frames of their own), drawn as D6 Studio's gap between a view's two sides: the face colour between two flat 1 px
+  lines along its long sides (top and bottom; left and right when it is aligned left or right) }
+procedure KitSplitGap(Control: TControl);
+{ a view in D6 Studio's look, once (InitLook, after KitUseIdeFont): its tool bar Bar flat (KitFlatToolBar) in the row
+  Row inside the view's frame (KitFrameBar), the frame round Body - the control under the row, which holds the
+  sections - (KitFlatFrame) and the gaps between the sections (KitSplitGap) }
+procedure KitFrameView(Row: TWinControl; Bar: TToolBar; Body: TWinControl; const Gaps: array of TControl);
 
 { List's horizontal range Width pixels (LB_SETHORIZONTALEXTENT), set now and again whenever the list
   gets a new window: the VCL makes a control's window again when the control, or a form that holds
@@ -704,16 +718,66 @@ begin
 end;
 
 procedure KitFrameBar(Row: TWinControl; Bar: TControl);
-var
-  H: Integer;
 begin
   if FindHook(Row, TBarFrameLook) <> nil then Exit;
-  H := Row.ClientHeight;
-  if H < Bar.Height + 2 then H := Bar.Height + 2;
   Bar.Top := 0;
   TBarFrameLook.Create(Row);
   KitFrameChanged(Row);
-  Row.Height := H + 1 + BarSpace;
+  Row.Height := Bar.Height + 2 + 1 + BarSpace;
+end;
+
+{ ---------------------------------------------------------------- the gap between two sections }
+
+type
+  TGraphicControlAccess = class(TGraphicControl);
+
+  { the gap's painter, owned by the control it paints (its OnPaint) }
+  TSplitGapLook = class(TComponent)
+  public
+    procedure Paint(Sender: TObject);
+  end;
+
+procedure TSplitGapLook.Paint(Sender: TObject);
+var
+  C: TGraphicControl;
+  DC: HDC;
+  R: TRect;
+begin
+  C := TGraphicControl(Sender);
+  DC := TGraphicControlAccess(C).Canvas.Handle;
+  R := C.ClientRect;
+  FillRectColor(DC, R, clBtnFace);
+  if C.Align in [alLeft, alRight] then
+  begin
+    FillRectColor(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), clBtnShadow);
+    FillRectColor(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), clBtnShadow);
+  end
+  else
+  begin
+    FillRectColor(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
+    FillRectColor(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), clBtnShadow);
+  end;
+end;
+
+procedure KitSplitGap(Control: TControl);
+var
+  Look: TSplitGapLook;
+begin
+  Look := TSplitGapLook.Create(Control);
+  if Control is TSplitter then TSplitter(Control).OnPaint := Look.Paint
+  else if Control is TPaintBox then TPaintBox(Control).OnPaint := Look.Paint
+  else Look.Free;
+  Control.Invalidate;
+end;
+
+procedure KitFrameView(Row: TWinControl; Bar: TToolBar; Body: TWinControl; const Gaps: array of TControl);
+var
+  I: Integer;
+begin
+  KitFlatToolBar(Bar);
+  KitFrameBar(Row, Bar);
+  KitFlatFrame(Body);
+  for I := 0 to High(Gaps) do KitSplitGap(Gaps[I]);
 end;
 
 { ---------------------------------------------------------------- the IDE's fonts }
@@ -1329,6 +1393,7 @@ begin
   Width := 200;
   Height := 150;
   FPadding := Rect(10, 6, 6, 6);
+  FFramed := True;
   FCodeFontName := DesignCodeFont;
   FCodeFontSize := 10;
 end;
@@ -1338,8 +1403,9 @@ begin
   if MsftEdit = 0 then MsftEdit := LoadLibrary('Msftedit.dll');
   inherited;
   CreateSubClass(Params, 'RICHEDIT50W');
+  Params.Style := Params.Style or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_NOHIDESEL;
   { WS_BORDER: the flat frame of the views (WMNCPaint) }
-  Params.Style := Params.Style or WS_VSCROLL or ES_MULTILINE or ES_READONLY or ES_NOHIDESEL or WS_BORDER;
+  if FFramed then Params.Style := Params.Style or WS_BORDER;
   Params.ExStyle := Params.ExStyle and not WS_EX_CLIENTEDGE;
   Params.WindowClass.style := Params.WindowClass.style and not (CS_HREDRAW or CS_VREDRAW);
 end;
@@ -1524,7 +1590,15 @@ end;
 procedure TKitRichView.WMNCPaint(var Message: TWMNCPaint);
 begin
   inherited;
-  KitPaintFrame(Handle);
+  if FFramed then KitPaintFrame(Handle);
+end;
+
+{ the window made again with the style: its text kept as RTF (DestroyWnd / CreateWnd) }
+procedure TKitRichView.SetFramed(Value: Boolean);
+begin
+  if Value = FFramed then Exit;
+  FFramed := Value;
+  if HandleAllocated then RecreateWnd;
 end;
 
 { Rich Edit scrolls and draws again only its own rectangle (EM_GETRECT: the padding's inside, 1 px

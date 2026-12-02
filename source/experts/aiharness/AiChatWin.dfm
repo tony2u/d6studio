@@ -13,20 +13,11 @@ object AiChatWindow: TAiChatWindow
   OldCreateOrder = False
   PixelsPerInch = 96
   TextHeight = 15
-  object Splitter: TSplitter
-    Left = 0
-    Top = 412
-    Width = 452
-    Height = 3
-    Cursor = crVSplit
-    Align = alBottom
-    MinSize = 40
-  end
   object TopBar: TPanel
     Left = 0
     Top = 0
     Width = 452
-    Height = 25
+    Height = 24
     Align = alTop
     BevelOuter = bvNone
     Color = clBtnFace
@@ -87,62 +78,91 @@ object AiChatWindow: TAiChatWindow
         Action = aSettings
       end
     end
-    object ProviderCombo: TComboBox
-      Left = 206
-      Top = 1
-      Width = 240
-      Height = 23
+    object ProviderLabel: TLabel
+      Left = 300
+      Top = 0
+      Width = 146
+      Height = 22
+      Cursor = crHandPoint
       Hint = 'The provider and the model of the next message'
-      Style = csDropDownList
-      ItemHeight = 15
+      AutoSize = False
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clGrayText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 1
-      OnChange = ProviderComboChange
+      Layout = tlCenter
+      OnClick = ProviderLabelClick
+      OnMouseEnter = ProviderLabelMouseEnter
+      OnMouseLeave = ProviderLabelMouseLeave
     end
   end
-  object InputPanel: TPanel
+  object Body: TPanel
     Left = 0
-    Top = 415
+    Top = 24
     Width = 452
-    Height = 90
-    Align = alBottom
+    Height = 483
+    Align = alClient
     BevelOuter = bvNone
     BorderStyle = bsSingle
-    BorderWidth = 6
     Color = clWindow
     Ctl3D = False
     ParentCtl3D = False
     TabOrder = 1
-    object Input: TMemo
-      Left = 6
-      Top = 6
-      Width = 382
-      Height = 76
-      Align = alClient
-      BorderStyle = bsNone
-      TabOrder = 0
-      OnChange = InputChange
-      OnKeyDown = InputKeyDown
-      OnKeyPress = InputKeyPress
+    object Splitter: TSplitter
+      Left = 0
+      Top = 386
+      Width = 452
+      Height = 4
+      Cursor = crVSplit
+      Align = alBottom
+      MinSize = 40
     end
-    object SendPanel: TPanel
-      Left = 370
-      Top = 6
-      Width = 74
-      Height = 76
-      Align = alRight
+    object InputPanel: TPanel
+      Left = 0
+      Top = 390
+      Width = 452
+      Height = 90
+      Align = alBottom
       BevelOuter = bvNone
+      BorderWidth = 6
       Color = clWindow
+      Ctl3D = False
+      ParentCtl3D = False
       TabOrder = 1
-      object SendButton: TButton
-        Left = 2
-        Top = 0
-        Width = 72
-        Height = 26
-        Action = aSend
+      object Input: TMemo
+        Left = 6
+        Top = 6
+        Width = 382
+        Height = 76
+        Align = alClient
+        BorderStyle = bsNone
         TabOrder = 0
-        OnKeyDown = ChatKeyDown
+        OnChange = InputChange
+        OnKeyDown = InputKeyDown
+        OnKeyPress = InputKeyPress
+      end
+      object SendPanel: TPanel
+        Left = 370
+        Top = 6
+        Width = 74
+        Height = 76
+        Align = alRight
+        BevelOuter = bvNone
+        Color = clWindow
+        TabOrder = 1
+        object SendButton: TButton
+          Left = 2
+          Top = 0
+          Width = 72
+          Height = 26
+          Action = aSend
+          TabOrder = 0
+          OnKeyDown = ChatKeyDown
+        end
       end
     end
   end
@@ -237,6 +257,11 @@ object AiChatWindow: TAiChatWindow
   end
   object IconsDisabled: TImageList
     Left = 104
+    Top = 64
+  end
+  object ProviderMenu: TPopupMenu
+    Alignment = paRight
+    Left = 184
     Top = 64
   end
   object TranscriptMenu: TPopupMenu

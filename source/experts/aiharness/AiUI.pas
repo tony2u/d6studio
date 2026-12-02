@@ -26,7 +26,7 @@ uses
 implementation
 
 uses
-  IniFiles, ToolsAPI, AiText;
+  IniFiles, ExtCtrls, ToolsAPI, AiText;
 
 {$I ..\kit\KitUI.inc}
 

@@ -1,3 +1,6 @@
+[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
+[1.0.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.0.0...v1.0.1.0
+[1.0.0.0]: https://github.com/iznoguuud/d6studio/releases/tag/v1.0.0.0
 # D6 Studio release notes
 
 What changed in each version of D6 Studio: the IDE and its experts, the modernized RTL/VCL that
@@ -10,6 +13,78 @@ with the part it concerns. What D6 Studio's IDE has that Delphi 6's does not is 
 installing in [README.md](source/README.md).
 
 ## [Unreleased]
+
+## [1.6.0.0] - 2026-12-02
+
+### Added
+
+- **Code editor**: Spelling. The comments and string literals of every language, and the text of Markdown and plain
+  text files, are checked with Windows' spell checker a moment after you stop typing - the lines in view first, the
+  rest of the file in small steps. A misspelled word gets a blue wavy underline (the editor theme's new _Spelling_
+  colour), a marker on the scroll bar and a _[Spelling]_ row in the Error List; Alt+Enter offers Windows' suggestions,
+  _Add to dictionary_ and _Ignore_, and a word written twice loses the second. Names the code uses, CamelCase,
+  capitals, paths, addresses and format specifiers are left alone. Several languages can be checked at once (by
+  default Windows' own and English); a word is misspelled only when every one of them lacks it. _Tools ▸ Editor
+  Options ▸ Spelling_ chooses what is checked, the languages and your dictionary.
+- **IDE**: _Project ▸ Check Spelling_ lists the misspelled words of the active project's sources and forms in Search
+  Results. The Object Inspector underlines misspelled words of captions, hints and texts, and its context menu's
+  _Spelling_ submenu fixes them.
+- **IDE**: The tabs under a file's page (Code, Design, Diagram, Preview, History) can sit at the right end of their
+  strip: right-click the strip and choose _Tabs at the Right_ (or _Tabs at the Left_, the default). The choice applies
+  to every page and is kept.
+- **IDE**: _View ▸ Output Windows ▸ Search Results_, _View ▸ Code Windows ▸ Call Hierarchy_ and _View ▸ Code Windows ▸
+  Type Hierarchy_
+  show those views again with their last results; until now they came up only with a new search or for the symbol at
+  the caret.
+
+### Changed
+
+- **IDE**: The dock guides shown while a view is dragged cast a lighter shadow.
+- **IDE**: The Type Hierarchy, the Call Hierarchy, the Browser, the Type Library view, _Additional Message Info_, the
+  CPU, the FPU and the Debug Inspector open in floating windows of their own, as in Delphi 6, instead of the bottom
+  group (the Debug Inspector: the Components view's group), and stay hidden until shown. They can be docked anywhere as
+  any other view, a saved desktop keeps their places, and _Reset Layout_ floats them again.
+- **IDE**: _Project ▸ Import Type Library_ and _Component ▸ Import ActiveX Control_ have a filter box above their list,
+  as _View Unit_ has: typing keeps the libraries or controls whose names hold the text, and the arrow keys move in the
+  list meanwhile. A double click on an entry creates its unit.
+- **IDE**: The file tabs' right-click menu: _Multi-line Tabs_ is there, in place of _Tools ▸ Editor Options ▸ Display
+  ▸ Multi-line file tabs_, and its _Pages_ submenu of the open files is called _Open Tabs_.
+- **IDE**: _Back_ and _Forward_ at the end of the file tabs' row have their drop-down arrows again, which list the
+  places before and after the one shown, each with the icon of a place; the separators beside them are gone.
+- **IDE**: The _View_ menu is shorter: Delphi 6's views stay where Delphi 6 has them, and D6 Studio's own are grouped
+  in submenus named as Delphi's _Debug Windows_ - _Project Windows_ (File Explorer, Test Explorer, Package Editor,
+  Resources), _Code Windows_ (Call Hierarchy, Type Hierarchy, Bookmarks, Refactorings, Metrics, Macro Library),
+  _Output Windows_ (Error List, Search Results) and _Analysis Windows_ (Profiler, Memory Leaks, Diagnostic Tools, which
+  were in _Debug Windows_). The experts' views follow _Window List_ in a group of their own.
+- **Code editor**: The minimap's box of the lines in view moves like a scroll bar's thumb: the minimap's height
+  stands for the whole file, so the box lies at its top at the start of the file and at its bottom at the end, and
+  dragging it from top to bottom goes through the whole file. Pressing the box only takes it; a click beside it
+  brings that line into the middle of the view.
+- **IDE**: The Browser, the Call Hierarchy, the Type Hierarchy and the Type Library view are framed as the other views
+  are: one flat frame runs from the tool bar round all of the view, the two sides inside it have no frames of their
+  own and lie on either side of a grey strip between two lines, which still moves them, and the line above the second
+  side (the chosen item's icon and name) is inside the frame, with a line under it.
+- **Experts**: The AI Assistant and the Git expert's Changes and History views are framed as D6 Studio's views are:
+  one flat frame runs from the tool bar round all of the view, and the parts inside it - the conversation and the
+  message box, the list of changes and the commit message, the commits, the commit's text and its files - have no
+  frames of their own, divided by a grey strip between two lines; the strips between them can still be dragged where
+  they could before.
+- **Experts**: The AI Assistant's provider and model are a text at the right end of its tool bar instead of a box: a
+  click on it opens a menu of the providers, each with its model, with the one in use checked and _Settings..._ below
+  them. The tool bar is now as high as D6 Studio's.
+
+### Fixed
+
+- **Code editor**: A comment shown in a code tip - the tip of a name, the tip beside the completion list, the
+  parameter hint - keeps its paragraphs: the lines of a paragraph are joined and wrapped again at the width of the
+  declaration above them, so a long line of the source no longer leaves a word or two on a line of their own. A list
+  item begins a line with a bullet or its number, and a table or a piece of code indented deeper than the comment's
+  text keeps its lines and columns, in the code editor's font.
+
+### Removed
+
+- **IDE**: The open files' drop-down at the end of the file tabs' row. The file tabs' right-click menu (_Open Tabs_) and
+  the _Tabs_ menu list the open files.
 
 ## [1.5.0.0] - 2026-12-02
 
@@ -1161,8 +1236,9 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 6's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/iznoguuud/d6studio/compare/v1.5.0.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...HEAD
 [1.5.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.4.0.0...v1.5.0.0
+[1.6.0.0]: https://github.com/tony2u/d6studio/compare/v1.5.0.0...v1.6.0.0
 [1.4.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.3.0.0...v1.4.0.0
 [1.3.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.1.0...v1.3.0.0
 [1.2.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.0.0...v1.2.1.0

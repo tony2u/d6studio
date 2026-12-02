@@ -9,11 +9,14 @@
 
 unit SdSplitViewFrame;
 
-{ D6 Studio - a view of two sides (the Browser, the Type Library view). One side: its
-  tabs (if it has any) above its content; the other: a line with an icon and a text (DrawHeader,
+{ D6 Studio - a view of two sides (the Browser, the Call Hierarchy, the Type Hierarchy, the Type Library view). One
+  side: its tabs (if it has any) above its content; the other: a line with an icon and a text (DrawHeader,
   DrawHeaderLine), its tabs, its content. The sides lie side by side when the view is wider than
   tall, else one above the other; the gap between them moves them (the first side's share, per
-  mille; Esc puts it back). Each content lies 1 px inside a flat frame (UIDrawBorder). Of the
+  mille; Esc puts it back). OneFrame (a view of the dock, the default): one flat frame round the whole view - its top
+  the line under the tool bar the dock places above it -, the sides inside it without frames, on the window colour,
+  the second side's line with a flat line under it, the gap in the face colour between two flat lines. Without it,
+  each content lies 1 px inside a flat frame of its own (UIDrawBorder) on the face colour. Of the
   controls that can fill a side
   (AddSide), the one ShownFirst / ShownSecond names is placed, the others are hidden; Details
   shows the second side or not. Flicker-free (TSdFrame): no CS_HREDRAW / CS_VREDRAW, no erase,
@@ -45,8 +48,13 @@ type
     FHeader, FFirstFrame, FSecondFrame, FSplitRect: TRect;
     FPainting: TCanvas;               // the buffer's canvas while PaintBuffer runs
     FFlat: Boolean;
+    FOneFrame: Boolean;
     procedure SetDetails(Value: Boolean);
     procedure SetFlat(Value: Boolean);
+    procedure SetOneFrame(Value: Boolean);
+    function Frameless: Boolean;
+    function WholeFrame: Boolean;
+    procedure LookChanged;
     procedure SplitCancelled(Sender: TObject);
   protected
     FLast: TWinControl;               // the list or tree a command acts on: the one last entered, clicked, chosen
@@ -84,6 +92,10 @@ type
     procedure Choose; virtual;
     property Details: Boolean read FDetails write SetDetails;
     property Flat: Boolean read FFlat write SetFlat;
+    { a view of the dock (the default): one flat frame round the whole view - its top the line under the view's tool
+      bar -, the sides inside it without frames of their own on the window colour, the second side's line on that
+      colour with a flat line under it, the gap between the sides as Flat's; Flat, when set, comes first }
+    property OneFrame: Boolean read FOneFrame write SetOneFrame;
     { the first side's share of the view, per mille (100 .. 900): the gap's place }
     property Split: Integer read FSplit write FSplit;
   published
@@ -106,7 +118,8 @@ constructor TSdSplitView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   ControlStyle := ControlStyle + [csAcceptsControls, csOpaque] - [csSetCaption];
-  Color := clBtnFace;
+  FOneFrame := True;
+  Color := clWindow;
   FDetails := True;
   FSplit := 400;
   FFirsts := TList.Create;
@@ -135,7 +148,7 @@ begin
   Result := TSdTabStrip.Create(Self);
   Result.Parent := Self;
   Result.Side := tsTop;
-  Result.InnerLine := FFlat;          // framed, the content's frame is the line under the tabs
+  Result.InnerLine := Frameless;     // framed, the content's frame is the line under the tabs
   for I := Low(Titles) to High(Titles) do Result.Tabs.Add(Titles[I]);
   Result.TabIndex := 0;
   if First then FFirstTabs := Result else FSecondTabs := Result;
@@ -248,7 +261,8 @@ end;
   side - beside the first or below it; everything in one batch }
 procedure TSdSplitView.Arrange;
 var
-  W, H, TabH, FirstTabH, SecondTabH, LineH, S, X, Y, I: Integer;
+  W, H, TabH, FirstTabH, SecondTabH, LineH, HeadLine, S, X, Y, I: Integer;
+  L, T, R, Bt: Integer;               // the inside of the one frame (OneFrame), else the client area
   Ctl: array of TWinControl;
   Rc: array of TRect;
   FirstR, SecondR, FirstTabsR, SecondTabsR: TRect;
@@ -273,8 +287,22 @@ begin
   if FFirstTabs <> nil then FirstTabH := TabH else FirstTabH := 0;
   if FSecondTabs <> nil then SecondTabH := TabH else SecondTabH := 0;
   if FFlat then LineH := 0 else LineH := UITextHeight + 8;
-  FirstTabsR := Rect(0, 0, W, FirstTabH);
-  FFirstFrame := Rect(0, FirstTabH, W, H);
+  { one frame: the line under the second side's line, the sides inside the frame's 1 px }
+  if WholeFrame then
+  begin
+    HeadLine := 1;
+    L := 1;
+  end
+  else
+  begin
+    HeadLine := 0;
+    L := 0;
+  end;
+  T := L;
+  R := W - L;
+  Bt := H - L;
+  FirstTabsR := Rect(L, T, R, T + FirstTabH);
+  FFirstFrame := Rect(L, T + FirstTabH, R, Bt);
   FSplitRect := Rect(0, 0, 0, 0);
   FHeader := Rect(0, 0, 0, 0);
   FSecondFrame := Rect(0, 0, 0, 0);
@@ -282,30 +310,30 @@ begin
   if FDetails then
     if SideBySide then
     begin
-      S := W * FSplit div 1000;
-      if S > W - 60 then S := W - 60;
-      if S < 60 then S := 60;
+      S := L + (R - L) * FSplit div 1000;
+      if S > R - 60 then S := R - 60;
+      if S < L + 60 then S := L + 60;
       FirstTabsR.Right := S;
       FFirstFrame.Right := S;
-      FSplitRect := Rect(S, 0, S + SplitGap, H);
+      FSplitRect := Rect(S, T, S + SplitGap, Bt);
       X := S + SplitGap;
-      FHeader := Rect(X, 0, W, LineH);
-      SecondTabsR := Rect(X, LineH, W, LineH + SecondTabH);
-      FSecondFrame := Rect(X, LineH + SecondTabH, W, H);
+      FHeader := Rect(X, T, R, T + LineH);
+      SecondTabsR := Rect(X, T + LineH + HeadLine, R, T + LineH + HeadLine + SecondTabH);
+      FSecondFrame := Rect(X, T + LineH + HeadLine + SecondTabH, R, Bt);
     end
     else
     begin
-      S := H * FSplit div 1000;
-      if S > H - 60 then S := H - 60;
-      if S < FirstTabH + 30 then S := FirstTabH + 30;
+      S := T + (Bt - T) * FSplit div 1000;
+      if S > Bt - 60 then S := Bt - 60;
+      if S < T + FirstTabH + 30 then S := T + FirstTabH + 30;
       FFirstFrame.Bottom := S;
-      FSplitRect := Rect(0, S, W, S + SplitGap);
+      FSplitRect := Rect(L, S, R, S + SplitGap);
       Y := S + SplitGap;
-      FHeader := Rect(0, Y, W, Y + LineH);
-      SecondTabsR := Rect(0, Y + LineH, W, Y + LineH + SecondTabH);
-      FSecondFrame := Rect(0, Y + LineH + SecondTabH, W, H);
+      FHeader := Rect(L, Y, R, Y + LineH);
+      SecondTabsR := Rect(L, Y + LineH + HeadLine, R, Y + LineH + HeadLine + SecondTabH);
+      FSecondFrame := Rect(L, Y + LineH + HeadLine + SecondTabH, R, Bt);
     end;
-  if FFlat then
+  if Frameless then
   begin
     FirstR := FFirstFrame;
     SecondR := FSecondFrame;
@@ -371,36 +399,62 @@ begin
   DetailsChanged;
 end;
 
+{ the sides without frames of their own: Flat, or one frame round the view }
+function TSdSplitView.Frameless: Boolean;
+begin
+  Result := FFlat or FOneFrame;
+end;
+
+{ one frame round the whole view, drawn by the view (OneFrame without Flat) }
+function TSdSplitView.WholeFrame: Boolean;
+begin
+  Result := FOneFrame and not FFlat;
+end;
+
+{ the ground, the tab strips' line and the layout of the look Flat and OneFrame make }
+procedure TSdSplitView.LookChanged;
+begin
+  if Frameless then Color := clWindow else Color := clBtnFace;
+  if FFirstTabs <> nil then FFirstTabs.InnerLine := Frameless;
+  if FSecondTabs <> nil then FSecondTabs.InnerLine := Frameless;
+  Arrange;
+end;
+
 procedure TSdSplitView.SetFlat(Value: Boolean);
 begin
   if Value = FFlat then Exit;
   FFlat := Value;
-  if FFlat then Color := clWindow else Color := clBtnFace;
-  if FFirstTabs <> nil then FFirstTabs.InnerLine := FFlat;
-  if FSecondTabs <> nil then FSecondTabs.InnerLine := FFlat;
-  Arrange;
+  LookChanged;
+end;
+
+procedure TSdSplitView.SetOneFrame(Value: Boolean);
+begin
+  if Value = FOneFrame then Exit;
+  FOneFrame := Value;
+  LookChanged;
 end;
 
 { the ground around the children (they are clipped), the frames and the line, in the buffer -
   the line's text is never seen erased }
 procedure TSdSplitView.PaintBuffer(C: TCanvas);
 begin
-  if FFlat then
+  if Frameless then C.Brush.Color := clWindow else C.Brush.Color := clBtnFace;
+  C.FillRect(Canvas.ClipRect);
+  if WholeFrame then UIDrawBorder(C.Handle, ClientRect)
+  else if not Frameless then UIDrawBorder(C.Handle, FFirstFrame);
+  if not FDetails then Exit;
+  if Frameless then
   begin
-    C.Brush.Color := clWindow;
-    C.FillRect(Canvas.ClipRect);
-    if not FDetails then Exit;
     { the gap as the dock's: the face colour between the two sides' edges }
     UIFill(C.Handle, FSplitRect, clBtnFace);
     if SideBySide then UIFrame(C.Handle, FSplitRect, clBtnShadow, [tsTop, tsBottom])
     else UIFrame(C.Handle, FSplitRect, clBtnShadow, [tsLeft, tsRight]);
-    Exit;
-  end;
-  C.Brush.Color := clBtnFace;
-  C.FillRect(Canvas.ClipRect);
-  UIDrawBorder(C.Handle, FFirstFrame);
-  if not FDetails then Exit;
-  UIDrawBorder(C.Handle, FSecondFrame);
+    if FFlat then Exit;
+    { the second side's line on the window colour, a flat line under it }
+    UIFill(C.Handle, Rect(FHeader.Left, FHeader.Bottom, FHeader.Right, FHeader.Bottom + 1), clBtnShadow);
+  end
+  else
+    UIDrawBorder(C.Handle, FSecondFrame);
   FPainting := C;
   try
     DrawHeader(FHeader);

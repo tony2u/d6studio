@@ -558,21 +558,13 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = '&Navigation bar'
           TabOrder = 2
         end
-        object chkMultiLineTabs: TCheckBox
+        object chkSelectionButton: TCheckBox
           Left = 9
           Top = 61
           Width = 175
           Height = 19
-          Caption = 'Multi-line file &tabs'
-          TabOrder = 6
-        end
-        object chkSelectionButton: TCheckBox
-          Left = 214
-          Top = 61
-          Width = 161
-          Height = 19
           Caption = 'Selection &button'
-          TabOrder = 7
+          TabOrder = 6
         end
         object cbHistoryLimit: TComboBox
           Left = 302
@@ -604,7 +596,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Width = 100
           Height = 19
           Caption = 'Stick&y scroll'
-          TabOrder = 8
+          TabOrder = 7
           OnClick = DisplaySwitchClick
         end
         object cbStickyLines: TComboBox
@@ -614,7 +606,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Height = 23
           Style = csDropDownList
           ItemHeight = 15
-          TabOrder = 9
+          TabOrder = 8
           Items.Strings = (
             '1'
             '2'
@@ -1582,6 +1574,94 @@ object EditorOptionsFrame: TEditorOptionsFrame
         AutoSize = False
         Caption = 
           'The warnings are underlined in the editor theme''s Warnings colour (Color page, Highlighting) and listed in the Error List; Alt+Enter offers a quick fix where there is one.'
+        WordWrap = True
+      end
+    end
+    object tsSpelling: TTabSheet
+      Caption = 'Spelling'
+      TabVisible = False
+      object cbSpellCheck: TCheckBox
+        Left = 9
+        Top = 9
+        Width = 620
+        Height = 19
+        Caption = 'Check &spelling: misspelled words underlined as you type'
+        TabOrder = 0
+        OnClick = SpellCheckClick
+      end
+      object gbSpellWhat: TGroupBox
+        Left = 9
+        Top = 34
+        Width = 620
+        Height = 85
+        Caption = ' Check '
+        TabOrder = 1
+        object cbSpellComments: TCheckBox
+          Left = 9
+          Top = 18
+          Width = 600
+          Height = 19
+          Caption = 'Co&mments, and the text of Markdown and plain text files'
+          TabOrder = 0
+        end
+        object cbSpellStrings: TCheckBox
+          Left = 9
+          Top = 38
+          Width = 600
+          Height = 19
+          Caption = 'S&tring literals'
+          TabOrder = 1
+        end
+        object cbSpellInspector: TCheckBox
+          Left = 9
+          Top = 58
+          Width = 600
+          Height = 19
+          Caption = 'Captions, hints and texts in the &Object Inspector'
+          TabOrder = 2
+        end
+      end
+      object gbSpellLanguages: TGroupBox
+        Left = 9
+        Top = 125
+        Width = 307
+        Height = 180
+        Caption = ' Languages '
+        TabOrder = 2
+        object clbSpellLanguages: TCheckListBox
+          Left = 9
+          Top = 18
+          Width = 289
+          Height = 153
+          ItemHeight = 15
+          TabOrder = 0
+        end
+      end
+      object gbSpellWords: TGroupBox
+        Left = 322
+        Top = 125
+        Width = 307
+        Height = 180
+        Caption = ' Dictionary '
+        TabOrder = 3
+        object memSpellWords: TMemo
+          Left = 9
+          Top = 18
+          Width = 289
+          Height = 153
+          ScrollBars = ssVertical
+          TabOrder = 0
+          WordWrap = False
+        end
+      end
+      object lblSpellNote: TLabel
+        Left = 9
+        Top = 311
+        Width = 620
+        Height = 60
+        AutoSize = False
+        Caption =
+          'With no language checked, Windows'#39' own language and English (United States) are checked. A word is misspelled only when every language checked lacks it, so a comment may mix two. The dictionary holds your words, one a line; a quick fix adds to it. The marks are drawn in the editor theme'#39's Spelling colour (Color page, Highlighting).'
         WordWrap = True
       end
     end

@@ -452,37 +452,18 @@ object AppBuilder: TAppBuilder
       TabOrder = 7
       Visible = False
       Wrapable = False
-      object tbTabsSep: TToolButton
+      object tbBrowseBack: TToolButton
         Left = 0
         Top = 0
-        Width = 8
-        Caption = 'tbTabsSep'
-        ImageIndex = -1
-        Style = tbsSeparator
-      end
-      object tbBrowseBack: TToolButton
-        Left = 8
-        Top = 0
         Action = aBrowseBack
+        DropdownMenu = BackMenu
+        Style = tbsDropDown
       end
       object tbBrowseForward: TToolButton
-        Left = 31
+        Left = 38
         Top = 0
         Action = aBrowseForward
-      end
-      object tbHistorySep: TToolButton
-        Left = 54
-        Top = 0
-        Width = 8
-        Caption = 'tbHistorySep'
-        ImageIndex = -1
-        Style = tbsSeparator
-      end
-      object tbFileList: TToolButton
-        Left = 62
-        Top = 0
-        Action = aFileList
-        DropdownMenu = FilesMenu
+        DropdownMenu = ForwardMenu
         Style = tbsDropDown
       end
     end
@@ -12119,6 +12100,26 @@ object AppBuilder: TAppBuilder
       ImageIndex = 280
       OnExecute = ActView
     end
+    object aViewSearchResults: TAction
+      Category = 'View'
+      Caption = 'Search &Results'
+      Hint = 'Search Results'
+      OnExecute = ActView
+    end
+    object aViewCallHierarchy: TAction
+      Category = 'View'
+      Caption = 'Call &Hierarchy'
+      Hint = 'Call Hierarchy'
+      ImageIndex = 274
+      OnExecute = ActView
+    end
+    object aViewTypeHierarchy: TAction
+      Category = 'View'
+      Caption = 'T&ype Hierarchy'
+      Hint = 'Type Hierarchy'
+      ImageIndex = 277
+      OnExecute = ActView
+    end
     object aMacroMenu: TAction
       Category = 'Editor'
       Caption = 'Macros'
@@ -12669,12 +12670,6 @@ object AppBuilder: TAppBuilder
       ShortCut = 32807
       OnExecute = ActBrowse
     end
-    object aFileList: TAction
-      Caption = 'Open Files'
-      Hint = 'Open Files'
-      ImageIndex = 107
-      OnExecute = ActFileList
-    end
     object ViewUnitCommand: TAction
       Caption = '&Units...'
       Hint = 'View Unit'
@@ -13060,6 +13055,27 @@ object AppBuilder: TAppBuilder
       GroupIndex = 7
       Hint = 'The tabs of the group right of its views'
       OnExecute = ActPane
+    end
+    object aViewTabsLeft: TAction
+      Category = 'Window'
+      Caption = 'Tabs at the &Left'
+      Checked = True
+      GroupIndex = 9
+      Hint = 'The tabs of the page'#39's views at the left of the strip under it'
+      OnExecute = ActViewTabs
+    end
+    object aViewTabsRight: TAction
+      Category = 'Window'
+      Caption = 'Tabs at the &Right'
+      GroupIndex = 9
+      Hint = 'The tabs of the page'#39's views at the right of the strip under it'
+      OnExecute = ActViewTabs
+    end
+    object aMultiLineTabs: TAction
+      Category = 'Window'
+      Caption = '&Multi-line Tabs'
+      Hint = 'The file tabs in as many rows as they need'
+      OnExecute = ActMultiLineTabs
     end
     object aAutoHide: TAction
       Category = 'Window'
@@ -13597,6 +13613,12 @@ object AppBuilder: TAppBuilder
       Caption = '&Metrics'
       Hint = 'The code metrics of the active project'
       ImageIndex = 259
+      OnExecute = ActProject
+    end
+    object aCheckSpelling: TAction
+      Category = 'Project'
+      Caption = 'Check S&pelling'
+      Hint = 'The misspelled words of the active project'#39's sources and forms'
       OnExecute = ActProject
     end
     object aUnitDependencies: TAction
@@ -14383,80 +14405,95 @@ object AppBuilder: TAppBuilder
       object ViewPrjMgrItem: TMenuItem
         Action = ViewPrjMgrCommand
       end
-      object miViewFileExplorer: TMenuItem
-        Action = aViewFileExplorer
-      end
-      object miViewTestExplorer: TMenuItem
-        Action = aViewTestExplorer
-      end
-      object miViewPackage: TMenuItem
-        Action = aViewPackage
-      end
-      object miViewResources: TMenuItem
-        Action = aViewResources
-      end
-      object miViewProjectSep: TMenuItem
-        Caption = '-'
-      end
       object ViewObjInspItem: TMenuItem
         Action = ViewObjInspCommand
       end
       object ViewObjTreeViewItem: TMenuItem
         Action = ViewObjTreeViewCommand
       end
-      object ViewCompListItem: TMenuItem
-        Action = ViewCompListCommand
+      object CodeExplorer: TMenuItem
+        Action = ViewCodeExplorerCommand
+      end
+      object miViewProjectSep: TMenuItem
+        Caption = '-'
+      end
+      object miViewProjectMenu: TMenuItem
+        Caption = 'Pro&ject Windows'
+        object miViewFileExplorer: TMenuItem
+          Action = aViewFileExplorer
+        end
+        object miViewTestExplorer: TMenuItem
+          Action = aViewTestExplorer
+        end
+        object miViewPackage: TMenuItem
+          Action = aViewPackage
+        end
+        object miViewResources: TMenuItem
+          Action = aViewResources
+        end
+      end
+      object ViewTypeLibraryItem: TMenuItem
+        Action = ViewTypeLibraryCommand
       end
       object miViewComponents: TMenuItem
         Action = aViewComponents
       end
+      object ViewCompListItem: TMenuItem
+        Action = ViewCompListCommand
+      end
       object miViewDesignSep: TMenuItem
         Caption = '-'
-      end
-      object ViewToDoListItem: TMenuItem
-        Action = ViewToDoListCommand
       end
       object ViewBrowserItem: TMenuItem
         Action = ViewBrowserCommand
       end
-      object CodeExplorer: TMenuItem
-        Action = ViewCodeExplorerCommand
+      object ViewToDoListItem: TMenuItem
+        Action = ViewToDoListCommand
       end
-      object miCodeToolsMenu: TMenuItem
-        Caption = 'Code Tool&s'
-        object miViewRefactorings: TMenuItem
-          Action = aViewRefactorings
+      object miViewCodeMenu: TMenuItem
+        Caption = '&Code Windows'
+        object miViewCallHierarchy: TMenuItem
+          Action = aViewCallHierarchy
         end
-        object miViewMacros: TMenuItem
-          Action = aViewMacros
-        end
-        object miViewMetrics: TMenuItem
-          Action = aViewMetrics
+        object miViewTypeHierarchy: TMenuItem
+          Action = aViewTypeHierarchy
         end
         object miViewBookmarks: TMenuItem
           Action = aViewBookmarks
         end
+        object miViewCodeSep: TMenuItem
+          Caption = '-'
+        end
+        object miViewRefactorings: TMenuItem
+          Action = aViewRefactorings
+        end
+        object miViewMetrics: TMenuItem
+          Action = aViewMetrics
+        end
+        object miViewMacros: TMenuItem
+          Action = aViewMacros
+        end
       end
-      object miViewCodeSep: TMenuItem
+      object miViewMessagesSep: TMenuItem
         Caption = '-'
       end
       object miViewMessages: TMenuItem
         Action = aViewMessages
       end
-      object miViewErrorList: TMenuItem
-        Action = aViewErrorList
-      end
       object ViewAddlMsgInfoItem: TMenuItem
         Action = ViewAddlMsgInfoCommand
       end
-      object miViewMessagesSep: TMenuItem
+      object miViewOutputMenu: TMenuItem
+        Caption = 'Ou&tput Windows'
+        object miViewErrorList: TMenuItem
+          Action = aViewErrorList
+        end
+        object miViewSearchResults: TMenuItem
+          Action = aViewSearchResults
+        end
+      end
+      object miViewOutputSep: TMenuItem
         Caption = '-'
-      end
-      object ViewWindowListItem: TMenuItem
-        Action = ViewWindowListCommand
-      end
-      object miViewInsight: TMenuItem
-        Action = aViewInsight
       end
       object ViewDebugItem: TMenuItem
         Caption = '&Debug Windows'
@@ -14490,9 +14527,9 @@ object AppBuilder: TAppBuilder
         object ViewFPUItem: TMenuItem
           Action = DebugFPUCommand
         end
-        object miDebugAnalysisSep: TMenuItem
-          Caption = '-'
-        end
+      end
+      object miViewAnalysisMenu: TMenuItem
+        Caption = '&Analysis Windows'
         object miViewProfiler: TMenuItem
           Action = aViewProfiler
         end
@@ -14502,6 +14539,18 @@ object AppBuilder: TAppBuilder
         object miViewDiagTools: TMenuItem
           Action = aViewDiagTools
         end
+      end
+      object miViewDebugSep: TMenuItem
+        Caption = '-'
+      end
+      object ViewWindowListItem: TMenuItem
+        Action = ViewWindowListCommand
+      end
+      object miViewExpertsSep: TMenuItem
+        Caption = '-'
+      end
+      object miViewInsight: TMenuItem
+        Action = aViewInsight
       end
       object ViewDesktopsMenu: TMenuItem
         Caption = 'Des&ktops'
@@ -14538,9 +14587,6 @@ object AppBuilder: TAppBuilder
       end
       object ViewFormItem: TMenuItem
         Action = ViewFormCommand
-      end
-      object ViewTypeLibraryItem: TMenuItem
-        Action = ViewTypeLibraryCommand
       end
     end
     object ProjectMenu: TMenuItem
@@ -14592,6 +14638,9 @@ object AppBuilder: TAppBuilder
       end
       object miUnitDependencies: TMenuItem
         Action = aUnitDependencies
+      end
+      object miCheckSpelling: TMenuItem
+        Action = aCheckSpelling
       end
       object N1: TMenuItem
         Caption = '-'
@@ -15574,7 +15623,28 @@ object AppBuilder: TAppBuilder
       Caption = '-'
     end
     object pmTabPages: TMenuItem
-      Caption = '&Pages'
+      Caption = '&Open Tabs'
+    end
+    object pmTabSep2: TMenuItem
+      Caption = '-'
+    end
+    object pmTabMultiLine: TMenuItem
+      Action = aMultiLineTabs
+    end
+  end
+  object ViewTabsPopup: TPopupMenu
+    Images = Icons
+    Left = 408
+    Top = 272
+    object pmViewTabsLeft: TMenuItem
+      Action = aViewTabsLeft
+      GroupIndex = 9
+      RadioItem = True
+    end
+    object pmViewTabsRight: TMenuItem
+      Action = aViewTabsRight
+      GroupIndex = 9
+      RadioItem = True
     end
   end
   object BackMenu: TPopupMenu
@@ -15587,12 +15657,6 @@ object AppBuilder: TAppBuilder
     Images = Icons
     OnPopup = BrowseMenuPopup
     Left = 648
-    Top = 272
-  end
-  object FilesMenu: TPopupMenu
-    Images = Icons
-    OnPopup = FilesMenuPopup
-    Left = 768
     Top = 272
   end
   object DesignPopup: TPopupMenu

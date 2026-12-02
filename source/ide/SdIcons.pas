@@ -70,7 +70,7 @@ type
     iiDiagram, iiZoomIn, iiZoomOut, iiZoomReset, iiExpandAll, iiCollapseAll,
     { Back / Forward at the end of the file tabs (the browse history) }
     iiBrowseBack, iiBrowseForward,
-    { the Resources view (View | Resources) and its kinds of resource }
+    { the Resources view (View | Project Windows | Resources) and its kinds of resource }
     iiResources, iiResBitmap, iiResIcon, iiResCursor, iiResStrings, iiResVersion, iiResManifest,
     iiResData,
     { the image editor of the Resources view: its tools and commands }
@@ -113,7 +113,7 @@ type
     iiMacroRecord, iiMacroPlay, iiMacroRepeat, iiMacroLibrary, iiImport, iiExport,
     { Project | Metrics and the Metrics view }
     iiMetrics,
-    { View | File Explorer and its view: Refresh, Locate Active File, Pin Folder, Unpin Folder, a pinned
+    { View | Project Windows | File Explorer and its view: Refresh, Locate Active File, Pin Folder, Unpin Folder, a pinned
       folder's node, New Folder, the Show drop-down, Follow the Editor; the kinds of file it shows that
       have no icon above (a program, an archive, a web page, Markdown) }
     iiFileExplorer, iiRefresh, iiLocateFile, iiPinFolder, iiUnpinFolder, iiPinnedFolder, iiNewFolder,
@@ -126,14 +126,14 @@ type
     { Search | Type Hierarchy and its view's Class Hierarchy; the gutter's markers of a method that overrides an
       ancestor's and of one that descendants override }
     iiTypeHierarchy, iiOverriding, iiOverridden,
-    { View | Code Tools | Bookmarks and its view's Toggle Bookmark }
+    { View | Code Windows | Bookmarks and its view's Toggle Bookmark }
     iiBookmarks, iiBookmarkToggle,
     { the Components view's tool bar: Most Used First, In Palette Order, Reset Usage Statistics, Letter Bar; its header's
       clear button (All Components), its menu's Add to / Remove from Favourites }
     iiSortUsage, iiSortPalette, iiResetUsage, iiLetterBar, iiShowAll, iiFavourite,
-    { Run | Profile and View | Debug Windows | Profiler; the Profiler view's Snapshot, Flame Graph and Show Heat in Editor }
+    { Run | Profile and View | Analysis Windows | Profiler; the Profiler view's Snapshot, Flame Graph and Show Heat in Editor }
     iiProfile, iiProfiler, iiProfSnapshot, iiFlameGraph, iiProfHeat,
-    { the Test Explorer: a test's states in its view, View | Test Explorer, Run | Run Tests ... - Run Failed Tests, Run Tests
+    { the Test Explorer: a test's states in its view, View | Project Windows | Test Explorer, Run | Run Tests ... - Run Failed Tests, Run Tests
       with Coverage, the Coverage page, Show Coverage in Editor -, File | New's Test Project and Test Case, the gutter's
       marks of a test - run it, its last run passed, failed, ended in an error -, Debug Tests }
     iiTestPassed, iiTestFailed, iiTestError, iiTestNotRun, iiTestMissing, iiTestQueued, iiTestRunning, iiTestExplorer,
@@ -143,7 +143,7 @@ type
     iiHeart,
     { Project | Configuration Manager, the Project Manager's Build Configuration }
     iiBuildConfig,
-    { View | Debug Windows | Diagnostic Tools }
+    { View | Analysis Windows | Diagnostic Tools }
     iiDiagTools);
 
 const

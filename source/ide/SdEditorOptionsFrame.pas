@@ -27,7 +27,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls,
-  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit, SdInspect;
+  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit, SdInspect, SdSpell;
 
 type
   TEditorOptionsFrame = class(TFrame)
@@ -97,7 +97,6 @@ type
     cbSortPagesMenu: TCheckBox;
     chkWordWrap: TCheckBox;
     chkNavigationBar: TCheckBox;
-    chkMultiLineTabs: TCheckBox;
     chkSelectionButton: TCheckBox;
     cbHistoryLimit: TComboBox;
     lbStickyLines: TLabel;
@@ -183,6 +182,17 @@ type
     cbInspEmptyStatement: TCheckBox;
     cbInspWith: TCheckBox;
     lblInspectionsNote: TLabel;
+    tsSpelling: TTabSheet;
+    cbSpellCheck: TCheckBox;
+    gbSpellWhat: TGroupBox;
+    cbSpellComments: TCheckBox;
+    cbSpellStrings: TCheckBox;
+    cbSpellInspector: TCheckBox;
+    gbSpellLanguages: TGroupBox;
+    clbSpellLanguages: TCheckListBox;
+    gbSpellWords: TGroupBox;
+    memSpellWords: TMemo;
+    lblSpellNote: TLabel;
     cbCompleteAllUnits: TCheckBox;
     lbCodeLensPlace: TLabel;
     cbCodeLensPlace: TComboBox;
@@ -248,6 +258,7 @@ type
     procedure chkFoldingClick(Sender: TObject);
     procedure cbCodeLensClick(Sender: TObject);
     procedure InspectionsClick(Sender: TObject);
+    procedure SpellCheckClick(Sender: TObject);
     procedure cbMinimapChange(Sender: TObject);
   private
     FOpts: TEditorOptions;            // the values being edited
@@ -259,7 +270,10 @@ type
     FSampleReady: Boolean;            // its text and its marks are there
     FSampleBold: TFont;               // the completion list sample's bold font
     FLoading: Boolean;
+    FSpellTags: TStringList;          // the tags of the Spelling page's languages, in the list's order
     function InspectionBox(K: TInspection): TCheckBox;
+    procedure LoadSpelling;
+    procedure SaveSpelling;
     procedure LoadControls;
     procedure SaveControls;
     procedure BoxFonts(var O: TEditorOptions);
@@ -320,7 +334,7 @@ const
     kind and one code insight would not know (Offset), a flow-control word (Exit), an identifier of
     the sample's list of custom identifiers (SampleCustom) and a routine nothing calls (Helper) }
   SampleText =
-    '{ Syntax Highlighting }'#13#10 +
+    '{ Syntax Highlighting and speling }'#13#10 +
     'procedure TForm1.Button1Click(Sender: TObject);'#13#10 +
     'const'#13#10 +
     '  Limit = $FF;'#13#10 +
@@ -372,6 +386,7 @@ const
   SampleAsmLine = 25;        // MOV Number,AX
   SampleUnusedLine = 31;     // procedure Helper: unused code
   SampleTitleLine = 21;      // Application.Title := S: a warning
+  SampleSpellLine = 0;       // the comment's speling: a misspelled word
   SampleMargin = 40;
   SampleCustom = 'Assert';   // the sample's Custom identifiers         // the right margin's column in the sample: in view
   { the sample's names by kind, as code insight finds them in a unit (the editor page's) }
@@ -477,6 +492,7 @@ destructor TEditorOptionsFrame.Destroy;
 begin
   FHighlighterIDs.Free;
   FSampleBold.Free;
+  FSpellTags.Free;
   inherited;
 end;
 
@@ -586,7 +602,6 @@ begin
     chkStickyScroll.Checked := FOpts.StickyScroll;
     cbStickyLines.ItemIndex := EnsureRange(FOpts.StickyLines, StickyLinesMin, StickyLinesMax) - StickyLinesMin;
     DisplaySwitchClick(nil);
-    chkMultiLineTabs.Checked := FOpts.MultiLineTabs;
     chkSelectionButton.Checked := FOpts.SelectionButton;
     if not FOpts.ShowLineNumbers then cbLineNumbers.ItemIndex := LineNumbersHidden
     else cbLineNumbers.ItemIndex := Ord(FOpts.SparseLineNumbers);
@@ -632,6 +647,7 @@ begin
   for K := Low(TInspection) to High(TInspection) do
     InspectionBox(K).Checked := K in InspectionsFromText(FOpts.InspectionsOff);
   InspectionsClick(nil);
+  LoadSpelling;
   cbParamNames.Enabled := SciInlineHintsSupported;     // a stock Scintilla.dll cannot show them
   cbCompleteAllUnits.Checked := FOpts.CompleteAllUnits;
     DelayAmount.Position := FOpts.CodeDelay;
@@ -691,7 +707,6 @@ begin
   FOpts.NavigationBar := chkNavigationBar.Checked;
   FOpts.StickyScroll := chkStickyScroll.Checked;
   if cbStickyLines.ItemIndex >= 0 then FOpts.StickyLines := cbStickyLines.ItemIndex + StickyLinesMin;
-  FOpts.MultiLineTabs := chkMultiLineTabs.Checked;
   FOpts.SelectionButton := chkSelectionButton.Checked;
   FOpts.ShowLineNumbers := cbLineNumbers.ItemIndex <> LineNumbersHidden;
   if FOpts.ShowLineNumbers then FOpts.SparseLineNumbers := cbLineNumbers.ItemIndex = Ord(True);
@@ -720,6 +735,7 @@ begin
   for K := Low(TInspection) to High(TInspection) do
     if InspectionBox(K).Checked then Include(Insp, K);
   FOpts.InspectionsOff := InspectionsText(Insp);
+  SaveSpelling;
   FOpts.CompleteAllUnits := cbCompleteAllUnits.Checked;
   FOpts.CodeDelay := DelayAmount.Position;
   FOpts.HighlightBraces := chkBrackets.Checked;
@@ -1406,6 +1422,8 @@ begin
   FSample.FillIndicator(IND_UNUSED, FSample.PosFromLine(SampleUnusedLine), Length('procedure Helper;'));
   { a warning (Error Insight's code inspections) }
   FSample.FillIndicator(IND_WARNING, LinePos(SampleTitleLine, 'Application'), Length('Application.Title'));
+  { a misspelled word }
+  FSample.FillIndicator(IND_SPELL, LinePos(SampleSpellLine, 'speling'), Length('speling'));
   { a lens above the first routine }
   FSample.ShowLenses([SampleHeadLine - 1], [LensText(1)], [False], 1);
   { the values of a stop at the ends of the lines: a changed one on the execution point's line }
@@ -1535,6 +1553,82 @@ begin
         end;
     end;
   Result := nil;
+end;
+
+{ the Spelling page: the switches, the languages Windows checks (SdSpell; those of FOpts checked), the dictionary
+  a word a line - none of it while Windows has no spell checker }
+procedure TEditorOptionsFrame.LoadSpelling;
+var
+  L, Chosen: TStringList;
+  I: Integer;
+begin
+  cbSpellCheck.Checked := FOpts.SpellCheck;
+  cbSpellComments.Checked := FOpts.SpellComments;
+  cbSpellStrings.Checked := FOpts.SpellStrings;
+  cbSpellInspector.Checked := FOpts.SpellInspector;
+  memSpellWords.Text := SpellWordsToLines(FOpts.SpellWords);
+  if FSpellTags = nil then FSpellTags := TStringList.Create;
+  FSpellTags.Clear;
+  clbSpellLanguages.Items.Clear;
+  L := TStringList.Create;
+  Chosen := TStringList.Create;
+  try
+    SpellLanguages(L);
+    Chosen.CommaText := FOpts.SpellLanguages;
+    for I := 0 to L.Count - 1 do
+    begin
+      FSpellTags.Add(L.Names[I]);
+      clbSpellLanguages.Items.Add(Copy(L[I], Pos('=', L[I]) + 1, MaxInt));
+      clbSpellLanguages.Checked[I] := Chosen.IndexOf(L.Names[I]) >= 0;
+    end;
+  finally
+    Chosen.Free;
+    L.Free;
+  end;
+  if FSpellTags.Count = 0 then
+  begin
+    cbSpellCheck.Enabled := False;
+    lblSpellNote.Caption := 'Windows has no spell checker here (it needs Windows 8 or later and a language with ' +
+      'spelling under Settings, Time & language).';
+  end;
+  SpellCheckClick(nil);
+end;
+
+procedure TEditorOptionsFrame.SaveSpelling;
+var
+  I: Integer;
+  S: string;
+begin
+  FOpts.SpellCheck := cbSpellCheck.Checked;
+  FOpts.SpellComments := cbSpellComments.Checked;
+  FOpts.SpellStrings := cbSpellStrings.Checked;
+  FOpts.SpellInspector := cbSpellInspector.Checked;
+  FOpts.SpellWords := SpellLinesToWords(memSpellWords.Text);
+  S := '';
+  if FSpellTags <> nil then
+    for I := 0 to FSpellTags.Count - 1 do
+      if clbSpellLanguages.Checked[I] then
+      begin
+        if S <> '' then S := S + ',';
+        S := S + FSpellTags[I];
+      end;
+  FOpts.SpellLanguages := S;
+end;
+
+{ the Spelling page's parts follow Check spelling }
+procedure TEditorOptionsFrame.SpellCheckClick(Sender: TObject);
+var
+  On: Boolean;
+begin
+  On := cbSpellCheck.Checked and cbSpellCheck.Enabled;
+  gbSpellWhat.Enabled := On;
+  cbSpellComments.Enabled := On;
+  cbSpellStrings.Enabled := On;
+  cbSpellInspector.Enabled := On;
+  gbSpellLanguages.Enabled := On;
+  clbSpellLanguages.Enabled := On;
+  gbSpellWords.Enabled := On;
+  memSpellWords.Enabled := On;
 end;
 
 { the inspections' check boxes and their groups follow Code inspections }
@@ -1674,6 +1768,7 @@ begin
   else if Ind(IND_LINK) then Result := eeHotLink
   else if Ind(IND_UNUSED) then Result := eeUnused
   else if Ind(IND_WARNING) then Result := eeWarning
+  else if Ind(IND_SPELL) then Result := eeSpelling
   else if FSample.CharAt(Pos) = #9 then Result := eeBlanks
   else
   begin

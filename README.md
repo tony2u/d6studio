@@ -69,6 +69,18 @@ Test Explorer, build configurations and exception reports for Delphi projects, t
 update, the new grouped menus, the AI project/debug tools and its own WinHelp sources. The setup and
 the modernized RTL/VCL carry the same additions as d7studio 1.5.0.0.
 
+### What 1.6 adds
+
+D6 Studio now carries **d7studio 1.6.0.0**'s IDE changes as well:
+
+- **spelling** in the code editor, the Object Inspector and *Project | Check Spelling*;
+- the reorganized **View** menu, floating **Browser / Call Hierarchy / Type Hierarchy / Debug Inspector**
+  windows, and **file tabs at the right**;
+- the reworked **minimap**, **comment paragraphs** in code tips, and the redrawn **AI Assistant** and
+  **Git** views.
+
+The modernized RTL/VCL did not change in 1.6, so only the IDE and the two experts were rebuilt.
+
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.
 

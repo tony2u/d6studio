@@ -42,6 +42,7 @@ type
 
   TAiChatWindow = class(TDockableForm)
     TopBar: TPanel;
+    Body: TPanel;
     MainBar: TToolBar;
     NewChatButton: TToolButton;
     Sep1: TToolButton;
@@ -50,7 +51,7 @@ type
     Sep2: TToolButton;
     CopyButton: TToolButton;
     SettingsButton: TToolButton;
-    ProviderCombo: TComboBox;
+    ProviderLabel: TLabel;
     Splitter: TSplitter;
     InputPanel: TPanel;
     Input: TMemo;
@@ -69,6 +70,7 @@ type
     aSelectAll: TAction;
     Icons: TImageList;
     IconsDisabled: TImageList;
+    ProviderMenu: TPopupMenu;
     TranscriptMenu: TPopupMenu;
     miCopy: TMenuItem;
     miSelectAll: TMenuItem;
@@ -91,10 +93,13 @@ type
     procedure InputKeyPress(Sender: TObject; var Key: Char);
     procedure ContextMeterPaint(Sender: TObject);
     procedure TopBarResize(Sender: TObject);
-    procedure ProviderComboChange(Sender: TObject);
+    procedure ProviderLabelClick(Sender: TObject);
+    procedure ProviderLabelMouseEnter(Sender: TObject);
+    procedure ProviderLabelMouseLeave(Sender: TObject);
     procedure ChatKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
-    FProviderWidth: Integer;      // the widest item of the provider box, in pixels
+    FProviderText: string;        // the provider label's whole text and its hint
+    FProviderHint: string;
     FTranscript: TKitRichView;
     FMarkdown: TAiMarkdown;
     FSession: TAiSession;
@@ -105,11 +110,12 @@ type
     FContextWarned: Boolean;
     FContextPercent: Integer;     // -1: not known
     procedure InitLook;
-    procedure LayoutProviderBox;
+    procedure LayoutProviderLabel;
     procedure InitIcons;
     procedure FillProviders;
     function CurrentProvider: TAiProvider;
-    function ProviderIndex(P: TAiProvider): Integer;
+    function ProviderItem(P: TAiProvider): TMenuItem;
+    procedure ProviderItemClick(Sender: TObject);
     procedure ProviderChanged;
     procedure TakeSelectedProvider;
     procedure ProvidersReloaded(Sender: TObject);
@@ -367,21 +373,17 @@ begin
   FTranscript.CodeFontSize := CodeSize;
   FTranscript.NewTextCaption := 'New lines';
   TWinControlAccess(FTranscript).OnKeyDown := ChatKeyDown;
-  FTranscript.Parent := Self;
+  FTranscript.Framed := False;
+  FTranscript.Parent := Body;
   InitIcons;
   { the bar does not wrap (Wrapable False): laid out for a smaller UI font (Delphi 7's), the form
     makes it narrower than its buttons, which would wrap into rows the top bar hides }
-  KitFlatToolBar(MainBar);
+  KitFrameView(TopBar, MainBar, Body, [Splitter]);
   FillProviders;
-  KitFlatEdit(ProviderCombo);
-  { the row as high as the provider box, whose height follows the font }
-  if TopBar.Height < ProviderCombo.Height + 2 then TopBar.Height := ProviderCombo.Height + 2;
-  KitFrameBar(TopBar, MainBar);
-  KitFlatFrame(InputPanel);
   KitCueText(Input, 'Ask the assistant about your code');
 end;
 
-{ the provider box's item of P: the provider and the model its settings give it }
+{ P's text in the provider label and menu: the provider and the model its settings give it }
 function ProviderText(P: TAiProvider): string;
 var
   Model: string;
@@ -391,61 +393,78 @@ begin
   if Model <> '' then Result := Result + ' ' + MiddleDot + ' ' + Model;
 end;
 
-{ the providers in the provider box with their models - again after Settings and when the
-  provider catalog changed, made anew when a text changed (a model) - and the widest item's width }
+{ the provider menu made anew - again after Settings and when the provider catalog changed: every provider with its
+  model (radio items, the provider of the chat checked by UpdateInfo), then Settings, where the model is chosen }
 procedure TAiChatWindow.FillProviders;
 var
   I: Integer;
-  L: TStringList;
-  B: TBitmap;
+  Item: TMenuItem;
 begin
-  L := TStringList.Create;
-  try
-    for I := 0 to AiProviderCount - 1 do L.AddObject(ProviderText(AiProvider(I)), AiProvider(I));
-    { the same texts: the objects of a catalog read again }
-    if L.Text = ProviderCombo.Items.Text then
-    begin
-      for I := 0 to L.Count - 1 do ProviderCombo.Items.Objects[I] := L.Objects[I];
-      Exit;
-    end;
-    ProviderCombo.Items.BeginUpdate;
-    try
-      ProviderCombo.Items.Clear;
-      for I := 0 to L.Count - 1 do ProviderCombo.Items.AddObject(L[I], L.Objects[I]);
-    finally
-      ProviderCombo.Items.EndUpdate;
-    end;
-    B := TBitmap.Create;
-    try
-      B.Canvas.Font := ProviderCombo.Font;
-      FProviderWidth := 0;
-      for I := 0 to L.Count - 1 do
-        if B.Canvas.TextWidth(L[I]) > FProviderWidth then FProviderWidth := B.Canvas.TextWidth(L[I]);
-    finally
-      B.Free;
-    end;
-  finally
-    L.Free;
+  ProviderMenu.Items.Clear;
+  for I := 0 to AiProviderCount - 1 do
+  begin
+    Item := TMenuItem.Create(ProviderMenu);
+    Item.Caption := StringReplace(ProviderText(AiProvider(I)), '&', '&&', [rfReplaceAll]);
+    Item.Tag := Integer(AiProvider(I));
+    Item.RadioItem := True;
+    Item.GroupIndex := 1;
+    Item.OnClick := ProviderItemClick;
+    ProviderMenu.Items.Add(Item);
   end;
+  if ProviderMenu.Items.Count > 0 then ProviderMenu.Items.Add(NewLine);
+  Item := TMenuItem.Create(ProviderMenu);
+  Item.Action := aSettings;
+  ProviderMenu.Items.Add(Item);
 end;
 
-{ the provider box at the right end of the tool bar's row, inside the frame round the row (KitFrameBar) as
-  the bar's buttons are, at the row's top as they are - 2 px from the frame's lines all round, the row 2 px higher
-  than the box: as wide as its widest item, but not over the bar (8 px after it); its list as wide as the widest
-  item }
-procedure TAiChatWindow.LayoutProviderBox;
+{ the provider label at the right end of the tool bar's row, inside the frame round the row (KitFrameBar), 6 px from
+  its right edge, cut with an ellipsis where the row is short (KitLayoutBarLabel), and as wide as its text: only the
+  text takes the click }
+procedure TAiChatWindow.LayoutProviderLabel;
 var
-  Full, W, Most, Right: Integer;
+  W, Right: Integer;
 begin
-  { the text, the drop-down button and the box's margins }
-  Full := FProviderWidth + GetSystemMetrics(SM_CXVSCROLL) + 14;
-  Right := TopBar.ClientWidth;
-  Most := Right - (MainBar.Left + MainBar.Width + 8);
-  W := Full;
-  if W > Most then W := Most;
-  if W < 40 then W := 40;
-  ProviderCombo.SetBounds(Right - W, 0, W, ProviderCombo.Height);
-  if ProviderCombo.HandleAllocated then SendMessage(ProviderCombo.Handle, CB_SETDROPPEDWIDTH, Full, 0);
+  KitLayoutBarLabel(ProviderLabel, MainBar, FProviderText, '', FProviderHint);
+  W := ProviderLabel.Canvas.TextWidth(ProviderLabel.Caption);
+  Right := ProviderLabel.Left + ProviderLabel.Width;
+  ProviderLabel.SetBounds(Right - W, ProviderLabel.Top, W, ProviderLabel.Height);
+end;
+
+{ the provider menu under the label, its right edge on the label's; not while the assistant works (the label greyed) }
+procedure TAiChatWindow.ProviderLabelClick(Sender: TObject);
+var
+  P: TPoint;
+begin
+  if FWorking then Exit;
+  P := ProviderLabel.ClientToScreen(Point(ProviderLabel.Width, ProviderLabel.Height));
+  ProviderMenu.Popup(P.X, P.Y);
+end;
+
+{ the label underlined under the pointer while it can be clicked, as a link }
+procedure TAiChatWindow.ProviderLabelMouseEnter(Sender: TObject);
+begin
+  if not FWorking then ProviderLabel.Font.Style := [fsUnderline];
+end;
+
+procedure TAiChatWindow.ProviderLabelMouseLeave(Sender: TObject);
+begin
+  ProviderLabel.Font.Style := [];
+end;
+
+{ a provider chosen in the menu: the next turns go to it }
+procedure TAiChatWindow.ProviderItemClick(Sender: TObject);
+var
+  P: TAiProvider;
+begin
+  P := TAiProvider(TMenuItem(Sender).Tag);
+  { a choice while the assistant works, or of the provider the chat has, changes nothing }
+  if FWorking or (ProviderItem(CurrentProvider) = Sender) then
+  begin
+    UpdateInfo;
+    Exit;
+  end;
+  HarnessSettings.WriteString('Backend', P.Id);
+  ProviderChanged;
 end;
 
 { the provider of the chat: the session's backend's, else the one the settings name }
@@ -455,17 +474,17 @@ begin
   else Result := SelectedProvider;
 end;
 
-{ P's item of the provider box, by its id (a session's provider may be of a catalog read before) }
-function TAiChatWindow.ProviderIndex(P: TAiProvider): Integer;
+{ P's item of the provider menu, by its id (a session's provider may be of a catalog read before); nil without one }
+function TAiChatWindow.ProviderItem(P: TAiProvider): TMenuItem;
 var
   I: Integer;
 begin
-  Result := -1;
+  Result := nil;
   if P <> nil then
-    for I := 0 to ProviderCombo.Items.Count - 1 do
-      if SameText(TAiProvider(ProviderCombo.Items.Objects[I]).Id, P.Id) then
+    for I := 0 to ProviderMenu.Items.Count - 1 do
+      if (ProviderMenu.Items[I].Tag <> 0) and SameText(TAiProvider(ProviderMenu.Items[I].Tag).Id, P.Id) then
       begin
-        Result := I;
+        Result := ProviderMenu.Items[I];
         Exit;
       end;
 end;
@@ -477,7 +496,7 @@ var
   B: TAiBackend;
   Problem, S: string;
 begin
-  { a session at work keeps its backend (the box shows it) until its next turn: TakeSelectedProvider }
+  { a session at work keeps its backend (the provider label shows it) until its next turn: TakeSelectedProvider }
   if (FSession <> nil) and FSession.Busy then
   begin
     UpdateInfo;
@@ -517,22 +536,6 @@ begin
   UpdateInfo;
 end;
 
-procedure TAiChatWindow.ProviderComboChange(Sender: TObject);
-var
-  P: TAiProvider;
-begin
-  if ProviderCombo.ItemIndex < 0 then Exit;
-  P := TAiProvider(ProviderCombo.Items.Objects[ProviderCombo.ItemIndex]);
-  { the box is disabled while the assistant works; a choice that came meanwhile is taken back }
-  if FWorking or (ProviderIndex(CurrentProvider) = ProviderCombo.ItemIndex) then
-  begin
-    UpdateInfo;
-    Exit;
-  end;
-  HarnessSettings.WriteString('Backend', P.Id);
-  ProviderChanged;
-end;
-
 { Esc stops the assistant while it works, as Stop does; True when it did }
 function TAiChatWindow.EscapeStops: Boolean;
 begin
@@ -551,7 +554,7 @@ end;
   without the resource, captions }
 procedure TAiChatWindow.InitIcons;
 begin
-  KitBitmapIcons(Actions, [MainBar], [TranscriptMenu], AiIconsResource, IconCells, Icons, IconsDisabled);
+  KitBitmapIcons(Actions, [MainBar], [TranscriptMenu, ProviderMenu], AiIconsResource, IconCells, Icons, IconsDisabled);
 end;
 
 procedure TAiChatWindow.NeedSession;
@@ -599,17 +602,33 @@ var
   U: TAiUsage;
   Cost: Double;
   I: Integer;
+  Item: TMenuItem;
 begin
-  { the provider box shows the chat's backend and model; it cannot change while the assistant works }
-  I := ProviderIndex(CurrentProvider);
-  if ProviderCombo.ItemIndex <> I then ProviderCombo.ItemIndex := I;
-  ProviderCombo.Enabled := not FWorking and (ProviderCombo.Items.Count > 0);
-  if I >= 0 then
-    ProviderCombo.Hint := 'The next message goes to ' + ProviderCombo.Items[I] +
-      '. Settings chooses the model and the API key.'
+  { the provider label shows the chat's backend and model, its item checked in the menu; it cannot change while the
+    assistant works }
+  Item := ProviderItem(CurrentProvider);
+  for I := 0 to ProviderMenu.Items.Count - 1 do
+    if ProviderMenu.Items[I].Tag <> 0 then ProviderMenu.Items[I].Checked := ProviderMenu.Items[I] = Item;
+  if Item <> nil then
+  begin
+    FProviderText := ProviderText(CurrentProvider);
+    FProviderHint := 'The next message goes to ' + FProviderText + '. Click to choose another provider; ' +
+      'Settings chooses the model and the API key.';
+  end
   else
-    ProviderCombo.Hint := 'No AI provider is registered.';
-  LayoutProviderBox;
+  begin
+    FProviderText := 'No provider';
+    FProviderHint := 'No AI provider is registered.';
+  end;
+  { the text in the colour of the Git expert's bar labels; not clickable while the assistant works }
+  if FWorking then
+  begin
+    ProviderLabel.Font.Style := [];
+    ProviderLabel.Cursor := crDefault;
+  end
+  else
+    ProviderLabel.Cursor := crHandPoint;
+  LayoutProviderLabel;
   if FWorking then S := 'Working ...' else S := 'Ready';
   FContextPercent := -1;
   if FSession <> nil then
@@ -680,7 +699,7 @@ end;
 
 procedure TAiChatWindow.TopBarResize(Sender: TObject);
 begin
-  LayoutProviderBox;
+  LayoutProviderLabel;
 end;
 
 { a flat bar: a 1 px border, filled as far as the context window is full - in the accent colour,

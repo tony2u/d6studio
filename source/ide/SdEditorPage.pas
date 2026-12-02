@@ -17,17 +17,26 @@ interface
 
 uses SdOtaD7,
   SdCompat,
-  Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, SdTabStrip,
+  Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, Menus, SdTabStrip,
   TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
   SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdRichView, SdUnitGraph, SdProfile, SdCoverage;
+  SdHistoryFrame, SdRichView, SdUnitGraph, SdProfile, SdCoverage, SdSpell;
 
 const
   CM_SD_DESIGNSTEP = WM_APP + 120;    // a change of the designer is over: one undo step
   CM_SD_CODEINSIGHT = WM_APP + 121;   // code insight asked for (the Open Tools API): WParam the key (InvokeCodeInsight)
 
 type
+  { what a page's problem is (TEditorPage.ProblemKind), in the order the Error List lists them: an Error Insight
+    error, a warning (a code inspection), a misspelled word, a hint (code nothing uses) }
+  TProblemKind = (pkError, pkWarning, pkSpelling, pkHint);
+
+const
+  ProblemKindNames: array[TProblemKind] of string = ('Error', 'Warning', 'Spelling', 'Hint');
+
+type
   TEditorPage = class;
+
 
   { Services the main form provides to its pages }
   { a pass over the lines in view and around them (TEditorPage.FollowView): the text it was made for (-1: none), the
@@ -77,6 +86,10 @@ type
     function CodeBar: TWinControl; virtual;        // a bar of the code view's commands (none: nil)
     function MinimapBar: TWinControl; virtual;     // ... of its minimap's, at the bar's right end (none: nil)
     function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
+    { the strip of a page's views (Code, Design, Diagram, Preview, History) under it: its menu (nil: none,
+      the default) and its tabs at its right end (False: at its left, the default) }
+    function ViewTabsMenu: TPopupMenu; virtual;
+    function ViewTabsAtRight: Boolean; virtual;
     { a page's History tab is made: its menus (the main form's) }
     procedure HistoryViewMade(View: TSdHistoryView); virtual;
     { a page's Diagram tab is made: its menu (the main form's) }
@@ -247,6 +260,7 @@ type
     UnusedTimer: TTimer;         // ... its hints of code nothing uses, after a longer one (1.5 s more)
     LensTimer: TTimer;           // Code Lens after a text without errors (2 s more), then step by step
     OverrideTimer: TTimer;       // the override markers after a text without errors (2 s more)
+    SpellTimer: TTimer;          // the spelling after a pause of the text (1 s)
     procedure HintTimerTick(Sender: TObject);
     procedure DocTimerTick(Sender: TObject);
     procedure IdentTimerTick(Sender: TObject);
@@ -255,6 +269,7 @@ type
     procedure UnusedTimerTick(Sender: TObject);
     procedure LensTimerTick(Sender: TObject);
     procedure OverrideTimerTick(Sender: TObject);
+    procedure SpellTimerTick(Sender: TObject);
     procedure AutoTimerTick(Sender: TObject);
   private
     FFileName: string;
@@ -323,6 +338,16 @@ type
     FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
     FPeekOpened: Boolean;              // ... that page was opened for it, not shown since
     FUnusedGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
+    FSpell: TCIErrors;                 // the misspelled words of the last check (SdSpell; SpellTimerTick) ...
+    FSpellCount: Integer;
+    FSpellVersion: Integer;            // ... the text they were found in (-1: none)
+    FSpellGen: Integer;                // ... SdSpell.SpellGen then
+    FSpellKey: string;                 // ... the Spelling page's switches then (SpellOptionsKey)
+    FSpellCheck: TSpellCheck;          // the check under way (nil: none) ...
+    FSpellCheckVersion: Integer;       // ... of this text
+    FSpellCheckGen: Integer;           // ... SdSpell.SpellGen at its start
+    FSpellCheckKey: string;            // ... the Spelling page's switches then
+    FSpellViewShown: Boolean;          // ... the findings in view are shown
     { the text's changes are counted (SCN_MODIFIED): the completion list and the parameter hint
       are refreshed once for each change of the text or the caret, not again for the same state }
     FTextVersion: Integer;
@@ -380,6 +405,12 @@ type
     procedure ProblemsChanged;
     procedure ClearUnused;
     procedure ShowUnused;
+    function SpellOn: Boolean;
+    procedure CheckSpelling;
+    procedure ClearSpelling;
+    procedure ShowSpelling;
+    function KindProblems(K: TProblemKind; out List: TCIErrors): Integer;
+    function KindCurrent(K: TProblemKind): Boolean;
     procedure LensWanted;
     procedure OverridesWanted;
     procedure ClearOverrideMarks;
@@ -606,6 +637,8 @@ type
     { Editor Options changed: each view takes them (the History tab comes or goes, the Preview tab's
       code takes the editor's font and colours), the tabs follow }
     procedure ViewOptionsChanged;
+    { the strip of the views' tabs takes the IDE's menu and side for it (IDE.ViewTabsMenu, ViewTabsAtRight) }
+    procedure ViewTabsChanged;
     { the text in the editor kept as a version of Kind (hkUnsaved, hkClosed, hkReloaded) - the
       unit's and its form's, each when it has changes not saved; hkUnsaved only when the text
       changed since the last one }
@@ -688,11 +721,20 @@ type
     { Error Insight's warnings - the code inspections (SdInspect) -, found with the hints (none when Editor Options'
       Code inspections is off) }
     function WarningCount: Integer;
-    { the errors, then the warnings, then the hints: Index 0 .. ProblemCount - 1 (the Error List's rows) }
+    { the misspelled words (SdSpell) of the text's comments, strings and prose, checked after a pause in any
+      language (none when Editor Options' Check spelling is off) }
+    function SpellingCount: Integer;
+    { the problems of every kind, in TProblemKind's order - the errors, the warnings, the misspelled words, the
+      hints: Index 0 .. ProblemCount - 1 (the Error List's rows) }
     function ProblemCount: Integer;
     function Problem(Index: Integer): TCIError;
+    function ProblemKind(Index: Integer): TProblemKind;
     function IsHint(Index: Integer): Boolean;
     function IsWarning(Index: Integer): Boolean;
+    { problem E (a misspelling, else an error, warning or hint) is of the text as it is }
+    function ProblemCurrent(const E: TCIError): Boolean;
+    { the spelling checked again after a pause: the language, the dictionary or the Spelling page changed }
+    procedure SpellingChanged;
     { the units the hints say the text does not use, into Units }
     procedure UnusedUnitNames(Units: TStrings);
     { Code Lens: the lenses shown (nil: none) }
@@ -718,8 +760,8 @@ type
     function TestMarksDump: string;
     { the override markers as <line>: <what it stands for>; (1-based), for the state dump }
     function OverrideMarksDump: string;
-    { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has an error that may have
-      fixes (SdQuickFix.HasQuickFixes) }
+    { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has a problem that may have
+      fixes (ProblemHasFixes) }
     procedure UpdateQuickFixMark;
     property ErrorsStamp: Integer read FErrorsStamp;
     property Untitled: Boolean read FUntitled;
@@ -779,6 +821,21 @@ procedure RewriteSourceFile(const FileName, Text: string; const E: TSdEncoding; 
 { a form file's bytes as the IDE's text of it - a binary one converted, a text one's characters of
   the system code page as D6 Studio's }
 function FormTextOfBytes(const Bytes: string): string;
+
+{ the misspelled words of Editor's text - editor text of Encoding - into List, as Error Insight keeps its errors
+  (Line, Col, the message in that encoding), the Spelling page's switches followed; their number }
+function EditorSpelling(Editor: TSciEdit; const Encoding: TSdEncoding; out List: TCIErrors): Integer;
+{ ... in two parts: the check of Editor's text, made in steps (its comments, strings and prose by its lexer's styles,
+  the names its code uses left out), and its findings so far as Error Insight's errors }
+function EditorSpellCheck(Editor: TSciEdit; const Encoding: TSdEncoding): TSpellCheck;
+function SpellCheckErrors(Editor: TSciEdit; const Encoding: TSdEncoding; Check: TSpellCheck; out List: TCIErrors): Integer;
+{ the fixes of a misspelled word E (SdSpell's message) of Source - editor text of code page CodePage - into Fixes
+  (SdQuickFix.TQuickFix): Windows' suggestions in its place, or the second of a word written twice taken out with the
+  blanks before it; the word into the user's dictionary (qfAddWord) and ignored (qfIgnoreWord) }
+procedure SpellingFixes(const Source: string; const E: TCIError; CodePage: Integer; Fixes: TList);
+{ problem E may have quick fixes: a misspelled word always (its dictionary), another by its message
+  (SdQuickFix.HasQuickFixes) }
+function ProblemHasFixes(const E: TCIError): Boolean;
 
 implementation
 
@@ -1030,6 +1087,16 @@ end;
 function TIDEServices.MinimapBar: TWinControl;
 begin
   Result := nil;
+end;
+
+function TIDEServices.ViewTabsMenu: TPopupMenu;
+begin
+  Result := nil;
+end;
+
+function TIDEServices.ViewTabsAtRight: Boolean;
+begin
+  Result := False;
 end;
 
 function TIDEServices.UndoBar: TWinControl;
@@ -1477,6 +1544,7 @@ begin
   FParamsPass.Version := -1;
   FErrorsVersion := -1;
   FUnusedVersion := -1;
+  FSpellVersion := -1;
   FLensVersion := -1;
   FOverrideVersion := -1;
   FQuickFixLine := -1;
@@ -1490,6 +1558,7 @@ begin
   FViewTabs.OnTabPress := ViewTabsPress;
   FViewTabs.Visible := False;
   FViewTabs.TabOrder := 0;            // before the design panel, as when both were made here
+  ViewTabsChanged;
   FEditor := TSciEdit.Create(Self);
   { the views in one frame under the page bar; the design panel of the .dfm goes into it }
   FViewFrame := TViewFrame.Create(Self);
@@ -1550,6 +1619,7 @@ begin
   FUnused.Free;
   FInspect.Free;
   FLenses.Free;
+  FSpellCheck.Free;
   { the views first, each with its control: the History tab must ask its host nothing then }
   for K := Low(TPageViewKind) to High(TPageViewKind) do FreeAndNil(FViews[K]);
   inherited;
@@ -3100,6 +3170,13 @@ begin
   ApplyNavigationBar;
 end;
 
+procedure TEditorPage.ViewTabsChanged;
+begin
+  if IDE = nil then Exit;
+  FViewTabs.PopupMenu := IDE.ViewTabsMenu;
+  FViewTabs.AtEnd := IDE.ViewTabsAtRight;
+end;
+
 procedure TEditorPage.ApplyNavigationBar;
 begin
   if IDE <> nil then IDE.PageBarChanged(Self);
@@ -3958,6 +4035,208 @@ begin
   OverrideTimer.Enabled := False;
   ErrorTimer.Enabled := False;
   ErrorTimer.Enabled := True;
+  SpellingChanged;
+end;
+
+type
+  { an editor's routine that puts problems' places under a wavy line (TSciEdit.ShowWarnings, ShowSpelling) }
+  TProblemShow = procedure(const Starts, Lens: array of Integer; Count: Integer) of object;
+
+{ the places of Count problems of List under their wavy line }
+procedure ShowProblemList(Show: TProblemShow; const List: TCIErrors; Count: Integer);
+var
+  Starts, Lens: array of Integer;
+  I: Integer;
+begin
+  SetLength(Starts, Count);
+  SetLength(Lens, Count);
+  for I := 0 to Count - 1 do
+  begin
+    Starts[I] := List[I].Start;
+    Lens[I] := List[I].Len;
+  end;
+  Show(Starts, Lens, Count);
+end;
+
+{ --- the spelling (SdSpell) --- }
+
+const
+  SpellPause = 1000;                   // the spelling's pause after a change (ms)
+  SpellStepBudget = 25;                // ... a step of its check (ms) ...
+  SpellStepPause = 10;                 // ... and the pause before the next: the keyboard and the painting between
+
+{ the Spelling page's switches a check was made with: another set checks again }
+function SpellOptionsKey: string;
+begin
+  Result := Format('%d%d%s|%s', [Ord(EditorOptions.SpellComments), Ord(EditorOptions.SpellStrings),
+    EditorOptions.SpellLanguages, EditorOptions.SpellWords]);
+end;
+
+{ the Spelling page asks for the text's spelling (whether Windows has a spell checker is asked by the timer: not
+  while a message another process sent is handled, when Windows' checkers cannot be reached) }
+function TEditorPage.SpellOn: Boolean;
+begin
+  Result := EditorOptions.SpellCheck and (EditorOptions.SpellComments or EditorOptions.SpellStrings);
+end;
+
+{ checked after a pause (SpellTimer) when the text, the language, the dictionary or the switches changed since -
+  a check under way for what changed goes; off, the marks go }
+procedure TEditorPage.SpellingChanged;
+begin
+  if (FSpellCheck <> nil) and ((FSpellCheckVersion <> FTextVersion) or (FSpellCheckGen <> SpellGen) or
+    (FSpellCheckKey <> SpellOptionsKey)) then FreeAndNil(FSpellCheck);
+  if FSpellCheck <> nil then Exit;                 // still the text's: it goes on
+  SpellTimer.Enabled := False;
+  SpellTimer.Interval := SpellPause;
+  if SpellOn then
+  begin
+    if (FSpellVersion <> FTextVersion) or (FSpellGen <> SpellGen) or (FSpellKey <> SpellOptionsKey) then
+      SpellTimer.Enabled := True;
+  end
+  else if FSpellVersion >= 0 then
+  begin
+    ClearSpelling;
+    ProblemsChanged;
+  end;
+end;
+
+procedure TEditorPage.SpellTimerTick(Sender: TObject);
+begin
+  SpellTimer.Enabled := False;
+  if SpellOn and FEditor.Shown and SpellAvailable then CheckSpelling else FreeAndNil(FSpellCheck);
+end;
+
+function EditorSpellCheck(Editor: TSciEdit; const Encoding: TSdEncoding): TSpellCheck;
+begin
+  Result := TSpellCheck.Create(Editor.GetText, EditorCodePage(Encoding));
+  Editor.SpellRuns(EditorOptions.SpellComments, EditorOptions.SpellStrings, Result.Runs, Result.Names);
+end;
+
+{ the findings' messages in the text's encoding, as Error Insight's }
+function SpellCheckErrors(Editor: TSciEdit; const Encoding: TSdEncoding; Check: TSpellCheck; out List: TCIErrors): Integer;
+var
+  I, CP, Line: Integer;
+  Lost: Boolean;
+begin
+  CP := EditorCodePage(Encoding);
+  Result := Length(Check.Issues);
+  SetLength(List, Result);
+  for I := 0 to Result - 1 do
+  begin
+    List[I].Start := Check.Issues[I].Start;
+    List[I].Len := Check.Issues[I].Len;
+    Line := Editor.LineFromPos(Check.Issues[I].Start);
+    List[I].Line := Line + 1;
+    List[I].Col := Check.Issues[I].Start - Editor.PosFromLine(Line) + 1;
+    List[I].Msg := FromWide(SpellIssueMsg(Check.Issues[I]), CP, Lost);
+  end;
+end;
+
+const
+  MaxSpellFixes = 6;                   // Windows' suggestions offered for a misspelled word
+
+procedure SpellingFixes(const Source: string; const E: TCIError; CodePage: Integer; Fixes: TList);
+var
+  W: WideString;
+  Word, Text: string;
+  L: TStringList;
+  I, S: Integer;
+  Lost: Boolean;
+begin
+  W := ToWide(Copy(Source, E.Start + 1, E.Len), CodePage);
+  Word := WideToIde(W);
+  if IsRepeatedMsg(E.Msg) then
+  begin
+    S := E.Start;
+    while (S > 0) and (Source[S] in [' ', #9]) do Dec(S);
+    AddText(Fixes, Format('Remove the repeated ''%s''', [Word]), S, E.Start + E.Len - S, '');
+    Exit;
+  end;
+  L := TStringList.Create;
+  try
+    SpellSuggestions(W, L, MaxSpellFixes);
+    { a suggestion the file's code page cannot hold is left out }
+    for I := 0 to L.Count - 1 do
+    begin
+      Text := FromWide(IdeTextToWide(L[I]), CodePage, Lost);
+      if not Lost then AddText(Fixes, Format('Change to ''%s''', [L[I]]), E.Start, E.Len, Text);
+    end;
+  finally
+    L.Free;
+  end;
+  AddFix(Fixes, qfAddWord, Format('Add ''%s'' to the dictionary', [Word]), E.Start).Text := Word;
+  AddFix(Fixes, qfIgnoreWord, Format('Ignore ''%s''', [Word]), E.Start).Text := Word;
+end;
+
+function ProblemHasFixes(const E: TCIError): Boolean;
+begin
+  Result := IsSpellMsg(E.Msg) or HasQuickFixes(E);
+end;
+
+function EditorSpelling(Editor: TSciEdit; const Encoding: TSdEncoding; out List: TCIErrors): Integer;
+var
+  Check: TSpellCheck;
+begin
+  Check := EditorSpellCheck(Editor, Encoding);
+  try
+    Check.Step(INFINITE);
+    Result := SpellCheckErrors(Editor, Encoding, Check, List);
+  finally
+    Check.Free;
+  end;
+end;
+
+{ a step of the check (SpellStepBudget): begun with the lines in view and around them, whose findings show as soon as
+  they are there, then the rest of the text while the timer runs on - the findings complete at the end }
+procedure TEditorPage.CheckSpelling;
+var
+  A, B: Integer;
+  Done: Boolean;
+begin
+  if FSpellCheck = nil then
+  begin
+    FSpellCheck := EditorSpellCheck(FEditor, Encoding);
+    if FEditor.ViewRange(NameViewMargin, A, B) then FSpellCheck.InViewFirst(A, B);
+    FSpellCheckVersion := FTextVersion;
+    FSpellCheckGen := SpellGen;
+    FSpellCheckKey := SpellOptionsKey;
+    FSpellViewShown := False;
+  end;
+  Done := FSpellCheck.Step(SpellStepBudget);
+  if Done or (not FSpellViewShown and FSpellCheck.ViewDone) then
+  begin
+    FSpellCount := SpellCheckErrors(FEditor, Encoding, FSpellCheck, FSpell);
+    FSpellVersion := FSpellCheckVersion;
+    FSpellViewShown := True;
+    ShowSpelling;
+    ProblemsChanged;
+  end;
+  if Done then
+  begin
+    FSpellGen := FSpellCheckGen;
+    FSpellKey := FSpellCheckKey;
+    FreeAndNil(FSpellCheck);
+    SpellTimer.Interval := SpellPause;
+  end
+  else
+  begin
+    SpellTimer.Interval := SpellStepPause;
+    SpellTimer.Enabled := True;
+  end;
+end;
+
+procedure TEditorPage.ClearSpelling;
+begin
+  FreeAndNil(FSpellCheck);
+  FSpell := nil;
+  FSpellCount := 0;
+  FSpellVersion := -1;
+  ShowSpelling;
+end;
+
+procedure TEditorPage.ShowSpelling;
+begin
+  ShowProblemList(FEditor.ShowSpelling, FSpell, FSpellCount);
 end;
 
 { a unit, program, library or package code insight reads (an include file is a piece of one: not
@@ -4075,27 +4354,15 @@ end;
 { the hints' code faded in the editor (none: nothing faded), the warnings' under their wavy line }
 procedure TEditorPage.ShowUnused;
 var
-  None, Starts, Lens: array of Integer;
-  I: Integer;
+  None: array of Integer;
 begin
   None := nil;
   if FUnused <> nil then
     FEditor.ShowUnused(FUnused.FadeStarts, FUnused.FadeLens, FUnused.FadeHints, FUnused.FadeCount)
   else
     FEditor.ShowUnused(None, None, None, 0);
-  if FInspect <> nil then
-  begin
-    SetLength(Starts, FInspect.Count);
-    SetLength(Lens, FInspect.Count);
-    for I := 0 to FInspect.Count - 1 do
-    begin
-      Starts[I] := FInspect.Warnings[I].Start;
-      Lens[I] := FInspect.Warnings[I].Len;
-    end;
-    FEditor.ShowWarnings(Starts, Lens, FInspect.Count);
-  end
-  else
-    FEditor.ShowWarnings(None, None, 0);
+  if FInspect <> nil then ShowProblemList(FEditor.ShowWarnings, FInspect.Warnings, FInspect.Count)
+  else ShowProblemList(FEditor.ShowWarnings, nil, 0);
 end;
 
 { Code Lens: counted after a longer pause (LensTimer) while the text has no errors and Editor Options' Show
@@ -4964,7 +5231,8 @@ begin
 end;
 
 { an error of List at the caret: the one the caret is in or at the end of, else the first of its line }
-function ProblemAtCaret(Editor: TSciEdit; const List: TCIErrors; Count: Integer; out E: TCIError): Boolean;
+function ProblemAtCaret(Editor: TSciEdit; const List: TCIErrors; Count: Integer; LineToo: Boolean;
+  out E: TCIError): Boolean;
 var
   I, Caret, Line, Found: Integer;
 begin
@@ -4977,18 +5245,76 @@ begin
       Found := I;
       Break;
     end
-    else if (Found < 0) and (List[I].Line = Line) then
+    else if LineToo and (Found < 0) and (List[I].Line = Line) then
       Found := I;
   Result := Found >= 0;
   if Result then E := List[Found];
 end;
 
-{ an error at the caret, else a hint (both only while they are the text's) }
-function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
+{ the problems of kind K and their number }
+function TEditorPage.KindProblems(K: TProblemKind; out List: TCIErrors): Integer;
 begin
-  Result := ErrorsCurrent and (ProblemAtCaret(FEditor, FErrors, FErrorCount, E) or
-    (FUnusedVersion = FTextVersion) and ((FInspect <> nil) and ProblemAtCaret(FEditor, FInspect.Warnings, FInspect.Count, E) or
-    (FUnused <> nil) and ProblemAtCaret(FEditor, FUnused.Hints, FUnused.Count, E)));
+  List := nil;
+  Result := 0;
+  case K of
+    pkError:
+      begin
+        List := FErrors;
+        Result := FErrorCount;
+      end;
+    pkWarning:
+      if FInspect <> nil then
+      begin
+        List := FInspect.Warnings;
+        Result := FInspect.Count;
+      end;
+    pkSpelling:
+      begin
+        List := FSpell;
+        Result := FSpellCount;
+      end;
+    pkHint:
+      if FUnused <> nil then
+      begin
+        List := FUnused.Hints;
+        Result := FUnused.Count;
+      end;
+  end;
+end;
+
+{ the problems of kind K are of the text as it is: the warnings and hints were found with the errors }
+function TEditorPage.KindCurrent(K: TProblemKind): Boolean;
+begin
+  case K of
+    pkSpelling: Result := FSpellVersion = FTextVersion;
+    pkError: Result := ErrorsCurrent;
+  else
+    Result := ErrorsCurrent and (FUnusedVersion = FTextVersion);
+  end;
+end;
+
+{ a problem the caret is in or at the end of, of the first kind that has one there, else the first problem of the
+  caret's line (only while they are the text's) }
+function TEditorPage.ErrorAtCaret(out E: TCIError): Boolean;
+var
+  K: TProblemKind;
+  List: TCIErrors;
+  N: Integer;
+  LineToo: Boolean;
+begin
+  Result := True;
+  for LineToo := False to True do
+    for K := Low(TProblemKind) to High(TProblemKind) do
+    begin
+      N := KindProblems(K, List);
+      if (N > 0) and KindCurrent(K) and ProblemAtCaret(FEditor, List, N, LineToo, E) then Exit;
+    end;
+  Result := False;
+end;
+
+function TEditorPage.ProblemCurrent(const E: TCIError): Boolean;
+begin
+  if IsSpellMsg(E.Msg) then Result := KindCurrent(pkSpelling) else Result := ErrorsCurrent;
 end;
 
 function TEditorPage.ErrorsCurrent: Boolean;
@@ -4997,35 +5323,73 @@ begin
 end;
 
 function TEditorPage.HintCount: Integer;
+var
+  List: TCIErrors;
 begin
-  if FUnused <> nil then Result := FUnused.Count else Result := 0;
+  Result := KindProblems(pkHint, List);
 end;
 
 function TEditorPage.WarningCount: Integer;
+var
+  List: TCIErrors;
 begin
-  if FInspect <> nil then Result := FInspect.Count else Result := 0;
+  Result := KindProblems(pkWarning, List);
+end;
+
+function TEditorPage.SpellingCount: Integer;
+begin
+  Result := FSpellCount;
 end;
 
 function TEditorPage.ProblemCount: Integer;
+var
+  K: TProblemKind;
+  List: TCIErrors;
 begin
-  Result := FErrorCount + WarningCount + HintCount;
+  Result := 0;
+  for K := Low(TProblemKind) to High(TProblemKind) do Inc(Result, KindProblems(K, List));
+end;
+
+{ problem Index: its kind (Kind) and its place in that kind's list (Index on return) }
+procedure FindProblem(Page: TEditorPage; var Index: Integer; out Kind: TProblemKind; out List: TCIErrors);
+var
+  K: TProblemKind;
+  N: Integer;
+begin
+  for K := Low(TProblemKind) to High(TProblemKind) do
+  begin
+    Kind := K;
+    N := Page.KindProblems(K, List);
+    if Index < N then Exit;
+    Dec(Index, N);
+  end;
+  List := nil;
 end;
 
 function TEditorPage.Problem(Index: Integer): TCIError;
+var
+  K: TProblemKind;
+  List: TCIErrors;
 begin
-  if Index < FErrorCount then Result := FErrors[Index]
-  else if IsWarning(Index) then Result := FInspect.Warnings[Index - FErrorCount]
-  else Result := FUnused.Hints[Index - FErrorCount - WarningCount];
+  FindProblem(Self, Index, K, List);
+  Result := List[Index];
+end;
+
+function TEditorPage.ProblemKind(Index: Integer): TProblemKind;
+var
+  List: TCIErrors;
+begin
+  FindProblem(Self, Index, Result, List);
 end;
 
 function TEditorPage.IsHint(Index: Integer): Boolean;
 begin
-  Result := Index >= FErrorCount + WarningCount;
+  Result := ProblemKind(Index) = pkHint;
 end;
 
 function TEditorPage.IsWarning(Index: Integer): Boolean;
 begin
-  Result := (Index >= FErrorCount) and not IsHint(Index);
+  Result := ProblemKind(Index) = pkWarning;
 end;
 
 procedure TEditorPage.UnusedUnitNames(Units: TStrings);
@@ -5039,7 +5403,7 @@ var
   Line: Integer;
 begin
   Line := -1;
-  if ErrorAtCaret(E) and HasQuickFixes(E) then Line := FEditor.CaretLine;
+  if ErrorAtCaret(E) and ProblemHasFixes(E) then Line := FEditor.CaretLine;
   if Line = FQuickFixLine then Exit;
   { the markers move with the text: every bulb goes, wherever an edit took it }
   FEditor.MarkerDeleteAll(MK_QUICKFIX);
@@ -5132,10 +5496,20 @@ begin
       Lines := HintTipLines([EditorToAnsi(FInspect.Warnings[K].Msg, Encoding)]);
       S := ES;
     end
-    else if FUnused <> nil then
+    else
     begin
-      K := FEditor.UnusedAt(Position);
-      if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
+      { ... or of the misspelled word under it }
+      if FSpellCount > 0 then K := FEditor.SpellingAt(Position, ES, EE) else K := -1;
+      if (K >= 0) and (K < FSpellCount) then
+      begin
+        Lines := HintTipLines([EditorToAnsi(FSpell[K].Msg, Encoding)]);
+        S := ES;
+      end
+      else if FUnused <> nil then
+      begin
+        K := FEditor.UnusedAt(Position);
+        if (K >= 0) and (K < FUnused.Count) then Lines := HintTipLines([EditorToAnsi(FUnused.Hints[K].Msg, Encoding)]);
+      end;
     end;
   end;
   { ... and D6 Studio's own symbol insight: the declaration and its place (below the error's) }

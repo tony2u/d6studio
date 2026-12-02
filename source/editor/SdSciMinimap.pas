@@ -18,9 +18,11 @@ unit SdSciMinimap;
   (FontName): drawn once in black at several times the cell's size, reduced to the cell - a pixel the
   glyph covers enough the full colour, one it barely touches none -, kept per cell size and font
   (BuildGlyphs); in the normal map the shapes' pixels, as many as the shading's, would make it solid.
-  The lines in view lie in the visible-area box, a darker ground than the map's - a shade darker while the pointer is on it, darker still while it is dragged. A text longer than the
-  strip holds scrolls in it only as far as the box needs to stay in it, so what is drawn under the
-  pointer is the text a press brings into view. With Entire the map shows the whole text instead: a
+  The lines in view lie in the visible-area box, a darker ground than the map's - a shade darker while the pointer is on it, darker still while it is dragged. The box moves as a
+  scroll bar's thumb does: the strip's height stands for the whole text - the box at its top with the
+  view at the text's start, at its bottom with the view at its end, in proportion between, never faster
+  than line for line -, and the rows are drawn at their size, shifted so that the box lies over the
+  lines in view (ReadView: Org). With Entire the map shows the whole text instead: a
   text taller than the strip has its rows squeezed into it - each pixel row of the map shows the
   first line of the rows it covers, a glyph's two halves become one shade below two pixels -, and the
   box (at least MinBoxRows rows high) lies where the lines in view are in the whole text.
@@ -30,10 +32,9 @@ unit SdSciMinimap;
 
   Like the scroll bars (SdSciScroll) it lives in the window's non-client area: WM_NCCALCSIZE takes
   its room from the client area's right, WM_NCPAINT paints it through a DIB section in one piece,
-  WM_NCHITTEST names it HTBORDER, and its presses are handled here. A press anywhere brings the line
-  drawn under the pointer into the middle of the view - the box then lies there, under the pointer -
-  and drags the box from there, line for line with the pointer; held beyond the strip's top or
-  bottom, the view scrolls on by itself. The wheel scrolls the editor (the window's own); the
+  WM_NCHITTEST names it HTBORDER, and its presses are handled here. A press beside the box brings the
+  line drawn under the pointer into the middle of the view; a press on the box only takes it. Then the
+  box is dragged: the pointer's way across the strip's height is the way through the whole text. The wheel scrolls the editor (the window's own); the
   pointer over it shows the code around its line in a tip beside it. It reads
   the text, the styles, the folding and the scrolling from the Scintilla window (SciCall); the
   editor styles what it shows and is not styled yet (OnStyleTo) and makes the tip's lines
@@ -80,12 +81,15 @@ type
   { the map's geometry against the editor's scrolling, in display lines (rows) }
   TSciMapView = record
     R: TRect;                    // the map in window coordinates
+    H: Integer;                  // ... its height (0 at least)
     Cell, LineH: Integer;        // a character's cell and a row, in pixels
-    Fit, Rows: Integer;          // the rows the map holds whole, the rows it shows (the last one cut)
+    Fit, Rows: Integer;          // the rows the map holds whole, the rows it shows from Top (the first and last maybe cut)
     First, Page: Integer;        // the editor's first row in view, its rows in view
     Total: Integer;              // the rows of the text
     Last: Integer;               // the editor's last first row
-    Top, TopMax: Integer;        // the map's first row (TSciMinimap.ReadView), its last one
+    Org: Integer;                // the map's top in the text drawn at full length, in pixels (TSciMinimap.ReadView)
+    Top: Integer;                // ... its first row, the top one maybe cut
+    Travel, TravelRows: Integer; // the pixels the box moves through while the view goes through TravelRows first rows
     Entire: Boolean;             // the whole text squeezed into the map (TSciMinimap.Entire, more rows than Fit): Top 0
   end;
 
@@ -107,14 +111,13 @@ type
     FGrounds: array of Cardinal; // ... the ground of each column
     FSelected: array of Boolean; // ... the columns a selection takes (their characters in its text colour)
     { what was painted last: Update paints again when it changed }
-    FFirst, FPage, FTotal, FTop, FCaret, FSelA, FSelB, FSelN: Integer;
+    FFirst, FPage, FTotal, FOrg, FCaret, FSelA, FSelB, FSelN: Integer;
     FSize: TPoint;
     FDirty: Boolean;             // the text or the marks changed since
     FPosted: Boolean;            // WM_SCIMAPCHANGED is on its way
-    FMapTop: Integer;            // the map's first row: it moves only as far as the box needs (-1: placed anew)
     FDown: Boolean;              // the box is dragged
     FHot: Boolean;               // the pointer is on the box
-    FGrab: Integer;              // where the box was taken, from its top
+    FGrabY, FGrabFirst: Integer; // where the box was taken: the pointer's y (window coordinates), the first row in view
     FTracking: Boolean;          // TrackMouseEvent asked for WM_NCMOUSELEAVE
     FMouse: TPoint;              // the pointer, window coordinates (the last message)
     FMouseIn: Boolean;           // ... over the map
@@ -134,7 +137,6 @@ type
     function RowY(const V: TSciMapView; Row: Integer): Integer;
     function RowAt(const V: TSciMapView; Y: Integer): Integer;
     procedure ScrollTo(const V: TSciMapView; First: Integer);
-    procedure MoveBox(const V: TSciMapView; Y: Integer);
     function EnsureDib(W, H: Integer): Boolean;
     procedure FreeDib;
     procedure Fill(X, Y, W, H: Integer; C: Cardinal);
@@ -161,13 +163,13 @@ type
     procedure Paint;
     { the text or the marks changed: painted again once the messages waiting are done }
     procedure Changed;
-    { another document in the window: the tip goes, the map is painted again }
+    { another document in the window (or another layout): the tip goes, the map is painted again }
     procedure Reset;
     procedure HideTip;
     procedure SetColors(const C: TSciMapColors);
     property Room: Integer read FRoom write SetRoom;
-    { the whole text in the map (squeezed when taller than it); False: the strip that scrolls with the
-      view, line for line }
+    { the whole text in the map (squeezed when taller than it); False: the rows at their height, the
+      box moving over the map's height as a scroll bar's thumb }
     property Entire: Boolean read FEntire write SetEntire;
     { cells twice as big: the room to set with it is SciMapWidth(Dpi, True) }
     property Large: Boolean read FLarge write SetLarge;
@@ -204,8 +206,6 @@ const
   MapColumns = 100;                       // the characters of a row the map shows
   WM_SCIMAPCHANGED = WM_APP + $1A2;       // the text or the marks changed: painted again
   CaretAlpha = 64;                        // of 256: the caret's band over the row's ground
-  MapTimerId = $5D53;                     // the drag held past the map: not Scintilla's, the bars' or the editor's
-  MapRepeat = 40;                         // ... its ms
   MinBoxRows = 4;                         // the squeezed map's box: its least height, in rows
   GlyphFirst = 33;                        // the characters drawn from the font: '!' ...
   GlyphLast = 126;                        // ... '~'
@@ -355,7 +355,6 @@ constructor TSciMinimap.Create(AControl: TWinControl);
 begin
   inherited Create(AControl, True);
   FTipLine := -1;
-  FMapTop := -1;
   FDirty := True;
   FColors.Ground := clBtnFace;
   FColors.View := clBtnShadow;
@@ -390,21 +389,21 @@ begin
   Result := Rect(O.X + S.X, O.Y, O.X + S.X + FTaken, O.Y + S.Y);
 end;
 
-{ The map's first row stays where it is while the box over the lines in view lies in the map; a box
-  that went past the map's top or bottom takes the map with it by as much, a box the map does not
-  show at all (a jump, another document) is put into the map's middle. So the rows drawn do not move
-  under the pointer when the editor scrolls inside them - a press there brings those rows into view }
+{ The box over the lines in view moves as a scroll bar's thumb: through the map's height, less its own,
+  while the view goes from the text's first row to its last first row, in proportion - at most line for
+  line, so a text the map holds whole is drawn from its first row and its box moves over it row for
+  row. The rows are drawn at their height from Org on, the pixel of the text at full length that lies
+  at the map's top: the box's top lies on the first row in view }
 procedure TSciMinimap.ReadView(out V: TSciMapView);
 var
-  H: Integer;
+  F, BoxTop: Integer;
 begin
   V.R := MapRect;
+  V.H := V.R.Bottom - V.R.Top;
+  if V.H < 0 then V.H := 0;
   V.Cell := MapCellOf(GetControlDpi(FControl), FLarge);
   V.LineH := 2 * V.Cell;
-  H := V.R.Bottom - V.R.Top;
-  if H < 0 then H := 0;
-  V.Fit := H div V.LineH;
-  V.Rows := (H + V.LineH - 1) div V.LineH;
+  V.Fit := V.H div V.LineH;
   V.First := Sci(SCI_GETFIRSTVISIBLELINE);
   V.Page := Sci(SCI_LINESONSCREEN);
   if V.Page < 1 then V.Page := 1;
@@ -413,27 +412,35 @@ begin
     beyond EOF }
   if Sci(SCI_GETENDATLASTLINE) <> 0 then V.Last := V.Total - V.Page else V.Last := V.Total - 1;
   if V.Last < 0 then V.Last := 0;
-  { the map's last first row: its last rows the text's last, or - with Cursor beyond EOF - the rows
-    the editor scrolls to past the text's end, so that the box stays in the map there too }
-  if V.Last + V.Page > V.Total then V.TopMax := V.Last + V.Page - V.Fit else V.TopMax := V.Total - V.Fit;
-  if V.TopMax < 0 then V.TopMax := 0;
-  { the whole text: rows from the first on; back on the strip, the box goes into its middle }
-  V.Entire := FEntire and (V.Total > V.Fit) and (H > 0);
+  { the whole text squeezed: row Row at Row / Total of the height }
+  V.Entire := FEntire and (V.Total > V.Fit) and (V.H > 0);
   if V.Entire then
   begin
     V.Top := 0;
-    FMapTop := -1;
+    V.Rows := V.Total;
+    V.Org := 0;
+    V.Travel := V.H;
+    V.TravelRows := V.Total;
     Exit;
   end;
-  V.Top := FMapTop;
-  if (V.Top < 0) or (V.First + V.Page <= V.Top) or (V.First >= V.Top + V.Fit) then
-    V.Top := V.First - (V.Fit - V.Page) div 2
-  else if V.First + V.Page > V.Top + V.Fit then
-    V.Top := V.First + V.Page - V.Fit;
-  if V.First < V.Top then V.Top := V.First;           // a box taller than the map: its top shown
-  if V.Top > V.TopMax then V.Top := V.TopMax;
-  if V.Top < 0 then V.Top := 0;
-  FMapTop := V.Top;
+  { with Cursor beyond EOF the last first row lies past the text: the box goes on over the empty rows
+    there, its full height kept (Render) }
+  V.Travel := V.H - V.Page * V.LineH;
+  if V.Travel > V.Last * V.LineH then V.Travel := V.Last * V.LineH;
+  if V.Travel < 0 then V.Travel := 0;                 // a box taller than the map: it covers the map
+  V.TravelRows := V.Last;
+  F := V.First;
+  if F > V.Last then F := V.Last;
+  if V.Last > 0 then BoxTop := Integer(Int64(F) * V.Travel div V.Last) else BoxTop := 0;
+  V.Org := F * V.LineH - BoxTop;
+  V.Top := V.Org div V.LineH;
+  V.Rows := (V.Org + V.H + V.LineH - 1) div V.LineH - V.Top;
+end;
+
+{ the squeezed map's row at Y pixels from its top: the row at Y / H of the text }
+function SqueezedRow(const V: TSciMapView; Y: Integer): Integer;
+begin
+  Result := Integer(Int64(Y) * V.Total div V.H);
 end;
 
 { the caret's row; the selections: a hash of their starts and of their ends (shifts, no arithmetic
@@ -474,31 +481,23 @@ end;
 { the window y where the row Row begins (not cut to the map); squeezed, the first pixel row that
   shows it or a row after it (RowAt's inverse) }
 function TSciMinimap.RowY(const V: TSciMapView; Row: Integer): Integer;
-var
-  H: Integer;
 begin
   if V.Entire then
-  begin
-    H := V.R.Bottom - V.R.Top;
-    Result := V.R.Top + Integer((Int64(Row) * H + V.Total - 1) div V.Total);
-  end
+    Result := V.R.Top + Integer((Int64(Row) * V.H + V.Total - 1) div V.Total)
   else
-    Result := V.R.Top + (Row - V.Top) * V.LineH;
+    Result := V.R.Top + Row * V.LineH - V.Org;
 end;
 
 function TSciMinimap.RowAt(const V: TSciMapView; Y: Integer): Integer;
-var
-  H: Integer;
 begin
   if Y < V.R.Top then Y := V.R.Top;
   if V.Entire then
   begin
-    H := V.R.Bottom - V.R.Top;
     if Y >= V.R.Bottom then Y := V.R.Bottom - 1;
-    Result := Integer(Int64(Y - V.R.Top) * V.Total div H);
+    Result := SqueezedRow(V, Y - V.R.Top);
   end
   else
-    Result := V.Top + (Y - V.R.Top) div V.LineH;
+    Result := (Y - V.R.Top + V.Org) div V.LineH;
 end;
 
 procedure TSciMinimap.ScrollTo(const V: TSciMapView; First: Integer);
@@ -837,7 +836,7 @@ begin
   PadL := 2 * V.Cell;
   Cols := (W - 3 * V.Cell) div V.Cell;
   if Cols > MapColumns then Cols := MapColumns;
-  if V.Entire then Last := V.Total else Last := V.Top + V.Rows;
+  Last := V.Top + V.Rows;
   if Last > V.Total then Last := V.Total;
   if (Cols > 0) and (Last > V.Top) then
   begin
@@ -856,23 +855,23 @@ begin
       Y := 0;
       while Y < H do
       begin
-        Row := Integer(Int64(Y) * V.Total div H);
+        Row := SqueezedRow(V, Y);
         Y2 := Y + 1;
-        while (Y2 < H) and (Integer(Int64(Y2) * V.Total div H) = Row) do Inc(Y2);
-        RowEnd := Integer(Int64(Y2) * V.Total div H);
+        while (Y2 < H) and (SqueezedRow(V, Y2) = Row) do Inc(Y2);
+        RowEnd := SqueezedRow(V, Y2);
         if RowEnd <= Row then RowEnd := Row + 1;
         DrawRow(Row, RowEnd, Y, Y2 - Y);
         Y := Y2;
       end;
     end
     else
-      for Row := V.Top to Last - 1 do DrawRow(Row, Row + 1, (Row - V.Top) * V.LineH, V.LineH);
+      for Row := V.Top to Last - 1 do DrawRow(Row, Row + 1, Row * V.LineH - V.Org, V.LineH);
   end;
   { the box past the text's end - the editor scrolled beyond its last line: the rows in view there are
     empty, the box keeps its height on them }
   if not V.Entire then
   begin
-    Y := (Last - V.Top) * V.LineH;
+    Y := Last * V.LineH - V.Org;
     if Y < Box.Top then Y := Box.Top;
     if Box.Bottom > Y then Fill(0, Y, W, Box.Bottom - Y, View);
   end;
@@ -882,7 +881,7 @@ begin
   FFirst := V.First;
   FPage := V.Page;
   FTotal := V.Total;
-  FTop := V.Top;
+  FOrg := V.Org;
   FCaret := CaretRow;
   FSelA := SelA;
   FSelB := SelB;
@@ -895,19 +894,18 @@ procedure TSciMinimap.Paint;
 var
   V: TSciMapView;
   DC: HDC;
-  W, H: Integer;
+  W: Integer;
 begin
   if (FRoom <= 0) or not Assigned(FSciCall) or not FControl.HandleAllocated or
     not IsWindowVisible(FControl.Handle) then Exit;
   ReadView(V);
   W := V.R.Right - V.R.Left;
-  H := V.R.Bottom - V.R.Top;
-  if (W <= 0) or (H <= 0) then Exit;
-  Render(V, W, H);
+  if (W <= 0) or (V.H <= 0) then Exit;
+  Render(V, W, V.H);
   if FDC = 0 then Exit;
   DC := GetWindowDC(FControl.Handle);
   try
-    BitBlt(DC, V.R.Left, V.R.Top, W, H, FDC, 0, 0, SRCCOPY);
+    BitBlt(DC, V.R.Left, V.R.Top, W, V.H, FDC, 0, 0, SRCCOPY);
   finally
     ReleaseDC(FControl.Handle, DC);
   end;
@@ -922,9 +920,9 @@ begin
   if (FRoom <= 0) or not FControl.HandleAllocated or not IsWindowVisible(FControl.Handle) then Exit;
   ReadView(V);
   ReadMarks(CaretRow, SelA, SelB, SelN);
-  Moved := (V.First <> FFirst) or (V.Top <> FTop);
+  Moved := (V.First <> FFirst) or (V.Org <> FOrg);
   if FDirty or Moved or (V.Page <> FPage) or (V.Total <> FTotal) or (CaretRow <> FCaret) or (SelA <> FSelA) or
-    (SelB <> FSelB) or (SelN <> FSelN) or (V.R.Right - V.R.Left <> FSize.X) or (V.R.Bottom - V.R.Top <> FSize.Y) then
+    (SelB <> FSelB) or (SelN <> FSelN) or (V.R.Right - V.R.Left <> FSize.X) or (V.H <> FSize.Y) then
   begin
     Paint;
     { the text under the pointer moved: the tip shows what is there now }
@@ -946,7 +944,6 @@ procedure TSciMinimap.Reset;
 begin
   HideTip;
   FHot := False;
-  FMapTop := -1;                      // the new document's box into the map's middle
   Changed;
 end;
 
@@ -972,20 +969,14 @@ procedure TSciMinimap.SetEntire(Value: Boolean);
 begin
   if Value = FEntire then Exit;
   FEntire := Value;
-  HideTip;
-  FHot := False;
-  FMapTop := -1;
-  Changed;
+  Reset;
 end;
 
 procedure TSciMinimap.SetLarge(Value: Boolean);
 begin
   if Value = FLarge then Exit;
   FLarge := Value;
-  HideTip;
-  FHot := False;
-  FMapTop := -1;
-  Changed;
+  Reset;
 end;
 
 procedure TSciMinimap.SetFontName(const Value: string);
@@ -1077,60 +1068,41 @@ begin
   end;
 end;
 
-{ the editor scrolled so that the box's top lies at Y - FGrab (window coordinates) on the rows the
-  map draws now, line for line, the box inside the map while the pointer is; past the map's top or
-  bottom the box goes on beyond it - as many rows as the pointer is past it, at least one - and
-  takes the map with it (ReadView). Squeezed, the box's top row is the one drawn at its top: the
-  whole text is in the map, the editor stops at its first and last lines }
-procedure TSciMinimap.MoveBox(const V: TSciMapView; Y: Integer);
-var
-  D, T: Integer;
-begin
-  D := Y - FGrab - V.R.Top;
-  if V.Entire then
-  begin
-    if D < 0 then D := 0;
-    ScrollTo(V, RowAt(V, V.R.Top + D));
-    Exit;
-  end;
-  if D < 0 then D := D - V.LineH + 1;                  // rounded down above the map too
-  T := D div V.LineH;
-  if T > V.Fit - V.Page then T := V.Fit - V.Page;
-  if T < 0 then T := 0;
-  if Y < V.R.Top then Dec(T, (V.R.Top - Y) div V.LineH + 1)
-  else if Y >= V.R.Bottom then Inc(T, (Y - V.R.Bottom) div V.LineH + 1);
-  ScrollTo(V, V.Top + T);
-end;
-
-{ a press anywhere - on the box too - brings the line drawn under the pointer into the middle of
-  the view: the box then lies around that line, under the pointer (the map moves only when the box
-  would go past its top or bottom); then the box is dragged from there }
+{ a press beside the box brings the line drawn under the pointer into the middle of the view, a press
+  on the box only takes it; then the box is dragged from there }
 procedure TSciMinimap.Press(const P: TPoint);
 var
   V: TSciMapView;
 begin
   HideTip;
   ReadView(V);
-  ScrollTo(V, RowAt(V, P.Y) - V.Page div 2);
-  ReadView(V);
-  FGrab := P.Y - RowY(V, V.First);
+  if not PtInRect(BoxRect(V), P) then
+  begin
+    ScrollTo(V, RowAt(V, P.Y) - V.Page div 2);
+    ReadView(V);
+  end;
+  FGrabY := P.Y;
+  FGrabFirst := V.First;
   FMouse := P;
   FDown := True;
   SetCapture(FControl.Handle);
   Paint;
 end;
 
-{ the box follows the pointer; held past the map's top or bottom, the view scrolls on by itself
-  (MapTimerId: the drag again every MapRepeat ms, as far as the pointer is past the edge) }
+{ the editor scrolled by the pointer's way from where the box was taken, P.Y - FGrabY (window
+  coordinates), as the box moves: TravelRows first rows over Travel pixels - the map's height, less the
+  box's, for the whole text -, row for row when the box cannot move (taller than the map). ScrollTo
+  stops it at the text's first and last first row }
 procedure TSciMinimap.Drag(const P: TPoint);
 var
   V: TSciMapView;
+  D: Integer;
 begin
   FMouse := P;
   ReadView(V);
-  MoveBox(V, P.Y);
-  if not V.Entire and ((P.Y < V.R.Top) or (P.Y >= V.R.Bottom)) then SetTimer(FControl.Handle, MapTimerId, MapRepeat, nil)
-  else KillTimer(FControl.Handle, MapTimerId);
+  D := P.Y - FGrabY;
+  if V.Travel > 0 then D := MulDiv(D, V.TravelRows, V.Travel) else D := D div V.LineH;
+  ScrollTo(V, FGrabFirst + D);
   Update;
 end;
 
@@ -1139,7 +1111,6 @@ begin
   if not FDown then Exit;
   FDown := False;
   FHot := False;
-  if FControl.HandleAllocated then KillTimer(FControl.Handle, MapTimerId);
   Paint;
 end;
 
@@ -1179,12 +1150,6 @@ begin
       begin
         FPosted := False;
         if FDirty then Paint;
-        Exit;
-      end;
-    WM_TIMER:
-      if Message.WParam = MapTimerId then
-      begin
-        if FDown then Drag(FMouse) else KillTimer(FControl.Handle, MapTimerId);
         Exit;
       end;
     WM_NCHITTEST:

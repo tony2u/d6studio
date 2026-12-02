@@ -3595,7 +3595,7 @@ end;
 
 function GuideShadow: Integer;
 begin
-  Result := GuideSize div 4;
+  Result := GuideSize div 6;
 end;
 
 function NoTarget: TSdDockTarget;
@@ -3971,7 +3971,7 @@ const
   GuideEdge = $00B3B3B3;
   GuideHotFace = $00F7E4CC;       // #CCE4F7
   GuideKey = $00FF00FF;           // the ground while drawing: none of the colours above
-  GuideShadowAlpha = 72;          // the shadow's alpha at the backdrop's edge
+  GuideShadowAlpha = 20;       // the shadow's alpha at the backdrop's edge
   { a guide window: a layered pop-up that is never activated and lets the mouse through }
   GuideExStyle = WS_EX_LAYERED or WS_EX_TRANSPARENT or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE;
 

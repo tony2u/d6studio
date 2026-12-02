@@ -60,6 +60,7 @@ type
 
   TGitChangesView = class(TDockableForm)
     TopBar: TPanel;
+    Body: TPanel;
     MainBar: TToolBar;
     RefreshButton: TToolButton;
     Sep1: TToolButton;
@@ -354,11 +355,7 @@ procedure TGitChangesView.InitLook;
 begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [MainBar], [ChangesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
-  KitFlatToolBar(MainBar);
-  KitFrameBar(TopBar, MainBar);
-  KitFlatFrame(MessagePanel);
-  KitFlatFrame(ChangesList);
-  KitFlatFrame(EmptyPanel);
+  KitFrameView(TopBar, MainBar, Body, [Splitter]);
   KitCueText(MessageMemo, 'Message (Ctrl+Enter commits)');
   ChangesList.Canvas.Font := ChangesList.Font;
   ChangesList.ItemHeight := ChangesList.Canvas.TextHeight('Ag') + 4;

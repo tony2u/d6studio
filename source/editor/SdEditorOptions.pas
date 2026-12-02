@@ -75,6 +75,12 @@ type
     OverrideMarks: Boolean;         // D6 Studio's own: the gutter's markers of overriding and overridden methods (SdTypeHierarchy)
     Inspections: Boolean;           // D6 Studio's own: Error Insight's warnings, the code inspections (SdInspect) ...
     InspectionsOff: string;         // ... those turned off: their keys, ',' between them
+    { D6 Studio's Spelling page (SdSpell) }
+    SpellCheck: Boolean;            // the misspelled words of the code editor's texts marked after a pause ...
+    SpellComments, SpellStrings: Boolean;   // ... in comments and prose, in string literals
+    SpellInspector: Boolean;        // the Object Inspector's captions, hints and texts checked too
+    SpellLanguages: string;         // the languages, their tags with ',' between them ('': Windows' own and English)
+    SpellWords: string;             // the user's dictionary: words separated by blanks
     { D6 Studio's own }
     ShowLineNumbers, ShowFolding, ShowChangeBars, HighlightBraces, HighlightOccurrences: Boolean;
     SparseLineNumbers: Boolean;     // ... the numbers of line 1, every 5th line and the caret's, dots between (TSciEdit.UpdateLineMarks)
@@ -86,7 +92,7 @@ type
     NavigationBar: Boolean;         // the Class and Methods/functions boxes over a Pascal file's code
     StickyScroll: Boolean;          // the first lines of the scopes scrolled out at the top drawn over it (SdSciSticky)
     StickyLines: Integer;           // ... as many at most, StickyLinesMin .. StickyLinesMax
-    MultiLineTabs: Boolean;        // the file tabs in as many rows as they need (off: one row and its list button)
+    MultiLineTabs: Boolean;        // the file tabs in as many rows as they need (off: one row, scrolled)
     SelectionButton: Boolean;       // a button by the selection that opens the menu of its commands (TSciEdit.SelectionButton)
     PreviewFontName: string;        // the Markdown preview's text (SdRichView): its face ('': the UI font's) ...
     PreviewFontSize: Integer;       // ... and its size in points (0: PreviewFontSizeDefault; PreviewPoints)
@@ -308,6 +314,12 @@ begin
   O.OverrideMarks := True;
   O.Inspections := True;
   O.InspectionsOff := '';
+  O.SpellCheck := True;
+  O.SpellComments := True;
+  O.SpellStrings := True;
+  O.SpellInspector := True;
+  O.SpellLanguages := '';
+  O.SpellWords := '';
   O.ShowLineNumbers := True;
   O.SparseLineNumbers := True;
   O.ShowFolding := True;
@@ -507,6 +519,12 @@ begin
     OptFlag('OverrideMarks', O.OverrideMarks, -1),
     OptFlag('Inspections', O.Inspections, -1),
     OptStr('InspectionsOff', O.InspectionsOff, -1),
+    OptFlag('SpellCheck', O.SpellCheck, -1),
+    OptFlag('SpellComments', O.SpellComments, -1),
+    OptFlag('SpellStrings', O.SpellStrings, -1),
+    OptFlag('SpellInspector', O.SpellInspector, -1),
+    OptStr('SpellLanguages', O.SpellLanguages, -1),
+    OptStr('SpellWords', O.SpellWords, -1),
     OptFlag('Identifiers', O.HighlightIdentifiers, -1),
     OptFlag('Blocks', O.HighlightBlocks, -1),
     OptFlag('RainbowBrackets', O.RainbowBrackets, -1),
@@ -987,6 +1005,8 @@ begin
     eeBraceBad: Result := clRed;
     { Error Insight's warnings: amber }
     eeWarning: if Dark then Result := $003CB4FF else Result := $00008AD6;
+    { the misspelled words: blue, apart from the errors' red and the warnings' amber }
+    eeSpelling: if Dark then Result := $00F0C060 else Result := $00C08000;
     eeWordMatch: Result := ElementFore(C, eeBraceMatch);
     eeRainbow1..eeRainbow3: Result := RainbowDefaults[Dark, E];
     eeHotLink, eeSelection, eeSearchMatch: Result := LightDark[Dark][E].Fore;

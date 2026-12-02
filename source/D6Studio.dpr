@@ -108,6 +108,7 @@ uses
   SdSciSticky in 'editor\SdSciSticky.pas',
   SdSciPeek in 'editor\SdSciPeek.pas',
   SdEncoding in 'editor\SdEncoding.pas',
+  SdSpell in 'editor\SdSpell.pas',
   SdSciLexDefs in 'editor\SdSciLexDefs.pas',
   SdCompBar in 'ide\SdCompBar.pas' {ComponentBar},
   SdTabStrip in 'ide\SdTabStrip.pas',

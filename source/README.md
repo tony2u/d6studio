@@ -102,13 +102,13 @@ Setup changes Delphi 6's own folder:
   RTL/VCL and the files it had replaced already: run Setup again to finish it, or uninstall D6
   Studio.
 
-**Help.** Setup installs D6 Studio's own help, `D6Studio.hlp` with its contents file, into Delphi 7's
+**Help.** Setup installs D6 Studio's own help, `D6Studio.hlp` with its contents file, into Delphi 6's
 `Help` folder: it describes the IDE, Help | D6 Studio Help opens it, and F1 in a dialog, an Options
-page or a view opens its topic. For the language D6 Studio opens Delphi 7's own WinHelp files, from
-the installed Delphi 7: the Help menu has the Delphi Language Reference, the compiler's messages and
+page or a view opens its topic. For the language D6 Studio opens Delphi 6's own WinHelp files, from
+the installed Delphi 6: the Help menu has the Delphi Language Reference, the compiler's messages and
 its options and directives, the VCL and object references and the developer's guides, and F1 in the
 code editor looks the word at the cursor up in them. Help | Windows SDK opens `win32.hlp` of
-`Borland Shared\MSHelp` when Delphi 7 has it. Windows 10 and later have only a stub of the WinHelp viewer, which says that
+`Borland Shared\MSHelp` when Delphi 6 has it. Windows 10 and later have only a stub of the WinHelp viewer, which says that
 the feature is missing, so Setup puts **Microsoft's WinHelp viewer** in its place, system-wide: it
 works for Delphi 6 and every other program too. The viewer is Microsoft's, from its package
 KB917607 for Windows 8.1: `winhlp32.exe` in the Windows folder with its texts (English, and the
@@ -126,7 +126,7 @@ Uninstalling D6 Studio puts Delphi 6's `Bin`, `Lib` and `Source` back as they we
   libraries imported without a project), and D6 Studio Remote Debugger's `D6RemoteDebugger.ini` and its *Start with
   Windows* entry when it ran from `Bin`. Such files that were there before the installation
   stay, and so do files of other programs. A `Help2` folder that an earlier version of D6 Studio
-  installed Delphi 7's help into is cleaned up the same way.
+  installed Delphi 6's help into is cleaned up the same way.
 - `Bin` gets its permissions back.
 - `HKEY_CURRENT_USER\Software\D6Studio`, where earlier versions kept the settings of the experts
   and design windows, is deleted, for the user who uninstalls. What D6 Studio shares with Delphi 6
@@ -297,7 +297,7 @@ IDE, area by area: what is new and what works better.
   words - syntax errors, undeclared identifiers and members, routines and methods declared without
   an implementation, methods implemented without a declaration or with another heading. Hover over
   one for its message; they are marked beside the scroll bar, counted in the status bar (click the
-  count to see the list) and listed in the *Error List* (View 鈻?Error List, a tab beside Messages that
+  count to see the list) and listed in the *Error List* (View ▸ Output Windows ▸ Error List, a tab beside Messages that
   comes to the front when the file gets errors, its title red while it has any; double-click
   to go to one). A name is reported only
   where every place it could come from is known: when a unit the file uses cannot be found with its

@@ -35,6 +35,7 @@ const
 type
   TGitHistoryView = class(TDockableForm)
     TopBar: TPanel;
+    Body: TPanel;
     HistBar: TToolBar;
     RefreshButton: TToolButton;
     Sep1: TToolButton;
@@ -49,7 +50,7 @@ type
     DetailPanel: TPanel;
     InfoPanel: TPanel;
     InfoMemo: TMemo;
-    Gap: TPanel;
+    Gap: TPaintBox;
     FilesList: TListBox;
     StatusPanel: TPanel;
     StatusLabel: TLabel;
@@ -200,11 +201,7 @@ procedure TGitHistoryView.InitLook;
 begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [HistBar], [CommitMenu, FilesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
-  KitFlatToolBar(HistBar);
-  KitFrameBar(TopBar, HistBar);
-  KitFlatFrame(ListPanel);
-  KitFlatFrame(InfoPanel);
-  KitFlatFrame(FilesList);
+  KitFrameView(TopBar, HistBar, Body, [Splitter, Gap]);
   FilesList.Canvas.Font := FilesList.Font;
   FilesList.ItemHeight := FilesList.Canvas.TextHeight('Ag') + 4;
   FilesList.DoubleBuffered := True;

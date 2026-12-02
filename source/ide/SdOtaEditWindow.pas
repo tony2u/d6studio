@@ -120,7 +120,7 @@ var
   TheEditor: TEditControl;         // the file area's editor window, the window's while it is there
   EditorOwner: TComponent;         // ... its owner before
   Hooked: Boolean;                 // InstallCoreIdeHooks has written its jumps
-  TakenMenus: array of TComponent; // the menus the window took ...
+  TakenMenus: array of TComponent; // the menus the window took ... 
   MenusOwner: TComponent;          // ... and their owner before
 
 { S with its tabs as spaces to their stops, every byte one column (Delphi 7's editor control

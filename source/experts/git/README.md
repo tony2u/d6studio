@@ -25,9 +25,11 @@ so the settings are the same in both IDEs.
 ## Using it
 
 The views look like the IDE's own (in D6 Studio: its docked and floating panels): the dock's caption
-bar, a tool bar with flat buttons on the view's grey ground inside the frame of the content under it, the
-content in flat 1 px frames, and the
-status line at the foot of the view. In Delphi 7 each view has a status line of its own. Every button
+bar, a tool bar with flat buttons on the view's grey ground inside one flat 1 px frame round all of the view, the
+parts inside it without frames of their own - Changes' message and list, History's commits, the commit's text and
+its files - divided by a grey strip between two lines (the one under the message and the one over the commit's text
+move them), and the
+status line at the foot of the view. In Delphi 6 each view has a status line of its own. Every button
 shows the image of its command - Fetch, Pull, Push, Branch, Stash ... from JetBrains' IntelliJ
 icons, as D6 Studio's icons -, greyed as
 Visual Studio greys it when the command is not available. Each button's hint names it.

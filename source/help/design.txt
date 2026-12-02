@@ -71,7 +71,7 @@ There is no Alignment Palette: the alignments are on this bar, and *Edit|Form De
 
 # Moving and sizing
 
-The controls move and change size live under the mouse, not as outlines; while you size a control, a box marks its new bounds. A drag moves the whole selection - controls and non-visual components together. Esc, or another window taking the mouse, puts everything back where it was. While you drag, [[snap_lines]] show where an edge or a text line snaps. The arrow keys work as in Delphi 7: Ctrl+arrow moves the selection by one pixel, Shift+arrow sizes it.
+The controls move and change size live under the mouse, not as outlines; while you size a control, a box marks its new bounds. A drag moves the whole selection - controls and non-visual components together. Esc, or another window taking the mouse, puts everything back where it was. While you drag, [[snap_lines]] show where an edge or a text line snaps. The arrow keys work as in Delphi 6: Ctrl+arrow moves the selection by one pixel, Shift+arrow sizes it.
 
 # Undo and Redo
 
@@ -87,7 +87,7 @@ Paste is all or nothing: text that cannot be read changes nothing, and the messa
 
 # Any character in captions and strings
 
-A caption or a string property may hold any character. It is saved in the form file as Delphi's `#nnnn` codes, so the file stays ASCII and Delphi 7 reads it.
+A caption or a string property may hold any character. It is saved in the form file as Delphi's `#nnnn` codes, so the file stays ASCII and Delphi 6 reads it.
 
 # Design-time windows
 
@@ -177,11 +177,13 @@ Values that differ from their default are bold (*Bold non default values*). Type
 - **Pictures** of the *Align* and *Alignment* values, in the rows and in the drop-down lists.
 - **Readable values**: *Constraints* shows its four numbers, *Font* its name and size in that font, and the drop-down list of *Font.Name* shows each name in its own font.
 - **Unicode values**: a string property takes any character, and WideString properties (TNT controls, ADO's ConnectionString) are shown and edited in Unicode.
+- **Spelling**: misspelled words of the Caption, Hint, Text, Title and DisplayLabel values get a blue wavy underline (*Captions, hints and texts in the Object Inspector* on the Spelling page of Editor Options). The Spelling submenu of the context menu offers the fixes of the selected value's words (see [[spelling]]).
 
 # Context menu
 
 | Command | Description |
 |---|---|
+| Spelling | The fixes of the selected value's misspelled words: Windows' suggestions, Add to dictionary, Ignore. Shown only while the value has misspelled words. |
 | View | Shows or hides the properties of a category. *All* shows every category, *None* hides them all, *Toggle* swaps the shown and the hidden ones. Ctrl+click a category to show it alone, Ctrl+Shift+click to show all others. |
 | Arrange | *by Category* groups the properties under their categories; *by Name* lists them alphabetically. |
 | Revert to inherited | Gives the selected property of an inherited form the value it has in the ancestor form. |
@@ -223,7 +225,7 @@ Its context menu has these commands. Add and Delete are named for the node under
 @link env_components Components page
 @f1 TSdComponentBar
 
-Choose View|Components to display the Components view. It takes the place of Delphi 7's Component palette: it lists the installed components of one palette page, or of all of them, and puts them on the form being designed.
+Choose View|Components to display the Components view. It takes the place of Delphi 6's Component palette: it lists the installed components of one palette page, or of all of them, and puts them on the form being designed.
 
 # Finding a component
 
@@ -259,7 +261,7 @@ The tool bar is hidden at first: choose *Tool Bar* in the view's menu, or check 
 | Sort | By Name, Last Used First, Most Used First or In Palette Order; Match Anywhere filters the names that hold the text anywhere, otherwise those that begin with it. |
 | Tool Bar | Shows the tool bar at the top of the view. |
 | Letter Bar | Shows the letters beside the list. Its own menu puts it at the left or right. |
-| Classic Look | Draws the icons on Delphi 7's raised tiles, on the dialog colour. |
+| Classic Look | Draws the icons on Delphi 6's raised tiles, on the dialog colour. |
 | Reset Usage Statistics... | Forgets how often and when the components were added. |
 | Configure Palette... | Opens the Palette page of Environment Options, which arranges the categories and their components. |
 | Properties | Opens the Components page of Environment Options. |
@@ -307,7 +309,7 @@ A right click chooses the node under the mouse first.
 | Remove Project | Takes the selected project out of the group, after asking. |
 | Status Bar | Shows the file of the selected node at the foot of the view. |
 
-When the active project is removed, the group's first loaded project becomes active, as in Delphi 7.
+When the active project is removed, the group's first loaded project becomes active, as in Delphi 6.
 
 @topic packages_beside_group
 @title Packages beside the project group
@@ -315,13 +317,13 @@ When the active project is removed, the group's first loaded project becomes act
 @see project_manager; package_editor
 @link project_manager Project Manager window
 
-As in Delphi 7, a package can be open beside the project group: the group, its projects and their files stay as they are, and the package is not one of the group's projects. Several packages can be open at once, each in its own package editor.
+As in Delphi 6, a package can be open beside the project group: the group, its projects and their files stay as they are, and the package is not one of the group's projects. Several packages can be open at once, each in its own package editor.
 
 File|Open, File|Open Project, File|Reopen, File|New|Package and the *Edit* button of the Packages page of Project Options open a package beside the open group. Without a group, a package opens as the project of a group of its own.
 
 - The Project Manager lists such packages after the group. One that opens becomes the active project: bold in the Project Manager, in the main window's title, and the Project menu and code insight work with it. A double click or *Activate* makes any project active again.
 - *Remove Project* on such a package closes it. Closing its package editor closes it too, after asking about its unsaved pages.
-- The editor of a package of the group only hides when you close it; *Package Editor* in the Project Manager's menu, or View|Package Editor for the active package, shows it again.
+- The editor of a package of the group only hides when you close it; *Package Editor* in the Project Manager's menu, or View|Project Windows|Package Editor for the active package, shows it again.
 - The project desktop keeps the packages beside the group with their editors and opens them again.
 - Add Existing Project on a package beside the group moves it into the group.
 
@@ -331,7 +333,7 @@ File|Open, File|Open Project, File|Reopen, File|New|Package and the *Edit* butto
 @see packages_beside_group; project_manager; prj_packages
 @f1 TSdPackageView
 
-The package editor shows a package: the units of its *contains* clause and the packages of its *requires* clause, with their folders in the *Path* column. Each open package has its own package editor, a view of the main window that floats at first. Its caption is *Package - X.dpk*. Choose View|Package Editor to show the active package's editor. A package is a library of units that programs and the IDE load at run time; a design package also registers components, property editors and experts in the IDE.
+The package editor shows a package: the units of its *contains* clause and the packages of its *requires* clause, with their folders in the *Path* column. Each open package has its own package editor, a view of the main window that floats at first. Its caption is *Package - X.dpk*. Choose View|Project Windows|Package Editor to show the active package's editor. A package is a library of units that programs and the IDE load at run time; a design package also registers components, property editors and experts in the IDE.
 
 A double click or Enter opens a unit, with its form in the designer; Del removes the selected item.
 
@@ -351,7 +353,7 @@ The context menu also has *Open*, *Build*, *View Source* and *Status Bar*, which
 @see res_image_editor; res_string_table; res_text_editor; res_hex_editor; res_properties
 @f1 TSdResourceView
 
-Choose View|Resources to display the Resources view. It lists the resources of the active project's `.res` file - the file `{$R *.res}` links - in folders by kind: Bitmap, Icon, Cursor, String Table, Version, Manifest, RCDATA and other types. *Details* gives a bitmap's size and colours, an icon's or cursor's image sizes, the number of strings or the file version.
+Choose View|Project Windows|Resources to display the Resources view. It lists the resources of the active project's `.res` file - the file `{$R *.res}` links - in folders by kind: Bitmap, Icon, Cursor, String Table, Version, Manifest, RCDATA and other types. *Details* gives a bitmap's size and colours, an icon's or cursor's image sizes, the number of strings or the file version.
 
 | Button | Description |
 |---|---|
@@ -565,7 +567,7 @@ The view reads type libraries; it does not edit them. To make a unit of a regist
 
 Choose Project|Options (Shift+Ctrl+F11) to change the options of the active project. The command opens the Options dialog box with one section, Project Options: its pages are in the tree at the left, and the page chosen is shown at the right under its title. The dialog's caption names the program, such as *Project Options for Project1.exe*, and the active build configuration when the project has configurations of its own: the Compiler, Compiler Messages, Linker and Directories/Conditionals pages belong to it ([[build_configurations]]). Component|Install Packages opens it at the Packages page.
 
-The pages are those of Delphi 7, and D6 Studio's own options sit on the page that holds related ones:
+The pages are those of Delphi 6, and D6 Studio's own options sit on the page that holds related ones:
 
 | Page | Description |
 |---|---|
@@ -580,7 +582,7 @@ The pages are those of Delphi 7, and D6 Studio's own options sit on the page tha
 
 Check *Default* below the pages to make the options the default of new projects. Without a project open, the dialog edits the default options (*Default Project Options*).
 
-The options are kept in the project's `.dof` file with Delphi 7's keys, so Delphi 7 reads them; D6 Studio's own options are in a section of their own there.
+The options are kept in the project's `.dof` file with Delphi 6's keys, so Delphi 6 reads them; D6 Studio's own options are in a section of their own there.
 
 @topic prj_forms
 @title Forms
@@ -623,7 +625,7 @@ Use the Application page of Project Options to set the program's title, icon and
 | Option | Description |
 |---|---|
 | Target file extension | An extension for the compiled file other than the usual one, such as `ocx` or `cpl` for a library. Empty: `.exe`, `.dll` or `.bpl`. |
-| Target platform | 32-bit Windows, built by Delphi 7's dcc32 (the default), or 64-bit Windows, built by the dcc64 of an installed RAD Studio. See [[target_platform]]. |
+| Target platform | 32-bit Windows, built by Delphi 6's dcc32 (the default), or 64-bit Windows, built by the dcc64 of an installed RAD Studio. See [[target_platform]]. |
 | Target Windows | The Windows a Win32 program is for: Windows 10 1903 or later (UTF-8 code page, the default), Windows Vista or later, or Windows XP or later. See [[target_windows]]. |
 | DPI awareness | What the program's manifest says about the display scale: Unaware, System aware, Per monitor, or Per monitor V2 (the default). See [[dpi_awareness]]. |
 | Execution level | The rights the program asks for when it starts: As invoker (the default), Highest available, or Require administrator. See [[program_manifest]]. |
@@ -709,7 +711,7 @@ The choices are written into the project's options, so that the compiler gets th
 @link project_options Project options
 @f1 TProjOptionsFrame.tsLinker
 
-Use the Linker page of Project Options to set what the linker writes besides the program file and how the program file is laid out. *Modern program header* and *Report unhandled exceptions* are D6 Studio's own; the other options are those of Delphi 7.
+Use the Linker page of Project Options to set what the linker writes besides the program file and how the program file is laid out. *Modern program header* and *Report unhandled exceptions* are D6 Studio's own; the other options are those of Delphi 6.
 
 # Map file
 
@@ -738,7 +740,7 @@ A map file is a text file beside the program that lists where the code of each u
 |---|---|
 | Generate console application | The program is a console program: Windows gives it a console window, and Write and ReadLn work with it. Same as `{$APPTYPE CONSOLE}`. |
 | Include TD32 debug info | The debug information of the units goes into the program file itself, in the format external debuggers and profilers read. The file gets much larger. |
-| Include remote debug symbols | A `.rsm` file of symbols is written beside the program, for Delphi 7's remote debugger. D6 Studio's remote debugging reads the debug information of the program here and does not need it. |
+| Include remote debug symbols | A `.rsm` file of symbols is written beside the program, for Delphi 6's remote debugger. D6 Studio's remote debugging reads the debug information of the program here and does not need it. |
 | Modern program header (DEP, ASLR) | Gives a Win32 program a current program header after it is linked: Windows version 6.0, DEP, ASLR, terminal-server aware and its checksum. On by default. See [[modern_header]]. |
 | Report unhandled exceptions | A Win32 program writes a report of an exception nothing handled - its stacks with routines and source lines, its modules, the system - beside itself and shows the error. Off by default. See [[exception_reports]]. |
 
@@ -829,7 +831,7 @@ Use the Packages page of Project Options to choose the design packages the IDE l
 
 # Design packages
 
-Design packages bring components, property editors and experts into the IDE. The list holds the installed design packages by their descriptions; a checked one is loaded. The file of the selected package is shown below the list. The list is Delphi 7's own: a package installed in Delphi 7 or in D6 Studio is installed in both.
+Design packages bring components, property editors and experts into the IDE. The list holds the installed design packages by their descriptions; a checked one is loaded. The file of the selected package is shown below the list. The list is Delphi 6's own: a package installed in Delphi 6 or in D6 Studio is installed in both.
 
 | Button | Description |
 |---|---|
@@ -863,7 +865,7 @@ The changes take effect at once: a checked package is loaded, an unchecked one u
 | Windows Vista or later (system code page) | The program runs in the system code page, and the sources go to the compiler in it. |
 | Windows XP or later (system code page, program header 5.1) | As Vista, and the modern program header gets version 5.1, which Windows XP loads. |
 
-A program in the UTF-8 code page is compiled by the UTF-8 compiler that Setup puts beside Delphi 7's dcc32, so that resource strings and WideString literals keep their characters. In UTF-8 an AnsiString holds UTF-8: `Length` counts bytes. See [[modern_rtl]].
+A program in the UTF-8 code page is compiled by the UTF-8 compiler that Setup puts beside Delphi 6's dcc32, so that resource strings and WideString literals keep their characters. In UTF-8 an AnsiString holds UTF-8: `Length` counts bytes. See [[modern_rtl]].
 
 The option is greyed for Win64, whose programs are Unicode already; a library or a package runs in the code page of the program that loads it.
 
@@ -917,7 +919,7 @@ A program whose source does not link `{$R *.res}` gets no manifest from D6 Studi
 @see prj_linker; target_windows
 @link prj_linker Linker page
 
-*Modern program header (DEP, ASLR)* on the Linker page of Project Options gives a Win32 program a current program header after it is linked. Delphi 7's linker writes the header of a program for Windows NT 4, and Windows treats such a program as one of before Vista. With the option, which is on by default, D6 Studio sets:
+*Modern program header (DEP, ASLR)* on the Linker page of Project Options gives a Win32 program a current program header after it is linked. Delphi 6's linker writes the header of a program for Windows NT 4, and Windows treats such a program as one of before Vista. With the option, which is on by default, D6 Studio sets:
 
 - the Windows version 6.0 (5.1 when *Target Windows* is Windows XP);
 - DEP: Windows does not run code from data memory;
@@ -927,7 +929,7 @@ A program whose source does not link `{$R *.res}` gets no manifest from D6 Studi
 
 *Large address aware* is not set. The option is for programs only, not libraries or packages.
 
-Note: Turn the option off for a program that runs code from data memory - its own code or a unit's that makes code at run time. Delphi 7's VCL and the modernized RTL are safe with DEP.
+Note: Turn the option off for a program that runs code from data memory - its own code or a unit's that makes code at run time. Delphi 6's VCL and the modernized RTL are safe with DEP.
 
 @topic exception_reports
 @title Exception reports
@@ -937,7 +939,7 @@ Note: Turn the option off for a program that runs code from data memory - its ow
 
 *Report unhandled exceptions* on the Linker page of Project Options makes a Win32 program you build write a report when an exception reaches the top without a handler of its own: in a form's event, in the main block of a console program, or in a thread started with BeginThread. The option is off by default; it is not for libraries or packages.
 
-D6 Studio adds the code to the program when it compiles it. Your project source does not change, and Delphi 7 builds the project without it.
+D6 Studio adds the code to the program when it compiles it. Your project source does not change, and Delphi 6 builds the project without it.
 
 The report holds:
 - the time, the program, its version, and the exception with its address and thread;
@@ -965,10 +967,10 @@ Note: A program that sets its own Application.OnException, or has a TApplication
 
 | Option | Description |
 |---|---|
-| 32-bit Windows (Win32) - Delphi 7 dcc32 | The default: Delphi 7's compiler, RTL and VCL. |
+| 32-bit Windows (Win32) - Delphi 6 dcc32 | The default: Delphi 6's compiler, RTL and VCL. |
 | 64-bit Windows (Win64) - RAD Studio dcc64 | The dcc64 of the newest RAD Studio installed (Delphi XE2 or later), with that RAD Studio's RTL and VCL. |
 
-Delphi 7 has no 64-bit compiler, so a Win64 program is built against RAD Studio's units: Delphi 7's unit names are found through its unit scopes, and string is a Unicode string there. The program and its units go to a subfolder `Win64` of the output folders. Run starts a Win64 program without the debugger, which is a 32-bit debugger. Without RAD Studio a Win64 compile fails with a message that says so.
+Delphi 6 has no 64-bit compiler, so a Win64 program is built against RAD Studio's units: Delphi 6's unit names are found through its unit scopes, and string is a Unicode string there. The program and its units go to a subfolder `Win64` of the output folders. Run starts a Win64 program without the debugger, which is a 32-bit debugger. Without RAD Studio a Win64 compile fails with a message that says so.
 
 @topic build_configurations
 @title Build configurations
@@ -993,7 +995,7 @@ These act on the project you right-clicked, whether it is the active project or 
 Project|Options edits the active configuration: its caption names it, such as *Project Options for Project1.exe - Release configuration*.
 
 # Switching configurations
-The active configuration's options are the project's: Delphi 7 reads them from the project's `.dof` file as always, and compiles the project as D6 Studio does. The other configurations are kept in sections of their own in the same file, which Delphi 7 ignores.
+The active configuration's options are the project's: Delphi 6 reads them from the project's `.dof` file as always, and compiles the project as D6 Studio does. The other configurations are kept in sections of their own in the same file, which Delphi 6 ignores.
 
 Each compile names the configuration: in the status bar (*Compiling Project1.exe (Release)...*, *Done (Release)*) and in the first line of Messages.
 
@@ -1050,7 +1052,7 @@ The ... button of a search path, the debug source path, the library or browsing 
 | Add | Adds the text of the box at the end, unless the list has it already. |
 | Delete | Deletes the selected entry. |
 | Delete Invalid Paths | Deletes every folder that does not exist. |
-| Make Relative | Makes the selected folder relative to the project's folder, or `$(DELPHI)\...` when it lies in Delphi 7's folder. |
+| Make Relative | Makes the selected folder relative to the project's folder, or `$(DELPHI)\...` when it lies in Delphi 6's folder. |
 | Make Absolute | Makes the selected folder a full name; `$(DELPHI)` is kept. |
 | Edit as text | Shows the list as text, one entry per line, to edit it as a whole; uncheck it to see the list again. |
 
@@ -1065,7 +1067,7 @@ Choose Tools|Environment Options to change how the IDE behaves. The command open
 
 The tree at the left holds the sections - Environment Options, Editor Options, Debugger Options, Formatter Options - with their pages under each; a section's node shows its first page. The page chosen is shown at the right under its title. OK applies the changes of every section; Cancel drops them. Project|Options opens the same dialog with Project Options only.
 
-The pages of Environment Options are those of Delphi 7, and D6 Studio's own options sit on the page that holds related ones:
+The pages of Environment Options are those of Delphi 6, and D6 Studio's own options sit on the page that holds related ones:
 
 | Page | Description |
 |---|---|
@@ -1081,7 +1083,7 @@ The pages of Environment Options are those of Delphi 7, and D6 Studio's own opti
 | [[env_components]] | The Components view. |
 | [[env_metrics]] | The code metrics. |
 
-D6 Studio keeps its options in `D6Studio.ini` beside `D6Studio.exe`, except what it shares with Delphi 7: the installed packages and experts, the library, the environment variables and the palette's arrangement are Delphi 7's own. Tools|Import Delphi 7 Settings copies the rest of Delphi 7's options into D6 Studio's ([[import_settings]]).
+D6 Studio keeps its options in `D6Studio.ini` beside `D6Studio.exe`, except what it shares with Delphi 6: the installed packages and experts, the library, the environment variables and the palette's arrangement are Delphi 6's own. Tools|Import Delphi 6 Settings copies the rest of Delphi 6's options into D6 Studio's ([[import_settings]]).
 
 @topic env_preferences
 @title Preferences
@@ -1149,7 +1151,7 @@ The designers and the Object Inspector stay while a program runs: D6 Studio has 
 
 | Option | Description |
 |---|---|
-| Directory | A folder of Object Repository items shared by a team, which Delphi 7 reads. D6 Studio keeps the value and gives it to experts that ask for it; its own Object Repository is the one of Delphi 7's Bin folder. Browse... chooses the folder. |
+| Directory | A folder of Object Repository items shared by a team, which Delphi 6 reads. D6 Studio keeps the value and gives it to experts that ask for it; its own Object Repository is the one of Delphi 6's Bin folder. Browse... chooses the folder. |
 
 @topic env_designer
 @title Designer
@@ -1256,7 +1258,7 @@ Use the Palette page of Environment Options to arrange the pages of components a
 | Move Up, Move Down | Move the selected page or component one place. |
 | Default Pages | Puts back the arrangement the installed packages register. |
 
-The arrangement is Delphi 7's own: what you change here is the palette of Delphi 7 too. Components of packages D6 Studio does not load keep their places.
+The arrangement is Delphi 6's own: what you change here is the palette of Delphi 6 too. Components of packages D6 Studio does not load keep their places.
 
 @topic env_library
 @title Library
@@ -1270,12 +1272,12 @@ Use the Library page of Environment Options to set the folders every project sha
 
 | Option | Description |
 |---|---|
-| Library path | The folders the compiler searches for units after the project's own search path: Delphi 7's `Lib` and the folders of installed components. |
+| Library path | The folders the compiler searches for units after the project's own search path: Delphi 6's `Lib` and the folders of installed components. |
 | BPL output directory | Where a package's `.bpl` goes when its project names no folder. |
 | DCP output directory | Where a package's `.dcp` goes when its project names no folder. |
 | Browsing path | Folders of source files that the IDE searches but the compiler does not: code insight finds declarations there, and the debugger finds the source of units compiled elsewhere. |
 
-The ... buttons open a folder chooser or the [[path_list_editor]]. These settings are Delphi 7's own: a change here changes them in Delphi 7 too, and only the values you change are written.
+The ... buttons open a folder chooser or the [[path_list_editor]]. These settings are Delphi 6's own: a change here changes them in Delphi 6 too, and only the values you change are written.
 
 @topic env_explorer
 @title Explorer
@@ -1370,7 +1372,7 @@ Use the Environment Variables page of Environment Options to give the IDE enviro
 
 New..., Edit... and Add Override... open the [[variable_entry]].
 
-The overrides are Delphi 7's own: a change here changes them in Delphi 7 too.
+The overrides are Delphi 6's own: a change here changes them in Delphi 6 too.
 
 @topic env_components
 @title Components
@@ -1386,7 +1388,7 @@ Use the Components page of Environment Options to set the look and the behaviour
 
 | Check box | When checked |
 |---|---|
-| Classic look (Component Bar's) | Draws the icons on Delphi 7's raised tiles, on the dialog colour. On by default. |
+| Classic look (Component Bar's) | Draws the icons on Delphi 6's raised tiles, on the dialog colour. On by default. |
 | Show the category under each name | Shows each component's category under its name. On by default. |
 | Show the tool bar | Shows the view's tool bar. Off by default. |
 | Show the letter bar | Shows the letters beside the list. On by default. |
@@ -1649,7 +1651,7 @@ The dialog has two tabs, which share the unit and its search path.
 |---|---|
 | Unit file name | The unit (`.pas`) that holds the component and its Register procedure. It must exist. Browse... chooses it. |
 | Search path | The search path the package gets; the unit's folder is added to it when the package lies elsewhere. Choosing a package fills in its present search path. |
-| Package file name | The package (`.dpk`) the unit goes into. The list offers the packages used with this dialog before, the active project when it is a package, and Delphi 7's package for user components (`dclusr.dpk` in its `Lib` folder). Browse... chooses another. |
+| Package file name | The package (`.dpk`) the unit goes into. The list offers the packages used with this dialog before, the active project when it is a package, and Delphi 6's package for user components (`dclusr.dpk` in its `Lib` folder). Browse... chooses another. |
 | Package description | The description of the chosen package. |
 
 # Into new package
@@ -1663,7 +1665,7 @@ The dialog has two tabs, which share the unit and its search path.
 
 When you choose OK, D6 Studio writes the new package (requiring rtl and vcl), opens the package in the project group as the active project and shows its package editor, adds the unit to its contains clause, and asks whether to build and install it. Installed, the package's components appear in the Components view.
 
-Note: When Delphi 7 is installed under Program Files, Windows lets only an administrator write into its `Lib` folder. D6 Studio says so when the package's folder takes no files; choose a package in a folder of your own instead.
+Note: When Delphi 6 is installed under Program Files, Windows lets only an administrator write into its `Lib` folder. D6 Studio says so when the package's folder takes no files; choose a package in a folder of your own instead.
 
 @topic package_add
 @title Add dialog box
@@ -1686,7 +1688,7 @@ Choose *Add* in a package editor's tool bar or context menu to add to its packag
 
 | Option | Description |
 |---|---|
-| Package name | A package to add to the requires clause, by name, such as `vcl` or `designide`. Browse... chooses its `.dcp` file, in Delphi 7's `Lib` folder at first; the folder of a file you choose is added to the search path. |
+| Package name | A package to add to the requires clause, by name, such as `vcl` or `designide`. Browse... chooses its `.dcp` file, in Delphi 6's `Lib` folder at first; the folder of a file you choose is added to the search path. |
 | Search path | The package's search path. |
 
 # New Component
@@ -1709,7 +1711,8 @@ Use the Import Type Library dialog box to write a Pascal unit for a COM type lib
 
 | Option | Description |
 |---|---|
-| The list | Import Type Library: the type libraries registered in Windows, with their versions, and the files you added. Import ActiveX: the registered ActiveX controls. The file of the selected entry is shown under the list. |
+| Filter box | Type part of a name to keep only the entries that contain it, those that begin with it first. * and ? work as wildcards. The Up, Down, Page Up and Page Down keys move in the list while you type. |
+| The list | Import Type Library: the type libraries registered in Windows, with their versions, and the files you added. Import ActiveX: the registered ActiveX controls. The file of the selected entry is shown under the list. Double-click an entry to create its unit, as Create Unit does. |
 | Add... | Adds a type library from a file (`.tlb`, `.olb`, `.dll`, `.ocx`, `.exe`) to the list without registering it. D6 Studio remembers it for the next time. Import Type Library only. |
 | Remove | Takes a file you added off the list again. |
 | Class names | The classes the import will write for the selected entry. |
@@ -1733,7 +1736,7 @@ The import also writes the units of the type libraries the chosen one uses. When
 @link new_items New Items dialog box
 @f1 TRepositoryDlg
 
-Choose Tools|Repository... to arrange the Object Repository: the forms and projects that File|New|Other... offers for reuse, on pages. D6 Studio shares the repository with Delphi 7: what you change here is the repository of both.
+Choose Tools|Repository... to arrange the Object Repository: the forms and projects that File|New|Other... offers for reuse, on pages. D6 Studio shares the repository with Delphi 6: what you change here is the repository of both.
 
 | Option | Description |
 |---|---|
@@ -1792,7 +1795,7 @@ A component template is a group of components, with their properties and the way
 | Palette page | The page, and category of the Components view, the template goes on. Templates at first. |
 | Palette Icon | The icon of the template, at first the icon of the first selected component. Change... chooses a bitmap file (`.bmp`) instead. |
 
-The template is saved into Delphi 7's file of component templates, which D6 Studio shares: Delphi 7 offers it on its palette too. Adding the template to a form puts copies of its components there, as they were when you saved it.
+The template is saved into Delphi 6's file of component templates, which D6 Studio shares: Delphi 6 offers it on its palette too. Adding the template to a form puts copies of its components there, as they were when you saved it.
 
 @topic variable_entry
 @title New User Variable dialog box

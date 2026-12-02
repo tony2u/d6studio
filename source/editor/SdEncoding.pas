@@ -83,6 +83,8 @@ function IdeToSystemFile(const Text: string): string;
 { text of the IDE (IdeEncoding) <-> editor text of encoding E (search strings, the To-Do List ...) }
 function AnsiToEditor(const S: string; const E: TSdEncoding): string;
 function EditorToAnsi(const S: string; const E: TSdEncoding): string;
+{ the code page of the editor text of encoding E: UTF-8 for the Unicode encodings, else E's own }
+function EditorCodePage(const E: TSdEncoding): Integer;
 { editor text of encoding E in UTF-16 (for Unicode display) }
 function EditorToWide(const S: string; const E: TSdEncoding): WideString;
 { the GDI character set that shows a code page (Scintilla's SCI_STYLESETCHARACTERSET); Unknown
@@ -496,8 +498,8 @@ begin
   Res := Text;
   Result := True;
   { the editor text of a Unicode encoding is UTF-8 }
-  if IsUnicodeEncoding(A) then FromCP := CP_UTF8 else FromCP := A.CodePage;
-  if IsUnicodeEncoding(B) then ToCP := CP_UTF8 else ToCP := B.CodePage;
+  FromCP := EditorCodePage(A);
+  ToCP := EditorCodePage(B);
   if FromCP = ToCP then Exit;
   W := ToWide(Text, FromCP, Result);
   if Result then Res := FromWide(W, ToCP, Lost, Result);
@@ -549,9 +551,14 @@ begin
   if not ConvertText(S, E, IdeEncoding, Result, Lost) then Result := S;
 end;
 
+function EditorCodePage(const E: TSdEncoding): Integer;
+begin
+  if IsUnicodeEncoding(E) then Result := CP_UTF8 else Result := E.CodePage;
+end;
+
 function EditorToWide(const S: string; const E: TSdEncoding): WideString;
 begin
-  if IsUnicodeEncoding(E) then Result := ToWide(S, CP_UTF8) else Result := ToWide(S, E.CodePage);
+  Result := ToWide(S, EditorCodePage(E));
 end;
 
 end.

@@ -213,9 +213,7 @@ procedure TGitDiffView.InitLook;
 begin
   KitUseIdeFont(Self);
   KitBitmapIcons(Actions, [DiffBar], [DiffMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
-  KitFlatToolBar(DiffBar);
-  KitFrameBar(TopBar, DiffBar);
-  KitFlatFrame(DiffList);
+  KitFrameView(TopBar, DiffBar, DiffList, []);
   FitRows;
   DiffList.DoubleBuffered := True;
 end;

@@ -54,6 +54,8 @@
 2 Edit|Quick Fix=quick_fixes
 2 Code inspections=code_inspections
 2 Unused code=unused_code
+2 Spelling=spelling
+2 Project|Check Spelling=check_spelling
 1 Searching and messages
 2 Find in Files dialog box=find_in_files
 2 Find Text dialog box=find_text
@@ -73,6 +75,7 @@
 2 Highlighting=ed_highlighting
 2 Typing=ed_typing
 2 Inspections=ed_inspections
+2 Spelling=ed_spelling
 2 Code Templates dialog box=code_templates_dialog
 2 Add Code Template dialog box=add_code_template
 1 Refactoring

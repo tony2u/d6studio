@@ -69,6 +69,6 @@ The text is Windows-1252: characters beyond it (Greek, CJK, emoji) cannot be sho
 ## Style
 
 Write as Delphi 7's help does: a topic opens with what the thing is for and how to reach it ("Choose
-View|File Explorer to display the File Explorer."), menu paths as `View|File Explorer` (the vertical
+View|Project Windows|File Explorer to display the File Explorer."), menu paths as `View|Project Windows|File Explorer` (the vertical
 bar, no spaces), dialog boxes as "the Xxx dialog box", options in tables with their exact captions,
 procedures as "To do something:" followed by numbered steps. Present tense, second person, no marketing.

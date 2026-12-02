@@ -13,15 +13,6 @@ object GitHistoryView: TGitHistoryView
   OldCreateOrder = False
   PixelsPerInch = 96
   TextHeight = 15
-  object Splitter: TSplitter
-    Left = 0
-    Top = 292
-    Width = 632
-    Height = 3
-    Cursor = crVSplit
-    Align = alBottom
-    MinSize = 60
-  end
   object TopBar: TPanel
     Left = 0
     Top = 0
@@ -101,11 +92,11 @@ object GitHistoryView: TGitHistoryView
       end
     end
   end
-  object ListPanel: TPanel
+  object Body: TPanel
     Left = 0
     Top = 24
     Width = 632
-    Height = 268
+    Height = 443
     Align = alClient
     BevelOuter = bvNone
     BorderStyle = bsSingle
@@ -113,104 +104,122 @@ object GitHistoryView: TGitHistoryView
     Ctl3D = False
     ParentCtl3D = False
     TabOrder = 1
-    OnResize = ListPanelResize
-    object CommitList: TListView
+    object Splitter: TSplitter
       Left = 0
-      Top = 0
-      Width = 630
-      Height = 266
-      Align = alClient
-      BorderStyle = bsNone
-      Columns = <
-        item
-          Caption = 'Message'
-          Width = 340
-        end
-        item
-          Caption = 'Author'
-          Width = 120
-        end
-        item
-          Caption = 'Date'
-          Width = 108
-        end
-        item
-          Caption = 'Commit'
-          Width = 60
-        end>
-      HideSelection = False
-      OwnerData = True
-      ReadOnly = True
-      RowSelect = True
-      PopupMenu = CommitMenu
-      TabOrder = 0
-      ViewStyle = vsReport
-      OnCustomDrawItem = CommitListCustomDrawItem
-      OnData = CommitListData
-      OnDblClick = CommitListDblClick
-      OnKeyDown = ListKeyDown
-      OnSelectItem = CommitListSelectItem
+      Top = 267
+      Width = 632
+      Height = 4
+      Cursor = crVSplit
+      Align = alBottom
+      MinSize = 60
     end
-  end
-  object DetailPanel: TPanel
-    Left = 0
-    Top = 295
-    Width = 632
-    Height = 170
-    Align = alBottom
-    BevelOuter = bvNone
-    Color = clBtnFace
-    TabOrder = 2
-    object InfoPanel: TPanel
+    object ListPanel: TPanel
       Left = 0
       Top = 0
       Width = 632
-      Height = 72
-      Align = alTop
+      Height = 267
+      Align = alClient
       BevelOuter = bvNone
-      BorderStyle = bsSingle
-      BorderWidth = 4
       Color = clWindow
       Ctl3D = False
       ParentCtl3D = False
-      TabOrder = 0
-      object InfoMemo: TMemo
-        Left = 4
-        Top = 4
-        Width = 622
-        Height = 62
+      TabOrder = 1
+      OnResize = ListPanelResize
+      object CommitList: TListView
+        Left = 0
+        Top = 0
+        Width = 632
+        Height = 267
         Align = alClient
         BorderStyle = bsNone
+        Columns = <
+          item
+            Caption = 'Message'
+            Width = 340
+          end
+          item
+            Caption = 'Author'
+            Width = 120
+          end
+          item
+            Caption = 'Date'
+            Width = 108
+          end
+          item
+            Caption = 'Commit'
+            Width = 60
+          end>
+        HideSelection = False
+        OwnerData = True
         ReadOnly = True
-        ScrollBars = ssVertical
+        RowSelect = True
+        PopupMenu = CommitMenu
         TabOrder = 0
+        ViewStyle = vsReport
+        OnCustomDrawItem = CommitListCustomDrawItem
+        OnData = CommitListData
+        OnDblClick = CommitListDblClick
+        OnKeyDown = ListKeyDown
+        OnSelectItem = CommitListSelectItem
       end
     end
-    object Gap: TPanel
+    object DetailPanel: TPanel
       Left = 0
-      Top = 72
+      Top = 271
       Width = 632
-      Height = 2
-      Align = alTop
+      Height = 170
+      Align = alBottom
       BevelOuter = bvNone
-      Color = clBtnFace
-      TabOrder = 1
-    end
-    object FilesList: TListBox
-      Left = 0
-      Top = 74
-      Width = 632
-      Height = 96
-      Style = lbVirtualOwnerDraw
-      Align = alClient
-      Ctl3D = False
-      ItemHeight = 19
-      ParentCtl3D = False
-      PopupMenu = FilesMenu
+      Color = clWindow
       TabOrder = 2
-      OnDblClick = FilesListDblClick
-      OnDrawItem = FilesListDrawItem
-      OnKeyDown = ListKeyDown
+      object InfoPanel: TPanel
+        Left = 0
+        Top = 0
+        Width = 632
+        Height = 72
+        Align = alTop
+        BevelOuter = bvNone
+        BorderWidth = 4
+        Color = clWindow
+        Ctl3D = False
+        ParentCtl3D = False
+        TabOrder = 0
+        object InfoMemo: TMemo
+          Left = 4
+          Top = 4
+          Width = 624
+          Height = 64
+          Align = alClient
+          BorderStyle = bsNone
+          ReadOnly = True
+          ScrollBars = ssVertical
+          TabOrder = 0
+        end
+      end
+      object Gap: TPaintBox
+        Left = 0
+        Top = 72
+        Width = 632
+        Height = 4
+        Align = alTop
+      end
+      object FilesList: TListBox
+        Left = 0
+        Top = 76
+        Width = 632
+        Height = 94
+        Style = lbVirtualOwnerDraw
+        Align = alClient
+        BorderStyle = bsNone
+        Ctl3D = False
+        ItemHeight = 19
+        ParentCtl3D = False
+        PopupMenu = FilesMenu
+        TabOrder = 2
+        OnDblClick = FilesListDblClick
+        OnDrawItem = FilesListDrawItem
+        OnKeyDown = ListKeyDown
+      end
     end
   end
   object StatusPanel: TPanel
@@ -221,7 +230,7 @@ object GitHistoryView: TGitHistoryView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    TabOrder = 3
+    TabOrder = 2
     DesignSize = (
       632
       21)

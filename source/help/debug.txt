@@ -427,7 +427,7 @@ Choose a visualizer in the list to read below it what it shows. [[debug_visualiz
 @f1 TLeaksView
 @see leaks_record_stacks; debugger; prj_compiler
 
-Choose View|Debug Windows|Memory Leaks to display the Memory Leaks window. When a program run under the debugger ends, FastMM4's report of the memory it did not free appears here instead of in a message box. The window comes forward when a report arrives, and its tab is red while it holds leaks. A new run clears it.
+Choose View|Analysis Windows|Memory Leaks to display the Memory Leaks window. When a program run under the debugger ends, FastMM4's report of the memory it did not free appears here instead of in a message box. The window comes forward when a report arrives, and its tab is red while it holds leaks. A new run clears it.
 
 The list shows a report for each module that leaked, and under it what leaked: the classes of the objects, strings, and other memory (memory from `GetMem`, records, dynamic arrays), with medium and large blocks in a row of their own. Point at a row's name to read what it holds.
 
@@ -480,7 +480,7 @@ Note: Record Stacks is refused for a package (its blocks leak in the program tha
 @f1 TDiagToolsView
 @see debugger; dbg_general; profiler; memory_leaks
 
-Choose View|Debug Windows|Diagnostic Tools to display the Diagnostic Tools window. It shows how much of the processor and of the memory a program uses while it runs. It follows every program the IDE starts on this computer: with Run under the debugger, Run|Attach to Process, Run|Run Without Debugging, Run|Profile, and the test runs of the Test Explorer. Each new program begins a new session.
+Choose View|Analysis Windows|Diagnostic Tools to display the Diagnostic Tools window. It shows how much of the processor and of the memory a program uses while it runs. It follows every program the IDE starts on this computer: with Run under the debugger, Run|Attach to Process, Run|Run Without Debugging, Run|Profile, and the test runs of the Test Explorer. Each new program begins a new session.
 
 The window shows while the debugger runs when the Debug Layout desktop is the debug desktop (see [[desktops]]); a run does not bring it forward otherwise, and while it is closed it still follows the runs. The first time, it opens docked in a column of its own at the right edge of the main window, as high as the window, beside the Project Manager and the Components window; you can dock it elsewhere like any other window. A program that runs on another computer (remote debugging) cannot be measured.
 
@@ -538,7 +538,7 @@ Note: The program is built with Run's debug information, which names its routine
 @f1 TProfilerView
 @see profiler; profiler_flame; profiler_heat; profiler_compare
 
-Choose View|Debug Windows|Profiler to display the Profiler window. It shows a profile four ways; choose one on its tool bar or context menu:
+Choose View|Analysis Windows|Profiler to display the Profiler window. It shows a profile four ways; choose one on its tool bar or context menu:
 
 | Item | Meaning |
 |---|---|
@@ -718,7 +718,7 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 | Settings | Opens the AI Assistant Settings dialog box. |
 | Send | Sends the message. |
 
-The box at the right end of the tool bar chooses the provider and model of the next message; the whole conversation goes to the one you choose.
+The text at the right end of the tool bar shows the provider and model of the next message. Click it to choose another: its menu lists the providers, each with its model, the one in use checked, and **Settings**. The whole conversation goes to the one you choose. While the assistant works, the text is not clickable.
 
 # What the assistant can do
 
@@ -818,7 +818,7 @@ To use a list of your own:
 
 1. Choose **Settings** in the AI Assistant window.
 2. Choose **Edit the list**. The settings are saved, the file `%LOCALAPPDATA%\D7AiHarness\providers.json` is made from the list the assistant came with, and it opens in the Code editor.
-3. Change it and save it. The provider box and Settings show the change at once; a chat takes it at its next message.
+3. Change it and save it. The provider menu and Settings show the change at once; a chat takes it at its next message.
 
 While that file is there it is the list, in place of the one the assistant came with. Delete it to go back. A file that is not valid JSON, or an entry that cannot be used, is reported in a message box.
 

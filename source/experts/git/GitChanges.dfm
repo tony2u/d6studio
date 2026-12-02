@@ -13,15 +13,6 @@ object GitChangesView: TGitChangesView
   OldCreateOrder = False
   PixelsPerInch = 96
   TextHeight = 15
-  object Splitter: TSplitter
-    Left = 0
-    Top = 94
-    Width = 352
-    Height = 3
-    Cursor = crVSplit
-    Align = alTop
-    MinSize = 40
-  end
   object TopBar: TPanel
     Left = 0
     Top = 0
@@ -147,109 +138,130 @@ object GitChangesView: TGitChangesView
       end
     end
   end
-  object MessagePanel: TPanel
+  object Body: TPanel
     Left = 0
     Top = 24
     Width = 352
-    Height = 70
-    Align = alTop
+    Height = 483
+    Align = alClient
     BevelOuter = bvNone
     BorderStyle = bsSingle
-    BorderWidth = 6
     Color = clWindow
     Ctl3D = False
     ParentCtl3D = False
     TabOrder = 1
-    object MessageMemo: TMemo
-      Left = 6
-      Top = 6
-      Width = 264
-      Height = 56
+    object Splitter: TSplitter
+      Left = 0
+      Top = 70
+      Width = 352
+      Height = 4
+      Cursor = crVSplit
+      Align = alTop
+      MinSize = 40
+    end
+    object MessagePanel: TPanel
+      Left = 0
+      Top = 0
+      Width = 352
+      Height = 70
+      Align = alTop
+      BevelOuter = bvNone
+      BorderWidth = 6
+      Color = clWindow
+      Ctl3D = False
+      ParentCtl3D = False
+      TabOrder = 1
+      object MessageMemo: TMemo
+        Left = 6
+        Top = 6
+        Width = 264
+        Height = 56
+        Align = alClient
+        BorderStyle = bsNone
+        TabOrder = 0
+        OnChange = MessageMemoChange
+        OnKeyDown = MessageMemoKeyDown
+      end
+      object CommitSide: TPanel
+        Left = 270
+        Top = 6
+        Width = 74
+        Height = 56
+        Align = alRight
+        BevelOuter = bvNone
+        Color = clWindow
+        TabOrder = 1
+        object CommitButton: TButton
+          Left = 2
+          Top = 0
+          Width = 72
+          Height = 26
+          Action = aCommit
+          TabOrder = 0
+        end
+        object AmendBox: TCheckBox
+          Left = 4
+          Top = 32
+          Width = 70
+          Height = 19
+          Caption = '&Amend'
+          TabOrder = 1
+          OnClick = AmendBoxClick
+        end
+      end
+    end
+    object ChangesList: TListBox
+      Left = 0
+      Top = 74
+      Width = 352
+      Height = 407
+      Style = lbVirtualOwnerDraw
       Align = alClient
       BorderStyle = bsNone
-      TabOrder = 0
-      OnChange = MessageMemoChange
-      OnKeyDown = MessageMemoKeyDown
+      Ctl3D = False
+      ItemHeight = 19
+      MultiSelect = True
+      ParentCtl3D = False
+      PopupMenu = ChangesMenu
+      TabOrder = 2
+      OnDblClick = ChangesListDblClick
+      OnDrawItem = ChangesListDrawItem
+      OnKeyDown = ChangesListKeyDown
+      OnMouseDown = ChangesListMouseDown
     end
-    object CommitSide: TPanel
-      Left = 270
-      Top = 6
-      Width = 74
-      Height = 56
-      Align = alRight
+    object EmptyPanel: TPanel
+      Left = 0
+      Top = 74
+      Width = 352
+      Height = 407
+      Align = alClient
       BevelOuter = bvNone
       Color = clWindow
-      TabOrder = 1
-      object CommitButton: TButton
-        Left = 2
-        Top = 0
-        Width = 72
+      Ctl3D = False
+      ParentCtl3D = False
+      TabOrder = 3
+      Visible = False
+      OnResize = EmptyPanelResize
+      DesignSize = (
+        352
+        407)
+      object EmptyLabel: TLabel
+        Left = 12
+        Top = 12
+        Width = 326
+        Height = 45
+        Anchors = [akLeft, akTop, akRight]
+        AutoSize = False
+        WordWrap = True
+      end
+      object EmptyButton: TButton
+        Left = 12
+        Top = 64
+        Width = 140
         Height = 26
-        Action = aCommit
+        Action = aInit
         TabOrder = 0
       end
-      object AmendBox: TCheckBox
-        Left = 4
-        Top = 32
-        Width = 70
-        Height = 19
-        Caption = '&Amend'
-        TabOrder = 1
-        OnClick = AmendBoxClick
-      end
-    end
-  end
-  object ChangesList: TListBox
-    Left = 0
-    Top = 97
-    Width = 352
-    Height = 408
-    Style = lbVirtualOwnerDraw
-    Align = alClient
-    Ctl3D = False
-    ItemHeight = 19
-    MultiSelect = True
-    ParentCtl3D = False
-    PopupMenu = ChangesMenu
-    TabOrder = 2
-    OnDblClick = ChangesListDblClick
-    OnDrawItem = ChangesListDrawItem
-    OnKeyDown = ChangesListKeyDown
-    OnMouseDown = ChangesListMouseDown
-  end
-  object EmptyPanel: TPanel
-    Left = 0
-    Top = 97
-    Width = 352
-    Height = 408
-    Align = alClient
-    BevelOuter = bvNone
-    BorderStyle = bsSingle
-    Color = clWindow
-    Ctl3D = False
-    ParentCtl3D = False
-    TabOrder = 3
-    Visible = False
-    OnResize = EmptyPanelResize
-    DesignSize = (
-      350
-      406)
-    object EmptyLabel: TLabel
-      Left = 12
-      Top = 12
-      Width = 326
-      Height = 45
-      Anchors = [akLeft, akTop, akRight]
-      AutoSize = False
-      WordWrap = True
-    end
-    object EmptyButton: TButton
-      Left = 12
-      Top = 64
-      Width = 140
-      Height = 26
-      Action = aInit
-      TabOrder = 0
     end
   end
   object StatusPanel: TPanel
@@ -260,7 +272,7 @@ object GitChangesView: TGitChangesView
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    TabOrder = 4
+    TabOrder = 2
     DesignSize = (
       352
       21)

@@ -50,6 +50,7 @@ type
     FHot: Integer;
     FSide: TUITabSide;
     FImages: TCustomImageList;
+    FAtEnd: Boolean;
     FLines: array[0..1] of Boolean;   // OuterLine, InnerLine
     FOnChange: TNotifyEvent;
     FOnTabPress: TNotifyEvent;
@@ -59,6 +60,7 @@ type
     function GetTabs: TStrings;
     procedure SetTabIndex(Value: Integer);
     procedure SetSide(Value: TUITabSide);
+    procedure SetAtEnd(Value: Boolean);
     procedure SetHot(Value: Integer);
     procedure InvalidateTab(Index: Integer);
     procedure TabsChanged(Sender: TObject);
@@ -98,6 +100,10 @@ type
       list: measured and painted again }
     procedure LooksChanged;
     property Side: TUITabSide read FSide write SetSide;   // where the strip lies next to the view
+    { the tabs at the strip's end - its right, or its foot when it is left or right of the view -, the
+      room before them empty; off (the default): from its start }
+    property AtEnd: Boolean read FAtEnd write SetAtEnd;
+    property PopupMenu;                           // a right click: after the tab under it is chosen
     property Images: TCustomImageList read FImages write SetImages;   // the tabs' icons (TabImage)
     { the views' flat line along the strip's outer edge (the side away from its view): a strip inside
       a view, between its content and the dock's tabs - the view's groups (the Watch List's, Messages') }
@@ -160,8 +166,7 @@ type
       one row), client coordinates; -1: none }
     function ArrowsLeft: Integer;
     { the tabs' height (TabHeight): comctl32's own less RowTrim, raised when the row would be lower
-      than MinHeight: what lies beside them in the row (Back / Forward, the open files' drop-down)
-      is as high as the row }
+      than MinHeight: what lies beside them in the row (Back / Forward) is as high as the row }
     procedure FitRowHeight(MinHeight: Integer);
     { the room comctl32 leaves before a row's first tab (2 px), measured with the height by
       FitRowHeight - not scrolled then -; 0 before: what holds the control may let it start that
@@ -334,6 +339,15 @@ begin
   Invalidate;
 end;
 
+procedure TSdTabStrip.SetAtEnd(Value: Boolean);
+begin
+  if Value = FAtEnd then Exit;
+  FAtEnd := Value;
+  FHot := -1;
+  Arrange;
+  Invalidate;
+end;
+
 function TSdTabStrip.Vertical: Boolean;
 begin
   Result := FSide in [tsLeft, tsRight];
@@ -341,10 +355,10 @@ end;
 
 { the tabs as long as their titles, all cut down alike when the strip is too short (the titles
   then end in an ellipsis); measured on the screen, so that it works before the strip has a
-  window. A tab fills the strip across. }
+  window. A tab fills the strip across. AtEnd: the first tab where the room left over ends }
 procedure TSdTabStrip.Arrange;
 var
-  I, X, Total, Avail, Len: Integer;
+  I, X, Total, Avail, Len, Used: Integer;
   W: array of Integer;
   DC: HDC;
   Old: HGDIOBJ;
@@ -373,6 +387,12 @@ begin
       if W[I] < MinTab then W[I] := MinTab;
     end;
   X := 0;
+  if FAtEnd then
+  begin
+    Used := 0;
+    for I := 0 to FTabs.Count - 1 do Inc(Used, W[I]);
+    if Used < Len then X := Len - Used;
+  end;
   for I := 0 to FTabs.Count - 1 do
   begin
     if Vertical then FRects[I] := Rect(0, X, Width, X + W[I])

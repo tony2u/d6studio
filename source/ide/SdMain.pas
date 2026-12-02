@@ -30,7 +30,7 @@ uses
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix,
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBox;
 
 const
@@ -109,6 +109,8 @@ type
     function CodeBar: TWinControl; override;
     function MinimapBar: TWinControl; override;
     function UndoBar: TWinControl; override;
+    function ViewTabsMenu: TPopupMenu; override;
+    function ViewTabsAtRight: Boolean; override;
     procedure HistoryViewMade(View: TSdHistoryView); override;
     procedure PageBarChanged(Page: TEditorPage); override;
     procedure PageEdited(Page: TEditorPage; Position, LinesAdded: Integer); override;
@@ -207,11 +209,8 @@ type
     tbHistSep3: TToolButton;
     tbHistLabel: TToolButton;
     HistoryBar: TToolBar;
-    tbTabsSep: TToolButton;
     tbBrowseBack: TToolButton;
     tbBrowseForward: TToolButton;
-    tbHistorySep: TToolButton;
-    tbFileList: TToolButton;
     EventLogList: TListBox;
     StatusBar: TStatusBar;
     Icons: TImageList;
@@ -334,7 +333,6 @@ type
     aPreviewShowCode: TAction;
     aBrowseBack: TAction;
     aBrowseForward: TAction;
-    aFileList: TAction;
     ViewUnitCommand: TAction;
     ViewFormCommand: TAction;
     DebugBreakPointsCommand: TAction;
@@ -387,6 +385,9 @@ type
     aTabsBottom: TAction;
     aTabsLeft: TAction;
     aTabsRight: TAction;
+    aViewTabsLeft: TAction;
+    aViewTabsRight: TAction;
+    aMultiLineTabs: TAction;
     aAutoHide: TAction;
     aBarCaptions: TAction;
     aPaneClose: TAction;
@@ -652,7 +653,10 @@ type
     ViewToDoListItem: TMenuItem;
     ViewBrowserItem: TMenuItem;
     CodeExplorer: TMenuItem;
-    miCodeToolsMenu: TMenuItem;
+    miViewProjectMenu: TMenuItem;
+    miViewCodeMenu: TMenuItem;
+    miViewOutputMenu: TMenuItem;
+    miViewOutputSep: TMenuItem;
     miViewCodeSep: TMenuItem;
     ViewCompListItem: TMenuItem;
     miViewInsight: TMenuItem;
@@ -661,6 +665,7 @@ type
     ViewAddlMsgInfoItem: TMenuItem;
     miViewMessages: TMenuItem;
     miViewErrorList: TMenuItem;
+    miViewSearchResults: TMenuItem;
     miViewMessagesSep: TMenuItem;
     ViewDebugItem: TMenuItem;
     ViewBreakpointsItem: TMenuItem;
@@ -673,7 +678,9 @@ type
     N14: TMenuItem;
     ViewCPUItem: TMenuItem;
     ViewFPUItem: TMenuItem;
-    miDebugAnalysisSep: TMenuItem;
+    miViewAnalysisMenu: TMenuItem;
+    miViewDebugSep: TMenuItem;
+    miViewExpertsSep: TMenuItem;
     ViewDesktopsMenu: TMenuItem;
     miDesktops: TMenuItem;
     miDesktopsSep: TMenuItem;
@@ -890,8 +897,11 @@ type
     miViewLeaks: TMenuItem;
     miViewDiagTools: TMenuItem;
     miViewBookmarks: TMenuItem;
+    miViewCallHierarchy: TMenuItem;
+    miViewTypeHierarchy: TMenuItem;
     miProjectMetrics: TMenuItem;
     miUnitDependencies: TMenuItem;
+    miCheckSpelling: TMenuItem;
     ThreadList: TListView;
     ModuleList: TListView;
     tbAlGrid: TToolButton;
@@ -933,7 +943,11 @@ type
     aViewLeaks: TAction;
     aViewDiagTools: TAction;
     aViewBookmarks: TAction;
+    aViewSearchResults: TAction;
+    aViewCallHierarchy: TAction;
+    aViewTypeHierarchy: TAction;
     aProjectMetrics: TAction;
+    aCheckSpelling: TAction;
     aUnitDependencies: TAction;
     aMacroMenu: TAction;
     aRefMenu: TAction;
@@ -1128,9 +1142,13 @@ type
     pmTabCloseAll: TMenuItem;
     pmTabSep1: TMenuItem;
     pmTabPages: TMenuItem;
+    pmTabSep2: TMenuItem;
+    pmTabMultiLine: TMenuItem;
+    ViewTabsPopup: TPopupMenu;
+    pmViewTabsLeft: TMenuItem;
+    pmViewTabsRight: TMenuItem;
     BackMenu: TPopupMenu;
     ForwardMenu: TPopupMenu;
-    FilesMenu: TPopupMenu;
     DesignPopup: TPopupMenu;
     pmDesignVerbSep: TMenuItem;
     pmDesignEdit: TMenuItem;
@@ -1223,7 +1241,7 @@ type
     procedure UnitIndexTimerTick(Sender: TObject);
     procedure TestTimerTick(Sender: TObject);
     { Run | Run Tests, Debug Tests, Run Tests with Coverage; the code editor's Run Test, Debug Test, Run Test with
-      Coverage; View | Test Explorer }
+      Coverage; View | Project Windows | Test Explorer }
     procedure ActTests(Sender: TObject);
     procedure TabsChange(Sender: TObject);
     procedure TabsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -1246,6 +1264,8 @@ type
     procedure ViewDblClick(Sender: TObject);
     procedure PaneMenuPopup(Sender: TObject);
     procedure ActPane(Sender: TObject);
+    procedure ActViewTabs(Sender: TObject);
+    procedure ActMultiLineTabs(Sender: TObject);
     procedure ActBarCaptions(Sender: TObject);
     procedure ActViewMenu(Sender: TObject);
     procedure ActTwin(Sender: TObject);
@@ -1317,8 +1337,6 @@ type
     procedure TabPopupPopup(Sender: TObject);
     procedure ActBrowse(Sender: TObject);
     procedure BrowseMenuPopup(Sender: TObject);
-    procedure ActFileList(Sender: TObject);
-    procedure FilesMenuPopup(Sender: TObject);
     procedure EditorLocalMenuPopup(Sender: TObject);
     procedure FormShortCut(var Msg: TWMKey; var Handled: Boolean);
     procedure AppIdle(Sender: TObject; var Done: Boolean);
@@ -1368,6 +1386,8 @@ type
     FQuickFixPage: TEditorPage;      // ... of an error of this page ...
     FQuickFixError: TCIError;        // ... this one
     FQuickFixGo: Boolean;            // the caret goes to the error before a fix (the Error List's menu)
+    FInspSpellRow: Integer;          // the Object Inspector's Spelling menu: the row its fixes are for ...
+    FInspSpellValue: string;         // ... and its value then (IDE text)
     FGroup: TSdProjectGroup;         // the project group: its projects loaded, FProject the active one; the packages beside it
     FNewProjectMode: TOpenMode;      // Add New Project: the project New Items makes joins the group
     FDebugProject: TSdProject;       // the project whose program the debug session runs (nil: none, an attach)
@@ -1463,13 +1483,13 @@ type
     FMacros: TSdMacroLibrary;        // the keystroke macros kept (SdMacros), [Macros] of the settings
     FMacroView: TMacrosView;         // ... the Macro Library view (SdMacrosView)
     FMacroPanel: TSdDockPanel;       // ... its view of the dock
-    FFileExp: TFileExplorerView;     // View | File Explorer (SdFileExplorer) ...
+    FFileExp: TFileExplorerView;     // View | Project Windows | File Explorer (SdFileExplorer) ...
     FFileExpHost: TFileExplorerHost; // ... what it asks of the IDE
     FFileExpPanel: TSdDockPanel;     // ... its view of the dock
     FMetricsView: TMetricsView;      // Project | Metrics: the results (SdMetricsView)
     FMetricsPanel: TSdDockPanel;     // ... its view of the dock
     FBuildConfigFile: string;        // the project whose configurations the Project Manager's Build Configuration lists
-    FBookmarkView: TBookmarksView;   // View | Code Tools | Bookmarks: the open files' bookmarks (SdBookmarksView)
+    FBookmarkView: TBookmarksView;   // View | Code Windows | Bookmarks: the open files' bookmarks (SdBookmarksView)
     FBookmarkPanel: TSdDockPanel;    // ... its view of the dock
     FBookmarkHost: TBookmarkHost;    // ... what it asks of the IDE
     FMetricsCancel: Boolean;         // ... Esc pressed while they are computed
@@ -1510,7 +1530,7 @@ type
     FPkgViews: TList;                // the package editors made (TSdPackageView): one for each open package, the free ones hidden
     FPkgStatus: Boolean;             // ... their status lines ([Layout] PackageStatusBar)
     FMinimapShown: Integer;          // Editor Options' Minimap before Show Minimap hid it (MinimapNone: none yet)
-    FResView: TSdResourceView;       // View | Resources: the active project's .res (SdResourceViewFrame)
+    FResView: TSdResourceView;       // View | Project Windows | Resources: the active project's .res (SdResourceViewFrame)
     FResPanel: TSdDockPanel;
     FResNote: string;                // what its status line says without a chosen resource
     FResWritten: Boolean;            // an expert wrote the view's .res: filled again at the next idle
@@ -1526,6 +1546,7 @@ type
     FBarTooltips, FBarShortcuts: Boolean;    // Customize | Options
     FPageTabs: TSdFileTabs;          // the file tabs (SdTabStrip): tab I is FDocs[I]
     FTabRow: TSdDockHost;            // the row above the pages: the file tabs, HistoryBar
+    FViewTabsRight: Boolean;         // the tabs of the pages' views at the right of their strip ([Layout] ViewTabsRight)
     FEditWindow: TSciWindow;         // the window of the files' text, over the page shown (SciFileWindow)
     FHistory: TSdNavHistory;         // Back / Forward (SdNavHistory)
     FNavPage: TEditorPage;           // the page shown last: a jump starts at its caret
@@ -1941,8 +1962,8 @@ type
     procedure MoveDoc(Doc: TWinControl; ToIndex: Integer);
     procedure UpdatePageTab(Page: TWinControl);
     { the row above the pages as high as the file tabs' rows, the buttons beside them as one row;
-      Editor Options | Multi-line file tabs on the tabs (their titles again: a new window has the
-      code page's only) }
+      Editor Options' MultiLineTabs - the file tabs' menu, Multi-line Tabs - on the tabs (their titles
+      again: a new window has the code page's only) }
     procedure FitTabRow;
     procedure FocusDoc(Doc: TWinControl);
     procedure TabsResized(Sender: TObject);
@@ -2124,6 +2145,7 @@ type
     procedure CompileBatchSucceeded(Batch: Boolean; const Command, Text: string);
     procedure AddMessage(const Text: string; Obj: TObject);
     procedure ShowBottom(Index: Integer; Slide: Boolean = True);
+    procedure FloatHidden(P: TSdDockPanel; AWidth, AHeight: Integer);
     procedure ClearErrorLine;
     procedure MarkErrorLine(P: TEditorPage; Line: Integer);
     procedure CheckErrorLine;
@@ -2216,6 +2238,10 @@ type
     { Project | Format Project Sources: the project file, its units and (Formatter Options) their
       text form files - open files in their editors, the others on the disk }
     procedure FormatProjectSources;
+    procedure CheckProjectSpelling;
+    procedure SpellOptionsChanged;
+    procedure InspSpellMenu;
+    procedure InspSpellExecute(Sender: TObject);
     procedure ShowBrowsedSymbol(const Item: TCIItem);
     procedure BrowseSymbolAtCursor;
     procedure ViewHelp;
@@ -2315,7 +2341,7 @@ uses
   SdPrintDlg, SdPasLex, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
-  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs;
+  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes;
 
 {$R *.dfm}
 
@@ -3435,6 +3461,16 @@ begin
   Result := FMain.UndoBar;
 end;
 
+function TMainServices.ViewTabsMenu: TPopupMenu;
+begin
+  Result := FMain.ViewTabsPopup;
+end;
+
+function TMainServices.ViewTabsAtRight: Boolean;
+begin
+  Result := FMain.FViewTabsRight;
+end;
+
 { the History tab's menu: the timeline's commands on its list, the diff's on its windows (HistoryMenuPopup) }
 procedure TMainServices.HistoryViewMade(View: TSdHistoryView);
 begin
@@ -3926,8 +3962,9 @@ begin
   FDock.Center := CenterPanel;
   UIEmptyPicture(CenterPanel, 'BACKDROP', 250, 30);
   { the row of the file tabs above the pages, shown with the first page: the tabs, then at the row's
-    right end one tool bar (HistoryBar): a separator from the tabs, Back and Forward, the file history
-    (as Delphi 7 has them, at the end of the row), a separator and the drop-down of the open files. A host without CS_HREDRAW /
+    right end one tool bar (HistoryBar), no separators: Back and Forward with the places of their
+    history in drop-downs (BackMenu, ForwardMenu; as Delphi 7 has them, at the end of the row). A host
+    without CS_HREDRAW /
     CS_VREDRAW: a resize repaints what it uncovers only. The dock places it across the centre,
     above the centre areas and the pages (TSdDock.CenterHeader) }
   FTabRow := TFileTabRow.Create(Self);
@@ -4044,7 +4081,7 @@ begin
   FProjPanel.TabText := 'Project';
   FProjPanel.FocusControl := FProjView.Tree;
   FProjView.Panel := FProjPanel;
-  { View | File Explorer: the files of the project's folder and the pinned ones, a tab of the
+  { View | Project Windows | File Explorer: the files of the project's folder and the pinned ones, a tab of the
     Project Manager's group }
   FFileExpHost := TFileExpMainHost.Create;
   TFileExpMainHost(FFileExpHost).FMain := Self;
@@ -4174,14 +4211,20 @@ begin
   FMachinePanels[4] := FDock.AddTab(FDebugInsp, 'DebugInspector', 'Debug Inspector', FCompPanel);
   FDebugInsp.PopupMenu := FDebugInsp.DebugInspPopup;
   FMachinePanels[4].PopupMenu := FDebugInsp.DebugInspPopup;
-  { View | Additional Message Info: Delphi's Message Hints, a tab of the bottom group }
+  { the CPU, the FPU and the Debug Inspector float, as Delphi 7's windows: the CPU large, the inspector tall and
+    narrow (docked back: the bottom group, the Components view's group) }
+  FloatHidden(FMachinePanels[2], 860, 540);
+  FloatHidden(FMachinePanels[3], 520, 320);
+  FloatHidden(FMachinePanels[4], 340, 440);
+  { View | Additional Message Info: Delphi's Message Hints, a floating window as Delphi 7's (docked back: a tab of the
+    bottom group) }
   FMsgHints := TSdMessageHints.Create(MsgHintsList);
   FMsgHints.FontChanged;
   FMsgHintsPanel := FDock.AddTab(MsgHintsList, 'MessageHints', 'Message Hints', FBottomPanels[BT_MESSAGES]);
   FMsgHintsPanel.PopupMenu := MsgHintsPopup;
-  FDock.HidePanel(FMsgHintsPanel);
-  { View | Browser: Delphi's project browser, a tab of the bottom group (wide: its two sides
-    lie side by side) }
+  FloatHidden(FMsgHintsPanel, 520, 300);
+  { View | Browser: Delphi's project browser, a floating window as Delphi 7's (docked back: a tab of the bottom group,
+    wide - its two sides lie side by side) }
   FBrowser := TSdBrowser.Create(Self);
   WireViewMenu(FBrowser.BrowserPopup, FBrowser.MenuActions, ActBrowser);
   PlaceView(FBrowser, FBrowser.BrowserPopup);
@@ -4197,9 +4240,9 @@ begin
   FBrowser.OnChoose := ViewDblClick;
   FBrowserPanel := FDock.AddTab(FBrowser, 'Browser', 'Browser', FBottomPanels[BT_MESSAGES]);
   FBrowserPanel.PopupMenu := FBrowser.BrowserPopup;
-  FDock.HidePanel(FBrowserPanel);
-  { Search | Call Hierarchy: a routine's callers or the routines it calls, a tab of the bottom group
-    hidden until the command shows it (wide: its two sides lie side by side) }
+  FloatHidden(FBrowserPanel, 760, 480);
+  { Search | Call Hierarchy: a routine's callers or the routines it calls, a floating window hidden until the command
+    shows it, as the Type Hierarchy (docked back: a tab of the bottom group, wide - its two sides lie side by side) }
   FCallView := TSdCallHierarchy.Create(Self);
   WireViewMenu(FCallView.CallPopup, FCallView.MenuActions, ActCallHierarchy);
   PlaceView(FCallView, FCallView.CallPopup);
@@ -4213,6 +4256,7 @@ begin
   FCallPanel.ToolBar := FCallView.Bar;
   FCallPanel.FocusControl := FCallView.CallTree;
   FCallPanel.PopupMenu := FCallView.CallPopup;
+  FloatHidden(FCallPanel, 760, 440);
   FTypeView := TSdTypeHierarchy.Create(Self);
   WireViewMenu(FTypeView.TypePopup, FTypeView.MenuActions, ActTypeHierarchy);
   PlaceView(FTypeView, FTypeView.TypePopup);
@@ -4222,19 +4266,22 @@ begin
   FTypeView.CodeInsight := FCodeInsight;
   FTypeView.OnGetFiles := CallHierarchyFiles;
   FTypeView.OnGoto := BrowserGoto;
-  FTypePanel := FDock.AddTab(FTypeView, 'TypeHierarchy', 'Type Hierarchy', FBottomPanels[BT_MESSAGES]);
+  { Search | Type Hierarchy: a floating window of its own in the middle of the screen (docked back,
+    it goes to the right area), hidden until the command shows it; a saved arrangement has its place }
+  FTypePanel := FDock.AddPanel(FTypeView, 'TypeHierarchy', 'Type Hierarchy', FRightArea);
   FTypePanel.ToolBar := FTypeView.Bar;
   FTypePanel.FocusControl := FTypeView.TypeTree;
   FTypePanel.PopupMenu := FTypeView.TypePopup;
-  FDock.HidePanel(FCallPanel);
-  { View | Type Library: a type library to read, a tab of the bottom group as well }
+  FloatHidden(FTypePanel, 760, 440);
+  { View | Type Library: a type library to read, a floating window as Delphi 7's (docked back: a tab of the bottom
+    group) }
   FTypeLibView := TSdTypeLibView.Create(Self);
   WireViewMenu(FTypeLibView.TypeLibPopup, FTypeLibView.MenuActions, ActTypeLib);
   PlaceView(FTypeLibView, FTypeLibView.TypeLibPopup);
   FTypeLibView.LibTree.Images := Icons;
   FTypeLibPanel := FDock.AddTab(FTypeLibView, 'TypeLibrary', 'Type Library', FBottomPanels[BT_MESSAGES]);
   FTypeLibPanel.PopupMenu := FTypeLibView.TypeLibPopup;
-  FDock.HidePanel(FTypeLibPanel);
+  FloatHidden(FTypeLibPanel, 760, 480);
   { Refactor: the Refactorings view, what a refactoring will change before it changes it, a tab of
     the bottom group hidden until a refactoring shows its changes }
   FRefView := TRefactoringsView.Create(Self);
@@ -4267,7 +4314,7 @@ begin
   FMacroPanel.FocusControl := FMacroView.MacroList;
   FMacroPanel.PopupMenu := FMacroView.MacroPopup;
   FDock.HidePanel(FMacroPanel);
-  { View | Code Tools | Bookmarks: the open files' bookmarks, a tab of the bottom group hidden until shown }
+  { View | Code Windows | Bookmarks: the open files' bookmarks, a tab of the bottom group hidden until shown }
   FBookmarkHost := TBookmarkMainHost.Create;
   TBookmarkMainHost(FBookmarkHost).FMain := Self;
   FBookmarkView := TBookmarksView.Create(Self);
@@ -4359,7 +4406,7 @@ begin
   FPkgStatus := Settings.ReadBool('Layout', 'PackageStatusBar', True);
   NewPackageView('PackageEditor');
   { the Resources view: a tab of Project Manager's group, hidden until
-    View | Resources; its status line shows the chosen resource or the file }
+    View | Project Windows | Resources; its status line shows the chosen resource or the file }
   FResView := TSdResourceView.Create(Self);
   WireViewMenu(FResView.ResPopup, FResView.MenuActions, ActResources);
   FResView.ResAddMenu.Images := Icons;           // the Add button's drop-down (ActResources)
@@ -4382,6 +4429,11 @@ begin
   FResPanel.FocusControl := ResTree;
   FResPanel.ShowStatus := Settings.ReadBool('Layout', 'ResourceStatusBar', True);
   FDiagramForeign := Settings.ReadBool('Layout', 'DiagramDelphiUnits', True);
+  { the pages' views' tabs (their strip's menu) and the file tabs in rows (the file tabs' menu) }
+  FViewTabsRight := Settings.ReadBool('Layout', 'ViewTabsRight', False);
+  aViewTabsLeft.Checked := not FViewTabsRight;
+  aViewTabsRight.Checked := FViewTabsRight;
+  aMultiLineTabs.Checked := EditorOptions.MultiLineTabs;
   FDock.HidePanel(FResPanel);
   for I := 0 to High(FMachinePanels) do FDock.HidePanel(FMachinePanels[I]);
   FDock.OnPanelShow := DockPanelShow;
@@ -5167,7 +5219,11 @@ begin
   aLogSave.Enabled := EventLogList.Items.Count > 0;
   FInspector.aOIExpand.Enabled := FInspector.Grid.SelectedRow >= 0;
   FInspector.aOICollapse.Enabled := FInspector.Grid.SelectedRow >= 0;
-  if Sender = FInspector.InspPopup then InspViewMenu;
+  if Sender = FInspector.InspPopup then
+  begin
+    InspViewMenu;
+    InspSpellMenu;
+  end;
   if Sender = FCompBar.CompPopup then FCompBar.MenuOpening;
 end;
 
@@ -5309,6 +5365,25 @@ end;
 procedure TAppBuilder.ClearSearchResults;
 begin
   FSearchView.Clear;
+end;
+
+{ the menu of the strip under a page: the views' tabs (Code, Design ...) at its left or right end, on
+  every page }
+procedure TAppBuilder.ActViewTabs(Sender: TObject);
+var
+  I: Integer;
+begin
+  FViewTabsRight := Sender = aViewTabsRight;
+  TAction(Sender).Checked := True;
+  for I := 0 to FPages.Count - 1 do Pages[I].ViewTabsChanged;
+end;
+
+{ the file tabs' menu: Editor Options' MultiLineTabs - the tabs in as many rows as they need -, saved and
+  applied as an option of the Options dialog }
+procedure TAppBuilder.ActMultiLineTabs(Sender: TObject);
+begin
+  EditorOptions.MultiLineTabs := not EditorOptions.MultiLineTabs;
+  EditorOptionChanged;
 end;
 
 procedure TAppBuilder.ActPane(Sender: TObject);
@@ -6341,7 +6416,7 @@ var
   RP: TSdResPage;
   K: TSdResEditorKind;
   D: TFormDesigner;
-  S, Pn, T: string;
+  S, Pn, T, Sp: string;
   N: TTreeNode;
   Owners: TList;
   R: TRect;
@@ -6420,13 +6495,18 @@ begin
     { ... its warnings (the code inspections) and its hints of code nothing uses }
     S := '';
     T := '';
+    Sp := '';
     if ActivePage <> nil then
       for I := ActivePage.ErrorCount to ActivePage.ProblemCount - 1 do
-        if ActivePage.IsWarning(I) then
-          T := T + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg])
+        case ActivePage.ProblemKind(I) of
+          pkWarning: T := T + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
+          pkSpelling: Sp := Sp + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
         else
           S := S + Format('%d:%d %s;', [ActivePage.Problem(I).Line, ActivePage.Problem(I).Col, ActivePage.Problem(I).Msg]);
+        end;
     L.Add('warnings=' + T);
+    L.Add('spelling=' + Sp);
+    L.Add('spelllangs=' + SpellLanguagesInUse);
     L.Add('hints=' + S);
     { ... its lenses (name:line:references; the first 40), how many }
     S := '';
@@ -6529,7 +6609,7 @@ begin
     L.Add('erasesby=' + UITestEraseText(False));
     L.Add(Format('bars=%s@%d,%d %dx%d;', [MainBar.Name, MainBar.Left, MainBar.Top, MainBar.Width, MainBar.Height]));
     { the tool bars' controls by position: the main one, the Desktops bar at the row's right end,
-      Back / Forward before the file tabs, the open files' drop-down after them }
+      Back / Forward at the end of the file tabs' row }
     L.Add('toolbuttons=' + BarButtons(MainBar) + BarButtons(DesktopBar) + BarButtons(HistoryBar));
     L.Add('panes=' + FDock.DebugText);
     { the focused control and the group whose caption shows it }
@@ -6766,6 +6846,7 @@ begin
   FStartMaximized := Settings.ReadBool('Layout', 'Maximized', True);
   { Tools | Editor Options, Debugger Options; the code templates (Ctrl+J) }
   LoadEditorOptions(Settings);
+  SetSpellOptions(EditorOptions.SpellLanguages, EditorOptions.SpellWords);
   ApplyHistoryOptions;
   ReadOptions(HistorySwitchTable, Settings, 'Layout', []);
   LoadDebuggerOptions(Settings);
@@ -6842,6 +6923,7 @@ begin
   Settings.WriteInteger('Layout', 'PackageColumnWidth', V.ColumnWidth);
   Settings.WriteBool('Layout', 'ResourceStatusBar', FResPanel.ShowStatus);
   Settings.WriteBool('Layout', 'DiagramDelphiUnits', FDiagramForeign);
+  Settings.WriteBool('Layout', 'ViewTabsRight', FViewTabsRight);
   Settings.WriteInteger('Layout', 'ResourceColumnWidth', FResView.ColumnWidth);
   WriteOptions(HistorySwitchTable, Settings, 'Layout');
   if FTodo <> nil then FTodo.Save(Settings);
@@ -7122,7 +7204,6 @@ begin
   FileSaveCommand.Enabled := (ActiveDoc <> nil) and DocModified(ActiveDoc);
   aBrowseBack.Enabled := FHistory.CanBack;
   aBrowseForward.Enabled := FHistory.CanForward;
-  aFileList.Enabled := FDocs.Count > 0;
   { a form's text (View as Text) is saved with its unit, under the unit's names }
   FileSaveAsCommand.Enabled := (P <> nil) and (P.FormOwner = nil);
   { Save All and Close All also act on the projects (their options, the group, the packages beside
@@ -7418,6 +7499,7 @@ begin
   ProjectInformationCommand.Enabled := HasProj;
   aProjectMetrics.Enabled := HasProj;
   aUnitDependencies.Enabled := HasProj;
+  aCheckSpelling.Enabled := HasProj and EditorOptions.SpellCheck;
   if FMetricsView <> nil then FMetricsView.SetState(HasProj, Pas);
   { Align to Grid, Bring to Front, Send to Back and Flip Children | Selected act on the selected
     controls, never on the form: enabled while one is selected; Flip Children | All mirrors the
@@ -7464,7 +7546,7 @@ begin
   aTopicSearch.Enabled := (Ed <> nil);
   EditAddToDoItemCommand.Enabled := (Ed <> nil) and not Ed.ReadOnly;
   ecCompleteClass.Enabled := Pas and not Ed.ReadOnly;
-  aQuickFix.Enabled := Pas and not Ed.ReadOnly and P.ErrorAtCaret(QE);
+  aQuickFix.Enabled := (Ed <> nil) and not Ed.ReadOnly and P.ErrorAtCaret(QE);
   { Refactor: a Pascal file's code that can be changed; Extract Method and Introduce Variable a
     selection of it }
   aRefRename.Enabled := Pas and not Ed.ReadOnly;
@@ -7602,7 +7684,7 @@ begin
       for I := 0 to P.ProblemCount - 1 do
       begin
         E := P.Problem(I);
-        if P.IsHint(I) then K := 'Hint' else if P.IsWarning(I) then K := 'Warning' else K := 'Error';
+        K := ProblemKindNames[P.ProblemKind(I)];
         ErrorList.Items.AddObject(Format('[%s] %s(%d): %s', [K, ExtractFileName(P.FileName), E.Line,
           EditorToAnsi(E.Msg, P.Encoding)]), TObject(I));
       end;
@@ -7769,6 +7851,66 @@ begin
   FInspector.aOIArrangeName.Checked := not FInspector.Grid.ByCategory;
 end;
 
+{ the Object Inspector's menu, Spelling: the fixes of the selected row's misspelled words (SdEditorPage.SpellingFixes,
+  the code editor's), each word's in a submenu of its own when the value has several; hidden while it has none }
+procedure TAppBuilder.InspSpellMenu;
+var
+  Item, Sub: TMenuItem;
+  W: WideString;
+  Issues: TSpellIssues;
+  E: TCIError;
+  I, K, First: Integer;
+begin
+  Item := FInspector.pmInspSpelling;
+  Item.Clear;
+  ClearActions(QuickFixActions);
+  if FQuickFixes = nil then FQuickFixes := TList.Create;
+  QuickFixClear;
+  FQuickFixPage := nil;
+  FInspSpellRow := FInspector.Grid.SelectedRow;
+  Issues := nil;
+  if FInspector.Grid.SpellValue(FInspSpellRow, W) then Issues := FInspector.Grid.SpellIssues(W);
+  { the fixes work on the value as IDE text: the findings' places of UTF-16 made places of its bytes }
+  FInspSpellValue := WideToIde(W);
+  for I := 0 to High(Issues) do
+  begin
+    E.Start := Length(WideToIde(Copy(W, 1, Issues[I].Start)));
+    E.Len := Length(WideToIde(Copy(W, Issues[I].Start + 1, Issues[I].Len)));
+    E.Line := 1;
+    E.Col := E.Start + 1;
+    E.Msg := WideToIde(SpellIssueMsg(Issues[I]));
+    First := FQuickFixes.Count;
+    SpellingFixes(FInspSpellValue, E, GetACP, FQuickFixes);
+    if Length(Issues) > 1 then
+    begin
+      Sub := TMenuItem.Create(Item);
+      Sub.Caption := UINoAccel(WideToIde(Issues[I].Word));
+      Item.Add(Sub);
+    end
+    else
+      Sub := Item;
+    for K := First to FQuickFixes.Count - 1 do
+      NewActionItem(Sub, NewAction(QuickFixActions, UINoAccel(TQuickFix(FQuickFixes[K]).Caption), '', K, InspSpellExecute));
+  end;
+  Item.Visible := Issues <> nil;
+  FInspector.pmInspSpellBar.Visible := Item.Visible;
+end;
+
+{ a fix of the Spelling menu: the word into the dictionary or ignored, or the value with the word changed (the
+  in-place edit's way: an undo step of the designer) }
+procedure TAppBuilder.InspSpellExecute(Sender: TObject);
+var
+  F: TQuickFix;
+  Err: string;
+begin
+  if (FQuickFixes = nil) or (TAction(Sender).Tag < 0) or (TAction(Sender).Tag >= FQuickFixes.Count) then Exit;
+  F := TQuickFix(FQuickFixes[TAction(Sender).Tag]);
+  if F.Kind in [qfAddWord, qfIgnoreWord] then ApplyQuickFix(nil, F, Err)
+  else if (F.Kind = qfText) and (FInspector.Grid.SelectedRow = FInspSpellRow) then
+    FInspector.Grid.SetSpellValue(FInspSpellRow, IdeTextToWide(Copy(FInspSpellValue, 1, F.Start) + F.Text +
+      Copy(FInspSpellValue, F.Start + F.Len + 1, MaxInt)));
+end;
+
 procedure TAppBuilder.InspCategoryExecute(Sender: TObject);
 begin
   FInspector.Grid.ClickCategory(TAction(Sender).Category, KeyboardStateToShiftState);
@@ -7933,9 +8075,9 @@ end;
 { the open pages - files and resources -, one entry each, the active one checked: the Tabs menu
   (after Next Tab, Previous Tab and their line; then a line and the windows outside the main
   window - the floating dock groups, a group by the view it shows, and the packages' design-time
-  windows that are shown -, "(no windows)" when there is none), the Pages menu of the file tabs and
-  the drop-down at the end of their row (these two in alphabetical order with Editor Options | Sort
-  pages menu, as Delphi 7 sorts it). One action list for all: only one of them is open at a time }
+  windows that are shown -, "(no windows)" when there is none) and the Open Tabs menu of the file tabs
+  (Delphi 7's Pages; in alphabetical order with Editor Options | Sort pages menu, as Delphi 7 sorts it).
+  One action list for both: only one of them is open at a time }
 { a menu item of a list that comes from data: its action belongs to List (or it is Line) }
 function ListItem(Item: TMenuItem; List: TActionList; Line: TMenuItem): Boolean;
 begin
@@ -7985,11 +8127,10 @@ var
 
 begin
   { the pages' entries (at the top) and their line go; Next Window and what an expert added stay.
-    The three menus share the action list freed below: an entry left in one of the others would
-    stay there without its action, and would no longer be known as an entry }
+    The two menus share the action list freed below: an entry left in the other would stay there
+    without its action, and would no longer be known as an entry }
   ClearPageItems(WindowsMenu);
   ClearPageItems(pmTabPages);
-  ClearPageItems(FilesMenu.Items);
   ClearActions(WindowActions);
   { the Tabs menu's entries come after its line; the other menus are the entries alone }
   if Menu = WindowsMenu then Base := Menu.IndexOf(miTabsLine) + 1 else Base := 0;
@@ -9053,7 +9194,7 @@ end;
   that may have some; P nil: hidden }
 procedure TAppBuilder.QuickFixSubmenu(Item: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
 begin
-  Item.Visible := (P <> nil) and P.ErrorsCurrent and HasQuickFixes(E);
+  Item.Visible := (P <> nil) and P.ProblemCurrent(E) and ProblemHasFixes(E);
   if Item.Visible then QuickFixFill(Item, P, E, GoToError);
 end;
 
@@ -9090,13 +9231,18 @@ begin
   FQuickFixPage := P;
   FQuickFixError := E;
   FQuickFixGo := GoToError;
-  if P.IsPascal and not P.Editor.ReadOnly and P.ErrorsCurrent then
+  if not P.Editor.ReadOnly and P.ProblemCurrent(E) then
   begin
     Screen.Cursor := crHourGlass;
     Units := TStringList.Create;
     try
-      P.UnusedUnitNames(Units);      // Remove all unused units
-      QuickFixes(FCodeInsight, P.FileName, P.GetSource, E, FQuickFixes, Units);
+      if IsSpellMsg(E.Msg) then
+        SpellingFixes(P.GetSource, E, EditorCodePage(P.Encoding), FQuickFixes)
+      else if P.IsPascal then
+      begin
+        P.UnusedUnitNames(Units);      // Remove all unused units
+        QuickFixes(FCodeInsight, P.FileName, P.GetSource, E, FQuickFixes, Units);
+      end;
     finally
       Units.Free;
       Screen.Cursor := crDefault;
@@ -9118,7 +9264,7 @@ begin
   I := TAction(Sender).Tag;
   P := FQuickFixPage;
   if (FQuickFixes = nil) or (I < 0) or (I >= FQuickFixes.Count) or (P = nil) or (FindPage(P.FileName) <> P) or
-    not P.ErrorsCurrent then Exit;
+    not P.ProblemCurrent(FQuickFixError) then Exit;
   if FQuickFixGo then
   begin
     NavMark;
@@ -9131,6 +9277,16 @@ function TAppBuilder.ApplyQuickFix(P: TEditorPage; F: TQuickFix; out Err: string
 var
   R: TRefactoring;
 begin
+  { a misspelled word into the dictionary (kept with Editor Options), or ignored until D6 Studio closes: every
+    text checked again }
+  if F.Kind in [qfAddWord, qfIgnoreWord] then
+  begin
+    if F.Kind = qfAddWord then EditorOptions.SpellWords := SpellWordsWith(EditorOptions.SpellWords, IdeTextToWide(F.Text))
+    else SpellIgnore(IdeTextToWide(F.Text));
+    SpellOptionsChanged;
+    Result := True;
+    Exit;
+  end;
   R := TRefactoring.Create(RefGetSource);
   try
     Result := PlanQuickFix(R, FCodeInsight, P.FileName, P.GetSource, F, EnvOptions.ExFinishProperties, Err);
@@ -10927,11 +11083,12 @@ begin
 end;
 
 { The Debug Layout desktop's arrangement, made from D6 Studio's own on screen as RAD Studio's Debug Layout has it:
-  Call Stack, Watches and Local Variables one above another on the left, the Project Manager on the right with
-  Diagnostic Tools in its column beside it at the window's edge, the Event Log, Breakpoints and Thread Status as
-  tabs across the whole width below; the other views - the designer's (Code Explorer, Object TreeView, Object
-  Inspector, File Explorer, Components) and the bottom group's (Messages, Error List, Search Results, To-Do List
-  ...) - hidden }
+  Call Stack, Watches and Local Variables one above another on the left, Diagnostic Tools in its column at the
+  window's right edge, the Event Log, Breakpoints and Thread Status as tabs in the bottom area below the file area,
+  between the two columns; the other
+  views - the designer's (Code Explorer, Object TreeView, Object Inspector, Components), the Project Manager's group
+  (Project Manager, File Explorer ...) and the bottom group's (Messages, Error List, Search Results, To-Do List ...) -
+  hidden }
 procedure TAppBuilder.ArrangeForDebugging;
 var
   Rest: TSdDockGroup;
@@ -10939,16 +11096,15 @@ begin
   FDock.HidePanel(FCodeExpPanel);
   FDock.HidePanel(FObjTreePanel);
   FDock.HidePanel(FInspPanel);
-  FDock.HidePanel(FFileExpPanel);
   FDock.HidePanel(FCompPanel);
-  FDock.ShowPanel(FProjPanel);
+  FDock.HideGroup(FProjPanel.Group);
   Rest := FBottomPanels[BT_MESSAGES].Group;
   FDock.MovePanel(FBottomPanels[BT_STACK], FLeftArea);
   FDock.MovePanel(FBottomPanels[BT_WATCHES], FLeftArea);
   FDock.MovePanel(FBottomPanels[BT_LOCALS], FLeftArea);
   FDock.SizeGroup(FBottomPanels[BT_STACK].Group, 170);
   FDock.SizeGroup(FBottomPanels[BT_WATCHES].Group, 140);
-  FDock.MovePanel(FBottomPanels[BT_LOG], FBottomFullArea);
+  FDock.MovePanel(FBottomPanels[BT_LOG], FBottomArea);
   FDock.TabPanel(FBottomPanels[BT_BREAKS], FBottomPanels[BT_LOG].Group);
   FDock.TabPanel(FMachinePanels[0], FBottomPanels[BT_LOG].Group);
   FDock.ShowPanel(FBottomPanels[BT_BREAKS]);
@@ -11444,8 +11600,8 @@ begin
 end;
 
 { a tab dragged along the row moved (SdTabStrip has moved it): FDocs keeps the tabs' order, FPages
-  the files' in it - the Window menu, the Pages menu, the open files' drop-down, Next Window, the
-  desktop and the experts' modules have the new order }
+  the files' in it - the Window menu, the Open Tabs menu, Next Window, the desktop and the experts'
+  modules have the new order }
 procedure TAppBuilder.TabsMove(Sender: TObject; FromIndex, ToIndex: Integer);
 var
   D: TWinControl;
@@ -11550,6 +11706,7 @@ procedure TAppBuilder.ApplyMultiLineTabs;
 var
   I: Integer;
 begin
+  aMultiLineTabs.Checked := EditorOptions.MultiLineTabs;
   if FPageTabs.MultiLine = EditorOptions.MultiLineTabs then Exit;
   FPageTabs.MultiLine := EditorOptions.MultiLineTabs;
   for I := 0 to FDocs.Count - 1 do UpdatePageTab(TWinControl(FDocs[I]));
@@ -12414,6 +12571,8 @@ begin
     NonDefault := EnvOptions.OIColors[ocNonDefault];
     Reference := EnvOptions.OIColors[ocReference];
     ReadOnlyName := EnvOptions.OIColors[ocReadOnly];
+    SpellCheck := EditorOptions.SpellCheck and EditorOptions.SpellInspector;
+    SpellColor := ElementFore(EditorOptions.Colors, eeSpelling);
   end;
   { Environment Options | Designer: the hints of the form designer }
   DesignEnv.ShowHints := EnvOptions.ShowDesignerHints;
@@ -12468,7 +12627,8 @@ begin
   StructTimer.Enabled := False;
   StructTimer.Enabled := True;
   ApplyHistoryOptions;
-  ApplyMultiLineTabs;                         // Display | Multi-line file tabs
+  ApplyMultiLineTabs;                         // the file tabs' Multi-line Tabs
+  SpellOptionsChanged;                        // the Spelling page: its languages, dictionary and switches
   for I := 0 to FPages.Count - 1 do
   begin
     Pages[I].Editor.ApplyOptions;
@@ -14025,6 +14185,14 @@ begin
   MessageList.TopIndex := MessageList.Items.Count - 1;
 end;
 
+{ P a floating window of its own in the middle of the screen, its content AWidth x AHeight, hidden until it is shown;
+  docked back it goes to the group it was made in, and a saved arrangement has its own place }
+procedure TAppBuilder.FloatHidden(P: TSdDockPanel; AWidth, AHeight: Integer);
+begin
+  FDock.FloatPanel(P, FDock.FloatRectFor(AWidth, AHeight));
+  FDock.HidePanel(P);
+end;
+
 { Messages, Search Results and the debugger's views (BT_MESSAGES .. BT_TODO), wherever the
   user docked them; a view hidden at the dock's edge slides out unless Slide is False }
 procedure TAppBuilder.ShowBottom(Index: Integer; Slide: Boolean);
@@ -14198,10 +14366,15 @@ var
   Menu: TPopupMenu;
   I: Integer;
 
+  { a place, with the icon the Code Lens places and the Browser's References show for one }
   procedure Add(Index: Integer);
+  var
+    A: TAction;
   begin
-    NewActionItem(Menu.Items, NewAction(HistoryActions, UINoAccel(FHistory.Caption(Index)),
-      FHistory[Index].FileName, Index, HistoryExecute));
+    A := NewAction(HistoryActions, UINoAccel(FHistory.Caption(Index)), FHistory[Index].FileName, Index,
+      HistoryExecute);
+    A.ImageIndex := IconIndex(iiGotoLine);
+    NewActionItem(Menu.Items, A);
   end;
 
 begin
@@ -14217,12 +14390,6 @@ end;
 procedure TAppBuilder.HistoryExecute(Sender: TObject);
 begin
   ShowPlace(TAction(Sender).Tag);
-end;
-
-{ the drop-down at the end of the file tabs' row, the open files as a list to choose from }
-procedure TAppBuilder.ActFileList(Sender: TObject);
-begin
-  UIDropButtonMenu(tbFileList);
 end;
 
 { the drop-down at the right end of the code view's page bar: the minimap's switches }
@@ -14334,11 +14501,6 @@ end;
 procedure TAppBuilder.MacroChanged(Sender: TObject);
 begin
   SaveMacros;
-end;
-
-procedure TAppBuilder.FilesMenuPopup(Sender: TObject);
-begin
-  UpdatePageItems(FilesMenu.Items, EditorOptions.SortPagesMenu);
 end;
 
 { a message's place: its line (and an expert's message's column); an expert's message with a file
@@ -20365,6 +20527,9 @@ begin
   else if Sender = aViewDiagTools then ViewDockPanel(FDiagPanel)
   else if Sender = aViewBookmarks then ViewDockPanel(FBookmarkPanel)
   else if Sender = aViewErrorList then ViewDockPanel(FBottomPanels[BT_ERRORS])
+  else if Sender = aViewSearchResults then ViewDockPanel(FBottomPanels[BT_SEARCH])
+  else if Sender = aViewCallHierarchy then ViewDockPanel(FCallPanel)
+  else if Sender = aViewTypeHierarchy then ViewDockPanel(FTypePanel)
   else if Sender = DebugBreakPointsCommand then ViewDockPanel(FBottomPanels[BT_BREAKS])
   else if Sender = DebugCallStackCommand then ViewDockPanel(FBottomPanels[BT_STACK])
   else if Sender = DebugWatchesCommand then ViewDockPanel(FBottomPanels[BT_WATCHES])
@@ -21708,6 +21873,7 @@ begin
   else if (Sender = ProjectCompileAllCommand) or (Sender = ProjectBuildAllCommand) then CompileAllProjects(Sender = ProjectBuildAllCommand)
   else if Sender = ProjectSyntaxCommand then DoCompile(False, False, True)
   else if Sender = aProjectMetrics then MetricsRun(Self, False)
+  else if Sender = aCheckSpelling then CheckProjectSpelling
   else if Sender = aUnitDependencies then ShowUnitDependencies
   else if Sender = ProjectInformationCommand then ShowProjectInfo
   else if Sender = aInstallPackage then InstallPackageProject(FProject)
@@ -22447,6 +22613,91 @@ begin
   Msg := P.FormatSource(True);
   if Msg <> '' then MessageBox(Handle, PChar(Msg), AppTitle, MB_OK or MB_ICONWARNING);
   UpdateStatus;
+end;
+
+{ the Spelling page's languages and dictionary given to SdSpell; every open file and the Object Inspector checked
+  again }
+procedure TAppBuilder.SpellOptionsChanged;
+var
+  I: Integer;
+begin
+  SetSpellOptions(EditorOptions.SpellLanguages, EditorOptions.SpellWords);
+  for I := 0 to FPages.Count - 1 do Pages[I].SpellingChanged;
+  if FInspector <> nil then FInspector.SpellingChanged;
+end;
+
+{ Project | Check Spelling: the misspelled words of the active project's files - the project's source, its units
+  and their forms, as the IDE has them (an open file's text in its editor) - in Search Results. Each file is read
+  by an editor without a window in its language, as the code editor checks it }
+procedure TAppBuilder.CheckProjectSpelling;
+var
+  Files: TStringList;
+  Ed: TSciEdit;
+  List: TCIErrors;
+  I, K, N, Total: Integer;
+  F, Text, Line: string;
+  E: TSdEncoding;
+  P: TEditorPage;
+begin
+  if (FProject = nil) or not SpellAvailable then
+  begin
+    if FProject <> nil then
+      MessageBox(Handle, 'Windows has no spell checker for the languages of Editor Options | Spelling.', AppTitle,
+        MB_OK or MB_ICONINFORMATION);
+    Exit;
+  end;
+  Files := TStringList.Create;
+  Ed := TSciEdit.Create(nil);
+  Screen.Cursor := crHourGlass;
+  try
+    Files.Add(FProject.FileName);
+    for I := 0 to FProject.UnitCount - 1 do
+    begin
+      Files.Add(FProject.Units[I].FileName);
+      if FProject.Units[I].HasForm then Files.AddObject(FProject.Units[I].FormFileName, Files);    // a form
+    end;
+    Total := 0;
+    FSearchView.BeginResults;
+    try
+      for I := 0 to Files.Count - 1 do
+      begin
+        F := Files[I];
+        P := FindPage(F);
+        if P <> nil then
+        begin
+          Text := P.GetSource;
+          E := P.Encoding;
+        end
+        else if not FileExistsU(F) then Continue
+        else if Files.Objects[I] <> nil then
+        begin
+          Text := FormTextOfBytes(ReadFileU(F));
+          E := IdeEncoding;
+        end
+        else
+          Text := ReadSourceFile(F, E);
+        Ed.SetLanguageFromFile(F);
+        Ed.LoadFromStringAs(Text, E);
+        N := EditorSpelling(Ed, E, List);
+        for K := 0 to N - 1 do
+        begin
+          Line := EditorToAnsi(Trim(StringReplace(Ed.GetLineText(List[K].Line - 1), #9, ' ', [rfReplaceAll])), E);
+          FSearchView.AddResult(Format('%s(%d): %s', [F, List[K].Line, Line]),
+            DisplayPath(F) + WideString(Format('(%d): %s - %s', [List[K].Line, EditorToAnsi(List[K].Msg, E), Line])));
+        end;
+        Inc(Total, N);
+      end;
+    finally
+      FSearchView.EndResults;
+    end;
+  finally
+    Screen.Cursor := crDefault;
+    Ed.Free;
+    Files.Free;
+  end;
+  if Total = 0 then StatusBar.Panels[spMessage].Text := Format('No misspelled words in %s.', [ExtractFileName(FProject.FileName)])
+  else StatusBar.Panels[spMessage].Text := Format('%d misspelled words in %s.', [Total, ExtractFileName(FProject.FileName)]);
+  ShowBottom(BT_SEARCH);
 end;
 
 procedure TAppBuilder.FormatProjectSources;

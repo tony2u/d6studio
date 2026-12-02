@@ -22,7 +22,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, SdSciDefs, SdSciLexDefs,
   SdEncoding, SdFileNames, SdEditorThemes, SdEditorOptions, SdKeymaps, SdSciScroll, SdSciMinimap,
-  SdSciSticky, SdHints, SdPasBlocks, SdUI;
+  SdSciSticky, SdHints, SdPasBlocks, SdUI, SdSpell;
 
 const
   WM_SCITRIMUNDO = WM_USER + 401;    // Editor Options | Undo limit: the history is trimmed after the edit
@@ -60,7 +60,8 @@ const
   IND_UNUSED = 12;           // code nothing uses, faded (ShowUnused; Unused code of the Color page)
   IND_LINKTEXT = 13;         // blue text of the Ctrl+hover link (IND_LINK is its underline)
   IND_WARNING = 14;          // Error Insight's warnings, the code inspections (ShowWarnings): a wavy line
-                             // 15 .. 16: free
+  IND_SPELL = 15;            // the misspelled words (ShowSpelling): a wavy line
+                             // 16: free
   IND_LINEFORE = 17;         // the text colour of a marked line - the execution point's, a breakpoint's, the
                              // error line's (Color page): the colour its value (SC_INDICFLAG_VALUEFORE)
   IND_BLOCK = 18;           // the block kept by Persistent blocks (WordStar's Ctrl+K B / K)
@@ -757,6 +758,14 @@ type
     { Error Insight's warnings (the code inspections) as its errors are, under a wavy line of their own (IND_WARNING) }
     procedure ShowWarnings(const Starts, Lens: array of Integer; Count: Integer);
     function WarningAt(Pos: Integer; out S, E: Integer): Integer;
+    { the misspelled words as the errors are, under a wavy line of their own (IND_SPELL) }
+    procedure ShowSpelling(const Starts, Lens: array of Integer; Count: Integer);
+    function SpellingAt(Pos: Integer; out S, E: Integer): Integer;
+    { the runs of the text whose words are checked for spelling, by the lexer's styles - its comments
+      (Comments; prose too: Markdown's, a plain text's) and string literals (Strings) - into Runs, and
+      the names its code uses into Names (lower case; a sorted list, nil: not wanted). None for a text
+      larger than MaxSpellText }
+    procedure SpellRuns(Comments, Strings: Boolean; var Runs: TSpellRuns; Names: TStringList);
     { the code nothing uses (Error Insight's hints) drawn faded (IND_UNUSED), range K that of hint
       Hints[K] (UnusedAt); Count 0 takes it away }
     procedure ShowUnused(const Starts, Lens, Hints: array of Integer; Count: Integer);
@@ -1810,6 +1819,55 @@ begin
       if (L in SciLexStyles[I].Langs) and ((SciLexStyles[I].Element in [eeComment, eeString, eeCharacter]) or
         (SciLexStyles[I].Element = eeDirective) and (L in SciPascal)) then
         Include(SciQuotedStyles[L], SciLexStyles[I].Style);
+end;
+
+const
+  { what a style's text is to the spelling (SciSpellStyles) }
+  SpellNone = 0;
+  SpellComment = 1;
+  SpellString = 2;
+  SpellProse = 3;
+  SpellName = 4;
+  { the largest text whose spelling is checked }
+  MaxSpellText = 8 * 1024 * 1024;
+
+var
+  { each language's styles as the spelling reads them, from SciLexStyles: comments, strings (not
+    characters, not Markdown's code), names (identifiers, variables); Markdown's text and a plain text
+    prose but for their code, links and marks; an expert's highlighter's ToolsAPI's atComment, atString,
+    atIdentifier }
+  SciSpellStyles: array[TSciLanguage] of array[Byte] of Byte;
+
+procedure InitSpellStyles;
+var
+  I: Integer;
+  L: TSciLanguage;
+  K: Byte;
+begin
+  FillChar(SciSpellStyles, SizeOf(SciSpellStyles), SpellNone);
+  FillChar(SciSpellStyles[slNone], SizeOf(SciSpellStyles[slNone]), SpellProse);
+  FillChar(SciSpellStyles[slMarkdown], SizeOf(SciSpellStyles[slMarkdown]), SpellProse);
+  SciSpellStyles[slExpert][1] := SpellComment;
+  SciSpellStyles[slExpert][5] := SpellString;
+  SciSpellStyles[slExpert][3] := SpellName;
+  for I := Low(SciLexStyles) to High(SciLexStyles) do
+    for L := Low(TSciLanguage) to High(TSciLanguage) do
+      if L in SciLexStyles[I].Langs then
+      begin
+        if L = slMarkdown then
+        begin
+          if SciLexStyles[I].Element in [eeString, eeDirective, eeSymbol] then K := SpellNone else K := SpellProse;
+        end
+        else
+          case SciLexStyles[I].Element of
+            eeComment: K := SpellComment;
+            eeString: K := SpellString;
+            eeIdentifier, eeVariable: K := SpellName;
+          else
+            K := SpellNone;
+          end;
+        SciSpellStyles[L][SciLexStyles[I].Style] := K;
+      end;
 end;
 
 { --- the worker: the hidden window an editor's document is in while no window shows it --- }
@@ -4038,7 +4096,7 @@ var
 begin
   T := GetRange(S, E);
   if T = '' then Exit;
-  if IsUnicodeEncoding(FEncoding) then CP := CP_UTF8 else CP := FEncoding.CodePage;
+  CP := EditorCodePage(FEncoding);
   W := ToWide(T, CP, OK);
   if not OK or (W = '') then Exit;
   W0 := W;
@@ -4499,6 +4557,11 @@ begin
   ShowProblems(IND_WARNING, Starts, Lens, Count);
 end;
 
+procedure TSciEdit.ShowSpelling(const Starts, Lens: array of Integer; Count: Integer);
+begin
+  ShowProblems(IND_SPELL, Starts, Lens, Count);
+end;
+
 { the ranges of errors or warnings (Ind) under their wavy line, range K's value K + 1; the scroll bar's markers }
 procedure TSciEdit.ShowProblems(Ind: Integer; const Starts, Lens: array of Integer; Count: Integer);
 var
@@ -4527,6 +4590,59 @@ end;
 function TSciEdit.WarningAt(Pos: Integer; out S, E: Integer): Integer;
 begin
   Result := ProblemAt(IND_WARNING, Pos, S, E);
+end;
+
+function TSciEdit.SpellingAt(Pos: Integer; out S, E: Integer): Integer;
+begin
+  Result := ProblemAt(IND_SPELL, Pos, S, E);
+end;
+
+{ the whole text styled, then read once with its styles: a run of one kind goes on while the style's
+  kind does (a name by kind, a flow-control word or a user's identifier is its lexer's style) }
+procedure TSciEdit.SpellRuns(Comments, Strings: Boolean; var Runs: TSpellRuns; Names: TStringList);
+const
+  RunKinds: array[SpellComment..SpellProse] of TSpellRunKind = (srComment, srString, srProse);
+var
+  Len, I, S: Integer;
+  Buf, Txt, Name: string;
+  K, Cur: Byte;
+  Kinds: array[Byte] of Byte;
+
+  procedure Flush(E: Integer);
+  begin
+    case Cur of
+      SpellComment, SpellProse: if Comments then AddSpellRun(Runs, S, E - S, RunKinds[Cur]);
+      SpellString: if Strings then AddSpellRun(Runs, S, E - S, srString);
+      SpellName:
+        if Names <> nil then
+        begin
+          Name := LowerCase(System.Copy(Txt, S + 1, E - S));
+          if (Name <> '') and not HasHighBytes(Name) then Names.Add(Name);
+        end;
+    end;
+  end;
+
+begin
+  Runs := nil;
+  Len := TextLength;
+  if not Ready or (Len = 0) or (Len > MaxSpellText) then Exit;
+  StyleTo(-1);
+  for I := 0 to 255 do Kinds[I] := SciSpellStyles[FLanguage][Byte(LexStyle(I))];
+  SciStyledText(Sci, 0, Len, Buf);
+  Txt := GetText;
+  Cur := SpellNone;
+  S := 0;
+  for I := 0 to Len - 1 do
+  begin
+    K := Kinds[Byte(Buf[2 * I + 2])];
+    if K <> Cur then
+    begin
+      Flush(I);
+      Cur := K;
+      S := I;
+    end;
+  end;
+  Flush(Len);
 end;
 
 { the error or warning (Ind) under Pos: its index (-1: none), its range }
@@ -5193,6 +5309,7 @@ begin
   Ranges(IND_IDENT, ElementFore(C, eeBraceMatch));
   Ranges(IND_IDENTDECL, ElementFore(C, eeBraceMatch));
   Markers(RightMask, mlRight);
+  Ranges(IND_SPELL, ElementFore(C, eeSpelling), mlRight);
   Ranges(IND_WARNING, ElementFore(C, eeWarning), mlRight);
   Ranges(IND_ERROR, ErrorMarkColor(C), mlRight);
 end;
@@ -8046,6 +8163,8 @@ begin
   Sci(SCI_INDICSETFORE, IND_ERROR, SciColor(ErrorMarkColor(EditorOptions.Colors)));
   Sci(SCI_INDICSETSTYLE, IND_WARNING, INDIC_SQUIGGLE);
   Sci(SCI_INDICSETFORE, IND_WARNING, SciColor(ThemeFore(eeWarning)));
+  Sci(SCI_INDICSETSTYLE, IND_SPELL, INDIC_SQUIGGLE);
+  Sci(SCI_INDICSETFORE, IND_SPELL, SciColor(ThemeFore(eeSpelling)));
   Sci(SCI_INDICSETSTYLE, IND_LINEFORE, INDIC_TEXTFORE);
   Sci(SCI_INDICSETFLAGS, IND_LINEFORE, SC_INDICFLAG_VALUEFORE);
   LineFore(IND_UNUSED, eeUnused);
@@ -9612,6 +9731,7 @@ end;
 
 initialization
   InitQuotedStyles;
+  InitSpellStyles;
 
 finalization
   SciEnding := True;

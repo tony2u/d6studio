@@ -171,6 +171,15 @@ With **Show comments in tips** on, the tip of a name, a tip beside the chosen it
 
 A routine without such a comment at its declaration shows the one at its implementation, and the other way round.
 
+The tip shows the comment's paragraphs, not the lines of the source: the lines of a paragraph are joined and wrapped again at the width of the declaration above them. In the comment:
+
+- an empty line begins a new paragraph;
+- a line that begins with `-`, `*`, `+` or a number with `.` or `)` is a list item, with a bullet or its number; the lines under its text continue it;
+- a line indented deeper than the comment's text, such as a table or a piece of code, is shown as it is, in the Code editor's font;
+- in an XML documentation comment, `<para>`, `<code>` and `<list>` do the same.
+
+A long comment is cut after twelve lines.
+
 # Value tips
 
 While the program you debug is stopped, the tip shows the value of the whole expression under the pointer as a tree: records, arrays and objects open in place with a click.
@@ -261,15 +270,15 @@ Turn it on or off with **Error Insight** on the Code Insight page of Editor Opti
 @see error_insight; quick_fixes; messages_view
 @f1 TAppBuilder.ErrorList
 
-Choose View|Error List to display the Error List: the problems Error Insight found in the file shown, as rows like the compiler's messages:
+Choose View|Output Windows|Error List to display the Error List: the problems Error Insight found in the file shown, as rows like the compiler's messages:
 
 ```
 [Error] Unit1.pas(24): Undeclared identifier: 'Missing'
 ```
 
-Errors come first, then [Warning] rows of the code inspections, then [Hint] rows of unused code. Double-click a row, or press Enter, to go to its line and column.
+Errors come first, then [Warning] rows of the code inspections, then [Spelling] rows of misspelled words (see [[spelling]]), then [Hint] rows of unused code. Double-click a row, or press Enter, to go to its line and column. The spelling is checked in every file, not only in Pascal units.
 
-The Error List is a tab beside Messages. It comes to the front of its group when the file shown gets errors, and its tab's title is red while there are any. Warnings and hints neither colour the tab nor count in the status bar.
+The Error List is a tab beside Messages. It comes to the front of its group when the file shown gets errors, and its tab's title is red while there are any. Warnings, misspelled words and hints neither colour the tab nor count in the status bar.
 
 Its context menu is the Message view's. Its **Quick Fix** submenu lists what can be done about the chosen row; see [[quick_fixes]].
 
@@ -294,6 +303,7 @@ The fixes are also offered:
 | A heading that differs from its declaration | The heading made as the declaration. |
 | A missing `;`, `)`, `then`, `do`, `of` or `end` | It is inserted. |
 | `=` found where `:=` is expected, or the other way round | It is replaced. |
+| A misspelled word | Windows' suggestions in its place; the word added to the dictionary, or ignored until D7 Studio closes. A word written twice: the second one removed. See [[spelling]]. |
 | A `;` before `else` | It is removed. |
 | Code inspections | See [[code_inspections]]. |
 | Unused units, variables, members and routines | Removed - one unit, or every unused unit at once. |
@@ -323,6 +333,46 @@ The inspections run after Error Insight finds no errors in the file. Each can be
 | A name assigned to itself | The statement removed. |
 | An empty statement after then, do or else | - |
 | A `with` statement | The with statement taken away (Remove With). |
+
+@topic spelling
+@title Spelling
+@keywords spelling; misspelled words; spell checker; dictionary, spelling; Spelling colour
+@see ed_spelling; check_spelling; quick_fixes; error_list
+@link ed_spelling Spelling page
+
+D7 Studio checks the spelling of what people read: the comments and string literals of every language the Code editor colours, the text of Markdown and plain text files, and the captions, hints and texts of components in the Object Inspector. It uses the spell checker of Windows (Windows 8 or later), so every language Windows has a spelling dictionary for can be checked, and no dictionary comes with D7 Studio.
+
+A second after you stop typing, misspelled words get a blue wavy underline (the theme's Spelling colour), their message under the pointer, a marker on the scroll bar and a [Spelling] row in the [[error_list]]. The lines in view are checked first; the rest of the file follows in small steps while you work, and a comment or string that did not change is not checked again.
+
+What is not a word of a language is left alone: names in CamelCase or capitals or with digits or underscores, words of fewer than three letters, words that are part of a path, web or e-mail address, member access (`Form1.Caption`), markup or format specifier (`%s`), and every name the file's code itself uses, also with 's after it. In string literals a doubled quote counts as one, and the & of a caption's accelerator key is skipped.
+
+# Languages
+
+With no language chosen on the [[ed_spelling]] page, D7 Studio checks Windows' own language and English (United States). A word counts as misspelled only when every language checked lacks it, so a comment may mix two languages.
+
+# Fixing a word
+
+Press Alt+Enter, click the light bulb in the gutter, or use the Quick Fix submenu of the Code editor's or the Error List's context menu (see [[quick_fixes]]):
+
+| Fix | Description |
+|---|---|
+| Change to 'word' | Windows' suggestions; the word is replaced, one Undo takes it back. |
+| Add 'word' to the dictionary | The word is never marked again. The dictionary is kept with D7 Studio's settings and edited on the Spelling page. |
+| Ignore 'word' | The word is not marked until D7 Studio closes. |
+| Remove the repeated 'word' | For a word written twice in a row: the second one goes. |
+
+In the Object Inspector, the same fixes are on the Spelling submenu of its context menu while the selected value has a misspelled word.
+
+To check a whole project, choose [[check_spelling]].
+
+@topic check_spelling
+@title Project|Check Spelling
+@keywords Check Spelling command (Project menu); spelling, project
+@see spelling; ed_spelling; search_results
+
+Choose Project|Check Spelling to check the spelling of the active project's files at once: the project source, its units and their forms (the strings of the forms, captions and hints among them). An open file is checked as the Code editor has it, unsaved changes included.
+
+The misspelled words are listed in the [[search_results]] window, each as File(line): its message and the line's text; double-click a row to go there. The status bar says how many were found. The command follows the switches and languages of the [[ed_spelling]] page.
 
 @topic unused_code
 @title Unused code
@@ -366,7 +416,8 @@ Turn the navigation bar on or off with **Navigation bar** on the Display page of
 
 The minimap lies between the code and the vertical scroll bar: the file in miniature, in its colours. A box shows the lines in view; the minimap also shows the caret's line, the selection, search matches and errors.
 
-- Click the minimap to go there; drag the box to scroll.
+- The box moves like a scroll bar's thumb: at the top of the minimap at the start of the file, at its bottom at the end. Drag it to scroll; dragging it from the top of the minimap to its bottom goes through the whole file.
+- Click beside the box to bring that line into the middle of the view, then drag on from there.
 - Rest the pointer on it to see the code around that line in a tip (with the preview on).
 
 The Minimap drop-down button at the right end of the page bar has four switches, which are also options on the Display page of Editor Options:
@@ -500,7 +551,7 @@ To record and play a macro:
 @see macros; macro_play
 @f1 TMacrosView
 
-Choose View|Code Tools|Macro Library to display the Macro Library: every keystroke macro you recorded, kept between sessions. The current macro - the one Shift+Ctrl+P plays - is marked; choose another in the list to make it current.
+Choose View|Code Windows|Macro Library to display the Macro Library: every keystroke macro you recorded, kept between sessions. The current macro - the one Shift+Ctrl+P plays - is marked; choose another in the list to make it current.
 
 | Column | Meaning |
 |---|---|
@@ -599,13 +650,14 @@ Replace in Files changes nothing at once. Its changes are shown in the [[refacto
 
 @topic search_results
 @title Search Results window
-@keywords Search Results window; Find in Files, results; Why Does A Use B
+@where View|Output Windows|Search Results
+@keywords Search Results window; Find in Files, results; Why Does A Use B; Check Spelling, results
 @see find_in_files; messages_view
 @f1 TSearchResultsView
 
 The Search Results window lists the lines Search|Find in Files found, one row per line, as File(line): text, with the text in Unicode. A file that could not be read is listed too. The status bar says how many matches were found in how many files.
 
-Double-click a row, or press Enter, to open the file at that line.
+Double-click a row, or press Enter, to open the file at that line. Choose View|Output Windows|Search Results to display the window again with the last results.
 
 The window is a tab beside Messages, and it comes to the front after a search. The Diagram tab's Why Does A Use B? command lists its places here too. Its context menu is the Message view's; Clear All Messages clears the messages and the search results.
 
@@ -769,6 +821,7 @@ Choose Tools|Editor Options to set how the Code editor works. The Options dialog
 | Highlighting | What the editor highlights at the caret and as you search. See [[ed_highlighting]]. |
 | Typing | The typing aids. See [[ed_typing]]. |
 | Inspections | The code inspections. See [[ed_inspections]]. |
+| Spelling | The spelling of comments, strings and captions. See [[ed_spelling]]. |
 
 @topic ed_general
 @title General
@@ -864,10 +917,9 @@ Use the Display page of Editor Options to set what the Code editor shows.
 | BRIEF cursor shapes | The caret is a block, as in the BRIEF editor, rather than a thin bar. |
 | Keep file history | D6 Studio keeps earlier versions of every file for the History tab. See [[history_tab]]. |
 | Versions kept | How many versions each file keeps: 10, 25, 50 (the default), 100, 200 or 500. Labelled versions are kept in addition. |
-| Sort popup pages menu | The Pages submenu of the file tabs' context menu lists the files in alphabetical order rather than in the order of the tabs. |
+| Sort popup pages menu | The Open Tabs submenu of the file tabs' context menu lists the files in alphabetical order rather than in the order of the tabs. |
 | Word wrap | A line longer than the window goes on in the next row of the window instead of past its right edge. |
 | Navigation bar | Shows the Class and Methods/functions boxes on the page bar of Pascal files. See [[navigation_bar]]. |
-| Multi-line file tabs | Puts the file tabs in as many rows as they need, instead of a button that lists the files. |
 | Selection button | Shows a button after the selection that opens a menu of what applies to it. See [[editor_commands]]. |
 | Sticky scroll | Keeps the first lines of the scopes around the code in view at the top. See [[sticky_scroll]]. |
 | Max lines | How many lines sticky scroll keeps at most (1 to 10). |
@@ -946,7 +998,7 @@ An element left at Default follows the theme: a new Plain text background change
 |---|---|
 | Pascal | Plain text, reserved words, identifiers, the names by kind (Type, Routine, Property, Field, Variable, Local variable, Parameter, Constant, Unit), Flow control, Custom identifier, symbols, comments, directives, strings, characters, numbers, hex numbers, assembler. The other languages use these colours too. |
 | Editor | Selection, search match, hot link, current line, caret, gutter and line numbers, right margin, indentation guides, visible blanks, folding marks, modified and saved lines, scroll bars. |
-| Highlighting | Matching and unmatched brackets, matching words, identifier occurrences and declarations, word occurrences, rainbow brackets, Unused code, Code lens, Warnings. |
+| Highlighting | Matching and unmatched brackets, matching words, identifier occurrences and declarations, word occurrences, rainbow brackets, Unused code, Code lens, Warnings, Spelling. |
 | Debugger | Execution point, breakpoints, error line, inline values and changed inline values, the profiler's heat, and the lines of code coverage. |
 | Code Insight | The completion list and the colours of its kinds. |
 
@@ -1034,6 +1086,26 @@ Use the Typing page of Editor Options to turn the typing aids of the Code editor
 | Ctrl+Alt+click adds a caret | Ctrl+Alt+click adds a caret, for editing at several places at once. |
 
 Smart indent and Block completion work in Pascal files with **Auto indent mode** on (Source Options page). The line, selection and folding commands are on the Edit menu; see [[editor_commands]].
+
+@topic ed_spelling
+@title Spelling
+@where Tools|Editor Options
+@keywords Spelling page, Editor Options; spelling, options; languages, spelling; dictionary, spelling
+@see editor_options; spelling; check_spelling
+@f1 TEditorOptionsFrame.tsSpelling
+
+Use the Spelling page of Editor Options to choose what is checked for [[spelling]], in which languages, and the words of your own dictionary.
+
+| Option | Description |
+|---|---|
+| Check spelling | Turns the spelling on or off: the marks in the Code editor and the Object Inspector, and Project\|Check Spelling. |
+| Comments, and the text of Markdown and plain text files | Checks the comments of every language, and all the text of Markdown and plain text files but their code and links. |
+| String literals | Checks the string literals of every language, and the strings of form files. |
+| Captions, hints and texts in the Object Inspector | Checks the Caption, Hint, Text, Title and DisplayLabel values of the selected components. |
+| Languages | The languages Windows has a spelling dictionary for. Check those your comments are written in. With none checked, Windows' own language and English (United States) are checked. A word counts as misspelled only when every language checked lacks it. |
+| Dictionary | Your words, one a line: they are never marked. Add to dictionary of a quick fix adds to it. |
+
+The page is unavailable when Windows has no spell checker: it needs Windows 8 or later and a language with spelling under Settings, Time & language.
 
 @topic ed_inspections
 @title Inspections
