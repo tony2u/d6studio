@@ -14,7 +14,7 @@
   viewer (installer\redist\winhelp) are copied as they are.
 #>
 param(
-  [string]$IdeDir = 'C:\build\ide-161',
+  [string]$IdeDir = 'C:\build\ide-162',
   [string]$BugReportExe = 'C:\build\bugreport\bugreport.exe',
   [string]$W11DcuDir = 'C:\build\w11',
   [switch]$Compile,
