@@ -102,6 +102,7 @@ type
     procedure RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult);
     procedure DoApprove;
     procedure DoExecute;
+    procedure SetSystem(const Value: string);
   public
     { the session owns ABackend and ATools }
     constructor Create(ABackend: TAiBackend; ATools: TAiToolList; const ASystem: string);
@@ -123,7 +124,9 @@ type
     property Conversation: TAiConversation read FConversation;
     property Backend: TAiBackend read FBackend;
     property Tools: TAiToolList read FTools;
-    property System: string read FSystem;
+    { the system prompt (UTF-8): changed between turns only (the project's instruction files), not
+      while busy }
+    property System: string read FSystem write SetSystem;
     property OnEvent: TAiEventHandler read FOnEvent write FOnEvent;
     property Approver: TAiApprover read FApprover write FApprover;
     { the user allowed every change of this conversation }
@@ -496,6 +499,13 @@ begin
   FLastResult := atrNone;
   FillChar(FTotal, SizeOf(FTotal), 0);
   FContextTokens := 0;
+end;
+
+procedure TAiSession.SetSystem(const Value: string);
+begin
+  { the worker thread reads it during a turn }
+  if Busy then raise Exception.Create('The assistant is still working.');
+  FSystem := Value;
 end;
 
 procedure TAiSession.SetBackend(ABackend: TAiBackend);

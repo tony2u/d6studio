@@ -714,7 +714,7 @@ end;
 
 procedure TW11CustomEditHost.PaintContent(P: TW11Painter);
 var
-  F: TRect;
+  F, R: TRect;
   C: TW11FrameColors;
   I: Integer;
   S: string;
@@ -742,8 +742,13 @@ begin
       S := FPlaceholderText;
       Color := Palette.TextSecondary;
     end;
-    P.Text(W11Wide(S), Rect(F.Left + Scale(11), F.Top, F.Right - Scale(8), F.Bottom), TextFont(txBody),
-      Color, whLeft, wvCenter, [wtEllipsis]);
+    { where the edit lies at run time (UpdateEdit: clear of the buttons and of what a descendant
+      draws beside the text), else the whole field }
+    if FEdit.Width > 0 then
+      R := Rect(FEdit.Left, F.Top, FEdit.Left + FEdit.Width, F.Bottom)
+    else
+      R := Rect(F.Left + Scale(11), F.Top, F.Right - Scale(8), F.Bottom);
+    P.Text(W11Wide(S), R, TextFont(txBody), Color, whLeft, wvCenter, [wtEllipsis]);
   end;
 end;
 

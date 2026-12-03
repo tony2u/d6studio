@@ -215,6 +215,16 @@ To update D6 Studio:
 # The release notes after an update
 At the first start of a newer version, and at the first start of a new installation, D6 Studio opens its release notes in the file area, on their Preview tab, at the version's heading. Turn this off with **Show release notes after an update** on the Preferences page. Choose Help|Release Notes to open them at any time.
 
+# Through a proxy
+D6 Studio reaches GitHub through the proxy it finds first of these:
+- The environment variables that git and curl use: **HTTPS_PROXY** (or **ALL_PROXY**), as `http://host:port`. Give the proxy's user name and password in it as `http://user:password@host:port`; write a character such as @ or : in them as %40 or %3A. **NO_PROXY** lists the servers reached without the proxy.
+- The proxy of Windows' proxy settings: the automatic detection, a setup script or a manual proxy.
+- The proxy set with `netsh winhttp set proxy`.
+
+When the proxy asks for a user name and password that it did not get, the message says so. D6 Studio cannot use a SOCKS proxy: the proxy must be an HTTP proxy.
+
+A download that breaks off is tried again a few times, and goes on from where it stopped.
+
 Note: The setup is not code-signed. The SHA-256 check shows that the download is whole and comes from the same release.
 
 @topic update_dialog
@@ -223,12 +233,12 @@ Note: The setup is not code-signed. The SHA-256 check shows that the download is
 @see updates; setup
 @f1 TUpdateDlg
 
-The Update D6 Studio dialog box appears when Help|Check for Updates, or the daily check at start-up, finds a newer release of D6 Studio. It names the version found and the version you have, and shows the release notes of every version since yours, newest first, in the fixed-size font of the [[env_preferences|Preferences]] page.
+The Update D6 Studio dialog box appears when Help|Check for Updates, or the daily check at start-up, finds a newer release of D6 Studio. Its title names the version found; it shows the release notes of every version since yours, newest first, laid out as the Preview tab of a Markdown file shows them, in the Markdown preview font of the [[ed_display|Display]] page of Editor Options. A link in them opens in your browser; you can select their text and copy it with Ctrl+C.
 
 | Button | Description |
 |---|---|
 | Release Page | Opens the release's page on GitHub in your browser. |
-| Update | Downloads the setup with a progress bar, checks it against the release's SHA-256, then closes D6 Studio and starts the setup. |
+| Update | Downloads the setup with a progress bar, checks it against the release's SHA-256, then closes D6 Studio and starts the setup, which updates D6 Studio and keeps its settings. |
 | Close | Closes the dialog box. While the setup downloads, it cancels the download. |
 
 If you cancel when D6 Studio asks about modified files as it closes, the update is cancelled too.
@@ -738,7 +748,7 @@ The messages themselves go to the Messages view.
 | Cancel | While the compiler runs, stops it; the dialog box then closes, and the project does not run. Esc and Alt+F4 do the same. |
 | OK | Takes the place of Cancel when the compile has ended: closes the dialog box. |
 
-The dialog box closes by itself after a compile without errors when the compile comes before a run or a debug session, after each project of Compile All Projects and Build All Projects and each configuration of Build All Configurations when they compile more than one (a message box then says when all of them compiled without errors), and after every successful compile while **Auto close on successful compile** is checked on the Preferences page. After a compile with errors it stays open until you close it. It stays open until the program is finished too: its modern program header set and, before a debug session, its debug information moved out.
+The dialog box closes by itself after a compile without errors when the compile comes before a run or a debug session, when an expert such as the AI Assistant builds a project without asking to wait, after each project of Compile All Projects and Build All Projects and each configuration of Build All Configurations when they compile more than one (a message box then says when all of them compiled without errors), and after every successful compile while **Auto close on successful compile** is checked on the Preferences page. After a compile with errors it stays open until you close it. It stays open until the program is finished too: its modern program header set and, before a debug session, its debug information moved out.
 
 @topic bug_report
 @title Help|Create Bug Report

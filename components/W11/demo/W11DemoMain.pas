@@ -20,7 +20,8 @@ uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, W11
   W11Status, W11Pickers, W11Collections, W11Layout, W11Dialogs, W11Charts, W11Color, W11Tokens, W11Flyouts,
   W11Shell, W11Panels, W11Media, W11DataGrid, W11TextInput, W11DateRange, W11Paging, W11StatusBar, W11Split,
   W11Commands, W11FontPicker, W11Masked, W11Duration, W11TreeList, W11Timeline, W11PropertyGrid, W11Accordion,
-  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, W11Paint, StdCtrls, ComCtrls, ExtCtrls;
+  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, W11Paint, W11Search, W11Sample, StdCtrls, ComCtrls,
+  ExtCtrls;
 
 type
   TW11DemoForm = class(TForm)
@@ -136,7 +137,6 @@ type
     cardEngine: TW11Card;
     tbEngine: TW11TextBlock;
     cbEngine: TW11ComboBox;
-    cbTitleEngine: TW11ComboBox;
     cardAbout: TW11Card;
     tbAbout: TW11TextBlock;
     PageMore: TW11Card;
@@ -553,6 +553,18 @@ type
     pbStd: TProgressBar;
     dtpStd: TDateTimePicker;
     stStd: TStaticText;
+    SearchBox: TW11SearchBox;
+    PageSample: TW11Card;
+    tbSampleTitle: TW11TextBlock;
+    tbSampleIntro: TW11TextBlock;
+    tbSampleLog: TW11TextBlock;
+    WrapSample: TW11WrapPanel;
+    chipDelphi: TW11SampleChip;
+    chipPascal: TW11SampleChip;
+    chipWindows: TW11SampleChip;
+    chipNoClose: TW11SampleChip;
+    chipDisabled: TW11SampleChip;
+    btnSampleBack: TW11Button;
     procedure FormCreate(Sender: TObject);
     procedure ButtonClick(Sender: TObject);
     procedure Slider1Change(Sender: TObject);
@@ -564,7 +576,6 @@ type
     procedure cbBackdropChange(Sender: TObject);
     procedure cbAccentChange(Sender: TObject);
     procedure cbEngineChange(Sender: TObject);
-    procedure cbTitleEngineChange(Sender: TObject);
     procedure W11PopupMenu1GetIcon(Sender: TObject; Item: TMenuItem; var Icon: TW11Icon);
     procedure Suggest1QuerySubmitted(Sender: TObject; const QueryText: string; SuggestionIndex: Integer);
     procedure Breadcrumb1ItemClick(Sender: TObject; Item: TW11Item);
@@ -618,20 +629,27 @@ type
     procedure swAccentChange(Sender: TObject);
     procedure AdaptiveTrigger1StateChanged(Sender: TObject);
     procedure tsComposeChange(Sender: TObject);
+    procedure SampleChipChange(Sender: TObject);
+    procedure SampleChipClose(Sender: TObject; var Hide: Boolean);
+    procedure btnSampleBackClick(Sender: TObject);
   private
     FClicks: Integer;
     FTabs: Integer;
     FShowingEngine: Boolean;
-    { the engine the painters draw with, and the engine's choice in the title bar and on the Settings
-      page }
+    { the engine the painters draw with, and the engine's choice on the Settings page }
     procedure ShowEngine;
     procedure SetEngine(Value: TW11RenderEngine);
+    { the search box in the title bar: it finds the gallery's pages }
+    procedure FillSearchSuggestions;
+    procedure SearchBoxQuerySubmitted(Sender: TObject; const QueryText: string; SuggestionIndex: Integer);
     { the image's picture and the data grid's rows: a form file holds neither }
     procedure MakeDemoPicture;
     procedure FillDataGrid;
     procedure FillHeatMap;
     procedure ShowPageFromCommandLine;
     procedure FillStandardPage;
+    { the sample chips that are shown and chosen, in tbSampleLog }
+    procedure ShowSampleChips;
   end;
 
 var
@@ -653,6 +671,8 @@ begin
   FillDataGrid;
   FillHeatMap;
   FillStandardPage;
+  FillSearchSuggestions;
+  ShowSampleChips;
   ShowEngine;
   ShowPageFromCommandLine;
   { Windows 11 tooltips for every hint of the program }
@@ -747,11 +767,9 @@ begin
   else
     InUse := 'GDI+';
   tbEngine.Caption := 'Drawing engine (in use: ' + InUse + ')';
-  { the two places that choose it show the same choice }
   FShowingEngine := True;
   try
     cbEngine.ItemIndex := Ord(W11Theme1.RenderEngine);
-    cbTitleEngine.ItemIndex := Ord(W11Theme1.RenderEngine);
   finally
     FShowingEngine := False;
   end;
@@ -769,9 +787,73 @@ begin
   SetEngine(TW11RenderEngine(cbEngine.ItemIndex));
 end;
 
-procedure TW11DemoForm.cbTitleEngineChange(Sender: TObject);
+procedure TW11DemoForm.FillSearchSuggestions;
+var
+  I: Integer;
 begin
-  SetEngine(TW11RenderEngine(cbTitleEngine.ItemIndex));
+  { the pages of the navigation view, each with its item's index: a form file cannot hold the
+    indexes, so the list is made here }
+  for I := 0 to Nav.Items.Count - 1 do
+    if (Nav.Items[I].Page <> nil) and Nav.Items[I].Visible and not Nav.Items[I].Separator then
+      SearchBox.Suggestions.AddObject(Nav.Items[I].Caption, TObject(I));
+  SearchBox.OnQuerySubmitted := SearchBoxQuerySubmitted;
+end;
+
+procedure TW11DemoForm.SearchBoxQuerySubmitted(Sender: TObject; const QueryText: string;
+  SuggestionIndex: Integer);
+begin
+  if SuggestionIndex < 0 then
+  begin
+    { nothing matches: the text stays selected to be typed over }
+    MessageBeep(MB_OK);
+    SearchBox.SelectAll;
+    Exit;
+  end;
+  Nav.ItemIndex := Integer(SearchBox.Suggestions.Objects[SuggestionIndex]);
+  SearchBox.Text := '';
+end;
+
+procedure TW11DemoForm.ShowSampleChips;
+var
+  I: Integer;
+  C: TW11SampleChip;
+  S: string;
+begin
+  S := '';
+  for I := 0 to WrapSample.ControlCount - 1 do
+    if WrapSample.Controls[I] is TW11SampleChip then
+    begin
+      C := TW11SampleChip(WrapSample.Controls[I]);
+      if C.Visible and C.Checked then
+      begin
+        if S <> '' then S := S + ', ';
+        S := S + C.Caption;
+      end;
+    end;
+  if S = '' then S := 'none';
+  tbSampleLog.Caption := 'Chosen: ' + S;
+end;
+
+procedure TW11DemoForm.SampleChipChange(Sender: TObject);
+begin
+  ShowSampleChips;
+end;
+
+procedure TW11DemoForm.SampleChipClose(Sender: TObject; var Hide: Boolean);
+begin
+  { hidden here rather than after the event, so that the list of the chosen chips leaves it out }
+  Hide := False;
+  TControl(Sender).Visible := False;
+  ShowSampleChips;
+end;
+
+procedure TW11DemoForm.btnSampleBackClick(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := 0 to WrapSample.ControlCount - 1 do
+    WrapSample.Controls[I].Visible := True;
+  ShowSampleChips;
 end;
 
 procedure TW11DemoForm.W11PopupMenu1GetIcon(Sender: TObject; Item: TMenuItem; var Icon: TW11Icon);

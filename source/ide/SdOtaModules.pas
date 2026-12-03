@@ -1785,7 +1785,7 @@ var
   P: TSdProject;
 begin
   P := Project;
-  Result := (P <> nil) and OtaHost.CompileProject(P, CompileMode, ClearMessages);
+  Result := (P <> nil) and OtaHost.CompileProject(P, CompileMode, Wait, ClearMessages);
   if Result and (CompileMode = cmOTABuild) then FShouldBuild := False;
 end;
 

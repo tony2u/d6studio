@@ -42,6 +42,9 @@ function SelectedProvider: TAiProvider;
 function NewBackend: TAiBackend;
 { the tools of the harness }
 function NewTools: TAiToolList;
+{ the system prompt for the active project: with its instruction files (Files, may be nil: their
+  names) }
+function ProjectSystemPrompt(Files: TStrings): string;
 { a session with the selected backend, the tools and the system prompt }
 function NewSession: TAiSession;
 
@@ -117,9 +120,19 @@ begin
   AddDebugTools(Result);
 end;
 
+function ProjectSystemPrompt(Files: TStrings): string;
+var
+  P: IOTAProject;
+  F: string;
+begin
+  P := ActiveProject;
+  if P <> nil then F := P.FileName else F := '';
+  Result := SystemPrompt(IdeName, ProjectInstructions(F, Files));
+end;
+
 function NewSession: TAiSession;
 begin
-  Result := TAiSession.Create(NewBackend, NewTools, SystemPrompt(IdeName));
+  Result := TAiSession.Create(NewBackend, NewTools, ProjectSystemPrompt(nil));
   Result.MaxRounds := HarnessSettings.ReadInteger('MaxRounds', 60);
 end;
 

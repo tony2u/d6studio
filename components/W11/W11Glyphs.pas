@@ -19,7 +19,8 @@ unit W11Glyphs;
   changes, at Size pixels at 96 DPI and at every scale a monitor may have (125
   to 300 %) through the modernized image list's resolutions
   (ImgList.AddImageListResolution): a form that moves to another DPI shows them
-  crisp, never resampled.
+  crisp, never resampled. A form file holds the glyphs' names, not their images
+  (DefineProperties).
 
   Descendants: GlyphArgb for another colour, DrawStrip for another look of the
   glyphs (a badge, a second colour). }
@@ -43,7 +44,12 @@ type
     procedure SetGlyphColor(Value: TW11GlyphColor);
     procedure SetCustomColor(Value: TColor);
     procedure CMW11ThemeChanged(var Msg: TMessage); message CM_W11THEMECHANGED;
+  private
+    procedure SkipBitmap(Stream: TStream);
   protected
+    { A form keeps no images of the list: Loaded draws them from Glyphs. The image list's Bitmap,
+      which a form saved before holds, is read and dropped. }
+    procedure DefineProperties(Filer: TFiler); override;
     procedure Loaded; override;
     { The glyphs' colour: the theme's text, secondary text or accent, else CustomColor. }
     function GlyphArgb: TW11Color; virtual;
@@ -97,6 +103,29 @@ begin
   TStringList(FGlyphs).OnChange := nil;
   FGlyphs.Free;
   inherited Destroy;
+end;
+
+type
+  TFilerProc = procedure(Filer: TFiler) of object;
+  { TComponent's protected DefineProperties, reachable from this unit }
+  TComponentAccess = class(TComponent);
+
+procedure TW11GlyphImageList.DefineProperties(Filer: TFiler);
+var
+  M: TMethod;
+begin
+  { TComponent's properties (the list's place on the form in the designer), not TCustomImageList's
+    Bitmap: the images would be written into the form at every save, never to be used, and differ
+    with the engine that drew them }
+  M.Code := @TComponentAccess.DefineProperties;
+  M.Data := Self;
+  TFilerProc(M)(Filer);
+  Filer.DefineBinaryProperty('Bitmap', SkipBitmap, nil, False);
+end;
+
+procedure TW11GlyphImageList.SkipBitmap(Stream: TStream);
+begin
+  { the reader has taken the data from the form: nothing of it is kept }
 end;
 
 procedure TW11GlyphImageList.Loaded;

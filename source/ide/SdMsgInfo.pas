@@ -426,18 +426,13 @@ var
   R: THintRow;
   H: Integer;
   T: TRect;
+  Back, Fore: TColor;
 begin
   R := THintRow(FList.Items.Objects[Index]);
-  if odSelected in State then
-  begin
-    FList.Canvas.Brush.Color := clHighlight;
-    FList.Canvas.Font.Color := clHighlightText;
-  end
-  else
-  begin
-    FList.Canvas.Brush.Color := clWindow;
-    FList.Canvas.Font.Color := clWindowText;
-  end;
+  { the colours of every list's rows }
+  UIListRowColors(FList, odSelected in State, Back, Fore);
+  FList.Canvas.Brush.Color := Back;
+  FList.Canvas.Font.Color := Fore;
   FList.Canvas.FillRect(Rect);
   if R = nil then Exit;
   H := (Rect.Bottom - Rect.Top - 6) div 2;

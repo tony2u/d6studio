@@ -671,17 +671,19 @@ uses
 
 const
   Gap = 3;                // splitters
-  MinArea = 60;           // what an area splitter leaves to the area and to the centre
+  MinView = 50;           // the least a docked view shows under its caption and tabs
+  MinPage = 50;           // the least the centre's page (under the file tabs) keeps
   ReorderSlack = 6;       // pixels above and below the strip that still move the tab along it
   EdgeZone = 24;          // pixels at the dock's edge that take a panel into an outer area (EdgeBand)
   DockVersion = 2;        // of the settings; 1 = the panes of SdPanes (only the area sizes carry over)
   NoRect: TRect = (Left: 0; Top: 0; Right: 0; Bottom: 0);
   TabSideNames: array[TUITabSide] of string = ('Bottom', 'Top', 'Left', 'Right');
 
-{ the smallest group: a caption, a strip of tabs and 1 px of the view - they follow the UI font }
+{ the smallest group, along its area and across it (an area's size): a caption, a strip of tabs -
+  they follow the UI font - and MinView of the view }
 function MinGroup: Integer;
 begin
-  Result := UIPaneCaptionHeight + UIDockTabHeight + 1;
+  Result := UIPaneCaptionHeight + UIDockTabHeight + MinView;
 end;
 
 { the part of R from A to B along its height (Vertical) or its width }
@@ -2996,7 +2998,7 @@ var
     A.FRoom := Rest;
     if GroupAt(A, 0) = nil then Exit;                 // no visible group: no room
     Room := Extent(Rest, not A.Vertical);             // across the edge
-    if A.FInCenter then Dec(Room, MinArea);
+    if A.FInCenter then Dec(Room, MinPage);
     S := A.FSize;                                     // cut down while the dock is small; FSize stays
     if S > Room - Gap then S := Room - Gap;
     if S < 0 then S := 0;
@@ -3049,11 +3051,11 @@ begin
         if A.FInCenter then Room := Extent(A.FSpan, not A.Vertical) - Extent(Strip, not A.Vertical)
         else if A.Vertical then Room := ClientWidth - (Strip.Right - Strip.Left) else Room := ClientHeight - (Strip.Bottom - Strip.Top);
         { its edge (a splitter's Gap) after it: the group as wide as its area's docked groups }
-        FSlideRoom := Room - MinArea - Gap;
-        if FSlideRoom < MinArea then FSlideRoom := MinArea;
+        FSlideRoom := Room - MinPage - Gap;
+        if FSlideRoom < MinGroup then FSlideRoom := MinGroup;
         S := A.FSize;
         if S > FSlideRoom then S := FSlideRoom;
-        if S < MinArea then S := MinArea;
+        if S < MinGroup then S := MinGroup;
         FSlideSplit := Beside(Strip, A.FEdge, S + Gap);
         FSlid.FBounds := TakeEdge(FSlideSplit, A.FEdge, S);
         FSlideSizer.Edge := A.FEdge;
@@ -3665,7 +3667,7 @@ end;
 procedure TSdDock.CenterTarget(A: TSdDockArea; var T: TSdDockTarget; var R: TRect);
 begin
   T.Area := A;
-  if GroupAt(A, 0) <> nil then R := A.FBounds else R := AreaPart(A, FPageRect, MinArea + Gap);
+  if GroupAt(A, 0) <> nil then R := A.FBounds else R := AreaPart(A, FPageRect, MinPage + Gap);
 end;
 
 { the views onto the docked group G: its tabs (gkTab), or a group of their own before it (the
@@ -4495,8 +4497,13 @@ begin
     V := not FSplitArea.Vertical;
     FSplitOld := FSplitArea.FSize;
     FSplitSize := Extent(FSplitArea.FBounds, V);
-    if FSplitArea.FInCenter then FSplitRoom := FSplitSize + Extent(FPageRect, V) - MinArea
-    else FSplitRoom := FSplitSize + Extent(FCenterRect, V) - MinArea;
+    if FSplitArea.FInCenter then FSplitRoom := FSplitSize + Extent(FPageRect, V) - MinPage
+    else
+    begin
+      { an outer area leaves the centre its page and, across the top, its file tabs }
+      FSplitRoom := FSplitSize + Extent(FCenterRect, V) - MinPage;
+      if V then Dec(FSplitRoom, Extent(FHeaderRect, True));
+    end;
     { an outer area takes its room from the areas across it too (an outer bottom area from the
       left and right areas): each keeps the smallest size of its groups }
     if FSplitArea.FOuter then
@@ -4552,7 +4559,7 @@ begin
       end;
       S := FSplitSize + D;
       if S > FSplitRoom then S := FSplitRoom;
-      if S < MinArea then S := MinArea;
+      if S < MinGroup then S := MinGroup;
       FSplitArea.FSize := S;
     end
     else
@@ -4605,7 +4612,7 @@ var
   R: TRect;
   Side: TUITabSide;
   F: TStringList;
-  Placed, Home, Made: TList;
+  Placed, Home, Made, Kept, Entries: TList;
   A: TSdDockArea;
   G: TSdDockGroup;
   P: TSdDockPanel;
@@ -4616,6 +4623,42 @@ var
     Result := FindPanel(Copy(Entry, 1 + Ord(Copy(Entry, 1, 1) = '-'), MaxInt));
   end;
 
+  { the group the entries of F (from 3 on) already lie in together, in area A, not taken for an
+    earlier saved group: kept as it is - its views not moved to another parent, a floating one's
+    window not made again (a desktop switch would hide and show them) - nil: a new group is made.
+    Views it holds besides stay in it (those the arrangement names elsewhere leave it later) }
+  function KeptGroup(A: TSdDockArea; F: TStrings; Placed, Kept: TList): TSdDockGroup;
+  var
+    K: Integer;
+    P: TSdDockPanel;
+  begin
+    Result := nil;
+    for K := 3 to F.Count - 1 do
+    begin
+      P := EntryPanel(F[K]);
+      if (P = nil) or (Placed.IndexOf(P) >= 0) then Continue;
+      if (P.FGroup = nil) or (P.FGroup.FArea <> A) or (Kept.IndexOf(P.FGroup) >= 0) or
+        ((Result <> nil) and (P.FGroup <> Result)) then
+      begin
+        Result := nil;
+        Exit;
+      end;
+      Result := P.FGroup;
+    end;
+  end;
+
+  { a kept group's views as a new group's would be: those of F (Entries, in the saved order) first,
+    then those it holds besides; the first one active until the saved index names another }
+  procedure OrderAsSaved(G: TSdDockGroup; Entries: TList);
+  var
+    K: Integer;
+  begin
+    for K := 0 to G.FPanels.Count - 1 do
+      if Entries.IndexOf(G.FPanels[K]) < 0 then Entries.Add(G.FPanels[K]);
+    G.FPanels.Assign(Entries);
+    if Entries.Count > 0 then G.FActive := TSdDockPanel(Entries[0]);
+  end;
+
 begin
   { the arrangement is replaced (also while the debugger stops, with the button down): a drag
     that is running ends here }
@@ -4623,7 +4666,7 @@ begin
   for I := 0 to FAreas.Count - 1 do
   begin
     Areas[I].FSize := Ini.ReadInteger(Section, SizeKey(Areas[I]), Areas[I].FSize);
-    if Areas[I].FSize < MinArea then Areas[I].FSize := MinArea;
+    if Areas[I].FSize < MinGroup then Areas[I].FSize := MinGroup;
   end;
   if Ini.ReadInteger(Section, 'Version', 1) = DockVersion then
   begin
@@ -4631,6 +4674,8 @@ begin
     Placed := TList.Create;
     Home := TList.Create;
     Made := TList.Create;
+    Kept := TList.Create;
+    Entries := TList.Create;
     try
       { the group each view was added to: a view the saved arrangement does not name (new in this
         version) joins its companions there, and does not stay behind in a group of its own }
@@ -4656,29 +4701,40 @@ begin
           begin
             Made.Add(A);
             A.FSize := Ini.ReadInteger(Section, SizeKey(A), A.FSize);
-            if A.FSize < MinArea then A.FSize := MinArea;
+            if A.FSize < MinGroup then A.FSize := MinGroup;
           end;
         end;
         if A = nil then Continue;
-        G := nil;
+        { the group: the one its views share already (kept, to its place after the groups loaded
+          before it), else a new one made for its first view }
+        G := KeptGroup(A, F, Placed, Kept);
+        if G <> nil then
+        begin
+          Kept.Add(G);
+          PlaceGroup(G, A, nil);
+        end;
+        Entries.Clear;
         for K := 3 to F.Count - 1 do
         begin
           P := EntryPanel(F[K]);
           if (P = nil) or (Placed.IndexOf(P) >= 0) then Continue;
           Placed.Add(P);
-          if G = nil then
+          Entries.Add(P);
+          if G = nil then G := NewGroup(A, nil);
+          if P.FGroup <> G then
           begin
-            G := NewGroup(A, nil);
-            G.FSize := StrToIntDef(F[1], G.FSize);
-            if G.FSize < MinGroup then G.FSize := MinGroup;
+            Detach(P);
+            Join(P, G);
           end;
-          Detach(P);
-          Join(P, G);
           P.FVisible := Copy(F[K], 1, 1) <> '-';
         end;
-        { the side of its tabs: Tabs<n>, absent for the default (below the view) }
         if G <> nil then
         begin
+          if Kept.IndexOf(G) >= 0 then OrderAsSaved(G, Entries);
+          G.FSize := StrToIntDef(F[1], G.FSize);
+          if G.FSize < MinGroup then G.FSize := MinGroup;
+          { the side of its tabs: Tabs<n>, absent for the default (below the view) }
+          G.FTabSide := tsBottom;
           S := Ini.ReadString(Section, 'Tabs' + IntToStr(I), '');
           for Side := Low(TUITabSide) to High(TUITabSide) do
             if SameText(S, TabSideNames[Side]) then G.FTabSide := Side;
@@ -4689,7 +4745,12 @@ begin
           if A = FFloatArea then
           begin
             R := StrToRect(Ini.ReadString(Section, 'Float' + IntToStr(I), ''));
-            if not IsRectEmpty(R) then G.FFloatRect := R;
+            if not IsRectEmpty(R) then
+            begin
+              G.FFloatRect := R;
+              { a kept group's window moves there (a new group's is made there) }
+              if (G.FFloat <> nil) and not EqualRect(G.FFloat.BoundsRect, R) then G.FFloat.BoundsRect := R;
+            end;
             S := Ini.ReadString(Section, 'Home' + IntToStr(I), '');
             G.FHomeArea := FindArea(Copy(S, 1, Pos(',', S + ',') - 1));
             G.FHomeIndex := StrToIntDef(Copy(S, Pos(',', S + ',') + 1, MaxInt), -1);
@@ -4711,11 +4772,17 @@ begin
             begin
               P := Panels[I];
               G := Panels[K].FGroup;
-              Detach(P);
-              Join(P, G);
+              { still with its companions (their group was kept): it stays where it is }
+              if P.FGroup <> G then
+              begin
+                Detach(P);
+                Join(P, G);
+              end;
               Break;
             end;
     finally
+      Entries.Free;
+      Kept.Free;
       Made.Free;
       Home.Free;
       Placed.Free;

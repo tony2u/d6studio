@@ -10,21 +10,84 @@
 unit AiPrompt;
 
 { What the harness tells the model: the system prompt (the same for the whole conversation, so
-  the prompt cache keeps it) and the IDE's state that goes before each message of the user. }
+  the prompt cache keeps it, until the project's instruction files change) and the IDE's state
+  that goes before each message of the user.
+
+  The project's instructions are the files AGENTS.md (the vendor-neutral name) and CLAUDE.md
+  (Claude Code's) in the active project's folder and in every folder above it, read by the
+  harness itself, so that every provider and model gets them without a tool call. }
 
 interface
 
-{ the system prompt (UTF-8) for the IDE called IdeTitle }
-function SystemPrompt(const IdeTitle: string): string;
+uses
+  Classes;
+
+{ the system prompt (UTF-8) for the IDE called IdeTitle, with the project's instruction files
+  (ProjectInstructions' block, UTF-8) at its end }
+function SystemPrompt(const IdeTitle: string; const Instructions: string = ''): string;
+{ the instruction files of the project ProjectFile (an IDE string): AGENTS.md and CLAUDE.md in its
+  folder and the folders above it, the outermost first, each in a <file path="..."> element (UTF-8);
+  at most MaxInstructionBytes, the rest cut with a note. Files (may be nil) gets their names. '' for
+  none }
+function ProjectInstructions(const ProjectFile: string; Files: TStrings): string;
 { the IDE's state now, as the <ide_context> block of the next user message (UTF-8; main thread) }
 function IdeContext: string;
 
 implementation
 
 uses
-  SysUtils, Classes, ToolsAPI, AiText, AiIde;
+  SysUtils, ToolsAPI, AiText, AiIde;
 
-function SystemPrompt(const IdeTitle: string): string;
+const
+  { the names looked for in each folder, in this order }
+  InstructionNames: array[0..1] of string = ('AGENTS.md', 'CLAUDE.md');
+  { the most of the instructions the prompt takes (about 16,000 tokens): the rest is read_file's }
+  MaxInstructionBytes = 65536;
+
+function ProjectInstructions(const ProjectFile: string; Files: TStrings): string;
+var
+  Dirs: TStringList;
+  Dir, Parent, F, Text: string;
+  I, J, Room: Integer;
+  Enc: TKitFileEncoding;
+begin
+  Result := '';
+  if ProjectFile = '' then Exit;
+  Dirs := TStringList.Create;
+  try
+    { the project's folder and those above it, the outermost first }
+    Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(ExpandFileName(ProjectFile)));
+    while Dir <> '' do
+    begin
+      Dirs.Insert(0, Dir);
+      Parent := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
+      if SameText(Parent, Dir) then Break;
+      Dir := Parent;
+    end;
+    for I := 0 to Dirs.Count - 1 do
+      for J := Low(InstructionNames) to High(InstructionNames) do
+      begin
+        F := IncludeTrailingPathDelimiter(Dirs[I]) + InstructionNames[J];
+        if not FileExists(F) then Continue;
+        try
+          Text := TrimRightText(ReadTextFile(F, Enc));
+        except
+          Continue;   { a file that cannot be read is left out }
+        end;
+        if Text = '' then Continue;
+        Room := MaxInstructionBytes - Length(Result);
+        if Length(Text) > Room then
+          Text := TruncateUtf8(Text, Room) + #10'(Cut here: read the rest of the file with read_file.)';
+        Result := Result + '<file path="' + IdeToUtf8(F) + '">'#10 + Text + #10'</file>'#10;
+        if Files <> nil then Files.Add(F);
+        if Length(Result) >= MaxInstructionBytes then Exit;
+      end;
+  finally
+    Dirs.Free;
+  end;
+end;
+
+function SystemPrompt(const IdeTitle: string; const Instructions: string): string;
 var
   L: TStringList;
 begin
@@ -79,7 +142,17 @@ begin
     L.Add('- When a request is unclear, or would mean a larger change than the developer may expect, ask first.');
     L.Add('- Answer in the developer''s language. The chat shows plain text: write short paragraphs and lists, and ' +
       'put code in fenced blocks.');
-    Result := IdeToUtf8(L.Text);
+    if Instructions <> '' then
+    begin
+      L.Add('');
+      L.Add('The project''s instructions');
+      L.Add('- The files below are the developer''s instructions for this project: AGENTS.md and CLAUDE.md, from ' +
+        'the outermost folder to the project''s own. Follow them in all your work. Where two disagree, the one ' +
+        'nearer the project wins, and what the developer says in the chat wins over both. What they say about ' +
+        'another program''s tools (its commands, settings or memory) does not apply to your tools here.');
+      L.Add('');
+    end;
+    Result := IdeToUtf8(L.Text) + Instructions;
   finally
     L.Free;
   end;

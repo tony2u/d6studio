@@ -55,9 +55,11 @@ control.
 | Busy, empty and metrics | a busy overlay over a card (with Cancel) or the whole window for three seconds, an empty state, metric tiles with sparklines, a year's heat map (click a day) |
 | Swatches, glyphs and layouts | colour swatches that set the accent colour (the **+** picks one of your own), a standard `TToolBar` drawn from a glyph image list, an adaptive layout (narrower than 1100 pixels, the second card goes) |
 | Standard VCL controls | the VCL's own controls on the backdrop - a tool bar, a button, check boxes, radio buttons, a label, an edit, a combo box, a group box, a panel, and on a card a list box, a memo, a list view, a tree view, a track bar, a progress bar, a date picker, a static text -, composed by TW11Window; the switch at the top shows them without |
-| Settings | the theme (system, light, dark), the backdrop (none, Mica, Mica Alt, Acrylic), the accent colour, the drawing engine (also in the title bar, on every page: Automatic - Direct2D and DirectWrite where Windows has them -, GDI+, Direct2D) |
+| Your own control | TW11SampleChip, the worked example of `..\README.md`'s "Writing controls of your own": chips a click chooses (the line under them lists the chosen ones), whose close button or Delete hides them, one without a close button, one disabled; **Bring the chips back** shows them again |
+| Settings | the theme (system, light, dark), the backdrop (none, Mica, Mica Alt, Acrylic), the accent colour, the drawing engine (Automatic - Direct2D and DirectWrite where Windows has them -, GDI+, Direct2D) |
 
-The menu button at the top of the pane compacts it to icons; hints then name the items. The pages scroll in the pane (the wheel) when the window is too low for them all. Change
+The search box in the title bar finds a page: Ctrl+E reaches it from anywhere, typing lists the pages
+that match, and Enter opens the first of them. The menu button at the top of the pane compacts it to icons; hints then name the items. The pages scroll in the pane (the wheel) when the window is too low for them all. Change
 Windows' own mode or accent colour while the demo runs: it follows.
 
 ## Reading the code

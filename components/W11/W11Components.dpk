@@ -56,6 +56,8 @@ contains
   W11Buttons in 'W11Buttons.pas',
   W11Range in 'W11Range.pas',
   W11Edits in 'W11Edits.pas',
+  W11Search in 'W11Search.pas',
+  W11Sample in 'W11Sample.pas',
   W11Navigation in 'W11Navigation.pas',
   W11Containers in 'W11Containers.pas',
   W11Status in 'W11Status.pas',

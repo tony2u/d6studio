@@ -5,8 +5,8 @@ object UpdateDlg: TUpdateDlg
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Update D6 Studio'
-  ClientHeight = 401
-  ClientWidth = 520
+  ClientHeight = 560
+  ClientWidth = 720
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -20,60 +20,44 @@ object UpdateDlg: TUpdateDlg
   TextHeight = 15
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
-  object lblTitle: TLabel
-    Left = 12
-    Top = 12
-    Width = 496
-    Height = 15
-    AutoSize = False
-    Caption = 'D6 Studio is available.'
-  end
-  object lblInfo: TLabel
-    Left = 12
-    Top = 35
-    Width = 496
-    Height = 30
-    AutoSize = False
-    Caption = 'You have version.'
-    WordWrap = True
-  end
-  object lblNotes: TLabel
-    Left = 12
-    Top = 73
-    Width = 80
-    Height = 15
-    Caption = 'Release &notes:'
-    FocusControl = mmNotes
-  end
   object lblStatus: TLabel
     Left = 12
-    Top = 302
-    Width = 496
+    Top = 461
+    Width = 696
     Height = 15
     AutoSize = False
-    Visible = False
+    Enabled = False
   end
-  object mmNotes: TMemo
+  object pnlNotes: TPanel
     Left = 12
-    Top = 93
-    Width = 496
-    Height = 197
-    ReadOnly = True
-    ScrollBars = ssVertical
+    Top = 12
+    Width = 696
+    Height = 437
+    BevelOuter = bvNone
+    ParentColor = True
     TabOrder = 0
+    object shNotes: TShape
+      Left = 0
+      Top = 0
+      Width = 696
+      Height = 437
+      Align = alClient
+      Brush.Style = bsClear
+      Pen.Color = clBtnShadow
+    end
   end
   object pbDownload: TProgressBar
     Left = 12
-    Top = 322
-    Width = 496
+    Top = 481
+    Width = 696
     Height = 16
+    Enabled = False
     TabOrder = 1
-    Visible = False
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 350
-    Width = 520
+    Top = 509
+    Width = 720
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
@@ -81,7 +65,7 @@ object UpdateDlg: TUpdateDlg
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 520
+      Width = 720
       Height = 1
       Brush.Color = clBtnShadow
       Pen.Color = clBtnShadow
@@ -97,7 +81,7 @@ object UpdateDlg: TUpdateDlg
       OnClick = btnReleasePageClick
     end
     object btnUpdate: TButton
-      Left = 324
+      Left = 524
       Top = 13
       Width = 88
       Height = 26
@@ -107,7 +91,7 @@ object UpdateDlg: TUpdateDlg
       OnClick = btnUpdateClick
     end
     object btnClose: TButton
-      Left = 420
+      Left = 620
       Top = 13
       Width = 88
       Height = 26
@@ -121,7 +105,7 @@ object UpdateDlg: TUpdateDlg
     Enabled = False
     Interval = 100
     OnTimer = tmProgressTimer
-    Left = 456
-    Top = 296
+    Left = 656
+    Top = 455
   end
 end

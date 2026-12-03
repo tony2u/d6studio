@@ -1926,10 +1926,10 @@ begin
     '  Font.Charset = DEFAULT_CHARSET' + CRLF +
     '  Font.Color = clWindowText' + CRLF +
     '  Font.Height = -11' + CRLF +
-    '  Font.Name = ''MS Sans Serif''' + CRLF +
+    '  Font.Name = ''Tahoma''' + CRLF +
     '  Font.Style = []' + CRLF +
     '  OldCreateOrder = False' + CRLF +
-    '  Position = poDesigned' + CRLF +
+    '  Position = poScreenCenter' + CRLF +
     '  PixelsPerInch = 96' + CRLF +
     '  TextHeight = 13' + CRLF +
     'end' + CRLF;

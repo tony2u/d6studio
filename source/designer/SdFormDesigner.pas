@@ -95,6 +95,7 @@ type
     ShowHints, ExtendedHints: Boolean; // Show designer hints, Show extended control hints
     ShowPositioner: Boolean;          // Show form positioner
     PositionerSnap: Boolean;          // the positioner snaps a dragged form to edges and centre lines
+    NoParentBackground: Boolean;      // a component added to a form gets ParentBackground False
     Options: TCustomIniFile;
     OnSelectionChanged: TDesignerNotify;
     OnModified: TDesignerNotify;
@@ -722,7 +723,8 @@ function SelectionExtent(D: TFormDesigner): TRect;
 implementation
 
 uses
-  StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdDelphiDir, SdEncoding, SdFileNames;
+  StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdDelphiDir, SdEncoding, SdFileNames,
+  SdVclTheme;
 
 const
   RawClassName = 'SdDesignHelper';
@@ -739,6 +741,7 @@ type
   TCheckBoxCracker = class(TCustomCheckBox);
   TStaticTextCracker = class(TCustomStaticText);
   TMemoCracker = class(TCustomMemo);
+  TPanelCracker = class(TCustomPanel);
 
   { a frame of the project placed on the designed form (an "inline" entry of its form file), as
     Delphi's designer makes one: a TFrame given the frame's class name (a subclass, as the root),
@@ -1591,6 +1594,7 @@ begin
   ShowNonVisual := True;
   ShowPositioner := True;
   PositionerSnap := True;
+  NoParentBackground := True;
 end;
 
 { ---------------------------------------------------------------- TSdDesignForm }
@@ -4799,15 +4803,24 @@ begin
   end;
 end;
 
-{ The designed form's window paints its background around its controls, not over them (less
-  flicker while it is resized). A window style only: nothing of it reaches the .dfm. }
-procedure ClipFormChildren(Form: TCustomForm);
+{ A designed window paints around its controls, not over them: the form (less flicker while it is
+  resized), a control buffered by BufferDesigned. A window style only: nothing of it reaches the .dfm. }
+procedure ClipChildren(W: TWinControl);
 var
   Style: Longint;
 begin
-  if (Form = nil) or not Form.HandleAllocated then Exit;
-  Style := GetWindowLong(Form.Handle, GWL_STYLE);
-  if Style and WS_CLIPCHILDREN = 0 then SetWindowLong(Form.Handle, GWL_STYLE, Style or WS_CLIPCHILDREN);
+  if (W = nil) or not W.HandleAllocated then Exit;
+  Style := GetWindowLong(W.Handle, GWL_STYLE);
+  if Style and WS_CLIPCHILDREN = 0 then SetWindowLong(W.Handle, GWL_STYLE, Style or WS_CLIPCHILDREN);
+end;
+
+{ A designed control that paints its own ground paints through a buffer, copied around its controls
+  (IsDesignMsg, WM_PAINT): DoubleBuffered, which the .dfm does not store, and ClipChildren - again
+  after a new window }
+procedure BufferDesigned(W: TWinControl);
+begin
+  if not W.DoubleBuffered then W.DoubleBuffered := True;
+  ClipChildren(W);
 end;
 
 { The helpers (TRawWnd) lie over the designed controls of the form. A control that is made, or
@@ -4908,7 +4921,7 @@ begin
   { a drag that moves or sizes controls leaves the form where it is: the positioner is not
     placed again at each step (EndLive updates it when the drag ends) }
   if not (FMode in [mmMove, mmSize]) then UpdatePositioner;
-  ClipFormChildren(FForm);
+  ClipChildren(FForm);
   Parent := FForm.Handle;
   if Parent <> FHelperParent then
   begin
@@ -5191,7 +5204,7 @@ end;
 { C's line of text as Windows and the VCL draw it, from C's top-left: the baseline of its first
   line, and where its text begins when it begins at the same place whatever the text is (not a
   push button's or a centred caption's). Labels, edits and memos, combo boxes, check boxes and
-  radio buttons, push buttons, static texts and group boxes have one; other controls none }
+  radio buttons, push buttons, static texts, group boxes and panels have one; other controls none }
 function TextLineOf(C: TControl): TTextLine;
 var
   TM: TTextMetric;
@@ -5205,6 +5218,7 @@ var
   Part: Integer;
   TextLeft, IsEdit: Boolean;
   L: TLabelCracker;
+  Pn: TPanelCracker;
 begin
   Result.Bounds := C.BoundsRect;
   Result.Left := NoTextLine;
@@ -5283,6 +5297,19 @@ begin
   begin
     if TControlCracker(C).Caption = '' then Exit;
     TextLeft := False;                            // its caption: on the frame, 8 px in
+  end
+  else if C is TCustomPanel then
+  begin
+    { its caption as TCustomPanel.Paint draws it: a line as high as the font, centred in the client
+      area inside the bevels and the border, which take as much at the top as at the bottom; it
+      begins at that area's left when left-justified }
+    Pn := TPanelCracker(C);
+    if Pn.Caption = '' then Exit;
+    P.Y := (Pn.ClientHeight - TM.tmHeight) div 2;
+    TextLeft := Pn.Alignment = taLeftJustify;
+    P.X := Pn.BorderWidth;
+    if Pn.BevelOuter <> bvNone then Inc(P.X, Pn.BevelWidth);
+    if Pn.BevelInner <> bvNone then Inc(P.X, Pn.BevelWidth);
   end
   else
     Exit;
@@ -6600,6 +6627,18 @@ begin
           Windows.SetFocus(FSurface.Handle);
           Result := True;
         end;
+      WM_PAINT:
+        { A control that paints its own ground (ParentBackground off: a panel, a group box, a radio
+          group) filled it on the screen and then painted its caption and frame on it: every repaint
+          of the form - a new layout of the dock - showed them flicker. It paints through a buffer
+          (TWinControl.WMPaint: erased and painted there, copied to the screen at once) - set here,
+          before the VCL's WMPaint chooses its way; DoubleBuffered, which the form file does not
+          store. Controls of comctl32 stay as they are: their face suffers in the buffer (BeginLive).
+          Its copy goes around its controls (WS_CLIPCHILDREN, a window style only): a radio group's
+          buttons were covered until they painted again }
+        if (Message.WParam = 0) and (Sender is TCustomControl) and
+          not SdVclTheme.ParentBackground(TWinControl(Sender)) then
+          BufferDesigned(TWinControl(Sender));
       WM_WINDOWPOSCHANGING:
         if (Sender <> FForm) and (Sender is TWinControl) then
         begin
@@ -6635,6 +6674,17 @@ begin
         begin
           { a container buffered for a drag paints its ground into the buffer (TWinControl.WMPaint):
             a themed one would draw it on the screen first, and a moved control vanished meanwhile }
+          Message.Result := 1;
+          Result := True;
+        end
+        else if (Sender is TWinControl) and TWinControl(Sender).DoubleBuffered and
+          not SdVclTheme.ParentBackground(TWinControl(Sender)) and (Message.WParam <> Message.LParam) and
+          (WindowFromDC(HDC(Message.WParam)) <> TWinControl(Sender).Handle) then
+        begin
+          { a control in a buffered one asks for its ground with a DC of its own (a radio group's
+            themed buttons: DrawThemeParentBackground) - TWinControl.WMEraseBkgnd fills only the
+            buffer then, and the buttons' ground was black: the buffered control's own fill }
+          FillRect(HDC(Message.WParam), TWinControl(Sender).ClientRect, TWinControl(Sender).Brush.Handle);
           Message.Result := 1;
           Result := True;
         end;
@@ -6969,19 +7019,23 @@ begin
       UIFill(DC, X, FForm.Color);
 end;
 
-{ a control draws all of itself when painted (D6's VCL has no
-  csParentBackground, so none ever draws its parent's ground when erased):
-  erased first on the screen, a themed button showed its ground without its
-  face for a moment while it was dragged }
+{ a control whose ground is its parent's draws it when it is erased, with its controls; any
+  other one draws all of itself when painted - erased first on the screen, a themed button
+  showed its ground without its face for a moment while it was dragged. D6's VCL keeps the
+  flag beside the control (SdVclTheme), its TControlStyle has no csParentBackground }
 procedure RepaintGround(Ctl: TWinControl);
 begin
-  RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
+  if SdVclTheme.ParentBackground(Ctl) then
+    RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN)
+  else
+    RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
 end;
 
 { A designed control moved, changed its size or its place in the z-order, came or went
   (WM_WINDOWPOSCHANGED). Windows copies a moved window's pixels: the ground a control shows (a
   themed button's margin, a check box, a group box) would still be the one of its old place - it
-  paints again. And a control of the form lying over its old or its new place shows other ground
+  paints again, with its controls when its ground is its parent's (SdVclTheme.ParentBackground). And a
+  control of the form lying over its old or its new place shows other ground
   now (PlainOverSiblings): it paints again too - at once, or for all the controls a batch placed
   together at its end (EndPlace: one walk over the form's windows, not one for each control). }
 procedure TFormDesigner.GroundChanged(W: TWinControl; Flags: UINT);
@@ -7537,6 +7591,20 @@ begin
   if not Result then MessageBeep(MB_ICONASTERISK);
 end;
 
+{ ParentBackground False on a control that publishes it: under themes it then paints its own Color, not
+  its parent's ground. Set through the property, so that the .dfm stores it - TCustomPanel stores it
+  only once it was set, the others (default True) because it differs from the default. D6's VCL has no
+  such property: SdVclTheme keeps the flag beside the control }
+procedure ClearParentBackground(C: TComponent);
+var
+  Info: PPropInfo;
+begin
+  Info := GetPropInfo(C, 'ParentBackground');
+  if (Info <> nil) and (Info^.SetProc <> nil) and (Info^.PropType^ = TypeInfo(Boolean)) then
+    SetOrdProp(C, Info, Ord(False));
+  if C is TWinControl then SdVclTheme.SetParentBackground(TWinControl(C), False);
+end;
+
 function TFormDesigner.AddComponent(AClass: TComponentClass; AParent: TComponent;
   ALeft, ATop, AWidth, AHeight: Integer): TComponent;
 var
@@ -7562,6 +7630,7 @@ begin
       if AWidth <= 0 then AWidth := Ctl.Width;
       if AHeight <= 0 then AHeight := Ctl.Height;
       Ctl.SetBounds(ALeft, ATop, AWidth, AHeight);
+      if DesignEnv.NoParentBackground and not FLoading then ClearParentBackground(Ctl);
     end
     else
     begin

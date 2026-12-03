@@ -1,6 +1,6 @@
 # Windows 11 Components for Delphi 6
 
-100 components that give a Delphi 6 program the look of a native Windows 11 application: the
+102 components that give a Delphi 6 program the look of a native Windows 11 application: the
 window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent colour,
 and controls drawn as WinUI 3 draws them - buttons, menus, check boxes, toggle switches, text fields,
 pickers, lists, trees, a data grid, a property grid, sliders, ratings, progress, a navigation pane,
@@ -149,6 +149,7 @@ height then is the body text's.
 | **TW11ColorPickerButton** | a field with a swatch and the colour's name that drops the spectrum, sliders and preview; `Color`, `Alpha`, `ColorSpectrumShape`, `IsAlphaEnabled`, `Header`, `OnColorChanged` |
 | **TW11ColorSwatches** | a grid of preset colours that wraps at its width, the chosen one ringed: Windows' 48 accent colours, or `Colors` (a colour a line: `#RRGGBB`, a VCL name, a number); the + at the end opens the colour flyout for a colour of one's own, kept in `CustomColors` after the presets; `Color` (`clNone`: none), `CellSize`, `Spacing` (96 DPI), `ShowCustomButton`, `AutoSize` (the height fitted to the rows), `OnChange`; the arrows choose, Home, End, Space or Enter on the + opens the flyout |
 | **TW11DropArea** | a dashed zone for files dragged from Explorer, highlighted while files it takes are over it, with a Browse button: `Caption`, `Description`, `Icon`, `Filter` (`*.png;*.jpg`), `Multiple`, `ShowBrowse`, `BrowseCaption`, `OnFilesDropped`; `Browse` |
+| **TW11SampleChip** | the worked example of [Writing controls of your own](#8-writing-controls-of-your-own) (unit `W11Sample`, read it beside the chapter): a chip a click chooses and clears, with an optional icon and a close button that hides it; `Caption`, `Icon`, `Checked`, `Checkable`, `ShowClose`, `Padding` (pixels at the control's DPI), `AutoSize`, `OnChange`, `OnClose` (may keep it); Space / Enter choose, Delete / Backspace close |
 | **TW11RatingControl** | stars: `MaxRating`, `Value` (the mouse previews, a click sets it), `IsClearEnabled` (the same value again clears it), `IsReadOnly`, `PlaceholderValue` (greyed while there is no value), `Caption` after the stars, `OnChange` |
 
 ### Text
@@ -162,6 +163,7 @@ height then is the body text's.
 | **TW11MaskedTextBox** | a text box with an input mask (`0` / `9` a digit, `L` / `l` a letter, `A` / `a` a letter or digit - required / optional -, `\x` and other characters literals: `(000) 000-0000`): the literals and `PromptChar` in the empty slots shown, only keys a slot takes accepted, a typed literal moves past itself, Backspace / Delete keep the literals, a paste fills slots; `EditMask`, `Text` (the typed characters), `TextWithLiterals`, `IsComplete`, `PromptChar`, `Header`, `PlaceholderText`, `ReadOnly`, `OnChange` |
 | **TW11TextArea** | WinUI's TextBox with several lines: word wrap, Windows 11's overlay scroll bar beside the text, the placeholder while it is empty; `Lines`, `Text`, `WordWrap`, `Header`, `PlaceholderText`, `ReadOnly`, `MaxLength`, `OnChange`; Enter starts a line, Tab moves on |
 | **TW11AutoSuggestBox** | a text box that suggests as one types: `Suggestions` (filtered by what is typed when `AutoFilter`, else as `OnTextChanged` leaves them), `QueryIcon` (a button at the right), `OnQuerySubmitted` (Enter, the button, or a chosen suggestion, with its index), `OnSuggestionChosen` |
+| **TW11SearchBox** | the search field of a program (in its title bar, over a list): an auto-suggest box whose `ShortCut` (Ctrl+E by default) gives it the focus from anywhere in its form - while that form is active it comes before the form's own shortcuts, a menu item's or an action's of the same keys too -, shown as a key cap at its right while it is empty (`ShowShortCut`); Esc clears it; Enter with no suggestion marked submits the best match - the suggestion equal to the text, else the first that matches (`SubmitFirstMatch`); `Suggestions`, `AutoFilter`, `QueryIcon`, `PlaceholderText` ("Search"), `OnQuerySubmitted`, `OnSuggestionChosen`, `OnTextChanged`; `Activate` |
 | **TW11TokenizingTextBox** | entries become removable chips (tags, recipients) in rows that wrap; suggestions as one types, without the chips already there; grows with its rows: `Tokens`, `TokenDelimiter`, `MaxTokens`, `Suggestions`, `AutoFilter`, `Header`, `PlaceholderText` (while there is no chip), `OnTokenAdding` (may change or refuse), `OnTokenRemoved`, `OnChange`; Backspace / Left at the start select the last chip, Left / Right move, Backspace / Delete remove |
 | **TW11EditableComboBox** | WinUI's editable ComboBox: a text field whose chevron (Alt+Down, F4) drops every item, the current one marked; typing filters them, and the text may be any value; `Items`, `ItemIndex` (the item whose text is `Text`, -1 for another), `Text`, `AutoFilter`, `Header`, `PlaceholderText`, `OnChange`, `OnTextSubmitted` (Enter: the text and the item's index); `DropDown` |
 | **TW11HotkeyBox** | a shortcut recorder: a key combination pressed while it has the focus becomes its `ShortCut`, shown as key caps (Ctrl, Alt, Shift, the key); the modifiers held show at once; Backspace or Delete alone clear it, Tab / Esc / Enter alone keep their meaning (recorded with Ctrl or Alt), a clear button; `ShortCut`, `ShortCutText`, `Header`, `PlaceholderText`, `OnChange` |
@@ -296,7 +298,7 @@ other glyph can be typed as its hexadecimal code (`E710`). In code use the const
 
 | Component | What it does | Main properties and events |
 |---|---|---|
-| **TW11GlyphImageList** | such glyphs as a `TImageList` for the VCL's own controls (`TMainMenu`, `TPopupMenu`, `TToolBar`, `TListView`, `TTreeView`, `TActionList` ...), in the theme's colours and drawn again when the theme changes; on a monitor of another scale the images are drawn for it, never resampled (the modernized image list's resolutions); non-visual | `Glyphs` (an icon a line, by name - `Save` - or code - `E74E` -, its line the image's index), `Size` (16, at 96 DPI), `GlyphColor` (`gcText`, `gcSecondary`, `gcAccent`, `gcCustom`: `CustomColor`), `OnChange`; `Rebuild` |
+| **TW11GlyphImageList** | such glyphs as a `TImageList` for the VCL's own controls (`TMainMenu`, `TPopupMenu`, `TToolBar`, `TListView`, `TTreeView`, `TActionList` ...), in the theme's colours and drawn again when the theme changes; on a monitor of another scale the images are drawn for it, never resampled (the modernized image list's resolutions); a form file keeps the glyphs' names, not their images (a form saved with them still loads); non-visual | `Glyphs` (an icon a line, by name - `Save` - or code - `E74E` -, its line the image's index), `Size` (16, at 96 DPI), `GlyphColor` (`gcText`, `gcSecondary`, `gcAccent`, `gcCustom`: `CustomColor`), `OnChange`; `Rebuild` |
 
 ## 5. Themes, colours and text
 
@@ -396,6 +398,8 @@ Units, from the bottom up:
 | `W11Buttons` | TW11CustomButton, TW11Button, TW11CustomMenuButton, TW11DropDownButton, TW11SplitButton, TW11CustomCheck, TW11ToggleButton, TW11CustomLabeledCheck, TW11CheckBox, TW11RadioButton, TW11ToggleSwitch |
 | `W11Range` | TW11CustomRange, **TW11CustomSlider** (a track with thumbs, horizontal or vertical), TW11Slider, TW11RangeSelector, TW11CustomProgress, TW11ProgressBar, TW11ProgressRing, TW11RatingControl |
 | `W11Edits` | TW11InnerEdit (its class a host's `InnerEditClass`), TW11CustomEditHost, TW11TextBox, TW11PasswordBox, TW11NumberBox, **TW11CustomAutoSuggestBox** (a field with a list that follows the text), TW11AutoSuggestBox, TW11EditableComboBox |
+| `W11Search` | TW11SearchBox |
+| `W11Sample` | TW11SampleChip, the worked example of chapter 8 |
 | `W11Navigation` | TW11Item, TW11Items, TW11CustomItemsControl, TW11NavigationView, TW11TabView, TW11CommandBar, TW11BreadcrumbBar, TW11CustomSelector, TW11SelectorBar, TW11Segmented, TW11RadioButtons, TW11PipsPager |
 | `W11Containers` | TW11Padding, TW11CustomPanel, TW11Card, TW11Expander, TW11InfoBar, `W11DrawSettingsHeader`, `W11SeverityColors` |
 | `W11Status` | TW11InfoBadge, TW11PersonPicture |
@@ -443,6 +447,7 @@ TCustomControl
         TW11MaskedTextBox
         TW11CustomAutoSuggestBox  a field with a list that follows the text
           TW11AutoSuggestBox > TW11TokenizingTextBox
+          TW11SearchBox
           TW11EditableComboBox
       TW11CustomDropDownField     a field that drops a flyout
         TW11ComboBox, TW11ColorPickerButton, TW11FontPicker
@@ -492,6 +497,7 @@ TCustomControl
     TW11Skeleton, TW11Image, TW11InfoBadge, TW11PersonPicture, TW11Divider, TW11ScrollBar,
     TW11Pager, TW11Splitter, TW11DropArea, TW11ColumnHeader, TW11TreeList, TW11Timeline,
     TW11ColorSwatches, TW11BusyLayer, TW11EmptyState, TW11HeatMap
+    TW11SampleChip                the worked example of chapter 8 (W11Sample)
     TW11PopupWindow               a flyout that leaves the focus where it is
       TW11PopupList > TW11MenuList, TW11FontList
       TW11CalendarFlyout > TW11RangeCalendarFlyout
@@ -530,8 +536,7 @@ Every painter draws through an engine, chosen when it is made:
 `TW11Theme.RenderEngine` (or `W11ThemeManager.RenderEngine`) chooses it: `reAuto` (the default)
 takes Direct2D where it can, `reDirect2D` asks for it and still falls back to GDI+, `reGdiPlus`
 keeps GDI+. Changing it while the program runs has every control measure its text again and repaint;
-`W11RenderEngineInUse` tells which one draws. W11Demo switches it from its title bar and its
-Settings page.
+`W11RenderEngineInUse` tells which one draws. W11Demo switches it from its Settings page.
 
 An engine of your own derives from `TW11PaintEngine` (unit `W11Paint`) and overrides every virtual
 method: the painter gives it rectangles, `TW11Path`s and text in the bitmap's coordinates (it keeps the
@@ -541,6 +546,8 @@ origin, the clips and `Save` / `Restore` itself) and flushes it before anything 
 ## 8. Writing controls of your own
 
 ### 8.1 The base class: TW11Control
+
+**A worked example** goes with this chapter: `TW11SampleChip` in `W11Sample.pas`, on the palette's W11 Input page and on W11Demo's page *Your own control*. It is written on `TW11Control` alone, as a program would write a control of its own, and its unit's header says where it does each thing this chapter describes: painting through the painter and the visuals, its shape, its layout, parts and states, an animation, the keyboard, a size it keeps, an automatic size and the `default` of its properties.
 
 Derive from **TW11Control** (or from the `TW11Custom...` class nearest to what you need). It paints
 in three layers into a `TW11Painter` and copies the result to the screen in one piece (no
@@ -750,11 +757,12 @@ timer serves every animation of the program; animations do not run in the design
 | a composer that leaves a control out or composes it otherwise | `TW11BackdropComposer` (return yours from `TW11Window.CreateComposer`) | `Composes`, `Layers`, `PaintsIntoDC`, `RepaintsAfterInput`; `Render`, `PaintComposed`, `FixFrame` |
 | a control that paints into a standard control's DC outside `Paint` (its ground) | - | in a composer's pass (`W11GroundPass`) flatten the drawing over `W11GroundPassColor` (`TW11Painter.Flatten`), as `TW11Control.Paint` and its erase do |
 
-A search box, for example, is a text box with a search button:
+A find box, for example, is a text box with a search button (the palette's `TW11SearchBox` does more:
+suggestions, a shortcut that reaches it):
 
 ```pascal
 type
-  TMySearchBox = class(TW11CustomEditHost)
+  TMyFindBox = class(TW11CustomEditHost)
   private
     FOnSearch: TNotifyEvent;
   protected
@@ -768,22 +776,22 @@ type
     property OnSearch: TNotifyEvent read FOnSearch write FOnSearch;
   end;
 
-function TMySearchBox.ButtonCount: Integer;
+function TMyFindBox.ButtonCount: Integer;
 begin
   Result := 1;
 end;
 
-function TMySearchBox.ButtonIcon(I: Integer): TW11Icon;
+function TMyFindBox.ButtonIcon(I: Integer): TW11Icon;
 begin
   Result := icoSearch;
 end;
 
-procedure TMySearchBox.ButtonClick(I: Integer);
+procedure TMyFindBox.ButtonClick(I: Integer);
 begin
   if Assigned(FOnSearch) then FOnSearch(Self);
 end;
 
-procedure TMySearchBox.EditKeyDown(var Key: Word; Shift: TShiftState);
+procedure TMyFindBox.EditKeyDown(var Key: Word; Shift: TShiftState);
 begin
   if Key = VK_RETURN then
   begin

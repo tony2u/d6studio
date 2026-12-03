@@ -122,7 +122,10 @@ type
     function CloseGroupProject(const FileName: string; Force: Boolean): Boolean; virtual; abstract;
     { the project group with every project and file }
     function CloseProject(Force: Boolean): Boolean; virtual; abstract;
-    function CompileProject(P: TSdProject; Mode: TOTACompileMode; ClearMessages: Boolean): Boolean; virtual; abstract;
+    { IOTAProjectBuilder.BuildProject: Wait False closes the Compiling dialog by itself after a
+      successful compile }
+    function CompileProject(P: TSdProject; Mode: TOTACompileMode; Wait, ClearMessages: Boolean): Boolean;
+      virtual; abstract;
     { Project | Options of P, a project of the group }
     procedure EditProjectOptions(P: TSdProject); virtual; abstract;
     { the project's options were changed through the Open Tools API: written, applied }

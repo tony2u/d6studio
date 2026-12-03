@@ -329,7 +329,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 326
         Top = 9
         Width = 303
-        Height = 158
+        Height = 180
         Caption = ' Options '
         TabOrder = 2
         object cbShowComponentCaptions: TCheckBox
@@ -384,6 +384,16 @@ object EnvOptionsFrame: TEnvOptionsFrame
           TabStop = False
           Caption = 'Show non-&visual components'
           TabOrder = 5
+        end
+        object cbNoParentBackground: TCheckBox
+          Left = 9
+          Top = 150
+          Width = 285
+          Height = 22
+          Hint = 'A control added to a form gets ParentBackground False: under themes it paints its own Color, not its parent''s background'
+          TabStop = False
+          Caption = 'New controls: Pa&rentBackground off'
+          TabOrder = 6
         end
       end
       object GridOptions: TGroupBox

@@ -132,7 +132,7 @@ const
   EditorFontSizeDefault = 10;
   EditorFontSizes: array[0..12] of Integer = (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
   { TEditorOptions.PreviewFontSize: the size of its "(Default)", the sizes offered }
-  PreviewFontSizeDefault = 11;
+  PreviewFontSizeDefault = 10;
   PreviewFontSizes: array[0..10] of Integer = (8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
 
 var

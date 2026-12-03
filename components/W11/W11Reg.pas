@@ -27,7 +27,7 @@ procedure Register;
 implementation
 
 uses Windows, SysUtils, Classes, TypInfo, Graphics, Controls, DesignIntf, DesignEditors, VCLEditors, ColnEdit,
-  W11Paint, W11Theme, W11Visuals, W11Controls, W11Buttons, W11Text, W11Range, W11Edits, W11Lists,
+  W11Paint, W11Theme, W11Visuals, W11Controls, W11Buttons, W11Text, W11Range, W11Edits, W11Search, W11Sample, W11Lists,
   W11Navigation, W11Containers, W11Window, W11Menus, W11Status, W11Pickers, W11Collections, W11Layout,
   W11Dialogs, W11Charts, W11Color, W11Tokens, W11Flyouts, W11Shell, W11Panels, W11Media, W11DataGrid, W11TextInput,
   W11DateRange, W11Paging, W11StatusBar, W11Split, W11Commands, W11Glyphs, W11Adaptive, W11FontPicker, W11Masked,
@@ -236,9 +236,9 @@ begin
   RegisterComponents('W11 Input', [TW11Button, TW11DropDownButton, TW11SplitButton, TW11ToggleButton,
     TW11CheckBox, TW11RadioButton, TW11RadioButtons, TW11ToggleSwitch, TW11Slider, TW11RangeSelector,
     TW11RatingControl, TW11ColorPicker, TW11ColorPickerButton, TW11TextBlock, TW11TextBox, TW11PasswordBox,
-    TW11NumberBox, TW11TextArea, TW11AutoSuggestBox, TW11TokenizingTextBox, TW11ComboBox, TW11EditableComboBox,
+    TW11NumberBox, TW11TextArea, TW11AutoSuggestBox, TW11SearchBox, TW11TokenizingTextBox, TW11ComboBox, TW11EditableComboBox,
     TW11HotkeyBox, TW11CalendarView, TW11CalendarDatePicker, TW11DateRangePicker, TW11TimePicker, TW11DropArea,
-    TW11FontPicker, TW11MaskedTextBox, TW11DurationPicker, TW11ColorSwatches]);
+    TW11FontPicker, TW11MaskedTextBox, TW11DurationPicker, TW11ColorSwatches, TW11SampleChip]);
   { items shown and chosen, and the ways around a program }
   RegisterComponents('W11 Collections', [TW11ListView, TW11GridView, TW11FlipView, TW11TreeView, TW11DataGrid,
     TW11NavigationView, TW11TabView, TW11BreadcrumbBar, TW11SelectorBar, TW11Segmented, TW11PipsPager,

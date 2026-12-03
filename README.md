@@ -91,6 +91,22 @@ handles forms of thousands of components faster and a zoomed form stays sharp, a
 ticks with Space on its row. The modernized RTL/VCL gained the Fastcode project's string and
 memory routines, faster message dispatch and record finalization, and the 1.6.1 bug fixes.
 
+### What 1.6.2 adds
+
+D6 Studio now carries **d7studio 1.6.2.0**'s IDE changes as well: downloads and the update check
+go through a proxy as git and curl do (`HTTPS_PROXY` with its login, `NO_PROXY`), else Windows'
+proxy settings (automatic detection and the setup script) or netsh's, with retries and a download
+that resumes where it stopped; the update notes render as the Markdown preview does, their links
+opening in the browser; a control added to a form gets *ParentBackground* off, so a themed panel,
+group box or radio group paints its own colour, and the designer no longer flickers when one
+repaints; docked views keep their least size and the groups they are in when the layout is
+rearranged; new forms use Tahoma and open centred. The Windows 11 components gained
+TW11SearchBox and a sample control (*Writing controls of your own*); the AI assistant follows the
+project's `AGENTS.md` and `CLAUDE.md` and shows the effort the next message goes with.
+
+The modernized RTL/VCL did not change in 1.6.2, so only the IDE, the two experts and the Windows 11
+components were rebuilt.
+
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.
 

@@ -313,6 +313,7 @@ var
   O: TAiOpenAIBackend;
   C: TAiConversation;
   Settings: TAiMemorySettings;
+  Files: TStringList;
 begin
   Unit1 := FDir + 'Unit1.pas';
   { reading }
@@ -421,6 +422,19 @@ begin
   Disk := ReadFileBytes(FDir + 'Unit1.dfm');
   CheckD(Contains(Disk, 'Go'), 'save_files wrote the form', Disk);
   Check(not Tool('save_files', '{}') and Has('None of these'), 'save_files nothing left');
+  { the project's instruction files: found beside the project, in the system prompt, last of all
+    (the folders above the scratch project may hold files of their own) }
+  WriteFileBytes(FDir + 'AGENTS.md', '# Self-test'#13#10'Name every new unit Sample.'#13#10);
+  Files := TStringList.Create;
+  try
+    Disk := SystemPrompt(IdeName, ProjectInstructions(FDir + 'Project1.dpr', Files));
+    CheckD((Files.Count > 0) and SameText(Files[Files.Count - 1], FDir + 'AGENTS.md') and
+      Contains(Disk, 'Name every new unit Sample.') and Contains(Disk, 'The project''s instructions'),
+      'the project''s AGENTS.md in the system prompt', Files.Text);
+  finally
+    Files.Free;
+    DeleteFile(FDir + 'AGENTS.md');
+  end;
   { the tool definitions as the backends send them: Claude's custom tools, OpenAI's function tools
     (the Responses API) }
   Settings := TAiMemorySettings.Create;

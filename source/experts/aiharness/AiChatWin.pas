@@ -16,9 +16,10 @@ unit AiChatWin;
   IntelliJ's), and at the row's right end the provider
   box (a drop-down list of the registered backends, each with its model: the next turn goes to the
   one chosen, with the whole conversation, and the transcript says so; not while the assistant
-  works); the conversation and the input box with Send (Enter; Shift+Enter starts a new line),
-  each in a flat frame; all in the IDE's fonts. Esc in the window stops the assistant while it
-  works, as Stop. The chat's tokens, its estimated cost and how full the model's context window is
+  works); the conversation and the input box - both in the code editor's font and size; Enter sends
+  (aSend), Ctrl+Enter or Shift+Enter starts a new line -, each in a flat frame; the rest in the UI font.
+  Esc in the window stops the assistant while it works, as Stop. The effort of the next turn (the
+  provider's setting), the chat's tokens, its estimated cost and how full the model's context window is
   go into the status line of D6 Studio's view (SdOtaViews' ExpertStatusMessage), or, in an IDE
   without one, into the window's own status line with a meter; at 80% the transcript says so once
   (until it is less full again). The conversation's events are written into the transcript as
@@ -55,8 +56,6 @@ type
     Splitter: TSplitter;
     InputPanel: TPanel;
     Input: TMemo;
-    SendPanel: TPanel;
-    SendButton: TButton;
     StatusPanel: TPanel;
     StatusLabel: TLabel;
     ContextMeter: TPaintBox;
@@ -109,7 +108,9 @@ type
     FWorking: Boolean;
     FContextWarned: Boolean;
     FContextPercent: Integer;     // -1: not known
+    FInstructionFiles: string;    // the project's instruction files the chat was last told of, a line each
     procedure InitLook;
+    procedure UpdateInstructions;
     procedure LayoutProviderLabel;
     procedure InitIcons;
     procedure FillProviders;
@@ -261,7 +262,10 @@ const
 var
   Shade: TColor;
 begin
+  { the whole transcript in the code editor's font and size, as the input box: Mono text follows the
+    editor's font when it changes }
   Result := KitFormat(clDefault);
+  Result.Mono := True;
   Result.Indent := Body;
   Shade := KitBlend(clWindowText, clWindow, 6);
   case Kind of
@@ -273,16 +277,9 @@ begin
         if Kind = ckAssistant then Result.Color := KitAccent;
       end;
     ckBold: Result.Bold := True;
-    ckInline:
-      begin
-        { the editor's font a point smaller in a line of the UI font }
-        Result.Mono := True;
-        Result.SizeDelta := -1;
-        Result.Back := Shade;
-      end;
+    ckInline: Result.Back := Shade;
     ckBlock:
       begin
-        Result.Mono := True;
         Result.Back := Shade;
         Result.Indent := Nested;
       end;
@@ -298,12 +295,7 @@ begin
         Result.Color := clGrayText;
       end;
     ckTool: Result.Color := clGrayText;
-    ckToolName:
-      begin
-        Result.Color := clGrayText;
-        Result.Mono := True;
-        Result.SizeDelta := -1;
-      end;
+    ckToolName: Result.Color := clGrayText;
     ckResult:
       begin
         Result.Color := clGrayText;
@@ -391,6 +383,24 @@ begin
   Result := P.DisplayName;
   Model := HarnessSettings.ReadString(P.Id + '.Model', P.DefaultModel);
   if Model <> '' then Result := Result + ' ' + MiddleDot + ' ' + Model;
+end;
+
+{ the effort P's settings give the requests (read at each one, so the next turn's): '' when its
+  backend offers no levels }
+function ProviderEffort(P: TAiProvider): string;
+var
+  L: TStringList;
+begin
+  Result := '';
+  if P = nil then Exit;
+  L := TStringList.Create;
+  try
+    P.BackendClass.ListEfforts(L);
+    if L.Count = 0 then Exit;
+  finally
+    L.Free;
+  end;
+  Result := Trim(HarnessSettings.ReadString(P.Id + '.Effort', P.BackendClass.DefaultEffort));
 end;
 
 { the provider menu made anew - again after Settings and when the provider catalog changed: every provider with its
@@ -544,7 +554,7 @@ begin
   if Result then aStop.Execute;
 end;
 
-{ the keys of the transcript and of Send }
+{ the keys of the transcript and of the input box }
 procedure TAiChatWindow.ChatKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   if (Key = VK_ESCAPE) and (Shift = []) and EscapeStops then Key := 0;
@@ -598,7 +608,7 @@ end;
 
 procedure TAiChatWindow.UpdateInfo;
 var
-  S: string;
+  S, E: string;
   U: TAiUsage;
   Cost: Double;
   I: Integer;
@@ -630,6 +640,8 @@ begin
     ProviderLabel.Cursor := crHandPoint;
   LayoutProviderLabel;
   if FWorking then S := 'Working ...' else S := 'Ready';
+  E := ProviderEffort(CurrentProvider);
+  if E <> '' then S := S + Dot + 'effort ' + E;
   FContextPercent := -1;
   if FSession <> nil then
   begin
@@ -817,6 +829,36 @@ begin
   end;
 end;
 
+{ before a turn: the system prompt with the active project's instruction files as they are now
+  (a change costs the prompt cache once), and a note in the transcript when the files are others
+  than the chat was last told of }
+procedure TAiChatWindow.UpdateInstructions;
+var
+  Files: TStringList;
+  S: string;
+  I: Integer;
+begin
+  Files := TStringList.Create;
+  try
+    S := ProjectSystemPrompt(Files);
+    if S <> FSession.System then FSession.System := S;
+    if Files.Text = FInstructionFiles then Exit;
+    if Files.Count = 0 then
+      S := 'The project has no instruction files (AGENTS.md, CLAUDE.md) any more.'
+    else
+    begin
+      S := 'Following the project''s instructions: ' + Files[0];
+      for I := 1 to Files.Count - 1 do
+        S := S + ', ' + Files[I];
+    end;
+    { at a chat's start with no files there is nothing to say }
+    if (FInstructionFiles <> '') or (Files.Count > 0) then PutLine(Wide(IdeToUtf8(S)), ckNote);
+    FInstructionFiles := Files.Text;
+  finally
+    Files.Free;
+  end;
+end;
+
 function TAiChatWindow.SendText(const Text: string): Boolean;
 var
   Problem, Context: string;
@@ -831,6 +873,7 @@ begin
     PutUtf8Line(Problem, ckError);
     Exit;
   end;
+  UpdateInstructions;
   Context := IdeContext;
   PutLine('You', ckYou);
   Put(Wide(IdeToUtf8(Text)) + #13, ckBody);
@@ -869,6 +912,7 @@ procedure TAiChatWindow.aContinueExecute(Sender: TObject);
 begin
   if (FSession = nil) or not FSession.CanRetry then Exit;
   TakeSelectedProvider;
+  UpdateInstructions;
   FWorking := True;
   UpdateInfo;
   FSession.Retry;
@@ -888,6 +932,8 @@ begin
   FMarkdown.Reset;
   FAtLineStart := True;
   FContextWarned := False;
+  { the new transcript says again which instruction files the assistant follows }
+  FInstructionFiles := '';
   UpdateInfo;
 end;
 
@@ -942,11 +988,20 @@ begin
   Input.Invalidate;
 end;
 
+{ Enter sends; Ctrl+Enter puts a line break in (the edit control's own Ctrl+Enter is a bare #10), Shift+Enter is
+  the memo's own line break }
 procedure TAiChatWindow.InputKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   FEatReturn := False;
   ChatKeyDown(Sender, Key, Shift);
-  if (Key = VK_RETURN) and not (ssShift in Shift) and not (ssCtrl in Shift) then
+  if Key <> VK_RETURN then Exit;
+  if Shift = [ssCtrl] then
+  begin
+    FEatReturn := True;
+    Key := 0;
+    Input.SelText := #13#10;
+  end
+  else if Shift * [ssShift, ssCtrl, ssAlt] = [] then
   begin
     FEatReturn := True;
     Key := 0;
@@ -955,9 +1010,10 @@ begin
   end;
 end;
 
+{ the character of an Enter handled in InputKeyDown: #13, or #10 with Ctrl }
 procedure TAiChatWindow.InputKeyPress(Sender: TObject; var Key: Char);
 begin
-  if (Key = #13) and FEatReturn then Key := #0;
+  if ((Key = #13) or (Key = #10)) and FEatReturn then Key := #0;
   FEatReturn := False;
 end;
 

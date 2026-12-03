@@ -482,7 +482,6 @@ object AppBuilder: TAppBuilder
       Width = 240
       Height = 92
       Style = lbOwnerDrawFixed
-      BorderStyle = bsNone
       ItemHeight = 16
       PopupMenu = MsgHintsPopup
       TabOrder = 14

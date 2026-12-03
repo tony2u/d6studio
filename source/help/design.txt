@@ -127,7 +127,7 @@ While you drag a control to move or size it, an edge that comes within the snap 
 - the usual spacing beside another control;
 - the margin inside the container's edges.
 
-A control you move also snaps by its text: its caption's baseline onto another control's (a label beside an edit, a check box or a button), and the start of its text onto where another control's text begins. Such a line is dashed.
+A control you move also snaps by its text: its caption's baseline onto another control's (a label beside an edit, a check box, a button or a panel), and the start of its text onto where another control's text begins. Such a line is dashed.
 
 Where no line is near, the grid snaps as before. The keyboard's moves and sizes stay steps of one pixel.
 
@@ -1131,7 +1131,7 @@ What the project desktop holds, when *Project desktop* is checked:
 | Check box | When checked |
 |---|---|
 | Show compiler progress | While a project compiles, the Compiling dialog box shows the project, the file being compiled, the current and total lines and the number of hints, warnings and errors; its Cancel stops the compiler. Unchecked, only the mouse pointer shows that the compiler works. |
-| Auto close on successful compile | The Compiling dialog box closes by itself after a compile without errors. Before a run, and in Compile All Projects, Build All Projects and Build All Configurations when they compile more than one project or configuration, it always does. |
+| Auto close on successful compile | The Compiling dialog box closes by itself after a compile without errors. Before a run, when an expert such as the AI Assistant builds a project without asking to wait, and in Compile All Projects, Build All Projects and Build All Configurations when they compile more than one project or configuration, it always does. |
 | Warn on package rebuild | Before an installed package that D6 Studio has loaded is compiled, a message asks whether to go on: the package is unloaded for the compile and loaded again afterwards. |
 | Minimize on run | The IDE's window is minimized while your program runs, and comes back when it ends. |
 | Run tests after a save | After a unit of a test project is saved, its tests run in the Test Explorer. |
@@ -1144,7 +1144,7 @@ The designers and the Object Inspector stay while a program runs: D6 Studio has 
 | Option | Description |
 |---|---|
 | Font | The font of the user interface and its size; Segoe UI 9 by default. It takes effect when D6 Studio starts again, and D6 Studio offers to restart. |
-| Fixed-size font | The font of the debugger's views (Watch List, Call Stack, Event Log, CPU ...) and of the update notes. |
+| Fixed-size font | The font of the debugger's views (Watch List, Call Stack, Event Log, CPU ...). |
 | Zoom key | The key held with the mouse wheel to zoom the editors, the designer, the diagram and the resources: Ctrl, Ctrl+Shift, Alt, or none. |
 | Dialogs | The background of the dialog boxes: white (the system's window colour, the default) or gray. The band of their buttons stays gray. |
 | Show desktops on the title bar | A box of the current desktop on the main window's title bar, left of the minimize button. Off: the Desktops button at the right end of the tool bar row. Off by default. |
@@ -1183,6 +1183,7 @@ Use the Designer page of Environment Options to set the form designer's grid, sn
 | Show form positioner | Shows the [[form_positioner]] at the lower right of the design view. On by default. |
 | Positioner snap lines | A form dragged in the form positioner snaps to the monitor's edges and centre. On by default. |
 | Show non-visual components | Shows the tiles of the non-visual components on the forms. Hide Non-Visual Components on the designer's page bar switches it. |
+| New controls: ParentBackground off | A control you add to a form - from the Components view, by a drop, a component editor or an expert - gets its *ParentBackground* property set to False, if it has one. Under themes it then paints its own *Color* instead of its parent's background. Pasted components and forms that are opened keep their value. On by default. |
 
 # Module creation options
 

@@ -699,12 +699,13 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 
 # Chatting
 
-- Type a message in the box at the bottom. **Enter** sends it; **Shift+Enter** starts a new line.
+- Type a message in the box at the bottom, which shows the Code editor's font and size. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line.
 - Each message carries the IDE's state: the active project, the file in the Code editor with the cursor's line and column, and the selected text. So "this", "here" and "the selection" mean what you see.
-- The answer appears under **Assistant** as it streams in, formatted: code in the Code editor's font, bold text, headings, lists. The model's reasoning is grey. Each tool the assistant uses is shown in grey with its outcome.
+- The assistant follows the project's instruction files: **AGENTS.md** and **CLAUDE.md** in the active project's folder and in the folders above it, the one nearer the project winning where two disagree. The AI Assistant reads them itself before each message, for every provider, and the conversation says which files it follows. Write in them what the assistant should always know: the project's rules, its style, what not to touch.
+- The answer appears under **Assistant** as it streams in, formatted: bold text, headings, lists, code on a shaded ground. The whole conversation shows the Code editor's font and size, as the message box does. The model's reasoning is grey. Each tool the assistant uses is shown in grey with its outcome.
 - Every change, build and run is shown before it is made, in the dialog box Allow this change? ([[ai_approve]]). Reading and searching never ask, nor do opening a project, setting breakpoints, reading the debugger's state and pausing the program.
 - Edits go into the editor: you can undo them, and nothing is saved unless you allow it. When its work is done, the assistant saves the files it changed itself, which you allow as any change.
-- The status line counts the tokens of the chat, a rough cost, and how full the model's context window is. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
+- The status line shows the effort the next message goes with (the provider's **Effort** in Settings), counts the tokens of the chat, a rough cost, and how full the model's context window is. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
 
 # Commands
 
@@ -782,6 +783,8 @@ Use the AI Assistant Settings dialog box to choose the provider and model of the
 | Protocol | The API the server speaks: Chat Completions or Responses (for an OpenAI-compatible endpoint). |
 | Key | The API key. It is kept encrypted for your Windows account. Without a saved key, the provider's environment variable is used (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` ...). |
 | Forget the saved key | Deletes the saved key. |
+
+The assistant reaches the server through the proxy it finds first of these: the environment variables that git and curl use - **HTTPS_PROXY** (**HTTP_PROXY** for an http:// address), else **ALL_PROXY**, as `http://host:port` or `http://user:password@host:port`, with **NO_PROXY** listing the servers reached without it -; Windows' proxy settings; the proxy set with `netsh winhttp set proxy`. A server on this computer, such as Ollama or LM Studio, is always reached directly. The proxy must be an HTTP proxy, not a SOCKS proxy.
 
 # Providers
 

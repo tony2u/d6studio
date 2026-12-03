@@ -940,7 +940,7 @@ Use the Display page of Editor Options to set what the Code editor shows.
 | Editor font | The typeface of the code. The list holds the fonts installed on your computer whose characters all have one width; (Default) is Courier New. |
 | Size | The size of the code in points; (Default) is 10. The sample (AaBbYyZz) beside the lists shows your choice. |
 | Markdown preview font | The typeface of the text of the Preview tab. See [[markdown_preview]]. (Default) is the font of menus and dialogs. |
-| Size | The size of that text in points; (Default) is 11. Headings and code grow and shrink with it. |
+| Size | The size of that text in points; (Default) is 10. Headings and code grow and shrink with it. |
 
 @topic ed_keymappings
 @title Key Mappings

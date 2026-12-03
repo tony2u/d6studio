@@ -9,21 +9,21 @@
 
 unit SdUpdateDlg;
 
-{ D6 Studio - a newer release: its notes, and Update, which downloads its setup with a progress bar
-  and checks it (SdUpdate.TSdUpdateDownload). The dialog ends with OK once the setup is checked:
-  the main window then closes and D6Studio.dpr starts the setup. }
+{ D6 Studio - a newer release: its notes, rendered as the Markdown preview renders them (SdRichView, in
+  Editor Options' preview font; links open in the browser), and Update, which downloads its setup with a
+  progress bar and checks it (SdUpdate.TSdUpdateDownload). The dialog ends with OK once the setup is
+  checked: the main window then closes and D6Studio.dpr starts the setup. }
 
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls, SdUpdate;
+  Windows, Messages, SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls, SdUpdate,
+  SdRichView;
 
 type
   TUpdateDlg = class(TForm)
-    lblTitle: TLabel;
-    lblInfo: TLabel;
-    lblNotes: TLabel;
-    mmNotes: TMemo;
+    pnlNotes: TPanel;
+    shNotes: TShape;
     lblStatus: TLabel;
     pbDownload: TProgressBar;
     tmProgress: TTimer;
@@ -42,7 +42,9 @@ type
     FRelease: TSdRelease;
     FDownload: TSdUpdateDownload;
     FSetupFile: string;
+    FNotes: TSdRichView;
     procedure DownloadEnded(Accept: Boolean);
+    procedure NotesLink(Sender: TObject; const Target: WideString);
   public
     { Release is newer than the running D6 Studio; True with SetupFile once its setup is downloaded
       and checked }
@@ -55,15 +57,29 @@ var
 implementation
 
 uses
-  SdUI;
+  SdUI, SdEncoding, SdMarkdown;
 
 {$R *.dfm}
 
 procedure TUpdateDlg.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
-  { the notes in the fixed-size font (Environment Options | Preferences | User interface) }
-  UIAssignFixedFont(mmNotes.Font);
+  { the notes' view inside the panel's flat frame (shNotes), 1 px in from its edges }
+  FNotes := TSdRichView.Create(Self);
+  FNotes.SetBounds(1, 1, pnlNotes.ClientWidth - 2, pnlNotes.ClientHeight - 2);
+  FNotes.Anchors := [akLeft, akTop, akRight, akBottom];
+  FNotes.TabStop := True;
+  FNotes.Parent := pnlNotes;
+  FNotes.OnLink := NotesLink;
+end;
+
+{ a link of the notes: a web address opens in the browser (the notes link no files of their own) }
+procedure TUpdateDlg.NotesLink(Sender: TObject; const Target: WideString);
+var
+  Url: string;
+begin
+  Url := WideToIde(Target);
+  if UIIsUrl(Url) then UIOpenUrl(Url);
 end;
 
 procedure TUpdateDlg.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -88,9 +104,9 @@ begin
   btnUpdate.Enabled := False;
   btnClose.Caption := 'Cancel';
   lblStatus.Caption := 'Downloading ' + FRelease.SetupName + '...';
-  lblStatus.Visible := True;
+  lblStatus.Enabled := True;
   pbDownload.Position := 0;
-  pbDownload.Visible := True;
+  pbDownload.Enabled := True;
   FDownload := TSdUpdateDownload.Create(FRelease);
   FDownload.Resume;
   tmProgress.Enabled := True;
@@ -142,7 +158,8 @@ begin
     ModalResult := mrOk;
     Exit;
   end;
-  pbDownload.Visible := False;
+  pbDownload.Position := 0;
+  pbDownload.Enabled := False;
   btnUpdate.Enabled := True;
   if Error = 'Cancelled.' then
     lblStatus.Caption := 'The download was cancelled.'
@@ -162,11 +179,11 @@ begin
   D := TUpdateDlg.Create(AOwner);
   try
     D.FRelease := Release;
-    D.lblTitle.Caption := Format('D6 Studio %s is available.', [Release.Version]);
-    D.lblInfo.Caption := Format('You have version %s. Update downloads the setup, closes D6 Studio and ' +
-      'starts the setup, which updates D6 Studio and keeps its settings.', [CurrentVersion]);
-    D.mmNotes.Lines.Text := MarkdownToText(Release.Notes);
+    D.Caption := Format('Update D6 Studio %s', [Release.Version]);
+    D.FNotes.SetDocument(ParseMarkdown(IdeTextToWide(Release.Notes)), False);
     D.btnReleasePage.Enabled := UIIsUrl(Release.PageUrl);
+    { the download's status line and bar show from the start, disabled until Update }
+    D.lblStatus.Caption := Format('%s: not downloaded yet', [Release.SetupName]);
     Result := D.ShowModal = mrOk;
     if Result then SetupFile := D.FSetupFile;
   finally

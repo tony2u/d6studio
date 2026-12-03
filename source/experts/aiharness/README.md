@@ -54,6 +54,15 @@ The model backend is abstract (`TAiBackend`). The backends:
 
    Without a saved key, the provider's environment variable (the table's) is used.
 
+   **Through a proxy.** The assistant reaches the provider through the first proxy of these: the
+   environment variables git and curl use - `HTTPS_PROXY` (`HTTP_PROXY` for an `http://` Base URL),
+   else `ALL_PROXY`, as `http://[user:password@]host:port`, with `NO_PROXY` listing the servers reached
+   without it -; Windows' proxy settings (automatic detection, a setup script or a manual proxy); the
+   proxy set with `netsh winhttp set proxy`. This machine itself (`localhost`, `127.x`, `::1`: Ollama,
+   LM Studio) is always reached directly. A proxy that asks for a login gets the variable's user name
+   and password, or the Windows logon; without them the error says which variable to give them in.
+   WinHTTP cannot use a SOCKS proxy (`AiHttp`).
+
    **Local servers need a large context.** The assistant's instructions and tools alone take some
    10,000 tokens, and Ollama gives a model 4,096 by default (more with much video memory). What does
    not fit is lost. Give the model at least 32,768 tokens, 65,536 for long tasks:
@@ -138,11 +147,10 @@ The format (`"format": 1`; a list of another format is not read):
 - **The window looks like the IDE's own views** (in D6 Studio: its floating and docked panels).
   Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
   shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider's text at the
-  row's right end. One flat 1 px frame runs from the tool bar round the conversation and the input box below it, with
-  its Send button; the two have no frames of their own and lie on either side of a grey strip between two lines, which
-  moves them. The dialogs' boxes are flat too. The text is in the IDE's
-  font, code in the code editor's font (its Editor Options; in D6 Studio a change there shows at once,
-  also in the code already in the transcript).
+  row's right end. One flat 1 px frame runs from the tool bar round the conversation and the input box below it; the two have no frames of their own and lie on either side of a grey strip between two lines, which
+  moves them. The dialogs' boxes are flat too. The conversation and the
+  input box are in the code editor's font and size, the rest in the IDE's font (its Editor Options; in D6 Studio a
+  change there shows at once, also in the text already in the transcript).
 - **The provider's text** at the right end of the tool bar shows the provider and model of the next
   message (`Claude (Anthropic API) · claude-opus-5-5`), in grey as the Git expert's bar texts; a click
   on it opens the provider menu: the providers, each with the model of its settings, the one in use
@@ -150,7 +158,7 @@ The format (`"format": 1`; a list of another format is not read):
   conversation; the transcript says which provider and model answer from there on, and what is
   missing (an API key). The choice is saved, as Settings' Provider. The text cannot be clicked while
   the assistant works; a provider chosen in Settings meanwhile is taken at the next message.
-- Type a message. **Enter** sends it; **Shift+Enter** starts a new line.
+- Type a message. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. There is no Send button.
 - Each message carries the IDE's state at that moment: the active project, the file in the code
   editor with the cursor's line and column, and the selected text. So "this", "here" and "the
   selection" mean what you see.
@@ -159,6 +167,14 @@ The format (`"format": 1`; a list of another format is not read):
   parameters), the IDE's (Delphi's folder, library path, package output folders) and the code
   editor's (block indent, tabs, right margin) with `get_settings`. It changes a project option with
   `set_project_option`, shown to you first like its other changes.
+- **The project's instructions.** Before each message the harness looks for `AGENTS.md` (the name
+  many assistants share) and `CLAUDE.md` (Claude Code's) in the active project's folder and in every
+  folder above it, and puts what they say at the end of the system prompt, the outermost folder's
+  first; the model follows them, the file nearer the project winning where two disagree. The harness
+  reads them itself, so every provider and model gets them, without a tool call. At most 64 KB of
+  them go in (the rest is cut with a note, for `read_file`). The system prompt changes only when the
+  files or the active project do, so the prompt cache keeps it otherwise. The transcript says which
+  files the assistant follows, at the first message and whenever they change.
 - The transcript shows each turn under a heading, **You** or **Assistant**. The answer's Markdown is
   formatted as it streams in: code blocks and `inline code` in the editor's font on a shaded
   ground, **bold**, headings and list items. The model's reasoning is grey and italic; notes (a
@@ -190,7 +206,9 @@ The format (`"format": 1`; a list of another format is not read):
 - **Stop**, or **Esc** in the window (the input box, the transcript, Send), ends the assistant's
   work. **Continue** sends the conversation again after an error, a stop, a declined answer or the
   tool-round limit. **New Chat** starts over.
-- The status line counts the tokens of the chat (`1,800 in, 110 out, 2,400 cached`). It also shows
+- The status line shows the effort the next message goes with (`effort high`: the provider's *Effort*
+  in Settings; nothing for a provider without levels) and counts the tokens of the chat (`1,800 in, 110
+  out, 2,400 cached`). It also shows
   a rough cost and how full the model's context window is after the last answer (`context 1%`: the
   last request's prompt and its answer). The cost comes from list prices that can change (Claude,
   OpenAI), or from what OpenRouter reports for each request; the local servers' models show none. In D6 Studio
@@ -289,7 +307,7 @@ projects.
 |---|---|
 | `AiText` | UTF-8 and code page conversions, files with their encodings, lines, Base64, DPAPI (`..\kit\KitText.inc`) |
 | `AiJson` | JSON: a document tree, a parser and a writer (UTF-8, number literals kept) |
-| `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread), a parser of server-sent events |
+| `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread; the proxy of the environment variables, Windows or netsh, its login), a parser of server-sent events |
 | `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first), `TAiSettings` |
 | `AiAgent` | `TAiSession`, the agent loop in a worker thread |
 | `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information |

@@ -136,33 +136,20 @@ object AiChatWindow: TAiChatWindow
       object Input: TMemo
         Left = 6
         Top = 6
-        Width = 382
+        Width = 440
         Height = 76
         Align = alClient
         BorderStyle = bsNone
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWindowText
+        Font.Height = -13
+        Font.Name = 'Consolas'
+        Font.Style = []
+        ParentFont = False
         TabOrder = 0
         OnChange = InputChange
         OnKeyDown = InputKeyDown
         OnKeyPress = InputKeyPress
-      end
-      object SendPanel: TPanel
-        Left = 370
-        Top = 6
-        Width = 74
-        Height = 76
-        Align = alRight
-        BevelOuter = bvNone
-        Color = clWindow
-        TabOrder = 1
-        object SendButton: TButton
-          Left = 2
-          Top = 0
-          Width = 72
-          Height = 26
-          Action = aSend
-          TabOrder = 0
-          OnKeyDown = ChatKeyDown
-        end
       end
     end
   end
@@ -205,7 +192,7 @@ object AiChatWindow: TAiChatWindow
     Top = 64
     object aSend: TAction
       Caption = '&Send'
-      Hint = 'Send the message (Enter; Shift+Enter starts a new line)'
+      Hint = 'Send the message (Enter; Ctrl+Enter or Shift+Enter starts a new line)'
       ImageIndex = 4
       OnExecute = aSendExecute
       OnUpdate = aSendUpdate
