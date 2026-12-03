@@ -22,6 +22,10 @@ installing in [README.md](source/README.md).
   `D6Studio.res` and the project's version settings carry the same number, so the About box no longer
   shows a version older than the installed build.
 
+### Fixed
+
+- **Start-up screen**: the picture now reads **D6 Studio**; it still said *D7 Studio*.
+
 ## [1.6.1.0] - 2026-12-03
 
 ### Changed
