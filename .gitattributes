@@ -6,3 +6,6 @@
 *.dcu binary
 *.dcp binary
 *.bpl binary
+
+# the work plan is not part of a release archive (Setup, zip, GitHub's source zip)
+PLAN.md export-ignore
