@@ -16,16 +16,16 @@
 
 [Setup]
 AppName=D6 Studio
-AppVerName=D6 Studio 1.6.1.0
+AppVerName=D6 Studio 1.6.1.1
 AppId={{A6299721-8ECC-4022-BA1A-92E417AFEE55}
-AppVersion=1.6.1.0
+AppVersion=1.6.1.1
 AppPublisher=iznoguuud
 AppPublisherURL=https://github.com/iznoguuud/d6studio
 AppSupportURL=https://github.com/iznoguuud/d6studio
 AppUpdatesURL=https://github.com/iznoguuud/d6studio/releases/latest
 DefaultDirName={code:DelphiDir}
 DefaultGroupName=D6 Studio
-OutputBaseFilename=D6Studio-1.6.1.0-setup
+OutputBaseFilename=D6Studio-1.6.1.1-setup
 OutputDir=..\dist
 UninstallDisplayIcon={app}\Bin\D6Studio.exe
 UninstallDisplayName=D6 Studio

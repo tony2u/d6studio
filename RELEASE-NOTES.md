@@ -14,6 +14,14 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.1.1] - 2026-12-03
+
+### Changed
+
+- The version resource and *Help | About* now report **1.6.1.1**. The version information in
+  `D6Studio.res` and the project's version settings carry the same number, so the About box no longer
+  shows a version older than the installed build.
+
 ## [1.6.1.0] - 2026-12-03
 
 ### Changed
@@ -1291,7 +1299,8 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 6's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.1.1...HEAD
+[1.6.1.1]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.1.1
 [1.5.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.4.0.0...v1.5.0.0
 [1.6.1.0]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...v1.6.1.0
 [1.6.0.0]: https://github.com/tony2u/d6studio/compare/v1.5.0.0...v1.6.0.0
