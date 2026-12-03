@@ -172,6 +172,7 @@ type
   private
     FLoaded: Boolean;                 // the categories were read (Reload)
     FReloadPending: Boolean;          // the palette changed while the view had no window
+    FCommandsPass: Cardinal;          // the pass of the actions' updates MenuActionsUpdate ran UpdateCommands in
     FCategories: TStringList;         // the palette's pages that offer a component, in its order
     FCategory: string;                // the category shown ('': All Components)
     FMatchAnywhere: Boolean;          // the filter also keeps names that hold it further on
@@ -219,6 +220,7 @@ type
     FListFrame: TRect;            // the bevel around the list (the Object Inspector's)
     FChosenClass: TComponentClass;  // the item chosen (NoteChoice): its class ...
     FChosenCaption: string;         // ... and its caption ('' for a component)
+    FAutoChoice: Boolean;           // the list chose its first item itself, not the user (NoteUserChoice)
     procedure SetClassic(Value: Boolean);
     procedure SetHideCategory(Value: Boolean);
     procedure UpdateRowHeight;
@@ -259,6 +261,7 @@ type
     procedure UpdateHeader;
     procedure LayoutHeader;
     procedure NoteChoice;
+    procedure NoteUserChoice;
     procedure SetFilter(const Value: string);
     procedure ShowList(const Category, Filter: string; LetterOnly: Boolean);
     function ListCommandKey(Key: Word; Shift: TShiftState): Boolean;
@@ -765,6 +768,7 @@ begin
   CategoryPopup.Images := IconList;
   LetterPopup.Images := IconList;
   UIToolBarOwnGround(CategoryBar);     // on the header's colour: the header is double-buffered
+  UIOwnActionStates(Self);             // the categories' actions: their states are set by the view
   FCategories := TStringList.Create;
   FMatchAnywhere := True;
   FLetterBar := True;
@@ -1310,7 +1314,7 @@ begin
   inherited;
 end;
 
-{ the categories as the palette has them; the chosen one stays if it is still there }
+{ the categories as the palette has them; the chosen one stays if it is still there, the item the user chose too }
 procedure TSdComponentBar.Reload;
 begin
   if not HandleAllocated or (DesignHost = nil) then
@@ -1321,7 +1325,8 @@ begin
   FReloadPending := False;
   FLoaded := True;
   ReadCategories;
-  Refill;
+  { the first item the list chose itself is the first again: the palette grows while the packages load }
+  if FAutoChoice then RefillFromTop else Refill;
 end;
 
 { the categories - the favourites' first while one of them is offered -, the letter bar's letters and
@@ -1624,7 +1629,11 @@ begin
           Break;
         end;
   end;
-  if (List.ItemIndex < 0) and (List.Items.Count > 0) then List.ItemIndex := 0;
+  if List.ItemIndex < 0 then
+  begin
+    FAutoChoice := True;
+    if List.Items.Count > 0 then List.ItemIndex := 0;
+  end;
   NoteChoice;
   UpdateHeader;
   StatusChanged;
@@ -1698,10 +1707,17 @@ begin
   end;
 end;
 
+{ the user chose the item: a new palette keeps it (Reload) }
+procedure TSdComponentBar.NoteUserChoice;
+begin
+  FAutoChoice := False;
+  NoteChoice;
+end;
+
 { the keys of the list box changed the choice (LBN_SELCHANGE) }
 procedure TSdComponentBar.ListClick(Sender: TObject);
 begin
-  NoteChoice;
+  NoteUserChoice;
 end;
 
 function TSdComponentBar.SelectedItem: TPaletteItem;
@@ -1865,7 +1881,7 @@ end;
 
 procedure TSdComponentBar.MenuActionsUpdate(Action: TBasicAction; var Handled: Boolean);
 begin
-  UpdateCommands;
+  if UIActionPassDue(FCommandsPass) then UpdateCommands;
   Handled := True;
 end;
 
@@ -1952,7 +1968,7 @@ end;
 procedure TSdComponentBar.ListDoubleClick(After: Boolean);
 begin
   FPressed := False;
-  NoteChoice;
+  NoteUserChoice;
   Choose(After);
 end;
 
@@ -2007,8 +2023,8 @@ begin
     Grey := clGrayText;
   end;
   if FListColor <> clDefault then Back := FListColor;      // Component Bar's Panel color
-  { the selection in the selection colours while the list has the focus, else a tint of them
-    with the text as it is }
+  { the selection in the selection colours while the list has the focus, else in the grey of an
+    inactive caption (UITitleColors), which shows on the face colour too }
   if odSelected in State then
     if List.Focused then
     begin
@@ -2017,7 +2033,7 @@ begin
       Grey := clHighlightText;
     end
     else
-      Back := UISelectionTint(Back);
+      UITitleColors(Back, Fore, False);
   UIFill(C.Handle, Classes.Rect(0, 0, W, H), Back);
   if FClassic then
     UIDrawComponentTile(C.Handle, Classes.Rect(2, (H - 28) div 2, 30, (H - 28) div 2 + 28), DesignHost.ItemBitmap(Item))
@@ -2055,16 +2071,15 @@ procedure TSdComponentBar.ListMouseDown(Sender: TObject; Button: TMouseButton; S
 var
   I: Integer;
 begin
-  if Button = mbRight then
-  begin
-    I := List.ItemAtPos(Point(X, Y), True);
-    if I >= 0 then List.ItemIndex := I;        // the menu is about the item under the pointer
-    NoteChoice;
-    Exit;
-  end;
-  NoteChoice;                                   // the press chose the item under it (TCompListHook)
-  if Button <> mbLeft then Exit;
+  { the press chose the item under it (TCompListHook; a right press for the menu, about that item) - below the
+    rows, none }
   I := List.ItemAtPos(Point(X, Y), True);
+  if I >= 0 then
+  begin
+    if Button = mbRight then List.ItemIndex := I;
+    NoteUserChoice;
+  end;
+  if Button <> mbLeft then Exit;
   FPressed := I >= 0;
   FDragging := False;
   FDragFrom := Point(X, Y);

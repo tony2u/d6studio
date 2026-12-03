@@ -44,6 +44,7 @@ inherited TodoListView: TTodoListView
         Width = 100
       end>
     HideSelection = False
+    OwnerData = True
     ReadOnly = True
     RowSelect = True
     ParentShowHint = False
@@ -52,8 +53,9 @@ inherited TodoListView: TTodoListView
     TabOrder = 0
     ViewStyle = vsReport
     OnColumnClick = TodoListColumnClick
+    OnData = TodoListData
+    OnDataFind = TodoListDataFind
     OnDblClick = TodoListDblClick
-    OnChange = TodoListChange
     OnKeyDown = TodoListKeyDown
   end
   object Actions: TActionList

@@ -1047,7 +1047,7 @@ Press Enter, or double-click an item, to open its comment in the Code editor. An
 | Open | Shows the chosen item's comment in the Code editor. |
 | Add... | Adds an item to the project's to-do file with the [[todo_add|Add To-Do Item dialog box]]. Available while a project is open. |
 | Edit... | Changes the chosen item's text, priority, owner, category or state with the Edit To-Do Item dialog box. Shown while an item is chosen. |
-| Delete | Removes the chosen item's comment from its file, without asking. Shown while an item is chosen. |
+| Delete | Removes the chosen item's comment from its file, without asking (the Del key does the same). Shown while an item is chosen. |
 | Sort | Sorts the list by Action Item, Status, Type, Priority, Module, Owner or Category. Choosing the current order again reverses it. |
 | Filter | Categories..., Owners... and Item Types... hide the items of the categories, owners and kinds you choose, with the [[todo_filter|Filter To-Do List dialog box]]. |
 | Show Completed Items | Shows the items that are done. Cleared, only the open items are listed. |

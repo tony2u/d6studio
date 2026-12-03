@@ -21,8 +21,10 @@ unit SdBaseView;
     the dock's commands, which the IDE adds to the menus' ends), then MenuOpening, which a view
     overrides for its own items (by default: UpdateCommands);
   - its commands' states: UpdateCommands, overridden by a view with commands. ActionsUpdate is the
-    OnUpdate of an action list whose states UpdateCommands sets; RunCommand runs an action, its state
-    made current first (a double click's or a key's command), CommandKey the commands of a list's keys.
+    OnUpdate of an action list whose states UpdateCommands sets - once for each pass of the actions'
+    updates (SdUI.UIActionPassDue), not once for every button -; an action list without an OnUpdate
+    gets SdUI's UIOwnActionStates (the IDE sets its states). RunCommand runs an action, its state made
+    current first (a double click's or a key's command), CommandKey the commands of a list's keys.
   A form with a .dfm of its own, so that a form designer finds the ancestor of the views derived
   from it (their .dfm begins with "inherited"). }
 
@@ -41,13 +43,14 @@ type
   private
     FOnMenuPopup: TNotifyEvent;
     FPaintsUnderChildren: Boolean;
+    FCommandsPass: Cardinal;           // the pass of the actions' updates ActionsUpdate ran UpdateCommands in
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     { a menu of the view opens (after the IDE's OnMenuPopup): its items' states - UpdateCommands }
     procedure MenuOpening(Menu: TPopupMenu); virtual;
     { A, its state made current first, when it is enabled }
-    procedure RunCommand(A: TAction);
+    procedure RunCommand(A: TAction); virtual;
     { a key of a list or tree of the view: Enter runs Open, F2 Rename, Del Delete (nil: none) - keys of
       the control, not shortcuts of the IDE (the code editor keeps its own); nothing while a name is
       edited (Editing) or with Shift, Ctrl or Alt. Key is 0 when it ran one }
@@ -86,6 +89,7 @@ begin
     else if (C is TToolBar) and (TToolBar(C).Images = nil) then TToolBar(C).Images := IconList;
   end;
   UIOwnerDrawMenus(Self);
+  UIOwnActionStates(Self);
 end;
 
 procedure TSdView.CreateParams(var Params: TCreateParams);
@@ -105,7 +109,7 @@ end;
 
 procedure TSdView.ActionsUpdate(Action: TBasicAction; var Handled: Boolean);
 begin
-  UpdateCommands;
+  if UIActionPassDue(FCommandsPass) then UpdateCommands;
   Handled := True;
 end;
 

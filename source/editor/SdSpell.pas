@@ -93,7 +93,11 @@ type
     FNext, FOffset: Integer;          // the run to check next, and how far into it
     FIssues: TSpellIssues;
     FViewCount: Integer;              // the runs InViewFirst put first
+    FOrder: array of Integer;         // the issues' places as they were found (SortIssues)
     function NextPiece(out Start, Len: Integer): Boolean;
+    function CompareIssues(I, J: Integer): Integer;
+    procedure SwapIssues(I, J: Integer);
+    procedure SortIssues;
   public
     Runs: TSpellRuns;
     Names: TStringList;
@@ -135,7 +139,7 @@ function SpellSkipWord(const W: WideString; S, L: Integer): Boolean;
 implementation
 
 uses
-  ActiveX, WindowsEx, SdEncoding;
+  ActiveX, WindowsEx, SdEncoding, SdHash;
 
 { --- Windows' spell checker (spellcheck.h) --- }
 
@@ -710,12 +714,13 @@ type
   TRunEntry = class
   public
     Items: array of TRunItem;
+    Gen: Integer;                     // the check that used it last (RunGen)
   end;
 
 const
   { a language's findings in a text from which on another language is tried for it (WindowsFindings) }
   ManyFindings = 3;
-  { the runs' findings remembered at most: the cache starts again above it }
+  { the runs' findings remembered: above it those the check under way has not used go (DropOldRuns) }
   MaxRunCache = 20000;
   { the longest run checked in one call: a longer one is cut at a line end (TSpellCheck) }
   MaxRunLen = 4096;
@@ -723,6 +728,8 @@ const
 var
   Primary: Integer = 0;               // the language that did best in the last text: tried first
   RunCache: TStringList = nil;        // the runs checked, by kind, code page and bytes (RunKey); Objects TRunEntry
+  RunGen: Integer = 0;                // the check under way: a new number for each TSpellCheck
+  RunLimit: Integer = MaxRunCache;    // the cache's size at which DropOldRuns runs
 
 procedure ClearRunCache;
 var
@@ -731,6 +738,26 @@ begin
   if RunCache = nil then Exit;
   for I := 0 to RunCache.Count - 1 do RunCache.Objects[I].Free;
   RunCache.Clear;
+end;
+
+{ the cache full: the runs the check under way has not used go - those of a large text checked again stay, the
+  checks after an edit find them -; when it keeps more than three quarters, it grows instead (one text's runs) }
+procedure DropOldRuns;
+var
+  Kept: TStringList;
+  I: Integer;
+begin
+  Kept := TStringList.Create;
+  Kept.CaseSensitive := True;
+  for I := 0 to RunCache.Count - 1 do
+    if TRunEntry(RunCache.Objects[I]).Gen = RunGen then Kept.AddObject(RunCache[I], RunCache.Objects[I])
+    else RunCache.Objects[I].Free;
+  { in the old list's order: sorted as it was }
+  Kept.Sorted := True;
+  RunCache.Free;
+  RunCache := Kept;
+  RunLimit := MaxRunCache;
+  if RunCache.Count * 4 > RunLimit * 3 then RunLimit := RunCache.Count * 2;
 end;
 
 { language I's findings in W; the words SpellSkipWord leaves out dropped before more is asked of them (each
@@ -833,9 +860,11 @@ begin
   if RunCache.Find(Key, I) then
   begin
     Result := TRunEntry(RunCache.Objects[I]);
+    Result.Gen := RunGen;
     Exit;
   end;
   Result := TRunEntry.Create;
+  Result.Gen := RunGen;
   if SpellDecode(Bytes, CodePage, W, Map) then
   begin
     SpellPrepare(W, Map, Kind);
@@ -849,7 +878,7 @@ begin
       Result.Items[K].Repeated := F[K].Repeated;
     end;
   end;
-  if RunCache.Count >= MaxRunCache then ClearRunCache;
+  if RunCache.Count >= RunLimit then DropOldRuns;
   RunCache.AddObject(Key, Result);
 end;
 
@@ -870,6 +899,7 @@ end;
 constructor TSpellCheck.Create(const Text: string; CodePage: Integer);
 begin
   inherited Create;
+  Inc(RunGen);
   FText := Text;
   FCodePage := CodePage;
   Names := TStringList.Create;
@@ -933,7 +963,6 @@ var
   T0: Cardinal;
   S, L, K: Integer;
   Entry: TRunEntry;
-  Item: TSpellIssue;
 begin
   T0 := GetTickCount;
   while GetCheckers and NextPiece(S, L) do
@@ -954,19 +983,39 @@ begin
   { the runs checked in another order (InViewFirst): the findings in the text's again }
   if Result and (FViewCount > 0) then
   begin
-    for S := 1 to High(FIssues) do
-    begin
-      Item := FIssues[S];
-      L := S - 1;
-      while (L >= 0) and (FIssues[L].Start > Item.Start) do
-      begin
-        FIssues[L + 1] := FIssues[L];
-        Dec(L);
-      end;
-      FIssues[L + 1] := Item;
-    end;
+    SortIssues;
     FViewCount := 0;
   end;
+end;
+
+{ the issues by their places, those of one place in the order they were found }
+function TSpellCheck.CompareIssues(I, J: Integer): Integer;
+begin
+  Result := FIssues[I].Start - FIssues[J].Start;
+  if Result = 0 then Result := FOrder[I] - FOrder[J];
+end;
+
+procedure TSpellCheck.SwapIssues(I, J: Integer);
+var
+  T: TSpellIssue;
+  N: Integer;
+begin
+  T := FIssues[I];
+  FIssues[I] := FIssues[J];
+  FIssues[J] := T;
+  N := FOrder[I];
+  FOrder[I] := FOrder[J];
+  FOrder[J] := N;
+end;
+
+procedure TSpellCheck.SortIssues;
+var
+  I: Integer;
+begin
+  SetLength(FOrder, Length(FIssues));
+  for I := 0 to High(FOrder) do FOrder[I] := I;
+  QuickSort(0, High(FIssues), CompareIssues, SwapIssues);
+  FOrder := nil;
 end;
 
 procedure SpellCheckText(const Text: string; CodePage: Integer; const Runs: TSpellRuns; Names: TStrings;

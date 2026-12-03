@@ -22,11 +22,13 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ExtCtrls, Menus,
   Clipbrd, TypInfo, IniFiles, DesignIntf, DesignEditors, DesignMenus, Proxies,
-  SdUI, SdDesignHost, SdFormPositioner, SdZoom;
+  SdUI, SdDesignHost, SdFormPositioner, SdZoom, SdHash;
 
 const
   CM_SD_UPDATEHELPERS = WM_USER + 301;
-  CM_SD_ZOOMRENDER = WM_USER + 302;   // the zoomed design view paints the stage again (TDesignZoomView)
+  CM_SD_ZOOMRENDER = WM_USER + 302;   // the zoomed design view paints the stage again (TDesignZoomView) ...
+  ZoomBarsOnly = 1;                   // ... its WParam: only the scroll bars set again
+  CM_SD_DESIGNNOTIFY = WM_USER + 303; // the structure and the selection reported after removals (TFormDesigner.PostNotify)
   { snap lines: by default an edge
     within 5 px of a line goes onto it; the lines are the same edges of the other controls of
     the container, 8 px from a control beside it (related controls 8 apart) and
@@ -64,10 +66,16 @@ type
     { the new handler MethodName calls InstanceMethod of the placed frame InstancePath first
       (TFormDesigner.ChainCall) }
     procedure ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData); virtual;
+    { the components of List (TComponent; nil: one that went meanwhile, skipped) added / the components
+      named Names removed at once - a paste, a delete of many: one change of the unit for all; by default
+      ComponentAdded / ComponentRemoved for each }
+    procedure ComponentsAdded(List: TList); virtual;
+    procedure ComponentsRemoved(Names: TStrings); virtual;
   end;
 
   { IDE-wide design services (inspector, menus); assigned by the main form }
   TDesignerNotify = procedure(Designer: TFormDesigner) of object;
+  TDesignItemEvent = procedure(Designer: TFormDesigner; Item: TPersistent) of object;
   TFocusInspectorEvent = procedure(Key: Char; const PropName: string) of object;
   TDesignContextMenuEvent = procedure(Designer: TFormDesigner; const ScreenPt: TPoint) of object;
 
@@ -91,6 +99,10 @@ type
     OnSelectionChanged: TDesignerNotify;
     OnModified: TDesignerNotify;
     OnStructureChanged: TDesignerNotify;
+    { a component of the form goes: what shows it lets go of it now (the inspector's rows, the Object
+      TreeView's nodes) - the structure and the selection are reported after the message (once for an
+      editor that frees its items one by one) }
+    OnItemDeleted: TDesignItemEvent;
     OnFocusInspector: TFocusInspectorEvent;
     OnContextMenu: TDesignContextMenuEvent;
     constructor Create;
@@ -158,6 +170,7 @@ type
     procedure Paint(DC: HDC); virtual;
   public
     constructor Create(AParent: HWND);
+    constructor CreateAt(AParent: HWND; X, Y, W, H: Integer; Visible: Boolean);
     destructor Destroy; override;
     procedure SetBounds(X, Y, W, H: Integer);
     procedure SetVisible(Value: Boolean);
@@ -177,10 +190,15 @@ type
     procedure WMSetFocus(var Message: TWMSetFocus); message WM_SETFOCUS;
     procedure WMKillFocus(var Message: TWMKillFocus); message WM_KILLFOCUS;
     procedure CMUpdateHelpers(var Message: TMessage); message CM_SD_UPDATEHELPERS;
+    procedure CMDesignNotify(var Message: TMessage); message CM_SD_DESIGNNOTIFY;
+    procedure WMKeyDown(var Message: TWMKeyDown); message WM_KEYDOWN;
+    procedure WMKeyUp(var Message: TWMKeyUp); message WM_KEYUP;
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
     procedure WMMouseWheel(var Message: TWMMouseWheel); message WM_MOUSEWHEEL;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
+    procedure CreateWnd; override;
+    procedure DestroyWnd; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     procedure KeyPress(var Key: Char); override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -207,6 +225,25 @@ type
     Bounds: TRect;
     Left, Base: Integer;
   end;
+  { a shown control of the designed form's own (no helper window) and where it lies in the form's
+    client area (PlainOverSiblings) }
+  TGroundWnd = record
+    Wnd: HWND;
+    R: TRect;
+  end;
+
+  { the designer's selection in its order, with a set of its items: IsSelected asks the set (a step
+    of a drag asks it for every control it looks at) }
+  TSelectionList = class(TList)
+  private
+    FSet: TPointerSet;
+  protected
+    procedure Notify(Ptr: Pointer; Action: TListNotification); override;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    function Has(P: Pointer): Boolean;
+  end;
 
   TFormDesigner = class(TObject, IInterface, IDesignerNotify, IDesignerHook, IDesigner, ISdZoomView)
   private
@@ -216,7 +253,7 @@ type
     FSurface: TDesignSurface;
     FBridge: TSdSourceBridge;
     FFoundMethods: TStringList;    // BeginMethodCache's: method name, Objects <> nil: the unit has it
-    FSelection: TList;
+    FSelection: TSelectionList;
     FVerbComp: IComponentEditor;            // the editors the context menu's verbs came from (GetVerbs):
     FVerbSels: array of ISelectionEditor;   // kept while its items may run them (their handlers are theirs)
     FHandles: TList;
@@ -231,6 +268,12 @@ type
     FMoveDelta: TPoint;               // ... by this offset for every control
     FPosWnd: HWND;                    // a designed control about to move (WM_WINDOWPOSCHANGING) ...
     FPosOld: TRect;                   // ... and its window's place before (screen coordinates)
+    FGround: array of TGroundWnd;     // PlainOverSiblings: the form's shown controls, the top of the z-order first ...
+    FGroundCount: Integer;
+    FGroundForm: HWND;                // ... listed for this window of the form; 0: listed again when asked (one moved)
+    FPlacing: Integer;                // > 0: BeginPlace ... EndPlace, controls placed as one batch ...
+    FPlaceParents: TList;             // ... the parents whose alignment waits (DisableAlign) ...
+    FPlaceArea: TRect;                // ... and where the form's controls moved (screen): what lies over it paints at the end
     FDragged: TList;                  // mmMove / mmSize: the controls the drag places, then mmMove's
                                       // non-visual components (their tiles) ...
     FDragFrom: array of TRect;        // ... and their bounds when it began (parent coordinates; a
@@ -261,7 +304,15 @@ type
     FHostKind: THostKind;
     FModuleClass: TComponentClass;    // a custom module's class (ModuleClass) ...
     FModule: TComponent;              // ... and the instance of it that holds the root's own properties
-    FBatch: Integer;                  // > 0: many components go at once, StructureChanged once at the end
+    FBatch: Integer;                  // > 0: many components go at once, StructureChanged once at the end ...
+    FRemoved: TStringList;            // ... and the names of those that went, out of the unit at once (EndBatch)
+    FPasteNames: TTextMap;            // a paste: the names of the root and its components, the pasted ones too ...
+    FPasteNext: TStringList;          // ... and per name base (Sorted) the number UniqueName tries next
+    FAnnouncing: TList;               // the lists Announce goes through now (TList each; Notification clears their freed items)
+    FNudgeKey: Word;                  // the arrow key that moved or sized the selection with auto-repeat last (StepHeld)
+    FKeyRepeat: Boolean;              // the key being handled is an auto-repeat (TDesignSurface.WMKeyDown)
+    FNotifyPosted: Boolean;           // CM_SD_DESIGNNOTIFY is on its way: it reports ...
+    FNotifyStructure, FNotifySelection: Boolean;  // ... the structure, the selection (PostNotify)
     FFrameChains: TStringList;        // frame class -> its form files (TStrings; nil: no frame of the project)
     FAncestorTexts: TStringList;      // the ancestors' form texts the form was loaded with (FramesChanged)
     FPendingFrame: string;            // the frame class the reader asked for last (ReaderFindComponentClass)
@@ -296,8 +347,19 @@ type
       when the messages of now are done }
     procedure StageShown(Now: Boolean = False);
     procedure ClearHelpers;
+    { components the designer made (placed, pasted) or an editor made (FlushLateAdds), in their order:
+      their declarations into the unit - one change for all -, then the packages hear of each }
+    procedure Announce(List: TList);
+    { the end of a batch of removals (DeleteSelected): the declarations of all the components that went
+      out of the unit at once when the outermost batch ends }
+    procedure EndBatch;
     procedure FlushLateAdds;
     procedure PostUpdateHelpers;
+    { StructureChanged, SelectionChanged once after the messages of now (a component that went outside a
+      batch: an editor that frees its items one by one made the inspector anew for each); FlushNotify
+      reports them }
+    procedure PostNotify(Structure, Selection: Boolean);
+    procedure FlushNotify;
     function RootOrigin: TPoint;
     function ControlRectInRoot(C: TControl): TRect;
     function DesignControlOf(C: TControl): TControl;
@@ -320,8 +382,12 @@ type
     procedure MoveSnap(DX, DY: Integer);
     function MovedTo(Index, DX, DY: Integer): TPoint;
     procedure ShowSnapLines;
+    procedure ListGround;
     procedure PlainOverSiblings(DC: HDC);
     procedure GroundChanged(W: TWinControl; Flags: UINT);
+    { the form's shown controls over A (screen) paint again: those above Below in the z-order, every one with
+      Below = 0 }
+    procedure RepaintOver(Below: HWND; const A: TRect);
     procedure BeginLive(Mode: TDesignMouseMode);
     procedure PlaceLive(const ScreenPt: TPoint);
     procedure EndLive(Keep: Boolean);
@@ -355,6 +421,7 @@ type
     procedure ReaderError(Reader: TReader; const Message: string; var Handled: Boolean);
     procedure ReaderFindComponentClass(Reader: TReader; const AClassName: string; var ComponentClass: TComponentClass);
     procedure ReaderSetName(Reader: TReader; Component: TComponent; var Name: string);
+    function NameTaken(const AName: string): Boolean;
     procedure ReadStream(Root: TComponent; Bin: TStream; CheckMethods: Boolean);
     procedure ReadText(Root: TComponent; const DfmText: string; CheckMethods: Boolean = False);
     procedure ReadInherited(Root: TComponent; Texts: TStrings; Bins: TList);
@@ -378,6 +445,7 @@ type
     function SplitModule(const DfmText: string; Module: TComponent; var ModuleText: string): string;
     function ModuleLines(All: Boolean): string;
     procedure MenuEditors;
+    procedure ZOrderSelected(Front: Boolean);
     function VerbEditor(Index: Integer; out Comp: IComponentEditor; out Sel: ISelectionEditor;
       out Verb: Integer): Boolean;
   protected
@@ -427,6 +495,13 @@ type
     function CanPasteNow: Boolean;
     procedure AlignSelected(Kind: TAlignKind);
     procedure AlignSelectedToGrid;
+    { the controls of List (others are skipped) placed as one batch until EndPlace: a parent that holds two or
+      more of them, none aligned, aligns its controls once at the end (each SetBounds would align all its
+      controls again), and the form's controls over the places they left and took paint once - every move
+      walked the windows above it. One control alone in its parent, and aligned ones, align at once, as
+      always (an aligned control goes before the sibling it is dragged onto). Calls nest }
+    procedure BeginPlace(List: TList);
+    procedure EndPlace;
     procedure BringSelectedToFront;
     procedure SendSelectedToBack;
     procedure EditComponent(C: TComponent);
@@ -477,6 +552,12 @@ type
     { the ancestors' form texts the form was read with (visual form inheritance; empty: none) }
     property AncestorTexts: TStringList read FAncestorTexts;
     procedure KeyDown(var Key: Word; Shift: TShiftState);
+    { a change still under way - a drag that moves or sizes controls, an arrow key held that moves or sizes
+      the selection (its repeats make one undo step): TEditorPage.CMDesignStep ends the step later }
+    function StepHeld: Boolean;
+    { the surface's window was made again or goes: what was posted to it is lost (PostUpdateHelpers,
+      PostNotify post anew) }
+    procedure ForgetPosted;
     function NeighbourOf(C: TControl; DX, DY: Integer): TControl;
     procedure UpdateHelpers;
     { the form positioner: shown for a form with Show form positioner, the form
@@ -613,11 +694,15 @@ function DfmIsBinary(const Data: string): Boolean;
 function DfmBinaryToText(const Data: string): string;
 { .dfm data (binary or text) as text, and the name and class of its form }
 function DfmTextAndHeader(const Data: string; out Text, FormName, FormClass: string): Boolean;
-{ ... of a .dfm file; False: no such file, or no form that can be read in it }
+{ ... of a .dfm file; False: no such file, or no form that can be read in it. Kept by the file's stamp
+  (FileStampU): read again only when the file changed (or the texts kept grew over their cap) }
 function ReadFormHeader(const DfmFile: string; out Text, FormName, FormClass: string): Boolean;
 { ... the name and class alone, read from the start of the data (a binary form's header) without
   converting the form to text }
 function DfmHeader(const Data: string; out FormName, FormClass: string): Boolean;
+{ ... of a .dfm file, as ReadFormHeader finds them: a text form's from its first bytes (the whole file only when they
+  do not hold the header), a binary form's through ReadFormHeader; kept by the file's stamp }
+function ReadFormClass(const DfmFile: string; out FormName, FormClass: string): Boolean;
 { the text of a form as a binary .dfm (Delphi's resource form: what it writes for binary forms) }
 function DfmTextToBinary(const Text: string): string;
 { ... the binary stream alone (TPF0 ...: a component of a template, Delphi 7's delphi.dct), its
@@ -678,25 +763,50 @@ type
   { The design view at another zoom than 100 %: over the surface, which keeps the stage at its own
     size under it, the stage - the designed form, its controls, the designer's helpers - painted
     into a picture at its size (WM_PRINT: the windows paint themselves into it) and shown at the
-    zoom, scrolled by scroll bars of its own. Whole multiples are pixels made larger, the other
-    zooms are smoothed (HALFTONE). The mouse goes on to the stage's window at the place the picture
+    zoom, scrolled by scroll bars of its own. Whole multiples are pixels made larger, the zooms
+    between them above 100 % an area average of the pixels each covers (PaintSharp), the zooms
+    below 100 % smoothed (HALFTONE). The mouse goes on to the stage's window at the place the picture
     shows, as Windows would send it (its hit test, a non-client message for its frame), and the
     capture a press there takes stays the view's while the stage's window holds it in effect
     (FCapture): the view sends that window the moves and the release. The picture is made again
-    after every message it passes on that may change it, when the designer says the stage changed
-    (StageShown) and once a second. }
+    once after every message it passes on that may change it, when the designer says the stage
+    changed (StageShown), when the view comes on the screen again, and - for what changes without
+    the designer, an animation, a picture that came late - every second, or ten times as long as
+    the last picture took: only while the view is on the screen. Over the designed form, data module
+    or frame the pointer is shown at the zoom (KnownCursor, ShowZoomedCursor). }
+  TZoomedCursor = record
+    Src, Zoomed: HCURSOR;     // Zoomed 0: the cursor stays as it is (ZoomCursor)
+  end;
+  TZoomedCursors = array of TZoomedCursor;
+
   TDesignZoomView = class(TSdScrollControl)
   private
     FDesigner: TFormDesigner;
     FPicture: HBITMAP;        // the stage at its size (a DIB section)
     FPicDC: HDC;
+    FPicBits: PCardinal;      // its pixels: top-down rows of FPicW
     FPicW, FPicH: Integer;
-    FCapture: HWND;           // the stage's window that has the mouse in effect (0: none)
+    FSharp: HBITMAP;          // the part in view at a zoom between whole multiples above 100 % (PaintSharp)
+    FSharpDC: HDC;
+    FSharpBits: PCardinal;    // its pixels: top-down rows of FSharpW
+    FSharpW, FSharpH: Integer;
+    FCapture: HWND;          // the stage's window that has the mouse in effect (0: none)
     FPosted: Boolean;         // CM_SD_ZOOMRENDER is on its way
     FTimer: TTimer;
+    FPassing: Boolean;        // PassMouse's message to the stage is under way: RenderNow waits for its end ...
+    FPassRender: Boolean;     // ... and the picture is made once then
+    FStale: Boolean;          // the stage changed while the view was not on the screen: made at the next paint
+    FCursors: TZoomedCursors;  // the cursors met at FCursorZoom and theirs at it
+    FCursorZoom: Integer;
     function Stage: TWinControl;
     function Zoom: Integer;
+    { the view is on the screen (not on a page in the background, nor one that shows its code) }
+    function OnScreen: Boolean;
     procedure FreePicture;
+    function PaintSharp(DC: HDC): Boolean;
+    procedure FreeCursors;
+    function KnownCursor(Target: HWND; Hit: Integer; const Live: TPoint; out Cur: HCURSOR): Boolean;
+    procedure ShowZoomedCursor(Src: HCURSOR);
     procedure Render;
     procedure RenderNow;
     procedure RenderLater;
@@ -711,10 +821,13 @@ type
     procedure WMCaptureChanged(var Message: TMessage); message WM_CAPTURECHANGED;
     procedure WMMouseWheel(var Message: TWMMouseWheel); message WM_MOUSEWHEEL;
     procedure CMZoomRender(var Message: TMessage); message CM_SD_ZOOMRENDER;
+    procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
   protected
     function ContentSize: TPoint; override;      // the stage at the zoom
     function LineSize: Integer; override;
     procedure CreateParams(var Params: TCreateParams); override;
+    procedure CreateWnd; override;
+    procedure DestroyWnd; override;
     procedure WndProc(var Message: TMessage); override;
     procedure PaintBuffer(C: TCanvas); override;
     procedure Resize; override;
@@ -756,6 +869,7 @@ type
     FTarget: TPersistent;
     FKind: Integer;           // 0 TL, 1 T, 2 TR, 3 R, 4 BR, 5 B, 6 BL, 7 L
     FActive: Boolean;         // sizing allowed (single selection)
+    function CursorName: PChar;   // its pointer: the arrows of its edge while it sizes, else the arrow
   protected
     procedure Paint(DC: HDC); override;
     procedure WndProc(var Msg: TMessage); override;
@@ -795,6 +909,19 @@ type
 
 var
   RawClassAtom: ATOM;         // the helpers' window class (0: not registered yet)
+
+{ a window of the designer's own (TRawWnd: a tile, a name, a grab handle, a line) - told by its class,
+  without the VCL's lookup of a control (FindControl asks the global atom table each time) }
+function IsHelperWnd(W: HWND): Boolean;
+begin
+  Result := (RawClassAtom <> 0) and (Word(GetClassLong(W, GCW_ATOM)) = RawClassAtom);
+end;
+
+{ the window style says shown (its parents may not be) }
+function HasVisibleStyle(W: HWND): Boolean;
+begin
+  Result := GetWindowLong(W, GWL_STYLE) and WS_VISIBLE <> 0;
+end;
 
 { the place of a non-visual component on the form (DesignInfo: x in the low, y in the high word) }
 function DesignPos(C: TComponent): TPoint;
@@ -1046,18 +1173,176 @@ begin
   Result := DfmObjectHeader(Text, FormName, FormClass);
 end;
 
-function ReadFormHeader(const DfmFile: string; out Text, FormName, FormClass: string): Boolean;
+type
+  { what was read of a form file, as it was at its stamp: its name and class (ReadFormClass), its text and the
+    name and class read from it (ReadFormHeader) - each read when first asked for, the text dropped again when the
+    texts kept grow over FormTextCap (the least recently used first) }
+  TFormFileEntry = class
+  public
+    Stamp: TSdFileStamp;
+    HeadRead, HeadFound: Boolean;
+    HeadName, HeadClass: string;
+    TextRead, TextFound: Boolean;
+    TextName, TextClass, Text: string;
+    TextUse: Cardinal;            // when the text was last asked for (FormTextUse)
+  end;
+
+const
+  FormTextCap = 4 * 1024 * 1024;   // the bytes of the form texts kept
+
+var
+  FormFiles: TTextMap;          // a form file's name -> its TFormFileEntry (FormFileEntry) ...
+  FormFileList: TList;          // ... the entries, freed at the end
+  FormTextBytes: Integer;       // the bytes of the texts kept
+  FormTextUse: Cardinal;        // counts the texts asked for
+
+procedure DropFormText(E: TFormFileEntry);
 begin
-  Text := '';
-  FormName := '';
-  FormClass := '';
-  Result := False;
-  if FileExistsU(DfmFile) then
-    try
-      Result := DfmTextAndHeader(ReadFileU(DfmFile), Text, FormName, FormClass);
-    except
-      Result := False;
+  if E.TextRead then Dec(FormTextBytes, Length(E.Text));
+  E.TextRead := False;
+  E.Text := '';
+end;
+
+{ the entry of form file DfmFile as the file is now: one whose stamp differs is emptied }
+function FormFileEntry(const DfmFile: string): TFormFileEntry;
+var
+  Obj: TObject;
+  St: TSdFileStamp;
+begin
+  St := FileStampU(DfmFile);
+  if FormFiles = nil then
+  begin
+    FormFiles := TTextMap.Create(256);
+    FormFileList := TList.Create;
+  end;
+  if FormFiles.Find(DfmFile, Obj) then
+  begin
+    Result := TFormFileEntry(Obj);
+    if SameFileStamp(Result.Stamp, St) then Exit;
+    Result.HeadRead := False;
+    DropFormText(Result);
+  end
+  else
+  begin
+    Result := TFormFileEntry.Create;
+    FormFileList.Add(Result);
+    FormFiles.Add(DfmFile, Result);
+  end;
+  Result.Stamp := St;
+end;
+
+procedure FreeFormFiles;
+var
+  I: Integer;
+begin
+  if FormFileList <> nil then
+    for I := 0 to FormFileList.Count - 1 do TObject(FormFileList[I]).Free;
+  FreeAndNil(FormFileList);
+  FreeAndNil(FormFiles);
+  FormTextBytes := 0;
+end;
+
+{ E's form file read whole as text (DfmTextAndHeader), kept; the least recently used other texts dropped while the
+  texts kept are over FormTextCap }
+procedure ReadFormText(E: TFormFileEntry; const DfmFile: string);
+var
+  I: Integer;
+  Old, X: TFormFileEntry;
+begin
+  DropFormText(E);
+  try
+    E.TextFound := DfmTextAndHeader(ReadFileU(DfmFile), E.Text, E.TextName, E.TextClass);
+  except
+    E.TextFound := False;
+  end;
+  if not E.TextFound then
+  begin
+    E.Text := '';
+    E.TextName := '';
+    E.TextClass := '';
+  end;
+  E.TextRead := True;
+  Inc(FormTextBytes, Length(E.Text));
+  while FormTextBytes > FormTextCap do
+  begin
+    Old := nil;
+    for I := 0 to FormFileList.Count - 1 do
+    begin
+      X := TFormFileEntry(FormFileList[I]);
+      if X.TextRead and (X.Text <> '') and (X <> E) and ((Old = nil) or (X.TextUse < Old.TextUse)) then Old := X;
     end;
+    if Old = nil then Break;
+    DropFormText(Old);
+  end;
+end;
+
+function ReadFormHeader(const DfmFile: string; out Text, FormName, FormClass: string): Boolean;
+var
+  E: TFormFileEntry;
+begin
+  E := FormFileEntry(DfmFile);
+  if not E.TextRead and E.Stamp.Exists then ReadFormText(E, DfmFile);
+  Inc(FormTextUse);
+  E.TextUse := FormTextUse;
+  Result := E.Stamp.Exists and E.TextFound;
+  if Result then
+  begin
+    Text := E.Text;
+    FormName := E.TextName;
+    FormClass := E.TextClass;
+  end
+  else
+  begin
+    Text := '';
+    FormName := '';
+    FormClass := '';
+  end;
+end;
+
+{ ReadFormHeader's name and class and result: a text form's from its first bytes, a binary form - which counts only
+  when it can be turned into text - through ReadFormHeader }
+function ReadFormClass(const DfmFile: string; out FormName, FormClass: string): Boolean;
+const
+  HeadBytes = 2048;
+var
+  E: TFormFileEntry;
+  Data, Text: string;
+begin
+  E := FormFileEntry(DfmFile);
+  if not E.HeadRead and E.Stamp.Exists then
+  begin
+    try
+      Data := ReadFileHeadU(DfmFile, HeadBytes);
+      if DfmIsBinary(Data) then
+        E.HeadFound := ReadFormHeader(DfmFile, Text, E.HeadName, E.HeadClass)
+      else
+      begin
+        E.HeadFound := DfmHeader(Data, E.HeadName, E.HeadClass);
+        { a first line longer than the bytes read: the whole file }
+        if not E.HeadFound and (Length(Data) = HeadBytes) then
+          E.HeadFound := DfmHeader(ReadFileU(DfmFile), E.HeadName, E.HeadClass);
+      end;
+    except
+      E.HeadFound := False;
+    end;
+    if not E.HeadFound then
+    begin
+      E.HeadName := '';
+      E.HeadClass := '';
+    end;
+    E.HeadRead := True;
+  end;
+  Result := E.Stamp.Exists and E.HeadFound;
+  if Result then
+  begin
+    FormName := E.HeadName;
+    FormClass := E.HeadClass;
+  end
+  else
+  begin
+    FormName := '';
+    FormClass := '';
+  end;
 end;
 
 { a binary form: the first line of its text built from its header as Classes' ObjectBinaryToText
@@ -1903,6 +2188,16 @@ begin
 end;
 
 constructor TRawWnd.Create(AParent: HWND);
+begin
+  CreateAt(AParent, 0, 0, 0, 0, False);
+end;
+
+{ made where it goes - SetBounds then moves nothing: a Select All of hundreds of controls makes four grab
+  handles each. Visible: shown at once - at the bottom of the z-order, where Windows puts a new child
+  (SetVisible shows a hidden one on top) }
+constructor TRawWnd.CreateAt(AParent: HWND; X, Y, W, H: Integer; Visible: Boolean);
+const
+  Shown: array[Boolean] of DWORD = (0, WS_VISIBLE);
 var
   WC: TWndClass;
 begin
@@ -1917,7 +2212,7 @@ begin
     WC.lpszClassName := RawClassName;
     RawClassAtom := Windows.RegisterClass(WC);
   end;
-  FHandle := CreateWindowEx(0, RawClassName, nil, WS_CHILD or WS_CLIPSIBLINGS, 0, 0, 0, 0,
+  FHandle := CreateWindowEx(0, RawClassName, nil, WS_CHILD or WS_CLIPSIBLINGS or Shown[Visible], X, Y, W, H,
     AParent, 0, HInstance, Self);
 end;
 
@@ -2120,20 +2415,22 @@ begin
   if FActive then UIFill(DC, R, clBtnText) else UIFill(DC, R, clBtnShadow);
 end;
 
-procedure TGrabHandle.WndProc(var Msg: TMessage);
+function TGrabHandle.CursorName: PChar;
 const
   Cursors: array[0..7] of PChar = (IDC_SIZENWSE, IDC_SIZENS, IDC_SIZENESW, IDC_SIZEWE,
     IDC_SIZENWSE, IDC_SIZENS, IDC_SIZENESW, IDC_SIZEWE);
+begin
+  if FActive and not FDesigner.FLocked then Result := Cursors[FKind] else Result := IDC_ARROW;
+end;
+
+procedure TGrabHandle.WndProc(var Msg: TMessage);
 var
   P: TPoint;
 begin
   case Msg.Msg of
     WM_SETCURSOR:
       begin
-        if FActive and not FDesigner.FLocked then
-          SetCursor(LoadCursor(0, Cursors[FKind]))
-        else
-          SetCursor(LoadCursor(0, IDC_ARROW));
+        SetCursor(LoadCursor(0, CursorName));
         Msg.Result := 1;
       end;
     WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_LBUTTONUP:
@@ -2332,11 +2629,46 @@ end;
 procedure TDesignSurface.WMKillFocus(var Message: TWMKillFocus);
 begin
   inherited;
+  if FDesigner <> nil then FDesigner.FNudgeKey := 0;     // a held arrow key's change ends here (StepHeld)
   if (FDesigner <> nil) and (FDesigner.FForm <> nil) and FDesigner.FForm.HandleAllocated then
   begin
     SendMessage(FDesigner.FForm.Handle, WM_NCACTIVATE, 0, 0);
     FDesigner.StageShown;
   end;
+end;
+
+{ the key an auto-repeat (the key was down before: bit 30), for KeyDown's moves (StepHeld) }
+procedure TDesignSurface.WMKeyDown(var Message: TWMKeyDown);
+begin
+  if FDesigner <> nil then FDesigner.FKeyRepeat := Message.KeyData and $40000000 <> 0;
+  try
+    inherited;
+  finally
+    if FDesigner <> nil then FDesigner.FKeyRepeat := False;
+  end;
+end;
+
+procedure TDesignSurface.WMKeyUp(var Message: TWMKeyUp);
+begin
+  if (FDesigner <> nil) and (Message.CharCode = FDesigner.FNudgeKey) then FDesigner.FNudgeKey := 0;
+  inherited;
+end;
+
+{ a message posted to the window before it was made again is gone: the designer posts anew }
+procedure TDesignSurface.CreateWnd;
+begin
+  inherited CreateWnd;
+  if FDesigner <> nil then
+  begin
+    FDesigner.ForgetPosted;
+    FDesigner.PostNotify(False, False);      // what was waiting to be reported
+  end;
+end;
+
+procedure TDesignSurface.DestroyWnd;
+begin
+  if FDesigner <> nil then FDesigner.ForgetPosted;
+  inherited DestroyWnd;
 end;
 
 procedure TDesignSurface.CMUpdateHelpers(var Message: TMessage);
@@ -2347,6 +2679,11 @@ begin
     FDesigner.StageChanged;
     FDesigner.UpdateHelpers;
   end;
+end;
+
+procedure TDesignSurface.CMDesignNotify(var Message: TMessage);
+begin
+  if FDesigner <> nil then FDesigner.FlushNotify;
 end;
 
 procedure TDesignSurface.KeyDown(var Key: Word; Shift: TShiftState);
@@ -2408,6 +2745,7 @@ end;
 
 destructor TDesignZoomView.Destroy;
 begin
+  FreeCursors;
   FreePicture;
   inherited Destroy;
 end;
@@ -2420,6 +2758,22 @@ begin
   Params.Style := Params.Style or WS_HSCROLL or WS_VSCROLL;
 end;
 
+{ a CM_SD_ZOOMRENDER posted to the window before it was made again is gone: the picture is made at the
+  next paint }
+procedure TDesignZoomView.CreateWnd;
+begin
+  inherited CreateWnd;
+  FPosted := False;
+  FStale := True;
+end;
+
+procedure TDesignZoomView.DestroyWnd;
+begin
+  FPosted := False;
+  FStale := True;
+  inherited DestroyWnd;
+end;
+
 function TDesignZoomView.Stage: TWinControl;
 begin
   Result := FDesigner.FSurface.FStage;
@@ -2430,14 +2784,44 @@ begin
   Result := FDesigner.FZoom;
 end;
 
+function TDesignZoomView.OnScreen: Boolean;
+begin
+  Result := HandleAllocated and Showing and IsWindowVisible(Handle);
+end;
+
+{ a 32-bit DIB section given back with the DC it is selected into }
+procedure FreeDib32(var Bmp: HBITMAP; var DC: HDC; var Bits: PCardinal);
+begin
+  if DC <> 0 then DeleteDC(DC);
+  if Bmp <> 0 then DeleteObject(Bmp);
+  DC := 0;
+  Bmp := 0;
+  Bits := nil;
+end;
+
+{ a 32-bit DIB section of W x H (UICreateDib32) selected into a DC of its own, in place of the one
+  Bmp held; False: none could be made }
+function MakeDib32(W, H: Integer; var Bmp: HBITMAP; var DC: HDC; var Bits: PCardinal): Boolean;
+var
+  P: PCardinal;
+begin
+  FreeDib32(Bmp, DC, Bits);
+  Bmp := UICreateDib32(W, H, P);
+  Result := Bmp <> 0;
+  if not Result then Exit;
+  Bits := P;
+  DC := CreateCompatibleDC(0);
+  SelectObject(DC, Bmp);
+end;
+
 procedure TDesignZoomView.FreePicture;
 begin
-  if FPicDC <> 0 then DeleteDC(FPicDC);
-  if FPicture <> 0 then DeleteObject(FPicture);
-  FPicDC := 0;
-  FPicture := 0;
+  FreeDib32(FPicture, FPicDC, FPicBits);
   FPicW := 0;
   FPicH := 0;
+  FreeDib32(FSharp, FSharpDC, FSharpBits);
+  FSharpW := 0;
+  FSharpH := 0;
 end;
 
 { Wnd and the windows on it into DC, whose origin is Wnd's top left: Wnd itself through WM_PRINT
@@ -2572,11 +2956,12 @@ end;
   from the screen's painting, which has none of them: black), and although the view covers it }
 procedure TDesignZoomView.Render;
 var
-  W, H: Integer;
-  Bits: PCardinal;
+  W, H, Took: Integer;
+  T: Cardinal;
 begin
   FPosted := False;
   if (FDesigner = nil) or FDesigner.FDestroying or not Stage.HandleAllocated then Exit;
+  T := GetTickCount;
   { a multiple of 100 px, the rest the ground: a per cent of it is whole pixels, so the picture is
     stretched by exactly the zoom at every size of the stage (PaintBuffer) - a stage sized with the
     form changed the ratio by a rounding, and the controls moved by a pixel as the form was sized }
@@ -2585,36 +2970,67 @@ begin
   if (W <> FPicW) or (H <> FPicH) or (FPicture = 0) then
   begin
     FreePicture;
-    FPicture := UICreateDib32(W, H, Bits);
-    if FPicture = 0 then Exit;
-    FPicDC := CreateCompatibleDC(0);
-    SelectObject(FPicDC, FPicture);
+    if not MakeDib32(W, H, FPicture, FPicDC, FPicBits) then Exit;
     FPicW := W;
     FPicH := H;
   end;
   UIFill(FPicDC, Rect(0, 0, W, H), TControlCracker(FDesigner.FSurface).Color);
   PrintWindowTree(Stage.Handle, FPicDC);
+  FStale := False;
+  { the picture made for nothing changed (TimerTick) takes a tenth of the time at most: a form of
+    thousands of controls takes long to paint }
+  Took := Integer(GetTickCount - T);
+  if Took < 100 then Took := 1000 else Took := Took * 10;
+  if FTimer.Interval <> Cardinal(Took) then FTimer.Interval := Took;
 end;
 
-{ a step of a drag: the picture and the screen at once }
+{ a step of a drag: the picture and the screen at once - while a message PassMouse passes on is
+  under way, once at its end (the designer's step and the view's own asked for it twice) }
 procedure TDesignZoomView.RenderNow;
 begin
-  if not HandleAllocated or not Visible then Exit;
+  if not OnScreen then
+  begin
+    FStale := True;
+    Exit;
+  end;
+  if FPassing then
+  begin
+    FPassRender := True;
+    Exit;
+  end;
   Render;
   InvalidateRect(Handle, nil, False);
   UpdateWindow(Handle);
 end;
 
-{ the stage changed: the picture again once the messages of now are done (one for many changes) }
+{ the stage changed: the picture again once the messages of now are done (one for many changes);
+  none while the view is not on the screen - it is made at its next paint (FStale: the view gets no word
+  when a page or panel it lies in is shown again) }
 procedure TDesignZoomView.RenderLater;
 begin
-  if FPosted or not HandleAllocated or not Visible then Exit;
-  FPosted := True;
-  PostMessage(Handle, CM_SD_ZOOMRENDER, 0, 0);
+  if not OnScreen then
+  begin
+    FStale := True;
+    Exit;
+  end;
+  if FPosted then Exit;
+  FPosted := PostMessage(Handle, CM_SD_ZOOMRENDER, 0, 0);
+  if not FPosted then FStale := True;
+end;
+
+procedure TDesignZoomView.CMShowingChanged(var Message: TMessage);
+begin
+  inherited;
+  if (FDesigner <> nil) and not FDesigner.FDestroying and Showing then RenderLater;
 end;
 
 procedure TDesignZoomView.CMZoomRender(var Message: TMessage);
 begin
+  if Message.WParam = ZoomBarsOnly then
+  begin
+    UpdateScrollBars;
+    Exit;
+  end;
   if not FPosted then Exit;
   Render;
   UpdateScrollBars;
@@ -2624,7 +3040,7 @@ end;
 { what changes without the designer (a control's animation, a picture that came late) shows too }
 procedure TDesignZoomView.TimerTick(Sender: TObject);
 begin
-  if Visible and (FCapture = 0) then RenderLater;
+  if FCapture = 0 then RenderLater;
 end;
 
 function TDesignZoomView.StagePoint(X, Y: Integer): TPoint;
@@ -2696,7 +3112,7 @@ var
   Target, C: HWND;
   Hit: Integer;
   Msg: Cardinal;
-  Down, Up: Boolean;
+  Down, Up, Outer: Boolean;
 begin
   Msg := Message.Msg;
   Down := (Msg = WM_LBUTTONDOWN) or (Msg = WM_RBUTTONDOWN) or (Msg = WM_MBUTTONDOWN) or
@@ -2724,15 +3140,22 @@ begin
       WM_RBUTTONDBLCLK: Msg := WM_RBUTTONDOWN;
       WM_MBUTTONDBLCLK: Msg := WM_MBUTTONDOWN;
     end;
-  if Hit = HTCLIENT then
-  begin
-    P := Live;
-    Windows.ScreenToClient(Target, P);
-    Message.Result := SendMessage(Target, Msg, Message.WParam, MakeLParam(Word(P.X), Word(P.Y)));
-  end
-  else
-    Message.Result := SendMessage(Target, Msg - WM_MOUSEMOVE + WM_NCMOUSEMOVE, Hit,
-      MakeLParam(Word(Live.X), Word(Live.Y)));
+  { the pictures the message asks for (a step of the designer's drag) are one, made below }
+  Outer := not FPassing;
+  FPassing := True;
+  try
+    if Hit = HTCLIENT then
+    begin
+      P := Live;
+      Windows.ScreenToClient(Target, P);
+      Message.Result := SendMessage(Target, Msg, Message.WParam, MakeLParam(Word(P.X), Word(P.Y)));
+    end
+    else
+      Message.Result := SendMessage(Target, Msg - WM_MOUSEMOVE + WM_NCMOUSEMOVE, Hit,
+        MakeLParam(Word(Live.X), Word(Live.Y)));
+  finally
+    if Outer then FPassing := False;
+  end;
   if FDesigner.FDestroying or not HandleAllocated then Exit;
   { the press took the mouse for a window of the stage: the view keeps it for that window }
   C := GetCapture;
@@ -2746,8 +3169,14 @@ begin
     lets go only of a capture that is its control's, and the view's is not }
   if Up and (FCapture <> 0) and (Message.WParam and AnyButton = 0) and (GetCapture = Handle) then
     ReleaseCapture;
-  { what the press, the release or the step of a drag changed, at once }
-  if Down or Up or (FCapture <> 0) then RenderNow;
+  { what the press, the release or the step of a drag changed, at once - once (a message passed on
+    from inside another one leaves it to that one) }
+  if Down or Up or (FCapture <> 0) then FPassRender := True;
+  if Outer and FPassRender then
+  begin
+    FPassRender := False;
+    RenderNow;
+  end;
 end;
 
 procedure TDesignZoomView.WndProc(var Message: TMessage);
@@ -2767,15 +3196,21 @@ end;
 { the pointer of the stage's window under it (a grab handle's arrows, the form's sizing edges) }
 procedure TDesignZoomView.WMSetCursor(var Message: TWMSetCursor);
 var
-  P: TPoint;
+  P, Live: TPoint;
   Target: HWND;
   Hit: Integer;
+  Cur: HCURSOR;
 begin
   if (Message.HitTest = HTCLIENT) and (FDesigner <> nil) and GetCursorPos(P) then
   begin
     Windows.ScreenToClient(Handle, P);
-    Target := TargetAt(LiveAt(P.X, P.Y), Hit);
-    if SendMessage(Target, WM_SETCURSOR, Target, MakeLParam(Word(Hit), Message.MouseMsg)) = 0 then
+    Live := LiveAt(P.X, P.Y);
+    Target := TargetAt(Live, Hit);
+    { over the designed root its pointer at the zoom, set once: asked of the window it would show
+      first at its own size (a flash at every move) }
+    if KnownCursor(Target, Hit, Live, Cur) then
+      ShowZoomedCursor(Cur)
+    else if SendMessage(Target, WM_SETCURSOR, Target, MakeLParam(Word(Hit), Message.MouseMsg)) = 0 then
       Windows.SetCursor(LoadCursor(0, IDC_ARROW));
     Message.Result := 1;
   end
@@ -2828,8 +3263,465 @@ begin
   if (FDesigner <> nil) and Visible then FDesigner.PlacePositioner;
 end;
 
+type
+  TZoomPixels = array[0..MaxInt div 8] of Cardinal;
+  PZoomPixels = ^TZoomPixels;
+  TZoomTaps = array of Integer;
+
+{ two 32-bit pixels mixed, W / 256 of B: red and blue in one product, green in another }
+function ZoomBlend(A, B, W: Cardinal): Cardinal;
+begin
+  Result := ((((A and $FF00FF) * (256 - W) + (B and $FF00FF) * W) shr 8) and $FF00FF) or
+    ((((A and $FF00) * (256 - W) + (B and $FF00) * W) shr 8) and $FF00);
+end;
+
+{ for N pixels of the zoomed picture from D0 on, along a side of Limit pixels: the picture's pixel
+  each begins in (Idx) and the part of it, in 256ths, that lies in the next one (Wt; 0: none) - above
+  100 % a zoomed pixel covers at most two }
+procedure ZoomTaps(D0, N, Limit, Zoom: Integer; var Idx, Wt: TZoomTaps);
+var
+  K, D, S, E: Integer;
+begin
+  SetLength(Idx, N);
+  SetLength(Wt, N);
+  for K := 0 to N - 1 do
+  begin
+    D := D0 + K;
+    S := D * 100 div Zoom;
+    E := (D + 1) * 100 - (S + 1) * Zoom;   // the part in the next pixel, in hundredths of a zoomed pixel
+    Idx[K] := S;
+    if (E > 0) and (S + 1 < Limit) then Wt[K] := E * 256 div 100 else Wt[K] := 0;
+  end;
+end;
+
+{ the same with their alpha too (premultiplied pixels: a cursor's) }
+function ZoomBlendAlpha(A, B, W: Cardinal): Cardinal;
+begin
+  Result := ZoomBlend(A, B, W) or ((((A shr 24) * (256 - W) + (B shr 24) * W) shr 8) shl 24);
+end;
+
+type
+  TZoomBlendFunc = function(A, B, W: Cardinal): Cardinal;
+
+{ a zoom above 100 % of the SrcW x SrcH pixels Src: W x H pixels of the zoomed picture from X0, Y0
+  on into Dst, rows DstW apart. Each zoomed pixel takes the colours of the pixels it covers by the
+  part of it each covers - an area average: the pixels stay sharp and only where two meet does a
+  zoomed pixel mix them (Blend), where HALFTONE blurred every edge by a pixel; a whole multiple
+  copies them. The parts follow the pixel's place in the zoomed picture, so a part of it made alone
+  is the same as made whole. Each row of Src it needs is scaled across once, then two such rows are
+  mixed down per row of Dst. }
+procedure ZoomPixels(Src: PZoomPixels; SrcW, SrcH, Zoom, X0, Y0, W, H: Integer; Dst: PZoomPixels;
+  DstW: Integer; Blend: TZoomBlendFunc);
+var
+  J, K, R, A, Wt: Integer;
+  XI, XW, YI, YW: TZoomTaps;
+  Rows: array[0..1] of array of Cardinal;
+  Tags: array[0..1] of Integer;
+  Ra, Rb, D: PZoomPixels;
+
+  { the row Row of Src scaled across into Rows[Slot] }
+  procedure ScaleRow(Row, Slot: Integer);
+  var
+    K: Integer;
+    S, D: PZoomPixels;
+  begin
+    S := @Src[Row * SrcW];
+    D := @Rows[Slot][0];
+    for K := 0 to W - 1 do
+      if XW[K] = 0 then D[K] := S[XI[K]]
+      else D[K] := Blend(S[XI[K]], S[XI[K] + 1], XW[K]);
+    Tags[Slot] := Row;
+  end;
+
+begin
+  ZoomTaps(X0, W, SrcW, Zoom, XI, XW);
+  ZoomTaps(Y0, H, SrcH, Zoom, YI, YW);
+  SetLength(Rows[0], W);
+  SetLength(Rows[1], W);
+  Tags[0] := -1;
+  Tags[1] := -1;
+  A := 0;
+  for J := 0 to H - 1 do
+  begin
+    R := YI[J];
+    if Tags[A] <> R then
+      if Tags[1 - A] = R then A := 1 - A else ScaleRow(R, A);
+    Ra := @Rows[A][0];
+    D := @Dst[J * DstW];
+    Wt := YW[J];
+    if Wt = 0 then
+      Move(Ra^, D^, W * SizeOf(Cardinal))
+    else
+    begin
+      if Tags[1 - A] <> R + 1 then ScaleRow(R + 1, 1 - A);
+      Rb := @Rows[1 - A][0];
+      for K := 0 to W - 1 do D[K] := Blend(Ra[K], Rb[K], Wt);
+    end;
+  end;
+end;
+
+{ below 100 %: the first and the last of a side's Side pixels that the zoomed pixel D covers }
+function CoverFirst(D, Zoom: Integer): Integer;
+begin
+  Result := D * 100 div Zoom;
+end;
+
+function CoverLast(D, Side, Zoom: Integer): Integer;
+begin
+  Result := Min(Side - 1, ((D + 1) * 100 - 1) div Zoom);
+end;
+
+{ a zoom below 100 % of the SrcW x SrcH pixels Src into the W x H pixels Dst: each the average of
+  the pixels it covers by the part of it each covers, their alpha too (premultiplied: a cursor's) }
+procedure ShrinkPixels(Src: PZoomPixels; SrcW, SrcH, Zoom: Integer; Dst: PZoomPixels; W, H: Integer);
+var
+  X, Y, SX, SY, WY, Wt, Total, K: Integer;
+  Sum: array[0..3] of Integer;
+  C: Cardinal;
+begin
+  for Y := 0 to H - 1 do
+    for X := 0 to W - 1 do
+    begin
+      FillChar(Sum, SizeOf(Sum), 0);
+      Total := 0;
+      { in hundredths of a zoomed pixel: the source pixel S lies on S * Zoom .. (S + 1) * Zoom }
+      for SY := CoverFirst(Y, Zoom) to CoverLast(Y, SrcH, Zoom) do
+      begin
+        WY := Min((SY + 1) * Zoom, (Y + 1) * 100) - Max(SY * Zoom, Y * 100);
+        for SX := CoverFirst(X, Zoom) to CoverLast(X, SrcW, Zoom) do
+        begin
+          Wt := WY * (Min((SX + 1) * Zoom, (X + 1) * 100) - Max(SX * Zoom, X * 100));
+          C := Src[SY * SrcW + SX];
+          for K := 0 to 3 do Inc(Sum[K], Integer(C shr (K * 8) and $FF) * Wt);
+          Inc(Total, Wt);
+        end;
+      end;
+      C := 0;
+      if Total > 0 then
+        for K := 0 to 3 do C := C or (Cardinal((Sum[K] + Total div 2) div Total) shl (K * 8));
+      Dst[Y * W + X] := C;
+    end;
+end;
+
+{ the cursor Cur at Zoom (not 100 %; at most 256 px, at least 1), its hot spot on the middle of the
+  pixels its own became: an area average of its pixels (ZoomPixels' above 100 %, ShrinkPixels'
+  below), or - a black and white cursor that inverts the
+  screen somewhere (its AND and XOR bits both set) - its bits taken from the nearest pixel, so it
+  still inverts; 0 where it stays as it is: an animated cursor (the busy ones), a coloured one that
+  inverts, one that cannot be read }
+function ZoomCursor(Cur: HCURSOR; Zoom: Integer): HCURSOR;
+var
+  Info: TIconInfo;
+  BM: Windows.TBitmap;
+  BI: TBitmapInfo;
+  DC: HDC;
+  W, H, W2, H2, X, Y, I, Al, RowBytes: Integer;
+  Mono, HasAlpha, Inverts, AndOn, XorOn: Boolean;
+  SX, SY, Cls, K: Integer;
+  Mask, Color, Pix, Big: array of Cardinal;
+  C, AndBit, XorBit: Cardinal;
+  MaskBits: array of Byte;
+  Bits: PCardinal;
+  Ii: TIconInfo;
+
+  { the first and last pixel of the cursor's (W or H long) side that the zoomed one's D2 takes its
+    bits from: above 100 % the one its middle lies on, below every one it covers }
+  function First(D2, Side: Integer): Integer;
+  begin
+    if Zoom < 100 then Result := CoverFirst(D2, Zoom)
+    else Result := Min(Side - 1, (2 * D2 + 1) * 100 div (2 * Zoom));
+  end;
+
+  function Last(D2, Side: Integer): Integer;
+  begin
+    if Zoom < 100 then Result := CoverLast(D2, Side, Zoom)
+    else Result := First(D2, Side);
+  end;
+
+  procedure SetBit(Y, X: Integer);
+  begin
+    MaskBits[Y * RowBytes + X shr 3] := MaskBits[Y * RowBytes + X shr 3] or ($80 shr (X and 7));
+  end;
+
+  { the channel in the low byte of V of a pixel of alpha Al premultiplied }
+  function Premultiplied(V: Cardinal; Al: Integer): Cardinal;
+  begin
+    Result := (V and $FF) * Cardinal(Al) div 255;
+  end;
+
+  { a premultiplied channel (the low byte of V) of a pixel of alpha Al back to straight }
+  function Straight(V: Cardinal; Al: Integer): Cardinal;
+  begin
+    Result := (V and $FF) * 255 div Cardinal(Al);
+    if Result > 255 then Result := 255;
+  end;
+
+  function ReadBits(Bmp: HBITMAP; BH: Integer; var Into: array of Cardinal): Boolean;
+  begin
+    FillChar(BI, SizeOf(BI), 0);
+    BI.bmiHeader.biSize := SizeOf(TBitmapInfoHeader);
+    BI.bmiHeader.biWidth := W;
+    BI.bmiHeader.biHeight := -BH;
+    BI.bmiHeader.biPlanes := 1;
+    BI.bmiHeader.biBitCount := 32;
+    BI.bmiHeader.biCompression := BI_RGB;
+    Result := GetDIBits(DC, Bmp, 0, BH, @Into[0], BI, DIB_RGB_COLORS) = BH;
+  end;
+
+begin
+  Result := 0;
+  if (Cur = 0) or (Cur = LoadCursor(0, IDC_WAIT)) or (Cur = LoadCursor(0, IDC_APPSTARTING)) then Exit;
+  if not GetIconInfo(Cur, Info) then Exit;
+  DC := CreateCompatibleDC(0);
+  try
+    if GetObject(Info.hbmMask, SizeOf(BM), @BM) = 0 then Exit;
+    Mono := Info.hbmColor = 0;
+    W := BM.bmWidth;
+    H := BM.bmHeight;
+    if Mono then H := H div 2;
+    if (W <= 0) or (H <= 0) then Exit;
+    if Max(W, H) * Zoom div 100 > 256 then Zoom := 25600 div Max(W, H);
+    if Zoom = 100 then Exit;
+    { the pixels, premultiplied: a black and white cursor's from its AND and XOR bits, a coloured one's
+      from its alpha, else from its mask }
+    SetLength(Pix, W * H);
+    W2 := Max(1, W * Zoom div 100);
+    H2 := Max(1, H * Zoom div 100);
+    RowBytes := (W2 + 15) div 16 * 2;
+    FillChar(Ii, SizeOf(Ii), 0);
+    Ii.fIcon := False;
+    Ii.xHotspot := Min(W2 - 1, (2 * Integer(Info.xHotspot) + 1) * Zoom div 200);
+    Ii.yHotspot := Min(H2 - 1, (2 * Integer(Info.yHotspot) + 1) * Zoom div 200);
+    if Mono then
+    begin
+      SetLength(Mask, W * H * 2);
+      if not ReadBits(Info.hbmMask, H * 2, Mask) then Exit;
+      Inverts := False;
+      for I := 0 to W * H - 1 do
+      begin
+        AndBit := Mask[I] and $FFFFFF;
+        XorBit := Mask[W * H + I] and $FFFFFF;
+        if AndBit = 0 then Pix[I] := $FF000000 or XorBit
+        else if XorBit = 0 then Pix[I] := 0
+        else Inverts := True;
+      end;
+      { its AND bits over its XOR bits: each pixel the strongest of those it takes them from -
+        inverted, black, white, transparent - so a line one pixel wide stays when it shrinks }
+      if Inverts then
+      begin
+        SetLength(MaskBits, RowBytes * H2 * 2);
+        FillChar(MaskBits[0], Length(MaskBits), 0);
+        for Y := 0 to H2 - 1 do
+          for X := 0 to W2 - 1 do
+          begin
+            Cls := 0;
+            for SY := First(Y, H) to Last(Y, H) do
+              for SX := First(X, W) to Last(X, W) do
+              begin
+                AndOn := Mask[SY * W + SX] and $FFFFFF <> 0;
+                XorOn := Mask[W * H + SY * W + SX] and $FFFFFF <> 0;
+                if AndOn and XorOn then K := 3          // inverted
+                else if AndOn then K := 0               // transparent
+                else if XorOn then K := 1               // white
+                else K := 2;                            // black
+                if K > Cls then Cls := K;
+              end;
+            if Cls in [0, 3] then SetBit(Y, X);         // AND
+            if Cls in [1, 3] then SetBit(H2 + Y, X);    // XOR
+          end;
+        Ii.hbmMask := CreateBitmap(W2, H2 * 2, 1, 1, @MaskBits[0]);
+        if Ii.hbmMask <> 0 then
+        begin
+          Result := CreateIconIndirect(Ii);
+          DeleteObject(Ii.hbmMask);
+        end;
+        Exit;
+      end;
+    end
+    else
+    begin
+      SetLength(Color, W * H);
+      SetLength(Mask, W * H);
+      if not ReadBits(Info.hbmColor, H, Color) or not ReadBits(Info.hbmMask, H, Mask) then Exit;
+      HasAlpha := False;
+      for I := 0 to W * H - 1 do
+        if Color[I] shr 24 <> 0 then
+        begin
+          HasAlpha := True;
+          Break;
+        end;
+      for I := 0 to W * H - 1 do
+      begin
+        C := Color[I];
+        if HasAlpha then
+        begin
+          Al := C shr 24;
+          Pix[I] := (Cardinal(Al) shl 24) or (Premultiplied(C shr 16, Al) shl 16) or
+            (Premultiplied(C shr 8, Al) shl 8) or Premultiplied(C, Al);
+        end
+        else if Mask[I] and $FFFFFF = 0 then Pix[I] := $FF000000 or (C and $FFFFFF)
+        else if C and $FFFFFF = 0 then Pix[I] := 0
+        else Exit;
+      end;
+    end;
+    SetLength(Big, W2 * H2);
+    if Zoom > 100 then ZoomPixels(@Pix[0], W, H, Zoom, 0, 0, W2, H2, @Big[0], W2, ZoomBlendAlpha)
+    else ShrinkPixels(@Pix[0], W, H, Zoom, @Big[0], W2, H2);
+    { back to straight alpha, and the mask: set where nothing shows }
+    SetLength(MaskBits, RowBytes * H2);
+    FillChar(MaskBits[0], Length(MaskBits), 0);
+    for Y := 0 to H2 - 1 do
+      for X := 0 to W2 - 1 do
+      begin
+        C := Big[Y * W2 + X];
+        Al := C shr 24;
+        if Al = 0 then
+        begin
+          Big[Y * W2 + X] := 0;
+          SetBit(Y, X);
+        end
+        else if Al < 255 then
+          Big[Y * W2 + X] := (C and $FF000000) or (Straight(C shr 16, Al) shl 16) or
+            (Straight(C shr 8, Al) shl 8) or Straight(C, Al);
+      end;
+    Ii.hbmColor := UICreateDib32(W2, H2, Bits);
+    Ii.hbmMask := CreateBitmap(W2, H2, 1, 1, @MaskBits[0]);
+    if (Ii.hbmColor <> 0) and (Ii.hbmMask <> 0) then
+    begin
+      Move(Big[0], Bits^, W2 * H2 * SizeOf(Cardinal));
+      GdiFlush;
+      Result := CreateIconIndirect(Ii);
+    end;
+    if Ii.hbmColor <> 0 then DeleteObject(Ii.hbmColor);
+    if Ii.hbmMask <> 0 then DeleteObject(Ii.hbmMask);
+  finally
+    DeleteDC(DC);
+    if Info.hbmMask <> 0 then DeleteObject(Info.hbmMask);
+    if Info.hbmColor <> 0 then DeleteObject(Info.hbmColor);
+  end;
+end;
+
+{ a zoom between whole multiples above 100 %: the part of the picture in view at the zoom by
+  ZoomPixels' area average, made from the pixel's place in the zoomed picture - the same at every
+  scroll position and size of the view }
+function TDesignZoomView.PaintSharp(DC: HDC): Boolean;
+var
+  W, H: Integer;
+begin
+  Result := True;
+  W := Min(ClientWidth, FPicW * Zoom div 100 - FOrigin.X);
+  H := Min(ClientHeight, FPicH * Zoom div 100 - FOrigin.Y);
+  if (W <= 0) or (H <= 0) then Exit;
+  if (W > FSharpW) or (H > FSharpH) then
+  begin
+    FSharpW := Max(W, FSharpW);
+    FSharpH := Max(H, FSharpH);
+    if not MakeDib32(FSharpW, FSharpH, FSharp, FSharpDC, FSharpBits) then
+    begin
+      FSharpW := 0;
+      FSharpH := 0;
+      Result := False;
+      Exit;
+    end;
+  end;
+  GdiFlush;   // the picture's pixels as WM_PRINT left them
+  ZoomPixels(PZoomPixels(FPicBits), FPicW, FPicH, Zoom, FOrigin.X, FOrigin.Y, W, H,
+    PZoomPixels(FSharpBits), FSharpW, ZoomBlend);
+  BitBlt(DC, 0, 0, W, H, FSharpDC, 0, 0, SRCCOPY);
+end;
+
+{ the zoomed cursors of List given back - one still shown first replaced by its own }
+procedure DestroyZoomedCursors(const List: TZoomedCursors);
+var
+  I: Integer;
+  Cur: HCURSOR;
+begin
+  Cur := Windows.GetCursor;
+  for I := 0 to Length(List) - 1 do
+    if List[I].Zoomed <> 0 then
+    begin
+      if List[I].Zoomed = Cur then Windows.SetCursor(List[I].Src);
+      DestroyCursor(List[I].Zoomed);
+    end;
+end;
+
+procedure TDesignZoomView.FreeCursors;
+begin
+  DestroyZoomedCursors(FCursors);
+  FCursors := nil;
+end;
+
+{ the pointer the stage's window at Live (Target, its hit test Hit) shows, where it lies on the
+  designed form, data module or frame (the host's window, its frame too) - as the designer chooses
+  it: a grab handle's (TGrabHandle.CursorName), the form's frame's by the hit test as
+  DefWindowProc chooses it, else the arrow (the designed controls' and the tiles'); False elsewhere:
+  the window is asked, its pointer at its own size }
+function TDesignZoomView.KnownCursor(Target: HWND; Hit: Integer; const Live: TPoint; out Cur: HCURSOR): Boolean;
+var
+  R: TRect;
+  I: Integer;
+  Name: PChar;
+begin
+  Result := (Zoom <> 100) and (FDesigner.FForm <> nil) and FDesigner.FForm.HandleAllocated and
+    GetWindowRect(FDesigner.FForm.Handle, R) and PtInRect(R, Live);
+  if not Result then Exit;
+  Name := IDC_ARROW;
+  case Hit of
+    HTLEFT, HTRIGHT: Name := IDC_SIZEWE;
+    HTTOP, HTBOTTOM: Name := IDC_SIZENS;
+    HTTOPLEFT, HTBOTTOMRIGHT: Name := IDC_SIZENWSE;
+    HTTOPRIGHT, HTBOTTOMLEFT: Name := IDC_SIZENESW;
+    HTCLIENT:
+      for I := 0 to FDesigner.FHandles.Count - 1 do
+        if TGrabHandle(FDesigner.FHandles[I]).FHandle = Target then
+        begin
+          Name := TGrabHandle(FDesigner.FHandles[I]).CursorName;
+          Break;
+        end;
+  end;
+  Cur := LoadCursor(0, Name);
+end;
+
+{ Src at the zoom shown, set once: each cursor made at a zoom once (FCursors; at most 32 kept), one
+  that stays as it is too; those of another zoom given back after the new one is shown }
+procedure TDesignZoomView.ShowZoomedCursor(Src: HCURSOR);
+var
+  Cur: HCURSOR;
+  I, N: Integer;
+  Found: Boolean;
+  Old: TZoomedCursors;
+begin
+  Old := nil;
+  if (FCursorZoom <> Zoom) or (Length(FCursors) >= 32) then
+  begin
+    Old := FCursors;
+    FCursors := nil;
+    FCursorZoom := Zoom;
+  end;
+  Cur := 0;
+  Found := False;
+  N := Length(FCursors);
+  for I := 0 to N - 1 do
+    if FCursors[I].Src = Src then
+    begin
+      Cur := FCursors[I].Zoomed;
+      Found := True;
+      Break;
+    end;
+  if not Found then   // not made yet at this zoom
+  begin
+    Cur := ZoomCursor(Src, Zoom);
+    SetLength(FCursors, N + 1);
+    FCursors[N].Src := Src;
+    FCursors[N].Zoomed := Cur;
+  end;
+  if Cur = 0 then Cur := Src;
+  if Windows.GetCursor <> Cur then Windows.SetCursor(Cur);
+  DestroyZoomedCursors(Old);
+end;
+
 { the ground, then the part of the picture in view at the zoom: whole multiples pixel by pixel,
-  other zooms smoothed }
+  the zooms between them above 100 % PaintSharp's area average, those below smoothed }
 { the whole picture at the zoom, the client clipping it: one mapping of the picture's pixels at
   every size of the view and of the stage, and every scroll position (Render sizes the picture so
   that the zoom of it is whole pixels) - a copy of only the part in view stretched it by a ratio
@@ -2838,9 +3730,17 @@ procedure TDesignZoomView.PaintBuffer(C: TCanvas);
 var
   DC: HDC;
 begin
+  { the stage changed while the view was hidden (its page in the background, the code shown): the
+    picture now, the scroll bars for its size after the paint }
+  if FStale and (FDesigner <> nil) and not FDesigner.FDestroying then
+  begin
+    Render;
+    PostMessage(Handle, CM_SD_ZOOMRENDER, ZoomBarsOnly, 0);
+  end;
   DC := C.Handle;
   UIFill(DC, ClientRect, TControlCracker(FDesigner.FSurface).Color);
   if FPicture = 0 then Exit;
+  if (Zoom > 100) and (Zoom mod 100 <> 0) and (FPicBits <> nil) and PaintSharp(DC) then Exit;
   if Zoom mod 100 = 0 then
     SetStretchBltMode(DC, COLORONCOLOR)
   else
@@ -2858,7 +3758,10 @@ constructor TFormDesigner.Create(AParent: TWinControl; ABridge: TSdSourceBridge;
 begin
   inherited Create;
   FBridge := ABridge;
-  FSelection := TList.Create;
+  FSelection := TSelectionList.Create;
+  FPlaceParents := TList.Create;
+  FRemoved := TStringList.Create;
+  FAnnouncing := TList.Create;
   FHandles := TList.Create;
   FIcons := TList.Create;
   FLateAdds := TList.Create;
@@ -3036,6 +3939,9 @@ begin
   FLateAdds.Free;
   FHandles.Free;
   FSelection.Free;
+  FPlaceParents.Free;
+  FRemoved.Free;
+  FAnnouncing.Free;
   inherited;
 end;
 
@@ -3173,6 +4079,7 @@ begin
     raise Exception.Create('The form file does not start with an object declaration.');
   FLoadErrors := Errors;
   FLoading := True;
+  FGroundForm := 0;
   FreeFrameChains;                 // the frames' form files as they are now
   M := nil;
   F := TSdDesignForm.CreateNew(nil);
@@ -3308,6 +4215,7 @@ var
   C: TComponent;
   I: Integer;
   L: TList;
+  ByName: TTextMap;
   OldStage: TRect;
   Gone, Kept: HRGN;
 begin
@@ -3360,18 +4268,26 @@ begin
       OldModule.Free;
     except
     end;
-    { the selection again, in one step: the inspector builds its rows once }
+    { the selection again, in one step: the inspector builds its rows once; the root's components
+      by their names looked up once (GetComponent goes through the root's list for each) - a placed
+      frame's component by its path (Frame21.Button1) through GetComponent }
     Names.CommaText := Selected;
     L := TList.Create;
+    ByName := TTextMap.Create(FRoot.ComponentCount + 16);
     try
+      ByName.Add(FRoot.Name, FRoot);
+      for I := 0 to FRoot.ComponentCount - 1 do
+        if FRoot.Components[I].Name <> '' then ByName.Add(FRoot.Components[I].Name, FRoot.Components[I]);
       for I := 0 to Names.Count - 1 do
       begin
-        C := GetComponent(Names[I]);
+        if Pos('.', Names[I]) > 0 then C := GetComponent(Names[I])
+        else if not ByName.Find(Names[I], TObject(C)) then C := nil;
         if C <> nil then L.Add(C);
       end;
       if L.Count > 1 then L.Remove(FRoot);        // the root never takes part in a multiple selection
       if L.Count > 0 then SelectList(L);
     finally
+      ByName.Free;
       L.Free;
     end;
     StructureChanged;
@@ -3838,8 +4754,32 @@ end;
 procedure TFormDesigner.PostUpdateHelpers;
 begin
   if FUpdatePosted or FDestroying or (FSurface = nil) or not FSurface.HandleAllocated then Exit;
-  FUpdatePosted := True;
-  PostMessage(FSurface.Handle, CM_SD_UPDATEHELPERS, 0, 0);
+  FUpdatePosted := PostMessage(FSurface.Handle, CM_SD_UPDATEHELPERS, 0, 0);
+end;
+
+procedure TFormDesigner.PostNotify(Structure, Selection: Boolean);
+begin
+  if FDestroying then Exit;
+  FNotifyStructure := FNotifyStructure or Structure;
+  FNotifySelection := FNotifySelection or Selection;
+  if FNotifyPosted or not (FNotifyStructure or FNotifySelection) then Exit;
+  FNotifyPosted := (FSurface <> nil) and FSurface.HandleAllocated and
+    PostMessage(FSurface.Handle, CM_SD_DESIGNNOTIFY, 0, 0);
+  if not FNotifyPosted then FlushNotify;     // no window, a full queue: now
+end;
+
+procedure TFormDesigner.FlushNotify;
+var
+  S, Sel: Boolean;
+begin
+  FNotifyPosted := False;
+  S := FNotifyStructure;
+  Sel := FNotifySelection;
+  FNotifyStructure := False;
+  FNotifySelection := False;
+  if FDestroying or (FRoot = nil) then Exit;
+  if S then StructureChanged;
+  if Sel then SelectionChanged;
 end;
 
 procedure TFormDesigner.StageChanged;
@@ -3888,11 +4828,11 @@ begin
   W := GetWindow(Parent, GW_CHILD);         // the top of the z-order
   while W <> 0 do
   begin
-    if Word(GetClassLong(W, GCW_ATOM)) <> RawClassAtom then
-      Covered := Covered or (GetWindowLong(W, GWL_STYLE) and WS_VISIBLE <> 0)
+    if not IsHelperWnd(W) then
+      Covered := Covered or HasVisibleStyle(W)
     else if not Covered then
       After := W
-    else if GetWindowLong(W, GWL_STYLE) and WS_VISIBLE <> 0 then
+    else if HasVisibleStyle(W) then
     begin
       if N = Length(Under) then SetLength(Under, N + 16);
       Under[N] := W;
@@ -3922,13 +4862,14 @@ var
   CapDC: HDC;
   OldFont: HFONT;
 
+  { the next handle; a new one made at X, Y (SetVisible shows it on top) }
   function NextHandle: TGrabHandle;
   begin
     if HIdx < FHandles.Count then
       Result := TGrabHandle(FHandles[HIdx])
     else
     begin
-      Result := TGrabHandle.Create(Parent);
+      Result := TGrabHandle.CreateAt(Parent, X, Y, HandleSize, HandleSize, False);
       Result.FDesigner := Self;
       FHandles.Add(Result);
     end;
@@ -4677,17 +5618,22 @@ begin
         Back.X := Max(Back.X, -P.X);
         Back.Y := Max(Back.Y, -P.Y);
       end;
-    for I := 0 to FDragged.Count - 1 do
-    begin
-      P := MovedTo(I, DX, DY);
-      if not (TObject(FDragged[I]) is TControl) then
+    BeginPlace(FDragged);
+    try
+      for I := 0 to FDragged.Count - 1 do
       begin
-        Inc(P.X, Back.X);
-        Inc(P.Y, Back.Y);
+        P := MovedTo(I, DX, DY);
+        if not (TObject(FDragged[I]) is TControl) then
+        begin
+          Inc(P.X, Back.X);
+          Inc(P.Y, Back.Y);
+        end;
+        R := FDragFrom[I];
+        OffsetRect(R, P.X - R.Left, P.Y - R.Top);
+        PlaceDragged(FDragged[I], R);
       end;
-      R := FDragFrom[I];
-      OffsetRect(R, P.X - R.Left, P.Y - R.Top);
-      PlaceDragged(FDragged[I], R);
+    finally
+      EndPlace;
     end;
   end;
   UpdateHelpers;
@@ -4712,9 +5658,14 @@ var
   Changed: Boolean;
 begin
   Changed := False;
-  for I := 0 to FDragged.Count - 1 do
-    if not Keep then PlaceDragged(FDragged[I], FDragFrom[I])
-    else if not EqualRect(DraggedBounds(FDragged[I]), FDragFrom[I]) then Changed := True;
+  if not Keep then BeginPlace(FDragged);
+  try
+    for I := 0 to FDragged.Count - 1 do
+      if not Keep then PlaceDragged(FDragged[I], FDragFrom[I])
+      else if not EqualRect(DraggedBounds(FDragged[I]), FDragFrom[I]) then Changed := True;
+  finally
+    if not Keep then EndPlace;
+  end;
   FDragged.Clear;
   SetLength(FDragFrom, 0);
   SetLength(FDragText, 0);
@@ -4854,6 +5805,28 @@ end;
 
 { ---------------------------------------------------------------- selection }
 
+constructor TSelectionList.Create;
+begin
+  inherited Create;
+  FSet := TPointerSet.Create;
+end;
+
+destructor TSelectionList.Destroy;
+begin
+  inherited Destroy;                 // Clear notifies the set of every item
+  FSet.Free;
+end;
+
+procedure TSelectionList.Notify(Ptr: Pointer; Action: TListNotification);
+begin
+  if Action = lnAdded then FSet.Add(Ptr) else FSet.Remove(Ptr);
+end;
+
+function TSelectionList.Has(P: Pointer): Boolean;
+begin
+  Result := FSet.Has(P);
+end;
+
 function TFormDesigner.GetSelection(Index: Integer): TPersistent;
 begin
   Result := TPersistent(FSelection[Index]);
@@ -4866,7 +5839,7 @@ end;
 
 function TFormDesigner.IsSelected(Item: TPersistent): Boolean;
 begin
-  Result := FSelection.IndexOf(Item) >= 0;
+  Result := FSelection.Has(Item);
 end;
 
 procedure TSdSourceBridge.SelectionChanged;
@@ -4883,6 +5856,21 @@ procedure TSdSourceBridge.ChainCall(const MethodName, InstancePath, InstanceMeth
 begin
 end;
 
+procedure TSdSourceBridge.ComponentsAdded(List: TList);
+var
+  I: Integer;
+begin
+  for I := 0 to List.Count - 1 do
+    if List[I] <> nil then ComponentAdded(TComponent(List[I]));
+end;
+
+procedure TSdSourceBridge.ComponentsRemoved(Names: TStrings);
+var
+  I: Integer;
+begin
+  for I := 0 to Names.Count - 1 do ComponentRemoved(Names[I]);
+end;
+
 procedure TFormDesigner.SelectionChanged;
 var
   Sel: IDesignerSelections;
@@ -4890,6 +5878,7 @@ var
 begin
   UpdateHelpers;
   if FDestroying then Exit;
+  FNotifySelection := False;           // reported now (PostNotify)
   if FForm <> nil then FForm.UpdateMenuBar;
   if Assigned(DesignEnv.OnSelectionChanged) then DesignEnv.OnSelectionChanged(Self);
   if FBridge <> nil then FBridge.SelectionChanged;
@@ -4903,6 +5892,8 @@ end;
 procedure TFormDesigner.StructureChanged;
 begin
   if FDestroying or FLoading or (FBatch > 0) then Exit;
+  FNotifyStructure := False;           // reported now: PostNotify's report is not needed for it
+  FGroundForm := 0;                    // PlainOverSiblings lists the form's controls again
   if Assigned(DesignEnv.OnStructureChanged) then DesignEnv.OnStructureChanged(Self);
 end;
 
@@ -4915,7 +5906,7 @@ begin
   if (Item = nil) or (Item = FModule) then Item := FRoot;
   if Add then
   begin
-    I := FSelection.IndexOf(Item);
+    if FSelection.Has(Item) then I := FSelection.IndexOf(Item) else I := -1;
     if I >= 0 then
       FSelection.Delete(I)
     else
@@ -4949,7 +5940,7 @@ begin
   begin
     P := List[I];
     if (P <> nil) and (P = FModule) then P := FRoot;
-    if FSelection.IndexOf(P) < 0 then FSelection.Add(P);
+    if not FSelection.Has(P) then FSelection.Add(P);
   end;
   if FSelection.Count = 0 then FSelection.Add(FRoot);
   SelectionChanged;
@@ -5434,9 +6425,24 @@ begin
   if Now then TDesignZoomView(FZoomView).RenderNow else TDesignZoomView(FZoomView).RenderLater;
 end;
 
+{ the pointer of the window under the mouse, where it is Within or a window on it, chosen again:
+  Windows asks for it only when the mouse moves - after a zoom the old one stayed until then }
+procedure ChooseCursorAgain(Within: HWND);
+var
+  P: TPoint;
+  W: HWND;
+  Hit: LRESULT;
+begin
+  if (Within = 0) or not GetCursorPos(P) then Exit;
+  W := WindowFromPoint(P);
+  if (W = 0) or ((W <> Within) and not IsChild(Within, W)) then Exit;
+  Hit := SendMessage(W, WM_NCHITTEST, 0, MakeLParam(Word(P.X), Word(P.Y)));
+  SendMessage(W, WM_SETCURSOR, W, MakeLParam(Word(Hit), WM_MOUSEMOVE));
+end;
+
 { Value (ZoomMin .. ZoomMax); the point of the stage at At (the screen; else the middle of the view)
   stays where it is. 100 %: the surface shows the stage again, scrolled so; another zoom: the zoomed
-  view over the surface. A drag ends first }
+  view over the surface. A drag ends first; the pointer follows at once }
 procedure TFormDesigner.SetZoom(Value: Integer; AtPoint: Boolean; const At: TPoint);
 var
   V: TDesignZoomView;
@@ -5488,6 +6494,7 @@ begin
     V.Invalidate;
     PlacePositioner;                 // over the view
   end;
+  if FSurface.Parent.HandleAllocated then ChooseCursorAgain(FSurface.Parent.Handle);
   ZoomChanged(Self);
 end;
 
@@ -5605,6 +6612,9 @@ begin
           if (Sender <> FForm) and (Sender is TWinControl) then
             GroundChanged(TWinControl(Sender), TWMWindowPosChanged(Message).WindowPos^.flags);
         end;
+      WM_SETREDRAW:
+        { it takes WS_VISIBLE away or gives it back (a list's BeginUpdate) without a WM_WINDOWPOSCHANGED }
+        if (Sender is TWinControl) and (TWinControl(Sender).Parent = FForm) then FGroundForm := 0;
       WM_ERASEBKGND:
         if Sender = FForm then
         begin
@@ -5897,10 +6907,29 @@ begin
   end;
 end;
 
-{ the form's own controls (no helper window: handles, tiles, lines), shown }
-function IsFormControl(W: HWND): Boolean;
+{ the form's shown controls (FGround), listed again when one moved, came or went (FGroundForm 0) or the
+  form has another window: the helper windows - after a Select All thousands of grab handles - and the
+  controls in containers are not among them }
+procedure TFormDesigner.ListGround;
+var
+  W: HWND;
 begin
-  Result := IsWindowVisible(W) and (FindControl(W) <> nil);
+  if FGroundForm = FForm.Handle then Exit;
+  FGroundCount := 0;
+  W := GetWindow(FForm.Handle, GW_CHILD);
+  while W <> 0 do
+  begin
+    if not IsHelperWnd(W) and HasVisibleStyle(W) and (FindControl(W) <> nil) then
+    begin
+      if FGroundCount = Length(FGround) then SetLength(FGround, FGroundCount * 2 + 16);
+      FGround[FGroundCount].Wnd := W;
+      GetWindowRect(W, FGround[FGroundCount].R);
+      MapWindowPoints(0, FForm.Handle, FGround[FGroundCount].R, 2);
+      Inc(FGroundCount);
+    end;
+    W := GetWindow(W, GW_HWNDNEXT);
+  end;
+  FGroundForm := FForm.Handle;
 end;
 
 { A control that asks for the form's ground with a DC of its own (DrawThemeParentBackground moves
@@ -5908,22 +6937,18 @@ end;
   the form's colour instead, as there at run time: the grid's dots showed in the margin of a
   themed button and around a check box lying over a panel or a page control. The asking control
   is the window of the DC, or the form's control that window lies in; a DC of no window (a
-  buffered paint) is the topmost control at the DC's origin. }
+  buffered paint) is the topmost control at the DC's origin. Every control on the form asks while
+  the form paints: the controls are listed once (ListGround), not looked up for each request. }
 procedure TFormDesigner.PlainOverSiblings(DC: HDC);
 var
   R, X: TRect;
-  Asker, Wnd: HWND;
+  Asker: HWND;
   VpOrg, WinOrg, P: TPoint;
-
-  function RectInForm(W: HWND): TRect;
-  begin
-    GetWindowRect(W, Result);
-    MapWindowPoints(0, FForm.Handle, Result, 2);
-  end;
-
+  I: Integer;
 begin
   if (FForm = nil) or not FForm.HandleAllocated then Exit;
   if GetClipBox(DC, R) in [ERROR, NULLREGION] then Exit;     // the form's coordinates
+  ListGround;
   Asker := WindowFromDC(DC);
   while (Asker <> 0) and (GetParent(Asker) <> FForm.Handle) do Asker := GetParent(Asker);
   if Asker = 0 then
@@ -5931,45 +6956,40 @@ begin
     GetViewportOrgEx(DC, VpOrg);
     GetWindowOrgEx(DC, WinOrg);
     P := Point(WinOrg.X - VpOrg.X, WinOrg.Y - VpOrg.Y);
-    Wnd := GetWindow(FForm.Handle, GW_CHILD);
-    while (Wnd <> 0) and (Asker = 0) do
-    begin
-      if IsFormControl(Wnd) and PtInRect(RectInForm(Wnd), P) then Asker := Wnd;
-      Wnd := GetWindow(Wnd, GW_HWNDNEXT);
-    end;
+    for I := 0 to FGroundCount - 1 do
+      if PtInRect(FGround[I].R, P) then
+      begin
+        Asker := FGround[I].Wnd;
+        Break;
+      end;
     if Asker = 0 then Exit;
   end;
-  Wnd := GetWindow(FForm.Handle, GW_CHILD);
-  while Wnd <> 0 do
-  begin
-    if (Wnd <> Asker) and IsFormControl(Wnd) and IntersectRect(X, RectInForm(Wnd), R) then
+  for I := 0 to FGroundCount - 1 do
+    if (FGround[I].Wnd <> Asker) and IntersectRect(X, FGround[I].R, R) then
       UIFill(DC, X, FForm.Color);
-    Wnd := GetWindow(Wnd, GW_HWNDNEXT);
-  end;
+end;
+
+{ a control draws all of itself when painted (D6's VCL has no
+  csParentBackground, so none ever draws its parent's ground when erased):
+  erased first on the screen, a themed button showed its ground without its
+  face for a moment while it was dragged }
+procedure RepaintGround(Ctl: TWinControl);
+begin
+  RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
 end;
 
 { A designed control moved, changed its size or its place in the z-order, came or went
   (WM_WINDOWPOSCHANGED). Windows copies a moved window's pixels: the ground a control shows (a
   themed button's margin, a check box, a group box) would still be the one of its old place - it
   paints again. And a control of the form lying over its old or its new place shows other ground
-  now (PlainOverSiblings): it paints again too. }
+  now (PlainOverSiblings): it paints again too - at once, or for all the controls a batch placed
+  together at its end (EndPlace: one walk over the form's windows, not one for each control). }
 procedure TFormDesigner.GroundChanged(W: TWinControl; Flags: UINT);
 var
-  A, R, Now: TRect;
-  S: HWND;
-  C: TWinControl;
+  A, Now: TRect;
   Moved: Boolean;
-
-  { a control draws all of itself when painted (D6's VCL has no
-    csParentBackground, so none ever draws its parent's ground when erased):
-    erased first on the screen, a themed button showed its ground without its
-    face for a moment while it was dragged }
-  procedure Repaint(Ctl: TWinControl);
-  begin
-    RedrawWindow(Ctl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
-  end;
-
 begin
+  if W.Parent = FForm then FGroundForm := 0;     // PlainOverSiblings lists the form's controls again
   GetWindowRect(W.Handle, Now);
   A := Now;
   { moved: its place changed - the VCL passes the place also when only the size changes (the
@@ -5981,23 +7001,134 @@ begin
     UnionRect(A, A, FPosOld);
     FPosWnd := 0;
   end;
-  if Moved or (Flags and SWP_NOZORDER = 0) then Repaint(W);
+  if Moved or (Flags and SWP_NOZORDER = 0) then RepaintGround(W);
   if (W.Parent <> FForm) or ((Flags and (SWP_NOMOVE or SWP_NOSIZE) = SWP_NOMOVE or SWP_NOSIZE) and
     (Flags and SWP_NOZORDER <> 0) and (Flags and (SWP_SHOWWINDOW or SWP_HIDEWINDOW) = 0)) then Exit;
-  S := GetWindow(W.Handle, GW_HWNDPREV);
+  if FPlacing > 0 then
+  begin
+    if IsRectEmpty(FPlaceArea) then FPlaceArea := A else UnionRect(FPlaceArea, FPlaceArea, A);
+    Exit;
+  end;
+  RepaintOver(W.Handle, A);
+end;
+
+procedure TFormDesigner.RepaintOver(Below: HWND; const A: TRect);
+var
+  S: HWND;
+  R: TRect;
+  C: TWinControl;
+begin
+  if Below <> 0 then S := GetWindow(Below, GW_HWNDPREV) else S := GetWindow(FForm.Handle, GW_CHILD);
   while S <> 0 do
   begin
-    C := FindControl(S);
-    if (C <> nil) and IsWindowVisible(S) then
+    { the cheap tests first: FindControl only for a shown window over A that is not a helper }
+    if not IsHelperWnd(S) and IsWindowVisible(S) then
     begin
       GetWindowRect(S, R);
-      if IntersectRect(R, R, A) then Repaint(C);
+      if IntersectRect(R, R, A) then
+      begin
+        C := FindControl(S);
+        if C <> nil then RepaintGround(C);
+      end;
     end;
-    S := GetWindow(S, GW_HWNDPREV);
+    if Below <> 0 then S := GetWindow(S, GW_HWNDPREV) else S := GetWindow(S, GW_HWNDNEXT);
   end;
 end;
 
+procedure TFormDesigner.BeginPlace(List: TList);
+var
+  Parents: TList;                    // each parent once ...
+  Counts: array of Integer;          // ... with how many of the controls it holds ...
+  Aligned: array of Boolean;         // ... and whether one of them is aligned
+  I, K: Integer;
+  C: TControl;
+begin
+  if FPlacing = 0 then SetRectEmpty(FPlaceArea);
+  Inc(FPlacing);
+  if List = nil then Exit;
+  Parents := TList.Create;
+  try
+    SetLength(Counts, List.Count);
+    SetLength(Aligned, List.Count);
+    for I := 0 to List.Count - 1 do
+      if (TObject(List[I]) is TControl) and (TControl(List[I]).Parent <> nil) then
+      begin
+        C := TControl(List[I]);
+        K := Parents.IndexOf(C.Parent);
+        if K < 0 then K := Parents.Add(C.Parent);
+        Inc(Counts[K]);
+        if C.Align <> alNone then Aligned[K] := True;
+      end;
+    { an aligned control placed goes first among its equals when its parent aligns at once (each
+      placement starts from the alignment the one before made): such a parent aligns at every one, as
+      always. The others' controls keep their places whatever the order - anchors work from each
+      control's own rules }
+    for K := 0 to Parents.Count - 1 do
+      if (Counts[K] >= 2) and not Aligned[K] then
+      begin
+        TWinControl(Parents[K]).DisableAlign;
+        FPlaceParents.Add(Parents[K]);
+      end;
+  finally
+    Parents.Free;
+  end;
+end;
+
+{ The parents align while the batch still holds (FPlacing 1): the controls their alignment moves add
+  their places to FPlaceArea, and the form's controls over all of them paint once }
+procedure TFormDesigner.EndPlace;
+var
+  I: Integer;
+  P: TWinControl;
+  A: TRect;
+begin
+  if FPlacing = 0 then Exit;
+  if FPlacing > 1 then
+  begin
+    Dec(FPlacing);
+    Exit;
+  end;
+  try
+    for I := FPlaceParents.Count - 1 downto 0 do
+    begin
+      P := TWinControl(FPlaceParents[I]);
+      FPlaceParents.Delete(I);
+      try
+        P.EnableAlign;
+      except
+        Application.HandleException(Self);
+      end;
+    end;
+  finally
+    FPlacing := 0;
+  end;
+  A := FPlaceArea;
+  SetRectEmpty(FPlaceArea);
+  if not IsRectEmpty(A) and (FForm <> nil) and FForm.HandleAllocated then RepaintOver(0, A);
+end;
+
 { ---------------------------------------------------------------- keyboard }
+
+{ a drag that moves or sizes controls is under way (its change is not written in the middle), or an arrow
+  key's auto-repeat moves the selection: held as the thread's input says and as the keyboard says now (a
+  release while another program had the keyboard reaches no message of ours); its WM_KEYUP and the
+  surface's loss of the focus end it too }
+function TFormDesigner.StepHeld: Boolean;
+begin
+  if FMode in [mmMove, mmSize] then
+  begin
+    Result := True;
+    Exit;
+  end;
+  Result := (FNudgeKey <> 0) and (GetKeyState(FNudgeKey) < 0) and (GetAsyncKeyState(FNudgeKey) < 0);
+  if not Result then FNudgeKey := 0;
+end;
+
+procedure TFormDesigner.ForgetPosted;
+begin
+  FUpdatePosted := False;
+  FNotifyPosted := False;
+end;
 
 function TFormDesigner.NeighbourOf(C: TControl; DX, DY: Integer): TControl;
 var
@@ -6065,27 +7196,34 @@ begin
         begin
           if FLocked then Exit;
           Any := False;
-          for I := 0 to FSelection.Count - 1 do
-          begin
-            P := TPersistent(FSelection[I]);
-            if (P is TControl) and (P <> FForm) then
+          BeginPlace(FSelection);
+          try
+            for I := 0 to FSelection.Count - 1 do
             begin
-              C := TControl(P);
-              if ssShift in Shift then
-                C.SetBounds(C.Left, C.Top, C.Width + DX, C.Height + DY)
-              else
-                C.SetBounds(C.Left + DX, C.Top + DY, C.Width, C.Height);
-              Any := True;
-            end
-            else if (P is TComponent) and TileShown(TComponent(P)) and (ssCtrl in Shift) then
-            begin
-              At := DesignPos(TComponent(P));
-              SetDesignPos(TComponent(P), At.X + DX, At.Y + DY);
-              Any := True;
+              P := TPersistent(FSelection[I]);
+              if (P is TControl) and (P <> FForm) then
+              begin
+                C := TControl(P);
+                if ssShift in Shift then
+                  C.SetBounds(C.Left, C.Top, C.Width + DX, C.Height + DY)
+                else
+                  C.SetBounds(C.Left + DX, C.Top + DY, C.Width, C.Height);
+                Any := True;
+              end
+              else if (P is TComponent) and TileShown(TComponent(P)) and (ssCtrl in Shift) then
+              begin
+                At := DesignPos(TComponent(P));
+                SetDesignPos(TComponent(P), At.X + DX, At.Y + DY);
+                Any := True;
+              end;
             end;
+          finally
+            EndPlace;
           end;
           if Any then
           begin
+            { the key's repeats while it is held are one change (StepHeld); a single press ends its own }
+            if FKeyRepeat then FNudgeKey := Key else FNudgeKey := 0;
             Modified;
             UpdateHelpers;
           end;
@@ -6329,17 +7467,67 @@ end;
 
 { ---------------------------------------------------------------- component management }
 
+{ the name of the root or one of its components (the root's names are compared without regard to case) }
+function TFormDesigner.NameTaken(const AName: string): Boolean;
+begin
+  if FPasteNames <> nil then Result := FPasteNames.Has(AName)
+  else Result := (FRoot.FindComponent(AName) <> nil) or SameText(AName, FRoot.Name);
+end;
+
+{ Base and the lowest number from 1 that makes no name of the root's: one pass over the root's names, the
+  numbers they take after Base in a set of bits - not a lookup of each number in turn (editors name each of
+  the many items they make so). During a paste the names it took are known and its numbers go up from the
+  last one it gave (FPasteNames, FPasteNext) }
 function TFormDesigner.UniqueName(const BaseName: string): string;
 var
-  Base: string;
-  I: Integer;
+  Base, S: string;
+  Used: TBits;
+  I, K, N, V: Integer;
+
+  procedure Take(const AName: string);
+  var
+    J: Integer;
+  begin
+    if (Length(AName) <= Length(Base)) or (Length(AName) > Length(Base) + 9) or
+      (AName[Length(Base) + 1] = '0') or not SameText(Copy(AName, 1, Length(Base)), Base) then Exit;
+    V := 0;
+    for J := Length(Base) + 1 to Length(AName) do
+      if AName[J] in ['0'..'9'] then V := V * 10 + Ord(AName[J]) - Ord('0') else Exit;
+    if V < N then Used[V] := True;
+  end;
+
 begin
   Base := ComponentDisplayName(BaseName);
-  I := 1;
-  repeat
-    Result := Base + IntToStr(I);
-    Inc(I);
-  until (FRoot.FindComponent(Result) = nil) and not SameText(Result, FRoot.Name);
+  if FPasteNames <> nil then
+  begin
+    if FPasteNext.Find(Base, K) then I := Integer(FPasteNext.Objects[K])
+    else
+    begin
+      I := 1;
+      K := FPasteNext.Add(Base);
+    end;
+    { the root asked as well for the number found (a pasted component's own code may have named one
+      that ValidateRename did not see) }
+    repeat
+      S := Base + IntToStr(I);
+      Inc(I);
+    until not FPasteNames.Has(S) and (FRoot.FindComponent(S) = nil);
+    FPasteNext.Objects[K] := TObject(I);
+    Result := S;
+    Exit;
+  end;
+  { the lowest free number is at most one more than the names there are }
+  N := FRoot.ComponentCount + 2;
+  Used := TBits.Create;
+  try
+    Used.Size := N;
+    Used[0] := True;
+    for I := 0 to FRoot.ComponentCount - 1 do Take(FRoot.Components[I].Name);
+    Take(FRoot.Name);
+    Result := Base + IntToStr(Used.OpenBit);
+  finally
+    Used.Free;
+  end;
 end;
 
 { a data module holds non-visual components only; a refused class beeps }
@@ -6356,6 +7544,7 @@ var
   Ctl: TControl;
   ParentCtl: TWinControl;
   P: TPoint;
+  L: TList;
 begin
   Result := nil;
   if (FRoot = nil) or not AcceptsClass(AClass) then Exit;
@@ -6397,11 +7586,50 @@ begin
   FLateAdds.Remove(C);
   if not FLoading then
   begin
-    FBridge.ComponentAdded(C);
-    DesignHost.NotifyItemInserted(Self, C);
+    L := OnePointer(C);
+    try
+      Announce(L);
+    finally
+      L.Free;
+    end;
     Modified;
     StructureChanged;
     PostUpdateHelpers;
+  end;
+end;
+
+{ While the unit and the packages hear of them, List is among FAnnouncing: a component freed meanwhile (by
+  an expert's notifier, an editor) is set to nil there by Notification - nothing is told of one after it
+  went }
+procedure TFormDesigner.Announce(List: TList);
+var
+  I: Integer;
+begin
+  if List.Count = 0 then Exit;
+  for I := 0 to List.Count - 1 do FLateAdds.Remove(List[I]);
+  FAnnouncing.Add(List);
+  try
+    FBridge.ComponentsAdded(List);
+    for I := 0 to List.Count - 1 do
+      if List[I] <> nil then DesignHost.NotifyItemInserted(Self, TComponent(List[I]));
+  finally
+    FAnnouncing.Remove(List);
+  end;
+end;
+
+procedure TFormDesigner.EndBatch;
+var
+  Names: TStringList;
+begin
+  Dec(FBatch);
+  if (FBatch > 0) or (FRemoved.Count = 0) then Exit;
+  Names := TStringList.Create;
+  try
+    Names.Assign(FRemoved);
+    FRemoved.Clear;
+    FBridge.ComponentsRemoved(Names);
+  finally
+    Names.Free;
   end;
 end;
 
@@ -6483,7 +7711,7 @@ begin
         if RootOwns(C) then C.Free;
       end;
     finally
-      Dec(FBatch);
+      EndBatch;
     end;
   finally
     L.Free;
@@ -6494,13 +7722,13 @@ end;
 
 procedure TFormDesigner.Notification(AnObject: TPersistent; Operation: TOperation);
 var
-  I: Integer;
-  WasSelected: Boolean;
+  I, K: Integer;
+  WasSelected, Announced: Boolean;
 begin
   if FDestroying or (FRoot = nil) then Exit;
   if Operation = opRemove then
   begin
-    I := FSelection.IndexOf(AnObject);
+    if FSelection.Has(AnObject) then I := FSelection.IndexOf(AnObject) else I := -1;
     WasSelected := I >= 0;
     if WasSelected then
     begin
@@ -6508,8 +7736,15 @@ begin
       if FSelection.Count = 0 then FSelection.Add(FRoot);
     end;
     FLateAdds.Remove(AnObject);
+    for I := 0 to FAnnouncing.Count - 1 do
+    begin
+      K := TList(FAnnouncing[I]).IndexOf(AnObject);
+      if K >= 0 then TList(FAnnouncing[I])[K] := nil;
+    end;
     if FHintTarget = AnObject then HideDesignHint;
     ForgetDragged(AnObject);
+    FGroundForm := 0;
+    while FPlaceParents.Remove(AnObject) >= 0 do ;
     { a move, a sizing or a rubber band ends with the object it works on (the others go back) }
     if WasSelected or (FSizeTarget = AnObject) or (FDragContainer = AnObject) then
       CancelDrag;
@@ -6529,18 +7764,31 @@ begin
       end;
     { a component that goes while components are read (a paste that failed) was never
       announced: neither the unit nor the packages hear of it }
-    if (AnObject is TComponent) and (TComponent(AnObject).Owner = FRoot) and
-      not (csDestroying in FRoot.ComponentState) and not FLoading then
+    Announced := (AnObject is TComponent) and (TComponent(AnObject).Owner = FRoot) and
+      not (csDestroying in FRoot.ComponentState) and not FLoading;
+    if Announced then
     begin
+      { a batch (DeleteSelected) takes the declarations out of the unit at once at its end }
       if TComponent(AnObject).Name <> '' then
-        FBridge.ComponentRemoved(TComponent(AnObject).Name);
+        if FBatch > 0 then FRemoved.Add(TComponent(AnObject).Name)
+        else FBridge.ComponentRemoved(TComponent(AnObject).Name);
       DesignHost.NotifyItemDeleted(Self, AnObject);
       PostUpdateHelpers;
-      StructureChanged;
+      { a batch reports the structure at its end; else once after the messages of now (an editor
+        frees its items one by one) }
+      if FBatch = 0 then PostNotify(True, False);
     end;
-    { a package's editor deleted it: the Object Inspector must not keep its property editors
-      until the next selection (Select would not even see a change: the root is selected) }
-    if WasSelected and not FLoading then SelectionChanged;
+    { the Object Inspector lets go of the property editors of what went at once, the Object TreeView of
+      its nodes (OnItemDeleted); a package's editor deleted a selected one: the inspector is made again
+      for the selection after the messages of now (Select would not even see a change: the root is
+      selected) }
+    if not FLoading then
+    begin
+      if Assigned(DesignEnv.OnItemDeleted) then DesignEnv.OnItemDeleted(Self, AnObject);
+      if WasSelected and (FBatch > 0) then SelectionChanged
+      else if WasSelected or (not Announced and not (csDestroying in FRoot.ComponentState)) then
+        PostNotify(False, True);     // rows of it went: made again
+    end;
   end;
 end;
 
@@ -6676,6 +7924,8 @@ procedure TFormDesigner.ValidateRename(AComponent: TComponent; const CurName, Ne
 var
   OldClass, NewClass: string;
 begin
+  { a paste knows every name taken while it reads - also one a pasted component's own code gives }
+  if (FPasteNames <> nil) and (NewName <> '') then FPasteNames.Add(NewName);
   if FLoading or FDestroying or (FRoot = nil) then Exit;
   if (NewName <> '') and not IsValidIdent(NewName) then
     raise EComponentError.CreateFmt('''%s'' is not a valid component name', [NewName]);
@@ -6722,22 +7972,35 @@ end;
 { the declarations of the components that editors created on their own }
 procedure TFormDesigner.FlushLateAdds;
 var
+  L: TList;
   C: TComponent;
+  I: Integer;
   Any: Boolean;
 begin
   if (FLateAdds.Count = 0) or FLoading or FDestroying or (FRoot = nil) then Exit;
   Any := False;
-  { in the order they were made: a batch an editor makes (Add all fields) is declared in its order }
-  while FLateAdds.Count > 0 do
-  begin
-    C := TComponent(FLateAdds[0]);
-    FLateAdds.Delete(0);
-    if (C.Owner = FRoot) and (C.Name <> '') and (FRoot.FindComponent(C.Name) = C) then
+  L := TList.Create;
+  try
+    { in the order they were made: a batch an editor makes (Add all fields) is declared in its order;
+      one the packages' notifications make on the way comes in the next round }
+    while FLateAdds.Count > 0 do
     begin
-      FBridge.ComponentAdded(C);
-      DesignHost.NotifyItemInserted(Self, C);
-      Any := True;
+      L.Clear;
+      { still the root's and named (its name is the root's only one: the VCL refuses a second) }
+      for I := 0 to FLateAdds.Count - 1 do
+      begin
+        C := TComponent(FLateAdds[I]);
+        if (C.Owner = FRoot) and (C.Name <> '') then L.Add(C);
+      end;
+      FLateAdds.Clear;
+      if L.Count > 0 then
+      begin
+        Announce(L);
+        Any := True;
+      end;
     end;
+  finally
+    L.Free;
   end;
   if Any then StructureChanged;
 end;
@@ -7037,8 +8300,9 @@ var
 
 procedure TFormDesigner.ReaderSetName(Reader: TReader; Component: TComponent; var Name: string);
 begin
-  if (Reader.Root = FRoot) and ((FRoot.FindComponent(Name) <> nil) or SameText(Name, FRoot.Name)) then
-    Name := UniqueName(Component.ClassName);
+  if Reader.Root <> FRoot then Exit;
+  if NameTaken(Name) then Name := UniqueName(Component.ClassName);
+  if (FPasteNames <> nil) and (Name <> '') then FPasteNames.Add(Name);
 end;
 
 procedure TFormDesigner.PasteComponentRead(Component: TComponent);
@@ -7064,7 +8328,8 @@ var
   I, Start: Integer;
   Size: Int64;
   C: TComponent;
-  Before: TList;
+  Before: TPointerSet;               // the root's components before the paste
+  Made: TList;
   Error: string;
 
   { AddComponent's rule, checked before anything is read: no control onto a data module }
@@ -7151,6 +8416,13 @@ var
     Reader := TReader.Create(Bin, 4096);
     FLoading := True;
     OwnCache := BeginMethodCache;
+    { the names taken, known for the read (ReaderSetName, UniqueName) }
+    FPasteNames := TTextMap.Create(FRoot.ComponentCount + 16);
+    FPasteNext := TStringList.Create;
+    FPasteNext.Sorted := True;
+    FPasteNames.Add(FRoot.Name);
+    for K := 0 to FRoot.ComponentCount - 1 do
+      if FRoot.Components[K].Name <> '' then FPasteNames.Add(FRoot.Components[K].Name);
     try
       try
         try
@@ -7161,6 +8433,8 @@ var
           Reader.OnSetName := ReaderSetName;
           Reader.ReadComponents(FRoot, Parent, PasteComponentRead);
         finally
+          FreeAndNil(FPasteNames);
+          FreeAndNil(FPasteNext);
           EndMethodCache(OwnCache);
           Reader.Free;
         end;
@@ -7172,7 +8446,7 @@ var
           K := FRoot.ComponentCount - 1;
           while K >= 0 do
           begin
-            if Before.IndexOf(FRoot.Components[K]) < 0 then FRoot.Components[K].Free;
+            if not Before.Has(FRoot.Components[K]) then FRoot.Components[K].Free;
             Dec(K);
             if K >= FRoot.ComponentCount then K := FRoot.ComponentCount - 1;
           end;
@@ -7196,7 +8470,8 @@ begin
   Src := TStringStream.Create(Text);
   Bin := TMemoryStream.Create;
   PasteList := TList.Create;
-  Before := TList.Create;
+  Before := TPointerSet.Create;
+  Made := TList.Create;
   try
     { the clipboard holds a sequence of objects; convert them one by one. A conversion that
       fails has its writer flush "TPF0" and a part of the object on the way out: cut off again }
@@ -7232,11 +8507,9 @@ begin
     for I := 0 to FRoot.ComponentCount - 1 do
     begin
       C := FRoot.Components[I];
-      if Before.IndexOf(C) >= 0 then Continue;
-      FLateAdds.Remove(C);
-      FBridge.ComponentAdded(C);
-      DesignHost.NotifyItemInserted(Self, C);
+      if not Before.Has(C) then Made.Add(C);
     end;
+    Announce(Made);
     if PasteList.Count > 0 then
     begin
       Modified;
@@ -7244,6 +8517,7 @@ begin
       SelectList(PasteList);
     end;
   finally
+    Made.Free;
     Before.Free;
     FreeAndNil(PasteList);
     Bin.Free;
@@ -7285,71 +8559,76 @@ begin
       if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then L.Add(FSelection[I]);
     if L.Count = 0 then Exit;
     First := TControl(L[0]);
-    case Kind of
-      akCenterInWindowH:
-        for I := 0 to L.Count - 1 do
-        begin
-          C := TControl(L[I]);
-          if C.Parent <> nil then C.Left := (C.Parent.ClientWidth - C.Width) div 2;
-        end;
-      akCenterInWindowV:
-        for I := 0 to L.Count - 1 do
-        begin
-          C := TControl(L[I]);
-          if C.Parent <> nil then C.Top := (C.Parent.ClientHeight - C.Height) div 2;
-        end;
-      akSpaceEquallyH, akSpaceEquallyV:
-        if L.Count > 2 then
-        begin
-          SortList;
-          Total := 0;
-          for I := 0 to L.Count - 1 do
-            if Kind = akSpaceEquallyH then Inc(Total, TControl(L[I]).Width) else Inc(Total, TControl(L[I]).Height);
-          C := TControl(L[L.Count - 1]);
-          First := TControl(L[0]);
-          if Kind = akSpaceEquallyH then
-            Gap := ((C.Left + C.Width - First.Left) - Total) div (L.Count - 1)
-          else
-            Gap := ((C.Top + C.Height - First.Top) - Total) div (L.Count - 1);
-          if Kind = akSpaceEquallyH then Pos := First.Left else Pos := First.Top;
+    BeginPlace(L);
+    try
+      case Kind of
+        akCenterInWindowH:
           for I := 0 to L.Count - 1 do
           begin
             C := TControl(L[I]);
+            if C.Parent <> nil then C.Left := (C.Parent.ClientWidth - C.Width) div 2;
+          end;
+        akCenterInWindowV:
+          for I := 0 to L.Count - 1 do
+          begin
+            C := TControl(L[I]);
+            if C.Parent <> nil then C.Top := (C.Parent.ClientHeight - C.Height) div 2;
+          end;
+        akSpaceEquallyH, akSpaceEquallyV:
+          if L.Count > 2 then
+          begin
+            SortList;
+            Total := 0;
+            for I := 0 to L.Count - 1 do
+              if Kind = akSpaceEquallyH then Inc(Total, TControl(L[I]).Width) else Inc(Total, TControl(L[I]).Height);
+            C := TControl(L[L.Count - 1]);
+            First := TControl(L[0]);
             if Kind = akSpaceEquallyH then
-            begin
-              C.Left := Pos;
-              Inc(Pos, C.Width + Gap);
-            end
+              Gap := ((C.Left + C.Width - First.Left) - Total) div (L.Count - 1)
             else
+              Gap := ((C.Top + C.Height - First.Top) - Total) div (L.Count - 1);
+            if Kind = akSpaceEquallyH then Pos := First.Left else Pos := First.Top;
+            for I := 0 to L.Count - 1 do
             begin
-              C.Top := Pos;
-              Inc(Pos, C.Height + Gap);
+              C := TControl(L[I]);
+              if Kind = akSpaceEquallyH then
+              begin
+                C.Left := Pos;
+                Inc(Pos, C.Width + Gap);
+              end
+              else
+              begin
+                C.Top := Pos;
+                Inc(Pos, C.Height + Gap);
+              end;
             end;
           end;
-        end;
-    else
-      for I := 1 to L.Count - 1 do
-      begin
-        C := TControl(L[I]);
-        case Kind of
-          akLeftEdges: C.Left := First.Left;
-          akRightEdges: C.Left := First.Left + First.Width - C.Width;
-          akTopEdges: C.Top := First.Top;
-          akBottomEdges: C.Top := First.Top + First.Height - C.Height;
-          akHCenters:
-            begin
-              V := First.Left + First.Width div 2;
-              C.Left := V - C.Width div 2;
-            end;
-          akVCenters:
-            begin
-              V := First.Top + First.Height div 2;
-              C.Top := V - C.Height div 2;
-            end;
-          akSameWidth: C.Width := First.Width;
-          akSameHeight: C.Height := First.Height;
+      else
+        for I := 1 to L.Count - 1 do
+        begin
+          C := TControl(L[I]);
+          case Kind of
+            akLeftEdges: C.Left := First.Left;
+            akRightEdges: C.Left := First.Left + First.Width - C.Width;
+            akTopEdges: C.Top := First.Top;
+            akBottomEdges: C.Top := First.Top + First.Height - C.Height;
+            akHCenters:
+              begin
+                V := First.Left + First.Width div 2;
+                C.Left := V - C.Width div 2;
+              end;
+            akVCenters:
+              begin
+                V := First.Top + First.Height div 2;
+                C.Top := V - C.Height div 2;
+              end;
+            akSameWidth: C.Width := First.Width;
+            akSameHeight: C.Height := First.Height;
+          end;
         end;
       end;
+    finally
+      EndPlace;
     end;
     Modified;
     UpdateHelpers;
@@ -7368,36 +8647,47 @@ begin
   GX := DesignEnv.GridX;
   GY := DesignEnv.GridY;
   if (GX < 1) or (GY < 1) then Exit;
-  for I := 0 to FSelection.Count - 1 do
-    if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then
-    begin
-      C := TControl(FSelection[I]);
-      C.SetBounds(GridRound(C.Left, GX), GridRound(C.Top, GY), C.Width, C.Height);
-    end;
+  BeginPlace(FSelection);
+  try
+    for I := 0 to FSelection.Count - 1 do
+      if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then
+      begin
+        C := TControl(FSelection[I]);
+        C.SetBounds(GridRound(C.Left, GX), GridRound(C.Top, GY), C.Width, C.Height);
+      end;
+  finally
+    EndPlace;
+  end;
+  Modified;
+  UpdateHelpers;
+end;
+
+{ the selected controls in front of their siblings (Front) or behind them; the form's controls over them
+  paint once at the end (BeginPlace without a list: the alignment stays as it is) }
+procedure TFormDesigner.ZOrderSelected(Front: Boolean);
+var
+  I: Integer;
+begin
+  BeginPlace(nil);
+  try
+    for I := 0 to FSelection.Count - 1 do
+      if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then
+        if Front then TControl(FSelection[I]).BringToFront else TControl(FSelection[I]).SendToBack;
+  finally
+    EndPlace;
+  end;
   Modified;
   UpdateHelpers;
 end;
 
 procedure TFormDesigner.BringSelectedToFront;
-var
-  I: Integer;
 begin
-  for I := 0 to FSelection.Count - 1 do
-    if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then
-      TControl(FSelection[I]).BringToFront;
-  Modified;
-  UpdateHelpers;
+  ZOrderSelected(True);
 end;
 
 procedure TFormDesigner.SendSelectedToBack;
-var
-  I: Integer;
 begin
-  for I := 0 to FSelection.Count - 1 do
-    if (TObject(FSelection[I]) is TControl) and (FSelection[I] <> FForm) then
-      TControl(FSelection[I]).SendToBack;
-  Modified;
-  UpdateHelpers;
+  ZOrderSelected(False);
 end;
 
 { ---------------------------------------------------------------- IDesignerNotify / hook }
@@ -7405,6 +8695,9 @@ end;
 procedure TFormDesigner.Modified;
 begin
   if FLoading or FDestroying then Exit;
+  { a change may have shown, hidden or moved a control of the form without a word to the designer (a
+    control that is not designed itself): PlainOverSiblings lists them again }
+  FGroundForm := 0;
   FlushLateAdds;
   FModified := True;
   if FBridge <> nil then FBridge.DesignerModified;
@@ -7962,5 +9255,6 @@ initialization
 
 finalization
   FreeAndNil(DesignEnv);
+  FreeFormFiles;
 
 end.

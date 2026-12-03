@@ -56,6 +56,8 @@ const
   its RTL, VCL and packages). nil when code insight could not read the text }
 function FindUnused(CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
   const StdDir: string = ''): TUnusedResult;
+{ ... of the text of a snapshot, with what the snapshot has made of it already }
+function FindUnusedIn(Snap: TCISnapshot; Files: TStrings; const StdDir: string = ''): TUnusedResult;
 
 { the kind of a hint by its message; False: no hint of this unit's }
 function UnusedKindOf(const Msg: string; out Kind: TUnusedKind; out Name: string): Boolean;
@@ -63,7 +65,7 @@ function UnusedKindOf(const Msg: string; out Kind: TUnusedKind; out Name: string
 implementation
 
 uses
-  StrUtils, Contnrs, SdRefactor, SdRefactorClean;
+  StrUtils, Contnrs, SdRefactor, SdRefactorClean, SdHash;
 
 type
   { a declaration that may be unused }
@@ -115,6 +117,82 @@ begin
   for I := 0 to High(Own) do
     if Own[I] = Ofs then Exit;
   Result := False;
+end;
+
+type
+  { the candidates of one name: those whose uses can be anywhere in the text (Wide), and those of a routine's
+    text (Narrow: locals, nested routines) by where their scopes begin, with the furthest end of the scopes up to
+    each (MaxEnd) - a place of the name looks only at the narrow ones whose scope may hold it }
+  TCandList = class
+  private
+    FSeek: Integer;            // the offset LastBefore looks for
+    function CompareSeek(Index: Integer): Integer;
+  public
+    Wide, Narrow: TList;
+    MaxEnd: array of Integer;
+    constructor Create;
+    destructor Destroy; override;
+    procedure Add(C: TCand);
+    procedure Prepare;
+    function Compare(I, J: Integer): Integer;
+    procedure Swap(I, J: Integer);
+    { the narrow candidates whose scope may hold Ofs: indexes 0 .. Result, from Result down while
+      MaxEnd > Ofs (-1: none) }
+    function LastBefore(Ofs: Integer): Integer;
+  end;
+
+constructor TCandList.Create;
+begin
+  inherited Create;
+  Wide := TList.Create;
+  Narrow := TList.Create;
+end;
+
+destructor TCandList.Destroy;
+begin
+  Narrow.Free;
+  Wide.Free;
+  inherited Destroy;
+end;
+
+procedure TCandList.Add(C: TCand);
+begin
+  if C.ScopeA > 0 then Narrow.Add(C) else Wide.Add(C);
+end;
+
+function TCandList.Compare(I, J: Integer): Integer;
+begin
+  Result := TCand(Narrow[I]).ScopeA - TCand(Narrow[J]).ScopeA;
+end;
+
+procedure TCandList.Swap(I, J: Integer);
+begin
+  Narrow.Exchange(I, J);
+end;
+
+procedure TCandList.Prepare;
+var
+  I, M: Integer;
+begin
+  QuickSort(0, Narrow.Count - 1, Compare, Swap);
+  SetLength(MaxEnd, Narrow.Count);
+  M := 0;
+  for I := 0 to Narrow.Count - 1 do
+  begin
+    if TCand(Narrow[I]).ScopeB > M then M := TCand(Narrow[I]).ScopeB;
+    MaxEnd[I] := M;
+  end;
+end;
+
+function TCandList.CompareSeek(Index: Integer): Integer;
+begin
+  Result := TCand(Narrow[Index]).ScopeA - FSeek;
+end;
+
+function TCandList.LastBefore(Ofs: Integer): Integer;
+begin
+  FSeek := Ofs;
+  Result := BinaryLast(Narrow.Count, CompareSeek);
 end;
 
 
@@ -237,14 +315,30 @@ end;
 function FindUnused(CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
   const StdDir: string = ''): TUnusedResult;
 var
+  Snap: TCISnapshot;
+begin
+  Snap := TCISnapshot.Create(CI, FileName, Source);
+  try
+    Result := FindUnusedIn(Snap, Files, StdDir);
+  finally
+    Snap.Free;
+  end;
+end;
+
+function FindUnusedIn(Snap: TCISnapshot; Files: TStrings; const StdDir: string = ''): TUnusedResult;
+var
+  CI: TCodeInsight;
+  FileName, Source: string;
   U: TUnitInfo;
   Names, Cands: TList;
   RT: TRawToks;
-  Index: TStringList;            // the candidates' names (any case), Objects: TList of TCand
+  Index: TTextMap;               // the candidates' names (any case) -> TList of TCand
+  IndexLists: TList;             // ... those lists
   NoFiles: TStringList;
   Res: TUnusedResult;
   ThisFile, LastFile: string;  // the text's file expanded; the last key's file and ...
   LastIn: Boolean;            // ... whether it is the text's
+  KeyFiles: TExpandedNames;   // the keys' files expanded
 
   { the name code insight found at Ofs (nil: none) }
   function UseAt(Ofs: Integer): TCINameUse;
@@ -390,21 +484,22 @@ var
   { the candidates by their names }
   procedure IndexCands;
   var
-    I, K: Integer;
+    I: Integer;
     C: TCand;
-    L: TList;
+    L: TObject;
   begin
     for I := 0 to Cands.Count - 1 do
     begin
       C := TCand(Cands[I]);
-      if not Index.Find(C.Name, K) then
+      if not Index.Find(C.Name, L) then
       begin
-        L := TList.Create;
-        Index.AddObject(C.Name, L);
-        Index.Find(C.Name, K);
+        L := TCandList.Create;
+        IndexLists.Add(L);
+        Index.Add(C.Name, L);
       end;
-      TList(Index.Objects[K]).Add(C);
+      TCandList(L).Add(C);
     end;
+    for I := 0 to IndexLists.Count - 1 do TCandList(IndexLists[I]).Prepare;
   end;
 
   { a key of code insight's (file#offset) is of a declaration of this text }
@@ -416,7 +511,7 @@ var
     if F <> LastFile then
     begin
       LastFile := F;
-      LastIn := SameText(ExpandFileName(F), ThisFile);
+      LastIn := SameText(KeyFiles.Expand(F), ThisFile);
     end;
     Result := LastIn;
   end;
@@ -426,33 +521,40 @@ var
     qualifier (a member, a local, a routine of the unit hides it there); an assignment (X := ...) apart }
   procedure CountUses;
   var
-    I, K, J, P, Nx: Integer;
-    L: TList;
-    C: TCand;
+    I, J, P, Nx: Integer;
+    L: TCandList;
     NU: TCINameUse;
     Assign: Boolean;
+    Found: TObject;
+
+    procedure Count(C: TCand);
+    begin
+      if (P < C.ScopeA) or (P >= C.ScopeB) or C.IsOwn(P) then Exit;
+      if (NU = nil) or (NU.Key = '') or (not NU.Qualified and not InThisFile(NU.Key)) or ((P >= C.ClassA) and (P < C.ClassB)) then
+        Inc(C.UseCount)
+      else if C.IsOwn(KeyOffset(NU.Key)) and InThisFile(NU.Key) then
+      begin
+        Inc(C.UseCount);
+        if Assign then Inc(C.WriteCount);
+      end;
+    end;
+
   begin
     for I := 0 to RT.N - 1 do
     begin
-      if not RT.IsIdent(I) or not Index.Find(RT.Txt(I), K) then Continue;
-      L := TList(Index.Objects[K]);
+      if not RT.IsIdent(I) or not Index.Find(RT.Txt(I), Found) then Continue;
+      L := TCandList(Found);
       P := RT.T[I].Start;
-      NU := nil;
-      if L.Count > 0 then NU := UseAt(P);
+      NU := UseAt(P);
       Nx := RT.NextCode(I);
       Assign := (Nx >= 0) and (Nx < RT.N) and RT.IsSy(Nx, syAssign) and
         not ((I > 0) and (RT.IsSy(I - 1, syDot) or RT.IsKw(I - 1, kwFor)));
-      for J := 0 to L.Count - 1 do
+      for J := 0 to L.Wide.Count - 1 do Count(TCand(L.Wide[J]));
+      J := L.LastBefore(P);
+      while (J >= 0) and (L.MaxEnd[J] > P) do
       begin
-        C := TCand(L[J]);
-        if (P < C.ScopeA) or (P >= C.ScopeB) or C.IsOwn(P) then Continue;
-        if (NU = nil) or (NU.Key = '') or (not NU.Qualified and not InThisFile(NU.Key)) or ((P >= C.ClassA) and (P < C.ClassB)) then
-          Inc(C.UseCount)
-        else if C.IsOwn(KeyOffset(NU.Key)) and InThisFile(NU.Key) then
-        begin
-          Inc(C.UseCount);
-          if Assign then Inc(C.WriteCount);
-        end;
+        Count(TCand(L.Narrow[J]));
+        Dec(J);
       end;
     end;
   end;
@@ -568,7 +670,7 @@ var
     Kept := TStringList.Create;
     try
       if Files = nil then Files := NoFiles;
-      if not CleanUsesTarget(R, CI, FileName, Source, Files, Items, Kept, Err, Names, StdDir) then Exit;
+      if not CleanUsesTarget(R, CI, FileName, Source, Files, Items, Kept, Err, Names, StdDir, U) then Exit;
       for I := 0 to Items.Count - 1 do
       begin
         if Copy(Items[I], 1, 7) <> 'remove'#9 then Continue;
@@ -643,11 +745,14 @@ var
   R: TRoutineSym;
 begin
   Result := nil;
-  U := ParseText(CI, FileName, Source);
-  Names := TList.Create;
+  CI := Snap.CI;
+  FileName := Snap.FileName;
+  Source := Snap.Source;
+  U := Snap.Parsed;
   Cands := TList.Create;
-  RT := nil;
-  Index := TStringList.Create;
+  Index := TTextMap.Create(256);
+  IndexLists := TList.Create;
+  KeyFiles := TExpandedNames.Create;
   NoFiles := TStringList.Create;
   Res := TUnusedResult.Create;
   ThisFile := ExpandFileName(FileName);
@@ -660,10 +765,9 @@ begin
       Res := nil;
       Exit;
     end;
-    if not CI.NameUses(FileName, Source, 0, Length(Source), Names) then Exit;
-    RT := TRawToks.Create(Source, False);
-    Index.Sorted := True;
-    Index.Duplicates := dupIgnore;
+    Names := Snap.Names;
+    if Names = nil then Exit;
+    RT := Snap.Tokens;
     { the candidates }
     for I := 0 to U.ImplRoutines.Count - 1 do
     begin
@@ -710,14 +814,12 @@ begin
   finally
     Res.Free;
     NoFiles.Free;
-    for I := 0 to Index.Count - 1 do Index.Objects[I].Free;
+    KeyFiles.Free;
+    FreeObjects(IndexLists);
+    IndexLists.Free;
     Index.Free;
-    RT.Free;
     FreeObjects(Cands);
     Cands.Free;
-    FreeObjects(Names);
-    Names.Free;
-    U.Free;
   end;
 end;
 

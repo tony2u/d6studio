@@ -109,6 +109,9 @@ type
     FDesigners: TInterfaceList;        // the open form designers
     FIdeReady: Boolean;                // the IDE's main window is there: experts load at once
     FCustomModules: TList;             // TCustomModuleEntry: RegisterCustomModule's classes
+    FPaletteBatch: Integer;            // BeginPaletteUpdate's depth
+    FPaletteDirty: Boolean;            // the palette changed during the batch: OnPaletteChanged again at its end
+    FItemsGone: Boolean;               // OnPaletteChanged for items freed: no listener may wait (PaletteUpdating)
     function LoadEntry(E: TPackageEntry): Boolean;
     function UnloadEntry(E: TPackageEntry; var Error: string): Boolean;
     procedure SeedPackages(Names: TStrings);
@@ -130,6 +133,7 @@ type
     procedure CallRegister(Module: HMODULE; const PackageName: string);
     procedure ReadPaletteSettings(Cfg: TStrings);
     procedure WritePaletteSettings(const Text: string);
+    procedure PaletteChanged(ItemsGone: Boolean = False);
   public
     constructor Create;
     destructor Destroy; override;
@@ -139,6 +143,12 @@ type
       its menus while it registers) - once the main window is there; from then on every package
       loads at once }
     procedure LoadDeferredPackages;
+    { packages loaded between the two: OnPaletteChanged after each, as always (whoever keeps pages lets go of
+      them), and once more at the end; a listener that keeps items, no pages, skips while PaletteUpdating - not
+      when items were freed (a package unloaded, the templates made again) }
+    procedure BeginPaletteUpdate;
+    procedure EndPaletteUpdate;
+    function PaletteUpdating: Boolean;
     { the package list of D6 Studio (Component | Install Packages) }
     function FindPackage(const FileName: string): TPackageEntry;
     function InstallPackage(const FileName: string; var Error: string): TPackageEntry;
@@ -801,7 +811,7 @@ end;
 procedure TDesignHost.TemplatesChanged;
 begin
   ArrangePalette;
-  if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+  PaletteChanged(True);                 // the old templates' items are freed (ClearTemplates)
 end;
 
 function TDesignHost.FindPage(const AName: string): TPalettePage;
@@ -1138,7 +1148,7 @@ procedure TDesignHost.SetPaletteLayout(const Text: string);
 begin
   WritePaletteSettings(Text);
   ArrangePalette;
-  if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+  PaletteChanged;
 end;
 
 { the pages and their components as Delphi 7's arrangement says }
@@ -1170,7 +1180,7 @@ begin
     Empty.Free;
     ArrangePalette;
     { the user's own pages were made again as new objects: whoever keeps pages lets go of them }
-    if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+    PaletteChanged;
   end;
 end;
 
@@ -1477,7 +1487,7 @@ begin
       DesignEnvironment.PackagesInstalled.Send(Self);
     except
     end;
-  if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+  PaletteChanged;
   if Assigned(OtaPackageChanged) then OtaPackageChanged(FileName, True);
 end;
 
@@ -1487,10 +1497,43 @@ var
   E: TPackageEntry;
 begin
   FIdeReady := True;
-  for I := 0 to FPackages.Count - 1 do
-  begin
-    E := TPackageEntry(FPackages[I]);
-    if E.Deferred and E.Enabled and not E.Loaded then LoadEntry(E);
+  BeginPaletteUpdate;
+  try
+    for I := 0 to FPackages.Count - 1 do
+    begin
+      E := TPackageEntry(FPackages[I]);
+      if E.Deferred and E.Enabled and not E.Loaded then LoadEntry(E);
+    end;
+  finally
+    EndPaletteUpdate;
+  end;
+end;
+
+procedure TDesignHost.BeginPaletteUpdate;
+begin
+  Inc(FPaletteBatch);
+end;
+
+procedure TDesignHost.EndPaletteUpdate;
+begin
+  if FPaletteBatch > 0 then Dec(FPaletteBatch);
+  if (FPaletteBatch = 0) and FPaletteDirty then PaletteChanged;
+end;
+
+function TDesignHost.PaletteUpdating: Boolean;
+begin
+  Result := (FPaletteBatch > 0) and not FItemsGone;
+end;
+
+{ the palette changed: OnPaletteChanged - in a batch noted for one more at its end }
+procedure TDesignHost.PaletteChanged(ItemsGone: Boolean = False);
+begin
+  FPaletteDirty := PaletteUpdating;
+  FItemsGone := ItemsGone;
+  try
+    if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+  finally
+    FItemsGone := False;
   end;
 end;
 
@@ -1715,7 +1758,7 @@ begin
   { the palette must forget the items before the code goes away (the pages left empty go,
     unless the layout keeps them) }
   ArrangePalette;
-  if Assigned(FOnPaletteChanged) then FOnPaletteChanged(Self);
+  PaletteChanged(True);
   { property, component and selection editors of the package, its custom modules }
   try
     FreeEditorGroup(E.Group);
@@ -1914,6 +1957,7 @@ begin
     LoadEntry(E);
   end;
   Names := TStringList.Create;
+  BeginPaletteUpdate;
   try
     { "file=description", a leading '-' when disabled }
     if not SettingsPackages(Names) then
@@ -1942,6 +1986,7 @@ begin
       if Enabled then LoadEntry(E);
     end;
   finally
+    EndPaletteUpdate;
     Names.Free;
   end;
 end;

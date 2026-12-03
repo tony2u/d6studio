@@ -49,7 +49,9 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
 - **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task
-  dialogs and Windows' current look, and call the Windows API up to Windows 11. It stays binary
+  dialogs and Windows' current look, and call the Windows API up to Windows 11. Its string and
+  memory routines are the Fastcode project's, as in later Delphi versions, its message dispatch
+  is faster, and long-known Delphi 6 bugs are fixed. It stays binary
   compatible with Delphi 6: existing DCUs, packages and Borland's design packages still link and
   load, and programs start on Windows XP unless they opt into the newer features.
 - **Windows 11 components**: VCL controls for programs with the look of a native Windows 11
@@ -80,6 +82,14 @@ D6 Studio now carries **d7studio 1.6.0.0**'s IDE changes as well:
   **Git** views.
 
 The modernized RTL/VCL did not change in 1.6, so only the IDE and the two experts were rebuilt.
+
+### What 1.6.1 adds
+
+D6 Studio now carries **d7studio 1.6.1.0**'s IDE changes as well: large projects stay quick (Code
+Lens, Error Insight, the inspections, the Project Manager, Find in Files), the form designer
+handles forms of thousands of components faster and a zoomed form stays sharp, and a To-Do item
+ticks with Space on its row. The modernized RTL/VCL gained the Fastcode project's string and
+memory routines, faster message dispatch and record finalization, and the 1.6.1 bug fixes.
 
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.

@@ -72,7 +72,9 @@ type
 
   TSdTodoList = class
   private
-    FItems: TList; // every item found
+    FItems: TList; // every item found: the experts' (the list owns them) and the files' (their sources own them)
+    FSources: TStringList; // the files' items as Scan found them, by file (TTodoSource), sorted
+    FOldSources: TStringList; // BeginFiles .. EndFiles: the sources of before not named again yet
     FShown: TList; // those the filters let through, sorted
     FHidden: array[TSdTodoFilter] of TStringList; // the values not shown
     FValues: array[TSdTodoFilter] of TStringList; // the values the items have
@@ -88,9 +90,22 @@ type
   public
     constructor Create;
     destructor Destroy; override;
+    { every item: the experts' and the files' }
     procedure Clear;
-    { the TODO / DONE comments of a file's text (Todo: the project's To-Do file) }
-    procedure Scan(const FileName, Text: string; InProject, HasView, Todo: Boolean);
+    { the TODO / DONE comments of a file's text (Todo: the project's To-Do file); Key tells that text
+      (a closed file's stamp, an open page's version; '' none): KeepFile takes the items again while
+      the file's key is the same }
+    procedure Scan(const FileName, Text: string; InProject, HasView, Todo: Boolean; const Key: string = '');
+    { The files' items collected again, only the files whose text changed read again: BeginFiles, then
+      for each file KeepFile - True when it was scanned with that Key before: its items stay, with the
+      file's InProject and HasView now - or else Scan; EndFiles lets go of the files not named since
+      BeginFiles. The experts' items stay. }
+    procedure BeginFiles;
+    function KeepFile(const FileName, Key: string; InProject, HasView, Todo: Boolean): Boolean;
+    procedure EndFiles;
+    { the file is scanned again at the next collection (its text may read otherwise under the same key:
+      its encoding chosen while it is open) }
+    procedure ForgetFile(const FileName: string);
     { the experts' items (Ext set; the list owns them from then on); taken out and freed - their
       interfaces released - all of them, or one. Collate shows the list as it is then. }
     procedure AddExternal(Item: TSdTodoItem);
@@ -616,6 +631,72 @@ begin
 end;
 
 { --- TSdTodoList --- }
+
+type
+  { a file's items as Scan found them, the key of the text they were found in, and the To-Do file's
+    reading of a text or a source file's (Todo) }
+  TTodoSource = class
+  public
+    Key: string;
+    Todo: Boolean;
+    Items: TList;
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
+constructor TTodoSource.Create;
+begin
+  inherited Create;
+  Items := TList.Create;
+end;
+
+destructor TTodoSource.Destroy;
+var
+  I: Integer;
+begin
+  for I := 0 to Items.Count - 1 do
+    TObject(Items[I]).Free;
+  Items.Free;
+  inherited;
+end;
+
+function NewSourceList: TStringList;
+begin
+  Result := TStringList.Create;
+  Result.Sorted := True;
+  Result.Duplicates := dupAccept; // a file read as a source file and as the To-Do file: two sources
+end;
+
+{ the sources of a list freed, the list too }
+procedure FreeSources(var L: TStringList);
+var
+  I: Integer;
+begin
+  if L = nil then
+    Exit;
+  for I := 0 to L.Count - 1 do
+    L.Objects[I].Free;
+  FreeAndNil(L);
+end;
+
+{ the index in L of FileName's source read as the To-Do file or not (Todo); -1 none }
+function SourceIndex(L: TStringList; const FileName: string; Todo: Boolean): Integer;
+begin
+  if (L <> nil) and L.Find(FileName, Result) then
+  begin
+    { Find gives one of equal names (duplicates accepted): from the first of them on }
+    while (Result > 0) and AnsiSameText(L[Result - 1], FileName) do
+      Dec(Result);
+    while (Result < L.Count) and AnsiSameText(L[Result], FileName) do
+    begin
+      if TTodoSource(L.Objects[Result]).Todo = Todo then
+        Exit;
+      Inc(Result);
+    end;
+  end;
+  Result := -1;
+end;
+
 constructor TSdTodoList.Create;
 var
   F: TSdTodoFilter;
@@ -623,6 +704,7 @@ var
 begin
   inherited Create;
   FItems := TList.Create;
+  FSources := NewSourceList;
   FShown := TList.Create;
   { Delphi's hash tables of the values compare without case (AnsiCompareText) }
   for F := Low(F) to High(F) do
@@ -653,6 +735,7 @@ begin
   end;
   FTable.Free;
   FShown.Free;
+  FreeSources(FSources);
   FItems.Free;
   inherited;
 end;
@@ -663,19 +746,28 @@ var
 begin
   FShown.Clear;
   for I := 0 to FItems.Count - 1 do
-    TObject(FItems[I]).Free;
+    if TSdTodoItem(FItems[I]).Ext <> nil then
+      TObject(FItems[I]).Free;
   FItems.Clear;
+  FreeSources(FOldSources);
+  FreeSources(FSources);
+  FSources := NewSourceList;
 end;
 
 { the comments of a file's text: braces, (* *) and // (with its line break; to the end of the text
   on its last line), not in strings; comments of 4096 characters or more and unterminated ones
   are none (Delphi's scanner). In the To-Do file every comment counts. }
-procedure TSdTodoList.Scan(const FileName, Text: string; InProject, HasView, Todo: Boolean);
+procedure TSdTodoList.Scan(const FileName, Text: string; InProject, HasView, Todo: Boolean; const Key: string);
 var
   I, J, N, Line, LineAt: Integer;
   It: TSdTodoItem;
   K: Integer;
+  Src: TTodoSource;
 begin
+  Src := TTodoSource.Create;
+  Src.Key := Key;
+  Src.Todo := Todo;
+  FSources.AddObject(FileName, Src);
   N := Length(Text);
   I := 1;
   Line := 1;
@@ -729,6 +821,7 @@ begin
       It := ParseTodoComment(Copy(Text, I, J - I));
       if It <> nil then
       begin
+        Src.Items.Add(It);
         FItems.Add(It);
         It.Pos := I - 1;
         { the line of TODO / DONE: lines end in CRLF, LF or a lone CR (as the lexer counts them) }
@@ -744,6 +837,63 @@ begin
       end;
     end;
     I := J;
+  end;
+end;
+
+procedure TSdTodoList.BeginFiles;
+var
+  I: Integer;
+begin
+  EndFiles;
+  FOldSources := FSources;
+  FSources := NewSourceList;
+  { the experts' items stay; the files' come back with KeepFile and Scan }
+  FShown.Clear;
+  for I := FItems.Count - 1 downto 0 do
+    if TSdTodoItem(FItems[I]).Ext = nil then
+      FItems.Delete(I);
+end;
+
+function TSdTodoList.KeepFile(const FileName, Key: string; InProject, HasView, Todo: Boolean): Boolean;
+var
+  K, I: Integer;
+  Src: TTodoSource;
+  It: TSdTodoItem;
+begin
+  Result := False;
+  if Key = '' then
+    Exit;
+  K := SourceIndex(FOldSources, FileName, Todo);
+  if (K < 0) or (TTodoSource(FOldSources.Objects[K]).Key <> Key) then
+    Exit;
+  Src := TTodoSource(FOldSources.Objects[K]);
+  FOldSources.Delete(K);
+  FSources.AddObject(FileName, Src);
+  for I := 0 to Src.Items.Count - 1 do
+  begin
+    It := TSdTodoItem(Src.Items[I]);
+    It.InProject := InProject;
+    It.HasView := HasView;
+    FItems.Add(It);
+  end;
+  Result := True;
+end;
+
+procedure TSdTodoList.EndFiles;
+begin
+  FreeSources(FOldSources);
+end;
+
+procedure TSdTodoList.ForgetFile(const FileName: string);
+var
+  Todo: Boolean;
+  K: Integer;
+begin
+  for Todo := False to True do
+  begin
+    K := SourceIndex(FSources, FileName, Todo);
+    if K >= 0 then
+      TTodoSource(FSources.Objects[K]).Key := '';
   end;
 end;
 

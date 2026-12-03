@@ -31,7 +31,7 @@ Borland's files with the patched ones on your own disk.
 | Item | What it is |
 |---|---|
 | `Update2\Delta\<path>.delta` | For each modernized file that replaces one of that Delphi 6's: the difference that turns its file into the modernized one. `<path>` is relative to Delphi 6's folder (`Lib\Forms.dcu`, `Lib\vcl.dcp`, `Source\Vcl\Forms.pas` ...) or `System\<name>` for a runtime package in the 32-bit system folder. |
-| `Update2\New\<path>` | Files Delphi 6 does not have, whole: this project's new units, as sources and compiled, with the resources and DLLs built from them. None of them is part of Delphi 6. |
+| `Update2\New\<path>` | Files Delphi 6 does not have, whole: this project's new units and include files, as sources and compiled, with the resources and DLLs built from them. None of them is part of Delphi 6. |
 | `Update2\manifest.txt` | One line per file: its kind, its path, the SHA-256 of the file of that Delphi 6 it is made from (deltas only), its own SHA-256 and its size. |
 | `patch.ps1` | Applies the patch and takes it back. |
 | `README.md` | This document. |
@@ -54,10 +54,13 @@ unchanged, travels with it.
   has no source to apply them to.
 - **The sources that the modernization does not change** are not in the patch at all. Delphi 6's
   copies stay where they are.
-- **The sources in `New\` are new units.** They are this project's own work, plus the open-source
-  FastMM4 memory manager, and they are not part of Delphi 6's original sources: Borland's
-  Delphi 6 source tree has no file of the same name. The build enforces this: a file whose path
-  Delphi 6 already has can never go into `New\`. It either becomes a delta of Borland's file, or
+- **The sources in `New\` are new units and include files.** They are this project's own work, plus
+  open-source code - the FastMM4 memory manager, and the Fastcode project's string and memory
+  routines (FastMove 3.03, zlib license; the Fastcode Libraries 0.6.4, MPL 1.1), copied unchanged
+  from their published sources with each file's license notice - and they are not part of Delphi
+  6's original sources: Borland's Delphi 6 source tree has no file of the same name. The build
+  enforces this: a file whose path Delphi 6 already has can never go into `New\`. It either
+  becomes a delta of Borland's file, or
   the build stops.
 
 The same holds for the compiled files. Every modernized package, compiled unit and `.dcp` that
@@ -82,7 +85,8 @@ keys, registration or licensing, and it is no way to obtain Delphi 6.
 
 ## The inputs
 
-1. **The source tree**: Borland's Delphi 6 Update 2 RTL/VCL sources, changed, and the new units.
+1. **The source tree**: Borland's Delphi 6 Update 2 RTL/VCL sources, changed, and new units and
+   include files - among them the Fastcode project's string and memory routines.
    The build scripts read it from `-SourceRoot` (during development, a copy of Delphi 6's
    `Source` folder with the changes applied: `work\src\Source`); the patch itself carries only
    the differences.

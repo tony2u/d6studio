@@ -239,7 +239,6 @@ type
     function KindOf(const FileName: string): TClass;
     function KnownName(const FileName: string; ModulesOnly: Boolean): string;
     function ModuleOfDesigner(const D: IDesigner): TSdOtaModule;
-    procedure DesignShown(Page: TEditorPage);
     procedure ComponentCameOrWent(const D: IDesigner; Item: TPersistent; Came: Boolean);
     procedure FlushResource(Index: Integer);
     procedure DropResource(const ProjectFile: string);
@@ -283,6 +282,10 @@ type
     procedure PageClosing(Page: TEditorPage);
     procedure ModuleClosed(const FileName: string);
     procedure PageActivated(Page: TEditorPage);
+    { the designer of Page came up - or a desktop opened its form in the designer, as Delphi 7 tells the form
+      notifiers of every form its desktop shows: FormActivated of its module's form notifiers, once until another
+      page's designer does }
+    procedure DesignShown(Page: TEditorPage);
     procedure PageEdited(Page: TEditorPage; Position, LinesAdded: Integer);
     procedure PageSaving(Page: TEditorPage);
     procedure PageSaved(Page: TEditorPage);

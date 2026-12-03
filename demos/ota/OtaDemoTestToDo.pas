@@ -454,8 +454,12 @@ begin
   if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   It := Row('Demo one');
   if not Check(It <> nil, 'the row "Demo one"') then Exit;
+  { the box toggled as a user toggles it from the keyboard: Space on the chosen row (D7 Studio's list
+    is virtual - a row's check box shows its item, whose state the view changes) }
+  View.Selected := It;
+  View.ItemFocused := It;
   FMark := ToDoCalls.Count;
-  It.Checked := True;
+  View.Perform(WM_KEYDOWN, VK_SPACE, 0);
   FWaitText := 'Demo one.SetChecked(True)';
   FWaitCount := 1;
   WaitFor(Logged, 'the check box: SetChecked(True)', 10);

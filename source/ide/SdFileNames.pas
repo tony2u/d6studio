@@ -30,8 +30,8 @@ unit SdFileNames;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Forms, Dialogs, CommDlg, ShellAPI,
-  SdEncoding;
+  Windows, Messages, SysUtils, Classes, Contnrs, Graphics, Forms, Dialogs, CommDlg, ShellAPI,
+  SdEncoding, SdHash;
 
 const
   UnicodePathMark = '?U:';
@@ -65,6 +65,21 @@ type
     Size: Int64;
   end;
 
+  { the names of the files of folders, each folder listed once (one FindFirst loop) the first time it is
+    asked for: which of many names a folder holds without a probe of the disk per name. What changes in a
+    folder after it was listed is not seen: one is made for one task - a compile - and freed after it }
+  TSdFolderFiles = class
+  private
+    FFolders: TTextMap;                   // folder (with its backslash) -> its names (TTextMap); nil: not listed
+    FLists: TObjectList;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    { the folder Dir (with its backslash) holds a file Name; a marked name's folder (UnicodePathMark)
+      is asked file by file }
+    function Has(const Dir, Name: string): Boolean;
+  end;
+
 { the usable name of a Unicode name: itself, its short name, or the marked name }
 function UsablePath(const W: WideString): string;
 { a file or folder name as dcc32 and the other programs of the system code page take it, in the
@@ -90,9 +105,12 @@ function FileAgeU(const Path: string): Integer;                  // as FileAge, 
   seconds and misses a rewrite within them) and its size; Exists False when it is not there }
 function FileStampU(const Path: string): TSdFileStamp;
 function SameFileStamp(const A, B: TSdFileStamp): Boolean;
+{ FileStampU as a text - equal texts, equal stamps -; '' when the file is not there }
+function FileStampKey(const Path: string): string;
 { the file opened by its Unicode name (CreateFileW, shared for reading and writing); EInOutError when it cannot be }
 function OpenU(const Path: string; Access, Disposition: DWORD): THandle;
 function ReadFileU(const Path: string): string;                  // the bytes of the file
+function ReadFileHeadU(const Path: string; MaxBytes: Integer): string;   // ... its first MaxBytes at most
 procedure WriteFileU(const Path, Data: string);
 { a file under another name (not over a file there), a file gone: False - Windows' error in
   GetLastError }
@@ -149,7 +167,7 @@ function TextWidthUnicode(Canvas: TCanvas; const W: WideString): Integer;
 implementation
 
 uses
-  ActiveX, ShlObj, SdHash;
+  ActiveX, ShlObj;
 
 function GetLongPathNameW(lpszShortPath, lpszLongPath: PWideChar; cchBuffer: DWORD): DWORD; stdcall;
   external kernel32 name 'GetLongPathNameW';
@@ -313,6 +331,62 @@ begin
     (A.Time.dwLowDateTime = B.Time.dwLowDateTime) and (A.Time.dwHighDateTime = B.Time.dwHighDateTime)));
 end;
 
+function FileStampKey(const Path: string): string;
+var
+  S: TSdFileStamp;
+begin
+  S := FileStampU(Path);
+  if S.Exists then
+    Result := IntToHex(S.Time.dwHighDateTime, 8) + IntToHex(S.Time.dwLowDateTime, 8) + '.' + IntToStr(S.Size)
+  else
+    Result := '';
+end;
+
+{ --- TSdFolderFiles --- }
+
+constructor TSdFolderFiles.Create;
+begin
+  inherited Create;
+  FFolders := TTextMap.Create;
+  FLists := TObjectList.Create(True);
+end;
+
+destructor TSdFolderFiles.Destroy;
+begin
+  FLists.Free;
+  FFolders.Free;
+  inherited Destroy;
+end;
+
+function TSdFolderFiles.Has(const Dir, Name: string): Boolean;
+var
+  Names: TObject;
+  L: TTextMap;
+  SR: TSearchRec;
+begin
+  if IsUnicodePath(Dir) then
+  begin
+    Result := FileExistsU(Dir + Name);
+    Exit;
+  end;
+  if not FFolders.Find(Dir, Names) then
+  begin
+    L := TTextMap.Create(64);
+    FLists.Add(L);
+    if FindFirst(Dir + '*', faAnyFile, SR) = 0 then
+      try
+        repeat
+          if SR.Attr and faDirectory = 0 then L.Add(SR.Name);
+        until FindNext(SR) <> 0;
+      finally
+        FindClose(SR);
+      end;
+    FFolders.Add(Dir, L);
+    Names := L;
+  end;
+  Result := TTextMap(Names).Has(Name);
+end;
+
 function OpenU(const Path: string; Access, Disposition: DWORD): THandle;
 begin
   Result := CreateFileW(PWideChar(WidePath(Path)), Access, FILE_SHARE_READ or FILE_SHARE_WRITE,
@@ -322,6 +396,11 @@ begin
 end;
 
 function ReadFileU(const Path: string): string;
+begin
+  Result := ReadFileHeadU(Path, MaxInt);
+end;
+
+function ReadFileHeadU(const Path: string; MaxBytes: Integer): string;
 var
   H: THandle;
   Size, Done: DWORD;
@@ -329,6 +408,7 @@ begin
   H := OpenU(Path, GENERIC_READ, OPEN_EXISTING);
   try
     Size := GetFileSize(H, nil);
+    if (Size <> $FFFFFFFF) and (Size > DWORD(MaxBytes)) then Size := MaxBytes;
     SetLength(Result, Size);
     if (Size > 0) and not (ReadFile(H, Result[1], Size, Done, nil) and (Done = Size)) then
       RaiseLastOSError;

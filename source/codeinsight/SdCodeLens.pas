@@ -49,7 +49,9 @@ type
     FOfs: TIntegerDynArray;
     FPaths: TStringDynArray;
     FCount: Integer;
+    FSeek: Integer;            // the offset PathAt looks for
     procedure Add(Ofs: Integer; const Path: string);
+    function CompareSeek(Index: Integer): Integer;
     procedure Collect(Tab: TSymTable; const Prefix: string);
     function Compare(I, J: Integer): Integer;
     procedure Swap(I, J: Integer);
@@ -60,7 +62,7 @@ type
   end;
 
   { a file's stamp - it is the same while its text is (the open page's version, the file's age) }
-  TLensStampFunc = function(const FileName: string): string of object;
+  TLensStampFunc = TCIStampFunc;
   { the files of the project group (the units the counts may come from) }
   TLensFilesProc = procedure(Files: TStrings) of object;
 
@@ -71,8 +73,18 @@ type
   private
     FCI: TCodeInsight;
     FEntries: TStringList;       // the files normalized, sorted; Objects: TLensEntry
+    { the pass under way - Step goes on where the step before stopped }
+    FPass: TStringList;          // its files (OnFiles), taken once when it began
+    FPassNorms: array of string; // ... normalized, in their order
+    FProject: TStringList;       // ... normalized, sorted
+    FPassFile: string;           // the file normalized whose lenses it counts for
+    FNext: Integer;              // the next file of FPass to look at
+    FPassDone: Boolean;          // every file looked at: the next Step begins a new pass
+    FDefines: string;            // the defines the entries were made with (TCodeInsight.DefinesText)
     function Entry(const Norm: string): TObject;
-    procedure CountFile(E: TObject; const FileName, Text: string; Project: TStrings);
+    procedure StartPass(const This: string);
+    procedure CountFile(E: TObject; const FileName, Text: string);
+    function MapOf(const Norm, FileName: string): TObject;
   public
     OnFiles: TLensFilesProc;
     OnStamp: TLensStampFunc;
@@ -80,10 +92,13 @@ type
     destructor Destroy; override;
     procedure Clear;
     { a step towards FileName's lenses: the project's units read and counted, as far as Budget ms allow
-      (one unit at least). True: every unit that uses FileName's has been counted }
+      (one unit at least), going on from the step before. True: every unit that uses FileName's has been
+      counted; the next step begins again with the project's files as they are then }
     function Step(const FileName: string; Budget: Cardinal): Boolean;
     { FileName's text's lenses with the counts at hand (after Step said True); nil when it cannot be read }
     function Lenses(const FileName, Source: string): TLensResult;
+    { ... of the text of a snapshot, with what the snapshot has made of it already }
+    function LensesIn(Snap: TCISnapshot): TLensResult;
     { the project's units that use FileName's (counted or not), FileName first }
     procedure UserFiles(const FileName: string; Files: TStrings);
   end;
@@ -106,11 +121,30 @@ uses
   SdPasLex, SdRefactor, SdHash;
 
 type
+  { texts and how often each came (one number each, by an interner): the places counted by path before they go
+    into a sorted list once }
+  TCounts = class
+  private
+    FKeys: TInterner;
+    FCounts: array of Integer;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Add(const Key: string);
+    function CountOf(const Key: string): Integer;
+    function Count: Integer;
+    function Key(I: Integer): string;
+    function CountAt(I: Integer): Integer;
+  end;
+
   TLensEntry = class
   public
     Stamp: string;
     UsesNames: TStringList;      // the units it uses, upper case, sorted
     Counts: TStringList;         // 'FILE|PATH' sorted, Objects: how many; nil: not counted
+    Map: TPathMap;               // its declarations by their places (CountFile of the units that use it) ...
+    MapStamp: string;            // ... for the text of this stamp
+    MapRead: Boolean;            // ... made (nil: the text could not be read)
     destructor Destroy; override;
   end;
 
@@ -129,13 +163,13 @@ begin
   if Refs = 1 then Result := '1 reference' else Result := IntToStr(Refs) + ' references';
 end;
 
-{ a sorted list of counts: Key one more }
-procedure AddCount(L: TStringList; const Key: string);
+{ a sorted list of counts: Key N more }
+procedure AddCount(L: TStringList; const Key: string; N: Integer = 1);
 var
   I: Integer;
 begin
-  if L.Find(Key, I) then L.Objects[I] := TObject(Integer(L.Objects[I]) + 1)
-  else L.AddObject(Key, TObject(1));
+  if L.Find(Key, I) then L.Objects[I] := TObject(Integer(L.Objects[I]) + N)
+  else L.AddObject(Key, TObject(N));
 end;
 
 function CountOf(L: TStringList; const Key: string): Integer;
@@ -150,6 +184,52 @@ begin
   Result := TStringList.Create;
   Result.Sorted := True;
   Result.Duplicates := dupIgnore;
+end;
+
+{ --- TCounts --- }
+
+constructor TCounts.Create;
+begin
+  inherited Create;
+  FKeys := TInterner.Create(256);
+end;
+
+destructor TCounts.Destroy;
+begin
+  FKeys.Free;
+  inherited Destroy;
+end;
+
+procedure TCounts.Add(const Key: string);
+var
+  I: Integer;
+begin
+  I := FKeys.Id(Key);
+  if I >= Length(FCounts) then SetLength(FCounts, I * 2 + 64);
+  Inc(FCounts[I]);
+end;
+
+function TCounts.CountOf(const Key: string): Integer;
+var
+  I: Integer;
+begin
+  I := FKeys.Find(Key);
+  if I >= 0 then Result := FCounts[I] else Result := 0;
+end;
+
+function TCounts.Count: Integer;
+begin
+  Result := FKeys.Count;
+end;
+
+function TCounts.Key(I: Integer): string;
+begin
+  Result := FKeys.Key(I);
+end;
+
+function TCounts.CountAt(I: Integer): Integer;
+begin
+  Result := FCounts[I];
 end;
 
 { --- TPathMap --- }
@@ -220,35 +300,28 @@ begin
   QuickSort(0, FCount - 1, Compare, Swap);
 end;
 
+function TPathMap.CompareSeek(Index: Integer): Integer;
+begin
+  Result := FOfs[Index] - FSeek;
+end;
+
 function TPathMap.PathAt(Ofs: Integer): string;
 var
-  Lo, Hi, M: Integer;
+  I: Integer;
 begin
-  Result := '';
-  Lo := 0;
-  Hi := FCount - 1;
-  while Lo <= Hi do
-  begin
-    M := (Lo + Hi) div 2;
-    if FOfs[M] < Ofs then Lo := M + 1
-    else if FOfs[M] > Ofs then Hi := M - 1
-    else
-    begin
-      Result := FPaths[M];
-      Exit;
-    end;
-  end;
+  FSeek := Ofs;
+  I := BinaryLast(FCount, CompareSeek);
+  if (I >= 0) and (FOfs[I] = Ofs) then Result := FPaths[I] else Result := '';
 end;
 
 { --- what declares --- }
 
 { the places of FileName's text that declare (the names of its declarations; those of its routines'
   implementations and forward declarations) or are a method's implementation's class ('TFoo' of
-  'procedure TFoo.Bar'): no place that names a declaration }
-function DeclPlaces(U: TUnitInfo; const Src: string): TBits;
+  'procedure TFoo.Bar'): no place that names a declaration. RT: the text's tokens }
+function DeclPlaces(U: TUnitInfo; RT: TRawToks): TBits;
 var
   Bits: TBits;
-  RT: TRawToks;
 
   procedure Mark(Ofs: Integer);
   begin
@@ -274,25 +347,20 @@ var
   R: TRoutineSym;
 begin
   Bits := TBits.Create;
-  Bits.Size := Length(Src) + 1;
-  RT := TRawToks.Create(Src, False);
-  try
-    MarkTable(U.IntfSyms);
-    MarkTable(U.ImplSyms);
-    for I := 0 to U.ImplRoutines.Count - 1 do
+  Bits.Size := Length(RT.Src) + 1;
+  MarkTable(U.IntfSyms);
+  MarkTable(U.ImplSyms);
+  for I := 0 to U.ImplRoutines.Count - 1 do
+  begin
+    R := TRoutineSym(U.ImplRoutines[I]);
+    Mark(R.DeclStart);
+    if (R.ClassQual = '') or (R.HeadStart <= 0) then Continue;
+    K := RT.IndexAt(R.HeadStart);
+    while (K >= 0) and (K < RT.N) and (RT.T[K].Start < R.DeclStart) do
     begin
-      R := TRoutineSym(U.ImplRoutines[I]);
-      Mark(R.DeclStart);
-      if (R.ClassQual = '') or (R.HeadStart <= 0) then Continue;
-      K := RT.IndexAt(R.HeadStart);
-      while (K >= 0) and (K < RT.N) and (RT.T[K].Start < R.DeclStart) do
-      begin
-        if RT.IsIdent(K) then Mark(RT.T[K].Start);
-        Inc(K);
-      end;
+      if RT.IsIdent(K) then Mark(RT.T[K].Start);
+      Inc(K);
     end;
-  finally
-    RT.Free;
   end;
   Result := Bits;
 end;
@@ -301,7 +369,7 @@ function LensPlaces(CI: TCodeInsight; const FileName, Source: string; Offset: In
   Places: TList; Info: PCISymbolInfo): Boolean;
 var
   Sym: TCISymbolInfo;
-  U: TUnitInfo;
+  Snap: TCISnapshot;
   Decl: TBits;
   I: Integer;
   P: TCIPlace;
@@ -310,8 +378,8 @@ begin
   Result := False;
   if not CI.SymbolPlaces(FileName, Source, Offset + 1, Files, Sym, Places) then Exit;
   if Info <> nil then Info^ := Sym;
-  U := ParseText(CI, FileName, Source);
-  Decl := DeclPlaces(U, Source);
+  Snap := TCISnapshot.Create(CI, FileName, Source);
+  Decl := DeclPlaces(Snap.Parsed, Snap.Tokens);
   try
     This := NormName(FileName);
     for I := Places.Count - 1 downto 0 do
@@ -325,7 +393,7 @@ begin
     end;
   finally
     Decl.Free;
-    U.Free;
+    Snap.Free;
   end;
   Result := Places.Count > 0;
 end;
@@ -336,6 +404,7 @@ destructor TLensEntry.Destroy;
 begin
   UsesNames.Free;
   Counts.Free;
+  Map.Free;
   inherited Destroy;
 end;
 
@@ -360,6 +429,59 @@ var
 begin
   for I := 0 to FEntries.Count - 1 do FEntries.Objects[I].Free;
   FEntries.Clear;
+  FreeAndNil(FPass);
+  FreeAndNil(FProject);
+  FPassNorms := nil;
+  FPassFile := '';
+end;
+
+{ a pass for This: the project's files now, each normalized once }
+procedure TLensCache.StartPass(const This: string);
+var
+  I: Integer;
+begin
+  if FPass = nil then FPass := TStringList.Create else FPass.Clear;
+  if FProject = nil then FProject := TStringList.Create else FProject.Clear;
+  FProject.Sorted := False;
+  if Assigned(OnFiles) then OnFiles(FPass);
+  SetLength(FPassNorms, FPass.Count);
+  for I := 0 to FPass.Count - 1 do
+  begin
+    FPassNorms[I] := NormName(FPass[I]);
+    FProject.Add(FPassNorms[I]);
+  end;
+  FProject.Sorted := True;
+  FPassFile := This;
+  FNext := 0;
+  FPassDone := False;
+end;
+
+{ the declarations of a unit of the project by their places, as code insight reads its text now: made again only
+  when its stamp changed; nil when it cannot be read }
+function TLensCache.MapOf(const Norm, FileName: string): TObject;
+var
+  E: TLensEntry;
+  St, Src: string;
+  U: TUnitInfo;
+begin
+  E := TLensEntry(Entry(Norm));
+  if Assigned(OnStamp) then St := OnStamp(FileName) else St := '';
+  if not E.MapRead or (St = '') or (E.MapStamp <> St) then
+  begin
+    FreeAndNil(E.Map);
+    if FCI.ReadText(FileName, Src) then
+    begin
+      U := ParseText(FCI, FileName, Src);
+      try
+        E.Map := TPathMap.Create(U);
+      finally
+        U.Free;
+      end;
+    end;
+    E.MapStamp := St;
+    E.MapRead := True;
+  end;
+  Result := E.Map;
 end;
 
 function TLensCache.Entry(const Norm: string): TObject;
@@ -376,24 +498,28 @@ begin
 end;
 
 { the places of FileName's text that name a declaration of another unit of the project, by its path }
-procedure TLensCache.CountFile(E: TObject; const FileName, Text: string; Project: TStrings);
+procedure TLensCache.CountFile(E: TObject; const FileName, Text: string);
 var
-  Names, Maps: TList;
-  MapFiles: TStringList;
-  I, K: Integer;
+  Names: TList;
+  I, K, N: Integer;
   NU: TCINameUse;
-  This, KF, LastKF, LastNorm, Path, Src: string;
+  This, KF, LastKF, Path: string;
   Map: TPathMap;
-  U: TUnitInfo;
   Counts: TStringList;
+  KeyFiles: TInterner;         // the files of the keys as they write them, each looked at once ...
+  Norms: array of string;      // ... normalized
+  Maps: array of TPathMap;     // ... and their declarations' map (nil: not a unit of the project, or not read)
+  Keys: TCounts;               // 'FILE|PATH' as counted here
 begin
   Counts := NewCounts;
   Names := TList.Create;
-  Maps := TList.Create;
-  MapFiles := TStringList.Create;
+  KeyFiles := TInterner.Create(16);
+  Keys := TCounts.Create;
   try
     This := NormName(FileName);
     LastKF := #0;
+    Map := nil;
+    K := -1;
     if FCI.NameUses(FileName, Text, 0, Length(Text), Names) then
       for I := 0 to Names.Count - 1 do
       begin
@@ -404,39 +530,35 @@ begin
         if KF <> LastKF then
         begin
           LastKF := KF;
-          LastNorm := NormName(KF);
-        end;
-        if (LastNorm = This) or (Project.IndexOf(LastNorm) < 0) then Continue;
-        { the declarations of that unit by their places, as code insight reads its text now }
-        K := MapFiles.IndexOf(LastNorm);
-        if K < 0 then
-        begin
-          Map := nil;
-          if FCI.ReadText(KF, Src) then
+          N := KeyFiles.Count;
+          K := KeyFiles.Id(KF);
+          if K = N then
           begin
-            U := ParseText(FCI, KF, Src);
-            try
-              Map := TPathMap.Create(U);
-            finally
-              U.Free;
+            if K >= Length(Norms) then
+            begin
+              SetLength(Norms, K * 2 + 8);
+              SetLength(Maps, Length(Norms));
             end;
+            Norms[K] := NormName(KF);
+            Maps[K] := nil;
+            if (Norms[K] <> This) and (FProject.IndexOf(Norms[K]) >= 0) then Maps[K] := TPathMap(MapOf(Norms[K], KF));
           end;
-          K := MapFiles.Add(LastNorm);
-          Maps.Add(Map);
+          Map := Maps[K];
         end;
-        Map := TPathMap(Maps[K]);
         if Map = nil then Continue;
         Path := Map.PathAt(KeyOffset(NU.Key));
-        if Path <> '' then AddCount(Counts, LastNorm + '|' + Path);
+        if Path = '' then Continue;
+        Keys.Add(Norms[K] + '|' + Path);
       end;
+    { into the sorted list, each key once with its count }
+    for N := 0 to Keys.Count - 1 do AddCount(Counts, Keys.Key(N), Keys.CountAt(N));
     TLensEntry(E).Counts.Free;
     TLensEntry(E).Counts := Counts;
     Counts := nil;
   finally
+    Keys.Free;
+    KeyFiles.Free;
     Counts.Free;
-    for I := 0 to Maps.Count - 1 do TObject(Maps[I]).Free;
-    Maps.Free;
-    MapFiles.Free;
     FreeObjects(Names);
     Names.Free;
   end;
@@ -444,102 +566,100 @@ end;
 
 function TLensCache.Step(const FileName: string; Budget: Cardinal): Boolean;
 var
-  Files, Project: TStringList;
-  I, J: Integer;
+  I, J, Done: Integer;
   T0: Cardinal;
   This, Target, Norm, St, Text: string;
   E: TLensEntry;
   U: TUnitInfo;
-  Worked: Boolean;
-
-  function TimeUp: Boolean;
-  begin
-    Result := Worked and (GetTickCount - T0 >= Budget);
-  end;
-
 begin
   Result := False;
   T0 := GetTickCount;
-  Worked := False;
-  Files := TStringList.Create;
-  Project := TStringList.Create;
-  try
-    if Assigned(OnFiles) then OnFiles(Files);
-    for I := 0 to Files.Count - 1 do Project.Add(NormName(Files[I]));
-    Project.Sorted := True;
-    This := NormName(FileName);
-    Target := UnitOfFile(FileName);
-    for I := 0 to Files.Count - 1 do
+  This := NormName(FileName);
+  { other defines (the project's conditionals changed): what the units use and name may be other code }
+  if FCI.DefinesText <> FDefines then
+  begin
+    Clear;
+    FDefines := FCI.DefinesText;
+  end;
+  if (FPass = nil) or FPassDone or (FPassFile <> This) then StartPass(This);
+  Target := UnitOfFile(FileName);
+  Done := 0;
+  while FNext < FPass.Count do
+  begin
+    if (Done > 0) and (GetTickCount - T0 >= Budget) then Exit;
+    I := FNext;
+    Inc(FNext);                  // on, also when the file raises
+    Inc(Done);
+    Norm := FPassNorms[I];
+    if Norm = This then Continue;
+    if Assigned(OnStamp) then St := OnStamp(FPass[I]) else St := '';
+    E := TLensEntry(Entry(Norm));
+    Text := '';
+    if (E.Stamp <> St) or (St = '') or (E.UsesNames = nil) then
     begin
-      Norm := NormName(Files[I]);
-      if Norm = This then Continue;
-      if Assigned(OnStamp) then St := OnStamp(Files[I]) else St := '';
-      E := TLensEntry(Entry(Norm));
-      Text := '';
-      if (E.Stamp <> St) or (St = '') or (E.UsesNames = nil) then
+      FreeAndNil(E.Counts);
+      FreeAndNil(E.UsesNames);
+      E.UsesNames := NewCounts;
+      E.Stamp := St;
+      if FCI.ReadText(FPass[I], Text) then
       begin
-        if TimeUp then Exit;
-        Worked := True;
-        FreeAndNil(E.Counts);
-        FreeAndNil(E.UsesNames);
-        E.UsesNames := NewCounts;
-        E.Stamp := St;
-        if FCI.ReadText(Files[I], Text) then
-        begin
-          U := ParseText(FCI, Files[I], Text);
-          try
-            for J := 0 to U.IntfUses.Count - 1 do E.UsesNames.Add(UpperCase(U.IntfUses[J]));
-            for J := 0 to U.ImplUses.Count - 1 do E.UsesNames.Add(UpperCase(U.ImplUses[J]));
-          finally
-            U.Free;
-          end;
+        U := ParseText(FCI, FPass[I], Text);
+        try
+          for J := 0 to U.IntfUses.Count - 1 do E.UsesNames.Add(UpperCase(U.IntfUses[J]));
+          for J := 0 to U.ImplUses.Count - 1 do E.UsesNames.Add(UpperCase(U.ImplUses[J]));
+        finally
+          U.Free;
         end;
       end;
-      if (E.Counts = nil) and (E.UsesNames.IndexOf(Target) >= 0) then
-      begin
-        if TimeUp then Exit;
-        Worked := True;
-        if (Text <> '') or FCI.ReadText(Files[I], Text) then CountFile(E, Files[I], Text, Project)
-        else E.Counts := NewCounts;
-      end;
     end;
-    Result := True;
-  finally
-    Project.Free;
-    Files.Free;
+    if (E.Counts = nil) and (E.UsesNames.IndexOf(Target) >= 0) then
+    begin
+      if (Text <> '') or FCI.ReadText(FPass[I], Text) then CountFile(E, FPass[I], Text)
+      else E.Counts := NewCounts;
+    end;
   end;
+  FPassDone := True;
+  Result := True;
 end;
 
 procedure TLensCache.UserFiles(const FileName: string; Files: TStrings);
 var
-  All: TStringList;
   I, K: Integer;
   Target, This: string;
 begin
   Files.Clear;
   Files.Add(FileName);
-  All := TStringList.Create;
-  try
-    if Assigned(OnFiles) then OnFiles(All);
-    Target := UnitOfFile(FileName);
-    This := NormName(FileName);
-    for I := 0 to All.Count - 1 do
-      if (NormName(All[I]) <> This) and FEntries.Find(NormName(All[I]), K) and
-        (TLensEntry(FEntries.Objects[K]).UsesNames <> nil) and
-        (TLensEntry(FEntries.Objects[K]).UsesNames.IndexOf(Target) >= 0) then
-        Files.Add(All[I]);
-  finally
-    All.Free;
-  end;
+  This := NormName(FileName);
+  { the files of the pass for it (the step said True with them), else the project's now }
+  if (FPass = nil) or (FPassFile <> This) then StartPass(This);
+  Target := UnitOfFile(FileName);
+  for I := 0 to FPass.Count - 1 do
+    if (FPassNorms[I] <> This) and FEntries.Find(FPassNorms[I], K) and
+      (TLensEntry(FEntries.Objects[K]).UsesNames <> nil) and
+      (TLensEntry(FEntries.Objects[K]).UsesNames.IndexOf(Target) >= 0) then
+      Files.Add(FPass[I]);
 end;
 
 function TLensCache.Lenses(const FileName, Source: string): TLensResult;
+var
+  Snap: TCISnapshot;
+begin
+  Snap := TCISnapshot.Create(FCI, FileName, Source);
+  try
+    Result := LensesIn(Snap);
+  finally
+    Snap.Free;
+  end;
+end;
+
+function TLensCache.LensesIn(Snap: TCISnapshot): TLensResult;
 var
   U: TUnitInfo;
   Map: TPathMap;
   Decl: TBits;
   Names: TList;
-  Own: TStringList;
+  Own: TCounts;                // the paths this text names (upper case, as the map has them)
+  KeyFiles: TExpandedNames;    // the files of the keys expanded
   Users: TList;
   Res: TLensResult;
   This, Target: string;
@@ -552,7 +672,7 @@ var
   begin
     Path := Map.PathAt(S.DeclStart);
     if Path = '' then Exit;
-    Refs := CountOf(Own, Path);
+    Refs := Own.CountOf(Path);
     for J := 0 to Users.Count - 1 do Inc(Refs, CountOf(TLensEntry(Users[J]).Counts, This + '|' + Path));
     if Res.Count = Length(Res.Kinds) then
     begin
@@ -638,17 +758,18 @@ var
   LastIn: Boolean;
 begin
   Result := nil;
-  U := ParseText(FCI, FileName, Source);
+  U := Snap.Parsed;
   Map := TPathMap.Create(U);
-  Decl := DeclPlaces(U, Source);
-  Names := TList.Create;
-  Own := NewCounts;
+  Decl := DeclPlaces(U, Snap.Tokens);
+  Own := TCounts.Create;
+  KeyFiles := TExpandedNames.Create;
   Users := TList.Create;
   Res := TLensResult.Create;
   try
-    if not FCI.NameUses(FileName, Source, 0, Length(Source), Names) then Exit;
-    This := NormName(FileName);
-    Target := UnitOfFile(FileName);
+    Names := Snap.Names;
+    if Names = nil then Exit;
+    This := NormName(Snap.FileName);
+    Target := UnitOfFile(Snap.FileName);
     { this text's places }
     LastKF := #0;
     LastIn := False;
@@ -659,11 +780,12 @@ begin
       if KeyFile(NU.Key) <> LastKF then
       begin
         LastKF := KeyFile(NU.Key);
-        LastIn := (LastKF <> '') and (NormName(LastKF) = This);
+        LastIn := (LastKF <> '') and (UpperCase(KeyFiles.Expand(LastKF)) = This);
       end;
       if not LastIn then Continue;
       Path := Map.PathAt(KeyOffset(NU.Key));
-      if Path <> '' then AddCount(Own, Path);
+      if Path = '' then Continue;
+      Own.Add(Path);
     end;
     { the counted units that use it }
     for I := 0 to FEntries.Count - 1 do
@@ -686,12 +808,10 @@ begin
   finally
     Res.Free;
     Users.Free;
+    KeyFiles.Free;
     Own.Free;
-    FreeObjects(Names);
-    Names.Free;
     Decl.Free;
     Map.Free;
-    U.Free;
   end;
 end;
 

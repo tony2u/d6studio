@@ -18,18 +18,22 @@ unit SdMsgInfo;
 
   The patterns are Delphi's simple regular expressions: "." any character, "*" the one before any
   number of times, "\" the next one as it is, "$" at the end the end of the message; anything
-  else stands for itself. A pattern matches anywhere in the message, letter case aside. }
+  else stands for itself. A pattern matches anywhere in the message, letter case aside. A pattern is
+  tried only on a message that holds the longest run of letters the pattern needs (RequiredText), and
+  a message's explanation is found once (a compile repeats its messages). The view is filled when it
+  is seen: a compile while it is hidden keeps its messages until it shows (Shown). }
 
 interface
 
 uses
-  Windows, SysUtils, Classes, Graphics, Controls, StdCtrls, SdProject;
+  Windows, SysUtils, Classes, Graphics, Controls, StdCtrls, SdProject, SdHash;
 
 type
   TMsgHints = class
   private
     FSections: TStringList;          // section name -> its patterns and explanations (Objects)
     FLoaded: string;                 // the file and its date when it was read
+    FFound: TTextMap;                // kind and message (without its place) -> the pattern's index + 1, nil none
   public
     constructor Create;
     destructor Destroy; override;
@@ -45,13 +49,19 @@ type
   private
     FList: TListBox;
     FHints: TMsgHints;
+    FPending: TStringList;           // the last compile's messages (their kinds the objects) ...
+    FStale: Boolean;                 // ... not listed yet: the view was hidden
     procedure DrawHint(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure HintDblClick(Sender: TObject);
+    procedure Fill;
   public
     constructor Create(AList: TListBox);
     destructor Destroy; override;
-    { the messages of a compile: the ones with an explanation are listed }
+    { the messages of a compile (TCompilerMessage; nil: none): the ones with an explanation are
+      listed - now while the view shows, else when it is shown }
     procedure ShowMessages(List: TList);
+    { the view has become visible: the messages of the last compile listed if they are not }
+    procedure Shown;
     function SelectedText: string;   // message and explanation of the chosen row
     function AllText: string;
     procedure FontChanged;
@@ -63,6 +73,9 @@ function MsgInfoFile: string;
 { D6 Studio's copy of the file (made from Delphi's when there is none), for editing }
 function EditableMsgInfoFile: string;
 function PatternMatches(const Pattern, Text: string): Boolean;
+{ the longest run of characters every text Pattern matches holds, in capitals ('' none): a text without
+  it is no match }
+function RequiredText(const Pattern: string): string;
 
 implementation
 
@@ -70,10 +83,11 @@ uses
   SdSettings, SdDelphiDir, SdUI, SdEncoding, SdEditorPage;
 
 type
-  { a section of the file: its patterns and their explanations, in the file's order }
+  { a section of the file: its patterns and their explanations, in the file's order, and the text
+    each pattern needs (RequiredText) }
   TMsgSection = class
   public
-    Patterns, Texts: TStringList;
+    Patterns, Texts, Needs: TStringList;
     constructor Create;
     destructor Destroy; override;
   end;
@@ -83,10 +97,12 @@ begin
   inherited Create;
   Patterns := TStringList.Create;
   Texts := TStringList.Create;
+  Needs := TStringList.Create;
 end;
 
 destructor TMsgSection.Destroy;
 begin
+  Needs.Free;
   Texts.Free;
   Patterns.Free;
   inherited Destroy;
@@ -174,12 +190,58 @@ begin
   Result := False;
 end;
 
+{ the atoms of the pattern as MatchAt reads them: a run of atoms that each must match one character,
+  each a character of its own (not "." nor the end's "$"), lies in the text as it is; an atom with "*"
+  after it may be missing and ends a run }
+function RequiredText(const Pattern: string): string;
+var
+  I, Next: Integer;
+  C: Char;
+  Lit: Boolean;
+  Run: string;
+
+  procedure EndRun;
+  begin
+    if Length(Run) > Length(Result) then Result := Run;
+    Run := '';
+  end;
+
+begin
+  Result := '';
+  Run := '';
+  I := 1;
+  while I <= Length(Pattern) do
+  begin
+    Lit := (Pattern[I] = '\') and (I < Length(Pattern));
+    if Lit then
+    begin
+      C := Pattern[I + 1];
+      Next := I + 2;
+    end
+    else
+    begin
+      C := Pattern[I];
+      Next := I + 1;
+    end;
+    if (Next <= Length(Pattern)) and (Pattern[Next] = '*') then
+    begin
+      EndRun;
+      Inc(Next);
+    end
+    else if not Lit and ((C = '.') or ((C = '$') and (Next > Length(Pattern)))) then EndRun
+    else Run := Run + UpCase(C);
+    I := Next;
+  end;
+  EndRun;
+end;
+
 { ---------------------------------------------------------------- TMsgHints }
 
 constructor TMsgHints.Create;
 begin
   inherited Create;
   FSections := TStringList.Create;
+  FFound := TTextMap.Create(1024);
 end;
 
 destructor TMsgHints.Destroy;
@@ -188,6 +250,7 @@ var
 begin
   for I := 0 to FSections.Count - 1 do FSections.Objects[I].Free;
   FSections.Free;
+  FFound.Free;
   inherited Destroy;
 end;
 
@@ -204,6 +267,7 @@ begin
   FLoaded := S;
   for I := 0 to FSections.Count - 1 do FSections.Objects[I].Free;
   FSections.Clear;
+  FFound.Clear;
   if not FileExists(F) then Exit;
   L := TStringList.Create;
   try
@@ -229,6 +293,7 @@ begin
       begin
         Cur.Patterns.Add(Copy(S, 1, P - 1));
         Cur.Texts.Add(Copy(S, P + 1, MaxInt));
+        Cur.Needs.Add(RequiredText(Copy(S, 1, P - 1)));
       end;
     end;
   finally
@@ -242,7 +307,8 @@ const
 var
   I, K, P: Integer;
   Sec: TMsgSection;
-  M: string;
+  M, U, Key: string;
+  Found: TObject;
 begin
   Result := '';
   { the message without its "[Error] Unit1.pas(30): " }
@@ -253,12 +319,23 @@ begin
   I := FSections.IndexOf(Names[Kind]);
   if I < 0 then Exit;
   Sec := TMsgSection(FSections.Objects[I]);
+  { the patterns match letter case aside, as the map finds its keys }
+  Key := Names[Kind] + #1 + M;
+  if FFound.Find(Key, Found) then
+  begin
+    if Found <> nil then Result := Sec.Texts[Integer(Found) - 1];
+    Exit;
+  end;
+  U := UpperCase(M);
+  Found := nil;
   for K := 0 to Sec.Patterns.Count - 1 do
-    if PatternMatches(Sec.Patterns[K], M) then
+    if ((Sec.Needs[K] = '') or (Pos(Sec.Needs[K], U) > 0)) and PatternMatches(Sec.Patterns[K], M) then
     begin
       Result := Sec.Texts[K];
-      Exit;
+      Found := TObject(K + 1);
+      Break;
     end;
+  FFound.Add(Key, Found);
 end;
 
 { ---------------------------------------------------------------- TSdMessageHints }
@@ -268,6 +345,7 @@ begin
   inherited Create;
   FList := AList;
   FHints := TMsgHints.Create;
+  FPending := TStringList.Create;
   FList.DoubleBuffered := True;
   FList.OnDrawItem := DrawHint;
   FList.OnDblClick := HintDblClick;
@@ -281,6 +359,7 @@ begin
   for I := 0 to FList.Items.Count - 1 do FList.Items.Objects[I].Free;
   FList.Items.Clear;
   FHints.Free;
+  FPending.Free;
   inherited Destroy;
 end;
 
@@ -299,25 +378,43 @@ procedure TSdMessageHints.ShowMessages(List: TList);
 var
   I: Integer;
   M: TCompilerMessage;
+begin
+  FPending.Clear;
+  if List <> nil then
+    for I := 0 to List.Count - 1 do
+    begin
+      M := TCompilerMessage(List[I]);
+      if M.Kind <> mkInfo then FPending.AddObject(M.Text, TObject(Ord(M.Kind)));
+    end;
+  FStale := True;
+  if (List = nil) or FList.Showing then Fill;
+end;
+
+procedure TSdMessageHints.Shown;
+begin
+  if FStale then Fill;
+end;
+
+procedure TSdMessageHints.Fill;
+var
+  I: Integer;
   R: THintRow;
   H: string;
 begin
-  if List <> nil then FHints.Load;
+  FStale := False;
+  if FPending.Count > 0 then FHints.Load;
   FList.Items.BeginUpdate;
   try
     for I := 0 to FList.Items.Count - 1 do FList.Items.Objects[I].Free;
     FList.Items.Clear;
-    if List <> nil then
-    for I := 0 to List.Count - 1 do
+    for I := 0 to FPending.Count - 1 do
     begin
-      M := TCompilerMessage(List[I]);
-      if M.Kind = mkInfo then Continue;
-      H := FHints.Explain(M.Kind, M.Text);
+      H := FHints.Explain(TMsgKind(Integer(FPending.Objects[I])), FPending[I]);
       if H = '' then Continue;
       R := THintRow.Create;
-      R.Msg := M.Text;
+      R.Msg := FPending[I];
       R.Hint := H;
-      FList.Items.AddObject(M.Text, R);
+      FList.Items.AddObject(FPending[I], R);
     end;
   finally
     FList.Items.EndUpdate;

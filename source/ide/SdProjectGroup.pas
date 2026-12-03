@@ -366,7 +366,7 @@ end;
 { P, a loaded project (nil: none), has FileName as its project file or as one of its units }
 function OwnedBy(P: TSdProject; const FileName: string): Boolean;
 begin
-  Result := (P <> nil) and (FileName <> '') and (SameText(P.FileName, FileName) or (P.FindUnit(FileName) <> nil));
+  Result := (P <> nil) and P.Owns(FileName);
 end;
 
 procedure TSdProjectGroup.OwnersOf(const FileName: string; Owners: TList);

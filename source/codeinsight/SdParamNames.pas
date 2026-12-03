@@ -30,8 +30,10 @@ type
   end;
 
 { the hints in A .. B (offsets, B excluded) of FileName's text Source - of the calls there and of those begun a little
-  before it whose arguments go on into it }
-procedure FindParamNames(CI: TCodeInsight; const FileName, Source: string; A, B: Integer; var Hints: TParamNameHints);
+  before it whose arguments go on into it; Toks - the text's tokens without comments, when the caller has them (a
+  snapshot's; nil: they are made) }
+procedure FindParamNames(CI: TCodeInsight; const FileName, Source: string; A, B: Integer; var Hints: TParamNameHints;
+  Toks: TRawToks = nil);
 
 implementation
 
@@ -62,7 +64,8 @@ begin
   Result := (Length(H.Names) = N) or (Length(H.Names) > N) and (Pos('=', H.Params[N]) > 0);
 end;
 
-procedure FindParamNames(CI: TCodeInsight; const FileName, Source: string; A, B: Integer; var Hints: TParamNameHints);
+procedure FindParamNames(CI: TCodeInsight; const FileName, Source: string; A, B: Integer; var Hints: TParamNameHints;
+  Toks: TRawToks = nil);
 var
   RT: TRawToks;
   K, Close, J, Depth, N, I, H, Fit, Active: Integer;
@@ -85,7 +88,7 @@ var
 
 begin
   Hints.Count := 0;
-  RT := TRawToks.Create(Source, False);
+  if Toks <> nil then RT := Toks else RT := TRawToks.Create(Source, False);
   try
     K := RT.FirstAt(A - CallReach);
     if K < 1 then K := 1;
@@ -154,7 +157,7 @@ begin
       Inc(K);
     end;
   finally
-    RT.Free;
+    if Toks = nil then RT.Free;
   end;
 end;
 

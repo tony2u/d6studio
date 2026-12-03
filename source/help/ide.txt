@@ -235,13 +235,13 @@ If you cancel when D6 Studio asks about modified files as it closes, the update 
 
 @topic modern_rtl
 @title The modernized RTL/VCL
-@keywords modernized RTL/VCL; ModernMan unit; ModernManUtf8 unit; UTF-8 mode; per-monitor DPI awareness; FastMM4
+@keywords modernized RTL/VCL; ModernMan unit; ModernManUtf8 unit; UTF-8 mode; per-monitor DPI awareness; FastMM4; Fastcode routines; NativeContextMenus variable
 @see setup; target_windows; dpi_awareness; modern_header; memory_leaks
 
 Setup patches the installed Delphi 6's RTL and VCL in place, so every program you compile - in D6 Studio, in Delphi 6's own IDE or with dcc32 - uses the modernized units of Delphi 6's `Lib`. MODERNIZATION.md, in Delphi 6's `Bin`, describes them in full: every feature, its switches and what to know.
 
 # What your programs get
-- **Compatibility.** Existing code, DCUs and component packages compile and link as before; the patched runtime packages keep every export of Borland's. Most new behaviour has a global switch back to Delphi 6's (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
+- **Compatibility.** Existing code, DCUs and component packages compile and link as before; the patched runtime packages keep every export of Borland's. Most new behaviour has a global switch back to Delphi 6's (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`, `NativeContextMenus` ...).
 - **A current manifest.** `ModernMan` in the program's uses clause, in place of `XPMan`, gives it Common Controls 6, Windows Vista to 11 compatibility, per-monitor V2 DPI awareness, long paths and `asInvoker`; `ModernManUtf8` adds UTF-8 as the code page. D6 Studio gives a program this manifest itself from its project options, so there the units are needed only by a program that is also built elsewhere.
 - **Unicode through UTF-8.** In UTF-8 mode `string` holds UTF-8, so any character works in the VCL, file names, the clipboard, sorting and formatting.
 - **Per-monitor DPI.** Forms, fonts, controls, image lists, glyphs and theme parts scale to the monitor and again when moved. An image list can be given images drawn at larger sizes.
@@ -249,6 +249,7 @@ Setup patches the installed Delphi 6's RTL and VCL in place, so every program yo
 - **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work area.
 - **Windows API.** Delphi 6's broken bindings fixed, the Vista to 11 additions in the existing API units, and new units such as `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2` and `BCrypt`.
 - **FastMM4** is the memory manager, with leak reports. See [[memory_leaks]].
+- **Faster routines.** `Move`, `FillChar`, `Pos` and the string routines of `SysUtils` are the Fastcode project's, chosen for the processor when the program starts; message dispatch and the finalization of records are faster. Long-known Delphi 6 bugs are fixed: `Abort` called from code that keeps data in `EBP`, the context menu of an edit hidden by a parent's `PopupMenu`, grids that flicker, `TDateTimePicker.Checked`, and others.
 
 # In Delphi 6's IDE
 Delphi 6's IDE writes no manifest. A program built there gets the current one only from `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a monitor above 100 % and runs in the system code page. Delphi 6's IDE keeps sources in the system code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out wrong there.
@@ -771,6 +772,6 @@ Choose Help|About to display the About D6 Studio dialog box. It shows:
 - D6 Studio's version, its copyright and its license, the MIT License;
 - the address of its GitHub repository - click it to open the page in your browser;
 - the version of Windows, the folder of the Delphi 6 that D6 Studio works with, and the code page D6 Studio runs in;
-- the licenses of the parts made by others: Scintilla and Lexilla, FastMM4, the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer.
+- the licenses of the parts made by others: Scintilla and Lexilla, FastMM4, the Fastcode project's routines (FastMove and the Fastcode Libraries), the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer.
 
 Choose OK to close it.

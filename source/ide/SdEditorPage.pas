@@ -175,6 +175,8 @@ type
     procedure DesignerModified; override;
     procedure ComponentAdded(C: TComponent); override;
     procedure ComponentRemoved(const AName: string); override;
+    procedure ComponentsAdded(List: TList); override;
+    procedure ComponentsRemoved(Names: TStrings); override;
     procedure ComponentRenamed(const OldName, NewName: string); override;
     procedure RootRenamed(const OldName, NewName, OldClass, NewClass: string); override;
     function MethodExists(const AName: string): Boolean; override;
@@ -291,9 +293,11 @@ type
     FFormClass: string;
     FFormModified: Boolean;
     FFormNew: Boolean;               // a new page's form: written at the first save, not modified (Delphi 7's form editor)
-    { the units of the components placed on the form, Name=Unit: Delphi 7's designer puts them into the
-      uses clause when the module is saved or compiled (AddPlacedUnits), not as they are placed }
+    { the units of the components placed on the form: Delphi 7's designer puts them into the uses clause
+      when the module is saved or compiled (AddPlacedUnits), not as they are placed. Sorted by the
+      component's name, each with its TPlacedUnit (the unit, the order it was placed in: FPlacedSeq) }
     FPlacedUnits: TStringList;
+    FPlacedSeq: Integer;
     FEncodingChanged: Boolean;    // converted to another encoding, not saved yet
     FDesignFailed: Boolean;
     FFormTextPage: TEditorPage;  // View as Text: the page that shows this unit's form as text
@@ -318,7 +322,7 @@ type
     FDoc: TDocComment;                 // ... and it
     FErrorCount: Integer;
     FErrorsVersion: Integer;           // ... the text they were found in (-1: none)
-    FErrorsGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
+    FErrorsGen: Integer;               // ... the declarations of every page then (PagesDeclGen)
     FErrorsStamp: Integer;             // a new number for every new list of errors (ErrorsStampGen)
     FUnused: TUnusedResult;            // Error Insight's hints: code nothing uses (SdUnused; nil none)
     FInspect: TInspectResult;          // Error Insight's warnings: the code inspections (SdInspect; nil none) ...
@@ -330,14 +334,14 @@ type
     FLensPlace: Integer;               // ... Editor Options' Code Lens position they were shown with
     FValuesShown: Boolean;             // the values of a stop at the lines' ends (ShowDebugValues)
     FOverrideVersion: Integer;         // the override markers: the text they were found in (-1: none) ...
-    FOverrideGen: Integer;             // ... the texts of every page then (ErrorInsightGen)
+    FOverrideGen: Integer;             // ... the declarations of every page then (PagesDeclGen)
     FOverridesShown: Boolean;          // ... some are shown
     FCoverageGen: Integer;             // the Test Explorer's coverage shown: its run (ShowCoverage)
     FStaleCoverage: Integer;           // ... the run whose coverage went with an edit (0: none)
     FPeek: TSciPeek;                   // Peek Definition: the definition shown under a line of the code (nil: none)
     FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
     FPeekOpened: Boolean;              // ... that page was opened for it, not shown since
-    FUnusedGen: Integer;               // ... the texts of every page then (ErrorInsightGen)
+    FUnusedGen: Integer;               // ... the declarations of every page then (PagesDeclGen)
     FSpell: TCIErrors;                 // the misspelled words of the last check (SdSpell; SpellTimerTick) ...
     FSpellCount: Integer;
     FSpellVersion: Integer;            // ... the text they were found in (-1: none)
@@ -348,6 +352,12 @@ type
     FSpellCheckGen: Integer;           // ... SdSpell.SpellGen at its start
     FSpellCheckKey: string;            // ... the Spelling page's switches then
     FSpellViewShown: Boolean;          // ... the findings in view are shown
+    FSnapshot: TCISnapshot;            // what the passes over the text share (Snapshot; nil none) ...
+    FSnapshotVersion: Integer;         // ... the text it is of
+    FSnapshotGen: Integer;             // ... the declarations of every page then (PagesDeclGen)
+    FDeclHash: Cardinal;               // the text's declarations as PagesDeclGen took them last (TakeDeclHash) ...
+    FDeclHashKnown: Boolean;           // ... taken
+    FSerial: Integer;                  // the page's number, never another page's (PageSerials)
     { the text's changes are counted (SCN_MODIFIED): the completion list and the parameter hint
       are refreshed once for each change of the text or the caret, not again for the same state }
     FTextVersion: Integer;
@@ -358,7 +368,8 @@ type
     FFileStamp: TSdFileStamp;    // the file as it was read or written (an outside change)
     FUndo: TDesignUndo;          // the designer's undo and redo
     FUndoBusy: Boolean;          // ... a step is being taken back or made again
-    FStepPosted: Boolean;        // ... CM_SD_DESIGNSTEP is on its way
+    FStepPosted: Boolean;        // ... CM_SD_DESIGNSTEP is on its way (or FStepTimer waits)
+    FStepTimer: TTimer;          // ... the step waits for an arrow key held in the designer to be let go
     FTabMarked: Boolean;         // its file tab shows the modified mark
     FMarked: Boolean;            // modified without a change (MarkModified) until it is saved
     FFileSystem: string;         // an expert's file system the file is read and written through ('' the disk)
@@ -393,13 +404,16 @@ type
     procedure EditorViewApplied(Sender: TObject);
     procedure NamesChanged;
     function NamesWanted: Boolean;
-    procedure FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc);
+    procedure FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
+      Outside: TViewRangeProc);
     function ParamNamesWanted: Boolean;
     function CodeInsightOn: Boolean;
     procedure ShowParamNames(FromPos, ToPos: Integer);
     procedure ClearParamNames;
     procedure ErrorsChanged;
     function ErrorsWanted: Boolean;
+    function Snapshot: TCISnapshot;
+    function TakeDeclHash: Boolean;
     procedure TakeErrors(const Source: string);
     procedure UnusedWanted(Notify: Boolean);
     procedure ProblemsChanged;
@@ -415,7 +429,7 @@ type
     procedure OverridesWanted;
     procedure ClearOverrideMarks;
     function OverrideNoteAt(Line: Integer): string;
-    function TakeLenses(const Source: string): Boolean;
+    function TakeLenses: Boolean;
     function LensLine(I: Integer): Integer;
     function LensAtEnd(I: Integer): Boolean;
     procedure ShowLenses;
@@ -486,6 +500,7 @@ type
     procedure CommitDesignStep;
     procedure TakeDesignStep(Back: Boolean);
     procedure CMDesignStep(var Message: TMessage); message CM_SD_DESIGNSTEP;
+    procedure StepTimerTick(Sender: TObject);
     procedure CMCodeInsight(var Message: TMessage); message CM_SD_CODEINSIGHT;
     procedure CMVisibleChanged(var Message: TMessage); message CM_VISIBLECHANGED;
     procedure WMWindowPosChanged(var Message: TWMWindowPosChanged); message WM_WINDOWPOSCHANGED;
@@ -522,8 +537,14 @@ type
     { the units of the components placed since the last save that are on the form still, into the
       uses clause (one undo step): before the module is saved or compiled }
     procedure AddPlacedUnits;
-    { ... those units, added to Units (code insight counts them in the unit's scope already) }
+    { ... those units, each once in the order their first component was placed, added to Units (code
+      insight counts them in the unit's scope already) }
     procedure PlacedUnitNames(Units: TStrings);
+    { the component named CompName placed, its class from unit UnitName; ... renamed; all forgotten
+      (FPlacedUnits) }
+    procedure PlaceUnit(const CompName, UnitName: string);
+    procedure RenamePlacedUnit(const OldName, NewName: string);
+    procedure ClearPlacedUnits;
     procedure DetachFormText;
     function FormFileName: string;                  // the unit's form file
     property FormOwner: TEditorPage read FFormOwner;
@@ -705,6 +726,8 @@ type
     property FileSystem: string read FFileSystem write SetFileSystem;
     property FileStamp: TSdFileStamp read FFileStamp;  // the file as it was read or last written
     property TextVersion: Integer read FTextVersion;   // goes up with every change of the text
+    { a number of its own: no other page of the session has it (a stamp of its text with TextVersion) }
+    property Serial: Integer read FSerial;
     { Error Insight: the errors of the text as last checked (code insight's Diagnose, in the text's
       order; their places then - the editor's marks move with the text: Editor.ErrorAt), their number,
       a number no other list of any page has had (0: none yet) }
@@ -804,6 +827,11 @@ function IsInheritedDfm(const Dfm: string): Boolean;
 { a number that goes up with every change of a page's text: what was made of the open files' texts is current while
   it stays }
 function PagesTextGen: Integer;
+{ ... that goes up only when an edit changed a page's declarations - its text outside its routines' bodies, or the
+  lines of a body (DeclarationsHash) -, or a page changed since its file was read closed: what was made of the other
+  units' interfaces and declarations (Error Insight, the override markers' model) is current while it stays. Skip: a
+  page whose own edits are left for a later call (its own passes follow its text by its version) }
+function PagesDeclGen(Skip: TEditorPage = nil): Integer;
 
 { Text below is editor text (the encoding of a file that is not open: SdSettings.FileEncoding).
   A file has been written as Bytes in E: E is remembered when the bytes alone would read as
@@ -844,7 +872,7 @@ implementation
 uses
   Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
   SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix, SdDelphiDir,
-  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy;
+  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy, SdHash;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -852,6 +880,8 @@ const
     MB on Delphi 7's largest units -, so up to ~150 ms here; the block structure's limit }
   MaxNamesText = 8 * 1024 * 1024;
   NameViewMargin = 40;             // the lines above and below the view whose names are coloured too
+  ParamHintTextPause = 200;        // the parameter hint asked again this long after the text's last change (ms) ...
+  ParamHintCaretPause = 100;       // ... and after the caret's last move
   { a name's kind (code insight's) as the element of the editor's colours }
   KindElements: array[TCIKind] of TEditorElement = (
     eeIdentifier, eeIdentifier,                       // ckUnknown, ckKeyword
@@ -1139,6 +1169,27 @@ begin
   Result := ErrorInsightGen;
 end;
 
+var
+  { PagesDeclGen's number, and the pages edited since it was worked out last }
+  DeclsGen: Integer = 0;
+  DeclPages: TList = nil;
+  { the last page's serial number (TEditorPage.Serial) }
+  PageSerials: Integer = 0;
+
+function PagesDeclGen(Skip: TEditorPage = nil): Integer;
+var
+  I: Integer;
+begin
+  if DeclPages <> nil then
+    for I := DeclPages.Count - 1 downto 0 do
+      if DeclPages[I] <> Skip then
+      begin
+        if TEditorPage(DeclPages[I]).TakeDeclHash then Inc(DeclsGen);
+        DeclPages.Delete(I);
+      end;
+  Result := DeclsGen;
+end;
+
 procedure TIDEServices.PageEdited(Page: TEditorPage; Position, LinesAdded: Integer);
 begin
 end;
@@ -1292,51 +1343,84 @@ end;
 
 procedure TPageBridge.ComponentAdded(C: TComponent);
 var
-  Src, Old, U: string;
+  L: TList;
 begin
-  Src := FPage.GetSource;
-  Old := Src;
-  FSAddField(Src, FPage.FFormClass, C.Name, C.ClassName);
-  { a placed frame: the designer made its class (no unit of its own) - the unit is the project's
-    that declares it }
-  if csInline in C.ComponentState then
-  begin
-    if IDE <> nil then U := IDE.FormUnitName(FPage, C.ClassName) else U := '';
-  end
-  else
-    U := ClassUnitName(C.ClassType);
-  if U <> '' then
-  begin
-    if FPage.FPlacedUnits = nil then FPage.FPlacedUnits := TStringList.Create;
-    FPage.FPlacedUnits.Values[C.Name] := U;
+  L := OnePointer(C);
+  try
+    ComponentsAdded(L);
+  finally
+    L.Free;
   end;
-  FPage.SourceEdit(Src, Old, True);
 end;
 
 procedure TPageBridge.ComponentRemoved(const AName: string);
+var
+  L: TStringList;
+begin
+  L := OneString(AName);
+  try
+    ComponentsRemoved(L);
+  finally
+    L.Free;
+  end;
+end;
+
+{ their fields in one edit of the unit (one undo step of the code editor's), their units remembered }
+procedure TPageBridge.ComponentsAdded(List: TList);
+var
+  Src, Old, U: string;
+  Names, Types: TStringList;
+  C: TComponent;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  Types := TStringList.Create;
+  try
+    for I := 0 to List.Count - 1 do
+    begin
+      C := TComponent(List[I]);
+      if C = nil then Continue;      // gone meanwhile
+      Names.Add(C.Name);
+      Types.Add(C.ClassName);
+      { a placed frame: the designer made its class (no unit of its own) - the unit is the project's
+        that declares it }
+      if csInline in C.ComponentState then
+      begin
+        if IDE <> nil then U := IDE.FormUnitName(FPage, C.ClassName) else U := '';
+      end
+      else
+        U := ClassUnitName(C.ClassType);
+      if U <> '' then FPage.PlaceUnit(C.Name, U);
+    end;
+    Src := FPage.GetSource;
+    Old := Src;
+    FSAddFields(Src, FPage.FFormClass, Names, Types);
+    FPage.SourceEdit(Src, Old, True);
+  finally
+    Types.Free;
+    Names.Free;
+  end;
+end;
+
+procedure TPageBridge.ComponentsRemoved(Names: TStrings);
 var
   Src, Old: string;
 begin
   Src := FPage.GetSource;
   Old := Src;
-  FSRemoveField(Src, FPage.FFormClass, AName);
+  FSRemoveFields(Src, FPage.FFormClass, Names);
   FPage.SourceEdit(Src, Old, True);
 end;
 
 procedure TPageBridge.ComponentRenamed(const OldName, NewName: string);
 var
   Src, Old: string;
-  I: Integer;
 begin
   Src := FPage.GetSource;
   Old := Src;
   FSRenameField(Src, FPage.FFormClass, OldName, NewName);
   FPage.SourceEdit(Src, Old, True);
-  if FPage.FPlacedUnits <> nil then
-  begin
-    I := FPage.FPlacedUnits.IndexOfName(OldName);
-    if I >= 0 then FPage.FPlacedUnits[I] := NewName + '=' + ValueFromIndex(FPage.FPlacedUnits, I);
-  end;
+  FPage.RenamePlacedUnit(OldName, NewName);
   if IDE <> nil then IDE.ComponentRenamed(FPage, OldName, NewName);
 end;
 
@@ -1533,6 +1617,8 @@ var
   K: TPageViewKind;
 begin
   inherited Create(AOwner);
+  Inc(PageSerials);
+  FSerial := PageSerials;
   ControlStyle := ControlStyle - [csAcceptsControls] + [csOpaque];
   FBridge := TPageBridge.Create;
   FBridge.FPage := Self;
@@ -1615,11 +1701,17 @@ begin
   FBridge.Free;
   FUndo.Free;
   FRootExtra.Free;
+  ClearPlacedUnits;
   FPlacedUnits.Free;
   FUnused.Free;
   FInspect.Free;
   FLenses.Free;
   FSpellCheck.Free;
+  FreeAndNil(FSnapshot);
+  { its declarations' change not taken yet, or a text code insight read in place of the file's: going, the other
+    pages' passes are made again }
+  if ((DeclPages <> nil) and (DeclPages.Remove(Self) >= 0)) or ((FEditor <> nil) and IsUnitFile and SourceModified) then
+    Inc(DeclsGen);
   { the views first, each with its control: the History tab must ask its host nothing then }
   for K := Low(TPageViewKind) to High(TPageViewKind) do FreeAndNil(FViews[K]);
   inherited;
@@ -1647,6 +1739,8 @@ procedure TEditorPage.CMVisibleChanged(var Message: TMessage);
 begin
   inherited;
   if FSlot <> nil then FSlot.Changed;
+  { a page not shown makes no passes: what they shared goes }
+  if not Visible then FreeAndNil(FSnapshot);
 end;
 
 procedure TEditorPage.WMWindowPosChanged(var Message: TWMWindowPosChanged);
@@ -1895,8 +1989,29 @@ begin
   PostMessage(Handle, CM_SD_DESIGNSTEP, 0, 0);
 end;
 
+{ the step ends - unless an arrow key that moves or sizes the selection is held: its repeats are one
+  step (and the form is written as text once, not at every repeat), which ends when it is let go }
 procedure TEditorPage.CMDesignStep(var Message: TMessage);
 begin
+  if (FDesigner <> nil) and FDesigner.StepHeld then
+  begin
+    if FStepTimer = nil then
+    begin
+      FStepTimer := TTimer.Create(Self);
+      FStepTimer.Interval := 100;
+      FStepTimer.OnTimer := StepTimerTick;
+    end;
+    FStepTimer.Enabled := True;
+    Exit;
+  end;
+  FStepPosted := False;
+  CommitDesignStep;
+end;
+
+procedure TEditorPage.StepTimerTick(Sender: TObject);
+begin
+  if (FDesigner <> nil) and FDesigner.StepHeld then Exit;
+  FStepTimer.Enabled := False;
   FStepPosted := False;
   CommitDesignStep;
 end;
@@ -2213,9 +2328,7 @@ function ReadSourceFile(const FileName: string; out E: TSdEncoding): string;
 var
   Bytes: string;
 begin
-  Bytes := ReadFileU(FileName);
-  E := FileEncoding(FileName, Bytes);
-  Result := DecodeFile(Bytes, E, False);
+  Result := ReadSourceBytes(FileName, E, Bytes);
 end;
 
 function ReadSourceFileAs(const FileName: string; const E: TSdEncoding): string;
@@ -2591,16 +2704,94 @@ begin
   if FFormTextPage.FEditor.Modified then FFormModified := True;
 end;
 
-procedure TEditorPage.PlacedUnitNames(Units: TStrings);
+type
+  { a component placed on the form (FPlacedUnits): the unit its class comes from, and when it was placed }
+  TPlacedUnit = class
+  public
+    Seq: Integer;
+    UnitName: string;
+  end;
+
+function ComparePlacedSeq(Item1, Item2: Pointer): Integer;
+begin
+  Result := TPlacedUnit(Item1).Seq - TPlacedUnit(Item2).Seq;
+end;
+
+procedure TEditorPage.PlaceUnit(const CompName, UnitName: string);
 var
   I: Integer;
-  Root: TComponent;
+  P: TPlacedUnit;
+begin
+  if FPlacedUnits = nil then
+  begin
+    FPlacedUnits := TStringList.Create;
+    FPlacedUnits.Sorted := True;
+  end;
+  { a name placed before (its component went since) keeps its place in the order }
+  if FPlacedUnits.Find(CompName, I) then
+    TPlacedUnit(FPlacedUnits.Objects[I]).UnitName := UnitName
+  else
+  begin
+    P := TPlacedUnit.Create;
+    P.Seq := FPlacedSeq;
+    Inc(FPlacedSeq);
+    P.UnitName := UnitName;
+    FPlacedUnits.AddObject(CompName, P);
+  end;
+end;
+
+procedure TEditorPage.RenamePlacedUnit(const OldName, NewName: string);
+var
+  I, K: Integer;
+  P: TPlacedUnit;
+begin
+  if (FPlacedUnits = nil) or not FPlacedUnits.Find(OldName, I) then Exit;
+  P := TPlacedUnit(FPlacedUnits.Objects[I]);
+  FPlacedUnits.Delete(I);
+  { the entry of a component that had the new name before goes: the name is this one's now }
+  if FPlacedUnits.Find(NewName, K) then
+  begin
+    FPlacedUnits.Objects[K].Free;
+    FPlacedUnits.Delete(K);
+  end;
+  FPlacedUnits.AddObject(NewName, P);
+end;
+
+procedure TEditorPage.ClearPlacedUnits;
+var
+  I: Integer;
 begin
   if FPlacedUnits = nil then Exit;
+  for I := 0 to FPlacedUnits.Count - 1 do FPlacedUnits.Objects[I].Free;
+  FPlacedUnits.Clear;
+end;
+
+{ the components on the form found by one pass over them (each looked up by name), their units in the
+  order the components were placed, each once }
+procedure TEditorPage.PlacedUnitNames(Units: TStrings);
+var
+  I, K: Integer;
+  Root: TComponent;
+  L: TList;
+  Seen: TTextMap;
+begin
+  if (FPlacedUnits = nil) or (FPlacedUnits.Count = 0) then Exit;
   if FDesigner <> nil then Root := FDesigner.Root else Root := nil;
-  for I := 0 to FPlacedUnits.Count - 1 do
-    if (Root = nil) or (Root.FindComponent(FPlacedUnits.Names[I]) <> nil) then
-      Units.Add(ValueFromIndex(FPlacedUnits, I));
+  L := TList.Create;
+  Seen := TTextMap.Create;
+  try
+    if Root = nil then
+      for I := 0 to FPlacedUnits.Count - 1 do L.Add(FPlacedUnits.Objects[I])
+    else
+      for I := 0 to Root.ComponentCount - 1 do
+        if FPlacedUnits.Find(Root.Components[I].Name, K) then L.Add(FPlacedUnits.Objects[K]);
+    L.Sort(ComparePlacedSeq);
+    for I := 0 to L.Count - 1 do
+      if Seen.Add(TPlacedUnit(L[I]).UnitName) then Units.Add(TPlacedUnit(L[I]).UnitName);
+  finally
+    Seen.Free;
+    L.Free;
+  end;
 end;
 
 procedure TEditorPage.AddPlacedUnits;
@@ -2619,7 +2810,7 @@ begin
   finally
     Units.Free;
   end;
-  FPlacedUnits.Clear;
+  ClearPlacedUnits;
   if Src <> Old then SourceEdit(Src, Old);
 end;
 function TEditorPage.ApplyFormText: Boolean;
@@ -3888,16 +4079,16 @@ begin
     if IDE <> nil then IDE.CIChanged(Self);
     IdentCaretMoved;
     UpdateQuickFixMark;
-    { the parameter hint: a changed text at once (it stays under the caret while typing), a
-      caret that only moved after a pause (a key held down moves it many times) }
-    if (ParamHint <> nil) and ParamHint.Showing then
-      if FHintVersion <> FTextVersion then
-        UpdateParamHint(False)
-      else if FHintCaret <> FEditor.CaretPos then
-      begin
-        HintTimer.Enabled := False;
-        HintTimer.Enabled := True;
-      end;
+    { the parameter hint: asked again after a pause of the text or of the caret (keys typed in a row or held down
+      ask once; '(', ',' and ')' ask at once, EditorCharAdded) }
+    if (ParamHint <> nil) and ParamHint.Showing and
+      ((FHintVersion <> FTextVersion) or (FHintCaret <> FEditor.CaretPos)) then
+    begin
+      HintTimer.Enabled := False;
+      if FHintVersion <> FTextVersion then HintTimer.Interval := ParamHintTextPause
+      else HintTimer.Interval := ParamHintCaretPause;
+      HintTimer.Enabled := True;
+    end;
   end;
   if (Updated and (SC_UPDATE_V_SCROLL or SC_UPDATE_H_SCROLL)) <> 0 then CloseCodePopups;
   if (Updated and SC_UPDATE_V_SCROLL) <> 0 then NamesChanged;
@@ -3960,15 +4151,19 @@ procedure TEditorPage.NameTimerTick(Sender: TObject);
 begin
   NameTimer.Enabled := False;
   if not FEditor.Shown then Exit;
-  FollowView(FNamesPass, NamesWanted, ColourNames, FEditor.ClearNameKinds);
-  FollowView(FParamsPass, ParamNamesWanted, ShowParamNames, ClearParamNames);
+  FollowView(FNamesPass, NamesWanted, ColourNames, FEditor.ClearNameKinds, FEditor.ClearNameKindsOutside);
+  FollowView(FParamsPass, ParamNamesWanted, ShowParamNames, ClearParamNames, nil);
 end;
 
 { a pass over the lines in view and NameViewMargin lines around them: Fill of them - of the same text only the lines
-  not done yet -; not Wanted: Clear of what it did }
-procedure TEditorPage.FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc);
+  not done yet -; not Wanted: Clear of what it did. Another text: Outside (nil: none) of what lies further than a few
+  times the view's size from it - of what was done for texts before, what the lexer restyles keeps that little }
+procedure TEditorPage.FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
+  Outside: TViewRangeProc);
+const
+  KeptViews = 4;     // the views' sizes kept on either side
 var
-  A, B: Integer;
+  A, B, Keep: Integer;
 begin
   if not Wanted then
   begin
@@ -3980,6 +4175,11 @@ begin
   if (Pass.Version <> FTextVersion) or (B < Pass.FromPos) or (A > Pass.ToPos) then
   begin
     { another text, or far from what was done: this part alone }
+    if Assigned(Outside) and (Pass.Version >= 0) and (Pass.Version <> FTextVersion) then
+    begin
+      Keep := KeptViews * (B - A);
+      if A > Keep then Outside(A - Keep, B + Keep) else Outside(0, B + Keep);
+    end;
     Fill(A, B);
     Pass.FromPos := A;
     Pass.ToPos := B;
@@ -4012,8 +4212,10 @@ end;
 procedure TEditorPage.ShowParamNames(FromPos, ToPos: Integer);
 var
   H: TParamNameHints;
+  S: TCISnapshot;
 begin
-  FindParamNames(IDE.CodeInsight, FFileName, GetSource, FromPos, ToPos, H);
+  S := Snapshot;
+  FindParamNames(IDE.CodeInsight, FFileName, S.Source, FromPos, ToPos, H, S.Tokens);
   FEditor.ShowParamNames(FromPos, ToPos, H.Positions, H.Names, H.Count);
 end;
 
@@ -4246,14 +4448,70 @@ begin
   Result := EditorOptions.ErrorInsight and IsUnitFile and CodeInsightOn;
 end;
 
+{ what the passes over the page's text share - its parse, tokens, block structure and names (TCISnapshot) -: made
+  again when the text, or the declarations of another page's text that code insight reads with it (PagesDeclGen),
+  changed }
+function TEditorPage.Snapshot: TCISnapshot;
+var
+  Gen: Integer;
+begin
+  if (FSnapshot <> nil) and ((FSnapshotVersion <> FTextVersion) or (FSnapshot.FileName <> FFileName)) then
+    FreeAndNil(FSnapshot);
+  { the other pages' declarations: the page's own edits stay for a later call (nothing parsed for them here) }
+  Gen := PagesDeclGen(Self);
+  if FSnapshot = nil then
+  begin
+    FSnapshot := TCISnapshot.Create(IDE.CodeInsight, FFileName, GetSource);
+    FSnapshotVersion := FTextVersion;
+    FSnapshotGen := Gen;
+  end
+  else if FSnapshotGen <> Gen then
+  begin
+    { another page's declarations changed: the names are resolved again (the parse and the tokens are the text's) }
+    FSnapshot.ForgetNames;
+    FSnapshotGen := Gen;
+  end;
+  Result := FSnapshot;
+end;
+
+{ the hash of the text's declarations now (DeclarationsHash) taken in place of the one taken before: True when it
+  differs, or none was taken - or the text is none code insight reads as a unit's, whose every change counts }
+function TEditorPage.TakeDeclHash: Boolean;
+var
+  H: Cardinal;
+  S: TCISnapshot;
+begin
+  Result := True;
+  if not (IsUnitFile and CodeInsightOn) then
+  begin
+    FDeclHashKnown := False;
+    Exit;
+  end;
+  { the snapshot of the text, else one made for it alone (a page not shown keeps none) }
+  if (FSnapshot <> nil) and (FSnapshotVersion = FTextVersion) and (FSnapshot.FileName = FFileName) then
+    H := FSnapshot.DeclHash
+  else
+  begin
+    S := TCISnapshot.Create(IDE.CodeInsight, FFileName, GetSource);
+    try
+      H := S.DeclHash;
+    finally
+      S.Free;
+    end;
+  end;
+  Result := not FDeclHashKnown or (H <> FDeclHash);
+  FDeclHash := H;
+  FDeclHashKnown := True;
+end;
+
 { a Pascal text code insight reads: not larger than its passes over the lines in view take (MaxNamesText) }
 function TEditorPage.CodeInsightOn: Boolean;
 begin
   Result := IsPascal and (FEditor.TextLength <= MaxNamesText) and (IDE <> nil) and (IDE.CodeInsight <> nil);
 end;
 
-{ the page shown: its errors, when its text or another page's changed since its last check - every
-  page's text counts, as code insight reads the open files' texts (ErrorInsightGen) }
+{ the page shown: its errors, when its text or another page's declarations changed since its last check - code
+  insight reads the open files' texts, of another unit what its routines' bodies do not hold (PagesDeclGen) }
 procedure TEditorPage.ErrorTimerTick(Sender: TObject);
 var
   Source: string;
@@ -4262,17 +4520,17 @@ begin
   if ErrorsWanted then
   begin
     if not FEditor.Shown then Exit;
-    if (FErrorsVersion = FTextVersion) and (FErrorsGen = ErrorInsightGen) then
+    if (FErrorsVersion = FTextVersion) and (FErrorsGen = PagesDeclGen(Self)) then
     begin
       UnusedWanted(True);      // the options may have changed
       LensWanted;
       OverridesWanted;
       Exit;
     end;
-    Source := GetSource;
+    Source := Snapshot.Source;
     IDE.CodeInsight.Diagnose(FFileName, Source, FErrors, FErrorCount);   // none when it cannot check
     FErrorsVersion := FTextVersion;
-    FErrorsGen := ErrorInsightGen;
+    FErrorsGen := PagesDeclGen(Self);
   end
   else
   begin
@@ -4306,7 +4564,7 @@ begin
   if ErrorsWanted and (EditorOptions.FadeUnused or EditorOptions.Inspections) and (FErrorsVersion = FTextVersion) and
     (FErrorCount = 0) then
   begin
-    if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> ErrorInsightGen) or
+    if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> PagesDeclGen(Self)) or
       ((FUnused <> nil) <> EditorOptions.FadeUnused) or ((FInspect <> nil) <> EditorOptions.Inspections) or
       ((FInspect <> nil) and (FInspectOff <> EditorOptions.InspectionsOff)) then
       UnusedTimer.Enabled := True;
@@ -4320,25 +4578,23 @@ end;
 
 procedure TEditorPage.UnusedTimerTick(Sender: TObject);
 var
-  Source: string;
   R: TUnusedResult;
 begin
   UnusedTimer.Enabled := False;
   if not ErrorsWanted or not (EditorOptions.FadeUnused or EditorOptions.Inspections) or not FEditor.Shown or
     (FErrorsVersion <> FTextVersion) or (FErrorCount > 0) then Exit;
-  Source := GetSource;
   { Delphi's own units are left alone: nil when code insight cannot read it }
   R := nil;
-  if EditorOptions.FadeUnused then R := FindUnused(IDE.CodeInsight, FFileName, Source, nil, DelphiRoot);
+  if EditorOptions.FadeUnused then R := FindUnusedIn(Snapshot, nil, DelphiRoot);
   FUnused.Free;
   FUnused := R;
   FInspect.Free;
   FInspect := nil;
   if EditorOptions.Inspections then
-    FInspect := Inspect(IDE.CodeInsight, FFileName, Source, InspectionsFromText(EditorOptions.InspectionsOff));
+    FInspect := InspectIn(Snapshot, InspectionsFromText(EditorOptions.InspectionsOff));
   FInspectOff := EditorOptions.InspectionsOff;
   FUnusedVersion := FTextVersion;
-  FUnusedGen := ErrorInsightGen;
+  FUnusedGen := PagesDeclGen(Self);
   ShowUnused;
   ProblemsChanged;
 end;
@@ -4408,15 +4664,15 @@ begin
     Exit;
   end;
   FLensGen := ErrorInsightGen;
-  if not TakeLenses(GetSource) then FLensVersion := FTextVersion;   // not read: the lenses of before stay
+  if not TakeLenses then FLensVersion := FTextVersion;   // not read: the lenses of before stay
 end;
 
-{ the lenses of the text Source (the page's now) shown in place of those of before; False: it could not be read }
-function TEditorPage.TakeLenses(const Source: string): Boolean;
+{ the lenses of the page's text now shown in place of those of before; False: it could not be read }
+function TEditorPage.TakeLenses: Boolean;
 var
   R: TLensResult;
 begin
-  R := IDE.LensCache.Lenses(FFileName, Source);
+  R := IDE.LensCache.LensesIn(Snapshot);
   Result := R <> nil;
   if not Result then Exit;
   FLenses.Free;
@@ -4434,7 +4690,7 @@ begin
   if ErrorsWanted and EditorOptions.OverrideMarks then
   begin
     if (FErrorsVersion = FTextVersion) and (FErrorCount = 0) and
-      ((FOverrideVersion <> FTextVersion) or (FOverrideGen <> ErrorInsightGen)) then OverrideTimer.Enabled := True;
+      ((FOverrideVersion <> FTextVersion) or (FOverrideGen <> PagesDeclGen(Self))) then OverrideTimer.Enabled := True;
   end
   else
     ClearOverrideMarks;
@@ -4466,7 +4722,7 @@ begin
   for I := 0 to N - 1 do FEditor.MarkerAdd(Marks[I].Line - 1, MK_OVERRIDE);
   FOverridesShown := N > 0;
   FOverrideVersion := FTextVersion;
-  FOverrideGen := ErrorInsightGen;
+  FOverrideGen := PagesDeclGen(Self);
 end;
 
 procedure TEditorPage.ClearOverrideMarks;
@@ -4759,7 +5015,7 @@ begin
   if (FLenses = nil) or (C = nil) or (IDE.CodeInsight = nil) then Exit;
   Source := GetSource;
   { the text changed since: its declarations' places now }
-  if (FLensVersion <> FTextVersion) and not TakeLenses(Source) then Exit;
+  if (FLensVersion <> FTextVersion) and not TakeLenses then Exit;
   Files := TStringList.Create;
   Places := TList.Create;
   Screen.Cursor := crHourGlass;
@@ -4859,7 +5115,7 @@ begin
   Decls := TList.Create;
   try
     if not (IsPascal and (FEditor.TextLength <= MaxIdentText) and (IDE <> nil) and (IDE.CodeInsight <> nil) and
-      IDE.CodeInsight.SymbolOccurrences(FFileName, GetSource, FEditor.CaretPos, Places, Decls)) then
+      IDE.CodeInsight.SymbolOccurrences(FFileName, Snapshot.Source, FEditor.CaretPos, Places, Decls, Snapshot)) then
       FEditor.WordPlaces(W, Places, True);
     { a name in one place only has nothing to match: no box }
     if Places.Count < 2 then FEditor.ShowIdentifiers(nil, nil, 0)
@@ -4878,6 +5134,7 @@ end;
 procedure TEditorPage.EditorModified(Sender: TObject; ModType, Position, Len, LinesAdded: Integer);
 begin
   Inc(FTextVersion);
+  FreeAndNil(FSnapshot);                // of the text as it was
   { the values of a stop and a profile's heat were for the text as it was }
   if FValuesShown then ClearDebugValues;
   if FEditor.HeatShown then ShowProfileHeat(nil);
@@ -4893,6 +5150,7 @@ begin
     if IDE <> nil then IDE.TestMarksWanted;
   end;
   Inc(ErrorInsightGen);
+  if DeclPages.IndexOf(Self) < 0 then DeclPages.Add(Self);
   NamesChanged;
   ErrorsChanged;
   if IDE <> nil then IDE.PageEdited(Self, Position, LinesAdded);
@@ -5944,4 +6202,7 @@ begin
 end;
 initialization
   HistoryTextOf := HistoryText;
+  DeclPages := TList.Create;
+finalization
+  FreeAndNil(DeclPages);
 end.

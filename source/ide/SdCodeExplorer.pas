@@ -92,6 +92,7 @@ type
     procedure aExpPropertiesExecute(Sender: TObject);
   private
     FRoot: TCIExpNode;            // the picture shown (owned)
+    FRootHash: Cardinal;          // ... what its tree is made of (PictureHash)
     FItems: TList;                // TExpItem of the tree's nodes (owned)
     FSearch: string;              // what typing looks for
     FEditEnter: Boolean;          // Enter ended the edit running (anything else cancels it)
@@ -111,6 +112,7 @@ type
     FOnProperties: TNotifyEvent;
     function NewItem(AKind: TExpItemKind): TExpItem;
     procedure FreeItems;
+    procedure TakePlaces(Root: TCIExpNode);
     function Build(Parent: TTreeNode; const ParentKey: string; Src: TCIExpNode; Fresh: Boolean;
       Known, Open: TStringList): Boolean;
     function AddNode(Parent: TTreeNode; It: TExpItem; const Text: string; Icon: TSdIcon;
@@ -173,6 +175,9 @@ function KindIcon(Kind: TCIKind): TSdIcon;
 implementation
 
 {$R *.dfm}
+
+uses
+  SdHash;
 
 const
   VK_PERIOD = $BE;                // VK_OEM_PERIOD: the key of "." beside the letters
@@ -545,6 +550,111 @@ begin
   end;
 end;
 
+function CompareSortPos(A, B: Pointer): Integer;
+begin
+  Result := TCIExpNode(A).SortPos - TCIExpNode(B).SortPos;
+end;
+
+{ two pictures' trees have the same shape: as many children at every node }
+function SameShape(A, B: TCIExpNode): Boolean;
+var
+  I: Integer;
+begin
+  Result := A.Count = B.Count;
+  for I := 0 to A.Count - 1 do
+    if Result then Result := SameShape(A[I], B[I]);
+end;
+
+{ what the tree of a picture is made of under the options now: each node's kind, group, visibility, name, syntax and
+  highlight, and the order of its children by their places - not the places themselves (a node's lines) }
+function PictureHash(Root: TCIExpNode): Cardinal;
+var
+  H: Cardinal;
+  X: TExpCategory;
+
+  procedure Mix(V: Cardinal);
+  begin
+    H := HashMix(H, V);
+  end;
+
+  procedure MixNode(N: TCIExpNode);
+  var
+    I, R: Integer;
+    Placed: TList;
+  begin
+    Mix(Ord(N.Kind) or Ord(N.Group) shl 8 or Ord(N.Access) shl 16 or Ord(N.Signature) shl 24 or
+      Ord(N.Incomplete) shl 25 or Ord(N.SortPos >= 0) shl 26);
+    Mix(TextHash(N.Name));
+    Mix(TextHash(N.Syntax));
+    Mix(N.Count);
+    if N.Count = 0 then Exit;
+    { the children with places in the Source order: each one's rank (those of one place share it) }
+    Placed := TList.Create;
+    try
+      for I := 0 to N.Count - 1 do
+      begin
+        N[I].Tag := -1;
+        if N[I].SortPos >= 0 then Placed.Add(N[I]);
+      end;
+      Placed.Sort(CompareSortPos);
+      R := 0;
+      for I := 0 to Placed.Count - 1 do
+      begin
+        if (I > 0) and (TCIExpNode(Placed[I]).SortPos <> TCIExpNode(Placed[I - 1]).SortPos) then R := I;
+        TCIExpNode(Placed[I]).Tag := R;
+      end;
+    finally
+      Placed.Free;
+    end;
+    for I := 0 to N.Count - 1 do
+    begin
+      Mix(Cardinal(N[I].Tag));
+      MixNode(N[I]);
+    end;
+  end;
+
+begin
+  H := HashSeed;
+  Mix(Ord(EnvOptions.ExShowSyntax) or Ord(EnvOptions.ExSortAlpha) shl 1 or Ord(EnvOptions.ExHighlightIncomplete) shl 2);
+  Mix(TextHash(EnvOptions.ExCategorySort));
+  for X := Low(X) to High(X) do Mix(Ord(EnvOptions.ExVisible[X]) or Ord(EnvOptions.ExExpand[X]) shl 1);
+  if Root <> nil then MixNode(Root);
+  Result := H;
+end;
+
+{ the items take the nodes of Root, a picture of the same tree (PictureHash) - their places now -, and Root
+  becomes the picture shown }
+procedure TCodeExplorerView.TakePlaces(Root: TCIExpNode);
+var
+  NewNodes: TList;
+  I: Integer;
+  It: TExpItem;
+
+  procedure Number(Old, New: TCIExpNode);
+  var
+    J: Integer;
+  begin
+    Old.Tag := NewNodes.Add(New);
+    for J := 0 to Old.Count - 1 do Number(Old[J], New[J]);
+  end;
+
+begin
+  NewNodes := TList.Create;
+  try
+    Number(FRoot, Root);
+    for I := 0 to FItems.Count - 1 do
+    begin
+      It := TExpItem(FItems[I]);
+      if (It.Node <> nil) and (It.Node.Tag >= 0) and (It.Node.Tag < NewNodes.Count) then
+        It.Node := TCIExpNode(NewNodes[It.Node.Tag]);
+    end;
+  finally
+    NewNodes.Free;
+  end;
+  FRoot.Free;
+  FRoot := Root;
+end;
+
 procedure TCodeExplorerView.ShowExplorer(Root: TCIExpNode; Fresh: Boolean);
 var
   Known, Open: TStringList;
@@ -552,9 +662,20 @@ var
   Chosen, Top: string;
   N: TTreeNode;
   It: TExpItem;
+  H: Cardinal;
 begin
   ResetSearch;
   if Tree.IsEditing and (Tree.Selected <> nil) then Tree.Selected.EndEdit(True);
+  { the same tree as the one shown (only places moved): its items take the new places, the tree stays }
+  H := PictureHash(Root);
+  if not Fresh and (FRoot <> nil) and (Root <> nil) and (H = FRootHash) and SameShape(FRoot, Root) then
+  begin
+    TakePlaces(Root);
+    FCaretLine := 0;
+    FollowTimer.Enabled := False;
+    Exit;
+  end;
+  FRootHash := H;
   Known := TStringList.Create;
   Open := TStringList.Create;
   try

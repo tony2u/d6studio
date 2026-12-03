@@ -11,7 +11,10 @@ unit SdTodoView;
 
 { D6 Studio - the To-Do List view (Delphi 7's TToDoListWindow): the items of the To-Do List
   (SdTodo's TSdTodoList, which the IDE collects) with their check boxes, the sorted column's arrow,
-  the whole text of a cut cell as a hint, the local menu and the actions only that menu has. A
+  the whole text of a cut cell as a hint, the local menu and the actions only that menu has. The list
+  is virtual (OwnerData): its rows are the list's items shown, asked for as they are drawn (OnData;
+  the check boxes by TTodoDraw), so that a refill is the number of rows; typing finds an item by its
+  Action Item (OnDataFind). A
   view made once (TSdView: its list, menu and actions in the .dfm), docked by the IDE. What needs the IDE - the items' files, the project, the experts' To-Do
   managers - goes through Host (TTodoHost); the dock's commands at the menu's end are the IDE's
   (TAppBuilder.AddDockItems). }
@@ -97,7 +100,9 @@ type
     pmTodo24: TMenuItem;
     procedure TodoListColumnClick(Sender: TObject; Column: TListColumn);
     procedure TodoListDblClick(Sender: TObject);
-    procedure TodoListChange(Sender: TObject; Item: TListItem; Change: TItemChange);
+    procedure TodoListData(Sender: TObject; Item: TListItem);
+    procedure TodoListDataFind(Sender: TObject; Find: TItemFind; const FindString: string; const FindPosition: TPoint;
+      FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection; Wrap: Boolean; var Index: Integer);
     procedure TodoListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure ItemCommand(Sender: TObject);
     procedure SortCommand(Sender: TObject);
@@ -106,12 +111,13 @@ type
   private
     FTodo: TSdTodoList;
     FHost: TTodoHost;
-    FFilling: Boolean;                 // the rows are made: their check boxes change nothing
     FCheckFile: string;                // the item whose check box was clicked (by its place) ...
     FCheckLine: Integer;
     FCheckDone: Boolean;               // ... and what the box says now
     FCheckExt: IInterface;             // ... an expert's item: its INTAToDoItem
     procedure WMTodoCheck(var Message: TMessage); message WM_SDTODOCHECK;
+    { the text of row Index's Action Item (typing to find a row) }
+    function RowCaption(List: TListView; Index: Integer): string;
     procedure CopyText;
     procedure Filter(Kind: TSdTodoFilter);
   protected
@@ -130,6 +136,12 @@ type
     procedure SelectionKey(out F: string; out L: Integer; out X: IInterface);
     { the item of a row; nil: none }
     function RowItem(Row: Integer): TSdTodoItem;
+    { the text of an item in column Col of its row (0 Action Item, 1 the priority, 2 Module, 3 Owner, 4
+      Category) }
+    function ColumnText(Item: TSdTodoItem; Col: Integer): string;
+    { a click on Row's check box, or Space on it: the item done or not, written into its comment
+      (WMTodoCheck) }
+    procedure CheckClicked(Row: Integer);
     { Delphi greys an item whose CanEdit says no (an expert's: what it said when it was collected) }
     function Editable(Item: TSdTodoItem): Boolean;
     procedure DrawExpertImage(Item: TSdTodoItem; DC: HDC; Row: Integer);
@@ -138,6 +150,7 @@ type
     { Edit and Delete shown while an item is chosen; Ask: an expert's item is asked (else they are
       off for it) }
     procedure UpdateCommands(Ask: Boolean); reintroduce;
+    procedure RunCommand(A: TAction); override;
     { a package goes (Module; 0: the IDE ends): a check of its expert's item is forgotten }
     procedure DropExpertModule(Module: HMODULE);
     property Todo: TSdTodoList read FTodo write FTodo;
@@ -160,7 +173,9 @@ type
   { the rows (Delphi's TToDoListWindow.GridDrawCell): grey while the item cannot be edited, struck
     out once it is done; an expert's item draws its image (INTAToDoItem.DrawImage) in the image
     place after its check box. The list's custom drawing is taken here, before the VCL's (the list
-    has no drawing events) }
+    has no drawing events). The check boxes of the virtual list too: their state is the item's (a
+    virtual list keeps none - given with the row's image, LVN_GETDISPINFO), a click on one and Space
+    change the item (CheckClicked), not the box }
   TTodoDraw = class(TUIWindowHook)
   private
     FView: TTodoListView;
@@ -205,7 +220,34 @@ var
   CD: PNMLVCustomDraw;
   It: TSdTodoItem;
   F: HFONT;
+  HT: TLVHitTestInfo;
 begin
+  { the rows come back after the window is made again (the dock moving the view): filled once it is there }
+  if UIRefillAfterCreate(Message, FControl, FOldProc, FView.Fill) then Exit;
+  case Message.Msg of
+    WM_LBUTTONDOWN, WM_LBUTTONDBLCLK:
+      begin
+        FillChar(HT, SizeOf(HT), 0);
+        HT.pt := Point(TWMMouse(Message).XPos, TWMMouse(Message).YPos);
+        if (ListView_HitTest(FView.TodoList.Handle, HT) >= 0) and (HT.flags and LVHT_ONITEMSTATEICON <> 0) then
+          FView.CheckClicked(HT.iItem);
+      end;
+    WM_KEYDOWN:
+      if (TWMKey(Message).CharCode = VK_SPACE) and (GetKeyState(VK_SHIFT) >= 0) and (GetKeyState(VK_CONTROL) >= 0) and
+        (GetKeyState(VK_MENU) >= 0) then
+      begin
+        if FView.TodoList.ItemFocused <> nil then FView.CheckClicked(FView.TodoList.ItemFocused.Index);
+        Exit;
+      end;
+    CN_NOTIFY:
+      if TWMNotify(Message).NMHdr^.code = LVN_GETDISPINFO then
+      begin
+        FOldProc(Message);
+        It := FView.RowItem(PLVDispInfo(TWMNotify(Message).NMHdr)^.item.iItem);
+        UIDispStateImage(PLVDispInfo(TWMNotify(Message).NMHdr)^.item, Ord((It <> nil) and It.Done));
+        Exit;
+      end;
+  end;
   if (Message.Msg <> CN_NOTIFY) or (TWMNotify(Message).NMHdr^.code <> NM_CUSTOMDRAW) then
   begin
     FOldProc(Message);
@@ -257,7 +299,7 @@ end;
 
 procedure TTodoListView.Clear;
 begin
-  TodoList.Items.Clear;
+  if TodoList.HandleAllocated then UIFillVirtualList(TodoList, 0, -1);
 end;
 
 procedure TTodoListView.Fill;
@@ -272,44 +314,21 @@ end;
 
 procedure TTodoListView.Fill(const OldFile: string; OldLine: Integer; const OldExt: IInterface);
 var
-  I, Sel, Top, C: Integer;
-  It: TListItem;
+  I, Sel, C: Integer;
   Item: TSdTodoItem;
 begin
-  Top := -1;
-  if TodoList.HandleAllocated then Top := ListView_GetTopIndex(TodoList.Handle);
   Sel := -1;
-  FFilling := True;
-  TodoList.Items.BeginUpdate;
-  try
-    TodoList.Items.Clear;
-    for I := 0 to FTodo.Count - 1 do
+  for I := 0 to FTodo.Count - 1 do
+  begin
+    Item := FTodo[I];
+    if (Item.Ext = OldExt) and ((OldExt <> nil) or ((Item.Line = OldLine) and SameText(Item.FileName, OldFile))) then
     begin
-      Item := FTodo[I];
-      It := TodoList.Items.Add;
-      It.Caption := Item.Text;
-      It.Checked := Item.Done;
-      It.ImageIndex := TodoImageIndex(Item);
-      if Item.Priority > 0 then It.SubItems.Add(IntToStr(Item.Priority)) else It.SubItems.Add('');
-      It.SubItems.Add(Item.ModuleCaption);
-      It.SubItems.Add(Item.Owner);
-      It.SubItems.Add(Item.Category);
-      It.Data := Item;
-      if (Sel < 0) and (Item.Ext = OldExt) and ((OldExt <> nil) or ((Item.Line = OldLine) and
-        SameText(Item.FileName, OldFile))) then Sel := I;
+      Sel := I;
+      Break;
     end;
-    if Sel >= 0 then
-    begin
-      TodoList.Selected := TodoList.Items[Sel];
-      TodoList.ItemFocused := TodoList.Selected;
-    end;
-  finally
-    TodoList.Items.EndUpdate;
-    FFilling := False;
   end;
-  { the rows that were at the top stay there }
-  if (Top > 0) and (Top < TodoList.Items.Count) then
-    ListView_Scroll(TodoList.Handle, 0, TodoList.Items[Top].DisplayRect(drBounds).Top - TodoList.Items[0].DisplayRect(drBounds).Top);
+  { the rows are the items now; the chosen one found again by its place }
+  UIFillVirtualList(TodoList, FTodo.Count, Sel);
   { the header: the sorted column's arrow, in the theme's drawing }
   C := -1;
   for I := High(TodoColumnSort) downto 0 do
@@ -319,7 +338,7 @@ end;
 
 function TTodoListView.SelectedItem: TSdTodoItem;
 begin
-  if TodoList.Selected = nil then Result := nil else Result := TSdTodoItem(TodoList.Selected.Data);
+  if TodoList.Selected = nil then Result := nil else Result := RowItem(TodoList.Selected.Index);
 end;
 
 procedure TTodoListView.SelectionKey(out F: string; out L: Integer; out X: IInterface);
@@ -338,8 +357,53 @@ end;
 
 function TTodoListView.RowItem(Row: Integer): TSdTodoItem;
 begin
-  if (Row >= 0) and (Row < TodoList.Items.Count) then Result := TSdTodoItem(TodoList.Items[Row].Data)
+  if (FTodo <> nil) and (Row >= 0) and (Row < FTodo.Count) then Result := FTodo[Row]
   else Result := nil;
+end;
+
+function TTodoListView.ColumnText(Item: TSdTodoItem; Col: Integer): string;
+begin
+  case Col of
+    0: Result := Item.Text;
+    1: if Item.Priority > 0 then Result := IntToStr(Item.Priority) else Result := '';
+    2: Result := Item.ModuleCaption;
+    3: Result := Item.Owner;
+    4: Result := Item.Category;
+  else
+    Result := '';
+  end;
+end;
+
+function TTodoListView.RowCaption(List: TListView; Index: Integer): string;
+begin
+  if RowItem(Index) = nil then Result := '' else Result := ColumnText(RowItem(Index), 0);
+end;
+
+{ typing in the list: the next item whose Action Item begins with what was typed }
+procedure TTodoListView.TodoListDataFind(Sender: TObject; Find: TItemFind; const FindString: string;
+  const FindPosition: TPoint; FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection; Wrap: Boolean;
+  var Index: Integer);
+begin
+  Index := UIFindListRow(TodoList, FTodo.Count, RowCaption, FindString, StartIndex, Wrap);
+end;
+
+{ a row asked for as it is drawn (OnData): its item's texts and image }
+procedure TTodoListView.TodoListData(Sender: TObject; Item: TListItem);
+var
+  It: TSdTodoItem;
+  I: Integer;
+begin
+  It := RowItem(Item.Index);
+  if It = nil then
+  begin
+    Item.Caption := '';              // a row past the items (while they are collected): no text
+    Exit;
+  end;
+  Item.Caption := ColumnText(It, 0);
+  Item.ImageIndex := TodoImageIndex(It);
+  Item.Data := It;
+  Item.Checked := It.Done;           // the row's Checked as its box shows it (TTodoDraw)
+  for I := 1 to TodoList.Columns.Count - 1 do Item.SubItems.Add(ColumnText(It, I));
 end;
 
 function TTodoListView.Editable(Item: TSdTodoItem): Boolean;
@@ -379,7 +443,7 @@ end;
 function TTodoListView.CellHint(P: TPoint; out Text: string; out R: TRect): Boolean;
 var
   HT: TLVHitTestInfo;
-  It: TListItem;
+  It: TSdTodoItem;
   W: Integer;
   S: string;
 begin
@@ -388,11 +452,9 @@ begin
   FillChar(HT, SizeOf(HT), 0);
   HT.pt := P;
   if ListView_SubItemHitTest(TodoList.Handle, @HT) < 0 then Exit;
-  if (HT.iItem < 0) or (HT.iItem >= TodoList.Items.Count) then Exit;
-  It := TodoList.Items[HT.iItem];
-  if HT.iSubItem = 0 then Text := It.Caption
-  else if HT.iSubItem - 1 < It.SubItems.Count then Text := It.SubItems[HT.iSubItem - 1]
-  else Exit;
+  It := RowItem(HT.iItem);
+  if It = nil then Exit;
+  Text := ColumnText(It, HT.iSubItem);
   if Text = '' then Exit;
   if HT.iSubItem = 0 then ListView_GetItemRect(TodoList.Handle, HT.iItem, R, LVIR_LABEL)
   else ListView_GetSubItemRect(TodoList.Handle, HT.iItem, HT.iSubItem, LVIR_BOUNDS, @R);
@@ -402,7 +464,7 @@ begin
   Result := W > R.Right - R.Left;
   if HT.iSubItem = 0 then
   begin
-    S := TrimRight(TSdTodoItem(It.Data).RawText);
+    S := TrimRight(It.RawText);
     if Pos(#10, S) > 0 then
     begin
       Text := S;
@@ -435,6 +497,13 @@ begin
   aTodoDelete.Enabled := FHost.ExpertQuery(It, taCanDelete);
 end;
 
+{ a command of a key (CommandKey): the states with the experts' answers first }
+procedure TTodoListView.RunCommand(A: TAction);
+begin
+  UpdateCommands(True);
+  if A.Enabled then A.Execute;
+end;
+
 procedure TTodoListView.DropExpertModule(Module: HMODULE);
 begin
   if (FCheckExt <> nil) and ((Module = 0) or (InterfaceModule(FCheckExt) = Module)) then FCheckExt := nil;
@@ -454,7 +523,7 @@ begin
   aTodoSortCategory.Checked := FTodo.SortOrder = tsCategory;
   aTodoShowCompleted.Checked := FTodo.ShowCompleted;
   aTodoTooltips.Checked := FTodo.ShowHints;
-  aTodoCopyText.Enabled := TodoList.Items.Count > 0;
+  aTodoCopyText.Enabled := FTodo.Count > 0;
   aTodoCopyHtml.Enabled := aTodoCopyText.Enabled;           // Delphi's: as Copy As | Text
 end;
 
@@ -523,11 +592,10 @@ var
 begin
   All := TStringList.Create;
   try
-    for I := 0 to TodoList.Items.Count - 1 do
+    for I := 0 to FTodo.Count - 1 do
     begin
-      S := TodoList.Items[I].Caption;
-      for K := 0 to TodoList.Items[I].SubItems.Count - 1 do
-        if K < TodoList.Columns.Count - 1 then S := S + #9 + TodoList.Items[I].SubItems[K];
+      S := ColumnText(FTodo[I], 0);
+      for K := 1 to TodoList.Columns.Count - 1 do S := S + #9 + ColumnText(FTodo[I], K);
       All.Add(S);
     end;
     Clipboard.AsText := All.Text;
@@ -581,25 +649,25 @@ begin
 end;
 
 { Enter: Open (Delphi's GridKeyPress) }
+{ Enter opens the chosen item, Del deletes it (the views' keys: TSdView.CommandKey) }
 procedure TTodoListView.TodoListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  if (Key <> VK_RETURN) or (Shift <> []) or (SelectedItem = nil) then Exit;
-  Key := 0;
-  UpdateCommands(True);
-  if aTodoOpen.Enabled then aTodoOpen.Execute;
+  CommandKey(Key, Shift, TodoList.IsEditing, aTodoOpen, nil, aTodoDelete);
 end;
 
 { An item's check box clicked: Done or not, written into its comment as Delphi 7's list does - the
-  comment changes after the list's notification, by the item's place (the change makes the rows
-  anew); one that cannot change (a read-only file) gets its box back from the items }
-procedure TTodoListView.TodoListChange(Sender: TObject; Item: TListItem; Change: TItemChange);
+  comment changes after the click, by the item's place (the change makes the rows anew); one that
+  cannot change (a read-only file) keeps its box, which shows the item }
+procedure TTodoListView.CheckClicked(Row: Integer);
+var
+  It: TSdTodoItem;
 begin
-  if FFilling or (Change <> ctState) or (Item = nil) or (Item.Data = nil) then Exit;
-  if Item.Checked = TSdTodoItem(Item.Data).Done then Exit;
-  FCheckFile := TSdTodoItem(Item.Data).FileName;
-  FCheckLine := TSdTodoItem(Item.Data).Line;
-  FCheckExt := TSdTodoItem(Item.Data).Ext;
-  FCheckDone := Item.Checked;
+  It := RowItem(Row);
+  if It = nil then Exit;
+  FCheckFile := It.FileName;
+  FCheckLine := It.Line;
+  FCheckExt := It.Ext;
+  FCheckDone := not It.Done;
   PostMessage(Handle, WM_SDTODOCHECK, 0, 0);
 end;
 

@@ -31,7 +31,7 @@ uses
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
-  SdUnitGraph, SdDiagram, SdCaptionBox;
+  SdUnitGraph, SdDiagram, SdCaptionBox, SdHash;
 
 const
   WM_SDTESTKEY = WM_APP + 76;          // test mode: the postkey command's key, from the message loop (CMTestKey)
@@ -64,6 +64,16 @@ type
     "Align To Grid", the editor's "Close Page"), and the command: it does what the command does
     and takes its state }
   TTwinActions = array[0..1] of TAction;
+
+  { an entry of a menu list that comes from data (Window, Tools, Reopen, the build configurations), as
+    its action shows it (TAppBuilder.SyncDataItems): a caption of '-' is a line, no OnExecute a note }
+  TDataItem = record
+    Caption, Hint: string;
+    Tag: Integer;
+    Checked, Enabled: Boolean;
+    OnExecute: TNotifyEvent;
+  end;
+  TDataItems = array of TDataItem;
 
   { What Borland's design-time windows (action list editor, collection editor, menu designer
     ...) get from the shell; see SdDesignEnv. }
@@ -1354,7 +1364,7 @@ type
     FErrorListPage: TEditorPage;     // the page whose errors ErrorList lists (compared, never used: it may be gone)
     FErrorListStamp: Integer;        // ... their ErrorsStamp
     FErrorListHad: Boolean;          // ... the page shown had errors: the Error List came to the front then
-    FToolsLine: TMenuItem;           // the line UpdateToolsMenu put above the transfer tools
+
     FVerbDesigner: TFormDesigner;    // the designer a right click opens DesignPopup for (DesignPopupPopup)
     { what is not in the .dfm: the controls of D6 Studio's own }
     FCompBar: TSdComponentBar;       // the Components view (it replaced the component palette)
@@ -1366,7 +1376,8 @@ type
     FPlacedRoot: TComponent;        // (compared only, never used: the form may be closed)
     FCodeExp: TCodeExplorerView;
     FObjTree: TObjTreeView;
-    FObjTreeDirty: Boolean;          // its designer's form changed since it was made: made again at StructTimer
+    FObjTreeDirty: Boolean;          // its designer's components changed since it was made: made again at StructTimer
+    FObjTreeTexts: Boolean;          // ... its form changed otherwise: the nodes' texts again (SyncTexts)
     FNavBar: TNavigationBar;         // the code's Class / Methods boxes: on the shown page's bar (SdNavBar)
     FEncodingWidth: Integer;         // the status bar's encoding panel as the form file has it (0: not taken yet)
     FProjView: TProjectManagerView;
@@ -1377,8 +1388,9 @@ type
     FDesignWinHost: ISdDesignHost;
     FProject: TSdProject;            // the active project: one of FGroup's (the group owns it)
     FMatchEdit: TSciEdit;            // Find / Replace in Files: the search's own text, shown in no window
-    FLensCache: TLensCache;          // Code Lens: the counts of the project's units (SdCodeLens)
-    FUnitIndex: TUnitIndex;          // completion's names of the units on the paths (SdUnitIndex)
+    FLensCache: TLensCache;          // Code Lens: the counts of the project's units (SdCodeLens) ...
+    FUnitIndex: TUnitIndex;          // ... completion's names of the units on the paths (SdUnitIndex): FCIProject's
+    FCIStates: TStringList;          // ... both by project, the one in use first (UseCIState; Objects: TCIProjectState)
     FLensPlaces: TList;              // ... the places LensPopup offers (TCIPlace)
     FLensFile: string;               // ... and the routine whose lens it is (its file, its name's offset; -1: none)
     FLensRoutine: Integer;
@@ -1394,7 +1406,8 @@ type
     FCIProject: TSdProject;          // the project code insight is configured for (the page shown's)
     FCompiler: TSdCompiler;
     FCompileBatch: Integer;          // the batches of compiles under way (BeginCompileBatch); > 0: in one
-    FScratch: TSdScratchBuild;        // the unsaved files of a compile
+    FScratch: TSdScratchBuild;        // the copies a compile gives the compiler: unsaved, converted
+    FUnitCache: TSdCompileCache;      // what the compiles learnt of the source files, while they do not change
     FRunHidden, FRunMinimized: Boolean;   // Minimize on run: the session ran / it minimized the IDE
     FLockedPages: TList;             // the pages Mark buffers read-only on run locked
     FSearchView: TSearchResultsView; // Search Results (SdSearchResults)
@@ -1407,7 +1420,6 @@ type
     FTodoPosted: Boolean;            // WM_SDTODOREFRESH is on its way
     FTodoShown: Boolean;             // the To-Do List view was shown: the experts' items are collected from then on
     FTodoEdits, FTodoEditsSeen: Integer;   // the pages' text changes; ... when the list was made
-    FTodoTexts: TStringList;         // the closed files' texts the list read last, with their stamps (TTodoText)
     FTodoProject: string;            // the active project at the last change (IOTAToDoManager.ProjectChanged's, not called)
     FTodoProjectPosted: Boolean;     // WM_SDTODOPROJECT is on its way
     FRunLocked: Boolean;             // ... while the session lasts: a page opened then is locked too
@@ -1445,6 +1457,9 @@ type
     FErrorText: string;
     FInPageChanged: Boolean;
     FInheritRenames: TStringList;    // renames the forms built from a form or frame follow: 'class|old|new' (WMInheritRename)
+    FFormMap: TStringList;           // the group's forms on the disk: their classes, Objects TFormMapEntry (ValidFormMap) ...
+    FFormMapStale: Boolean;          // ... made again at the next look (a save, the projects changed) ...
+    FFormMapTick: Cardinal;          // ... or after a while
     FDock: TSdDock;                  // the docked tool views (SdDock)
     FCustomize: TCustomizeDlg;       // the Customize dialog while it is open
     FCpuView: TSdCpuView;            // View | Debug Windows | CPU (SdCpuView)
@@ -1464,8 +1479,9 @@ type
     FCallPanel: TSdDockPanel;
     FTypeView: TSdTypeHierarchy;     // Search | Type Hierarchy (SdTypeHierarchyFrame)
     FTypePanel: TSdDockPanel;
-    { the override markers' model of the project group's units (SdTypeHierarchy; nil: none): the texts it was made
-      of (PagesTextGen), its files; the type of the method whose marker's menu is shown (its file, its class) }
+    { the override markers' model of the project group's units (SdTypeHierarchy; nil: none): the declarations of the
+      texts it was made of (PagesDeclGen), its files; the type of the method whose marker's menu is shown (its file,
+      its class) }
     FTypeModel: TCIBrowseModel;
     FTypeModelGen: Integer;
     FTypeModelFiles: string;
@@ -1673,6 +1689,11 @@ type
     { ... a disabled one that only says something (nothing to choose, how many more) }
     procedure NewNoteItem(Menu: TMenuItem; List: TActionList; const ACaption: string; AOnExecute: TNotifyEvent);
     procedure ClearActions(List: TActionList);
+    { a menu list that comes from data made to show Items, its actions and items kept where they are the
+      same: the items of List's actions from Base on in each of Menus (the same entries in each) }
+    procedure SyncDataItems(const Menus: array of TMenuItem; Base: Integer; List: TActionList; const Items: TDataItems);
+    { Menu's items of List's actions out, with their actions (another menu shares the list) }
+    procedure ClearDataItems(Menu: TMenuItem; List: TActionList);
     { File | Close All (an expert's too): the project with its group, else every page }
     function CloseAllFiles: Boolean;
     { P under FileName, saved (Write) or not: its tab follows, and the project's uses clause when P
@@ -1730,6 +1751,7 @@ type
     procedure FitStatusPanel(Index, MinWidth: Integer);
     procedure UpdateStatusConfig;
     procedure UpdateErrorInsight;
+    procedure FillErrorList;
     procedure UpdateCaption;
     procedure UpdateReopenMenu;
     procedure ReopenExecute(Sender: TObject);
@@ -1741,6 +1763,7 @@ type
     procedure WMShowWindow(var Message: TWMShowWindow); message WM_SHOWWINDOW;
     procedure UpdatePageItems(Menu: TMenuItem; Sorted: Boolean);
     procedure ActiveControlChange(Sender: TObject);
+    procedure DockFocusChanged(Sender: TObject);
     procedure AddTwins(const Pairs: array of TAction);
     function TwinCommand(A: TObject): TAction;
     procedure ApplyCompBarOptions;
@@ -1752,7 +1775,7 @@ type
     procedure InspectExpression(const Expr: string);
     procedure DebugInspDescend(Sender: TObject);
     procedure BrowserFiles(Sender: TObject; Files: TStrings);
-    procedure AddProjectFiles(P: TSdProject; Files: TStrings; ThereOnly: Boolean = False);
+    procedure AddProjectFiles(P: TSdProject; Files: TStrings; ThereOnly: Boolean = False; Seen: TTextMap = nil);
     { Refactor (SdRefactor): the files a refactoring reaches, the texts it reads, its changes shown
       and applied }
     procedure RefactorFiles(Files: TStrings);
@@ -1909,9 +1932,6 @@ type
     procedure TodoDropModule(Module: HMODULE);
     procedure TodoUnlock;
     procedure TodoRefreshLater;
-    { the closed files' texts the To-Do List read (RefreshTodoList): one goes, all go }
-    procedure TodoForget(const FileName: string);
-    procedure ClearTodoTexts;
     procedure WMTodoRefresh(var Message: TMessage); message WM_SDTODOREFRESH;
     procedure TodoProjectLater;
     procedure WMTodoProject(var Message: TMessage); message WM_SDTODOPROJECT;
@@ -2097,6 +2117,9 @@ type
     procedure SearchDirsOf(P: TSdProject; Dirs: TStrings);
     function CodeInsightProject: TSdProject;
     procedure ConfigureCodeInsight;
+    procedure UseCIState(P: TSdProject);
+    procedure TrimCIStates;
+    procedure OpenPageFiles(Files: TStrings);
     function ProjectSource: string;
     function SourceAndEncoding(const FileName: string; out E: TSdEncoding): string;
     function SourceOf(const FileName: string): string;
@@ -2125,7 +2148,10 @@ type
     { build / run }
     function CompilerReads(P: TSdProject; const FileName: string): Boolean;
     function CompileTarget(P: TSdProject; Warnings: TStrings; Utf8, Utf8Compiler: Boolean;
-      out HighText: Boolean): string;
+      const UnitDir, Options: string; out HighText: Boolean): string;
+    { TSdProject.FirstUsedUnitBy's first name of a file: its page's text, else the file's (the unit cache's
+      while the file does not change) }
+    function FirstNameOf(const FileName: string; const Names: array of string): Integer;
     { the bytes of FileName as Save would write them when its page has unsaved changes - the
       resource scripts compiled as the editor has them (SdProject.CompileResScripts) }
     function UnsavedFileBytes(const FileName: string; out Bytes: string): Boolean;
@@ -2152,11 +2178,12 @@ type
     function StartDebug(StopAtEntry: Boolean): Boolean;
     procedure DebugSourceDirs(Dirs: TStrings);
     procedure AttachToProcess;
-    function FindFormClass(const ClassName: string; P: TSdProject; out Pas, Dfm: string; var Forms: TStringList): Boolean;
+    procedure ValidFormMap;
+    function FormUnitOf(const ClassName: string; P: TSdProject): string;
+    function FindFormClass(const ClassName: string; P: TSdProject; out Pas, Dfm: string): Boolean;
     function AncestorDfms(const ClassName: string; Dfms: TStrings; P: TSdProject; Base: PString = nil): Boolean;
-    function AncestorChain(const ClassName: string; Dfms, Classes: TStrings; P: TSdProject; Base: PString;
-      var Forms: TStringList): Boolean;
-    function FrameRefersTo(const Cls, Target: string; P: TSdProject; var Forms: TStringList; Depth: Integer): Boolean;
+    function AncestorChain(const ClassName: string; Dfms, Classes: TStrings; P: TSdProject; Base: PString): Boolean;
+    function FrameRefersTo(const Cls, Target: string; P: TSdProject; Depth: Integer): Boolean;
     procedure ProjectFrames(P: TSdProject; const Designed: string; Names, Classes: TStrings);
     function InsertFrame(D: TFormDesigner; Drop: Boolean; const ScreenPt: TPoint): Boolean;
     procedure AddInheritedForm(const AncestorFile, AncestorClass: string);
@@ -2196,6 +2223,7 @@ type
     procedure DesSelectionChanged(D: TFormDesigner);
     procedure DesModified(D: TFormDesigner);
     procedure DesStructureChanged(D: TFormDesigner);
+    procedure DesItemDeleted(D: TFormDesigner; Item: TPersistent);
     procedure DesFocusInspector(Key: Char; const PropName: string);
     procedure DesContextMenu(D: TFormDesigner; const ScreenPt: TPoint);
     procedure DropVerbs;
@@ -2212,8 +2240,7 @@ type
     procedure StructDeleteItem;
     procedure WMInheritRename(var Message: TMessage); message WM_SDINHERITRENAME;
     procedure QueueInheritRename(Page: TEditorPage; const OldName, NewName: string);
-    function RenameInheritedEntries(const Text, X, OldName, NewName: string; P: TSdProject;
-      var Forms: TStringList): string;
+    function RenameInheritedEntries(const Text, X, OldName, NewName: string; P: TSdProject): string;
     procedure ObjTreeCommand(Sender: TObject);
     procedure RefreshObjTree(Force: Boolean);
     procedure RefreshExplorer;
@@ -2359,6 +2386,24 @@ procedure TFileTabRow.AdjustClientRect(var Rect: TRect);
 begin
   inherited AdjustClientRect(Rect);
   if FTabs <> nil then Dec(Rect.Left, FTabs.RowInset);
+end;
+
+type
+  { code insight's caches of one project (TAppBuilder.UseCIState): its Code Lens counts and its completion index,
+    kept while another project's files are shown - for CIStateIdleMs after they were last in use (LastUsed) }
+  TCIProjectState = class
+  public
+    Lens: TLensCache;
+    Index: TUnitIndex;
+    LastUsed: Cardinal;
+    destructor Destroy; override;
+  end;
+
+destructor TCIProjectState.Destroy;
+begin
+  Lens.Free;
+  Index.Free;
+  inherited Destroy;
 end;
 
 var
@@ -3307,7 +3352,6 @@ end;
 procedure TMainServices.PageChanged(Page: TEditorPage);
 begin
   if FMain.FClosing or FMain.FInPageChanged then Exit;
-  if FMain.FBookmarkView <> nil then FMain.FBookmarkView.MarkStale;
   FMain.FInPageChanged := True;
   try
     if Page = FMain.ActivePage then
@@ -3417,16 +3461,10 @@ function TMainServices.FormUnitName(Page: TEditorPage; const ClassName: string):
 var
   P: TSdProject;
   Pas, Dfm: string;
-  Forms: TStringList;
 begin
   Result := '';
   if Page <> nil then P := FMain.FGroup.ProjectForFile(Page.FileName) else P := FMain.FProject;
-  Forms := nil;
-  try
-    if FMain.FindFormClass(ClassName, P, Pas, Dfm, Forms) then Result := FSGetUnitName(Pas);
-  finally
-    Forms.Free;
-  end;
+  if FMain.FindFormClass(ClassName, P, Pas, Dfm) then Result := FSGetUnitName(Pas);
 end;
 
 function TMainServices.DiagramBar: TWinControl;
@@ -3614,6 +3652,7 @@ end;
 
 procedure TMainServices.PageSaved(Page: TEditorPage);
 begin
+  FMain.FFormMapStale := True;      // its form may be of another class now, or new
   FMain.TestPageSaved(Page);
 end;
 
@@ -3631,8 +3670,8 @@ begin
   if not FMain.FClosing and (FMain.FPages.IndexOf(Page) >= 0) then FMain.ClosePage(Page, False);
 end;
 
-{ the index's names (a pass from the page's file goes on meanwhile: the list has what it holds now) of the units
-  the page's text does not use }
+{ the index's names (a pass, when one is due, goes on meanwhile: the list has what it holds now) of the units the
+  page's text does not use }
 procedure TMainServices.UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList);
 var
   Used: TStringList;
@@ -3642,7 +3681,7 @@ begin
   Used := TStringList.Create;
   try
     UsedUnits(FMain.FCodeInsight, Page.FileName, Page.GetSource, Page.Editor.CaretPos, Used, InImpl);
-    FMain.FUnitIndex.Lookup(Prefix, Used, List);
+    FMain.FUnitIndex.Lookup(Prefix, Used, List, Page.FileName);
   finally
     Used.Free;
   end;
@@ -3786,6 +3825,8 @@ begin
     the ImageIndex values stored there, with their images of disabled commands (SdUI) }
   InitIcons(Icons);
   UIDisabledImages(Icons, DisabledIcons);
+  { the states of the form's actions are UpdateActionStates' (SdUI: no search of the controls for them) }
+  UIOwnActionStates(Self);
   { the debugger finds Run's debug information where MoveDebugInfo keeps it }
   TD32SideFile := DebugInfoFile;
   { Edit | Refactor and the editor's Refactoring list the code view's Refactor drop-down }
@@ -3802,12 +3843,11 @@ begin
   IDE := FServices;
   FCompiler := TSdCompiler.Create;
   FScratch := TSdScratchBuild.Create;
+  FUnitCache := TSdCompileCache.Create;
   FCodeInsight := TCodeInsight.Create;
-  FLensCache := TLensCache.Create(FCodeInsight);
-  FLensCache.OnFiles := RefactorFiles;
-  FLensCache.OnStamp := LensStamp;
-  FUnitIndex := TUnitIndex.Create(FCodeInsight);
-  FUnitIndex.OnStamp := LensStamp;
+  FCodeInsight.OnStamp := LensStamp;
+  FCIStates := TStringList.Create;
+  UseCIState(nil);
   FLensPlaces := TList.Create;
   FGroup := TSdProjectGroup.Create;
   FNewProjectMode := omOpen;
@@ -3855,6 +3895,7 @@ begin
   DesignEnv.OnSelectionChanged := DesSelectionChanged;
   DesignEnv.OnModified := DesModified;
   DesignEnv.OnStructureChanged := DesStructureChanged;
+  DesignEnv.OnItemDeleted := DesItemDeleted;
   DesignEnv.OnFocusInspector := DesFocusInspector;
   DesignEnv.OnContextMenu := DesContextMenu;
   WinHost := TDesignWindowHost.Create;
@@ -3960,6 +4001,7 @@ begin
 
   FDock.AutoDragDocking := EnvOptions.AutoDragDocking;
   FDock.Center := CenterPanel;
+  FDock.OnFocusChanged := DockFocusChanged;
   UIEmptyPicture(CenterPanel, 'BACKDROP', 250, 30);
   { the row of the file tabs above the pages, shown with the first page: the tabs, then at the row's
     right end one tool bar (HistoryBar), no separators: Back and Forward with the places of their
@@ -4962,6 +5004,7 @@ type
   (ContextHelp); where it has none, the key goes on - in the code editor to Topic Search }
 procedure TAppBuilder.AppMessage(var Msg: TMsg; var Handled: Boolean);
 begin
+  UINextActionPass;                  // what the message runs updates the states it needs first (SdUI)
   if (Msg.message = WM_SYSKEYUP) and (Msg.wParam = VK_MENU) and TakeZoomAlt then Handled := True
   else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_F1) and (GetKeyState(VK_SHIFT) >= 0) and
     (GetKeyState(VK_CONTROL) >= 0) and (GetKeyState(VK_MENU) >= 0) then
@@ -5120,6 +5163,7 @@ begin
   Menu.OnPopup := PaneMenuPopup;
   Actions.Images := Icons;
   for I := 0 to Actions.ActionCount - 1 do Actions.Actions[I].OnExecute := Handler;
+  UIOwnActionStates(Actions.Owner);  // their states are UpdateActionStates' (or the view's own OnUpdate)
   UIOwnerDrawMenus(Menu.Owner);
 end;
 
@@ -5498,6 +5542,116 @@ begin
   while List.ActionCount > 0 do List.Actions[List.ActionCount - 1].Free;
 end;
 
+{ a menu item of a list that comes from data: its action belongs to List }
+function ListItem(Item: TMenuItem; List: TActionList): Boolean;
+begin
+  Result := (Item.Action is TContainedAction) and (TContainedAction(Item.Action).ActionList = List);
+end;
+
+{ an entry at the end of Items }
+procedure AddDataItem(var Items: TDataItems; const ACaption, AHint: string; ATag: Integer; AOnExecute: TNotifyEvent;
+  AChecked: Boolean = False; AEnabled: Boolean = True);
+var
+  N: Integer;
+begin
+  N := Length(Items);
+  SetLength(Items, N + 1);
+  Items[N].Caption := ACaption;
+  Items[N].Hint := AHint;
+  Items[N].Tag := ATag;
+  Items[N].OnExecute := AOnExecute;
+  Items[N].Checked := AChecked;
+  Items[N].Enabled := AEnabled;
+end;
+
+{ Every item inserted into or taken out of a menu whose window exists makes the VCL build the whole
+  menu again (TMenuItem.RebuildHandle), and so does a caption that changes: a list made anew at every
+  opening cost the square of its entries. Here the entries there are kept, only what differs is set on
+  their actions (their check marks, captions, hints, tags, states, commands), and entries are added or
+  taken away at the end. List's actions are those of the entries; items of List elsewhere in the menus
+  (an expert's item between them, another number of them in one menu) make the list anew. }
+procedure TAppBuilder.SyncDataItems(const Menus: array of TMenuItem; Base: Integer; List: TActionList;
+  const Items: TDataItems);
+var
+  M, I, N, K: Integer;
+  A: TAction;
+  Same, Renamed: Boolean;
+begin
+  { the entries there: the run of List's items from Base, the same actions in every menu and no other }
+  N := 0;
+  while (Base + N < Menus[0].Count) and ListItem(Menus[0][Base + N], List) do Inc(N);
+  Same := List.ActionCount = N;
+  for M := 0 to High(Menus) do
+  begin
+    K := 0;
+    for I := 0 to Menus[M].Count - 1 do
+      if ListItem(Menus[M][I], List) then
+        if (I < Base) or (I >= Base + N) or (Menus[M][I].Action <> Menus[0][I].Action) then Same := False
+        else Inc(K);
+    if K <> N then Same := False;
+  end;
+  if not Same then
+  begin
+    for M := 0 to High(Menus) do
+      for I := Menus[M].Count - 1 downto 0 do
+        if ListItem(Menus[M][I], List) then Menus[M][I].Free;
+    ClearActions(List);
+    N := 0;
+  end;
+  { those left over go from the end }
+  while N > Length(Items) do
+  begin
+    Dec(N);
+    A := TAction(Menus[0][Base + N].Action);
+    for M := 0 to High(Menus) do Menus[M][Base + N].Free;
+    A.Free;
+  end;
+  for I := 0 to High(Items) do
+  begin
+    if I < N then A := TAction(Menus[0][Base + I].Action)
+    else
+    begin
+      A := NewAction(List, Items[I].Caption, Items[I].Hint, Items[I].Tag, Items[I].OnExecute);
+      for M := 0 to High(Menus) do NewActionItem(Menus[M], A, Base + I);
+    end;
+    Renamed := A.Caption <> Items[I].Caption;
+    if Renamed then A.Caption := Items[I].Caption;
+    if A.Hint <> Items[I].Hint then
+    begin
+      A.Hint := Items[I].Hint;
+      { an entry drawn from its hint (UIMenuTextW: a name outside the code page) under the same caption: Windows
+        measures it again only as an item made anew (a new caption makes the menu anew) - else the new name keeps
+        the old one's width }
+      if (I < N) and not Renamed and Assigned(UIMenuTextW) then
+        for M := 0 to High(Menus) do
+          if UIMenuTextW(Menus[M][Base + I]) <> '' then
+          begin
+            Menus[M][Base + I].Free;
+            NewActionItem(Menus[M], A, Base + I);
+          end;
+    end;
+    A.Tag := Items[I].Tag;
+    if (TMethod(A.OnExecute).Code <> TMethod(Items[I].OnExecute).Code) or
+      (TMethod(A.OnExecute).Data <> TMethod(Items[I].OnExecute).Data) then A.OnExecute := Items[I].OnExecute;
+    A.Checked := Items[I].Checked;
+    A.Enabled := Items[I].Enabled;
+  end;
+end;
+
+procedure TAppBuilder.ClearDataItems(Menu: TMenuItem; List: TActionList);
+var
+  I: Integer;
+  A: TBasicAction;
+begin
+  for I := Menu.Count - 1 downto 0 do
+    if ListItem(Menu[I], List) then
+    begin
+      A := Menu[I].Action;
+      Menu[I].Free;
+      A.Free;
+    end;
+end;
+
 { the Options dialog at a page of a section: Tools | Environment / Editor / Debugger / Formatter
   Options, Configure Palette, the views' Properties; the editors, designers and views take what
   changed }
@@ -5663,6 +5817,8 @@ begin
   else if Panel.Control is TSdPackageView then RefreshPackageView(TSdPackageView(Panel.Control))
   else if Panel = FResPanel then RefreshResourceView
   else if Panel = FBookmarkPanel then FBookmarkView.Refresh
+  else if Panel = FMsgHintsPanel then FMsgHints.Shown
+  else if Panel = FBottomPanels[BT_ERRORS] then FillErrorList
   else if Panel = FTestPanel then TestRefresh(nil)
   else if Panel = FBrowserPanel then
   begin
@@ -5712,6 +5868,7 @@ begin
   DesignEnv.OnSelectionChanged := nil;
   DesignEnv.OnModified := nil;
   DesignEnv.OnStructureChanged := nil;
+  DesignEnv.OnItemDeleted := nil;
   DesignEnv.OnFocusInspector := nil;
   DesignEnv.OnContextMenu := nil;
   DesignHost.OnPaletteChanged := nil;
@@ -5749,22 +5906,24 @@ begin
   FMacros.Free;
   QuickFixClear;
   FQuickFixes.Free;
-  ClearTodoTexts;
-  FTodoTexts.Free;
   FMsgHints.Free;
   FSourceCache.Free;
   IDE := nil;
-  FLensCache.Free;
+  for I := 0 to FCIStates.Count - 1 do FCIStates.Objects[I].Free;
+  FCIStates.Free;
+  if FFormMap <> nil then
+    for I := 0 to FFormMap.Count - 1 do FFormMap.Objects[I].Free;
+  FFormMap.Free;
   FTypeModel.Free;
   FUnitGraph.Free;
   FUnitGraphPages.Free;
-  FUnitIndex.Free;
   FreeObjects(FLensPlaces);
   FLensPlaces.Free;
   FDefaultArrangement.Free;
   FCodeInsight.Free;
   FCompiler.Free;
   FScratch.Free;
+  FUnitCache.Free;
   FProject := nil;                   // the group's
   FServices.Free;
   FOtaHost.Free;
@@ -5822,6 +5981,7 @@ begin
     not UITestOrigin(X, Y) then Exit;
   SetString(S, PChar(Message.CopyDataStruct^.lpData), Message.CopyDataStruct^.cbData);
   S := Trim(PChar(S));
+  UINextActionPass;                  // a sent message: not seen by AppMessage
   try
     FTestResult := 1;
     TestCommand(S);
@@ -6526,6 +6686,7 @@ begin
     S := '';
     if ActivePage <> nil then S := ActivePage.OverrideMarksDump;
     L.Add('overridemarks=' + S);
+    FillErrorList;                   // filled while it is seen: the rows it would show
     L.Add('errorlist=' + IntToStr(ErrorList.Items.Count));
     S := '';
     for I := 0 to FDocs.Count - 1 do S := S + FPageTabs.DebugTitle(I) + ';';
@@ -6752,7 +6913,8 @@ begin
     L.Add('[todo]');
     for I := 0 to FTodoView.TodoList.Items.Count - 1 do
     begin
-      TI := TSdTodoItem(FTodoView.TodoList.Items[I].Data);
+      TI := FTodoView.RowItem(I);
+      if TI = nil then Continue;
       { an expert's item: its module, line 0 }
       if TI.Ext <> nil then S := TI.ExtModule + ':0'
       else S := Format('%s:%d', [ExtractFileName(TI.FileName), TI.Line]);
@@ -7009,6 +7171,9 @@ begin
     { the help windows close with the IDE (Delphi 7 closed its help too) - here, because D7
       Studio ends its process and its main form is never destroyed }
     CloseHelp;
+    { the scratch builds' folders go, with the units compiled from their copies (a later make, of Delphi 7
+      too, would take them for up to date) - here for the same reason }
+    FScratch.ForgetAll;
   end;
 end;
 
@@ -7115,6 +7280,7 @@ end;
 
 procedure TAppBuilder.AppIdle(Sender: TObject; var Done: Boolean);
 begin
+  UINextActionPass;                  // the actions' updates of this idle (TApplication.DoActionIdle, after this)
   if not FFlickerDone and Showing then
   begin
     FFlickerDone := True;
@@ -7649,7 +7815,7 @@ begin
 end;
 
 { Error Insight's errors of the page shown: their number in the status bar, their list in the
-  Error List (made again only for another page or another list of errors), which comes to the
+  Error List (FillErrorList), which comes to the
   front of its group when the page shown gets errors - it does not slide out of a hidden edge -
   and its tab's title is red while there are any. Its warnings (the code inspections) and its hints (code nothing
   uses) follow the errors in the list; they are not counted, nor do they colour the tab or bring the list to the
@@ -7657,10 +7823,7 @@ end;
 procedure TAppBuilder.UpdateErrorInsight;
 var
   P: TEditorPage;
-  I: Integer;
-  E: TCIError;
   Has: Boolean;
-  K: string;
 begin
   P := ActivePage;
   Has := (P <> nil) and (P.ErrorCount > 0);
@@ -7674,22 +7837,43 @@ begin
     if Has and not FErrorListHad then ShowBottom(BT_ERRORS, False);
   end;
   FErrorListHad := Has;
+  if ErrorList.Showing then FillErrorList;
+end;
+
+{ the Error List's rows: the problems of the page shown - made again only for another page or another list
+  of problems, and while the list is seen (else when it is shown: DockPanelShow); rows that stay the same
+  leave the list as it is }
+procedure TAppBuilder.FillErrorList;
+var
+  P: TEditorPage;
+  I: Integer;
+  E: TCIError;
+  Rows: TStringList;
+  Same: Boolean;
+begin
+  P := ActivePage;
   if (P = FErrorListPage) and ((P = nil) or (P.ErrorsStamp = FErrorListStamp)) then Exit;
   FErrorListPage := P;
   if P <> nil then FErrorListStamp := P.ErrorsStamp;
-  ErrorList.Items.BeginUpdate;
+  Rows := TStringList.Create;
   try
-    ErrorList.Items.Clear;
     if P <> nil then
       for I := 0 to P.ProblemCount - 1 do
       begin
         E := P.Problem(I);
-        K := ProblemKindNames[P.ProblemKind(I)];
-        ErrorList.Items.AddObject(Format('[%s] %s(%d): %s', [K, ExtractFileName(P.FileName), E.Line,
-          EditorToAnsi(E.Msg, P.Encoding)]), TObject(I));
+        Rows.AddObject(Format('[%s] %s(%d): %s', [ProblemKindNames[P.ProblemKind(I)], ExtractFileName(P.FileName),
+          E.Line, EditorToAnsi(E.Msg, P.Encoding)]), TObject(I));
       end;
+    Same := Rows.Count = ErrorList.Items.Count;
+    I := 0;
+    while Same and (I < Rows.Count) do
+    begin
+      Same := (Rows[I] = ErrorList.Items[I]) and (Rows.Objects[I] = ErrorList.Items.Objects[I]);
+      Inc(I);
+    end;
+    if not Same then ErrorList.Items.Assign(Rows);
   finally
-    ErrorList.Items.EndUpdate;
+    Rows.Free;
   end;
 end;
 
@@ -7926,42 +8110,29 @@ begin
 end;
 
 { File | Reopen and the drop-down of Open on the tool bar: one action per recent project and
-  file (ReopenActions), the same entries in both; a name outside the code page is drawn by D7
-  Studio, in Unicode (the VCL draws ANSI captions) }
+  file (ReopenActions), the same entries in both, kept where they are the same (SyncDataItems); a
+  name outside the code page is drawn by D6 Studio, in Unicode (the VCL draws ANSI captions) }
 procedure TAppBuilder.UpdateReopenMenu;
 var
   L: TStringList;
   I: Integer;
-
-  procedure AddTo(Menu: TMenuItem; A: TAction);
-  begin
-    if A = nil then Menu.Add(NewLine) else NewActionItem(Menu, A);
-  end;
-
-  procedure Add(A: TAction);
-  begin
-    AddTo(FileClosedFilesItem, A);
-    AddTo(ClosedFilesPopup.Items, A);
-  end;
-
+  Items: TDataItems;
 begin
   FReopenStale := False;
-  FileClosedFilesItem.Clear;
-  ClosedFilesPopup.Items.Clear;
-  ClearActions(ReopenActions);
   L := TStringList.Create;
   try
     GetRecent('RecentProjects', L);
     for I := 0 to L.Count - 1 do
-      Add(NewAction(ReopenActions, Format('&%d %s', [I, UINoAccel(L[I])]), L[I], 0, ReopenExecute));
-    if L.Count > 0 then Add(nil);
+      AddDataItem(Items, Format('&%d %s', [I, UINoAccel(L[I])]), L[I], 0, ReopenExecute);
+    if L.Count > 0 then AddDataItem(Items, '-', '', 0, nil, False, False);
     GetRecent('RecentFiles', L);
     for I := 0 to L.Count - 1 do
-      Add(NewAction(ReopenActions, Format('&%s %s', [Chr(Ord('A') + I), UINoAccel(L[I])]), L[I], 0, ReopenExecute));
+      AddDataItem(Items, Format('&%s %s', [Chr(Ord('A') + I), UINoAccel(L[I])]), L[I], 0, ReopenExecute);
   finally
     L.Free;
   end;
-  FileClosedFilesItem.Enabled := ReopenActions.ActionCount > 0;
+  SyncDataItems([FileClosedFilesItem, ClosedFilesPopup.Items], 0, ReopenActions, Items);
+  FileClosedFilesItem.Enabled := Length(Items) > 0;
 end;
 procedure TAppBuilder.ReopenExecute(Sender: TObject);
 var
@@ -8077,61 +8248,20 @@ end;
   window - the floating dock groups, a group by the view it shows, and the packages' design-time
   windows that are shown -, "(no windows)" when there is none) and the Open Tabs menu of the file tabs
   (Delphi 7's Pages; in alphabetical order with Editor Options | Sort pages menu, as Delphi 7 sorts it).
-  One action list for both: only one of them is open at a time }
-{ a menu item of a list that comes from data: its action belongs to List (or it is Line) }
-function ListItem(Item: TMenuItem; List: TActionList; Line: TMenuItem): Boolean;
-begin
-  Result := (Item = Line) or ((Item.Action is TContainedAction) and (TContainedAction(Item.Action).ActionList = List));
-end;
-
+  One action list for both: only one of them is open at a time - the other one's entries go. The
+  entries of the menu that opens are kept where they are the same (SyncDataItems) }
 procedure TAppBuilder.UpdatePageItems(Menu: TMenuItem; Sorted: Boolean);
-const
-  PageLineTag = 7901;              // the Tabs menu's line below the files, its "(no windows)"
 var
-  I, K, Base: Integer;
-  A: TAction;
+  I, K, Base, Floats: Integer;
   L: TStringList;
   Doc: TWinControl;
   Hint: string;
   P: TSdDockPanel;
   F: TCustomForm;
-
-  { the place of the next entry: the entries follow one another from Base }
-  function Slot: Integer;
-  begin
-    Result := Base;
-    Inc(Base);
-  end;
-
-  { an item of the Tabs menu's own (made here, gone at the next fill) }
-  function AddOwnItem(const ACaption: string): TMenuItem;
-  begin
-    Result := TMenuItem.Create(Self);
-    Result.Caption := ACaption;
-    Result.Tag := PageLineTag;
-    Menu.Insert(Slot, Result);
-  end;
-
-  procedure AddFloat(Target: TObject; const ACaption: string);
-  begin
-    NewActionItem(Menu, NewAction(WindowActions, ACaption, ACaption, Integer(Target), FloatWindowExecute), Slot);
-  end;
-
-  procedure ClearPageItems(M: TMenuItem);
-  var
-    I: Integer;
-  begin
-    for I := M.Count - 1 downto 0 do
-      if (M[I].Tag = PageLineTag) or ListItem(M[I], WindowActions, nil) then M[I].Free;
-  end;
-
+  Items: TDataItems;
 begin
-  { the pages' entries (at the top) and their line go; Next Window and what an expert added stay.
-    The two menus share the action list freed below: an entry left in the other would stay there
-    without its action, and would no longer be known as an entry }
-  ClearPageItems(WindowsMenu);
-  ClearPageItems(pmTabPages);
-  ClearActions(WindowActions);
+  { the other menu's entries go: an entry left there would lose its action to this menu's }
+  if Menu = WindowsMenu then ClearDataItems(pmTabPages, WindowActions) else ClearDataItems(WindowsMenu, WindowActions);
   { the Tabs menu's entries come after its line; the other menus are the entries alone }
   if Menu = WindowsMenu then Base := Menu.IndexOf(miTabsLine) + 1 else Base := 0;
   L := TStringList.Create;
@@ -8144,30 +8274,30 @@ begin
       Doc := TWinControl(FDocs[K]);
       if Doc is TEditorPage then Hint := TEditorPage(Doc).FileName
       else Hint := TSdResPage(Doc).Title + ' - ' + TSdResPage(Doc).ResFile;
-      A := NewAction(WindowActions, L[I], Hint, K, WindowExecute);
-      A.Checked := Doc = ActiveDoc;
-      NewActionItem(Menu, A, Slot);
+      AddDataItem(Items, L[I], Hint, K, WindowExecute, Doc = ActiveDoc);
     end;
   finally
     L.Free;
   end;
-  if Menu <> WindowsMenu then Exit;
-  if FDocs.Count > 0 then AddOwnItem('-');
-  K := Base;
-  for I := 0 to FDock.PanelCount - 1 do
+  if Menu = WindowsMenu then
   begin
-    P := FDock.Panels[I];
-    if P.Visible and (P.Group <> nil) and P.Group.Floating and (P.Group.Active = P) then
-      AddFloat(P, UINoAccel(P.Title));
+    if FDocs.Count > 0 then AddDataItem(Items, '-', '', 0, nil, False, False);
+    Floats := Length(Items);
+    for I := 0 to FDock.PanelCount - 1 do
+    begin
+      P := FDock.Panels[I];
+      if P.Visible and (P.Group <> nil) and P.Group.Floating and (P.Group.Active = P) then
+        AddDataItem(Items, UINoAccel(P.Title), UINoAccel(P.Title), Integer(P), FloatWindowExecute);
+    end;
+    for I := 0 to FDesignWindows.Count - 1 do
+    begin
+      F := FDesignWindows.Form(I);
+      if F.Visible then AddDataItem(Items, UINoAccel(F.Caption), UINoAccel(F.Caption), Integer(F), FloatWindowExecute);
+    end;
+    if Length(Items) = Floats then AddDataItem(Items, '(no windows)', '', 0, nil, False, False);
   end;
-  for I := 0 to FDesignWindows.Count - 1 do
-  begin
-    F := FDesignWindows.Form(I);
-    if F.Visible then AddFloat(F, UINoAccel(F.Caption));
-  end;
-  if Base = K then AddOwnItem('(no windows)').Enabled := False;
+  SyncDataItems([Menu], Base, WindowActions, Items);
 end;
-
 { Debugger Options | Map TD32 keystrokes on run: while a program is debugged, Turbo Debugger's
   keys as well - F2 toggles a breakpoint, Alt+F2 adds one, Ctrl+F4 evaluates, Ctrl+F7 adds a
   watch, Alt+F8 runs until return (the keys both have, F4 F7 F8 F9 Ctrl+F2, are the same) }
@@ -8302,21 +8432,37 @@ end;
 
 { what the Browser browses: the active project's file and its units }
 { a project's source and the files of its units, into Files once each (Find in Files, the To-Do
-  List, the Browser, Refactor); ThereOnly: only those on the disk or open }
-procedure TAppBuilder.AddProjectFiles(P: TSdProject; Files: TStrings; ThereOnly: Boolean);
+  List, the Browser, Refactor); ThereOnly: only those on the disk or open. Seen: the files in Files, which a
+  caller that adds several projects keeps (nil: made from Files here) }
+procedure TAppBuilder.AddProjectFiles(P: TSdProject; Files: TStrings; ThereOnly: Boolean; Seen: TTextMap);
 var
   I: Integer;
+  Own: TTextMap;
 
   procedure Add(const F: string);
   begin
-    if (F <> '') and (Files.IndexOf(F) < 0) and (not ThereOnly or FileExistsU(F) or (FindPage(F) <> nil)) then
+    if (F <> '') and not Seen.Has(F) and (not ThereOnly or FileExistsU(F) or (FindPage(F) <> nil)) then
+    begin
+      Seen.Add(F);
       Files.Add(F);
+    end;
   end;
 
 begin
   if P = nil then Exit;
-  Add(P.FileName);
-  for I := 0 to P.UnitCount - 1 do Add(P.Units[I].FileName);
+  Own := nil;
+  if Seen = nil then
+  begin
+    Own := TTextMap.Create(Files.Count + P.UnitCount);
+    for I := 0 to Files.Count - 1 do Own.Add(Files[I]);
+    Seen := Own;
+  end;
+  try
+    Add(P.FileName);
+    for I := 0 to P.UnitCount - 1 do Add(P.Units[I].FileName);
+  finally
+    Own.Free;
+  end;
 end;
 
 procedure TAppBuilder.BrowserFiles(Sender: TObject; Files: TStrings);
@@ -8365,13 +8511,19 @@ procedure TAppBuilder.RefactorFiles(Files: TStrings);
 var
   I: Integer;
   X: string;
+  Seen: TTextMap;
 begin
   Files.Clear;
-  if FGroup <> nil then
-    for I := 0 to FGroup.AllCount - 1 do AddProjectFiles(FGroup.AllProject(I), Files, True);
-  AddProjectFiles(FProject, Files, True);
-  for I := 0 to PageCount - 1 do
-    if Pages[I].IsPascal and (Files.IndexOf(Pages[I].FileName) < 0) then Files.Add(Pages[I].FileName);
+  Seen := TTextMap.Create(256);
+  try
+    if FGroup <> nil then
+      for I := 0 to FGroup.AllCount - 1 do AddProjectFiles(FGroup.AllProject(I), Files, True, Seen);
+    AddProjectFiles(FProject, Files, True, Seen);
+    for I := 0 to PageCount - 1 do
+      if Pages[I].IsPascal and Seen.Add(Pages[I].FileName) then Files.Add(Pages[I].FileName);
+  finally
+    Seen.Free;
+  end;
   { Pascal only: a project's resource scripts and the like are no units }
   for I := Files.Count - 1 downto 0 do
   begin
@@ -8967,6 +9119,7 @@ begin
         Problems := Problems + #13#10 + Format('%s could not be renamed %s: %s', [ExtractFileName(OldF), ExtractFileName(NewF),
           SysErrorMessage(GetLastError)]);
     finally
+      FFormMapStale := True;
       FCodeInsight.InvalidateFile(OldF);
       FCodeInsight.InvalidateFile(NewF);
     end;
@@ -9298,6 +9451,7 @@ end;
 
 procedure TAppBuilder.SweepUnitIndex(const FromFile: string);
 begin
+  TrimCIStates;
   if not EditorOptions.CompleteAllUnits or (FromFile = '') then Exit;
   FUnitIndex.Sweep(FromFile);
   UnitIndexTimer.Enabled := FUnitIndex.Busy;
@@ -9309,13 +9463,14 @@ begin
   if FUnitIndex.Step(30) then UnitIndexTimer.Enabled := False;
 end;
 
-{ Code Lens: a file's stamp - its page's text version while it is open, else the file's age }
+{ code insight's, Code Lens's and the units' index's stamp of a file - its page's text version while it is open (the
+  page by its serial number: a page made where a closed one was is another), else the file's age }
 function TAppBuilder.LensStamp(const FileName: string): string;
 var
   P: TEditorPage;
 begin
   P := FindPage(FileName);
-  if P <> nil then Result := 'P' + IntToStr(Integer(P)) + '.' + IntToStr(P.TextVersion)
+  if P <> nil then Result := 'P' + IntToStr(P.Serial) + '.' + IntToStr(P.TextVersion)
   else Result := 'F' + IntToStr(FileAgeU(FileName));
 end;
 
@@ -9382,8 +9537,9 @@ begin
   LensPopup.Popup(ScreenPt.X, ScreenPt.Y);
 end;
 
-{ the override markers' model: the project group's units (RefactorFiles) and FileName, made again when a text or
-  the files changed since }
+{ the override markers' model: the project group's units (RefactorFiles) and FileName, made again when the
+  declarations of a text (not the statements of a routine within their lines: PagesDeclGen) or the files changed
+  since }
 function TAppBuilder.TypeModel(const FileName: string): TCIBrowseModel;
 var
   Files: TStringList;
@@ -9396,11 +9552,11 @@ begin
     RefactorFiles(Files);
     if (FileName <> '') and (Files.IndexOf(FileName) < 0) then Files.Add(FileName);
     Key := Files.Text;
-    if (FTypeModel = nil) or (FTypeModelGen <> PagesTextGen) or (FTypeModelFiles <> Key) then
+    if (FTypeModel = nil) or (FTypeModelGen <> PagesDeclGen) or (FTypeModelFiles <> Key) then
     begin
       FreeAndNil(FTypeModel);
       FTypeModel := FCodeInsight.Browse(Files, False);
-      FTypeModelGen := PagesTextGen;
+      FTypeModelGen := PagesDeclGen;
       FTypeModelFiles := Key;
     end;
     Result := FTypeModel;
@@ -9868,10 +10024,11 @@ begin
                 if P.CurrentDfm <> NewDfm then P.TakeChangedForm(NewDfm);
               end;
             end
-            else if DfmIsBinary(ReadFileU(F)) then
-              WriteFileU(F, DfmTextToBinary(NewDfm))
             else
-              WriteFileU(F, NewDfm);
+            begin
+              if DfmIsBinary(ReadFileU(F)) then WriteFileU(F, DfmTextToBinary(NewDfm)) else WriteFileU(F, NewDfm);
+              FFormMapStale := True;      // the form's class may be another one now
+            end;
           end
           else
           begin
@@ -9948,17 +10105,9 @@ end;
   once), when the file is one of the active project's; a compile that rebuilds it first makes that
   rebuild needless }
 procedure TAppBuilder.BrowserFileSaved(const FileName: string);
-var
-  Files: TStringList;
 begin
   if FClosing or (FBrowserPanel = nil) or not FBrowserPanel.Showing then Exit;
-  Files := TStringList.Create;
-  try
-    BrowserFiles(Self, Files);
-    if Files.IndexOf(FileName) < 0 then Exit;
-  finally
-    Files.Free;
-  end;
+  if (FProject = nil) or not FProject.Owns(FileName) then Exit;     // one of BrowserFiles' files
   FBrowserStale := True;
   if FBrowserPosted or not HandleAllocated then Exit;
   FBrowserPosted := True;
@@ -10321,6 +10470,13 @@ begin
   if not FClosing and (FDock <> nil) then FDock.FocusChanged;
 end;
 
+{ the file tabs show whether the keyboard is in the pages (the dock's Center: the editor's
+  window, the designer and every page lie on CenterPanel) }
+procedure TAppBuilder.DockFocusChanged(Sender: TObject);
+begin
+  if FPageTabs <> nil then FPageTabs.KeyboardIn := FDock.FocusCenter;
+end;
+
 procedure TAppBuilder.TabPopupPopup(Sender: TObject);
 begin
   UpdatePageItems(pmTabPages, EditorOptions.SortPagesMenu);
@@ -10401,32 +10557,24 @@ begin
     end;
 end;
 
-{ Tools: the programs of Configure Tools (Delphi's "Transfer" list) after Configure Tools }
-{ the transfer tools after Configure Tools, a line above them; what an expert put into the menu
-  stays where it is }
+{ Tools: the programs of Configure Tools (Delphi's "Transfer" list) after Configure Tools, a line
+  above them, kept where they are the same (SyncDataItems); what an expert put into the menu stays
+  where it is }
 procedure TAppBuilder.UpdateToolsMenu;
 var
   I: Integer;
   L: TStringList;
+  Items: TDataItems;
 begin
-  for I := ToolsMenu.Count - 1 downto 0 do
-    if ListItem(ToolsMenu[I], ToolActions, FToolsLine) then ToolsMenu[I].Free;
-  FToolsLine := nil;
-  ClearActions(ToolActions);
   L := TStringList.Create;
   try
     GetTransferTools(L);
-    if L.Count > 0 then
-    begin
-      FToolsLine := NewLine;
-      ToolsMenu.Insert(ToolsToolsItem.MenuIndex + 1, FToolsLine);
-    end;
-    for I := 0 to L.Count - 1 do
-      NewActionItem(ToolsMenu, NewAction(ToolActions, L.Names[I], L.Names[I], I, ToolExecute),
-        FToolsLine.MenuIndex + 1 + I);
+    if L.Count > 0 then AddDataItem(Items, '-', '', 0, nil, False, False);
+    for I := 0 to L.Count - 1 do AddDataItem(Items, L.Names[I], L.Names[I], I, ToolExecute);
   finally
     L.Free;
   end;
+  SyncDataItems([ToolsMenu], ToolsToolsItem.MenuIndex + 1, ToolActions, Items);
 end;
 
 procedure TAppBuilder.ToolExecute(Sender: TObject);
@@ -11293,17 +11441,27 @@ function TAppBuilder.ProjectSourceFor(P: TSdProject; const NewName: string; out 
 var
   NewDir, Rel, Rc, Res: string;
   I: Integer;
+  Names, Rels: TStringList;
 begin
   Result := False;
   Src := SourceAndEncoding(P.FileName, E);     // the new file keeps the encoding
   DprSetProgramName(Src, ChangeFileExt(ExtractFileName(NewName), ''));
   { the units' names from the new folder, in the source's encoding (the project's file names are
-    D6 Studio's text) }
+    D6 Studio's text), in one pass }
   NewDir := ExtractFilePath(NewName);
-  for I := 0 to P.UnitCount - 1 do
-  begin
-    if not NameForSource(P.FileName, ExtractRelativePath(NewDir, P.Units[I].FileName), E, Rel) then Exit;
-    DprRenameUnit(Src, P.Units[I].Name, P.Units[I].Name, Rel);
+  Names := TStringList.Create;
+  Rels := TStringList.Create;
+  try
+    for I := 0 to P.UnitCount - 1 do
+    begin
+      if not NameForSource(P.FileName, ExtractRelativePath(NewDir, P.Units[I].FileName), E, Rel) then Exit;
+      Names.Add(P.Units[I].Name);
+      Rels.Add(Rel);
+    end;
+    DprRenameUnits(Src, Names, Names, Rels);
+  finally
+    Rels.Free;
+    Names.Free;
   end;
   { ... and the resource scripts' }
   for I := 0 to P.ResScriptCount - 1 do
@@ -11341,6 +11499,7 @@ begin
   { the entry first, so that the module's notifiers (ModuleRenamed) find the project under its new name }
   FGroup.RenameProject(P, NewName);
   P.Rename(NewName);
+  FScratch.Forget(OldName);
   RenamePageOnly(Page, NewName);
   UpdatePageTab(Page);
   ProjectNameShown(P);
@@ -11423,8 +11582,9 @@ begin
     FGroup.RenameProject(P, NewName);
     OtaModules.Renamed(OldName, NewName);
   end;
-  { the project: read from the new file }
+  { the project: read from the new file; the scratch build of its old name goes }
   P.Load(NewName);
+  FScratch.Forget(OldName);
   AddRecent('RecentProjects', NewName);
   UpdateReopenMenu;
   if P = FProject then SetCurrentDir(P.Dir);
@@ -11611,6 +11771,7 @@ begin
   D := TWinControl(FDocs[FromIndex]);
   FDocs.Move(FromIndex, ToIndex);
   if not (D is TEditorPage) then Exit;
+  if FBookmarkView <> nil then FBookmarkView.MarkStale;      // its rows follow the tabs' order
   FPages.Remove(D);
   K := 0;
   for I := 0 to ToIndex - 1 do
@@ -11684,6 +11845,8 @@ begin
   { the File Explorer's green dot of an open file with unsaved changes }
   if FFileExp <> nil then FFileExp.FilesChanged;
   if P = nil then Exit;
+  { the Bookmarks view's rows show the file's name (Save As, a unit renamed) }
+  if FBookmarkView <> nil then FBookmarkView.MarkStale;
   { a name outside the code page: the tab gets the real one }
   if NeedsUnicode(P.FileName) then FPageTabs.SetTabTextW(Idx, P.TabCaptionW);
   { its form shown as text (View as Text) is named after it (Save As) }
@@ -11771,7 +11934,8 @@ end;
 procedure TAppBuilder.HostPaletteChanged(Sender: TObject);
 begin
   if FClosing or (FCompBar = nil) then Exit;
-  FCompBar.Reload;
+  { the Components view keeps items, no pages: packages loaded in a batch reach it once, at its end }
+  if not DesignHost.PaletteUpdating then FCompBar.Reload;
   if FIdePalette <> nil then FIdePalette.Reload;
 end;
 
@@ -11979,11 +12143,13 @@ end;
 
 { a page whose text has been read (a file's, a file of an expert's file system) joins the file
   area: its tab, locked while a debug session lasts (Mark buffers read-only on run), hidden unless
-  it is shown now; the To-Do List takes its text from its editor from now on; the experts are told
+  it is shown now; the To-Do List takes its text from its editor from now on, and scans the file again once
+  it is closed even when no collection came while it was open (its encoding may be chosen anew meanwhile -
+  Reopen with Encoding, remembered for the file -, its stamp then not: ForgetFile); the experts are told
   (ofnFileOpened, the view notifiers of its module) }
 procedure TAppBuilder.AdoptPage(Page: TEditorPage; const FileName: string; Activate: Boolean);
 begin
-  TodoForget(FileName);
+  FTodo.ForgetFile(FileName);
   AddDoc(Page);
   if FRunLocked then LockForRun(Page);
   if not Activate then Page.Visible := False;
@@ -12949,7 +13115,6 @@ begin
   ClearMessageViews;
   FTodoView.Clear;
   FTodo.Clear;
-  ClearTodoTexts;
   FBrowser.Clear;
   FCallView.Clear;
   FTypeView.Clear;
@@ -13279,6 +13444,10 @@ begin
   { the projects' and the group's modules go (their resources written, notifiers told) }
   FResView.Fill(nil);
   OtaModules.ForgetProjects;
+  { the projects' scratch folders go, with the units compiled from their copies; what the compiles learnt of the
+    files with them }
+  for I := 0 to FGroup.Count - 1 do FScratch.Forget(FGroup.Projects[I]);
+  FUnitCache.Clear;
   if not FGroup.IsBeside(FProject) then FProject := nil;
   if not FGroup.IsBeside(FDebugProject) then FDebugProject := nil;
   FCIProject := nil;
@@ -13487,7 +13656,7 @@ var
   I, N, Cur, K, Base, Place: Integer;
   P: TEditorPage;
   RP: TSdResPage;
-  Active: TWinControl;
+  Active, Last: TWinControl;
   R: TSdResources;
   It: TSdResItem;
   Own, Hex: Boolean;
@@ -13512,18 +13681,23 @@ begin
     N := D.ReadInteger('Modules', 'Count', 0);
     Cur := D.ReadInteger('EditWindow0', 'CurrentView', -1);
     Active := nil;
+    Last := nil;
     Base := FDocs.Count;            // the desktop's pages come after these, in the order saved
+    { each file opened in the view it had, hidden: only the page shown at the end comes up (ActivatePage - the
+      views that follow the page shown, the experts' ViewActivated, code insight's project), as Delphi 7's desktop
+      activates one view }
     for I := 0 to N - 1 do
     begin
       V := 'View' + IntToStr(I);
       F := D.ReadString(V, 'Module', D.ReadString('Modules', 'Module' + IntToStr(I), ''));
       if (F = '') or not FileExistsU(F) then Continue;
-      P := OpenFileView(F, D.ReadBool(V, 'DesignView', False), True);
+      P := OpenFileView(F, D.ReadBool(V, 'DesignView', False), False);
       if P = nil then Continue;
       Result := True;
       { CursorX is the editor's column (SaveDesktop: CaretCol, tabs expanded), not a byte's }
       if P.CodeView then P.Editor.GotoLineCol(D.ReadInteger(V, 'CursorY', 1) - 1, D.ReadInteger(V, 'CursorX', 1) - 1);
       if I = Cur then Active := P;
+      Last := P;
     end;
     { the resources' pages (SaveDesktop): one whose resource is not there any more is not opened }
     N := D.ReadInteger(ResDeskSection, 'Count', 0);
@@ -13553,8 +13727,21 @@ begin
       Place := D.ReadInteger(ResDeskSection, 'Tab' + IntToStr(I), -1);
       if Place >= 0 then MoveDoc(RP, Base + Place);
       if I = Cur then Active := RP;
+      Last := RP;
     end;
-    if Active <> nil then ActivatePage(Active);
+    { the experts' form notifiers told of each form opened in its designer (FormActivated), in the pages' order, before
+      the page shown comes up - as Delphi 7 tells them of every form its desktop shows, then activates one view }
+    for I := Base to FDocs.Count - 1 do
+      if (TObject(FDocs[I]) is TEditorPage) and TEditorPage(FDocs[I]).DesignView then
+        OtaModules.DesignShown(TEditorPage(FDocs[I]));
+    { without a current page the last one opened, which came up last when each did }
+    if Active = nil then Active := Last;
+    if Active <> nil then
+    begin
+      ActivatePage(Active);
+      { the designer takes the focus, as OpenFileView gives it }
+      if (Active is TEditorPage) and TEditorPage(Active).DesignView then TEditorPage(Active).ShowDesign(True);
+    end;
     LoadPackageEditors(D);
     if EnvOptions.DesktopSymbols and D.SectionExists('Watches') then
     begin
@@ -13578,6 +13765,7 @@ end;
   view with it }
 procedure TAppBuilder.RefreshProjectTree;
 begin
+  FFormMapStale := True;            // the projects or their units changed
   try
     FProjView.ShowGroup(FProject);
     if FFileExp <> nil then FFileExp.ProjectChanged;
@@ -13930,6 +14118,7 @@ begin
   ReleasePackageView(P);
   if (P <> nil) and (FResView.Project = P) then FResView.Fill(nil);
   OtaModules.ForgetProject(FileName);
+  FScratch.Forget(FileName);
   WasCI := (P <> nil) and (FCIProject = P);
   if WasCI then FCIProject := nil;
   WasActive := (P <> nil) and (P = FProject);
@@ -14081,34 +14270,93 @@ var
   P: TSdProject;
   Defines: string;
   Changed: Boolean;
+  Dirs, Files: TStringList;
 begin
   P := CodeInsightProject;
-  { another project: its units resolve names otherwise }
+  { another project: its units resolve names otherwise - its own Code Lens counts and completion index }
   Changed := P <> FCIProject;
-  if Changed and (FLensCache <> nil) then FLensCache.Clear;
-  if Changed and (FUnitIndex <> nil) then FUnitIndex.Clear;
+  if Changed then UseCIState(P);
   FCIProject := P;
   { the project's conditional defines (Project | Options | Directories/Conditionals), as dcc32 gets
     them: the code they make active is the code that is read and checked (Error Insight). Set
-    only when they change - a change makes code insight read every unit again }
+    only when they change - code insight then takes the units parsed with them (or parses them) }
   if P <> nil then Defines := P.Conditionals else Defines := '';
   if FCodeInsight.Defines.Text <> Defines then FCodeInsight.Defines.Text := Defines;
-  { both lists tell code insight of each change (OnChange): once, at the end }
-  FCodeInsight.SearchPath.BeginUpdate;
-  FCodeInsight.UnitFiles.BeginUpdate;
+  { the path and the units' files, each set only when it differs (a change makes code insight resolve the units'
+    names again): once (Assign), with OnChange at its end }
+  Dirs := TStringList.Create;
+  Files := TStringList.Create;
   try
-    FCodeInsight.SearchPath.Clear;
-    FCodeInsight.UnitFiles.Clear;
-    SearchDirsOf(P, FCodeInsight.SearchPath);
+    SearchDirsOf(P, Dirs);
     if P <> nil then
-      for I := 0 to P.UnitCount - 1 do
-        FCodeInsight.UnitFiles.Add(P.Units[I].Name + '=' + P.Units[I].FileName);
+      for I := 0 to P.UnitCount - 1 do Files.Add(P.Units[I].Name + '=' + P.Units[I].FileName);
+    if not FCodeInsight.SearchPath.Equals(Dirs) then FCodeInsight.SearchPath.Assign(Dirs);
+    if not FCodeInsight.UnitFiles.Equals(Files) then FCodeInsight.UnitFiles.Assign(Files);
   finally
-    FCodeInsight.UnitFiles.EndUpdate;
-    FCodeInsight.SearchPath.EndUpdate;
+    Files.Free;
+    Dirs.Free;
   end;
   { completion's names of the units on the paths: read while the IDE is idle, before the first list wants them }
-  if Changed and (P <> nil) and (FUnitIndex <> nil) then SweepUnitIndex(P.FileName);
+  if Changed and (P <> nil) then SweepUnitIndex(P.FileName);
+end;
+
+{ the Code Lens counts and the completion index of project P (nil: none) in use: kept from when its files were
+  shown last - their entries are checked by their stamps as they are used -, else new ones }
+procedure TAppBuilder.UseCIState(P: TSdProject);
+var
+  Key: string;
+  K: Integer;
+  S: TCIProjectState;
+begin
+  if P <> nil then Key := AnsiUpperCase(P.FileName) else Key := '';
+  K := FCIStates.IndexOf(Key);
+  if K >= 0 then
+  begin
+    S := TCIProjectState(FCIStates.Objects[K]);
+    FCIStates.Delete(K);
+  end
+  else
+  begin
+    S := TCIProjectState.Create;
+    S.Lens := TLensCache.Create(FCodeInsight);
+    S.Lens.OnFiles := RefactorFiles;
+    S.Lens.OnStamp := LensStamp;
+    S.Index := TUnitIndex.Create(FCodeInsight);
+    S.Index.OnStamp := LensStamp;
+    S.Index.OnOpenFiles := OpenPageFiles;
+  end;
+  if FCIStates.Count > 0 then TCIProjectState(FCIStates.Objects[0]).LastUsed := GetTickCount;
+  FCIStates.InsertObject(0, Key, S);
+  TrimCIStates;
+  FLensCache := S.Lens;
+  FUnitIndex := S.Index;
+  UnitIndexTimer.Enabled := FUnitIndex.Busy;
+end;
+
+{ the states of other projects go - one over MaxCIStates (the least recently used first), one not used for
+  CIStateIdleMs, one of a project no longer loaded - but the one in use }
+procedure TAppBuilder.TrimCIStates;
+const
+  MaxCIStates = 3;
+  CIStateIdleMs = 180000;
+var
+  I: Integer;
+begin
+  for I := FCIStates.Count - 1 downto 1 do
+    if (I >= MaxCIStates) or (GetTickCount - TCIProjectState(FCIStates.Objects[I]).LastUsed >= CIStateIdleMs) or
+      ((FCIStates[I] <> '') and (FGroup.LoadedProjectOf(FCIStates[I]) = nil)) then
+    begin
+      FCIStates.Objects[I].Free;
+      FCIStates.Delete(I);
+    end;
+end;
+
+{ the files of the open pages }
+procedure TAppBuilder.OpenPageFiles(Files: TStrings);
+var
+  I: Integer;
+begin
+  for I := 0 to FPages.Count - 1 do Files.Add(Pages[I].FileName);
 end;
 
 function TAppBuilder.CIGetSource(const FileName: string; var Source: string): Boolean;
@@ -14589,6 +14837,183 @@ begin
   end;
 end;
 
+type
+  { the sources of one compile (TAppBuilder.CompileTarget): what goes to the scratch build, the warnings about
+    them, a string literal beyond ASCII among them. A file no page holds is read, decoded and lexed only when it
+    changed since a compile learnt what it needs (TSdCompileCache, TSdScratchBuild.KeepUnit) }
+  TCompileSources = class
+  private
+    FMain: TAppBuilder;
+    FProject: TSdProject;
+    FWarnings: TStrings;
+    FIncludes: TSdIncludeCheck;
+    FUtf8, FUtf8Compiler: Boolean;
+    FModeKey: string;                // the compile's switches and what the include files depend on
+    FAdded: TTextMap;                // the files given -> their TSdCompiledUnit (a page's: nil)
+    function ModeKeyOf(const FileName: string): string;
+    procedure Give(const FileName, Code: string; const E: TSdEncoding; const Dfm: string; Page: TEditorPage;
+      const FileBytes, Mode: string; U: TSdCompiledUnit);
+  public
+    Check: Boolean;                  // HighText asked: a Win32 program in UTF-8 that dcc32 compiles
+    Copied, HighText: Boolean;
+    constructor Create(Main: TAppBuilder; P: TSdProject; Warnings: TStrings; Utf8, Utf8Compiler: Boolean);
+    destructor Destroy; override;
+    { a unit a page holds: its text, and its form as the designer has it when it is modified }
+    procedure AddPage(Page: TEditorPage);
+    { a unit's file; nil when it is not there }
+    function AddFile(const FileName: string): TSdCompiledUnit;
+    function Added(const FileName: string): Boolean;
+    { TSdProject.OtherSourceUnitsBy's units of a file: a file it finds is given to the compile here }
+    procedure UsesOf(const FileName: string; Names: TStrings);
+    property Includes: TSdIncludeCheck read FIncludes;
+  end;
+
+constructor TCompileSources.Create(Main: TAppBuilder; P: TSdProject; Warnings: TStrings; Utf8, Utf8Compiler: Boolean);
+var
+  K: string;
+begin
+  inherited Create;
+  FMain := Main;
+  FProject := P;
+  FWarnings := Warnings;
+  FUtf8 := Utf8;
+  FUtf8Compiler := Utf8Compiler;
+  Check := Utf8 and not Utf8Compiler and (P.Platform = spWin32);
+  FIncludes := TSdIncludeCheck.Create(P, Utf8, Warnings);
+  FIncludes.FindHighLiterals := Check;
+  FAdded := TTextMap.Create(256);
+  K := FIncludes.Key;
+  FModeKey := Format('%d%d%d|%d|%s.%d', [Ord(Utf8), Ord(Utf8Compiler), Ord(Check), SystemEncoding.CodePage,
+    IntToHex(TextHash(K), 8), Length(K)]);
+end;
+
+destructor TCompileSources.Destroy;
+begin
+  FAdded.Free;
+  FIncludes.Free;
+  inherited Destroy;
+end;
+
+{ the key of the facts of how FileName goes to the compiler: the compile's, and the stamp of the form the UTF-8
+  compiler may get as a copy }
+function TCompileSources.ModeKeyOf(const FileName: string): string;
+begin
+  Result := FModeKey;
+  if FUtf8Compiler then Result := Result + '|' + FileStampKey(ChangeFileExt(FileName, '.dfm'));
+end;
+
+function TCompileSources.Added(const FileName: string): Boolean;
+begin
+  Result := FAdded.Has(FileName);
+end;
+
+{ the source FileName given to the compile - Code its editor text in E, Dfm the form the designer has ('' the
+  file's), Page its page (nil: the file, FileBytes its bytes): into the scratch build when its text is not as
+  the compiler must read it (CodePageSource), when its page is modified, or when it has a form the UTF-8
+  compiler must get as a copy. U (nil for a page): what the next compile may take as it is - the facts of how
+  it goes to the compiler under Mode (ModeKeyOf, taken before the file was read) }
+procedure TCompileSources.Give(const FileName, Code: string; const E: TSdEncoding; const Dfm: string;
+  Page: TEditorPage; const FileBytes, Mode: string; U: TSdCompiledUnit);
+var
+  Form, Bytes, Key: string;
+  Unsaved, High, Whole, Conv: Boolean;
+  Found, Warn: TStringList;
+begin
+  Unsaved := (Page <> nil) and Page.Modified;
+  Found := TStringList.Create;
+  Warn := TStringList.Create;
+  try
+    High := Check and ((U <> nil) or not HighText) and HasHighLiteral(Code);
+    if High then HighText := True;
+    Whole := FIncludes.Check(FileName, Code, E, Found);
+    Form := '';
+    if FUtf8Compiler then Form := Utf8CompilerForm(FileName, Dfm);
+    Conv := CodePageSource(FileName, Code, E, Warn, Bytes, FUtf8);
+    { a copy of the file's own text (an unmodified page's too) keeps its unit while it does not change; a page's
+      key is one no copy of a file has (KeepUnit) }
+    Key := '';
+    if Conv or Unsaved or (Form <> '') then
+    begin
+      if not Conv then
+        if Page <> nil then Bytes := Page.Editor.FileBytes else Bytes := FileBytes;
+      if Form = '' then Form := Dfm;
+      if U <> nil then Key := U.TextKey + '|' + Mode
+      else if not Unsaved then Key := '*';
+      FMain.FScratch.AddUnit(FileName, Bytes, Form, Key);
+      Copied := True;
+    end;
+    FWarnings.AddStrings(Warn);
+    if U = nil then Exit;
+    U.HighLiteral := High;
+    U.SetIncludes(Found);
+    U.CopyKey := Key;
+    U.Warnings.Assign(Warn);
+    { the units it uses, for OtherSourceUnitsBy (a compile of the UTF-8 compiler only) }
+    U.UsesKnown := FUtf8Compiler;
+    U.UsesNames.Clear;
+    if FUtf8Compiler then UsesClauseNames(Code, U.UsesNames);
+    if Whole then U.ModeKey := Mode;
+  finally
+    Warn.Free;
+    Found.Free;
+  end;
+end;
+
+procedure TCompileSources.AddPage(Page: TEditorPage);
+var
+  Dfm: string;
+begin
+  FAdded.Add(Page.FileName, nil);
+  if Page.Modified then Dfm := Page.CurrentDfm else Dfm := '';     // '': the form on the disk
+  Give(Page.FileName, Page.GetSource, Page.Encoding, Dfm, Page, '', '', nil);
+end;
+
+function TCompileSources.AddFile(const FileName: string): TSdCompiledUnit;
+var
+  Key, Mode, Raw, Code: string;
+  E: TSdEncoding;
+begin
+  Result := nil;
+  Key := SourceTextKey(FileName);
+  if Key = '' then Exit;
+  Result := FMain.FUnitCache.Entry(FileName, Key);
+  Mode := ModeKeyOf(FileName);
+  if not Result.ModeHolds(Mode) or
+    ((Result.CopyKey <> '') and not FMain.FScratch.KeepUnit(FileName, Result.CopyKey)) then
+  begin
+    { read: its facts again, its copy written - the stamps taken first, a change while it is read is the next
+      compile's }
+    Result.ModeKey := '';
+    Code := ReadSourceBytes(FileName, E, Raw);
+    Give(FileName, Code, E, '', nil, Raw, Mode, Result);
+  end
+  else
+  begin
+    { as the compile before learnt it: the include files checked, its warnings, its copy as it is }
+    if Check and Result.HighLiteral then HighText := True;
+    FIncludes.CheckFiles(Result.Includes);
+    FWarnings.AddStrings(Result.Warnings);
+    if Result.CopyKey <> '' then Copied := True;
+  end;
+  FAdded.Add(FileName, Result);
+end;
+
+procedure TCompileSources.UsesOf(const FileName: string; Names: TStrings);
+var
+  Obj: TObject;
+  U: TSdCompiledUnit;
+begin
+  { the project source, a page's text: as the IDE has it }
+  if SameText(FileName, FProject.FileName) or (FMain.FindPage(FileName) <> nil) then
+  begin
+    UsesClauseNames(FMain.SourceOf(FileName), Names);
+    Exit;
+  end;
+  if FAdded.Find(FileName, Obj) then U := TSdCompiledUnit(Obj) else U := AddFile(FileName);
+  if (U <> nil) and U.UsesKnown then Names.AddStrings(U.UsesNames)
+  else UsesClauseNames(FMain.SourceOf(FileName), Names);      // not there: raises
+end;
+
 { Delphi compiles the text of the editor and saves nothing: unsaved files go to the scratch
   build (TSdScratchBuild) - of any project, the active one or another of the group, or a package
   Install Component fills (a page of a unit of two projects goes into each one's compile); the
@@ -14599,67 +15024,32 @@ end;
   the program runs with UTF-8 as its code page - every source goes to dcc32 in UTF-8.
   Utf8Compiler: the UTF-8 compiler compiles it (Dcc32Utf8Exe) - a unit whose text form has text
   beyond ASCII goes to the scratch build with its form as a binary copy (Utf8CompilerForm), and
-  so do the units of the search path in a code page, as UTF-8 copies (OtherSourceUnits).
+  so do the units of the search path in a code page, as UTF-8 copies (OtherSourceUnitsBy).
   The include files of these sources go as they are: one in another encoding is a line of
   Warnings (TSdIncludeCheck). HighText: a Win32 program in UTF-8 that dcc32 compiles has a string
   literal beyond ASCII, in a source or an include file (dcc32 turns such text into UTF-16 wrong).
-  The result is the project file to compile. }
+  UnitDir: the folder of the units ('' beside their sources), Options: what the code dcc32 makes depends
+  on - a unit compiled from a copy under others, or that changed or goes, loses its .dcu
+  (TSdScratchBuild). The files no page holds are read only when they changed since the compile before
+  (TCompileSources). The result is the project file to compile. }
 function TAppBuilder.CompileTarget(P: TSdProject; Warnings: TStrings; Utf8, Utf8Compiler: Boolean;
-  out HighText: Boolean): string;
+  const UnitDir, Options: string; out HighText: Boolean): string;
 var
   I: Integer;
   Page: TEditorPage;
-  Copied, Check: Boolean;
+  Copied: Boolean;
   Src, Desc, Bytes, Res: string;
   E: TSdEncoding;
-  Done, Others: TStringList;
-  Includes: TSdIncludeCheck;
-
-  { a unit into the scratch build when its text is not as the compiler must read it
-    (CodePageSource), when its page is modified, or when it has a form the UTF-8 compiler must get
-    as a copy. Page: the unit's page - its text, and its form as the designer has it when it is
-    modified -, else nil: the files }
-  procedure AddUnit(const FileName: string; Page: TEditorPage);
-  var
-    Code, Dfm, Form, Bytes: string;
-    E: TSdEncoding;
-    Modified: Boolean;
-  begin
-    Dfm := '';                       // the form on the disk
-    Modified := (Page <> nil) and Page.Modified;
-    if Page = nil then
-      Code := ReadSourceFile(FileName, E)
-    else
-    begin
-      Code := Page.GetSource;
-      E := Page.Encoding;
-      if Modified then Dfm := Page.CurrentDfm;
-    end;
-    if Check and not HighText then HighText := HasHighLiteral(Code);
-    Includes.Check(FileName, Code, E);
-    Form := '';
-    if Utf8Compiler then Form := Utf8CompilerForm(FileName, Dfm);
-    if Form <> '' then Dfm := Form;
-    if not CodePageSource(FileName, Code, E, Warnings, Bytes, Utf8) then
-      if not Modified and (Form = '') then Exit
-      else if Page <> nil then Bytes := Page.Editor.FileBytes
-      else Bytes := ReadFileU(FileName);
-    FScratch.AddUnit(FileName, Bytes, Dfm);
-    Copied := True;
-  end;
-
+  Others: TStringList;
+  Sources: TCompileSources;
 begin
-  HighText := False;
-  Check := Utf8 and not Utf8Compiler and (P.Platform = spWin32);
+  FScratch.Start(P, UnitDir, Options);
   FScratch.Utf8Compiler := Utf8Compiler;
   { a name dcc32 takes (it reads the system code page): the short name when needed }
   Result := ExtractFileName(CompilerPath(P.FileName));
   Copied := False;
-  Includes := TSdIncludeCheck.Create(P, Utf8, Warnings);
-  Done := TStringList.Create;      // the units taken from the editor
+  Sources := TCompileSources.Create(Self, P, Warnings, Utf8, Utf8Compiler);
   try
-    Includes.FindHighLiterals := Check;
-    Done.Sorted := True;
     for I := 0 to FPages.Count - 1 do Pages[I].RemoveEmptyHandlers;
     for I := 0 to FPages.Count - 1 do
     begin
@@ -14668,35 +15058,31 @@ begin
       if SameText(Page.FileName, P.FileName) then
         Copied := Copied or Page.Modified
       else
-      begin
-        Done.Add(Page.FileName);
-        AddUnit(Page.FileName, Page);
-      end;
+        Sources.AddPage(Page);
     end;
     for I := 0 to P.UnitCount - 1 do
-      if (Done.IndexOf(P.Units[I].FileName) < 0) and FileExistsU(P.Units[I].FileName) then
-        AddUnit(P.Units[I].FileName, nil);
+      if not Sources.Added(P.Units[I].FileName) then Sources.AddFile(P.Units[I].FileName);
     { the UTF-8 compiler reads every source as UTF-8: the units the program takes from its folder
       and the search path go to it as UTF-8 copies too, when they are in a code page (dcc32 read
-      their text in the system code page) }
+      their text in the system code page) - each given as it is found }
     if Utf8Compiler then
     begin
       Others := TStringList.Create;
       try
-        P.OtherSourceUnits(SourceOf, Others);
+        P.OtherSourceUnitsBy(Sources.UsesOf, Others);
         for I := 0 to Others.Count - 1 do
-          if Done.IndexOf(Others[I]) < 0 then AddUnit(Others[I], nil);
+          if not Sources.Added(Others[I]) then Sources.AddFile(Others[I]);
       finally
         Others.Free;
       end;
     end;
     Src := SourceAndEncoding(P.FileName, E);
-    if Check and not HighText then HighText := HasHighLiteral(Src);
-    Includes.Check(P.FileName, Src, E);
-    HighText := HighText or Includes.HighLiterals;
+    if Sources.Check and not Sources.HighText then Sources.HighText := HasHighLiteral(Src);
+    Sources.Includes.Check(P.FileName, Src, E);
+    HighText := Sources.HighText or Sources.Includes.HighLiterals;
+    Copied := Copied or Sources.Copied;
   finally
-    Done.Free;
-    Includes.Free;
+    Sources.Free;
   end;
   if CodePageSource(P.FileName, Src, E, Warnings, Bytes, Utf8) then
   begin
@@ -14729,7 +15115,30 @@ begin
     FScratch.LinkExceptionReports(P, Src);
     Copied := True;
   end;
-  if Copied then Result := CompilerPath(FScratch.Prepare(P, Src));
+  { the files of the compile before that this one does not give go, with their units (Prepare's end) }
+  if Copied then Result := CompilerPath(FScratch.Prepare(P, Src))
+  else FScratch.DropUnused;
+end;
+
+function TAppBuilder.FirstNameOf(const FileName: string; const Names: array of string): Integer;
+var
+  Page: TEditorPage;
+  U: TSdCompiledUnit;
+  Key: string;
+  I: Integer;
+begin
+  Page := FindPage(FileName);
+  if Page <> nil then
+  begin
+    Result := FirstNamedWord(Page.GetSource, Names);
+    Exit;
+  end;
+  Key := '';
+  for I := 0 to High(Names) do Key := Key + Names[I] + ';';
+  U := FUnitCache.Entry(FileName, SourceTextKey(FileName));
+  I := U.FirstNames.IndexOf(Key);
+  if I < 0 then I := U.FirstNames.AddObject(Key, TObject(TextFirstName(FileName, Names) + 1));
+  Result := Integer(U.FirstNames.Objects[I]) - 1;
 end;
 
 { the project source Src (as the compiler reads it) made a test host's: the runner unit, from D6 Studio's resources, in
@@ -14789,6 +15198,7 @@ const
   ManifestUnitUtf8: array[0..2] of Boolean = (True, False, False);
 var
   Args, ResNote, DpiNote, TargetNote, CfgNote, VerNote, ConfigNote, ConfigText, UnitDir, Dcc, Utf8Exe, Dir, Err: string;
+  Switches: string;
   I, FirstErr, QuietLines: Integer;
   Hinted: TList;
   M: TCompilerMessage;
@@ -14888,7 +15298,7 @@ begin
     HasOwn := False;
     if not P.IsLibrary and not P.IsPackage then
     begin
-      I := P.FirstUsedUnit(ManifestUnits, SourceOf);
+      I := P.FirstUsedUnitBy(ManifestUnits, FirstNameOf);
       if I >= 0 then
       begin
         HasOwn := True;
@@ -14983,12 +15393,13 @@ begin
     if DpiNote <> '' then AddMessage(DpiNote, nil);
     if TargetNote <> '' then AddMessage(TargetNote, nil);
     if VerNote <> '' then AddMessage(VerNote, nil);
-    { quiet unless the "Compiling" dialog wants the position reports }
-    if EnvOptions.ShowCompilerProgress then Args := '' else Args := '-Q';
-    if Build then Args := Args + ' -B';
-    if ForDebug then Args := Args + ' -V -$D+ -$L+';
+    { Switches: what the code the compiler makes depends on, beside the .cfg's options (a unit compiled from a
+      scratch copy under other ones is compiled again: CompileTarget) }
+    Switches := '';
+    if ForDebug then Switches := Switches + ' -V -$D+ -$L+';
     { a test host goes to a folder of its own: the project's program stays as it is }
-    if FTestHostDir <> '' then Args := Args + ' -E"' + CompilerPath(ExcludeTrailingPathDelimiter(FTestHostDir)) + '"';
+    if FTestHostDir <> '' then
+      Switches := Switches + ' -E"' + CompilerPath(ExcludeTrailingPathDelimiter(FTestHostDir)) + '"';
     if SyntaxOnly then
     begin
       { no program: the units become C++ objects in the settings folder (no backslash before the
@@ -15001,12 +15412,16 @@ begin
       end;
       Dir := '"' + CompilerPath(ExcludeTrailingPathDelimiter(UnitDir)) + '"';
       if Win64 then
-        Args := Args + ' -JPHNE -NU' + Dir + ' -NO' + Dir + ' -NH' + Dir
+        Switches := Switches + ' -JPHNE -NU' + Dir + ' -NO' + Dir + ' -NH' + Dir
       else
-        Args := Args + ' -JPHNE -N' + Dir;
+        Switches := Switches + ' -JPHNE -N' + Dir;
     end
     else
       UnitDir := P.UnitOutputDir;
+    { quiet unless the "Compiling" dialog wants the position reports }
+    if EnvOptions.ShowCompilerProgress then Args := '' else Args := '-Q';
+    if Build then Args := Args + ' -B';
+    Args := Args + Switches;
     StatusBar.Panels[spMessage].Text := 'Compiling ' + ExtractFileName(P.FileName) + ConfigText + '...';
     StatusBar.Update;
     { the project's resource scripts ($R 'x.res' 'x.rc'): Delphi 7's brcc32 compiles the ones whose
@@ -15026,7 +15441,8 @@ begin
       Result := FCompiler.Fail(Notes, FolderArg(P.Dir))
     else
     begin
-      Args := Trim(Args + ' "' + CompileTarget(P, Notes, Utf8, Utf8Dcc, HighText) + '"');
+      Args := Trim(Args + ' "' + CompileTarget(P, Notes, Utf8, Utf8Dcc, UnitDir,
+        Switches + '|' + P.CfgText(True, '', Utf8Dcc), HighText) + '"');
       if HighText then
         AddMessage(Format('[Warning] %s: Delphi 6''s Bin has no dcc32u8.exe, the UTF-8 compiler D6 Studio''s ' +
           'Setup puts there - text beyond ASCII in resource strings and WideString literals comes out garbled',
@@ -15182,29 +15598,82 @@ begin
   AddPathList(Dirs, DebuggerOptions.SymbolPath);
 end;
 
+type
+  { a form of the group on the disk (TAppBuilder.FFormMap): its unit's file, its project }
+  TFormMapEntry = class
+  public
+    Pas: string;
+    Project: TSdProject;          // compared, never used: the map is made again when the projects change
+    Beside: Boolean;              // a package beside the group
+  end;
+
+{ the group's forms on the disk, by class (FFormMap): made again when it is stale (FormMapStale: a save, the projects
+  or their units changed) or FormMapMs old - each form's header kept by its file's stamp (ReadFormClass), so that
+  making it again probes the files and reads only those that changed }
+procedure TAppBuilder.ValidFormMap;
+const
+  FormMapMs = 3000;
+var
+  K, J: Integer;
+  Prj: TSdProject;
+  FN, FC: string;
+  E: TFormMapEntry;
+begin
+  if (FFormMap <> nil) and not FFormMapStale and (GetTickCount - FFormMapTick < FormMapMs) then Exit;
+  if FFormMap = nil then FFormMap := TStringList.Create;
+  for K := 0 to FFormMap.Count - 1 do FFormMap.Objects[K].Free;
+  FFormMap.Clear;
+  for K := 0 to FGroup.AllCount - 1 do
+  begin
+    Prj := FGroup.AllProject(K);
+    if Prj = nil then Continue;
+    for J := 0 to Prj.UnitCount - 1 do
+      if ReadFormClass(ChangeFileExt(Prj.Units[J].FileName, '.dfm'), FN, FC) then
+      begin
+        E := TFormMapEntry.Create;
+        E.Pas := Prj.Units[J].FileName;
+        E.Project := Prj;
+        E.Beside := K >= FGroup.Count;
+        FFormMap.AddObject(FC, E);
+      end;
+  end;
+  FFormMapStale := False;
+  FFormMapTick := GetTickCount;
+end;
+
+{ the unit of the group's form of class ClassName on the disk ('' none): P's first, else the first of the group's
+  projects in their order (a package beside the group only when it is P) }
+function TAppBuilder.FormUnitOf(const ClassName: string; P: TSdProject): string;
+var
+  I: Integer;
+  E: TFormMapEntry;
+begin
+  ValidFormMap;
+  Result := '';
+  for I := 0 to FFormMap.Count - 1 do
+    if SameText(FFormMap[I], ClassName) then
+    begin
+      E := TFormMapEntry(FFormMap.Objects[I]);
+      if (P <> nil) and (E.Project = P) then
+      begin
+        Result := E.Pas;
+        Exit;
+      end;
+      if (Result = '') and not E.Beside then Result := E.Pas;
+    end;
+end;
+
 { the unit (its source) and the form (its .dfm text) of form class ClassName - P's first (two
   projects of the group may have forms of one name): an open page of P's (with what is not
   saved), another open page, a unit of P whose .dfm declares that class, a unit of another
-  project of the group. Forms: the classes of the projects' forms on the disk in that order
-  (Objects: the unit), read the first time one is looked for there - the caller frees it }
-function TAppBuilder.FindFormClass(const ClassName: string; P: TSdProject; out Pas, Dfm: string;
-  var Forms: TStringList): Boolean;
+  project of the group (FormUnitOf) whose form file declares that class now }
+function TAppBuilder.FindFormClass(const ClassName: string; P: TSdProject; out Pas, Dfm: string): Boolean;
+const
+  FormMapRenewMs = 1000;
 var
-  I, K, Pass: Integer;
-  N, C: string;
+  I, Pass: Integer;
+  N, C, F: string;
   E: TSdEncoding;
-  U: TProjectUnit;
-
-  procedure AddForms(Prj: TSdProject);
-  var
-    J: Integer;
-    T, FN, FC: string;
-  begin
-    for J := 0 to Prj.UnitCount - 1 do
-      if ReadFormHeader(ChangeFileExt(Prj.Units[J].FileName, '.dfm'), T, FN, FC) then
-        Forms.AddObject(FC, Prj.Units[J]);
-  end;
-
 begin
   Result := True;
   for Pass := 0 to 1 do
@@ -15217,42 +15686,29 @@ begin
         Exit;
       end;
   Pas := '';
-  Dfm := '';
-  Result := False;
-  if Forms = nil then
+  { the map may be older than a form file written since (by another program): a class it does not have, or a form
+    file that declares another class now, makes it again once - unless it was made just now - and looks again }
+  for Pass := 0 to 1 do
   begin
-    { unsorted: the first of a name is P's (class names are case-insensitive, as IndexOf is) }
-    Forms := TStringList.Create;
-    if P <> nil then AddForms(P);
-    for K := 0 to FGroup.Count - 1 do
-      if (FGroup.Project(K) <> nil) and (FGroup.Project(K) <> P) then AddForms(FGroup.Project(K));
+    F := FormUnitOf(ClassName, P);
+    Result := (F <> '') and ReadFormHeader(ChangeFileExt(F, '.dfm'), Dfm, N, C) and SameText(C, ClassName);
+    if Result or (GetTickCount - FFormMapTick < FormMapRenewMs) then Break;
+    FFormMapStale := True;
   end;
-  I := Forms.IndexOf(ClassName);
-  if I < 0 then Exit;
-  U := TProjectUnit(Forms.Objects[I]);
-  Result := ReadFormHeader(ChangeFileExt(U.FileName, '.dfm'), Dfm, N, C);
-  if Result then Pas := ReadSourceFile(U.FileName, E);    // as the editor has it
+  if Result then Pas := ReadSourceFile(F, E)    // as the editor has it
+  else Dfm := '';
 end;
 
 { visual form inheritance: the forms of ClassName and its ancestors, the first ancestor first -
   P's forms first; Base: the class the first of them derives from (TForm, TFrame, TDataModule ...) }
 function TAppBuilder.AncestorDfms(const ClassName: string; Dfms: TStrings; P: TSdProject; Base: PString): Boolean;
-var
-  Forms: TStringList;
 begin
-  Forms := nil;
-  try
-    Result := AncestorChain(ClassName, Dfms, nil, P, Base, Forms);
-  finally
-    Forms.Free;
-  end;
+  Result := AncestorChain(ClassName, Dfms, nil, P, Base);
 end;
 
-{ AncestorDfms with the classes of the forms too, in the same order (Classes nil: not wanted), and
-  FindFormClass's list of the projects' forms kept by the caller across calls (nil at first, the
-  caller frees it) }
+{ AncestorDfms with the classes of the forms too, in the same order (Classes nil: not wanted) }
 function TAppBuilder.AncestorChain(const ClassName: string; Dfms, Classes: TStrings; P: TSdProject;
-  Base: PString; var Forms: TStringList): Boolean;
+  Base: PString): Boolean;
 var
   Cls, Pas, Dfm: string;
   Guard: Integer;
@@ -15263,7 +15719,7 @@ begin
   Cls := ClassName;
   for Guard := 1 to 16 do
   begin
-    if not FindFormClass(Cls, P, Pas, Dfm, Forms) then Exit;
+    if not FindFormClass(Cls, P, Pas, Dfm) then Exit;
     Dfms.Insert(0, Dfm);
     if Classes <> nil then Classes.Insert(0, Cls);
     if not IsInheritedDfm(Dfm) then
@@ -15278,8 +15734,7 @@ end;
 
 { frame class Cls is Target, derives from it or holds it - itself or in a frame it holds, at any
   depth: such a frame placed in Target would hold itself }
-function TAppBuilder.FrameRefersTo(const Cls, Target: string; P: TSdProject; var Forms: TStringList;
-  Depth: Integer): Boolean;
+function TAppBuilder.FrameRefersTo(const Cls, Target: string; P: TSdProject; Depth: Integer): Boolean;
 var
   Dfms, Classes, Lines: TStringList;
   I, K: Integer;
@@ -15291,7 +15746,7 @@ begin
   Classes := TStringList.Create;
   Lines := TStringList.Create;
   try
-    if not AncestorChain(Cls, Dfms, Classes, P, nil, Forms) then Exit;
+    if not AncestorChain(Cls, Dfms, Classes, P, nil) then Exit;
     Result := Classes.IndexOf(Target) >= 0;
     I := 0;
     while not Result and (I < Dfms.Count) do
@@ -15299,7 +15754,7 @@ begin
       Lines.Text := Dfms[I];
       for K := 1 to Lines.Count - 1 do           // the first line is the frame's own
         if SameText(Copy(TrimLeft(Lines[K]), 1, 7), 'inline ') and DfmObjectHeader(Lines[K], N, C) and
-          FrameRefersTo(C, Target, P, Forms, Depth + 1) then
+          FrameRefersTo(C, Target, P, Depth + 1) then
         begin
           Result := True;
           Break;
@@ -15321,26 +15776,24 @@ var
   I: Integer;
   Pg: TEditorPage;
   T, FN, FC, Base: string;
-  Dfms, Forms: TStringList;
+  Dfms: TStringList;
 begin
   Dfms := TStringList.Create;
-  Forms := nil;
   try
     for I := 0 to P.UnitCount - 1 do
     begin
       Pg := FindPage(P.Units[I].FileName);
       if (Pg <> nil) and Pg.HasForm then FC := Pg.FormClass
-      else if not ReadFormHeader(ChangeFileExt(P.Units[I].FileName, '.dfm'), T, FN, FC) then Continue;
+      else if not ReadFormClass(ChangeFileExt(P.Units[I].FileName, '.dfm'), FN, FC) then Continue;
       if (FC = '') or (Classes.IndexOf(FC) >= 0) then Continue;
       Base := '';
-      if not AncestorChain(FC, Dfms, nil, P, @Base, Forms) or not SameText(Base, 'TFrame') or
-        FrameRefersTo(FC, Designed, P, Forms, 0) or not DfmObjectHeader(Dfms[Dfms.Count - 1], FN, T) then
+      if not AncestorChain(FC, Dfms, nil, P, @Base) or not SameText(Base, 'TFrame') or
+        FrameRefersTo(FC, Designed, P, 0) or not DfmObjectHeader(Dfms[Dfms.Count - 1], FN, T) then
         Continue;
       Names.Add(FN);
       Classes.Add(FC);
     end;
   finally
-    Forms.Free;
     Dfms.Free;
   end;
 end;
@@ -15414,20 +15867,15 @@ end;
   touched }
 procedure TAppBuilder.WMInheritRename(var Message: TMessage);
 var
-  Q, Forms: TStringList;
+  Q: TStringList;
   I, K, P1, P2: Integer;
   X, OldName, NewName, Text, NewText: string;
   Pg: TEditorPage;
-  Prj, FormsPrj: TSdProject;
+  Prj: TSdProject;
 begin
   if (FInheritRenames = nil) or FClosing then Exit;
   Q := FInheritRenames;
   FInheritRenames := nil;
-  { FindFormClass's list of the projects' forms on the disk (it begins with the forms of the
-    project it was made for, and points to that project's units): read once for the pages of one
-    project, made again for another project and after a page took a changed form }
-  Forms := nil;
-  FormsPrj := nil;
   try
     for I := 0 to Q.Count - 1 do
     begin
@@ -15442,22 +15890,12 @@ begin
         if not Pg.HasForm or SameText(Pg.FormClass, X) then Continue;
         Prj := FGroup.ProjectForFile(Pg.FileName);
         if Prj = nil then Prj := FProject;
-        if Prj <> FormsPrj then
-        begin
-          FreeAndNil(Forms);
-          FormsPrj := Prj;
-        end;
         Text := Pg.CurrentDfm;
-        NewText := RenameInheritedEntries(Text, X, OldName, NewName, Prj, Forms);
-        if NewText <> Text then
-        begin
-          FreeAndNil(Forms);
-          Pg.TakeChangedForm(NewText);
-        end;
+        NewText := RenameInheritedEntries(Text, X, OldName, NewName, Prj);
+        if NewText <> Text then Pg.TakeChangedForm(NewText);
       end;
     end;
   finally
-    Forms.Free;
     Q.Free;
   end;
 end;
@@ -15468,8 +15906,7 @@ end;
   frame placed in such a block, which has names of its own. A block of a form or frame of the
   project (P's first) has X's names when its chain of project forms holds X; any other class's
   block has its parent's }
-function TAppBuilder.RenameInheritedEntries(const Text, X, OldName, NewName: string; P: TSdProject;
-  var Forms: TStringList): string;
+function TAppBuilder.RenameInheritedEntries(const Text, X, OldName, NewName: string; P: TSdProject): string;
 var
   L, Known, Dfms, Classes: TStringList;
   Own: array of Boolean;           // per open block: its names are X's
@@ -15497,7 +15934,7 @@ var
     else
     begin
       if DesignHost.FindComponentClass(ACls) <> nil then V := '-'
-      else if AncestorChain(ACls, Dfms, Classes, P, nil, Forms) then
+      else if AncestorChain(ACls, Dfms, Classes, P, nil) then
       begin
         if Classes.IndexOf(X) >= 0 then V := '1' else V := '0';
       end
@@ -16169,8 +16606,8 @@ procedure TAppBuilder.DesModified(D: TFormDesigner);
 begin
   if FClosing then Exit;
   if FInspector.Designer = D then FInspector.RefreshValues;
-  { a name or a caption the Object TreeView shows may have changed }
-  if FObjTree.Designer = D then FObjTreeDirty := True;
+  { a name or a caption the Object TreeView shows may have changed: the nodes' texts at StructTimer }
+  if FObjTree.Designer = D then FObjTreeTexts := True;
   UpdateStatus;
 end;
 
@@ -16188,6 +16625,24 @@ begin
   StructTimer.Enabled := True;
 end;
 
+{ a component goes (TDesignEnvironment.OnItemDeleted): the inspector's rows of it and the Object
+  TreeView's nodes are let go of at once - the structure is reported after the message }
+procedure TAppBuilder.DesItemDeleted(D: TFormDesigner; Item: TPersistent);
+begin
+  if FClosing then Exit;
+  { also when the inspector shows another designer's form: an expanded reference may show this one's
+    component (Label1.FocusControl -> Form2.Edit1); rows are matched by pointer. That designer reports
+    nothing: its rows are made again now (the reference was cleared before the component left its owner) }
+  if FInspector.ItemDeleted(Item) and (FInspector.Designer <> D) and (FInspector.Designer <> nil) then
+    FInspector.SelectionChanged;
+  if FObjTree.Designer = D then
+  begin
+    FObjTree.Outdated;
+    FObjTreeDirty := True;
+    StructTimer.Enabled := False;
+    StructTimer.Enabled := True;
+  end;
+end;
 
 procedure TAppBuilder.DesFocusInspector(Key: Char; const PropName: string);
 begin
@@ -16455,9 +16910,17 @@ begin
     if FObjTree.Designer <> nil then FObjTree.Clear;
     Exit;
   end;
-  if not Force and (D = FObjTree.Designer) then Exit;
+  if not Force and (D = FObjTree.Designer) then
+  begin
+    { a change of the form that added, deleted or renamed no component: the names and captions in
+      place - the tree made again only when its structure is not the form's (SyncTexts says so) }
+    if not FObjTreeTexts then Exit;
+    FObjTreeTexts := False;
+    if FObjTree.SyncTexts then Exit;
+  end;
   FObjTree.ShowDesigner(D);
   FObjTreeDirty := False;
+  FObjTreeTexts := False;
 end;
 
 { the Code Explorer: the unit of the active page, its picture made
@@ -17162,7 +17625,7 @@ begin
           Units.Add(P.Units[J].FileName);
           FTestKnown.Add(P.Units[J].FileName);
         end;
-      if (P = nil) or P.IsPackage or P.IsLibrary or (P.FirstUsedUnit(['TestFramework'], SourceOf) < 0) then
+      if (P = nil) or P.IsPackage or P.IsLibrary or (P.FirstUsedUnitBy(['TestFramework'], FirstNameOf) < 0) then
         Units.Clear
       else if Model = nil then
         Model := TypeModel(P.FileName);
@@ -17203,7 +17666,7 @@ begin
     begin
       Prj := FTestModel.FindProject(FProject.FileName);
       if (Prj = nil) and not FProject.IsPackage and not FProject.IsLibrary and
-        (FProject.FirstUsedUnit(['TestFramework'], SourceOf) >= 0) then Prj := FTestModel.AddProject(FProject.FileName);
+        (FProject.FirstUsedUnitBy(['TestFramework'], FirstNameOf) >= 0) then Prj := FTestModel.AddProject(FProject.FileName);
       if Prj <> nil then F := Prj.FileName;
     end;
     if (F = '') and (FTestModel.ProjectCount > 0) then F := FTestModel.Projects[0].FileName;
@@ -17732,7 +18195,7 @@ begin
   for I := -1 to FGroup.Count - 1 do
   begin
     if I < 0 then P := FProject else P := FGroup.Project(I);
-    if (P <> nil) and not P.IsPackage and not P.IsLibrary and (P.FirstUsedUnit(['TestFramework'], SourceOf) >= 0) then
+    if (P <> nil) and not P.IsPackage and not P.IsLibrary and (P.FirstUsedUnitBy(['TestFramework'], FirstNameOf) >= 0) then
     begin
       Prj := P;
       Break;
@@ -18112,6 +18575,7 @@ begin
     WriteFileU(Dir + UnitName + '.pas', NewFormUnitSource(UnitName, 'Form1'));
     WriteFileU(Dir + UnitName + '.dfm', FormFileText(NewFormDfm('Form1')));     // New forms as text
   end;
+  FFormMapStale := True;
   Src := NewApplicationSource(ProjName, UnitName, FormName);
   { the repository's form keeps its class (not always T + its name) }
   if Def <> '' then DprRenameCreateForm(Src, '', FormName, Cls, FormName);
@@ -18224,7 +18688,7 @@ procedure TAppBuilder.NewItems;
 var
   It: TNewItem;
   Mode: TNewItemMode;
-  Cls, TName, N, Dfm: string;
+  Cls, TName, N: string;
   Forms: TStringList;
   I: Integer;
 begin
@@ -18233,7 +18697,7 @@ begin
   try
     if FProject <> nil then
       for I := 0 to FProject.UnitCount - 1 do
-        if ReadFormHeader(ChangeFileExt(FProject.Units[I].FileName, '.dfm'), Dfm, N, Cls) and (Cls <> '') then
+        if ReadFormClass(ChangeFileExt(FProject.Units[I].FileName, '.dfm'), N, Cls) and (Cls <> '') then
           Forms.Add(N + '|' + Cls + '|' + ChangeFileExt(FProject.Units[I].FileName, ''));
     if FProject <> nil then N := FProject.Name else N := '';
     if not TNewItemsDlg.Execute(Self, N, Forms, It, Mode) then Exit;
@@ -18272,7 +18736,7 @@ begin
         if Mode = nmInherit then
         begin
           { the template's class, from its form }
-          if ReadFormHeader(It.Path + '.dfm', Dfm, N, Cls) then AddInheritedForm(It.Path, Cls);
+          if ReadFormClass(It.Path + '.dfm', N, Cls) then AddInheritedForm(It.Path, Cls);
         end
         else
           AddFormTemplate(It.Path, Mode = nmUse);
@@ -18324,6 +18788,7 @@ begin
     end;
     WriteSourceFile(FileName, Pas, E);      // the copy keeps the encoding of the repository's unit
     if Dfm <> '' then WriteFileU(ChangeFileExt(FileName, '.dfm'), Dfm);
+    FFormMapStale := True;
   end;
   Src := ProjectSource;
   if ProjectSourceName(FProject, FileName, Rel) then
@@ -18396,7 +18861,7 @@ var
   Info: TRepoInfo;
   Forms, Paths: TStringList;
   Idx, I: Integer;
-  Path, N, C, Dfm: string;
+  Path, N, C: string;
   P: TEditorPage;
 begin
   if FProject = nil then Exit;
@@ -18421,7 +18886,7 @@ begin
     begin
       for I := 0 to FProject.UnitCount - 1 do
       begin
-        if not ReadFormHeader(ChangeFileExt(FProject.Units[I].FileName, '.dfm'), Dfm, N, C) then Continue;
+        if not ReadFormClass(ChangeFileExt(FProject.Units[I].FileName, '.dfm'), N, C) then Continue;
         if (P <> nil) and SameText(P.FileName, FProject.Units[I].FileName) then Idx := Forms.Count;
         Forms.Add(N);
         Paths.Add(ChangeFileExt(FProject.Units[I].FileName, ''));
@@ -18582,6 +19047,7 @@ begin
   FileName := FProject.Dir + UnitName + '.pas';
   WriteFileU(FileName, Code);
   WriteFileU(ChangeFileExt(FileName, '.dfm'), FormFileText(Dfm));
+  FFormMapStale := True;
   DprAddUnit(Src, UnitName, UnitName + '.pas', Comment);
   if CanCreate and EnvOptions.AutoCreateForms then DprAddCreateForm(Src, 'T' + RootName, RootName);
   ProjectSourceChanged(Src);
@@ -19170,19 +19636,24 @@ begin
       if C.Height < MinH then MinH := C.Height;
       if C.Height > MaxH then MaxH := C.Height;
     end;
-    for I := 0 to L.Count - 1 do
-    begin
-      C := TControl(L[I]);
-      case HMode of
-        1: C.Width := MinW;
-        2: C.Width := MaxW;
-        3: C.Width := W;
+    D.BeginPlace(L);
+    try
+      for I := 0 to L.Count - 1 do
+      begin
+        C := TControl(L[I]);
+        case HMode of
+          1: C.Width := MinW;
+          2: C.Width := MaxW;
+          3: C.Width := W;
+        end;
+        case VMode of
+          1: C.Height := MinH;
+          2: C.Height := MaxH;
+          3: C.Height := H;
+        end;
       end;
-      case VMode of
-        1: C.Height := MinH;
-        2: C.Height := MaxH;
-        3: C.Height := H;
-      end;
+    finally
+      D.EndPlace;
     end;
   finally
     L.Free;
@@ -19262,69 +19733,46 @@ begin
   D.Modified;
 end;
 
-type
-  { a closed file's text as the To-Do List read it (TAppBuilder.TodoSource), and the file's stamp
-    then (SdFileNames): while the stamp is the same, the text is the same }
-  TTodoText = class
-    Stamp: TSdFileStamp;
-    Text: string;
-  end;
-
 { View | To-Do List: the TODO and DONE comments of the project's files (Current project source
   files), of the open files (Open source files) - as the editor has them - and of the project's
-  To-Do file (Project To-Do file: the items of Add...; SdTodo). A closed file is read only when it
-  changed since the list read it last (FTodoTexts): the list is the same as if every file were read }
+  To-Do file (Project To-Do file: the items of Add...; SdTodo). A file is read and scanned again only
+  when its text changed since the list scanned it (SdTodo's KeepFile): the list is the same as if
+  every file were read }
 procedure TAppBuilder.RefreshTodoList;
 var
-  Files, Old: TStringList;
+  Files: TStringList;
+  Seen: TTextMap;
   Ext: TList;
   I, OldLine: Integer;
-  Text, F, OldFile: string;
+  F, OldFile: string;
   OldExt: IInterface;
-  E: TSdEncoding;
-  Ansi: Boolean;
 
-  { the text of a file as the list shows its items (TodoSource: the system code page when it can):
-    an open page's from its editor; a closed file's as the list read it before while its stamp is
-    the same, else read again - the stamp taken first, so that a change while it is read reads it
-    again the next time }
-  function TextOf(const FileName: string): string;
+  { a file's items: kept while its text is the one they were found in - an open page's version, a
+    closed file's stamp, taken before the file is read, so that a change while it is read reads it
+    again the next time -, else its text as the list shows its items (TodoSource: the system code page
+    when it can) scanned; none for a file that is not there. The To-Do file is never one with a view. }
+  procedure Collect(const FileName: string; InProject, Todo: Boolean);
   var
-    K: Integer;
-    T: TTodoText;
-    Stamp: TSdFileStamp;
+    P: TEditorPage;
+    Key, Text: string;
+    E: TSdEncoding;
+    Ansi: Boolean;
   begin
-    if FindPage(FileName) <> nil then
-    begin
-      Result := TodoSource(FileName, E, Ansi);
-      Exit;
-    end;
-    K := FTodoTexts.IndexOf(FileName);            // read in this refresh already
-    if K >= 0 then
-    begin
-      Result := TTodoText(FTodoTexts.Objects[K]).Text;
-      Exit;
-    end;
-    Stamp := FileStampU(FileName);
-    K := Old.IndexOf(FileName);
-    if (K >= 0) and Stamp.Exists and SameFileStamp(Stamp, TTodoText(Old.Objects[K]).Stamp) then
-    begin
-      T := TTodoText(Old.Objects[K]);
-      Old.Delete(K);
-    end
+    if FileName = '' then Exit;
+    P := FindPage(FileName);
+    if P <> nil then Key := Format('page %d.%d', [P.Serial, P.TextVersion])
     else
     begin
-      T := TTodoText.Create;
-      try
-        T.Text := TodoSource(FileName, E, Ansi);
-      except
-        T.Free;
-        raise;
-      end;
-      T.Stamp := Stamp;
+      Key := FileStampKey(FileName);
+      if Key = '' then Exit;
     end;
-    FTodoTexts.AddObject(FileName, T);
-    Result := T.Text;
+    if FTodo.KeepFile(FileName, Key, InProject, (P <> nil) and not Todo, Todo) then Exit;
+    try
+      Text := TodoSource(FileName, E, Ansi);
+    except
+      Exit;
+    end;
+    FTodo.Scan(FileName, Text, InProject, (P <> nil) and not Todo, Todo, Key);
   end;
 
 begin
@@ -19349,48 +19797,36 @@ begin
     end;
     FTodoPendingFull := False;
     if FTodoPending then TodoRefreshLater;
-    FTodo.Clear;                     // the view's rows point to them until FTodoView.Fill: no messages here
+    FTodo.ClearExternal;             // the view's rows show the list's items until FTodoView.Fill: no messages here
     for I := 0 to Ext.Count - 1 do FTodo.AddExternal(TSdTodoItem(Ext[I]));
     Ext.Clear;
   finally
     for I := 0 to Ext.Count - 1 do TObject(Ext[I]).Free;
     Ext.Free;
   end;
-  { the texts of the files read before: what this refresh reads again or takes over goes into a
-    new list, the rest (files no longer listed, changed ones) is freed at the end }
-  if FTodoTexts = nil then FTodoTexts := TStringList.Create;
-  Old := FTodoTexts;
-  FTodoTexts := TStringList.Create;
+  { the files' items: those of a text that changed made anew, the others kept; the files no longer
+    listed let go (EndFiles) }
+  FTodo.BeginFiles;
   Files := TStringList.Create;
+  Seen := TTextMap.Create(256);
   try
-    AddProjectFiles(FProject, Files);
+    AddProjectFiles(FProject, Files, False, Seen);
     for I := 0 to Files.Count - 1 do Files.Objects[I] := Pointer(1);    // in the project
     for I := 0 to PageCount - 1 do
-      if (Files.IndexOf(Pages[I].FileName) < 0) and not SameText(ExtractFileExt(Pages[I].FileName), TodoExt) then
+      if not SameText(ExtractFileExt(Pages[I].FileName), TodoExt) and Seen.Add(Pages[I].FileName) then
         Files.Add(Pages[I].FileName);
-    for I := 0 to Files.Count - 1 do
-      if (Files[I] <> '') and (FileExists(Files[I]) or (FindPage(Files[I]) <> nil)) then
-      begin
-        try
-          Text := TextOf(Files[I]);
-        except
-          Continue;
-        end;
-        FTodo.Scan(Files[I], Text, Files.Objects[I] <> nil, FindPage(Files[I]) <> nil, False);
-      end;
+    for I := 0 to Files.Count - 1 do Collect(Files[I], Files.Objects[I] <> nil, False);
     { the project's To-Do file (its source may be gone from the disk meanwhile) }
     if FProject <> nil then
       try
         F := TodoFileOf(ProjectSource, FProject.Dir);
-        if (F <> '') and (FileExistsU(F) or (FindPage(F) <> nil)) then
-          FTodo.Scan(F, TextOf(F), False, False, True);
+        Collect(F, False, True);
       except
       end;
   finally
+    Seen.Free;
     Files.Free;
-    for I := 0 to Old.Count - 1 do Old.Objects[I].Free;
-    Old.Free;
-    { the rows pointed to the items Clear freed: always made anew }
+    FTodo.EndFiles;
     FTodo.Collate;
     FTodoView.Fill(OldFile, OldLine, OldExt);
   end;
@@ -19475,29 +19911,6 @@ begin
   if FTodoPosted or not HandleAllocated then Exit;
   FTodoPosted := True;
   PostMessage(Handle, WM_SDTODOREFRESH, 0, 0);
-end;
-
-{ a file opened in a page: the list takes its text from the editor from now on, and reads the file
-  again once it is closed (its encoding may change while it is open, its stamp then not) }
-procedure TAppBuilder.TodoForget(const FileName: string);
-var
-  K: Integer;
-begin
-  if FTodoTexts = nil then Exit;
-  K := FTodoTexts.IndexOf(FileName);
-  if K < 0 then Exit;
-  FTodoTexts.Objects[K].Free;
-  FTodoTexts.Delete(K);
-end;
-
-{ the project goes, or the IDE ends: the texts are let go }
-procedure TAppBuilder.ClearTodoTexts;
-var
-  I: Integer;
-begin
-  if FTodoTexts = nil then Exit;
-  for I := 0 to FTodoTexts.Count - 1 do FTodoTexts.Objects[I].Free;
-  FTodoTexts.Clear;
 end;
 
 { the files read again when a refresh of the view asked for it, else the experts' items }
@@ -20197,20 +20610,33 @@ end;
 procedure TAppBuilder.FlipDesignChildren(D: TFormDesigner; All: Boolean);
 var
   I: Integer;
+  L: TList;
 begin
-  if All then
-  begin
-    if D.Root is TWinControl then TWinControl(D.Root).FlipChildren(True);
-  end
-  else
-    for I := 0 to D.SelectionCount - 1 do
-      if (D.Selections[I] is TControl) and (D.Selections[I] <> D.Root) then
-        with TControl(D.Selections[I]) do
-          if Parent <> nil then
-          begin
-            Left := Parent.ClientWidth - Left - Width;
-            if D.Selections[I] is TWinControl then TWinControl(D.Selections[I]).FlipChildren(True);
-          end;
+  L := TList.Create;
+  try
+    if not All then SelectedControls(D, L);
+    { one batch: the parents align once, the form's controls over the moved ones paint once
+      (TWinControl.FlipChildren holds the alignment of what it flips itself) }
+    D.BeginPlace(L);
+    try
+      if All then
+      begin
+        if D.Root is TWinControl then TWinControl(D.Root).FlipChildren(True);
+      end
+      else
+        for I := 0 to L.Count - 1 do
+          with TControl(L[I]) do
+            if Parent <> nil then
+            begin
+              Left := Parent.ClientWidth - Left - Width;
+              if TObject(L[I]) is TWinControl then TWinControl(L[I]).FlipChildren(True);
+            end;
+    finally
+      D.EndPlace;
+    end;
+  finally
+    L.Free;
+  end;
   D.Modified;
 end;
 
@@ -20669,9 +21095,9 @@ end;
 { the form of a unit: the object its .dfm (text or binary) declares, '' without one }
 function UnitFormName(const PasFile: string): string;
 var
-  Dfm, N, C: string;
+  N, C: string;
 begin
-  if ReadFormHeader(ChangeFileExt(PasFile, '.dfm'), Dfm, N, C) then Result := N else Result := '';
+  if ReadFormClass(ChangeFileExt(PasFile, '.dfm'), N, C) then Result := N else Result := '';
 end;
 { P's search path: SearchPath (a dialog's), with Dir added when it is neither P's folder nor in
   the path already - Delphi adds the folder of a unit it installs to its library path, so that the
@@ -21887,35 +22313,33 @@ end;
 { the lists of a project's build configurations - the Project menu's Build Configuration and the status bar's
   (P the active project), the Project Manager's (P the project of the node chosen): P's configurations, the
   active one checked. They share their actions (BuildConfigActions; FBuildConfigFile: P's file, which choosing
-  one acts on): the menu that opens gets the items, the others lose them and are made again when they open }
+  one acts on): the menu that opens gets the items - kept where they are the same (SyncDataItems) -, the others
+  lose them and are made again when they open }
 procedure TAppBuilder.UpdateBuildConfigItems(Menu: TMenuItem; P: TSdProject);
 var
   L: TStringList;
   I: Integer;
-  A: TAction;
   Active: string;
+  Items: TDataItems;
 begin
-  miBuildConfigs.Clear;
-  FProjView.pmProjConfigs.Clear;
-  StatusConfigMenu.Items.Clear;
-  ClearActions(BuildConfigActions);
+  if Menu <> miBuildConfigs then ClearDataItems(miBuildConfigs, BuildConfigActions);
+  if Menu <> FProjView.pmProjConfigs then ClearDataItems(FProjView.pmProjConfigs, BuildConfigActions);
+  if Menu <> StatusConfigMenu.Items then ClearDataItems(StatusConfigMenu.Items, BuildConfigActions);
   FBuildConfigFile := '';
-  if P = nil then Exit;
-  FBuildConfigFile := P.FileName;
-  Active := ActiveBuildConfig(P);
-  L := TStringList.Create;
-  try
-    BuildConfigNames(P, L);
-    for I := 0 to L.Count - 1 do
-    begin
-      A := NewAction(BuildConfigActions, UINoAccel(L[I]), L[I], I, BuildConfigExecute);
-      A.Checked := L[I] = Active;
-      A.Enabled := not FCompiler.Running;
-      NewActionItem(Menu, A);
+  if P <> nil then
+  begin
+    FBuildConfigFile := P.FileName;
+    Active := ActiveBuildConfig(P);
+    L := TStringList.Create;
+    try
+      BuildConfigNames(P, L);
+      for I := 0 to L.Count - 1 do
+        AddDataItem(Items, UINoAccel(L[I]), L[I], I, BuildConfigExecute, L[I] = Active, not FCompiler.Running);
+    finally
+      L.Free;
     end;
-  finally
-    L.Free;
   end;
+  SyncDataItems([Menu], 0, BuildConfigActions, Items);
 end;
 
 procedure TAppBuilder.BuildConfigExecute(Sender: TObject);

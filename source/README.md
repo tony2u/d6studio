@@ -178,7 +178,7 @@ file, describes them in full: every feature, its switches and what to know. In s
 
 - **Compatible.** Existing code, DCUs and component packages compile and link as before. Most new
   behaviour has a global switch back to Delphi 6's (`UseLatestCommonDialogs`,
-  `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar` ...).
+  `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`, `NativeContextMenus` ...).
 - **`ModernMan` / `ModernManUtf8`.** Add one of them to the `.dpr`'s uses clause instead of
   `XPMan`. They give the program a current manifest: Common Controls 6, Windows Vista to 11,
   per-monitor V2 DPI awareness, long paths, `asInvoker`. `ModernManUtf8` adds the UTF-8 code page.
@@ -206,6 +206,10 @@ file, describes them in full: every feature, its switches and what to know. In s
   and new units: `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2`, `ShLwApi`, `BCrypt`,
   `WtsApi32`, `PowrProf`, `UserEnv`.
 - **FastMM4** is the memory manager, with leak reports (`ReportMemoryLeaksOnShutdown`).
+- **Faster routines.** `Move`, `FillChar`, `Pos` and `SysUtils`' string routines are the Fastcode
+  project's, chosen for the processor; message dispatch and record finalization are faster; and
+  long-known Delphi 6 bugs are fixed (`Abort`, context menus, grids that flicker, `TDateTimePicker`
+  ...).
 
 Project options that D6 Studio applies when it builds a program (each per project):
 - **Enable runtime themes** (on by default): a Common Controls 6 manifest when the program brings

@@ -51,6 +51,7 @@ type
     Walk: Integer;             // the walk that reached it last
     Seq: Integer;              // its index among the graph's nodes while FindCycles or Chain runs
     TextHash: Cardinal;        // the text its uses were read from (Refresh: read again when it differs)
+    Stamp: string;             // its file's stamp then, for a graph kept between calls ('' not taken: Clean Uses)
     Component: Integer;        // its strongly connected component (FindCycles; -1 not looked at)
     Cyclic: Boolean;           // part of a circular reference
     constructor Create;
@@ -589,9 +590,11 @@ procedure MatchUnitNames(CI: TCodeInsight; const FileName: string; U: TUnitInfo;
   Names, Matches: TList);
 var
   FileIdx, Pending: TStringList;
+  PendingMap: TTextMap;          // Pending's names (any case) -> their lists
+  KeyFiles: TExpandedNames;      // the files of the keys expanded
   Hits: TList;
   NU: TCINameUse;
-  I, J, K, Q: Integer;
+  I, J, K: Integer;
   KF, LastKey: string;
   L: TList;
 
@@ -609,9 +612,16 @@ var
   { a name whose declaring units count as used - a routine (its overloads), a name code insight does
     not know -: its uses in Pending, asked for once }
   procedure Lookup(NU: TCINameUse);
+  var
+    Obj: TObject;
   begin
-    if not Pending.Find(NU.Name, Q) then Q := Pending.AddObject(NU.Name, TList.Create);
-    TList(Pending.Objects[Q]).Add(NU);
+    if not PendingMap.Find(NU.Name, Obj) then
+    begin
+      Obj := TList.Create;
+      PendingMap.Add(NU.Name, Obj);
+      Pending.AddObject(NU.Name, Obj);
+    end;
+    TList(Obj).Add(NU);
   end;
 
 begin
@@ -619,13 +629,14 @@ begin
   for J := 0 to Units.Count - 1 do Matches.Add(TList.Create);
   FileIdx := TStringList.Create;
   Pending := TStringList.Create;
+  PendingMap := TTextMap.Create(256);
+  KeyFiles := TExpandedNames.Create;
   Hits := TList.Create;
   try
     FileIdx.Sorted := True;
     FileIdx.Duplicates := dupAccept;
     for I := 0 to UnitFiles.Count - 1 do
       if UnitFiles[I] <> '' then FileIdx.AddObject(ExpandFileName(UnitFiles[I]), TObject(I));
-    Pending.Sorted := True;
     for I := 0 to Names.Count - 1 do
     begin
       NU := TCINameUse(Names[I]);
@@ -637,11 +648,11 @@ begin
       end
       else if (NU.Key <> '') and (NU.Key <> 'RESULT') and (NU.Key <> 'SELF') then
       begin
-        { the unit of its declaration (the names of a file come one after another: its full name once) }
+        { the unit of its declaration (each file of the keys expanded once) }
         if KeyFile(NU.Key) <> LastKey then
         begin
           LastKey := KeyFile(NU.Key);
-          KF := ExpandFileName(LastKey);
+          KF := KeyFiles.Expand(LastKey);
         end;
         if FileIdx.Find(KF, J) then
           while (J < FileIdx.Count) and SameText(FileIdx[J], KF) do
@@ -670,6 +681,8 @@ begin
   finally
     FreeObjects(Hits);
     Hits.Free;
+    KeyFiles.Free;
+    PendingMap.Free;
     for I := 0 to Pending.Count - 1 do Pending.Objects[I].Free;
     Pending.Free;
     FileIdx.Free;

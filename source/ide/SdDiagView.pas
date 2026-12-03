@@ -107,6 +107,7 @@ type
     function Opened(Node: TObject): Boolean; override;
     procedure SetOpened(Node: TObject; Value: Boolean); override;
     procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    function RowName(Node: TObject): string; override;
     procedure SortTree(Col: Integer; Desc: Boolean); override;
     function ColumnHint(Col: Integer): string; override;
     function CellHint(Node: TObject; Col: Integer): string; override;
@@ -148,13 +149,18 @@ procedure TCounterTree.SetOpened(Node: TObject; Value: Boolean);
 begin
 end;
 
+function TCounterTree.RowName(Node: TObject): string;
+begin
+  Result := ProcCounterNames[CounterOf(Node)];
+end;
+
 procedure TCounterTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
 var
   C: TProcCounter;
   S: TSdProcStats;
 begin
   C := CounterOf(Node);
-  Caption := ProcCounterNames[C];
+  Caption := RowName(Node);
   S := FView.FStats;
   if (S = nil) or (S.Count = 0) then
   begin
@@ -366,6 +372,8 @@ end;
 function TDiagToolsView.DebugText: string;
 var
   I: Integer;
+  S: string;
+  Cells: TStringList;
 begin
   if FStats = nil then
   begin
@@ -374,9 +382,16 @@ begin
   end;
   Result := Format('pid=%d;samples=%d;events=%d;ended=%d;', [FStats.ProcessId, FStats.Count, FStats.EventCount,
     Ord(FStats.Ended)]);
-  for I := 0 to CounterList.Items.Count - 1 do
-    with CounterList.Items[I] do
-      if SubItems.Count >= 2 then Result := Result + Caption + '=' + SubItems[0] + ',' + SubItems[1] + ';';
+  Cells := TStringList.Create;
+  try
+    for I := 0 to FTree.RowCount - 1 do
+    begin
+      S := FTree.RowCells(I, Cells);
+      if Cells.Count >= 2 then Result := Result + S + '=' + Cells[0] + ',' + Cells[1] + ';';
+    end;
+  finally
+    Cells.Free;
+  end;
 end;
 
 procedure TDiagToolsView.UpdateCommands;

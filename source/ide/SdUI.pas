@@ -109,6 +109,10 @@ procedure UIChooseItem(It: TListItem; Show: Boolean = True);
 { a list that fits its rows itself (the completion list, the inspector's drop-down) or shortens
   them (the Components view): no tracking }
 procedure UINoListTracking(List: TCustomListBox);
+{ a list or tree view's rows as the IDE shows them: no dotted focus rectangle and no highlight under the pointer -
+  the selection alone shows the chosen row, in Windows Explorer's look (the modernized ComCtrls' theme);
+  UIReduceFlicker gives it to every list and tree view, the list boxes hide their rectangle by their tracker }
+procedure UIPlainRows(View: TWinControl);
 { Padding: a tracked list box's
   rows are at least its text and UIListPadY pixels above and below it - the tracker raises the
   rows' height (WM_MEASUREITEM, LB_SETITEMHEIGHT), and draws the rows of a plain list box
@@ -437,9 +441,13 @@ function UICreateDib32(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
 procedure UIAlphaDraw(DC: HDC; Bmp: HBITMAP; X, Y, W, H, SrcX, SrcY, Opacity: Integer);
 
 { the docked views' captions and the tabs }
-{ the colours of a docked view's caption: Active (the keyboard is in its group) those of
-  Windows' title bars, else a quiet grey bar with the face's text }
+{ Active: those of Windows' title bars (a chosen tab's accent, the designer's marks); else a quiet
+  grey bar with the face's text - the caption of a docked group without the keyboard, a list's
+  selection without the focus }
 procedure UITitleColors(out Back, Fore: TColor; Active: Boolean = True);
+{ the mark of where the keyboard is - the caption of the docked group it is in, the chosen file's
+  tab while it is in the pages: the selection's tint on the face colour, with the face's text }
+procedure UIFocusColors(out Back, Fore: TColor);
 { the colours Windows draws a window's title bar in, Active or inactive: its ground and its text }
 procedure UIWindowTitleColors(out Back, Fore: TColor; Active: Boolean);
 { a caption in R: the bar with the title, the pin (Pinned: the group is docked; else it hides at
@@ -494,7 +502,8 @@ function UIIsDark(Color: TColor): Boolean;
 function UISelectionTint(Back: TColor): TColor;
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
   Side: TUITabSide; CloseBox: Boolean = False; CloseState: TUIButtonState = bsNormal;
-  Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone);
+  Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone;
+  BackColor: TColor = clNone);
 { a tab's edge that faces its view, for a strip at Side of it: the strip's side seen from the view, turned round }
 function UITowardsView(Side: TUITabSide): TUITabSide;
 { one edge of R's 1 px frame (UIFrame with the others open) }
@@ -599,6 +608,29 @@ procedure UIDrawInsideBarFrame(DC: HDC; const Frame: TRect; Ground: TColor);
 { a drop-down button's face drops its menu as its arrow does - the VCL's own drop-down, the button
   pressed while the menu is open }
 procedure UIDropButtonMenu(Button: TToolButton);
+
+{ --- the actions' states at idle --------------------------------------------------------------
+  At every idle the VCL updates the action of every visible tool button and menu bar item of every
+  form (TApplication.DoActionIdle; the main form's walk goes into the docked views, which are forms of
+  their own as well), and of every item of a menu that opens. Each update runs the action list's
+  OnUpdate, Application's OnActionUpdate, the action's own OnUpdate and, when none of them answers,
+  asks every showing control of the active form for the action (CM_ACTIONUPDATE) - which no control
+  answers for a plain TAction - and then disables it when it has no OnExecute.
+  UIOwnActionStates gives every action list of Owner without an OnUpdate one that answers at once for
+  a plain TAction without an OnUpdate of its own - its state is set by the code of its owner (the main
+  form's UpdateActionStates, a view's UpdateCommands) - with the VCL's result: disabled when it has no
+  OnExecute (DisableIfNoHandler). Application's OnActionUpdate, which comes after the list's, is then not
+  asked about such an action (an expert's TApplicationEvents cannot change its state). Another action is
+  updated as before (its OnUpdate, a standard action's targets).
+  UIActionPassDue is True once for each pass of the updates (Pass: the caller's own number of the
+  pass it was True for last): a view's UpdateCommands, run by its action list's OnUpdate, once per pass
+  rather than once for every button. UINextActionPass begins a new pass: at every idle, and for every
+  message the program takes from its queue - a key or a click that runs an action updates its state
+  first (TCustomAction.Execute), as it would without the passes. }
+procedure UIOwnActionStates(Owner: TComponent);
+procedure UINextActionPass;
+function UIActionPassDue(var Pass: Cardinal): Boolean;
+
 { The images of Images for disabled commands: Disabled, a list with the same indexes (greyed as
   Visual Studio greys its images) - the menus draw a disabled item's image from it,
   the tool bars that show Images get it as their disabled image list. 0: the menus grey Images'
@@ -635,6 +667,29 @@ procedure UITreeSetBold(Node: TTreeNode; Bold: Boolean);
 { a report list's header shows the column it is sorted by (-1 none) with the theme's arrow, up for
   Ascending; only the columns that change repaint }
 procedure UIListSortArrow(List: TCustomListView; Column: Integer; Ascending: Boolean);
+
+type
+  { the text of row Index of a virtual list view (its first column's) }
+  TUIListRowText = function(List: TListView; Index: Integer): string of object;
+
+{ A virtual list view (OwnerData: its rows asked for as they are drawn).
+  UIFillVirtualList makes its rows anew: Count of them, every row drawn again, the row Chosen selected and
+  focused (-1 none), the row that was at its top there still when the list has it (the list's window is made).
+  UIDispStateImage gives a row's state image in LVN_GETDISPINFO with its image - the list keeps no state of its
+  own: StateIndex an image of its state images (-1 none; check boxes: 0 unchecked, 1 checked).
+  UIFindListRow is its typing to find a row (OnDataFind, LVN_ODFINDITEM): the first of its Count rows from
+  Start on - round to the top when Wrap - whose text (RowText) begins with Text, letter case aside; -1 none. }
+procedure UIFillVirtualList(List: TListView; Count, Chosen: Integer);
+type
+  TUIRefillProc = procedure of object;
+{ for a virtual list view's hook: its window made again (WM_CREATE) - the number of rows is the window's, so Refill
+  runs once the window is there (a message posted to it). True: Message was one of the two and is handled }
+function UIRefillAfterCreate(var Message: TMessage; Control: TWinControl; OldProc: TWndMethod;
+  Refill: TUIRefillProc): Boolean;
+procedure UIDispStateImage(var Item: TLVItem; StateIndex: Integer);
+function UIFindListRow(List: TListView; Count: Integer; RowText: TUIListRowText; const Text: string; Start: Integer;
+  Wrap: Boolean): Integer;
+
 { a view that shows Shown in place of Hidden keeps the keyboard: when it is in Hidden (or in one
   of its children) it goes to Shown, which is visible already - once Hidden is hidden, the VCL
   would give it to the form (and an auto-hidden dock group that is out would go in) }
@@ -669,7 +724,7 @@ var
 implementation
 
 uses
-  MultiMon, ExtCtrls, CheckLst, ShellAPI, SdEncoding, SdResImage, SdSettings;
+  MultiMon, ExtCtrls, CheckLst, ShellAPI, ActnList, SdEncoding, SdResImage, SdSettings;
 
 procedure InstallTestGuard; forward;
 
@@ -1741,6 +1796,7 @@ begin
   if (C is TCustomTabControl) or (C is TCustomListBox) or (C is TCustomStatusBar) then
     TWinControl(C).DoubleBuffered := True;
   if C is TCustomListBox then UITrackListWidth(TCustomListBox(C));
+  if (C is TCustomListView) or (C is TCustomTreeView) then UIPlainRows(TWinControl(C));
   if C is TToolBar then UIModernToolBar(TToolBar(C));
   if C is TWinControl then UIReduceFlicker(TWinControl(C));
 end;
@@ -1982,6 +2038,86 @@ end;
 const
   RowMargin = 2;           // before a row's text and after it (TCustomListBox.DrawItem)
 
+{ --- the dotted focus rectangle of lists and trees ------------------------------------------------ }
+
+{ Wnd's focus rectangle hidden by its window's UI state }
+procedure HideFocusRect(Wnd: HWND);
+begin
+  SendMessage(Wnd, WM_UPDATEUISTATE, MakeWParam(UIS_SET, UISF_HIDEFOCUS), 0);
+end;
+
+{ Message, a WM_UPDATEUISTATE / WM_CHANGEUISTATE, without the showing of the focus rectangle that a key press
+  asks for; False: nothing is left to pass on }
+function KeepFocusRectHidden(var Message: TMessage): Boolean;
+begin
+  if LoWord(Message.WParam) = UIS_CLEAR then
+    Message.WParam := MakeWParam(UIS_CLEAR, HiWord(Message.WParam) and not UISF_HIDEFOCUS);
+  Result := HiWord(Message.WParam) <> 0;
+end;
+
+type
+  { a list or tree view's rows without the focus rectangle and the highlight under the pointer (UIPlainRows) }
+  TPlainRowsHook = class(TUIWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+{ The view's own drawing shows the focused row's rectangle whatever the UI state says (the Explorer theme's list
+  views): every row is drawn without its focus and hot flags (NM_CUSTOMDRAW's CDIS_FOCUS, CDIS_HOT, which the view
+  reads back after the item's notification), the rows asked for when the view's own handlers do not ask for them.
+  The theme's highlight under the pointer is the list view's own: it starts it from a mouse move, in an active window.
+  A move without a button down reaches the VCL (hints, OnMouseMove) but not the view's window procedure - the VCL's
+  DefaultHandler calls DefWndProc, Windows' plain one for that call -; a move with a button down (a drag, a rubber
+  band) reaches it as before }
+procedure TPlainRowsHook.Hook(var Message: TMessage);
+var
+  CD: PNMCustomDraw;
+  Own: Pointer;
+begin
+  case Message.Msg of
+    WM_SETFOCUS:
+      begin
+        HideFocusRect(FControl.Handle);
+        FOldProc(Message);
+      end;
+    WM_UPDATEUISTATE, WM_CHANGEUISTATE:
+      if KeepFocusRectHidden(Message) then FOldProc(Message);
+    WM_MOUSEMOVE:
+      if (FControl is TCustomListView) and
+        (TWMMouse(Message).Keys and (MK_LBUTTON or MK_RBUTTON or MK_MBUTTON) = 0) then
+      begin
+        Own := TWinControlAccess(FControl).DefWndProc;
+        TWinControlAccess(FControl).DefWndProc := @DefWindowProc;
+        try
+          FOldProc(Message);
+        finally
+          TWinControlAccess(FControl).DefWndProc := Own;
+        end;
+      end
+      else
+        FOldProc(Message);
+    CN_NOTIFY:
+      if TWMNotify(Message).NMHdr^.code = NM_CUSTOMDRAW then
+      begin
+        CD := PNMCustomDraw(TWMNotify(Message).NMHdr);
+        if CD^.dwDrawStage = CDDS_ITEMPREPAINT then CD^.uItemState := CD^.uItemState and not (CDIS_FOCUS or CDIS_HOT);
+        FOldProc(Message);
+        if CD^.dwDrawStage = CDDS_PREPAINT then Message.Result := Message.Result or CDRF_NOTIFYITEMDRAW;
+      end
+      else
+        FOldProc(Message);
+  else
+    FOldProc(Message);
+  end;
+end;
+
+procedure UIPlainRows(View: TWinControl);
+begin
+  if UIFindHook(View, TPlainRowsHook) <> nil then Exit;
+  TPlainRowsHook.Create(View, True);
+  if View.HandleAllocated then HideFocusRect(View.Handle);
+end;
+
 type
   TListBoxAccess = class(TCustomListBox);
 
@@ -2012,6 +2148,7 @@ type
     procedure PaintBuffered;
     procedure PlaceHeader;
     procedure AnchorHeader;
+    procedure ChooseAt(const P: TPoint);
   protected
     procedure Hook(var Message: TMessage); override;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
@@ -2287,15 +2424,11 @@ begin
       begin
         { a list box that draws its rows itself (lbStandard) hides its focus rectangle by the
           window's UI state: hidden here, and kept so below }
-        SendMessage(FList.Handle, WM_UPDATEUISTATE, MakeWParam(UIS_SET, UISF_HIDEFOCUS), 0);
+        HideFocusRect(FList.Handle);
         FOldProc(Message);
       end;
     WM_UPDATEUISTATE, WM_CHANGEUISTATE:
-      begin
-        if LoWord(Message.WParam) = UIS_CLEAR then
-          Message.WParam := MakeWParam(UIS_CLEAR, HiWord(Message.WParam) and not UISF_HIDEFOCUS);
-        if HiWord(Message.WParam) <> 0 then FOldProc(Message);
-      end;
+      if KeepFocusRectHidden(Message) then FOldProc(Message);
     LB_DELETESTRING:
       begin
         FOldProc(Message);
@@ -2307,6 +2440,11 @@ begin
         FWidest := 0;                                 // the range was the window's
         FExtent := 0;
         FPosted := False;
+      end;
+    WM_RBUTTONDOWN:
+      begin
+        ChooseAt(SmallPointToPoint(TWMMouse(Message).Pos));
+        FOldProc(Message);
       end;
   else
     FOldProc(Message);
@@ -2323,6 +2461,32 @@ begin
     end
     else if (Message.Msg = WM_WINDOWPOSCHANGED) or (GetScrollPos(FList.Handle, SB_HORZ) <> FScrollPos) then
       PlaceHeader;
+end;
+
+{ a right press chooses the row under it, as a left press does, before the list's menu opens: the menu's commands
+  act on the chosen row. A multi-select list keeps its selection when the row is part of it. The list hears of a new
+  choice as of a click (LBN_SELCHANGE comes only from the list's own mouse handling) }
+procedure TListTracker.ChooseAt(const P: TPoint);
+var
+  I: Integer;
+  L: TListBoxAccess;
+begin
+  L := TListBoxAccess(FList);
+  I := L.ItemAtPos(P, True);
+  if I < 0 then Exit;
+  if L.MultiSelect then
+  begin
+    if L.Selected[I] then Exit;
+    L.ClearSelection;
+    L.Selected[I] := True;
+    L.ItemIndex := I;
+  end
+  else
+  begin
+    if L.ItemIndex = I then Exit;
+    L.ItemIndex := I;
+  end;
+  L.Click;
 end;
 
 procedure UITrackListWidth(List: TCustomListBox);
@@ -3742,6 +3906,11 @@ begin
   Fore := TitleFore[Active];
 end;
 
+procedure UIFocusColors(out Back, Fore: TColor);
+begin
+  UIWindowTitleColors(Back, Fore, True);
+end;
+
 procedure UITitleColors(out Back, Fore: TColor; Active: Boolean);
 begin
   if Active then
@@ -3758,6 +3927,8 @@ const
   CloseRedHot = $004343E0;    // the close button of Windows' tool windows under the pointer:
   CloseRedDown = $003D3D99;   // #E04343, pressed #993D3D
   ModifiedGreen = $0043A02E;  // a modified file's dot on its tab (UIDrawTabDot): #2EA043
+  CaptionFocusFore = clNone;  // the title of the docked group with the keyboard (clNone: the title bars' text)
+  CaptionFore = clBtnText;    // ... of the other groups
   TabCloseGap = 5;            // between a tab's close box and the tab's end
   FileTabDrop = 1;            // a file tab's title and close box below the tab's middle
 
@@ -3999,8 +4170,9 @@ begin
   end;
 end;
 
-{ The caption of a docked view: a bar in the colour of Windows' title bars, the title in the UI
-  font 5 px from its left end, the pin and the close box at its right end; the margin below it. }
+{ The caption of a docked view: a bar in UIFocusColors while the keyboard is in its group
+  (Active), else in the inactive title colours (UITitleColors); the title in the UI font 5 px
+  from its left end, the pin and the close box at its right end; the margin below it. }
 procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string; Pinned: Boolean;
   PinState, CloseState: TUIButtonState; Active: Boolean; ShowPin: Boolean);
 var
@@ -4009,7 +4181,16 @@ var
   Back, Fore: TColor;
 begin
   if UIFont = nil then SetupFonts;
-  UITitleColors(Back, Fore, Active);
+  if Active then
+  begin
+    UIFocusColors(Back, Fore);
+    if CaptionFocusFore <> clNone then Fore := CaptionFocusFore;
+  end
+  else
+  begin
+    UITitleColors(Back, Fore, False);
+    Fore := CaptionFore;
+  end;
   Bar := Rect(R.Left, R.Top, R.Right, R.Bottom - CaptionMargin);
   UIFill(DC, Bar, Back);
   UIFill(DC, Rect(R.Left, Bar.Bottom, R.Right, R.Bottom), clBtnFace);
@@ -4147,12 +4328,13 @@ end;
   title is centred in the rest.
   Images[ImageIndex] (when given): an icon before the title, both centred together and turned
   with it; a tab too short cuts the title (its ellipsis), not the icon. TextColor (when not
-  clNone): the title's colour in every state, in place of the state's. The chosen tab's outer
+  clNone): the title's colour in every state, in place of the state's. BackColor (when not
+  clNone): the tab's ground in place of the state's. The chosen tab's outer
   edge is in the colour of Windows' title bars (UIDrawTabAccent): it marks the tab chosen, whether
   its view has the keyboard or not. }
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
   Side: TUITabSide; CloseBox: Boolean; CloseState: TUIButtonState;
-  Images: TCustomImageList; ImageIndex: Integer; TextColor: TColor);
+  Images: TCustomImageList; ImageIndex: Integer; TextColor: TColor; BackColor: TColor);
 const
   FLAGS = DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS;
 var
@@ -4218,6 +4400,7 @@ begin
     Fore := UIBlend(clBtnText, clBtnFace, 70);
   end;
   if TextColor <> clNone then Fore := TextColor;
+  if BackColor <> clNone then Back := BackColor;
   if Side in [tsTop, tsBottom] then
   begin
     UIFill(DC, R, Back);
@@ -5737,6 +5920,46 @@ begin
   TToolBarAccess(Button.Parent as TToolBar).CheckMenuDropdown(Button);
 end;
 
+{ ---------------------------------------------------------------- the actions' states at idle }
+
+type
+  { the OnUpdate UIOwnActionStates gives (a class method: no object to own it) }
+  TUIActionStates = class
+  public
+    class procedure ListUpdate(Action: TBasicAction; var Handled: Boolean);
+  end;
+
+var
+  ActionPass: Cardinal = 1;      // the pass of the updates now - never 0, so a caller's Pass of 0 is due at once
+
+class procedure TUIActionStates.ListUpdate(Action: TBasicAction; var Handled: Boolean);
+begin
+  if (Action.ClassType <> TAction) or Assigned(Action.OnUpdate) then Exit;
+  Handled := True;
+  if TAction(Action).DisableIfNoHandler and not Assigned(Action.OnExecute) then TAction(Action).Enabled := False;
+end;
+
+procedure UIOwnActionStates(Owner: TComponent);
+var
+  I: Integer;
+begin
+  for I := 0 to Owner.ComponentCount - 1 do
+    if (Owner.Components[I] is TActionList) and not Assigned(TActionList(Owner.Components[I]).OnUpdate) then
+      TActionList(Owner.Components[I]).OnUpdate := TUIActionStates.ListUpdate;
+end;
+
+procedure UINextActionPass;
+begin
+  Inc(ActionPass);
+  if ActionPass = 0 then ActionPass := 1;
+end;
+
+function UIActionPassDue(var Pass: Cardinal): Boolean;
+begin
+  Result := Pass <> ActionPass;
+  Pass := ActionPass;
+end;
+
 procedure SyncBars(C: TWinControl);
 var
   I: Integer;
@@ -5827,6 +6050,73 @@ begin
     begin
       HI.fmt := F;
       Header_SetItem(H, I, HI);
+    end;
+  end;
+end;
+
+var
+  UIRefillMessage: UINT;        // posted by UIRefillAfterCreate
+
+function UIRefillAfterCreate(var Message: TMessage; Control: TWinControl; OldProc: TWndMethod;
+  Refill: TUIRefillProc): Boolean;
+begin
+  Result := True;
+  if Message.Msg = WM_CREATE then
+  begin
+    OldProc(Message);
+    PostMessage(Control.Handle, UIRefillMessage, 0, 0);
+  end
+  else if (UIRefillMessage <> 0) and (Message.Msg = UIRefillMessage) then
+    Refill
+  else
+    Result := False;
+end;
+
+procedure UIFillVirtualList(List: TListView; Count, Chosen: Integer);
+var
+  Top, Now: Integer;
+  H: HWND;
+  R1, R2: TRect;
+begin
+  Top := -1;
+  if List.HandleAllocated then Top := ListView_GetTopIndex(List.Handle);
+  List.Items.Count := Count;
+  H := List.Handle;
+  ListView_SetItemState(H, -1, 0, LVIS_SELECTED or LVIS_FOCUSED);
+  if (Chosen >= 0) and (Chosen < Count) then
+    ListView_SetItemState(H, Chosen, LVIS_SELECTED or LVIS_FOCUSED, LVIS_SELECTED or LVIS_FOCUSED);
+  Now := ListView_GetTopIndex(H);
+  if (Top >= 0) and (Top < Count) and (Now <> Top) and ListView_GetItemRect(H, Top, R1, LVIR_BOUNDS) and
+    ListView_GetItemRect(H, Now, R2, LVIR_BOUNDS) then
+    ListView_Scroll(H, 0, R1.Top - R2.Top);
+  List.Invalidate;
+end;
+
+procedure UIDispStateImage(var Item: TLVItem; StateIndex: Integer);
+begin
+  if (Item.mask and LVIF_IMAGE = 0) or (Item.iSubItem <> 0) then Exit;
+  Item.mask := Item.mask or LVIF_STATE;
+  Item.stateMask := LVIS_STATEIMAGEMASK;
+  Item.state := IndexToStateImageMask(StateIndex + 1);
+end;
+
+function UIFindListRow(List: TListView; Count: Integer; RowText: TUIListRowText; const Text: string; Start: Integer;
+  Wrap: Boolean): Integer;
+var
+  I, K: Integer;
+begin
+  Result := -1;
+  if (Count = 0) or (Text = '') then Exit;
+  if (Start < 0) or (Start >= Count) then Start := 0;
+  for K := 0 to Count - 1 do
+  begin
+    I := Start + K;
+    if I >= Count then
+      if Wrap then Dec(I, Count) else Exit;
+    if AnsiStrLIComp(PChar(RowText(List, I)), PChar(Text), Length(Text)) = 0 then
+    begin
+      Result := I;
+      Exit;
     end;
   end;
 end;
@@ -5992,6 +6282,7 @@ begin
 end;
 
 initialization
+  UIRefillMessage := RegisterWindowMessage('D6Studio.VirtualListRefill');
 
 finalization
   if MenuCBT <> 0 then UnhookWindowsHookEx(MenuCBT);

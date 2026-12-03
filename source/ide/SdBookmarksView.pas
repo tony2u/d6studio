@@ -16,8 +16,9 @@ unit SdBookmarksView;
   its line; Previous and Next go from the caret to the bookmark before or after it, through every open
   file; Rename (F2) names a bookmark in the list, Delete (Del) and Delete All take them away.
   The bookmarks are the pages' (TEditorPage): the list is read again when the IDE says that they or
-  the text changed (MarkStale), at the next idle while the view is shown (RefreshIfStale) - only the
-  rows that differ change. What the view asks of the IDE is TBookmarkHost. A view made once (TSdView),
+  the text changed, a file was renamed or the tabs moved (MarkStale; not when the caret moves), at the
+  next idle while the view is shown (RefreshIfStale) - only the rows that differ change, a list that
+  stays the same is not drawn again. What the view asks of the IDE is TBookmarkHost. A view made once (TSdView),
   docked by the IDE: its tool bar goes to its panel of the dock, the dock's commands to the end of its
   menu. }
 
@@ -182,11 +183,29 @@ var
   SelN: Integer;
   It: TListItem;
   S: string;
+  Updating: Boolean;
+
+  { the list's update begun before its first change: a list that stays as it is is not drawn again
+    (EndUpdate draws the whole list) }
+  procedure Change;
+  begin
+    if Updating then Exit;
+    Updating := True;
+    BookmarkList.Items.BeginUpdate;
+  end;
 
   procedure SetText(Item: TListItem; Index: Integer; const Value: string);
   begin
-    while Item.SubItems.Count <= Index do Item.SubItems.Add('');
-    if Item.SubItems[Index] <> Value then Item.SubItems[Index] := Value;
+    if Item.SubItems.Count <= Index then
+    begin
+      Change;
+      while Item.SubItems.Count <= Index do Item.SubItems.Add('');
+    end;
+    if Item.SubItems[Index] <> Value then
+    begin
+      Change;
+      Item.SubItems[Index] := Value;
+    end;
   end;
 
 begin
@@ -201,8 +220,9 @@ begin
   end;
   Collect(Rows);
   FRows := Rows;
-  BookmarkList.Items.BeginUpdate;
+  Updating := False;
   try
+    if BookmarkList.Items.Count <> Length(FRows) then Change;
     while BookmarkList.Items.Count > Length(FRows) do BookmarkList.Items.Delete(BookmarkList.Items.Count - 1);
     while BookmarkList.Items.Count < Length(FRows) do BookmarkList.Items.Add;
     for I := 0 to High(FRows) do
@@ -211,9 +231,17 @@ begin
       with FRows[I] do
       begin
         Image := IconIndex(TSdIcon(Ord(iiBookmark0) + N));
-        if It.ImageIndex <> Image then It.ImageIndex := Image;
+        if It.ImageIndex <> Image then
+        begin
+          Change;
+          It.ImageIndex := Image;
+        end;
         S := Page.BookmarkNames[N];
-        if It.Caption <> S then It.Caption := S;
+        if It.Caption <> S then
+        begin
+          Change;
+          It.Caption := S;
+        end;
         SetText(It, 0, ExtractFileName(Page.FileName));
         SetText(It, 1, IntToStr(Line + 1));
         SetText(It, 2, RowText(Page.Editor.GetLineText(Line)));
@@ -221,7 +249,7 @@ begin
       end;
     end;
   finally
-    BookmarkList.Items.EndUpdate;
+    if Updating then BookmarkList.Items.EndUpdate;
   end;
 end;
 

@@ -165,7 +165,10 @@ object AboutDlg: TAboutDlg
         'ense; FastMM4, the memory manager of the modernized RTL (Copyrig' +
         'ht Pierre le Riche / Professional Software Development), under t' +
         'he Mozilla Public License 1.1 or the GNU Lesser General Public L' +
-        'icense 2.1; its icons, made from JetBrains'#39' IntelliJ Platform ic' +
+        'icense 2.1; the Fastcode project'#39's string and memory routines of th' +
+        'e modernized RTL (FastMove, Copyright John O'#39'Harrow, under the z' +
+        'lib license; the Fastcode Libraries, under the Mozilla Public Lic' +
+        'ense 1.1); its icons, made from JetBrains'#39' IntelliJ Platform ic' +
         'ons (Copyright JetBrains s.r.o. and contributors), under the Apa' +
         'che License, Version 2.0 (THIRD-PARTY-NOTICES.md); Microsoft'#39's W' +
         'indows Help program (WinHlp32), which Setup installs, under Micr' +

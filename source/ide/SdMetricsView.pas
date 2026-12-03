@@ -139,6 +139,7 @@ type
     procedure SetOpened(Node: TObject; Value: Boolean); override;
     function RowShown(Node: TObject): Boolean; override;
     procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    function RowName(Node: TObject): string; override;
     procedure SortTree(Col: Integer; Desc: Boolean); override;
     function ColumnHint(Col: Integer): string; override;
     function CellHint(Node: TObject; Col: Integer): string; override;
@@ -179,13 +180,18 @@ begin
   Result := not FView.aMetOutside.Checked or (N.Level = mlProject) or TreeOutside(N, FView.FSettings, FView.FIds);
 end;
 
+function TMetricTree.RowName(Node: TObject): string;
+begin
+  Result := TMetricNode(Node).Name;
+end;
+
 procedure TMetricTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
 var
   N: TMetricNode;
   K: Integer;
 begin
   N := TMetricNode(Node);
-  Caption := N.Name;
+  Caption := RowName(Node);
   Image := IconIndex(LevelIcons[N.Level]);
   for K := 0 to High(FView.FCols) do
     if FView.FCols[K] in N.Has then Cells.Add(MetricValueText(FView.FCols[K], N.Values[FView.FCols[K]]))
@@ -336,10 +342,10 @@ var
   S: string;
 begin
   Result := '';
-  for I := 0 to MetricList.Items.Count - 1 do
+  for I := 0 to FTree.RowCount - 1 do
   begin
-    N := NodeAt(MetricList.Items[I]);
-    S := StringOfChar('>', MetricList.Items[I].Indent) + N.Name + '=';
+    N := TMetricNode(FTree.RowNode(I));
+    S := StringOfChar('>', FTree.RowDepth(I)) + N.Name + '=';
     for K := 0 to High(FCols) do
     begin
       if K > 0 then S := S + ',';
@@ -349,7 +355,7 @@ begin
         if MetricCellOutside(N, FCols[K], FSettings) <> 0 then S := S + '!';
       end;
     end;
-    if MetricList.Items[I].Selected then S := S + '*';
+    if FTree.RowSelected(I) then S := S + '*';
     Result := Result + S + ';';
   end;
 end;

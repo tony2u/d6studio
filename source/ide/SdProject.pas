@@ -16,7 +16,7 @@ interface
 
 uses SdTarget,
   SdCompat,
-  Windows, SysUtils, Classes, IniFiles, Contnrs, Forms, SdEncoding;
+  Windows, SysUtils, Classes, IniFiles, Contnrs, Forms, SdEncoding, SdHash, SdFileNames;
 
 type
   { the target platform of a project: Win32 is built by Delphi 7's dcc32, Win64 by the dcc64 of
@@ -60,12 +60,19 @@ type
   { the bytes of a file as Save would write them, when an editor has it with unsaved changes
     (True); False: the file on the disk is the one to take }
   TSdUnsavedFunc = function(const FileName: string; out Bytes: string): Boolean of object;
+  { the units the uses clauses of a file name (UsesClauseNames), as the IDE has its text; raises when it
+    has none }
+  TSdUsesFunc = procedure(const FileName: string; Names: TStrings) of object;
+  { the index of the first of Names that the text of a file names as a word of its own (FirstNamedWord), as
+    the IDE has the text; -1: none, or no text }
+  TSdFirstNameFunc = function(const FileName: string; const Names: array of string): Integer of object;
 
   TSdProject = class
   private
     FFileName: string;
     FRenamedFrom: string;                    // the file before a Rename the next SaveOptions completes
     FUnits: TObjectList;
+    FUnitFiles, FUnitNames: TTextMap;        // FUnits by file and by name (the first of each): FindUnit, FindUnitByName
     FDof: TMemIniFile;
     FLibPrefix, FLibSuffix: string;          // {$LIBPREFIX}/{$LIBSUFFIX} of a package
     FDescription: string;                    // {$DESCRIPTION} of a package
@@ -106,9 +113,13 @@ type
       Utf8: for the UTF-8 compiler (Dcc32Utf8Exe), which reads it as UTF-8; else it is in the
       system code page }
     procedure WriteCfg(const CfgFile: string = ''; const ExtraDirs: string = ''; Utf8: Boolean = False);
+    { the bytes WriteCfg writes - Scratch: a scratch build's (CfgFile given) }
+    function CfgText(Scratch: Boolean; const ExtraDirs: string; Utf8: Boolean): string;
     function UnitCount: Integer;
     function FindUnit(const AFileName: string): TProjectUnit;
     function FindUnitByName(const AName: string): TProjectUnit;
+    { AFileName is the project's source or one of its units }
+    function Owns(const AFileName: string): Boolean;
     { the resource scripts of the source last parsed, in their order; the one of a .rc, nil none }
     function ResScriptCount: Integer;
     function FindResScript(const AFileName: string): TProjectResScript;
@@ -131,6 +142,8 @@ type
     { the first of Names (in their order) that the project source or one of its units names, each
       file read once (Source as for UsesUnit); -1: none of them }
     function FirstUsedUnit(const Names: array of string; Source: TSdSourceFunc = nil): Integer;
+    { ... each file's first name given by FirstName (a cache of them: TSdCompiledUnit) }
+    function FirstUsedUnitBy(const Names: array of string; FirstName: TSdFirstNameFunc): Integer;
     function Platform: TSdPlatform;          // Project | Options | Compiler: target platform
     procedure SetPlatform(Value: TSdPlatform);
     { Project | Options | Application: DPI awareness, as it is set (a library or a package has
@@ -190,6 +203,9 @@ type
       UnitSearchPath, dcc32's order (a unit found nowhere is a DCU's: Delphi's Lib). Source gives
       a file's text, the editor's or the file's; Files gets their full names }
     procedure OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
+    { ... each file's units given by UsesOf (a cache of them: TSdCompiledUnit); each folder listed once
+      (Folders: the compile's listings, nil: a listing of its own) }
+    procedure OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles = nil);
     function FullPath(const Path: string): string;   // a path of the options or the source: from the project folder
     { option access (kept in the Delphi 7 .dof layout) }
     function OptStr(const Section, Key, Default: string): string;
@@ -242,15 +258,21 @@ type
     FRunning: Boolean;
     FCancelled: Boolean;
     FProcess: THandle;
-    FLineCounts: TStringList;      // file name -> highest line reported so far
+    FLineCounts: TStringList;      // file name -> highest line reported so far (sorted)
     FTotalLines: Integer;
     FNotes: TStringList;           // Note
+    FNames: TTextMap;              // a file name of a message -> its index in FFullNames (FullName) ...
+    FFullNames: TStringList;       // ... the full name it was found as, in the Run
+    FDirs: TStringList;            // the Run's search path folders, with '\' (nil until a name needs them) ...
+    FFolders: TSdFolderFiles;      // ... and their files
     FFinishExe: string;            // FinishNextRun: the program ('' none) ...
     FFinishMajor, FFinishMinor: Word;   // ... its header's version (0: the header stays)
     FFinishMoveDebug: Boolean;     // ... Run's debug information moved out
     FFinishMap: string;            // ... the detailed map whose symbol table it gets ('' none)
     function GetMessage(Index: Integer): TCompilerMessage;
     procedure ParseLine(const Line, WorkDir, SearchPath: string);
+    function FullName(const FileName, WorkDir, SearchPath: string): string;
+    procedure Reset;
     procedure Progress(const Segment: string);
   public
     constructor Create;
@@ -280,24 +302,89 @@ type
     property OnProgress: TCompileProgressEvent read FOnProgress write FOnProgress;
   end;
 
+  { a file of a scratch build (TSdScratchBuild): the copy of a real file, kept from compile to compile }
+  TSdScratchFile = class
+  public
+    RealName, ScratchName: string;
+    { what the copy holds: SavedKey '' an editor's unsaved text or a file of D6 Studio's for one compile, else
+      the real file's own text as of SavedKey (what the caller made it from: its stamp ...) }
+    SavedKey: string;
+    Hash: Cardinal;                      // the bytes written (TextHash) and their number ...
+    Size: Integer;
+    Stamp: string;                       // ... and the copy's stamp after the write (FileStampKey)
+    Present: Boolean;                    // the copy is on the disk as written
+    Used: Boolean;                       // the compile under way gives it to the compiler
+    { a unit compiled from the copy of its saved text: its .dcu in UnitDir, the unit folder of that compile
+      ('' beside the copy), is the copy's while it has the stamp DcuStamp it had after that compile; Options:
+      what that compile's code depended on (TSdScratchBuild.Start) }
+    Compiled: Boolean;
+    UnitDir, DcuStamp, Options: string;
+  end;
+
+  { a project's scratch folder and its files (TSdScratchBuild) }
+  TSdScratchProject = class
+  public
+    ProjectFile: string;
+    Dir: string;                         // the folder, with its backslash, while a compile uses it ...
+    IdleDir: string;                     // ... its name between the compiles
+    Files: TObjectList;                  // TSdScratchFile
+    ByReal, ByScratch: TTextMap;         // Files by the real file's name and by the copy's (nil: none any more)
+    constructor Create(const AProjectFile, ADir: string);
+    destructor Destroy; override;
+    { the folder ADir from now on, no file known in it }
+    procedure Reset(const ADir: string);
+  end;
+
   { Delphi compiles what the editor shows, not what is on disk, and does not save first. A
     project with unsaved files is therefore compiled from a scratch folder: the unsaved units
     with their forms, a copy of the project source whose "in" paths point at them and the
     .cfg. dcc32 compiles that copy in the project folder: the scratch folder of the project
-    source is searched first, everything else comes from the usual places. }
+    source is searched first, everything else comes from the usual places. So do the units that
+    go to the compiler converted (CodePageSource) or with a form converted.
+    Each project has a folder of its own, kept between its compiles (TSdScratchProject): a copy whose
+    bytes did not change is not written again, and its unit's .dcu stays while it is the one the compile
+    from that copy left, under the same options - dcc32's make takes a unit for up to date while its source
+    is older than its .dcu; a copy written anew is dated a few seconds back and loses its .dcu, so does
+    the unit of a copy no longer given to the compiler, and a copy of unsaved text loses it after the
+    compile. Between the compiles the folder has another name: the debug information, the map and the
+    messages name the copies' paths, and what reads them (the debugger, Find Error) finds the real files by
+    name, as when the copies were deleted. When the project closes, and when D6 Studio ends (ForgetAll),
+    its folder goes with the .dcu files made from its copies that are still those; the scratch folder
+    lists them (UnitListName) for the session after a crash. }
   TSdScratchBuild = class
   private
-    FDir: string;                        // '' until the first file is written
-    FScratch, FReal: TStringList;        // a file in the scratch folder -> the real file
+    FRoot: string;                       // %TEMP%\D6Studio-<pid>\, '' until the first compile that needs it
+    FProjects: TObjectList;              // TSdScratchProject
+    FProject: TSdScratchProject;         // the compile's (Start), nil between the compiles
+    FUnitDir: string;                    // ... its unit folder ...
+    FOptions: string;                    // ... and what its code depends on
+    FUsed: TList;                        // the compile's files (TSdScratchFile)
     FUtf8Compiler: Boolean;
-    function NewName(const RealName: string): string;
-    procedure Add(const ScratchName, RealName: string);
-    procedure Put(const ScratchName, RealName, Bytes: string);
+    function ProjectFor(const ProjectFile: string; Make: Boolean): TSdScratchProject;
+    function FileAt(const RealName, ScratchName: string): TSdScratchFile;
+    function FileFor(const RealName: string): TSdScratchFile;
+    function FileBeside(F: TSdScratchFile; const Ext: string): TSdScratchFile;
+    procedure Use(F: TSdScratchFile);
+    procedure Put(F: TSdScratchFile; const Bytes, SavedKey: string);
+    function Current(F: TSdScratchFile): Boolean;
+    procedure DropDcu(F: TSdScratchFile; const UnitDir: string);
+    procedure DropOwnDcu(F: TSdScratchFile);
+    procedure Clean(P: TSdScratchProject);
+    procedure WriteUnitList;
   public
     constructor Create;
     destructor Destroy; override;
-    { an unsaved unit: Bytes = the file as Save would write it, Dfm = its form ('' = none); the copy's name }
-    function AddUnit(const RealName, Bytes, Dfm: string): string;
+    { a compile of Project begins - UnitDir: the folder of its units ('' beside their sources), Options: what
+      the code dcc32 makes depends on (its switches, the .cfg's options): its folder of the compile before is
+      taken again, no file given to the compiler yet }
+    procedure Start(Project: TSdProject; const UnitDir, Options: string);
+    { a unit: Bytes = the file as the compiler must read it, Dfm = its form ('' = none), SavedKey as
+      TSdScratchFile's (''  unsaved text: its .dcu goes after the compile); the copy's name. The copy is
+      written only when its bytes changed - and loses its unit's .dcu then }
+    function AddUnit(const RealName, Bytes, Dfm: string; const SavedKey: string = ''): string;
+    { the copy of RealName's saved text made under SavedKey (with its form's) is there as it was written:
+      it goes to the compiler as it is (True); False: none, or another one - AddUnit makes it }
+    function KeepUnit(const RealName, SavedKey: string): Boolean;
     { another file the compile reads as the IDE holds it: the project's .res with the unsaved
       resource pages (beside the project source, where dcc32 looks for its $R *.res first) }
     procedure AddFile(const RealName, Bytes: string);
@@ -309,17 +396,75 @@ type
     { exception reports (TSdProject.ExceptionReports): SdDiag and D6StudioExceptions linked into the
       program from D6 Studio's resources, the VCL's handler taken when the program uses Forms }
     procedure LinkExceptionReports(Project: TSdProject; var Src: string);
-    { writes the project source and the .cfg; the result is the project file to compile }
+    { after the last file of a compile, before the compiler runs (Prepare's end, else alone): the files of
+      the folder it does not give the compiler deleted - dcc32 would find a unit's in the project source's
+      folder -, with the units compiled from such copies (in their unit folder and beside the copy); the
+      unit of a copy it gives deleted unless it is the one the compile from that copy left, in this unit
+      folder, under these options; also another project's copies' units compiled into the same unit
+      folder. The units go to the compiler as their files, as copies kept or as copies compiled anew }
+    procedure DropUnused;
+    { writes the project source and the .cfg, then DropUnused; the result is the project file to compile }
     function Prepare(Project: TSdProject; const ProjectSource: string): string;
     { S (a file name or a message) with the real names in place of the scratch ones }
     function RealNames(const S: string): string;
-    { removes the scratch folder, and from UnitDir the units compiled from scratch files: a
-      later make would take them for up to date (dcc32 only checks that a source is not newer
-      than its .dcu) }
+    { the compile ended: from UnitDir (and beside the copies) the units compiled from copies of unsaved
+      text - a later make would take them for up to date (dcc32 only checks that a source is not newer
+      than its .dcu) -, the units of the copies of saved text listed, the folder under its name between
+      the compiles }
     procedure Finish(const UnitDir: string);
+    { the project ProjectFile is closed (or has another name): its folder goes, with the units compiled
+      from its copies that are still those }
+    procedure Forget(const ProjectFile: string);
+    { D6 Studio ends: every project's folder goes so, then the scratch folder }
+    procedure ForgetAll;
     { the compile runs the UTF-8 compiler (Dcc32Utf8Exe): Prepare writes the copies' names into
       the project source and the .cfg in UTF-8; Finish sets it back }
     property Utf8Compiler: Boolean read FUtf8Compiler write FUtf8Compiler;
+  end;
+
+  { what compiles learnt of a source file they read from the disk (not from an editor), kept while it
+    holds (TSdCompileCache): a unit that did not change is not read, decoded or lexed again. TextKey is
+    the file's stamp and remembered encoding (SourceTextKey), the key of the facts of its text; ModeKey
+    adds the compile's switches, the form's stamp and what the include files depend on, the key of the
+    facts of how it goes to the compiler - those hold while IncludeStamps are the include files' too }
+  TSdCompiledUnit = class
+  public
+    TextKey, ModeKey: string;
+    { of the text: the first of a list of names it names as a word (FirstNamedWord) - by the names (a line
+      each), the index + 1 in Objects }
+    FirstNames: TStringList;
+    { of how it goes to the compiler: its copy's key (TSdScratchBuild's SavedKey; '' none), the lines it
+      added to the compile's warnings, a string literal beyond ASCII (asked by some compiles only), the
+      units its uses clauses name (some compiles only: UsesKnown), the include files it reads and their
+      stamps then (FileStampKey, a line each) }
+    CopyKey: string;
+    Warnings: TStringList;
+    HighLiteral: Boolean;
+    UsesKnown: Boolean;
+    UsesNames: TStringList;
+    Includes: TStringList;
+    IncludeStamps: string;
+    constructor Create;
+    destructor Destroy; override;
+    { nothing known: the text of TextKey ATextKey }
+    procedure Reset(const ATextKey: string);
+    { the facts of how it goes to the compiler hold for ModeKey: also the include files are unchanged }
+    function ModeHolds(const AModeKey: string): Boolean;
+    { Includes and IncludeStamps of the include files Files (full names) }
+    procedure SetIncludes(Files: TStrings);
+  end;
+
+  { TSdCompiledUnit by file, for the session; an entry whose file changed is made again }
+  TSdCompileCache = class
+  private
+    FMap: TTextMap;
+    FItems: TObjectList;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    { FileName's entry - every fact of it forgotten when its TextKey is not TextKey }
+    function Entry(const FileName, TextKey: string): TSdCompiledUnit;
+    procedure Clear;
   end;
 
   { The include files ($I, $INCLUDE) of the sources a compile gives the compiler reach it as
@@ -341,14 +486,23 @@ type
     FFiles, FTexts: TStringList;         // an include file read (full name) and its editor text
     FUnitDir: string;                    // the folder of the source being read ...
     FEncoding: TSdEncoding;              // ... and its encoding, the one of the names it includes
+    FFound: TStrings;                    // ... the include files it reads (Check's Found), nil: not asked
+    FMissing: Boolean;                   // ... it names one that is not found
     FFindHighLiterals, FHighLiterals: Boolean;
     function FindInclude(const IncName: string): string;
     function Include(const IncName: string; var Text: string): Boolean;
+    function FileText(const F: string): string;
   public
     constructor Create(Project: TSdProject; Utf8: Boolean; Warnings: TStrings);
     destructor Destroy; override;
-    { the includes of the source FileName, Text its editor text of encoding E }
-    procedure Check(const FileName, Text: string; const E: TSdEncoding);
+    { the includes of the source FileName, Text its editor text of encoding E; Found gets the include
+      files it reads (full names; nil: not asked). False: it names one that is not found }
+    function Check(const FileName, Text: string; const E: TSdEncoding; Found: TStrings = nil): Boolean;
+    { the include files Check found for a source before (full names), checked as Check checks them: each
+      read once per compile }
+    procedure CheckFiles(Files: TStrings);
+    { what the include files a source reads depend on beyond its text: the conditionals, the folders }
+    function Key: string;
     property FindHighLiterals: Boolean read FFindHighLiterals write FFindHighLiterals;
     property HighLiterals: Boolean read FHighLiterals;
   end;
@@ -369,6 +523,18 @@ function CodePageSource(const FileName, Text: string; const E: TSdEncoding; Warn
 function DefaultOptStr(const Section, Key, Default: string): string;
 { a string literal of the Pascal text has characters beyond ASCII (comments do not count) }
 function HasHighLiteral(const Text: string): Boolean;
+{ the index of the first of Names that Text names as a word of its own, any case (not as a part of a
+  longer identifier: TSdProject.FirstUsedUnit); -1: none }
+function FirstNamedWord(const Text: string; const Names: array of string): Integer;
+{ FirstNamedWord of a file's text: Source's (nil: the file's, ReadSourceBytes); a text that cannot be read
+  names nothing }
+function TextFirstName(const FileName: string; const Names: array of string; Source: TSdSourceFunc = nil): Integer;
+{ a source file's text as the editor opens it, in E - the encoding chosen for it (SdSettings.FileEncoding),
+  else the detected one -; Bytes: the file's bytes }
+function ReadSourceBytes(const FileName: string; out E: TSdEncoding; out Bytes: string): string;
+{ the key of a source file's text as the IDE reads it from the disk: its stamp and the encoding chosen
+  for it (TSdCompiledUnit.TextKey); '' when the file is not there }
+function SourceTextKey(const FileName: string): string;
 { a text form file has text beyond ASCII: bytes, or character codes from #128 on }
 function DfmBeyondAscii(const Dfm: string): Boolean;
 function IsProjectFile(const FileName: string): Boolean;  // a program/library (.dpr) or package (.dpk)
@@ -598,7 +764,7 @@ function RunConsoleTool(const CmdLine, WorkDir: string; out Output: string; out 
 implementation
 
 uses
-  Registry, StrUtils, SdFormSrc, SdFileNames, SdDelphiDir, SdSettings, SdEnvOptions,
+  Registry, StrUtils, SdFormSrc, SdDelphiDir, SdSettings, SdEnvOptions,
   SdDebuggerOptions, SdPasLex, SdPEHeader, SdResImage, SdDbgTD32, SdDiag;
 
 const
@@ -1990,6 +2156,8 @@ constructor TSdProject.Create;
 begin
   inherited Create;
   FUnits := TObjectList.Create(True);
+  FUnitFiles := TTextMap.Create;
+  FUnitNames := TTextMap.Create;
   FRequires := TStringList.Create;
   FResScripts := TObjectList.Create(True);
 end;
@@ -1998,6 +2166,8 @@ destructor TSdProject.Destroy;
 begin
   FDof.Free;
   FUnits.Free;
+  FUnitFiles.Free;
+  FUnitNames.Free;
   FRequires.Free;
   FResScripts.Free;
   inherited;
@@ -2165,6 +2335,8 @@ begin
   FRequires.Clear;
   DpkGetRequires(Source, FRequires);
   FUnits.Clear;
+  FUnitFiles.Clear;
+  FUnitNames.Clear;
   Names := TStringList.Create;
   Paths := TStringList.Create;
   Forms := TStringList.Create;
@@ -2180,6 +2352,8 @@ begin
       U.FileName := FullPath(EditorToAnsi(Paths[I], E));
       if I < Forms.Count then U.FormName := Forms[I];
       FUnits.Add(U);
+      FUnitFiles.Add(U.FileName, U);
+      FUnitNames.Add(U.Name, U);
     end;
     { the resource scripts: $R 'x.res' 'x.rc' (Names: the .res, Paths: the .rc) }
     FResScripts.Clear;
@@ -2204,29 +2378,18 @@ begin
 end;
 
 function TSdProject.FindUnit(const AFileName: string): TProjectUnit;
-var
-  I: Integer;
 begin
-  Result := nil;
-  for I := 0 to FUnits.Count - 1 do
-    if SameText(Units[I].FileName, AFileName) then
-    begin
-      Result := Units[I];
-      Exit;
-    end;
+  FUnitFiles.Find(AFileName, TObject(Result));
 end;
 
 function TSdProject.FindUnitByName(const AName: string): TProjectUnit;
-var
-  I: Integer;
 begin
-  Result := nil;
-  for I := 0 to FUnits.Count - 1 do
-    if SameText(Units[I].Name, AName) then
-    begin
-      Result := Units[I];
-      Exit;
-    end;
+  FUnitNames.Find(AName, TObject(Result));
+end;
+
+function TSdProject.Owns(const AFileName: string): Boolean;
+begin
+  Result := (AFileName <> '') and (SameText(FFileName, AFileName) or (FindUnit(AFileName) <> nil));
 end;
 
 function TSdProject.IsLibrary: Boolean;
@@ -2324,41 +2487,94 @@ begin
   end;
 end;
 
-{ the project source first, then the units in their order; once a name is found only the names
-  before it are looked for, and the first name ends the search }
+function FirstNamedWord(const Text: string; const Names: array of string): Integer;
+var
+  S: string;
+  K: Integer;
+begin
+  Result := -1;
+  S := LowerCase(Text);
+  for K := 0 to High(Names) do
+    if HasWord(S, LowerCase(Names[K])) then
+    begin
+      Result := K;
+      Exit;
+    end;
+end;
+
+function ReadSourceBytes(const FileName: string; out E: TSdEncoding; out Bytes: string): string;
+begin
+  Bytes := ReadFileU(FileName);
+  E := FileEncoding(FileName, Bytes);
+  Result := DecodeFile(Bytes, E, False);
+end;
+
+{ a file's text: Source's (nil: the file's, ReadSourceBytes) }
+function SourceText(const FileName: string; Source: TSdSourceFunc): string;
+var
+  E: TSdEncoding;
+  Bytes: string;
+begin
+  if Assigned(Source) then Result := Source(FileName) else Result := ReadSourceBytes(FileName, E, Bytes);
+end;
+
+function TextFirstName(const FileName: string; const Names: array of string; Source: TSdSourceFunc = nil): Integer;
+var
+  S: string;
+begin
+  try
+    S := SourceText(FileName, Source);
+  except
+    S := '';
+  end;
+  Result := FirstNamedWord(S, Names);
+end;
+
+type
+  { a file's text by a TSdSourceFunc (nil: the file on the disk), for what asks a TSdFirstNameFunc or a
+    TSdUsesFunc }
+  TSourceTexts = class
+  public
+    Source: TSdSourceFunc;
+    function FirstName(const FileName: string; const Names: array of string): Integer;
+    procedure UsesOf(const FileName: string; Names: TStrings);
+  end;
+
+function TSourceTexts.FirstName(const FileName: string; const Names: array of string): Integer;
+begin
+  Result := TextFirstName(FileName, Names, Source);
+end;
+
+procedure TSourceTexts.UsesOf(const FileName: string; Names: TStrings);
+begin
+  UsesClauseNames(SourceText(FileName, Source), Names);
+end;
+
 function TSdProject.FirstUsedUnit(const Names: array of string; Source: TSdSourceFunc = nil): Integer;
 var
-  I, K: Integer;
-  S: string;
-
-  { the text of a file in lower case; '' when it cannot be read (it names nothing) }
-  function LowerText(const FileName: string): string;
-  begin
-    Result := '';
-    try
-      if Assigned(Source) then Result := Source(FileName)
-      else if FileExistsU(FileName) then Result := ReadFileU(FileName);
-    except
-      Result := '';
-    end;
-    Result := LowerCase(Result);
-  end;
-
+  T: TSourceTexts;
 begin
-  Result := Length(Names);             // none found yet
-  I := -1;                             // -1: the project source
-  while (Result > 0) and (I < UnitCount) do
-  begin
-    if I < 0 then S := LowerText(FFileName) else S := LowerText(Units[I].FileName);
-    for K := 0 to Result - 1 do
-      if HasWord(S, LowerCase(Names[K])) then
-      begin
-        Result := K;
-        Break;
-      end;
-    Inc(I);
+  T := TSourceTexts.Create;
+  try
+    T.Source := Source;
+    Result := FirstUsedUnitBy(Names, T.FirstName);
+  finally
+    T.Free;
   end;
-  if Result = Length(Names) then Result := -1;
+end;
+
+{ the project source first, then the units in their order; the first name ends the search }
+function TSdProject.FirstUsedUnitBy(const Names: array of string; FirstName: TSdFirstNameFunc): Integer;
+var
+  I, K: Integer;
+begin
+  Result := -1;
+  for I := -1 to UnitCount - 1 do      // -1: the project source
+  begin
+    if I < 0 then K := FirstName(FFileName, Names) else K := FirstName(Units[I].FileName, Names);
+    if (K >= 0) and ((Result < 0) or (K < Result)) then Result := K;
+    if Result = 0 then Exit;
+  end;
 end;
 
 function WarningOnByDefault(const W: TCompilerWarning): Boolean;
@@ -2639,62 +2855,74 @@ end;
 
 procedure TSdProject.OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
 var
-  Dirs, Names, Seen, Todo: TStringList;
+  T: TSourceTexts;
+begin
+  T := TSourceTexts.Create;
+  try
+    T.Source := Source;
+    OtherSourceUnitsBy(T.UsesOf, Files);
+  finally
+    T.Free;
+  end;
+end;
+
+procedure TSdProject.OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles);
+var
+  Dirs, Names, Todo: TStringList;
+  Seen: TTextMap;
+  Own: TSdFolderFiles;
   I, J: Integer;
-  F: string;
 
   { the units a source uses (its uses clauses, read from its tokens: no parse), the ones not seen
     yet for the search }
   procedure Scan(const FileName: string);
   var
-    Text: string;
     K: Integer;
   begin
+    Names.Clear;
     try
-      Text := Source(FileName);
+      UsesOf(FileName, Names);
     except
       Exit;                      // neither a page nor a file: it names nothing
     end;
-    Names.Clear;
-    UsesClauseNames(Text, Names);
     for K := 0 to Names.Count - 1 do
-      if Seen.IndexOf(Names[K]) < 0 then
-      begin
-        Seen.Add(Names[K]);
-        Todo.Add(Names[K]);
-      end;
+      if Seen.Add(Names[K]) then Todo.Add(Names[K]);
   end;
 
 begin
   Dirs := TStringList.Create;
   Names := TStringList.Create;
-  Seen := TStringList.Create;
+  Seen := TTextMap.Create(256);
   Todo := TStringList.Create;
+  Own := nil;
+  if Folders = nil then
+  begin
+    Own := TSdFolderFiles.Create;
+    Folders := Own;
+  end;
   try
-    Seen.Sorted := True;
     Dirs.Add(ExcludeTrailingPathDelimiter(Dir));
     AddPathList(Dirs, UnitSearchPath, Dir);
     for I := 0 to Dirs.Count - 1 do Dirs[I] := IncludeTrailingPathDelimiter(Dirs[I]);
     for I := 0 to UnitCount - 1 do Seen.Add(Units[I].Name);
     Scan(FFileName);
     for I := 0 to UnitCount - 1 do Scan(Units[I].FileName);
-    { Todo grows while it is gone through: the units of each file found }
+    { Todo grows while it is gone through: the units of each file found. A name is looked up in each
+      folder's listing - most (SysUtils, Forms ...) are DCUs of no folder }
     I := 0;
     while I < Todo.Count do
     begin
       for J := 0 to Dirs.Count - 1 do
-      begin
-        F := Dirs[J] + Todo[I] + '.pas';
-        if FileExistsU(F) then
+        if Folders.Has(Dirs[J], Todo[I] + '.pas') then
         begin
-          Files.Add(F);
-          Scan(F);
+          Files.Add(Dirs[J] + Todo[I] + '.pas');
+          Scan(Dirs[J] + Todo[I] + '.pas');
           Break;
         end;
-      end;
       Inc(I);
     end;
   finally
+    Own.Free;
     Dirs.Free;
     Names.Free;
     Seen.Free;
@@ -2831,9 +3059,21 @@ end;
 
 procedure TSdProject.WriteCfg(const CfgFile: string = ''; const ExtraDirs: string = ''; Utf8: Boolean = False);
 var
+  S, T: string;
+begin
+  if FFileName = '' then Exit;
+  T := CfgText(CfgFile <> '', ExtraDirs, Utf8);
+  { a .cfg that says this already is left alone (also when it is read-only); one that cannot
+    be written raises - the compiler would read stale options }
+  if CfgFile <> '' then S := CfgFile else S := ChangeFileExt(FFileName, '.cfg');
+  if not FileHolds(S, T) then WriteFileU(S, T);
+end;
+
+function TSdProject.CfgText(Scratch: Boolean; const ExtraDirs: string; Utf8: Boolean): string;
+var
   L: TStringList;
   I, V: Integer;
-  S, T: string;
+  S: string;
   C: Char;
   Lost: Boolean;
 
@@ -2850,7 +3090,6 @@ var
   end;
 
 begin
-  if FFileName = '' then Exit;
   L := TStringList.Create;
   try
     L.Add('-$A' + IntToStr(OptInt('Compiler', 'A', CompilerSwitchDefault('A'))));
@@ -2909,7 +3148,7 @@ begin
         if V <> 0 then L.Add('-W+' + CompilerWarnings[I].Ident) else L.Add('-W-' + CompilerWarnings[I].Ident);
       end;
     { without -E the program would be written next to the scratch copy of the project source }
-    if CfgFile <> '' then PathOpt('E', FolderArg(OutputDir))
+    if Scratch then PathOpt('E', FolderArg(OutputDir))
     else PathOpt('E', PlatformDirOpt(Self, 'OutputDir'));
     if Platform = spWin64 then
     begin
@@ -2937,12 +3176,9 @@ begin
       S := OptStr('Directories', 'Packages', '');
       if S <> '' then L.Add('-LU' + S);
     end;
-    { a .cfg that says this already is left alone (also when it is read-only); one that cannot
-      be written raises - the compiler would read stale options. It is in the compiler's code
-      page: the system's for dcc32, UTF-8 - D6 Studio's text - for the UTF-8 compiler }
-    if CfgFile <> '' then S := CfgFile else S := ChangeFileExt(FFileName, '.cfg');
-    if Utf8 then T := L.Text else T := IdeToSystem(L.Text, Lost);
-    if not FileHolds(S, T) then WriteFileU(S, T);
+    { in the compiler's code page: the system's for dcc32, UTF-8 - D6 Studio's text - for the UTF-8
+      compiler }
+    if Utf8 then Result := L.Text else Result := IdeToSystem(L.Text, Lost);
   finally
     L.Free;
   end;
@@ -3037,14 +3273,73 @@ begin
   FLineCounts.Sorted := True;
   FLineCounts.Duplicates := dupIgnore;
   FNotes := TStringList.Create;
+  FNames := TTextMap.Create(256);
+  FFullNames := TStringList.Create;
 end;
 
 destructor TSdCompiler.Destroy;
 begin
+  FFolders.Free;
+  FDirs.Free;
+  FFullNames.Free;
+  FNames.Free;
   FNotes.Free;
   FLineCounts.Free;
   FMessages.Free;
   inherited;
+end;
+
+{ a Run or Fail begins: no message, nothing counted, no file name resolved }
+procedure TSdCompiler.Reset;
+begin
+  FMessages.Clear;
+  FErrors := 0;
+  FWarnings := 0;
+  FHints := 0;
+  FSummary := '';
+  FCancelled := False;
+  FLineCounts.Clear;
+  FTotalLines := 0;
+  FNames.Clear;
+  FFullNames.Clear;
+  FreeAndNil(FDirs);
+  FreeAndNil(FFolders);
+end;
+
+{ the file a message names (as the compiler wrote it): from WorkDir, else from a folder of SearchPath
+  (relative ones from WorkDir) - each name resolved once per Run, the folders listed once }
+function TSdCompiler.FullName(const FileName, WorkDir, SearchPath: string): string;
+var
+  Obj: TObject;
+  I: Integer;
+begin
+  if FNames.Find(FileName, Obj) then
+  begin
+    Result := FFullNames[Integer(Obj)];
+    Exit;
+  end;
+  if IsAbsolutePath(FileName) then
+    Result := FileName
+  else
+    Result := ExpandFileName(IncludeTrailingPathDelimiter(WorkDir) + FileName);
+  if not FileExists(Result) then
+  begin
+    if FDirs = nil then
+    begin
+      FDirs := TStringList.Create;
+      AddPathList(FDirs, SearchPath, WorkDir);
+      for I := 0 to FDirs.Count - 1 do FDirs[I] := IncludeTrailingPathDelimiter(FDirs[I]);
+      FFolders := TSdFolderFiles.Create;
+    end;
+    { a name the listing does not have (a short 8.3 name is in none) is looked for on the disk }
+    for I := 0 to FDirs.Count - 1 do
+      if FFolders.Has(FDirs[I], ExtractFileName(FileName)) or FileExists(FDirs[I] + ExtractFileName(FileName)) then
+      begin
+        Result := FDirs[I] + ExtractFileName(FileName);
+        Break;
+      end;
+  end;
+  FNames.Add(FileName, TObject(FFullNames.Add(Result)));
 end;
 
 { "C:\Program Files (x86)\x\Unit1.pas(123) Error: text" -> file, 123, "Error: text".
@@ -3111,11 +3406,10 @@ end;
 
 procedure TSdCompiler.ParseLine(const Line, WorkDir, SearchPath: string);
 var
-  P, LineNo, I: Integer;
-  FileName, Rest, KindStr, Text, Full: string;
+  P, LineNo: Integer;
+  FileName, Rest, KindStr, Text: string;
   Kind: TMsgKind;
   M: TCompilerMessage;
-  Dirs: TStringList;
 begin
   if Trim(Line) = '' then Exit;
   { "File.pas(123) Error: text"  /  "Fatal: text"  /  "N lines, 0.05 seconds, ..." }
@@ -3155,30 +3449,7 @@ begin
   M := TCompilerMessage.Create;
   M.Kind := Kind;
   M.Line := LineNo;
-  if FileName <> '' then
-  begin
-    if IsAbsolutePath(FileName) then
-      Full := FileName
-    else
-      Full := ExpandFileName(IncludeTrailingPathDelimiter(WorkDir) + FileName);
-    if not FileExists(Full) then
-    begin
-      { the folders of the search path (relative ones from the project folder) }
-      Dirs := TStringList.Create;
-      try
-        AddPathList(Dirs, SearchPath, WorkDir);
-        for I := 0 to Dirs.Count - 1 do
-          if FileExists(IncludeTrailingPathDelimiter(Dirs[I]) + ExtractFileName(FileName)) then
-          begin
-            Full := IncludeTrailingPathDelimiter(Dirs[I]) + ExtractFileName(FileName);
-            Break;
-          end;
-      finally
-        Dirs.Free;
-      end;
-    end;
-    M.FileName := Full;
-  end;
+  if FileName <> '' then M.FileName := FullName(FileName, WorkDir, SearchPath);
   case Kind of
     mkError:
       begin
@@ -3219,14 +3490,7 @@ function TSdCompiler.Fail(Lines: TStrings; const WorkDir: string): Boolean;
 var
   I: Integer;
 begin
-  FMessages.Clear;
-  FErrors := 0;
-  FWarnings := 0;
-  FHints := 0;
-  FSummary := '';
-  FCancelled := False;
-  FLineCounts.Clear;
-  FTotalLines := 0;
+  Reset;
   FExitCode := 1;
   for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, '');
   FNotes.Clear;
@@ -3338,14 +3602,7 @@ begin
   { FinishNextRun's program is this Run's alone }
   Exe := FFinishExe;
   FFinishExe := '';
-  FMessages.Clear;
-  FErrors := 0;
-  FWarnings := 0;
-  FHints := 0;
-  FSummary := '';
-  FCancelled := False;
-  FLineCounts.Clear;
-  FTotalLines := 0;
+  Reset;
   FExitCode := Cardinal(-1);
   for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, SearchPath);
   FNotes.Clear;
@@ -3808,67 +4065,437 @@ end;
 
 { ---------------------------------------------------------------- TSdScratchBuild }
 
+const
+  { the list in the scratch folder of the units compiled from copies into unit folders: a line each,
+    <.dcu>|<its stamp after that compile> (TSdScratchBuild.WriteUnitList, RemoveOrphanRoots) }
+  UnitListName = 'units.txt';
+
+{ a scratch file written as it is, without WriteFileU's safe save and flush: nothing is lost when the write
+  fails - the next compile makes the copy again (its stamp is not the one written). Its last write time is
+  4 seconds back: older than the .dcu any later compile makes of it - dcc32's make compares DOS times
+  (2 seconds apart) and compiles a unit whose source is not older than its .dcu -, newer than a .dcu made
+  before (one dcc32 finds outside the folders whose .dcu a new copy deletes: beside a search path unit) }
+procedure WriteScratchFile(const Path, Data: string);
+const
+  FILE_WRITE_ATTRIBUTES = $0100;
+var
+  H: THandle;
+  Done: DWORD;
+  T: TFileTime;
+begin
+  ForceDirectoriesU(ExtractFilePath(Path));
+  H := OpenU(Path, GENERIC_WRITE, CREATE_ALWAYS);
+  try
+    if (Data <> '') and not (WriteFile(H, Data[1], Length(Data), Done, nil) and (Done = DWORD(Length(Data)))) then
+      RaiseLastOSError;
+  finally
+    CloseHandle(H);
+  end;
+  GetSystemTimeAsFileTime(T);
+  Int64(T) := Int64(T) - 4 * 10000000;
+  H := OpenU(Path, FILE_WRITE_ATTRIBUTES, OPEN_EXISTING);
+  try
+    SetFileTime(H, nil, nil, @T);
+  finally
+    CloseHandle(H);
+  end;
+end;
+
+function IsUnitFile(const FileName: string): Boolean;
+begin
+  Result := SameText(ExtractFileExt(FileName), '.pas');
+end;
+
+{ the .dcu files the list of the scratch folder Root names (UnitListName) deleted while they have the stamp
+  it gives them }
+procedure DropListedUnits(const Root: string);
+var
+  L: TStringList;
+  I, P: Integer;
+begin
+  if not FileExistsU(Root + UnitListName) then Exit;
+  L := TStringList.Create;
+  try
+    L.Text := ReadFileU(Root + UnitListName);
+    for I := 0 to L.Count - 1 do
+    begin
+      P := LastDelimiter('|', L[I]);
+      if (P > 1) and (FileStampKey(Copy(L[I], 1, P - 1)) = Copy(L[I], P + 1, MaxInt)) then
+        DeleteFileU(Copy(L[I], 1, P - 1));
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ the scratch folders (D6Studio-<pid>) in Temp of D6 Studio processes that are gone - ended without removing
+  theirs (ended from outside, crashed) -, with the units compiled from their copies that are still those
+  (DropListedUnits); a folder whose process id is in use (by D6 Studio or not) stays }
+procedure RemoveOrphanRoots(const Temp: string);
+var
+  SR: TSearchRec;
+  Pid: Integer;
+  H: THandle;
+begin
+  if FindFirst(Temp + 'D6Studio-*', faDirectory, SR) <> 0 then Exit;
+  try
+    repeat
+      if SR.Attr and faDirectory = 0 then Continue;
+      Pid := StrToIntDef(Copy(SR.Name, Length('D6Studio-') + 1, MaxInt), 0);
+      if Pid <= 0 then Continue;
+      H := OpenProcess(SYNCHRONIZE, False, Pid);
+      if H <> 0 then CloseHandle(H)
+      else if GetLastError = ERROR_INVALID_PARAMETER then
+      begin
+        DropListedUnits(Temp + SR.Name + '\');
+        RemoveTree(Temp + SR.Name + '\');
+      end;
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+
+{ the files of the folder Dir (with its backslash) and its subfolders that Keep does not name deleted, the
+  subfolders left empty removed }
+procedure SweepFolder(const Dir: string; Keep: TTextMap);
+var
+  SR: TSearchRec;
+begin
+  if FindFirst(Dir + '*', faAnyFile, SR) <> 0 then Exit;
+  try
+    repeat
+      if (SR.Name = '.') or (SR.Name = '..') then Continue;
+      if SR.Attr and faDirectory <> 0 then
+      begin
+        SweepFolder(Dir + SR.Name + '\', Keep);
+        RemoveDir(Dir + SR.Name);
+      end
+      else if not Keep.Has(Dir + SR.Name) then
+        DeleteFileU(Dir + SR.Name);
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+
+{ Base (no backslash), or Base-2, Base-3 ...: the first name of which neither the folder nor its idle name
+  (TSdScratchProject) is there; with its backslash }
+function UnusedDir(const Base: string): string;
+var
+  N: Integer;
+begin
+  Result := Base;
+  N := 1;
+  while DirectoryExists(Result) or DirectoryExists(Result + '.idle') do
+  begin
+    Inc(N);
+    Result := Base + '-' + IntToStr(N);
+  end;
+  Result := Result + '\';
+end;
+
+{ the .dcu the compiler makes of a unit copy F with UnitDir its unit folder ('' beside the copy) }
+function DcuOf(F: TSdScratchFile; const UnitDir: string): string;
+begin
+  if UnitDir <> '' then Result := UnitDir + ChangeFileExt(ExtractFileName(F.ScratchName), '.dcu')
+  else Result := ChangeFileExt(F.ScratchName, '.dcu');
+end;
+
+constructor TSdScratchProject.Create(const AProjectFile, ADir: string);
+begin
+  inherited Create;
+  ProjectFile := AProjectFile;
+  Files := TObjectList.Create(True);
+  ByReal := TTextMap.Create(64);
+  ByScratch := TTextMap.Create(64);
+  Reset(ADir);
+end;
+
+destructor TSdScratchProject.Destroy;
+begin
+  ByScratch.Free;
+  ByReal.Free;
+  Files.Free;
+  inherited Destroy;
+end;
+
+procedure TSdScratchProject.Reset(const ADir: string);
+begin
+  ByScratch.Clear;
+  ByReal.Clear;
+  Files.Clear;
+  Dir := ADir;
+  IdleDir := ExcludeTrailingPathDelimiter(ADir) + '.idle\';
+end;
+
 constructor TSdScratchBuild.Create;
 begin
   inherited Create;
-  FScratch := TStringList.Create;
-  FReal := TStringList.Create;
+  FProjects := TObjectList.Create(True);
+  FUsed := TList.Create;
 end;
 
 destructor TSdScratchBuild.Destroy;
 begin
-  Finish('');
-  FScratch.Free;
-  FReal.Free;
+  ForgetAll;
+  FUsed.Free;
+  FProjects.Free;
   inherited;
 end;
 
-procedure TSdScratchBuild.Add(const ScratchName, RealName: string);
-begin
-  FScratch.Add(ScratchName);
-  FReal.Add(RealName);
-end;
-
-{ the scratch copy of RealName: in the scratch folder under its own name - files of the same
-  name from different folders go to subfolders }
-function TSdScratchBuild.NewName(const RealName: string): string;
+{ the folder of the project ProjectFile's copies (Make: made when it has none; else nil) }
+function TSdScratchBuild.ProjectFor(const ProjectFile: string; Make: Boolean): TSdScratchProject;
 var
-  N: Integer;
+  I: Integer;
 begin
-  if FDir = '' then
+  for I := 0 to FProjects.Count - 1 do
+  begin
+    Result := TSdScratchProject(FProjects[I]);
+    if SameText(Result.ProjectFile, ProjectFile) then Exit;
+  end;
+  Result := nil;
+  if not Make then Exit;
+  if FRoot = '' then
   begin
     { a folder dcc32 can open (it reads the system code page): the short name of a temporary
       folder with other characters - the copies keep that name in the project source and in
       dcc32's messages (RealNames) }
-    FDir := IncludeTrailingPathDelimiter(CompilerPath(TempFolder)) + Format('D6Studio-%d\', [GetCurrentProcessId]);
-    RemoveTree(FDir);     // left over by an instance that crashed
+    FRoot := IncludeTrailingPathDelimiter(CompilerPath(TempFolder)) + Format('D6Studio-%d\', [GetCurrentProcessId]);
+    RemoveTree(FRoot);     // left over by an instance that crashed
+    RemoveOrphanRoots(ExtractFilePath(ExcludeTrailingPathDelimiter(FRoot)));
   end;
-  Result := FDir + ExtractFileName(RealName);
+  { named for the project file's name and the hash of its path: ASCII, as dcc32 takes it }
+  Result := TSdScratchProject.Create(ProjectFile, UnusedDir(FRoot + DataFolderName(ProjectFile)));
+  FProjects.Add(Result);
+end;
+
+{ the copy of RealName named ScratchName. A file of another real file that holds the name gives it up - not
+  one given to the compile under way: its unit's .dcu made from it goes, its copy is written over }
+function TSdScratchBuild.FileAt(const RealName, ScratchName: string): TSdScratchFile;
+var
+  Obj: TObject;
+begin
+  if FProject.ByScratch.Find(ScratchName, Obj) and (Obj <> nil) then
+  begin
+    DropOwnDcu(TSdScratchFile(Obj));
+    FProject.ByReal.Put(TSdScratchFile(Obj).RealName, nil);
+    if not TSdScratchFile(Obj).Used then FProject.Files.Remove(Obj);
+  end;
+  Result := TSdScratchFile.Create;
+  Result.RealName := RealName;
+  Result.ScratchName := ScratchName;
+  FProject.Files.Add(Result);
+  FProject.ByReal.Put(RealName, Result);
+  FProject.ByScratch.Put(ScratchName, Result);
+end;
+
+{ the copy of RealName: in the folder under its own name, the same at every compile - search path units
+  must keep it, dcc32 finds them by their names in the project source's folder; one of the same name from
+  another folder given to the same compile goes to a subfolder (a project's unit, named by its in path) }
+function TSdScratchBuild.FileFor(const RealName: string): TSdScratchFile;
+var
+  Obj: TObject;
+  Name: string;
+  N: Integer;
+begin
+  if FProject = nil then raise Exception.Create('TSdScratchBuild: no compile was started');
+  if FProject.ByReal.Find(RealName, Obj) and (Obj <> nil) then
+  begin
+    Result := TSdScratchFile(Obj);
+    Exit;
+  end;
+  Name := FProject.Dir + ExtractFileName(RealName);
   N := 1;
-  while FScratch.IndexOf(Result) >= 0 do
+  while FProject.ByScratch.Find(Name, Obj) and (Obj <> nil) and TSdScratchFile(Obj).Used do
   begin
     Inc(N);
-    Result := FDir + IntToStr(N) + '\' + ExtractFileName(RealName);
+    Name := FProject.Dir + IntToStr(N) + '\' + ExtractFileName(RealName);
   end;
-  ForceDirectories(ExtractFilePath(Result));
+  Result := FileAt(RealName, Name);
 end;
 
-procedure TSdScratchBuild.Put(const ScratchName, RealName, Bytes: string);
+{ the file of F's real file with the extension Ext (a unit's form, the project source's .cfg), beside F's copy }
+function TSdScratchBuild.FileBeside(F: TSdScratchFile; const Ext: string): TSdScratchFile;
+var
+  Obj: TObject;
 begin
-  WriteFileU(ScratchName, Bytes);
-  Add(ScratchName, RealName);
+  if FProject.ByScratch.Find(ChangeFileExt(F.ScratchName, Ext), Obj) and (Obj <> nil) and
+    SameText(TSdScratchFile(Obj).RealName, ChangeFileExt(F.RealName, Ext)) then
+    Result := TSdScratchFile(Obj)
+  else
+    Result := FileAt(ChangeFileExt(F.RealName, Ext), ChangeFileExt(F.ScratchName, Ext));
 end;
 
-function TSdScratchBuild.AddUnit(const RealName, Bytes, Dfm: string): string;
+procedure TSdScratchBuild.Use(F: TSdScratchFile);
 begin
-  Result := NewName(RealName);
-  Put(Result, RealName, Bytes);
-  if Dfm <> '' then Put(ChangeFileExt(Result, '.dfm'), ChangeFileExt(RealName, '.dfm'), Dfm);
+  if F.Used then Exit;
+  F.Used := True;
+  FUsed.Add(F);
+end;
+
+{ the copy is on the disk as it was written }
+function TSdScratchBuild.Current(F: TSdScratchFile): Boolean;
+begin
+  Result := F.Present and (FileStampKey(F.ScratchName) = F.Stamp);
+end;
+
+{ a unit copy's .dcu deleted: beside the copy, and in UnitDir ('' none) }
+procedure TSdScratchBuild.DropDcu(F: TSdScratchFile; const UnitDir: string);
+begin
+  F.Compiled := False;
+  if not IsUnitFile(F.ScratchName) then Exit;
+  DeleteFileU(DcuOf(F, ''));
+  if UnitDir <> '' then DeleteFileU(DcuOf(F, UnitDir));
+end;
+
+{ the .dcu the unit of F's copy was compiled into (Compiled) deleted in its unit folder while it is still that
+  one (beside the copy it goes with the folder) }
+procedure TSdScratchBuild.DropOwnDcu(F: TSdScratchFile);
+begin
+  if F.Compiled and (F.UnitDir <> '') and (FileStampKey(DcuOf(F, F.UnitDir)) = F.DcuStamp) then
+    DeleteFileU(DcuOf(F, F.UnitDir));
+  F.Compiled := False;
+end;
+
+{ F holds Bytes: written when it held other ones (the same hash and size are compared byte for byte) }
+procedure TSdScratchBuild.Put(F: TSdScratchFile; const Bytes, SavedKey: string);
+var
+  H: Cardinal;
+  Same: Boolean;
+begin
+  H := TextHash(Bytes);
+  Same := Current(F) and (F.Hash = H) and (F.Size = Length(Bytes));
+  if Same then
+    try
+      Same := ReadFileU(F.ScratchName) = Bytes;
+    except
+      Same := False;
+    end;
+  if not Same then
+  begin
+    { a unit's new text: its .dcu, made of what was there, goes - beside the copy and in the unit folder }
+    DropOwnDcu(F);
+    DropDcu(F, FUnitDir);
+    F.Present := False;
+    WriteScratchFile(F.ScratchName, Bytes);
+    F.Hash := H;
+    F.Size := Length(Bytes);
+    F.Stamp := FileStampKey(F.ScratchName);
+    F.Present := True;
+  end;
+  F.SavedKey := SavedKey;
+  Use(F);
+end;
+
+{ P's folder goes, under either name, with the units compiled from its copies of saved text in their unit
+  folders that are still those: their text is not the files' (converted), and a later make - of Delphi 7
+  too - would take them for up to date }
+procedure TSdScratchBuild.Clean(P: TSdScratchProject);
+var
+  I: Integer;
+  F: TSdScratchFile;
+begin
+  for I := 0 to P.Files.Count - 1 do
+  begin
+    F := TSdScratchFile(P.Files[I]);
+    DropOwnDcu(F);
+    F.Present := False;
+    F.Used := False;
+  end;
+  RemoveTree(P.Dir);
+  RemoveTree(P.IdleDir);
+end;
+
+{ the list of the units compiled from copies into unit folders (UnitListName), for the session after a
+  crash (RemoveOrphanRoots); none: no list }
+procedure TSdScratchBuild.WriteUnitList;
+var
+  I, J: Integer;
+  F: TSdScratchFile;
+  L: TStringList;
+begin
+  if FRoot = '' then Exit;
+  L := TStringList.Create;
+  try
+    for I := 0 to FProjects.Count - 1 do
+      with TSdScratchProject(FProjects[I]) do
+        for J := 0 to Files.Count - 1 do
+        begin
+          F := TSdScratchFile(Files[J]);
+          if F.Compiled and (F.UnitDir <> '') and (F.DcuStamp <> '') then
+            L.Add(DcuOf(F, F.UnitDir) + '|' + F.DcuStamp);
+        end;
+    try
+      if L.Count = 0 then DeleteFileU(FRoot + UnitListName)
+      else WriteScratchFile(FRoot + UnitListName, L.Text);
+    except
+      { a help for after a crash: no compile fails for it }
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TSdScratchBuild.Start(Project: TSdProject; const UnitDir, Options: string);
+var
+  I: Integer;
+  P: TSdScratchProject;
+begin
+  FUsed.Clear;
+  FUnitDir := UnitDir;
+  FOptions := Options;
+  P := ProjectFor(Project.FileName, True);
+  FProject := P;
+  for I := 0 to P.Files.Count - 1 do TSdScratchFile(P.Files[I]).Used := False;
+  { the folder under its name for the compile. One that cannot be named so - or under that name already,
+    as a cleanup left it - goes, with what was made of it; when a part of it stays (a file in use), the
+    project takes another folder: what lies in a folder dcc32 reads is what was written there }
+  if DirectoryExists(ExcludeTrailingPathDelimiter(P.Dir)) or
+    (DirectoryExists(ExcludeTrailingPathDelimiter(P.IdleDir)) and
+    not RenameFileU(ExcludeTrailingPathDelimiter(P.IdleDir), ExcludeTrailingPathDelimiter(P.Dir))) then
+  begin
+    Clean(P);
+    if DirectoryExists(ExcludeTrailingPathDelimiter(P.Dir)) or DirectoryExists(ExcludeTrailingPathDelimiter(P.IdleDir)) then
+      P.Reset(UnusedDir(FRoot + DataFolderName(P.ProjectFile)));
+  end;
+end;
+
+function TSdScratchBuild.AddUnit(const RealName, Bytes, Dfm: string; const SavedKey: string): string;
+var
+  F: TSdScratchFile;
+begin
+  F := FileFor(RealName);
+  Put(F, Bytes, SavedKey);
+  if Dfm <> '' then Put(FileBeside(F, '.dfm'), Dfm, SavedKey);
+  Result := F.ScratchName;
+end;
+
+function TSdScratchBuild.KeepUnit(const RealName, SavedKey: string): Boolean;
+var
+  Obj: TObject;
+  F, Form: TSdScratchFile;
+begin
+  Result := False;
+  if (SavedKey = '') or (FProject = nil) or not FProject.ByReal.Find(RealName, Obj) or (Obj = nil) then Exit;
+  F := TSdScratchFile(Obj);
+  if (F.SavedKey <> SavedKey) or not Current(F) then Exit;
+  { its form's copy, made with it }
+  Form := nil;
+  if FProject.ByReal.Find(ChangeFileExt(RealName, '.dfm'), Obj) and (Obj <> nil) and TSdScratchFile(Obj).Present and
+    (TSdScratchFile(Obj).SavedKey = SavedKey) then
+  begin
+    Form := TSdScratchFile(Obj);
+    if not Current(Form) then Exit;
+  end;
+  Use(F);
+  if Form <> nil then Use(Form);
+  Result := True;
 end;
 
 procedure TSdScratchBuild.AddFile(const RealName, Bytes: string);
 begin
-  Put(NewName(RealName), RealName, Bytes);
+  Put(FileFor(RealName), Bytes, '');
 end;
 
 procedure TSdScratchBuild.LinkUnit(var Src: string; const Dir, UnitName, Text: string);
@@ -3884,7 +4511,7 @@ end;
 procedure TSdScratchBuild.LinkExceptionReports(Project: TSdProject; var Src: string);
 const
   { the units in their order, each with its resource of D6Studio.exe (D6StudioRes.rc) }
-  Units: array[0..1] of array[0..1] of string = (('SdDiag', 'D7SDIAG'), ('D6StudioExceptions', 'D7SEXCEPTIONS'));
+  Units: array[0..1] of array[0..1] of string = (('SdDiag', 'D6SDIAG'), ('D6StudioExceptions', 'D6SEXCEPTIONS'));
   Heading = 'unit D6StudioExceptions;';
 var
   I: Integer;
@@ -3906,63 +4533,335 @@ begin
   end;
 end;
 
+procedure TSdScratchBuild.DropUnused;
+var
+  I, J: Integer;
+  P: TSdScratchProject;
+  F: TSdScratchFile;
+  Keep: TTextMap;
+begin
+  if FProject = nil then Exit;
+  Keep := TTextMap.Create(256);
+  try
+    for I := 0 to FProjects.Count - 1 do
+    begin
+      P := TSdScratchProject(FProjects[I]);
+      for J := 0 to P.Files.Count - 1 do
+      begin
+        F := TSdScratchFile(P.Files[J]);
+        if P <> FProject then
+        begin
+          { another project's unit compiled into this compile's unit folder: the compile makes its own there }
+          if F.Compiled and (FUnitDir <> '') and SameText(F.UnitDir, FUnitDir) then DropOwnDcu(F);
+        end
+        else if F.Used then
+        begin
+          Keep.Add(F.ScratchName);
+          if not IsUnitFile(F.ScratchName) then Continue;
+          Keep.Add(DcuOf(F, ''));
+          { its .dcu stays only when it is the one the compile from this copy left, in this unit folder,
+            under these options - another compile (of another project, of Delphi 7) may have made it again }
+          if not (F.Compiled and SameText(F.UnitDir, FUnitDir) and (F.Options = FOptions) and
+            (FileStampKey(DcuOf(F, FUnitDir)) = F.DcuStamp)) then
+          begin
+            DropOwnDcu(F);
+            DropDcu(F, FUnitDir);
+          end;
+        end
+        else if F.Present then
+        begin
+          DropOwnDcu(F);
+          F.Present := False;
+        end;
+      end;
+    end;
+    { the rest of the folder: the copies this compile does not give and their units, what a write that
+      failed left }
+    SweepFolder(FProject.Dir, Keep);
+  finally
+    Keep.Free;
+  end;
+end;
+
 function TSdScratchBuild.Prepare(Project: TSdProject; const ProjectSource: string): string;
 var
   Src, Dirs, D: string;
-  I, J: Integer;
+  I: Integer;
   Lost: Boolean;
+  Obj: TObject;
+  F: TSdScratchFile;
+  Names, Paths: TStringList;
 begin
   Src := ProjectSource;
   { the copies' names as the compiler opens files: dcc32 in the system code page (also in a
-    source that goes to it in UTF-8), the UTF-8 compiler in UTF-8 }
-  for I := 0 to Project.UnitCount - 1 do
-  begin
-    J := FReal.IndexOf(Project.Units[I].FileName);
-    if J < 0 then Continue;
-    if FUtf8Compiler then D := FScratch[J] else D := IdeToSystem(FScratch[J], Lost);
-    DprRenameUnit(Src, Project.Units[I].Name, Project.Units[I].Name, D);
+    source that goes to it in UTF-8), the UTF-8 compiler in UTF-8; every unit renamed in one pass }
+  Names := TStringList.Create;
+  Paths := TStringList.Create;
+  try
+    for I := 0 to Project.UnitCount - 1 do
+      if FProject.ByReal.Find(Project.Units[I].FileName, Obj) and (Obj <> nil) and TSdScratchFile(Obj).Used then
+      begin
+        D := TSdScratchFile(Obj).ScratchName;
+        if not FUtf8Compiler then D := IdeToSystem(D, Lost);
+        Names.Add(Project.Units[I].Name);
+        Paths.Add(D);
+      end;
+    DprRenameUnits(Src, Names, Names, Paths);
+  finally
+    Paths.Free;
+    Names.Free;
   end;
   { include files and resources of the scratch units are found in their real folders }
   Dirs := FolderArg(Project.Dir);
-  for J := 0 to FReal.Count - 1 do
+  for I := 0 to FUsed.Count - 1 do
   begin
-    D := FolderArg(ExtractFilePath(FReal[J]));
+    D := FolderArg(ExtractFilePath(TSdScratchFile(FUsed[I]).RealName));
     if not PathHasDir(Dirs, D) then Dirs := Dirs + ';' + D;
   end;
-  Result := NewName(Project.FileName);
-  WriteFileU(Result, Src);
-  Add(Result, Project.FileName);
-  Project.WriteCfg(ChangeFileExt(Result, '.cfg'), Dirs, FUtf8Compiler);
+  F := FileFor(Project.FileName);
+  Put(F, Src, '');
+  Put(FileBeside(F, '.cfg'), Project.CfgText(True, Dirs, FUtf8Compiler), '');
+  Result := F.ScratchName;
+  DropUnused;
 end;
 
 function TSdScratchBuild.RealNames(const S: string): string;
+const
+  NameEnds = [' ', #9, '(', ')', '''', '"', ',', ';', ':', '<', '>'];
 var
-  I: Integer;
+  U, R, Real: string;
+  P, E, I, Best: Integer;
+  Obj: TObject;
 begin
   Result := S;
-  { every scratch name starts with the scratch folder: a text without it has none (two calls per
-    compiler message) }
-  if (FDir = '') or (Pos(AnsiUpperCase(ExcludeTrailingPathDelimiter(FDir)), AnsiUpperCase(S)) = 0) then Exit;
-  for I := 0 to FScratch.Count - 1 do
-    Result := StringReplace(Result, FScratch[I], FReal[I], [rfReplaceAll, rfIgnoreCase]);
+  if FProject = nil then Exit;
+  { a file name: its copy's }
+  if FProject.ByScratch.Find(S, Obj) and (Obj <> nil) then
+  begin
+    Result := TSdScratchFile(Obj).RealName;
+    Exit;
+  end;
+  { a message: every copy's name in it, the longest at each place - they all start with the folder: a text
+    without it has none (two calls per compiler message) }
+  R := UpperCase(ExcludeTrailingPathDelimiter(FProject.Dir));
+  U := UpperCase(S);
+  if Pos(R, U) = 0 then Exit;
+  Result := '';
+  P := 1;
+  repeat
+    E := PosEx(R, U, P);
+    if E = 0 then Break;
+    Best := 0;
+    for I := E + Length(R) to Length(S) do
+      if ((I = Length(S)) or (S[I + 1] in NameEnds)) and FProject.ByScratch.Find(Copy(S, E, I - E + 1), Obj) and
+        (Obj <> nil) then
+      begin
+        Best := I;
+        Real := TSdScratchFile(Obj).RealName;
+      end;
+    if Best = 0 then
+    begin
+      Result := Result + Copy(S, P, E + Length(R) - P);
+      P := E + Length(R);
+    end
+    else
+    begin
+      Result := Result + Copy(S, P, E - P) + Real;
+      P := Best + 1;
+    end;
+  until False;
+  Result := Result + Copy(S, P, MaxInt);
 end;
 
 procedure TSdScratchBuild.Finish(const UnitDir: string);
 var
   I: Integer;
+  F: TSdScratchFile;
 begin
-  if UnitDir <> '' then
-    for I := 0 to FScratch.Count - 1 do
-      if SameText(ExtractFileExt(FScratch[I]), '.pas') then
-        DeleteFile(UnitDir + ChangeFileExt(ExtractFileName(FScratch[I]), '.dcu'));
-  if FDir <> '' then RemoveTree(FDir);
-  FDir := '';
-  FScratch.Clear;
-  FReal.Clear;
+  for I := 0 to FUsed.Count - 1 do
+  begin
+    F := TSdScratchFile(FUsed[I]);
+    if not IsUnitFile(F.ScratchName) then Continue;
+    if F.SavedKey = '' then
+      DropDcu(F, UnitDir)
+    else
+    begin
+      { the unit is the copy's now: what tells it later (DropUnused) }
+      F.Compiled := True;
+      F.UnitDir := UnitDir;
+      F.DcuStamp := FileStampKey(DcuOf(F, UnitDir));
+      F.Options := FOptions;
+    end;
+  end;
+  FUsed.Clear;
+  WriteUnitList;
+  { between the compiles under another name (one left from before goes first); a folder that cannot be
+    renamed goes, with what was made of it }
+  if (FProject <> nil) and DirectoryExists(ExcludeTrailingPathDelimiter(FProject.Dir)) then
+  begin
+    RemoveTree(FProject.IdleDir);
+    if not RenameFileU(ExcludeTrailingPathDelimiter(FProject.Dir), ExcludeTrailingPathDelimiter(FProject.IdleDir)) then
+      Clean(FProject);
+  end;
+  FProject := nil;
   FUtf8Compiler := False;
 end;
 
+procedure TSdScratchBuild.Forget(const ProjectFile: string);
+var
+  P: TSdScratchProject;
+begin
+  P := ProjectFor(ProjectFile, False);
+  if P = nil then Exit;
+  Clean(P);
+  if FProject = P then FProject := nil;
+  FProjects.Remove(P);
+  WriteUnitList;
+end;
+
+procedure TSdScratchBuild.ForgetAll;
+begin
+  FUsed.Clear;
+  FProject := nil;
+  while FProjects.Count > 0 do
+  begin
+    Clean(TSdScratchProject(FProjects[0]));
+    FProjects.Delete(0);
+  end;
+  if FRoot <> '' then RemoveTree(FRoot);
+  FRoot := '';
+end;
+
+{ ---------------------------------------------------------------- TSdCompileCache }
+
+{ the stamps of the files Files as a text }
+function StampsOf(Files: TStrings): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to Files.Count - 1 do Result := Result + FileStampKey(Files[I]) + #13#10;
+end;
+
+constructor TSdCompiledUnit.Create;
+begin
+  inherited Create;
+  FirstNames := TStringList.Create;
+  Warnings := TStringList.Create;
+  UsesNames := TStringList.Create;
+  Includes := TStringList.Create;
+end;
+
+destructor TSdCompiledUnit.Destroy;
+begin
+  Includes.Free;
+  UsesNames.Free;
+  Warnings.Free;
+  FirstNames.Free;
+  inherited Destroy;
+end;
+
+procedure TSdCompiledUnit.Reset(const ATextKey: string);
+begin
+  TextKey := ATextKey;
+  ModeKey := '';
+  FirstNames.Clear;
+  CopyKey := '';
+  Warnings.Clear;
+  HighLiteral := False;
+  UsesKnown := False;
+  UsesNames.Clear;
+  Includes.Clear;
+  IncludeStamps := '';
+end;
+
+function TSdCompiledUnit.ModeHolds(const AModeKey: string): Boolean;
+begin
+  Result := (ModeKey <> '') and (ModeKey = AModeKey) and (StampsOf(Includes) = IncludeStamps);
+end;
+
+procedure TSdCompiledUnit.SetIncludes(Files: TStrings);
+begin
+  Includes.Assign(Files);
+  IncludeStamps := StampsOf(Includes);
+end;
+
+constructor TSdCompileCache.Create;
+begin
+  inherited Create;
+  FMap := TTextMap.Create(256);
+  FItems := TObjectList.Create(True);
+end;
+
+destructor TSdCompileCache.Destroy;
+begin
+  FItems.Free;
+  FMap.Free;
+  inherited Destroy;
+end;
+
+function TSdCompileCache.Entry(const FileName, TextKey: string): TSdCompiledUnit;
+var
+  Obj: TObject;
+begin
+  if FMap.Find(FileName, Obj) then
+  begin
+    Result := TSdCompiledUnit(Obj);
+    if Result.TextKey <> TextKey then Result.Reset(TextKey);     // the file changed: nothing known of it
+    Exit;
+  end;
+  Result := TSdCompiledUnit.Create;
+  Result.Reset(TextKey);
+  FItems.Add(Result);
+  FMap.Add(FileName, Result);
+end;
+
+procedure TSdCompileCache.Clear;
+begin
+  FMap.Clear;
+  FItems.Clear;
+end;
+
+function SourceTextKey(const FileName: string): string;
+var
+  E: TSdEncoding;
+begin
+  Result := FileStampKey(FileName);
+  if (Result <> '') and RememberedEncoding(FileName, E) then Result := Result + '|' + EncodingToSetting(E);
+end;
+
 { ---------------------------------------------------------------- TSdIncludeCheck }
+
+{ the text may include a file - $I or $INCLUDE followed by a name, as TPasLexer reads the directive (not
+  $I+ / $I-, $IF, $IFDEF ...); a cheap test that misses none: '$' anywhere, comments and strings too }
+function MayInclude(const Text: string): Boolean;
+var
+  P, I, N: Integer;
+begin
+  Result := True;
+  N := Length(Text);
+  P := Pos('$', Text);
+  while P > 0 do
+  begin
+    I := P + 1;
+    if (I <= N) and (Text[I] in ['I', 'i']) then
+    begin
+      Inc(I);
+      if (I <= N) and (Text[I] in ['A'..'Z', 'a'..'z']) then
+      begin
+        { a longer directive name: INCLUDE alone }
+        if SameText(Copy(Text, I, 6), 'NCLUDE') and ((I + 6 > N) or not (Text[I + 6] in ['A'..'Z', 'a'..'z'])) then Exit;
+      end
+      else
+      begin
+        while (I <= N) and (Text[I] <= ' ') do Inc(I);
+        if (I <= N) and not (Text[I] in ['+', '-']) then Exit;
+      end;
+    end;
+    P := PosEx('$', Text, P + 1);
+  end;
+  Result := False;
+end;
 
 constructor TSdIncludeCheck.Create(Project: TSdProject; Utf8: Boolean; Warnings: TStrings);
 var
@@ -3989,6 +4888,11 @@ begin
   inherited Destroy;
 end;
 
+function TSdIncludeCheck.Key: string;
+begin
+  Result := FDefines.Text + '|' + FDirs.Text;
+end;
+
 function TSdIncludeCheck.FindInclude(const IncName: string): string;
 var
   N: string;
@@ -4011,24 +4915,18 @@ begin
   Result := '';
 end;
 
-{ TPasLexer's OnInclude: the include file's editor text, checked when it is read the first time }
-function TSdIncludeCheck.Include(const IncName: string; var Text: string): Boolean;
+{ the editor text of the include file F (a full name), checked when it is read the first time in the compile }
+function TSdIncludeCheck.FileText(const F: string): string;
 var
-  F, Bytes, Target: string;
+  Bytes, Target, Text: string;
   I, K, Line: Integer;
   E: TSdEncoding;
   Wrong: Boolean;
 begin
-  F := FindInclude(EditorToAnsi(IncName, FEncoding));
-  Result := F <> '';
-  if not Result then Exit;
-  F := ExpandPathU(F);
   I := FFiles.IndexOf(F);
   if I < 0 then
   begin
-    Bytes := ReadFileU(F);
-    E := FileEncoding(F, Bytes);
-    Text := DecodeFile(Bytes, E, False);
+    Text := ReadSourceBytes(F, E, Bytes);
     Wrong := SourceNeedsCopy(Text, E, FUtf8);
     if Wrong then
     begin
@@ -4049,17 +4947,37 @@ begin
     FFiles.Add(F);
     I := FTexts.Add(Text);
   end;
-  Text := FTexts[I];
+  Result := FTexts[I];
 end;
 
-procedure TSdIncludeCheck.Check(const FileName, Text: string; const E: TSdEncoding);
+{ TPasLexer's OnInclude: the include file's editor text, checked when it is read the first time }
+function TSdIncludeCheck.Include(const IncName: string; var Text: string): Boolean;
+var
+  F: string;
+begin
+  F := FindInclude(EditorToAnsi(IncName, FEncoding));
+  Result := F <> '';
+  if not Result then
+  begin
+    FMissing := True;
+    Exit;
+  end;
+  F := ExpandPathU(F);
+  Text := FileText(F);
+  if (FFound <> nil) and (FFound.IndexOf(F) < 0) then FFound.Add(F);
+end;
+
+function TSdIncludeCheck.Check(const FileName, Text: string; const E: TSdEncoding; Found: TStrings): Boolean;
 var
   Lex: TPasLexer;
 begin
+  Result := True;
   { no directive of the text can include a file }
-  if (Pos('$I', Text) = 0) and (Pos('$i', Text) = 0) then Exit;
+  if not MayInclude(Text) then Exit;
   FUnitDir := ExtractFilePath(FileName);
   FEncoding := E;
+  FFound := Found;
+  FMissing := False;
   Lex := TPasLexer.Create(Text);
   try
     Lex.AddDefines(FDefines);
@@ -4071,10 +4989,25 @@ begin
       until Lex.Tok.Kind = tkEOF;
     except
       { a text the lexer cannot read to its end: the includes found so far are checked }
+      FMissing := True;
     end;
   finally
     Lex.Free;
+    FFound := nil;
   end;
+  Result := not FMissing;
+end;
+
+procedure TSdIncludeCheck.CheckFiles(Files: TStrings);
+var
+  I: Integer;
+begin
+  for I := 0 to Files.Count - 1 do
+    try
+      FileText(Files[I]);
+    except
+      { gone since: the cache's stamps see it at the next compile }
+    end;
 end;
 
 end.

@@ -121,6 +121,8 @@ type
   private
     FLineStarts: array of Integer;
     FLineCount: Integer;
+    FSeek: Integer;                    // the offset ImplRoutineBefore looks for
+    function CompareHead(Index: Integer): Integer;
     procedure BuildLines;
     procedure CollectImpls(List: TList; const Cls, Name: string; AllMethods: Boolean);
   public
@@ -162,6 +164,9 @@ type
     function LineOfOffset(Ofs: Integer; out Col: Integer): Integer;
     { ... and back: the offset of Line, Col (1-based; a line past the end: the text's end) }
     function OffsetOf(Line, Col: Integer): Integer;
+    { the index in ImplRoutines of the last routine whose heading begins at or before Ofs, by a binary
+      search (they are in the text's order); -1: none }
+    function ImplRoutineBefore(Ofs: Integer): Integer;
     { The implementations ('procedure Cls.Name ...') of class Cls ('' = plain routines) named
       Name ('' = any name), in source order. While code is being typed a method can end up
       nested inside an unfinished routine above it: nested routines carrying the class
@@ -285,6 +290,9 @@ function OuterOf(R: TRoutineSym): TRoutineSym;
 procedure AddRoutines(Tab: TSymTable; const Name: string; Need, Skip: TSymFlags; List: TList);
 
 implementation
+
+uses
+  SdHash;
 
 procedure AddRoutines(Tab: TSymTable; const Name: string; Need, Skip: TSymFlags; List: TList);
 var
@@ -580,6 +588,17 @@ begin
     Exit;
   end;
   Result := FLineStarts[Line - 1] + Col - 1;
+end;
+
+function TUnitInfo.CompareHead(Index: Integer): Integer;
+begin
+  Result := TRoutineSym(ImplRoutines[Index]).HeadStart - FSeek;
+end;
+
+function TUnitInfo.ImplRoutineBefore(Ofs: Integer): Integer;
+begin
+  FSeek := Ofs;
+  Result := BinaryLast(ImplRoutines.Count, CompareHead);
 end;
 
 procedure TUnitInfo.CollectImpls(List: TList; const Cls, Name: string; AllMethods: Boolean);

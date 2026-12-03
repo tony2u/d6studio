@@ -28,7 +28,14 @@ function FSFindClass(const Source, AClassName: string; out DeclLine: Integer): B
 function FSGetAncestorName(const Source, AClassName: string): string;
 function FSFieldExists(const Source, AClassName, FieldName: string): Boolean;
 function FSAddField(var Source: string; const AClassName, FieldName, FieldType: string): Boolean;
+{ the fields Names[I]: Types[I] added to class AClassName as FSAddField adds them one after the other - one
+  parse for all (a paste of many components); a name that is no identifier, has no type or is a member
+  already is left out. False: none added }
+function FSAddFields(var Source: string; const AClassName: string; Names, Types: TStrings): Boolean;
 function FSRemoveField(var Source: string; const AClassName, FieldName: string): Boolean;
+{ the fields Names taken out of class AClassName as FSRemoveField takes them out one after the other, the
+  last in the text first - one parse for all. False: none removed }
+function FSRemoveFields(var Source: string; const AClassName: string; Names: TStrings): Boolean;
 function FSRenameField(var Source: string; const AClassName, OldName, NewName: string): Boolean;
 function FSSetFieldType(var Source: string; const AClassName, FieldName, NewType: string): Boolean;
 procedure FSGetFields(const Source, AClassName: string; Names, Types: TStrings);
@@ -83,6 +90,10 @@ function DpkRemoveRequires(var Source: string; const Package: string): Boolean;
 function DprAddUnit(var Source: string; const UnitName, RelPath, FormName: string; KeepLines: Boolean = False): Boolean;
 function DprRemoveUnit(var Source: string; const UnitName: string): Boolean;
 function DprRenameUnit(var Source: string; const OldUnitName, NewUnitName, NewRelPath: string): Boolean;
+{ DprRenameUnit for several units in one pass over the source: the entry OldNames[I] becomes NewNames[I] in
+  NewPaths[I] ('' keeps its path); one DprRenameUnit refuses - against the entries as they were before - stays
+  as it is. The number of entries renamed }
+function DprRenameUnits(var Source: string; OldNames, NewNames, NewPaths: TStrings): Integer;
 procedure DprGetCreateForms(const Source: string; ClassNames, VarNames: TStrings);
 function DprAddCreateForm(var Source: string; const FormClassName, FormVarName: string): Boolean;
 function DprRemoveCreateForm(var Source: string; const FormVarName: string): Boolean;
@@ -126,7 +137,7 @@ function DprRenameResScript(var Source: string; const RelRc, NewRelRes, NewRelRc
 implementation
 
 uses
-  SdPasLex, SdCIEngine;
+  SdPasLex, SdCIEngine, SdHash;
 
 { ---------------------------------------------------------------------------- }
 { text helpers (offsets are 0-based; the lines: SdPasLex's LineStartOf, LineEndOf, NextLineStart,
@@ -173,6 +184,7 @@ type
     procedure Add(Ofs, Del: Integer; const Ins: string);
     function HasAt(Ofs: Integer): Boolean;
     procedure Apply(var S: string);
+    procedure Clear;
     property Count: Integer read FCount;
   end;
 
@@ -183,6 +195,11 @@ begin
   FItems[FCount].Del := Del;
   FItems[FCount].Ins := Ins;
   Inc(FCount);
+end;
+
+procedure TEdits.Clear;
+begin
+  FCount := 0;
 end;
 
 function TEdits.HasAt(Ofs: Integer): Boolean;
@@ -277,6 +294,26 @@ end;
 function FindClass(U: TUnitInfo; const AClassName: string): TSymbol;
 begin
   Result := U.FindTypeSym(AClassName, [tyClass]);
+end;
+
+{ Source parsed as far as its class AClassName needs, for an edit of the class's declaration: the
+  interface - where a form's class is -, the whole unit when the class is not declared there; C the
+  class (nil: not found). The caller frees the result }
+function ParseForClass(const Source, AClassName: string; out C: TSymbol): TUnitInfo;
+begin
+  Result := TUnitInfo.Create;
+  try
+    ParseSource(Result, Source, True, nil, nil);
+    C := FindClass(Result, AClassName);
+    if C = nil then
+    begin
+      ParseSource(Result, Source, False, nil, nil);
+      C := FindClass(Result, AClassName);
+    end;
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 function FindMember(D: TTypeDesc; const Name: string; Kind: TSymKind): TSymbol;
@@ -555,6 +592,29 @@ begin
   if Result = 0 then Result := D.EndOfs;
 end;
 
+{ where the member declaration Text goes after the member that starts at LastStart and ends at
+  LastEnd (its FullEnd) in S: on a line of its own after it, indented as it when it starts its line
+  (else one level in from the class, ClassIndent) - on its line, after it, when something else follows
+  there or its next line lies past Limit (the end of the class's default section). Ofs: the place,
+  Ins: the text to insert there. }
+procedure InsertionAfter(const S, EOL, Text, ClassIndent: string; LastStart, LastEnd, Limit: Integer;
+  out Ofs: Integer; out Ins: string);
+var
+  Indent: string;
+  LS: Integer;
+begin
+  LS := LineStartOf(S, LastStart);
+  if IsBlank(S, LS, LastStart) then Indent := IndentAt(S, LS) else Indent := ClassIndent + '  ';
+  Ofs := NextLineStart(S, LastEnd);
+  if (Ofs > Limit) or not TailIsBlankOrComment(S, LastEnd) then
+  begin
+    Ofs := LastEnd;
+    Ins := EOL + Indent + Text;
+  end
+  else
+    Ins := Indent + Text + EOL;
+end;
+
 { where the member declaration Text goes into class C (D its type) of S: on a line of its own
   after Last, indented as Last when Last starts its line; with no Last after the class header,
   indented as Any (the first member, nil: none) or one level in from the class. Ofs: the place,
@@ -563,23 +623,12 @@ procedure MemberInsertion(const S, EOL, Text: string; C: TSymbol; D: TTypeDesc; 
   out Ofs: Integer; out Ins: string);
 var
   ClassIndent, Indent: string;
-  Limit, LS: Integer;
+  Limit: Integer;
 begin
   Limit := DefaultLimit(D);
   ClassIndent := IndentAt(S, LineStartOf(S, C.DeclStart));
   if Last <> nil then
-  begin
-    LS := LineStartOf(S, MemberStart(Last));
-    if IsBlank(S, LS, MemberStart(Last)) then Indent := IndentAt(S, LS) else Indent := ClassIndent + '  ';
-    Ofs := NextLineStart(S, Last.FullEnd);
-    if (Ofs > Limit) or not TailIsBlankOrComment(S, Last.FullEnd) then
-    begin
-      Ofs := Last.FullEnd;
-      Ins := EOL + Indent + Text;
-    end
-    else
-      Ins := Indent + Text + EOL;
-  end
+    InsertionAfter(S, EOL, Text, ClassIndent, MemberStart(Last), Last.FullEnd, Limit, Ofs, Ins)
   else
   begin
     if (Any <> nil) and IsBlank(S, LineStartOf(S, MemberStart(Any)), MemberStart(Any)) then
@@ -600,23 +649,42 @@ end;
 
 function FSAddField(var Source: string; const AClassName, FieldName, FieldType: string): Boolean;
 var
+  Names, Types: TStringList;
+begin
+  Names := OneString(FieldName);
+  Types := OneString(FieldType);
+  try
+    Result := FSAddFields(Source, AClassName, Names, Types);
+  finally
+    Names.Free;
+    Types.Free;
+  end;
+end;
+
+{ The first field goes after the last field of the default section (MemberInsertion), each further
+  one after the field added before it - as the next FSAddField would put it, its text parsed again:
+  that field is then the last one, and its place is known without a parse (InsertionAfter). Every
+  insertion lies before the section's end, which moves on by it. }
+function FSAddFields(var Source: string; const AClassName: string; Names, Types: TStrings): Boolean;
+var
   U: TUnitInfo;
   C, M, Last, Any: TSymbol;
   D: TTypeDesc;
-  S, Ins: string;
-  I, Ofs, Limit: Integer;
+  Added: TTextMap;
+  S, EOL, ClassIndent, Text, Ins: string;
+  I, K, Ofs, Limit, FieldStart, FieldEnd: Integer;
 begin
   Result := False;
-  if not IsValidIdent(FieldName) or (Trim(FieldType) = '') then Exit;
   try
-    U := ParseU(Source);
+    U := ParseForClass(Source, AClassName, C);
+    Added := TTextMap.Create;
     try
-      C := FindClass(U, AClassName);
       if C = nil then Exit;
       D := C.TypeDesc;
       if D.EndOfs = 0 then Exit;
-      if D.Members.Find(FieldName) <> nil then Exit;
       S := Source;
+      EOL := DetectEOL(S);
+      ClassIndent := IndentAt(S, LineStartOf(S, C.DeclStart));
       { after the last field of the default section }
       Limit := DefaultLimit(D);
       Last := nil;
@@ -628,11 +696,26 @@ begin
         if Any = nil then Any := M;
         if M.Kind = skField then Last := M;
       end;
-      MemberInsertion(S, DetectEOL(S), FieldName + ': ' + FieldType + ';', C, D, Last, Any, Ofs, Ins);
-      Insert(Ins, S, Ofs + 1);
-      Source := S;
-      Result := True;
+      FieldEnd := -1;                // none added yet
+      FieldStart := 0;
+      for K := 0 to Names.Count - 1 do
+      begin
+        if not IsValidIdent(Names[K]) or (Trim(Types[K]) = '') or (D.Members.Find(Names[K]) <> nil) or
+          not Added.Add(Names[K]) then Continue;
+        Text := Names[K] + ': ' + Types[K] + ';';
+        if FieldEnd < 0 then
+          MemberInsertion(S, EOL, Text, C, D, Last, Any, Ofs, Ins)
+        else
+          InsertionAfter(S, EOL, Text, ClassIndent, FieldStart, FieldEnd, Limit, Ofs, Ins);
+        Insert(Ins, S, Ofs + 1);
+        Inc(Limit, Length(Ins));
+        FieldStart := Ofs + Pos(Text, Ins) - 1;
+        FieldEnd := FieldStart + Length(Text);
+        Result := True;
+      end;
+      if Result then Source := S;
     finally
+      Added.Free;
       U.Free;
     end;
   except
@@ -657,34 +740,89 @@ end;
 
 function FSRemoveField(var Source: string; const AClassName, FieldName: string): Boolean;
 var
+  Names: TStringList;
+begin
+  Names := OneString(FieldName);
+  try
+    Result := FSRemoveFields(Source, AClassName, Names);
+  finally
+    Names.Free;
+  end;
+end;
+
+{ The fields go from the last in the text to the first, each as FSRemoveField takes it out of the
+  text the ones after it left: its declaration, or its name out of a declaration of several names
+  "A, B: T" - with the separator after it while a name of the declaration that stays follows it, else
+  the one before it. The text before a field is the parsed one still; the places after it are the
+  parsed ones less what went there already (a declaration whose names all go loses them one by one,
+  the last one then as a declaration of its own). }
+function FSRemoveFields(var Source: string; const AClassName: string; Names: TStrings): Boolean;
+var
   U: TUnitInfo;
   C, M, Prev, Next: TSymbol;
-  S: string;
+  D: TTypeDesc;
+  Wanted, Taken: TTextMap;
+  Gone: array of Boolean;
+  GroupFirst, NextKept: array of Integer;
   E: TEdits;
+  S: string;
+  I, N, Removed, Len: Integer;
 begin
   Result := False;
   try
-    U := ParseU(Source);
+    U := ParseForClass(Source, AClassName, C);
+    Wanted := TTextMap.Create;
+    Taken := TTextMap.Create;
+    E := TEdits.Create;
     try
-      C := FindClass(U, AClassName);
       if C = nil then Exit;
-      M := FindMember(C.TypeDesc, FieldName, skField);
-      if M = nil then Exit;
+      D := C.TypeDesc;
+      N := D.Members.Count;
+      for I := 0 to Names.Count - 1 do Wanted.Add(Names[I]);
+      { the fields to go - the first field of each name, as FindMember finds it -, the first member
+        of each one's declaration and the next member of it that stays (-1: none) }
+      SetLength(Gone, N);
+      SetLength(GroupFirst, N);
+      SetLength(NextKept, N);
+      for I := 0 to N - 1 do
+      begin
+        M := D.Members[I];
+        Gone[I] := (M.Kind = skField) and Wanted.Has(M.Name) and Taken.Add(M.Name);
+        if (I > 0) and SameGroup(D.Members[I - 1], M) then GroupFirst[I] := GroupFirst[I - 1]
+        else GroupFirst[I] := I;
+      end;
+      for I := N - 1 downto 0 do
+        if (I < N - 1) and (GroupFirst[I + 1] = GroupFirst[I]) then
+        begin
+          if Gone[I + 1] then NextKept[I] := NextKept[I + 1] else NextKept[I] := I + 1;
+        end
+        else
+          NextKept[I] := -1;
       S := Source;
-      E := TEdits.Create;
-      try
-        GroupOf(C.TypeDesc, M, Prev, Next);
+      Removed := 0;                  // what went from the declaration being worked on, so far
+      for I := N - 1 downto 0 do
+      begin
+        if (I < N - 1) and (GroupFirst[I + 1] <> GroupFirst[I]) then Removed := 0;
+        if not Gone[I] then Continue;
+        M := D.Members[I];
+        if I > GroupFirst[I] then Prev := D.Members[I - 1] else Prev := nil;
+        { the next name that stays starts now where the name after this one started }
+        if NextKept[I] >= 0 then Next := D.Members[I + 1] else Next := nil;
+        E.Clear;
         if (Prev <> nil) or (Next <> nil) then
           UngroupEdit(E, M, Prev, Next)
         else
-          DeleteDecl(E, S, M.DeclStart, M.FullEnd);
+          DeleteDecl(E, S, M.DeclStart, M.FullEnd - Removed);
+        Len := Length(S);
         E.Apply(S);
-      finally
-        E.Free;
+        Inc(Removed, Len - Length(S));
+        Result := True;
       end;
-      Source := S;
-      Result := True;
+      if Result then Source := S;
     finally
+      E.Free;
+      Taken.Free;
+      Wanted.Free;
       U.Free;
     end;
   except
@@ -701,9 +839,8 @@ begin
   Result := False;
   if not IsValidIdent(NewName) then Exit;
   try
-    U := ParseU(Source);
+    U := ParseForClass(Source, AClassName, C);
     try
-      C := FindClass(U, AClassName);
       if C = nil then Exit;
       M := FindMember(C.TypeDesc, OldName, skField);
       if M = nil then Exit;
@@ -2279,43 +2416,67 @@ end;
 
 function DprRenameUnit(var Source: string; const OldUnitName, NewUnitName, NewRelPath: string): Boolean;
 var
+  Olds, News, Paths: TStringList;
+begin
+  Olds := OneString(OldUnitName);
+  News := OneString(NewUnitName);
+  Paths := OneString(NewRelPath);
+  try
+    Result := DprRenameUnits(Source, Olds, News, Paths) = 1;
+  finally
+    Paths.Free;
+    News.Free;
+    Olds.Free;
+  end;
+end;
+
+function DprRenameUnits(var Source: string; OldNames, NewNames, NewPaths: TStrings): Integer;
+var
   RT: TRawToks;
-  UT, ST, K: Integer;
+  UT, ST, I, K: Integer;
   Entries: TUsesEntries;
   S: string;
   E: TEdits;
+  ByName: TTextMap;          // the entries' names -> index + 1
+  Done: array of Boolean;    // an entry renamed already: a second rename of it is refused
+  Obj: TObject;
 begin
-  Result := False;
-  if not IsValidIdent(NewUnitName) then Exit;
+  Result := 0;
   try
     RT := TRawToks.Create(Source);
+    ByName := TTextMap.Create(64);
+    E := TEdits.Create;
     try
       if not DprParseUses(RT, UT, ST, Entries) then Exit;
-      K := FindUsesEntry(RT, Entries, OldUnitName);
-      if K < 0 then Exit;
-      if not SameText(OldUnitName, NewUnitName) and (FindUsesEntry(RT, Entries, NewUnitName) >= 0) then Exit;
-      S := Source;
-      E := TEdits.Create;
-      try
-        E.Add(RT.T[Entries[K].NameTok].Start, RT.T[Entries[K].NameTok].Len, NewUnitName);
-        if NewRelPath <> '' then
+      for K := 0 to High(Entries) do ByName.Add(RT.Txt(Entries[K].NameTok), TObject(K + 1));
+      SetLength(Done, Length(Entries));
+      for I := 0 to OldNames.Count - 1 do
+      begin
+        if not IsValidIdent(NewNames[I]) or not ByName.Find(OldNames[I], Obj) then Continue;
+        K := Integer(Obj) - 1;
+        if Done[K] or (not SameText(OldNames[I], NewNames[I]) and ByName.Has(NewNames[I])) then Continue;
+        Done[K] := True;
+        E.Add(RT.T[Entries[K].NameTok].Start, RT.T[Entries[K].NameTok].Len, NewNames[I]);
+        if NewPaths[I] <> '' then
         begin
           if Entries[K].StrTok >= 0 then
-            E.Add(RT.T[Entries[K].StrTok].Start, RT.T[Entries[K].StrTok].Len, QuoteStr(NewRelPath))
+            E.Add(RT.T[Entries[K].StrTok].Start, RT.T[Entries[K].StrTok].Len, QuoteStr(NewPaths[I]))
           else
-            E.Add(RT.EndOf(Entries[K].NameTok), 0, ' in ' + QuoteStr(NewRelPath));
+            E.Add(RT.EndOf(Entries[K].NameTok), 0, ' in ' + QuoteStr(NewPaths[I]));
         end;
-        E.Apply(S);
-      finally
-        E.Free;
+        Inc(Result);
       end;
+      if Result = 0 then Exit;
+      S := Source;
+      E.Apply(S);
       Source := S;
-      Result := True;
     finally
+      E.Free;
+      ByName.Free;
       RT.Free;
     end;
   except
-    Result := False;
+    Result := 0;
   end;
 end;
 

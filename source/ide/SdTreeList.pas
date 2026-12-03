@@ -18,13 +18,22 @@ unit SdTreeList;
   MouseDown, DblClickOpens, KeyDown and ColumnClick here); the model is a descendant's: the nodes are
   objects it knows (ChildCount, Child, ParentOf, Opened), the texts of a row (RowTexts), the order
   (SortTree). The Metrics view's tree of metrics and the Profiler view's routines and call trees are
-  such descendants. The rows are made again (Fill) when the list's window is made again: the VCL keeps
-  the items over a new window (a view docked or floated) but not their indents. }
+  such descendants.
+  The list is virtual (OwnerData): the rows shown are a list of their nodes (Fill walks the open
+  branches), and a row's texts are asked of the model only when the list draws it - its hook answers
+  the list's LVN_GETDISPINFO from the texts of the row asked for last, kept for one paint (several
+  requests of one row: its columns, the custom drawing's events); the VCL's OnData (a TListItem of
+  Items[]) gets them without the values' columns (RowCells has those) - so that opening every row of a
+  large tree costs the walk, not a row of the list view each. Typing finds a row by its name (OnDataFind).
+  A column of values is as wide as the widest text measured in it: Fill and SetRoot set the widths of
+  the rows in view, a new tree (SetRoot) beginning from the captions; a row drawn the first time and
+  Refresh's values only widen a column narrower than they need, so a width the user gave stays. The rows
+  are made again (Fill) when the list's window is made again (a view docked or floated). }
 
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, SdUI, SdIcons;
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ComCtrls, CommCtrl, SdUI, SdIcons, SdHash;
 
 type
   TSdTreeList = class
@@ -36,8 +45,40 @@ type
     FSortCol: Integer;                 // -1 none, 0 the names, else a column of values
     FSortDesc: Boolean;
     FGlyphHit: Boolean;                // the last press was on a row's glyph (no double click then)
-    procedure ShowSortMark;
+    FRows: TList;                      // the nodes of the rows, in their order
+    FDepths: TList;                    // ... the level of each (an Integer)
+    FWidths: array of Integer;         // the columns of values: the width the widest text measured needs
+    FWider: array of Boolean;          // ... grown since the widths were last applied
+    FMeasured: TPointerSet;            // the nodes whose texts were measured since the widths began
+    FWidenPosted: Boolean;             // a row drawn needs a wider column: set after the paint
+    FCacheRow: Integer;                // the row whose texts the list asked for last (-1: none) ...
+    FCacheNode: TObject;               // ... its node
+    FCacheCaption: string;             // ... its texts and image (RowTexts')
+    FCacheImage: Integer;
+    FCacheCells: TStringList;
     procedure OpenBelow(N: TObject; Opened: Boolean);
+    procedure ListData(Sender: TObject; Item: TListItem);
+    { the widths from the captions again, no row measured }
+    procedure ResetWidths;
+    { Node's texts Cells (RowTexts') measured (DC: the list's font selected), Node counted as measured;
+      True when a column must widen }
+    function MeasureCells(N: TObject; Cells: TStrings; DC: HDC): Boolean;
+    { the columns of values as wide as FWidths says - Grow: only those a wider value was measured in since, when
+      they are narrower (a width the user gave stays otherwise) }
+    procedure ApplyWidths(Grow: Boolean);
+    { the rows in view measured now, then ApplyWidths(Grow) }
+    procedure MeasureInView(Grow: Boolean);
+    { the name of row Index (typing to find a row) }
+    function RowCaption(List: TListView; Index: Integer): string;
+    procedure ListDataFind(Sender: TObject; Find: TItemFind; const FindString: string; const FindPosition: TPoint;
+      FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection; Wrap: Boolean; var Index: Integer);
+    { the texts of row Index in the cache, which a paint begins anew (measured the first time, a wider column
+      after the paint); False: no such row }
+    function FetchRow(Index: Integer): Boolean;
+    { the list's LVN_GETDISPINFO for a row: its texts, image, glyph and level }
+    procedure DispInfo(var Item: TLVItem);
+    { Node's glyph: -1 none (no children), 0 closed, 1 open }
+    function GlyphOf(Node: TObject): Integer;
   protected
     { the model }
     function ChildCount(Node: TObject): Integer; virtual; abstract;
@@ -50,6 +91,9 @@ type
     { the row of Node: its name, its image (an index of the IDE's icons; -1 none) and the texts of the
       other columns, one each }
     procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); virtual; abstract;
+    { the name of Node's row alone (typing finds a row by it): RowTexts' caption by default - a descendant that
+      has it for less gives it here (and RowTexts takes it from here) }
+    function RowName(Node: TObject): string; virtual;
     { the tree in the order of column Col (0: the names), Desc: the other way }
     procedure SortTree(Col: Integer; Desc: Boolean); virtual; abstract;
     { what column Col (1 on) holds, and the hint of the value of Node in it ('' none) }
@@ -65,13 +109,23 @@ type
     { the rows again, the chosen one kept }
     procedure Fill;
     { the texts of the rows shown made new, the rows themselves kept (values that change while they are shown):
-      only a text that changed is set }
+      drawn again, a wider value widening its column }
     procedure Refresh;
     procedure Clear;
     { every row below the root opened or closed }
     procedure OpenAll(Value: Boolean);
     procedure Toggle(Node: TObject);
     function NodeAt(Item: TListItem): TObject;
+    { the node of row Index; nil: none }
+    function RowNode(Index: Integer): TObject;
+    { the row of Node; -1: not shown }
+    function RowOf(Node: TObject): Integer;
+    { the number of rows, the level of row Index (0 the top), whether it is chosen }
+    function RowCount: Integer;
+    function RowDepth(Index: Integer): Integer;
+    function RowSelected(Index: Integer): Boolean;
+    { the texts of row Index as the list shows them: its name, and its values' columns in Cells }
+    function RowCells(Index: Integer; Cells: TStrings): string;
     function Selected: TObject;
     { the hint of a point of the list (client coordinates): a column's header or a value; False none }
     function HintAt(P: TPoint; out Text: string; out Area: TRect): Boolean;
@@ -95,7 +149,7 @@ const
   ValueColumnPad = 28;                 // a column of values: its widest text and the sort mark's room
 
 type
-  { the list's hints, and its rows again when its window is made again }
+  { the list's hints, its rows again when its window is made again, the columns widened after a paint }
   TTreeListHook = class(TUIWindowHook)
   private
     FTree: TSdTreeList;
@@ -104,7 +158,7 @@ type
   end;
 
 var
-  RefillMessage: UINT;
+  WidenMessage: UINT;
 
 procedure TTreeListHook.Hook(var Message: TMessage);
 var
@@ -116,16 +170,19 @@ begin
     FOldProc(Message);
     Exit;
   end;
-  if Message.Msg = WM_CREATE then
+  { the items come back after the window is made: the rows again once they are there }
+  if UIRefillAfterCreate(Message, FControl, FOldProc, FTree.Fill) then Exit;
+  if (Message.Msg = WidenMessage) and (WidenMessage <> 0) then
   begin
-    FOldProc(Message);
-    { the items come back after the window is made: the rows again once they are there }
-    PostMessage(FControl.Handle, RefillMessage, 0, 0);
+    FTree.FWidenPosted := False;
+    FTree.ApplyWidths(True);
     Exit;
   end;
-  if (Message.Msg = RefillMessage) and (RefillMessage <> 0) then
+  { the texts a paint draws are asked for anew: the model may have changed since the last paint }
+  if (Message.Msg = WM_PAINT) or (Message.Msg = WM_PRINTCLIENT) then FTree.FCacheRow := -1;
+  if (Message.Msg = CN_NOTIFY) and (TWMNotify(Message).NMHdr^.code = LVN_GETDISPINFO) then
   begin
-    FTree.Fill;
+    FTree.DispInfo(PLVDispInfo(TWMNotify(Message).NMHdr)^.item);
     Exit;
   end;
   if Message.Msg = CM_HINTSHOW then
@@ -172,6 +229,15 @@ begin
   TTreeListHook.Create(FList, True).FTree := Self;
   FList.ShowHint := True;
   FList.Hint := ' ';
+  FRows := TList.Create;
+  FDepths := TList.Create;
+  FMeasured := TPointerSet.Create;
+  FCacheCells := TStringList.Create;
+  FCacheRow := -1;
+  FList.OwnerData := True;
+  FList.OnData := ListData;
+  FList.OnDataFind := ListDataFind;
+  UIPlainRows(FList);            // also when the list is made after the main window's controls were prepared
 end;
 
 destructor TSdTreeList.Destroy;
@@ -182,7 +248,14 @@ begin
   H := UIFindHook(FList, TTreeListHook);
   if H <> nil then TTreeListHook(H).FTree := nil;
   if FList.StateImages = FGlyphs then FList.StateImages := nil;
+  FList.OnData := nil;
+  FList.OnDataFind := nil;
+  if FList.HandleAllocated then FList.Items.Count := 0;
   FGlyphs.Free;
+  FCacheCells.Free;
+  FMeasured.Free;
+  FDepths.Free;
+  FRows.Free;
   inherited Destroy;
 end;
 
@@ -229,125 +302,270 @@ end;
 
 function TSdTreeList.NodeAt(Item: TListItem): TObject;
 begin
-  if Item = nil then Result := nil else Result := TObject(Item.Data);
+  if Item = nil then Result := nil else Result := RowNode(Item.Index);
+end;
+
+function TSdTreeList.RowNode(Index: Integer): TObject;
+begin
+  if (Index >= 0) and (Index < FRows.Count) then Result := TObject(FRows[Index]) else Result := nil;
+end;
+
+function TSdTreeList.RowOf(Node: TObject): Integer;
+begin
+  if Node = nil then Result := -1 else Result := FRows.IndexOf(Node);
+end;
+
+function TSdTreeList.RowCount: Integer;
+begin
+  Result := FRows.Count;
+end;
+
+function TSdTreeList.RowDepth(Index: Integer): Integer;
+begin
+  if (Index >= 0) and (Index < FDepths.Count) then Result := Integer(FDepths[Index]) else Result := 0;
+end;
+
+function TSdTreeList.RowSelected(Index: Integer): Boolean;
+begin
+  Result := FList.HandleAllocated and (ListView_GetItemState(FList.Handle, Index, LVIS_SELECTED) <> 0);
+end;
+
+function TSdTreeList.RowCells(Index: Integer; Cells: TStrings): string;
+begin
+  Cells.Clear;
+  Result := '';
+  FCacheRow := -1;                     // read in code: the texts as the model has them now
+  if not FetchRow(Index) then Exit;
+  Result := FCacheCaption;
+  Cells.Assign(FCacheCells);
+end;
+
+function TSdTreeList.GlyphOf(Node: TObject): Integer;
+begin
+  if ChildCount(Node) = 0 then Result := -1
+  else if Opened(Node) then Result := 1
+  else Result := 0;
 end;
 
 function TSdTreeList.Selected: TObject;
 begin
-  Result := NodeAt(FList.Selected);
+  if FList.HandleAllocated then Result := RowNode(ListView_GetNextItem(FList.Handle, -1, LVNI_SELECTED))
+  else Result := nil;
 end;
 
 procedure TSdTreeList.Fill;
 var
   Keep: TObject;
-  Widths: array of Integer;
-  Cells: TStringList;
-  DC: HDC;
-  OldFont: HGDIOBJ;
-  I: Integer;
+  I, Sel: Integer;
 
   procedure AddRow(N: TObject; Depth: Integer);
   var
-    It: TListItem;
-    K, W, Image: Integer;
-    Caption: string;
+    K: Integer;
   begin
     if not RowShown(N) then Exit;
-    Caption := '';
-    Image := -1;
-    Cells.Clear;
-    RowTexts(N, Caption, Image, Cells);
-    It := FList.Items.Add;
-    It.Caption := Caption;
-    It.Data := N;
-    It.ImageIndex := Image;
-    It.Indent := Depth;
-    if ChildCount(N) = 0 then It.StateIndex := -1
-    else if Opened(N) then It.StateIndex := 1
-    else It.StateIndex := 0;
-    for K := 0 to Cells.Count - 1 do
-    begin
-      It.SubItems.Add(Cells[K]);
-      if K <= High(Widths) then
-      begin
-        W := UITextWidth(DC, Cells[K]);
-        if W > Widths[K] then Widths[K] := W;
-      end;
-    end;
-    if N = Keep then UIChooseItem(It, False);
+    FRows.Add(N);
+    FDepths.Add(Pointer(Depth));
     if Opened(N) then
       for K := 0 to ChildCount(N) - 1 do AddRow(Child(N, K), Depth + 1);
   end;
 
 begin
   Keep := Selected;
-  SetLength(Widths, FList.Columns.Count - 1);
+  FRows.Clear;
+  FDepths.Clear;
+  FCacheRow := -1;
+  if FRoot <> nil then
+    if FShowRoot then AddRow(FRoot, 0)
+    else
+      for I := 0 to ChildCount(FRoot) - 1 do AddRow(Child(FRoot, I), 0);
+  if Length(FWidths) <> FList.Columns.Count - 1 then ResetWidths;
+  Sel := RowOf(Keep);
+  UIFillVirtualList(FList, FRows.Count, Sel);
+  { the rows in view measured now: their columns as wide as they need before they are drawn }
+  MeasureInView(False);
+  UIListSortArrow(FList, FSortCol, not FSortDesc);
+  if Sel >= 0 then ListView_EnsureVisible(FList.Handle, Sel, False);
+end;
+
+procedure TSdTreeList.MeasureInView(Grow: Boolean);
+var
+  I, Top, Last: Integer;
+begin
+  if FList.HandleAllocated then
+  begin
+    Top := ListView_GetTopIndex(FList.Handle);
+    Last := Top + ListView_GetCountPerPage(FList.Handle);
+    if Last >= FRows.Count then Last := FRows.Count - 1;
+    for I := Top to Last do FetchRow(I);
+  end;
+  ApplyWidths(Grow);
+end;
+
+function TSdTreeList.RowName(Node: TObject): string;
+var
+  Cells: TStringList;
+  Image: Integer;
+begin
+  Result := '';
+  Image := -1;
   Cells := TStringList.Create;
+  try
+    RowTexts(Node, Result, Image, Cells);
+  finally
+    Cells.Free;
+  end;
+end;
+
+function TSdTreeList.RowCaption(List: TListView; Index: Integer): string;
+begin
+  if RowNode(Index) = nil then Result := '' else Result := RowName(RowNode(Index));
+end;
+
+{ typing in the list: the next row whose name begins with what was typed }
+procedure TSdTreeList.ListDataFind(Sender: TObject; Find: TItemFind; const FindString: string;
+  const FindPosition: TPoint; FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection; Wrap: Boolean;
+  var Index: Integer);
+begin
+  Index := UIFindListRow(FList, FRows.Count, RowCaption, FindString, StartIndex, Wrap);
+end;
+
+{ a row of Items[] (the VCL's OnData: the custom drawing's events, a row read in code): its node, name,
+  image, level and glyph - not the values' columns, which the list asks of DispInfo }
+procedure TSdTreeList.ListData(Sender: TObject; Item: TListItem);
+begin
+  if not FetchRow(Item.Index) then Exit;
+  Item.Caption := FCacheCaption;
+  Item.Data := FCacheNode;
+  Item.ImageIndex := FCacheImage;
+  Item.Indent := RowDepth(Item.Index);
+  Item.StateIndex := GlyphOf(FCacheNode);
+end;
+
+function TSdTreeList.FetchRow(Index: Integer): Boolean;
+var
+  N: TObject;
+  DC: HDC;
+  OldFont: HGDIOBJ;
+  Wider: Boolean;
+begin
+  N := RowNode(Index);
+  Result := N <> nil;
+  if not Result or ((Index = FCacheRow) and (N = FCacheNode)) then Exit;
+  FCacheRow := Index;
+  FCacheNode := N;
+  FCacheCaption := '';
+  FCacheImage := -1;
+  FCacheCells.Clear;
+  RowTexts(N, FCacheCaption, FCacheImage, FCacheCells);
+  if FMeasured.Has(N) then Exit;
   DC := GetDC(0);
   OldFont := SelectObject(DC, FList.Font.Handle);
   try
-    for I := 0 to High(Widths) do Widths[I] := UITextWidth(DC, FList.Columns[I + 1].Caption);
-    FList.Items.BeginUpdate;
-    try
-      FList.Items.Clear;
-      if FRoot <> nil then
-        if FShowRoot then AddRow(FRoot, 0)
-        else
-          for I := 0 to ChildCount(FRoot) - 1 do AddRow(Child(FRoot, I), 0);
-    finally
-      FList.Items.EndUpdate;
+    Wider := MeasureCells(N, FCacheCells, DC);
+  finally
+    SelectObject(DC, OldFont);
+    ReleaseDC(0, DC);
+  end;
+  if Wider and not FWidenPosted and FList.HandleAllocated then
+  begin
+    FWidenPosted := True;
+    PostMessage(FList.Handle, WidenMessage, 0, 0);
+  end;
+end;
+
+procedure TSdTreeList.DispInfo(var Item: TLVItem);
+var
+  S: string;
+begin
+  if not FetchRow(Item.iItem) then
+  begin
+    if (Item.mask and LVIF_TEXT <> 0) and (Item.pszText <> nil) and (Item.cchTextMax > 0) then Item.pszText^ := #0;
+    Exit;
+  end;
+  if (Item.mask and LVIF_TEXT <> 0) and (Item.pszText <> nil) and (Item.cchTextMax > 0) then
+  begin
+    if Item.iSubItem = 0 then S := FCacheCaption
+    else if Item.iSubItem <= FCacheCells.Count then S := FCacheCells[Item.iSubItem - 1]
+    else S := '';
+    StrPLCopy(Item.pszText, S, Item.cchTextMax - 1);
+  end;
+  if Item.mask and LVIF_IMAGE <> 0 then
+    if Item.iSubItem > 0 then Item.iImage := -1
+    else
+    begin
+      Item.iImage := FCacheImage;
+      { the glyph is the row's state image }
+      if FList.StateImages <> nil then UIDispStateImage(Item, GlyphOf(FCacheNode));
+    end;
+  if (Item.mask and LVIF_INDENT <> 0) and (Item.iSubItem = 0) then Item.iIndent := RowDepth(Item.iItem);
+end;
+
+procedure TSdTreeList.ResetWidths;
+var
+  DC: HDC;
+  OldFont: HGDIOBJ;
+  I: Integer;
+begin
+  FMeasured.Clear;
+  SetLength(FWidths, FList.Columns.Count - 1);
+  SetLength(FWider, Length(FWidths));
+  DC := GetDC(0);
+  OldFont := SelectObject(DC, FList.Font.Handle);
+  try
+    for I := 0 to High(FWidths) do
+    begin
+      FWidths[I] := UITextWidth(DC, FList.Columns[I + 1].Caption) + ValueColumnPad;
+      FWider[I] := False;
     end;
   finally
     SelectObject(DC, OldFont);
     ReleaseDC(0, DC);
-    Cells.Free;
   end;
-  { the columns of values as wide as their widest text, the sort mark's room included }
-  for I := 0 to High(Widths) do FList.Columns[I + 1].Width := Widths[I] + ValueColumnPad;
-  ShowSortMark;
-  if FList.Selected <> nil then FList.Selected.MakeVisible(False);
+end;
+
+function TSdTreeList.MeasureCells(N: TObject; Cells: TStrings; DC: HDC): Boolean;
+var
+  K, W: Integer;
+begin
+  Result := False;
+  FMeasured.Add(N);
+  for K := 0 to Cells.Count - 1 do
+    if K <= High(FWidths) then
+    begin
+      W := UITextWidth(DC, Cells[K]) + ValueColumnPad;
+      if W > FWidths[K] then
+      begin
+        FWidths[K] := W;
+        FWider[K] := True;
+        Result := True;
+      end;
+    end;
+end;
+
+procedure TSdTreeList.ApplyWidths(Grow: Boolean);
+var
+  I, W: Integer;
+begin
+  for I := 0 to High(FWidths) do
+  begin
+    if I + 1 < FList.Columns.Count then
+    begin
+      W := FList.Columns[I + 1].Width;
+      if (Grow and FWider[I] and (W < FWidths[I])) or (not Grow and (W <> FWidths[I])) then
+        FList.Columns[I + 1].Width := FWidths[I];
+    end;
+    FWider[I] := False;
+  end;
 end;
 
 procedure TSdTreeList.Refresh;
-var
-  Cells: TStringList;
-  It: TListItem;
-  I, K, Image, W: Integer;
-  Caption: string;
-  DC: HDC;
-  OldFont: HGDIOBJ;
 begin
-  Cells := TStringList.Create;
-  DC := GetDC(0);
-  OldFont := SelectObject(DC, FList.Font.Handle);
-  try
-    for I := 0 to FList.Items.Count - 1 do
-    begin
-      It := FList.Items[I];
-      Caption := '';
-      Image := -1;
-      Cells.Clear;
-      RowTexts(It.Data, Caption, Image, Cells);
-      if It.Caption <> Caption then It.Caption := Caption;
-      if It.ImageIndex <> Image then It.ImageIndex := Image;
-      for K := 0 to Cells.Count - 1 do
-      begin
-        if K >= It.SubItems.Count then It.SubItems.Add(Cells[K])
-        else if It.SubItems[K] = Cells[K] then Continue
-        else It.SubItems[K] := Cells[K];
-        { a value wider than its column widens it, as Fill would }
-        if K + 1 < FList.Columns.Count then
-        begin
-          W := UITextWidth(DC, Cells[K]) + ValueColumnPad;
-          if W > FList.Columns[K + 1].Width then FList.Columns[K + 1].Width := W;
-        end;
-      end;
-    end;
-  finally
-    SelectObject(DC, OldFont);
-    ReleaseDC(0, DC);
-    Cells.Free;
-  end;
+  { the rows' values asked for and measured again - those in view now, so that a column they make wider is
+    wide enough before the caller lays out what depends on it, the others as they are drawn }
+  FMeasured.Clear;
+  FCacheRow := -1;
+  MeasureInView(True);
+  FList.Invalidate;
 end;
 
 procedure TSdTreeList.SetRoot(Root: TObject);
@@ -358,37 +576,13 @@ begin
     SetOpened(FRoot, True);
     if FSortCol >= 0 then SortTree(FSortCol, FSortDesc);
   end;
+  ResetWidths;
   Fill;
 end;
 
 procedure TSdTreeList.Clear;
 begin
   SetRoot(nil);
-end;
-
-{ the header's arrow on the sorted column (Common Controls 6) }
-procedure TSdTreeList.ShowSortMark;
-const
-  HDF_SORTDOWN = $0200;
-  HDF_SORTUP = $0400;
-var
-  H: HWND;
-  I: Integer;
-  Item: THDItem;
-begin
-  if not FList.HandleAllocated then Exit;
-  H := ListView_GetHeader(FList.Handle);
-  if H = 0 then Exit;
-  for I := 0 to Header_GetItemCount(H) - 1 do
-  begin
-    FillChar(Item, SizeOf(Item), 0);
-    Item.Mask := HDI_FORMAT;
-    if not Header_GetItem(H, I, Item) then Continue;
-    Item.fmt := Item.fmt and not (HDF_SORTUP or HDF_SORTDOWN);
-    if I = FSortCol then
-      if FSortDesc then Item.fmt := Item.fmt or HDF_SORTDOWN else Item.fmt := Item.fmt or HDF_SORTUP;
-    Header_SetItem(H, I, Item);
-  end;
 end;
 
 { --- opening and closing rows --- }
@@ -461,12 +655,10 @@ begin
         begin
           P := ParentOf(N);
           if P <> nil then
-            for I := 0 to FList.Items.Count - 1 do
-              if NodeAt(FList.Items[I]) = P then
-              begin
-                UIChooseItem(FList.Items[I]);
-                Break;
-              end;
+          begin
+            I := RowOf(P);
+            if I >= 0 then UIChooseItem(FList.Items[I]);
+          end;
         end;
   else
     Exit;
@@ -530,7 +722,7 @@ begin
   if ListView_SubItemHitTest(FList.Handle, @Info) < 0 then Exit;
   Col := Info.iSubItem;
   if (Info.iItem < 0) or (Col < 1) then Exit;
-  N := NodeAt(FList.Items[Info.iItem]);
+  N := RowNode(Info.iItem);
   if N = nil then Exit;
   Text := CellHint(N, Col);
   if Text = '' then Exit;
@@ -539,5 +731,5 @@ begin
 end;
 
 initialization
-  RefillMessage := RegisterWindowMessage('D6Studio.TreeListRefill');
+  WidenMessage := RegisterWindowMessage('D6Studio.TreeListWiden');
 end.

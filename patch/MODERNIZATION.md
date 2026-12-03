@@ -17,8 +17,8 @@ shipped (below). Uninstalling D6 Studio gives Delphi 6 its own files back.
   looks and behaves as with Delphi 6, plus the bug fixes, the modern file and folder dialogs and
   the multi-monitor placement. Task dialogs need Common Controls 6, which comes with the manifest
   units. Most features have a global switch back to Delphi 6's behaviour
-  (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`
-  ...).
+  (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`,
+  `NativeContextMenus` ...).
 - **Delphi 6 Update 2.** The RTL/VCL is Borland's Update 2 (build 6.240), changed. D6 Studio's
   installer patches only a Delphi 6 whose runtime packages are Update 2's (`rtl60`, `vcl60`,
   `vcldb60`, `dbrtl60`, `vclx60`). The patch has one variant, `Update2`, built on that Delphi 6
@@ -69,7 +69,7 @@ clipboard, sorting and formatting.
 
 - `Utf8Mode` (new) detects the mode and redirects the A functions Windows does not convert (GDI
   text, `CompareStringA`, the locale functions, the keyboard message loop) to shims that call the
-  W functions — in every Delphi module of the process, packages loaded later included. Its font
+  W functions 鈥?in every Delphi module of the process, packages loaded later included. Its font
   shims create MS Sans Serif as Microsoft Sans Serif. `D6_UTF8_SHIMS=0` in a program's environment
   leaves all the shims out.
 - Older Windows ignore the manifest's `activeCodePage` and run a `ModernManUtf8` program in the
@@ -164,7 +164,7 @@ given - enlarged above its own size, so soft there until it is drawn for that si
 
 ### Current Windows look and behaviour
 
-- `ModernMan`, `ModernManUtf8` (new): the application manifest — Common Controls 6, Windows Vista
+- `ModernMan`, `ModernManUtf8` (new): the application manifest 鈥?Common Controls 6, Windows Vista
   to 11 compatibility, per-monitor V2 DPI awareness, long paths, `asInvoker`; the second adds the
   UTF-8 code page. Use one of them instead of `XPMan`. Both manifests are language-neutral.
 - `Dialogs`: `TOpenDialog` / `TSaveDialog` show the Common Item Dialog, `MessageDlg` and
@@ -173,7 +173,10 @@ given - enlarged above its own size, so soft there until it is drawn for that si
 - `FileCtrl`: `SelectDirectory` shows the modern folder picker.
 - `ComCtrls`: list and tree views double-buffered with Windows Explorer's look; page controls
   switch pages without flicker.
-- `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model.
+- `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model. `crHandPoint` is Windows' own link
+  hand (`IDC_HAND`), which follows the user's pointer scheme, size and the monitor's DPI, instead
+  of the VCL's old 32 x 32 hand; a cursor a program puts into `Screen.Cursors[crHandPoint]` itself
+  stays its own.
 
 ### Building in Delphi 6's IDE
 
@@ -223,15 +226,40 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 
 ### Memory manager
 
-- `System`'s memory manager is FastMM4 4.993, as in Delphi 2006 and later — faster, no address
+- `System`'s memory manager is FastMM4 4.993, as in Delphi 2006 and later 鈥?faster, no address
   space fragmentation, memory given back to Windows, leak reports
   (`ReportMemoryLeaksOnShutdown`), sharing with DLLs without `borlndmm.dll`.
 - `System` has Delphi 2006's memory manager declarations (`GetMemoryManagerState`,
   `RegisterExpectedMemoryLeak` ...).
 - The `FastMM4` unit is FastMM4 in FullDebugMode; `FastMM_FullDebugMode.dll` gives its stack
-  traces.
+  traces. Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
+  that name through temporary strings in Delphi 7 and ended the program with runtime error 203.
 - `borlndmm.dll` is a FastMM4 memory manager for `ShareMem`, with every export of Borland's.
 
+### Faster string and memory routines
+
+- `Move`, `FillChar` and `Pos` (`System`), `CompareStr`, `CompareText` (so `SameText`), `UpperCase`,
+  `LowerCase`, `StrLen`, `StrCopy`, `StrComp` and `StrIComp` (`SysUtils`) are the Fastcode
+  project's routines - the ones Delphi 2006 and later took into their RTL: `Move` from John
+  O'Harrow's FastMove 3.03 (zlib license), the others from the Fastcode Libraries 0.6.4 (MPL 1.1).
+  Their sources come with the patch (`Source\Rtl\Sys\fastmove.inc`, `fastcode-system.inc`,
+  `fastcode-sysutils.inc`), each with its license notice.
+- The RTL chooses each routine once, as the program starts, by what the processor reports (CPUID):
+  SSE3, SSE2, SSE, MMX or plain IA32 code. No code is written over at run time, so it works with
+  DEP and with runtime packages alike. A `Move` larger than half the processor's last-level cache
+  writes around the cache; from 1 KB on, `FillChar` stays the plain `REP STOSD` where the
+  processor has fast string operations, which is faster there.
+- The results are the RTL's, values included (`CompareStr` returns the RTL's differences, not
+  only their sign). Measured against the RTL's routines on a current processor: `Move` 3-8x for up
+  to 4 KB, 2x for 1-8 MB; `FillChar` up to 3x for short blocks; `Pos` 4-15x; `UpperCase`,
+  `CompareText`, `StrComp` 3.4-7x for short strings, `SameText` 15x, `StrLen` 11-18x. `IntToStr`,
+  whose time went into `Move`, is 4.9x faster. Comparing two long equal strings with `CompareStr`
+  takes longer than before on processors with fast `REPE CMPSB`.
+- Every message a control dispatches (`TObject.Dispatch`) and every dynamic method call looks its
+  handler up in the tables of the object's classes; `System` compares four entries a round there
+  instead of `REPNE SCASW`: a message that no class of a `TButton` handles is dispatched in a quarter
+  of the time. Records with strings, interfaces and variants are initialized and finalized without a
+  detour for each field (finalized 1.4x faster).
 ### Bugs fixed
 
 - `System`: surrogate pairs became two 3-byte sequences (CESU-8) in `UTF8Encode`; invalid UTF-8
@@ -252,6 +280,25 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   buttons but for their access keys' underlines.
 - `SysUtils`: `Languages` (`TLanguages.Create`) ran a call stub it built on the stack, so a
   program with DEP (NX compatible) ended with an access violation there.
+- `SysUtils`: `Abort` raised an access violation instead of `EAbort` when its caller kept data in
+  `EBP`, and gave the exception the address of the caller's caller otherwise (QC 64484).
+- `Classes`: the blocks `MakeObjectInstance` allocates (each window of a `TWinControl`, `TTimer`,
+  `AllocateHWnd`) were never freed: a DLL with the VCL linked in left 4 KB of executable memory
+  behind each time it was unloaded.
+- `Controls`: a `PopupMenu` of a parent showed in place of the context menu of an edit, memo or
+  combo box (QC 54286) - with `NativeContextMenus := False` it still does; every program start
+  registered a window message of its own, which Windows keeps until the user logs off, so a long
+  session could run out of them (QC 90511).
+- `Forms`: a program without `Application.Run` - a DLL - that showed hints could freeze when the
+  hint was cancelled (QC 7393); an MDI child's active control could stay without the focus when
+  the child was activated again (QC 35001).
+- `Grids`: string, draw and DB grids erased their background before painting it (flicker, the most
+  while they were resized).
+- `ComCtrls`: `TDateTimePicker.Checked` stayed True when the user cleared its check box (Windows
+  Vista and later); a themed `TTabSheet` printed (`WM_PRINTCLIENT`) without its labels, so a
+  transparent control on it showed none of them behind it (QC 68730).
+- `ActnList`: destroying a `TActionList` that owns an action with free notifications read its
+  freed action list (QC 59654).
 - `UxTheme`: `GetThemeBackgroundExtent` was bound to `GetThemeBackgroundContentRect`.
 - `Windows`: `wsprintf` was declared stdcall for a cdecl function (8 bytes left on the stack per
   call); functions that no Windows exports, or bound under wrong names, DLLs or parameter counts.
@@ -273,3 +320,8 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   non-ASCII text in DFMs or resources.
 - `AllocMemCount` and `AllocMemSize` stay 0 with FastMM4, as in Delphi 2006;
   `GetMemoryManagerState` gives those numbers. `IsMemoryManagerSet` stays False.
+- A VCL window answers the message that asks for its object (`FindControl`'s fallback) under one
+  name for all programs, and only to its own module. A tool that sends Delphi 6's per-program
+  message (`ControlOfs...`) gets no answer; the window property `FindControl` reads is unchanged.
+- The Fastcode string routines read the 4 bytes that hold a string's terminator, as Delphi 2006's
+  do; `StrLen` reads within the 16-byte block of the terminator. None reads into the next page.

@@ -43,9 +43,11 @@ function PlanRemoveWith(R: TRefactoring; CI: TCodeInsight; const FileName, Sourc
   reason (Kept: 'Unit: why'); Files - the projects, whose programs say whether a unit's start-up
   code would leave them; Known - the unit's names as TCodeInsight.NameUses gives them over its whole text,
   when the caller has them (nil: they are read); StdDir - a folder whose units are left as they are, in
-  neither list (Delphi's: its RTL, VCL and packages) }
+  neither list (Delphi's: its RTL, VCL and packages); Parsed - the text parsed (ParseUnitText), when the caller
+  has it (nil: it is parsed) }
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = ''): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = '';
+  Parsed: TUnitInfo = nil): Boolean;
 { Items (as CleanUsesTarget gives them) made, Kept in the notes }
 function PlanCleanUses(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Items, Kept: TStrings;
   out Error: string): Boolean;
@@ -421,8 +423,69 @@ end;
 { ---------------------------------------------------------------------------- }
 { Clean Uses }
 
+var
+  { the units' graph of Clean Uses' last call (CleanGraph), kept while the files it read stay as they were (their
+    stamps: TUnitNode.Stamp) }
+  CleanGraphCache: TUnitGraph = nil;
+  CleanGraphKey: string;          // ... what it was made for: code insight, its path and defines, the projects, the unit
+
+{ Clean Uses' graph of the units the projects Files and the unit FileName reach (FollowAll): the last call's while it
+  was made for the same, the files it read as they were by code insight's stamps (TCodeInsight.FileStamp) - a unit
+  whose file changed, or without a stamp, has its uses read again (and what it does at a program's start) -, else a
+  new one. Where a unit is found is not looked for again while the graph is kept. The caller does not free it }
+function CleanGraph(CI: TCodeInsight; Files: TStrings; const FileName: string): TUnitGraph;
+var
+  Key, St: string;
+  I: Integer;
+  N: TUnitNode;
+  Gone: Boolean;
+begin
+  Key := IntToStr(Integer(CI)) + #1 + CI.SearchPath.Text + #1 + CI.Defines.Text + #1 + Files.Text + #1 + FileName;
+  if (CleanGraphCache <> nil) and (Key = CleanGraphKey) then
+    for I := 0 to CleanGraphCache.Count - 1 do
+    begin
+      N := CleanGraphCache[I];
+      if not N.Followed or (N.FileName = '') then Continue;
+      St := CI.FileStamp(N.FileName);
+      if (St <> '') and (St = N.Stamp) then Continue;
+      { a file gone: the graph made anew }
+      if Assigned(CI.FileAgeFunc) then Gone := CI.FileAgeFunc(N.FileName) = -1 else Gone := not FileExists(N.FileName);
+      if Gone then
+      begin
+        CleanGraphKey := '';
+        Break;
+      end;
+      CleanGraphCache.Refresh(N.FileName);
+      if not N.IsProject then N.Effects := -1;
+      N.Stamp := St;
+    end;
+  if (CleanGraphCache = nil) or (Key <> CleanGraphKey) then
+  begin
+    FreeAndNil(CleanGraphCache);
+    CleanGraphCache := TUnitGraph.Create(CI);
+    CleanGraphCache.FollowAll := True;
+    CleanGraphKey := Key;
+  end;
+  Result := CleanGraphCache;
+end;
+
+{ the stamps of the units whose uses the graph has read and that have none yet (after a call took new ones in) }
+procedure NoteCleanGraphStamps(CI: TCodeInsight);
+var
+  I: Integer;
+  N: TUnitNode;
+begin
+  if CleanGraphCache = nil then Exit;
+  for I := 0 to CleanGraphCache.Count - 1 do
+  begin
+    N := CleanGraphCache[I];
+    if N.Followed and (N.FileName <> '') and (N.Stamp = '') then N.Stamp := CI.FileStamp(N.FileName);
+  end;
+end;
+
 function CleanUsesTarget(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; Files: TStrings;
-  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = ''): Boolean;
+  Items, Kept: TStrings; out Error: string; Known: TList = nil; const StdDir: string = '';
+  Parsed: TUnitInfo = nil): Boolean;
 var
   U: TUnitInfo;
   Names, Roots, Base, Without, Matches: TList;
@@ -438,7 +501,7 @@ begin
   Items.Clear;
   Kept.Clear;
   R.SetSource(FileName, Source);
-  U := ParseText(CI, FileName, Source);
+  if Parsed <> nil then U := Parsed else U := ParseText(CI, FileName, Source);
   if Known <> nil then Names := Known else Names := TList.Create;
   Units := TStringList.Create;
   UnitFiles := TStringList.Create;
@@ -504,8 +567,7 @@ begin
       without it (the unit alone's when no project reaches it) }
     if Candidates.Count > 0 then
     begin
-      Graph := TUnitGraph.Create(CI);
-      Graph.FollowAll := True;
+      Graph := CleanGraph(CI, Files, FileName);
       for I := 0 to Files.Count - 1 do
         if SameText(ExtractFileExt(Files[I]), '.dpr') or SameText(ExtractFileExt(Files[I]), '.dpk') then
           Roots.Add(Graph.ProjectNode(Files[I]));
@@ -544,7 +606,7 @@ begin
     end;
     Result := True;
   finally
-    Graph.Free;
+    if Graph <> nil then NoteCleanGraphStamps(CI);
     Without.Free;
     Base.Free;
     Roots.Free;
@@ -558,7 +620,7 @@ begin
       FreeObjects(Names);
       Names.Free;
     end;
-    U.Free;
+    if Parsed = nil then U.Free;
   end;
 end;
 
@@ -1343,4 +1405,7 @@ begin
   end;
 end;
 
+initialization
+finalization
+  CleanGraphCache.Free;
 end.

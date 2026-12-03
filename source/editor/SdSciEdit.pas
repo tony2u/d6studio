@@ -243,6 +243,23 @@ type
     Mode, Anchor, Caret, AnchorV, CaretV: Integer;
   end;
 
+  TSciLineArray = array of Integer;
+
+  { the notes of lines - annotations' texts and styles - as they come, then in the order of the lines (Sort; notes of
+    one line in the order they came: the last one is the line's) }
+  TSciLineNotes = class
+  private
+    FOrder: array of Integer;
+    function Compare(I, J: Integer): Integer;
+    procedure Swap(I, J: Integer);
+  public
+    Lines, Styles: array of Integer;
+    Texts: array of string;
+    Count: Integer;
+    procedure Add(Line: Integer; const Text: string; Style: Integer);
+    procedure Sort;
+  end;
+
 
   TSciWindow = class;
   TSciInset = class;
@@ -332,6 +349,7 @@ type
     FOnCommand: TSciCommandEvent;
     FBlocks: TPasBlocks;         // the Pascal text's block structure (nil: none yet, or no Pascal)
     FBlocksStale: Boolean;       // ... the text changed since it was made
+    FChangedAt: Cardinal;        // ... the tick of the text's last change (IdleWork: BlocksDelay after it)
     FFindText: string;           // Find matches: what the last search looked for ('' none)
     FFindCase, FFindWord, FFindRegExp, FFindStale: Boolean;
     FMarksDirty: Boolean;        // the scroll bar's markers are gathered again at its next paint
@@ -372,7 +390,12 @@ type
     { the images of the lines in the symbol margin (ShowLineIcons): the lines, their images' indexes in IconList }
     FIconLines: array of Integer;
     FIconImages: array of Integer;
+    { the lines given an annotation of a kind by SyncAnnotations (EndOfLine: at their ends), sorted, while they are
+      known (FAnnoKnown) and have not moved since (FAnnoMoved: lines inserted or deleted) }
+    FAnnoLines: array[Boolean] of TSciLineArray;
+    FAnnoKnown, FAnnoMoved: array[Boolean] of Boolean;
     procedure WriteLineNotes;
+    procedure SyncAnnotations(EndOfLine: Boolean; Notes: TSciLineNotes; ForceLine: Integer);
     { the strip of MARGIN_HEAT: as wide as HeatMarginWidth while it shows heat or coverage, else none }
     procedure ApplyStripMargin;
     procedure MarginsChanged;
@@ -734,6 +757,9 @@ type
     function NamesBetween(FromPos, ToPos: Integer; var Names: TSciNames): Integer;
     procedure ShowNameKinds(FromPos, ToPos: Integer; const Names: TSciNames; Count: Integer);
     procedure ClearNameKinds;
+    { ... taken off outside FromPos .. ToPos and the lines the minimap shows: what the lexer restyles keeps no names of
+      texts before }
+    procedure ClearNameKindsOutside(FromPos, ToPos: Integer);
     { Highlighting | Find matches: every place of what a search looked for, until Esc or another
       search ('' clears them) }
     procedure MarkMatches(const Text: string; MatchCase, WholeWord, RegExp: Boolean);
@@ -1202,7 +1228,7 @@ const
 implementation
 
 uses
-  Math, CommCtrl, SdIcons, SdPasLex, SdZoom;
+  Math, CommCtrl, SdIcons, SdPasLex, SdZoom, SdHash;
 
 { Sync Edit's (after CaretCount) }
 procedure SyncEditUpdate(E: TSciEdit); forward;
@@ -1346,6 +1372,46 @@ begin
     end;
   end;
   Result := CustomWords;
+end;
+
+var
+  WordSetKey: string = #0;         // the words StyleWords looks for, as WordSet was made from them ...
+  WordSet: TInterner = nil;        // ... each once
+  WordFirst: set of Char;          // ... their first letters, in both cases
+  WordMin, WordMax: Integer;       // ... their shortest and longest length
+
+{ the words of Words (lower case, each between blanks) as StyleWords looks them up: a name that cannot be one of
+  them (its length, its first letter) is not copied }
+procedure MakeWordSet(const Words: string);
+var
+  I, J: Integer;
+  W: string;
+begin
+  if Words = WordSetKey then Exit;
+  WordSetKey := Words;
+  FreeAndNil(WordSet);
+  WordSet := TInterner.Create(64);
+  WordFirst := [];
+  WordMin := MaxInt;
+  WordMax := 0;
+  I := 1;
+  while I <= Length(Words) do
+  begin
+    if Words[I] = ' ' then
+    begin
+      Inc(I);
+      Continue;
+    end;
+    J := I;
+    while (J <= Length(Words)) and (Words[J] <> ' ') do Inc(J);
+    W := System.Copy(Words, I, J - I);
+    WordSet.Id(W);
+    Include(WordFirst, W[1]);
+    Include(WordFirst, UpCase(W[1]));
+    if Length(W) < WordMin then WordMin := Length(W);
+    if Length(W) > WordMax then WordMax := Length(W);
+    I := J;
+  end;
 end;
 
 procedure NameLexerLex(This: Pointer; StartPos, Length, InitStyle: Integer; Access: Pointer); stdcall;
@@ -3029,6 +3095,9 @@ begin
         if N^.linesAdded <> 0 then
         begin
           SetupLineNumbers(False);    // the other margins stay as they are
+          { the annotations moved with their lines: the next SyncAnnotations looks at every line }
+          FAnnoMoved[False] := True;
+          FAnnoMoved[True] := True;
           { the lines' margin texts moved with them, new lines have none: written again at
             SCN_UPDATEUI (not here: margin text is the document's, changed in its notification) }
           FNumFirst := -1;
@@ -3047,6 +3116,7 @@ begin
         if FLineMarks then FLineForeDirty := True;
         { the highlights that follow the text are made again after a pause }
         FBlocksStale := True;
+        FChangedAt := GetTickCount;
         FMarksDirty := True;
         if FFindText <> '' then FFindStale := True;
         ScheduleIdle;
@@ -4506,6 +4576,8 @@ end;
 const
   IdleTimerId = $5D52;             // not one of Scintilla's timers, nor SdSciScroll's
   IdleDelay = 120;                 // ms after the last change of the text
+  BlocksDelay = 400;               // ... the block structure's: longer than the pauses between keys, so that it is
+                                   // not made again for every key typed
   MaxBlocksText = 8 * 1024 * 1024; // a larger text gets no block structure
   MaxMarks = 20000;                // the scroll bar's markers gathered at most
 
@@ -4598,7 +4670,8 @@ begin
 end;
 
 { the whole text styled, then read once with its styles: a run of one kind goes on while the style's
-  kind does (a name by kind, a flow-control word or a user's identifier is its lexer's style) }
+  kind does (a name by kind, a flow-control word or a user's identifier is its lexer's style). The names are
+  gathered each once (a hash), then put into Names in one sort }
 procedure TSciEdit.SpellRuns(Comments, Strings: Boolean; var Runs: TSpellRuns; Names: TStringList);
 const
   RunKinds: array[SpellComment..SpellProse] of TSpellRunKind = (srComment, srString, srProse);
@@ -4607,6 +4680,7 @@ var
   Buf, Txt, Name: string;
   K, Cur: Byte;
   Kinds: array[Byte] of Byte;
+  Seen: TInterner;
 
   procedure Flush(E: Integer);
   begin
@@ -4617,7 +4691,7 @@ var
         if Names <> nil then
         begin
           Name := LowerCase(System.Copy(Txt, S + 1, E - S));
-          if (Name <> '') and not HasHighBytes(Name) then Names.Add(Name);
+          if (Name <> '') and not HasHighBytes(Name) then Seen.Id(Name);
         end;
     end;
   end;
@@ -4630,19 +4704,34 @@ begin
   for I := 0 to 255 do Kinds[I] := SciSpellStyles[FLanguage][Byte(LexStyle(I))];
   SciStyledText(Sci, 0, Len, Buf);
   Txt := GetText;
-  Cur := SpellNone;
-  S := 0;
-  for I := 0 to Len - 1 do
-  begin
-    K := Kinds[Byte(Buf[2 * I + 2])];
-    if K <> Cur then
+  Seen := TInterner.Create(1024);
+  try
+    Cur := SpellNone;
+    S := 0;
+    for I := 0 to Len - 1 do
     begin
-      Flush(I);
-      Cur := K;
-      S := I;
+      K := Kinds[Byte(Buf[2 * I + 2])];
+      if K <> Cur then
+      begin
+        Flush(I);
+        Cur := K;
+        S := I;
+      end;
     end;
+    Flush(Len);
+    if Names <> nil then
+      if Names.Sorted and (Names.Count = 0) then
+      begin
+        { the list sorted once, as Sorted sorts it }
+        Names.Sorted := False;
+        for I := 0 to Seen.Count - 1 do Names.Add(Seen.Key(I));
+        Names.Sorted := True;
+      end
+      else
+        for I := 0 to Seen.Count - 1 do Names.Add(Seen.Key(I));
+  finally
+    Seen.Free;
   end;
-  Flush(Len);
 end;
 
 { the error or warning (Ind) under Pos: its index (-1: none), its range }
@@ -4693,8 +4782,8 @@ begin
 end;
 
 { the highlights that follow the text are made again IdleDelay after its last change (a new
-  call restarts the timer) - in a window that shows the editor; the worker's documents get them
-  when a window shows them (Attached) }
+  call restarts the timer), the block structure and what it gives BlocksDelay after it (IdleWork) - in a window that
+  shows the editor; the worker's documents get them when a window shows them (Attached) }
 procedure TSciEdit.ScheduleIdle;
 begin
   if Shown and FWindow.HandleAllocated then SetTimer(FWindow.Handle, IdleTimerId, IdleDelay, nil);
@@ -4704,14 +4793,26 @@ end;
   shows is made by ApplyOptions under the options it is shown with, not the editor options of
   now }
 procedure TSciEdit.IdleWork;
+var
+  Wait: Integer;
 begin
   if (FDirectPtr = nil) or FSample then Exit;
   if FBlocksStale and (FLanguage = slPascal) and
     (EditorOptions.HighlightBlocks or EditorOptions.RainbowBrackets or EditorOptions.IndentGuides or CanFold or
     EditorOptions.StickyScroll) then
   begin
-    RebuildBlocks;
-    if FWindow <> nil then FWindow.UpdateSticky(SC_UPDATE_CONTENT);
+    { the block structure (the folds, the rainbow brackets, the blocks' words, the sticky lines) not before
+      BlocksDelay after the text's last change: the timer again for the rest of it }
+    Wait := BlocksDelay - Integer(GetTickCount - FChangedAt);
+    if (Wait > 0) and (Wait <= BlocksDelay) then
+    begin
+      if Shown and FWindow.HandleAllocated then SetTimer(FWindow.Handle, IdleTimerId, Wait, nil);
+    end
+    else
+    begin
+      RebuildBlocks;
+      if FWindow <> nil then FWindow.UpdateSticky(SC_UPDATE_CONTENT);
+    end;
   end;
   UpdateMatching;
   if FFindStale then PaintMatches;
@@ -5040,6 +5141,30 @@ begin
   ClearNameIndicators(0, TextLength);
 end;
 
+procedure TSciEdit.ClearNameKindsOutside(FromPos, ToPos: Integer);
+var
+  Len, First, Last: Integer;
+begin
+  if not Ready then Exit;
+  Len := TextLength;
+  { the lines the minimap shows keep theirs (it draws a name in its kind's colour): all of them in the whole text }
+  if (Map <> nil) and Map.ShownLines(First, Last) then
+  begin
+    FromPos := Min(FromPos, PosFromLine(First));
+    ToPos := Max(ToPos, LineEndPos(Last));
+  end;
+  if FromPos > 0 then
+  begin
+    RestyleNames(0, FromPos, True);
+    ClearNameIndicators(0, FromPos);
+  end;
+  if ToPos < Len then
+  begin
+    RestyleNames(ToPos, Len, True);
+    ClearNameIndicators(ToPos, Len);
+  end;
+end;
+
 procedure TSciEdit.ClearNameIndicators(FromPos, ToPos: Integer);
 var
   K: Integer;
@@ -5132,6 +5257,7 @@ begin
   Words := CustomIdentWords;
   if EditorOptions.HighlightFlowControl then Words := Words + FlowIdents + FlowReserved;
   if Trim(Words) = '' then Exit;
+  MakeWordSet(Words);
   T := GetRange(FromPos, ToPos);
   I := 1;
   while I <= Length(T) do
@@ -5143,7 +5269,8 @@ begin
     end;
     J := I;
     while (J <= Length(T)) and IdentTab[T[J]] do Inc(J);
-    if System.Pos(' ' + LowerCase(System.Copy(T, I, J - I)) + ' ', Words) > 0 then
+    if (J - I >= WordMin) and (J - I <= WordMax) and (T[I] in WordFirst) and
+      (WordSet.Find(LowerCase(System.Copy(T, I, J - I))) >= 0) then
     begin
       Own := OwnWordStyle(System.Copy(T, I, J - I), StyleAt(FromPos + I - 1));
       if (Own >= 0) and (Sci(SCI_GETSTYLEINDEXAT, FromPos + I - 1) <> Own) then
@@ -6305,9 +6432,6 @@ begin
   Flags := SCFIND_WHOLEWORD;
   if not SciLanguages[FLanguage].NoCase then Flags := Flags or SCFIND_MATCHCASE;
   Sci(SCI_SETSEARCHFLAGS, Flags);
-  { styled to the end; the lines before keep theirs, so the whole text is not lexed again for each
-    search }
-  if Code then StyleTo(-1);
   P := 0;
   while (P < DocLen) and (Places.Count < 5000) do
   begin
@@ -6315,6 +6439,9 @@ begin
     Sci(SCI_SETTARGETEND, DocLen);
     P := SciS(SCI_SEARCHINTARGET, Len, W);
     if P < 0 then Break;
+    { styled as far as the place (the lines before keep theirs): not to the end of a large text when the last place
+      comes before it }
+    if Code then StyleTo(P + Len);
     if not Code or not IsCommentOrString(P) then Places.Add(Pointer(P));
     Inc(P, Len);
   end;
@@ -7084,34 +7211,192 @@ begin
   for I := 0 to Count - 1 do SciS(SCI_INLINEHINTADD, Positions[I], Texts[I]);
 end;
 
+{ --- TSciLineNotes --- }
+
+procedure TSciLineNotes.Add(Line: Integer; const Text: string; Style: Integer);
+begin
+  if Count = Length(Lines) then
+  begin
+    SetLength(Lines, Count * 2 + 16);
+    SetLength(Texts, Length(Lines));
+    SetLength(Styles, Length(Lines));
+    SetLength(FOrder, Length(Lines));
+  end;
+  Lines[Count] := Line;
+  Texts[Count] := Text;
+  Styles[Count] := Style;
+  FOrder[Count] := Count;
+  Inc(Count);
+end;
+
+function TSciLineNotes.Compare(I, J: Integer): Integer;
+begin
+  Result := Lines[I] - Lines[J];
+  if Result = 0 then Result := FOrder[I] - FOrder[J];
+end;
+
+procedure TSciLineNotes.Swap(I, J: Integer);
+var
+  N: Integer;
+  T: string;
+begin
+  N := Lines[I]; Lines[I] := Lines[J]; Lines[J] := N;
+  N := Styles[I]; Styles[I] := Styles[J]; Styles[J] := N;
+  N := FOrder[I]; FOrder[I] := FOrder[J]; FOrder[J] := N;
+  T := Texts[I]; Texts[I] := Texts[J]; Texts[J] := T;
+end;
+
+procedure TSciLineNotes.Sort;
+begin
+  QuickSort(0, Count - 1, Compare, Swap);
+end;
+
+{ the annotations of a kind (EndOfLine: at the lines' ends, else on rows below them) made those of Notes (sorted: of
+  one line the last one), the others taken off: only a line whose text or style changes is written - and ForceLine
+  (-1: none) whatever it holds. While no line has moved since the last call, only the lines it gave one and those of
+  Notes are looked at, else every line (taking all off and writing all again laid every line with one out anew) }
+procedure TSciEdit.SyncAnnotations(EndOfLine: Boolean; Notes: TSciLineNotes; ForceLine: Integer);
+var
+  GetText, SetText, GetStyle, SetStyle: Cardinal;
+  Old, Kept: TSciLineArray;
+  L, J, K, Total, Last, KeptCount: Integer;
+  All: Boolean;
+
+  { line L made the note of Notes[J] (J < 0: none) }
+  procedure Write(L, J: Integer);
+  var
+    N: Integer;
+  begin
+    N := Sci(GetText, L, 0);
+    if (J >= 0) and (Notes.Texts[J] <> '') then
+    begin
+      if (L = ForceLine) or (N <> Length(Notes.Texts[J])) or (Sci(GetStyle, L) <> Notes.Styles[J]) or
+        (AnnotationOf(GetText, L) <> Notes.Texts[J]) then
+      begin
+        SciS(SetText, L, Notes.Texts[J]);
+        Sci(SetStyle, L, Notes.Styles[J]);
+      end;
+      Kept[KeptCount] := L;
+      Inc(KeptCount);
+    end
+    else if N > 0 then
+      Sci(SetText, L, 0);
+  end;
+
+  { the last note of Notes' line at J, J moved past that line's notes }
+  function LastOfLine(var J: Integer): Integer;
+  begin
+    Result := J;
+    while (J < Notes.Count) and (Notes.Lines[J] = Notes.Lines[Result]) do
+    begin
+      Result := J;
+      Inc(J);
+    end;
+  end;
+
+begin
+  if EndOfLine then
+  begin
+    GetText := SCI_EOLANNOTATIONGETTEXT;
+    SetText := SCI_EOLANNOTATIONSETTEXT;
+    GetStyle := SCI_EOLANNOTATIONGETSTYLE;
+    SetStyle := SCI_EOLANNOTATIONSETSTYLE;
+  end
+  else
+  begin
+    GetText := SCI_ANNOTATIONGETTEXT;
+    SetText := SCI_ANNOTATIONSETTEXT;
+    GetStyle := SCI_ANNOTATIONGETSTYLE;
+    SetStyle := SCI_ANNOTATIONSETSTYLE;
+  end;
+  All := not FAnnoKnown[EndOfLine] or FAnnoMoved[EndOfLine];
+  Old := System.Copy(FAnnoLines[EndOfLine], 0, MaxInt);
+  { the force line among the old ones: looked at in either case }
+  if (ForceLine >= 0) and not All then
+  begin
+    K := Length(Old);
+    SetLength(Old, K + 1);
+    while (K > 0) and (Old[K - 1] > ForceLine) do
+    begin
+      Old[K] := Old[K - 1];
+      Dec(K);
+    end;
+    Old[K] := ForceLine;
+  end;
+  SetLength(Kept, Notes.Count + 1);
+  KeptCount := 0;
+  J := 0;
+  Total := LineCount;
+  if All then
+    for L := 0 to Total - 1 do
+    begin
+      while (J < Notes.Count) and (Notes.Lines[J] < L) do Inc(J);
+      if (J < Notes.Count) and (Notes.Lines[J] = L) then Write(L, LastOfLine(J)) else Write(L, -1);
+    end
+  else
+  begin
+    { the old lines and the notes' lines in their order, each once }
+    K := 0;
+    while (K <= High(Old)) or (J < Notes.Count) do
+    begin
+      while (J < Notes.Count) and (Notes.Lines[J] < 0) do Inc(J);
+      if (J < Notes.Count) and ((K > High(Old)) or (Notes.Lines[J] <= Old[K])) then
+      begin
+        L := Notes.Lines[J];
+        Last := LastOfLine(J);
+        while (K <= High(Old)) and (Old[K] = L) do Inc(K);
+        if L < Total then Write(L, Last);
+      end
+      else if K <= High(Old) then
+      begin
+        L := Old[K];
+        while (K <= High(Old)) and (Old[K] = L) do Inc(K);
+        if (L >= 0) and (L < Total) then Write(L, -1);
+      end;
+    end;
+  end;
+  SetLength(Kept, KeptCount);
+  FAnnoLines[EndOfLine] := Kept;
+  FAnnoKnown[EndOfLine] := True;
+  FAnnoMoved[EndOfLine] := False;
+end;
+
 procedure TSciEdit.ShowLenses(const Lines: array of Integer; const Texts: array of string;
   const AtEnd: array of Boolean; Count: Integer);
 var
-  I, Top, TopDoc, TopSub: Integer;
+  I, E, Top, TopDoc, TopSub, Force: Integer;
+  Above: TSciLineNotes;
 begin
   if not Ready then Exit;
   { the line at the window's top and how far into it: the lines above it get or lose lens lines }
   Top := Sci(SCI_GETFIRSTVISIBLELINE);
   TopDoc := Sci(SCI_DOCLINEFROMVISIBLE, Top);
   TopSub := Top - Sci(SCI_VISIBLEFROMDOCLINE, TopDoc);
-  Sci(SCI_ANNOTATIONCLEARALL);
-  SetLength(FLensEndLines, 0);
-  SetLength(FLensEndTexts, 0);
-  for I := 0 to Count - 1 do
-    if AtEnd[I] then
-    begin
-      SetLength(FLensEndLines, Length(FLensEndLines) + 1);
-      SetLength(FLensEndTexts, Length(FLensEndLines));
-      FLensEndLines[High(FLensEndLines)] := Lines[I];
-      FLensEndTexts[High(FLensEndTexts)] := Texts[I];
-    end
-    else
-    begin
-      SciS(SCI_ANNOTATIONSETTEXT, Lines[I], Texts[I]);
-      Sci(SCI_ANNOTATIONSETSTYLE, Lines[I], STYLE_CODE_LENS);
-    end;
+  SetLength(FLensEndLines, Count);
+  SetLength(FLensEndTexts, Count);
+  E := 0;
+  Above := TSciLineNotes.Create;
+  try
+    for I := 0 to Count - 1 do
+      if AtEnd[I] then
+      begin
+        FLensEndLines[E] := Lines[I];
+        FLensEndTexts[E] := Texts[I];
+        Inc(E);
+      end
+      else
+        Above.Add(Lines[I], Texts[I], STYLE_CODE_LENS);
+    SetLength(FLensEndLines, E);
+    SetLength(FLensEndTexts, E);
+    Above.Sort;
+    { the line of a control laid into the text holds its room before its lens: written again, then the room }
+    Force := -1;
+    if FInset <> nil then Force := FInset.FLine;
+    SyncAnnotations(False, Above, Force);
+  finally
+    Above.Free;
+  end;
   WriteLineNotes;
-  { the room of a control laid into the text went with the annotations: written again before its line's lens }
   if FInset <> nil then FInset.WriteRoom;
   if TopSub >=Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
   I := Sci(SCI_VISIBLEFROMDOCLINE, TopDoc) + TopSub;
@@ -7360,6 +7645,7 @@ procedure TSciEdit.WriteLineNotes;
 var
   I, K, H: Integer;
   Text: string;
+  Notes: TSciLineNotes;
 
   procedure Join(const S: string);
   begin
@@ -7369,32 +7655,33 @@ var
   end;
 
 begin
-  Sci(SCI_EOLANNOTATIONCLEARALL);
-  for I := 0 to High(FLensEndLines) do
-    if (LineValueIndex(FLensEndLines[I]) < 0) and (IndexOfLine(FHeatLines, FLensEndLines[I]) < 0) then
+  Notes := TSciLineNotes.Create;
+  try
+    for I := 0 to High(FLensEndLines) do
+      if (LineValueIndex(FLensEndLines[I]) < 0) and (IndexOfLine(FHeatLines, FLensEndLines[I]) < 0) then
+        Notes.Add(FLensEndLines[I], FLensEndTexts[I], STYLE_CODE_LENS);
+    for K := 0 to High(FValueLines) do
     begin
-      SciS(SCI_EOLANNOTATIONSETTEXT, FLensEndLines[I], FLensEndTexts[I]);
-      Sci(SCI_EOLANNOTATIONSETSTYLE, FLensEndLines[I], STYLE_CODE_LENS);
+      if (FValueLines[K] < 0) or (FValueLines[K] >= LineCount) or (IndexOfLine(FHeatLines, FValueLines[K]) >= 0) then
+        Continue;
+      Text := '';
+      Join(FValueTexts[K]);
+      Join(LensEndText(FValueLines[K]));
+      Notes.Add(FValueLines[K], Text, LineValuesStyle(K));
     end;
-  for K := 0 to High(FValueLines) do
-  begin
-    if (FValueLines[K] < 0) or (FValueLines[K] >= LineCount) or (IndexOfLine(FHeatLines, FValueLines[K]) >= 0) then
-      Continue;
-    Text := '';
-    Join(FValueTexts[K]);
-    Join(LensEndText(FValueLines[K]));
-    SciS(SCI_EOLANNOTATIONSETTEXT, FValueLines[K], Text);
-    Sci(SCI_EOLANNOTATIONSETSTYLE, FValueLines[K], LineValuesStyle(K));
-  end;
-  for H := 0 to High(FHeatLines) do
-  begin
-    if (FHeatLines[H] < 0) or (FHeatLines[H] >= LineCount) then Continue;
-    Text := '';
-    Join(FHeatTexts[H]);
-    Join(LineValues(FHeatLines[H]));
-    Join(LensEndText(FHeatLines[H]));
-    SciS(SCI_EOLANNOTATIONSETTEXT, FHeatLines[H], Text);
-    Sci(SCI_EOLANNOTATIONSETSTYLE, FHeatLines[H], STYLE_PROFILE_HEAT);
+    for H := 0 to High(FHeatLines) do
+    begin
+      if (FHeatLines[H] < 0) or (FHeatLines[H] >= LineCount) then Continue;
+      Text := '';
+      Join(FHeatTexts[H]);
+      Join(LineValues(FHeatLines[H]));
+      Join(LensEndText(FHeatLines[H]));
+      Notes.Add(FHeatLines[H], Text, STYLE_PROFILE_HEAT);
+    end;
+    Notes.Sort;
+    SyncAnnotations(True, Notes, -1);
+  finally
+    Notes.Free;
   end;
 end;
 
@@ -9735,6 +10022,7 @@ initialization
 
 finalization
   SciEnding := True;
+  FreeAndNil(WordSet);
   FreeAndNil(SciHighlighter);
   { the worker goes with its parent; an editor it showed keeps no window }
   FreeAndNil(SciWorkHost);

@@ -147,6 +147,9 @@ function BrowserViewOf(OptionIndex: Integer): Integer;
 
 implementation
 
+uses
+  SdUI;
+
 {$R *.dfm}
 
 const
@@ -700,24 +703,8 @@ end;
 procedure TSdBrowser.ListDataFind(Sender: TObject; Find: TItemFind; const FindString: string;
   const FindPosition: TPoint; FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection;
   Wrap: Boolean; var Index: Integer);
-var
-  I, K, N: Integer;
 begin
-  Index := -1;
-  N := RowCount(TListView(Sender));
-  if (N = 0) or (FindString = '') then Exit;
-  if (StartIndex < 0) or (StartIndex >= N) then StartIndex := 0;
-  for K := 0 to N - 1 do
-  begin
-    I := StartIndex + K;
-    if I >= N then
-      if Wrap then Dec(I, N) else Exit;
-    if AnsiStrLIComp(PChar(RowText(TListView(Sender), I)), PChar(FindString), Length(FindString)) = 0 then
-    begin
-      Index := I;
-      Exit;
-    end;
-  end;
+  Index := UIFindListRow(TListView(Sender), RowCount(TListView(Sender)), RowText, FindString, StartIndex, Wrap);
 end;
 
 procedure TSdBrowser.ListSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);

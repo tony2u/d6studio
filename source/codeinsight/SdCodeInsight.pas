@@ -19,7 +19,8 @@ interface
 
 uses
   SdCompat,
-  Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdCIEngine, SdExplorerEdit, SdPasCheck, SdDocComment;
+  Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdCIEngine, SdExplorerEdit, SdPasCheck, SdDocComment,
+  SdPasBlocks;
 
 const
   MaxErrors = 1000;               // the most errors TCodeInsight.Diagnose gives for a text
@@ -120,6 +121,7 @@ type
                                   // else its declaration's line (0: none) - the editor's caret chooses it
     DeclLine: Integer;            // a routine's declaration apart from its implementation (0: none)
     SortPos: Integer;             // its place for the Source order, an offset (-1: none - by its text)
+    Tag: Integer;                 // free for the view
     destructor Destroy; override;
     function Count: Integer;
     function Add(AKind: TCIExpKind; AGroup: TCIExpGroup; const AName: string): TCIExpNode;
@@ -212,6 +214,8 @@ type
   end;
 
   TCIGetSourceEvent = function(const FileName: string; var Source: string): Boolean of object;
+  { a file's stamp: the same while code insight's text of it is (an open page's text version, else the file's age) }
+  TCIStampFunc = function(const FileName: string): string of object;
   { the units the IDE puts into the interface uses clause of an open file before it is saved or
     compiled, into Units }
   TCIGetUsesEvent = procedure(const FileName: string; Units: TStrings) of object;
@@ -293,11 +297,22 @@ type
   TCITypeCategory = (tcUnknown, tcOrdinal, tcReal, tcString, tcShortString, tcVariant, tcInterface,
     tcClass, tcRecord, tcObject, tcArray, tcSet, tcPointer, tcProc, tcFile);
 
+  TCISnapshot = class;
+
   TCodeInsight = class
   private
     FLock: TRTLCriticalSection;
     FEng: TCIEngine;
     FOnGetSource: TCIGetSourceEvent;
+    FOnStamp: TCIStampFunc;
+    { DeclarationDoc's parses of the last few files (taken in turn), by their file name and text (DocParse) }
+    FDocUnits: array[0..3] of TUnitInfo;
+    FDocKeys: array[0..3] of string;
+    FDocNext: Integer;
+    FPathHash: Cardinal;       // PathKey's hash of the search path, units' files and defines ...
+    FPathHashStale: Boolean;   // ... made again when one of them changed
+    FSaveGen: Integer;         // the files saved (InvalidateFile)
+    function DocParse(const FileName, Source: string): TUnitInfo;
     function RangeTypeName(const FileName, Source: string; A, B: Integer): string;
     function GetSearchPath: TStrings;
     function GetDefines: TStrings;
@@ -312,6 +327,7 @@ type
     procedure DefinesChange(Sender: TObject);
     function EngGetSource(const FileName: string; var Source: string): Boolean;
     function SourceFor(const FileName: string; out Source: string): Boolean;
+    function LoadWhole(const FileName: string; out Source: string): TUnitInfo;
   public
     constructor Create;
     destructor Destroy; override;
@@ -357,8 +373,10 @@ type
       declaration, its uses, a routine's implementations -, resolved as Find Declaration
       resolves them (a local I of one routine is not another routine's): their offsets in
       Places, those of declarations also in Decls, in the text's order. False: no identifier
-      there, or code insight does not know it. }
-    function SymbolOccurrences(const FileName, Source: string; Pos: Integer; Places, Decls: TList): Boolean;
+      there, or code insight does not know it. Snap: a snapshot of the same text, whose tokens
+      are taken (nil: they are made) }
+    function SymbolOccurrences(const FileName, Source: string; Pos: Integer; Places, Decls: TList;
+      Snap: TCISnapshot = nil): Boolean;
     { the kinds of names (the editor's names by kind): Ends - where each name of the file's text
       ends, in the text's order -; Kinds - the kind of each as Find Declaration resolves it (a
       parameter where a heading declares it; Self a parameter, Result and an exception handler's
@@ -399,9 +417,14 @@ type
     { the units on the search path (and beside FromFile) whose interface declares Name: 'Unit=kind'
       (kind: 'type', 'routine', 'variable', 'constant'), sorted }
     procedure UnitsDeclaring(const Name, FromFile: string; Units: TStrings);
-    { the Pascal units on the search path and beside FromFile but FromFile's own, as UnitsDeclaring searches
-      them: 'Name=File', sorted by name }
-    procedure PathUnits(const FromFile: string; Units: TStrings);
+    { the Pascal units on the search path and beside FromFile - FromFile's own too when KeepFrom -, as
+      UnitsDeclaring searches them: 'Name=File', sorted by name }
+    procedure PathUnits(const FromFile: string; Units: TStrings; KeepFrom: Boolean = False);
+    { what the units PathUnits finds and their parses depend on, as a text: the same while the search path, the
+      units' files and the defines are, no file was saved (InvalidateFile) and no folder's listing changed }
+    function PathKey: string;
+    { the defines code insight parses with (Defines.Text): what a cache of parses is made for }
+    function DefinesText: string;
     { the types, routines and constants (enumeration values too) of the unit FileName's interface as completion
       items, into List; False: it cannot be read, or is a program }
     function UnitItems(const FileName: string; List: TCIItemList): Boolean;
@@ -434,6 +457,9 @@ type
     property Defines: TStrings read GetDefines;
     property UnitFiles: TStrings read GetUnitFiles;
     property OnGetSource: TCIGetSourceEvent read FOnGetSource write FOnGetSource;
+    { the stamps of files as code insight reads them (the IDE's); FileStamp '' while it is not set }
+    property OnStamp: TCIStampFunc read FOnStamp write FOnStamp;
+    function FileStamp(const FileName: string): string;
     { the units still to come into an open file's interface uses clause (a form's placed
       components, which Delphi 7's designer adds at the save or compile): every call (completion,
       Error Insight ...) sees them in the file's scope, as the compiler will }
@@ -443,6 +469,51 @@ type
     property ReadFileFunc: TCIReadFileFunc read GetReadFileFunc write SetReadFileFunc;
     property FileAgeFunc: TCIFileAgeFunc read GetFileAgeFunc write SetFileAgeFunc;
   end;
+
+  { what the passes over one text of a file share - Error Insight's hints and warnings, Code Lens, identifier
+    matching -: its parse, its tokens, its block structure and its names, each made when it is first asked for
+    and kept while the snapshot lives (the editor keeps one for its page's text as it is, and the texts of the
+    other pages as they are) }
+  TCISnapshot = class
+  private
+    FCI: TCodeInsight;
+    FFileName, FSource: string;
+    FParsed: TUnitInfo;
+    FTokens: TRawToks;
+    FBlocks: TPasBlocks;
+    FNames: TList;
+    FNamesRead: Boolean;       // NameUses asked (FNames nil: it failed)
+    FDeclHash: Cardinal;
+    FDeclHashMade: Boolean;
+  public
+    constructor Create(CI: TCodeInsight; const FileName, Source: string);
+    destructor Destroy; override;
+    { the text parsed whole as ParseUnitText parses it: a unit of the snapshot's own, not one of code
+      insight's cache (which any later call may parse again) }
+    function Parsed: TUnitInfo;
+    { the text's tokens as source editing sees them, without comments (TRawToks.Create(Source, False)) }
+    function Tokens: TRawToks;
+    { the text's block structure }
+    function Blocks: TPasBlocks;
+    { the names of the whole text (TCodeInsight.NameUses: TCINameUse, the snapshot's); nil when code insight
+      could not read it }
+    function Names: TList;
+    { the names resolved again when they are next asked for (another unit's declarations changed) }
+    procedure ForgetNames;
+    { the text's DeclarationsHash }
+    function DeclHash: Cardinal;
+    property CI: TCodeInsight read FCI;
+    property FileName: string read FFileName;
+    property Source: string read FSource;
+  end;
+
+{ a file's text parsed whole into a unit of its own (with code insight's defines; no include file read) - the
+  caller frees it }
+function ParseUnitText(CI: TCodeInsight; const FileName, Source: string): TUnitInfo;
+{ the hash of the text Source (U its parse) without the bodies of its routines - each closed body's line breaks
+  counted in its place -: the same while only the statements of routines changed, within their lines. What code
+  insight finds of the text from another unit (its interface), its declarations and their lines are then the same }
+function DeclarationsHash(U: TUnitInfo; const Source: string): Cardinal;
 
 { the argument ArgIdx (0-based) of the routine Name, one of the compiler's and the RTL's whose
   arguments code insight may not know the kinds of (Inc, SetLength, Val, FreeAndNil ...): 1 it is
@@ -826,6 +897,7 @@ type
     function RoutineContains(R: TRoutineSym; P: Integer): Boolean;
     function FindRoutineAt(P: Integer): TRoutineSym;
     function UnitScanStart: Integer;
+    function CompareScanStart(Index: Integer): Integer;
     procedure CollectTokens(ScanStart: Integer; Shared: Boolean);
     procedure ComputeWiths(StartIdx: Integer);
     function IsSymAt(I: Integer; S: TSymbolId): Boolean;
@@ -1115,11 +1187,8 @@ var
 begin
   Best := nil;
   Prev := nil;
-  for I := 0 to U.ImplRoutines.Count - 1 do
-  begin
-    R := TRoutineSym(U.ImplRoutines[I]);
-    if R.HeadStart <= P then Prev := R else Break;
-  end;
+  I := U.ImplRoutineBefore(P);
+  if I >= 0 then Prev := TRoutineSym(U.ImplRoutines[I]);
   if Prev <> nil then
   begin
     if RoutineContains(Prev, P) then
@@ -1240,15 +1309,21 @@ begin
   U.ScanMade[Impl] := True;
 end;
 
+function TCIContext.CompareScanStart(Index: Integer): Integer;
+begin
+  Result := U.ScanStarts[InImpl][Index] - Pos;
+end;
+
 function TCIContext.UnitScanStart: Integer;
 var
-  I, B, Lo, Hi, M: Integer;
+  I, B, M: Integer;
   S: TSymbol;
   R: TRoutineSym;
 begin
   Result := 0;
   if InImpl and (U.ImplOfs < MaxInt) and (U.ImplOfs <= Pos) then Result := U.ImplOfs;
-  for I := U.ImplRoutines.Count - 1 downto 0 do
+  { the routines after the last one whose heading begins at or before the caret end after it }
+  for I := U.ImplRoutineBefore(Pos) downto 0 do
   begin
     R := TRoutineSym(U.ImplRoutines[I]);
     if R.BodyEnd <= Pos then
@@ -1261,22 +1336,10 @@ begin
     by place (the table's order is the parse's: a type declared forward keeps the forward's
     slot, before the declarations its full declaration follows) }
   if not U.ScanMade[InImpl] then MakeScanIndex(U, InImpl);
-  S := nil;
-  B := 0;
-  Lo := 0;
-  Hi := High(U.ScanStarts[InImpl]);
-  while Lo <= Hi do
-  begin
-    M := (Lo + Hi) shr 1;
-    if U.ScanStarts[InImpl][M] <= Pos then
-    begin
-      S := U.ScanSyms[InImpl][M];
-      B := U.ScanStarts[InImpl][M];
-      Lo := M + 1;
-    end
-    else
-      Hi := M - 1;
-  end;
+  M := BinaryLast(Length(U.ScanStarts[InImpl]), CompareScanStart);
+  if M < 0 then Exit;
+  S := U.ScanSyms[InImpl][M];
+  B := U.ScanStarts[InImpl][M];
   if S = nil then Exit;
   if B > Result then Result := B;
   if (S.Kind = skType) and (S.TypeDesc <> nil) and (S.TypeDesc.Kind in StructKinds) and
@@ -4338,10 +4401,14 @@ begin
   FEng.SearchPath.OnChange := PathChange;
   FEng.UnitFiles.OnChange := PathChange;
   FEng.Defines.OnChange := DefinesChange;
+  FPathHashStale := True;
 end;
 
 destructor TCodeInsight.Destroy;
+var
+  I: Integer;
 begin
+  for I := 0 to High(FDocUnits) do FDocUnits[I].Free;
   FEng.Free;
   DeleteCriticalSection(FLock);
   inherited Destroy;
@@ -4397,6 +4464,7 @@ begin
   EnterCriticalSection(FLock);
   try
     FEng.PathChanged;
+    FPathHashStale := True;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -4407,6 +4475,33 @@ begin
   EnterCriticalSection(FLock);
   try
     FEng.DefinesChanged;
+    FPathHashStale := True;
+  finally
+    LeaveCriticalSection(FLock);
+  end;
+end;
+
+function TCodeInsight.PathKey: string;
+begin
+  EnterCriticalSection(FLock);
+  try
+    if FPathHashStale then
+    begin
+      FPathHash := HashMix(HashMix(TextHash(FEng.SearchPath.Text), TextHash(FEng.UnitFiles.Text)),
+        TextHash(FEng.Defines.Text));
+      FPathHashStale := False;
+    end;
+    Result := Format('%.8x.%d.%d', [FPathHash, FSaveGen, FEng.ListGen]);
+  finally
+    LeaveCriticalSection(FLock);
+  end;
+end;
+
+function TCodeInsight.DefinesText: string;
+begin
+  EnterCriticalSection(FLock);
+  try
+    Result := FEng.Defines.Text;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -4425,6 +4520,7 @@ begin
   EnterCriticalSection(FLock);
   try
     try
+      Inc(FSaveGen);
       FEng.InvalidateFile(FileName);
     except
       NoteExc;
@@ -4592,17 +4688,45 @@ begin
   Result := DeclarationComment(S, Line);
   if not DocEmpty(Result) or not Routine then Exit;
   { a routine described above its implementation (or, from there, above its declaration) }
-  U := TUnitInfo.Create;
+  EnterCriticalSection(FLock);
   try
     try
-      ParseSource(U, S, False, nil, nil);
+      U := DocParse(FileName, S);
       if U.FindCounterpart(Line, L, C) then Result := DeclarationComment(S, L);
     except
       NoteExc;
     end;
   finally
-    U.Free;
+    LeaveCriticalSection(FLock);
   end;
+end;
+
+{ the text Source of FileName parsed whole as it stands - no defines, no include files: a routine's implementation
+  and declaration as they are written - (the caller holds the lock); the parses of the last few texts are kept by
+  their file name and text, code insight's cache left alone (a library unit is not kept whole there) }
+function TCodeInsight.DocParse(const FileName, Source: string): TUnitInfo;
+var
+  Key: string;
+  I: Integer;
+begin
+  Key := FileName + '|' + IntToStr(Length(Source)) + '|' + IntToHex(TextHash(Source), 8);
+  for I := 0 to High(FDocUnits) do
+    if (FDocUnits[I] <> nil) and (FDocKeys[I] = Key) then
+    begin
+      Result := FDocUnits[I];
+      Exit;
+    end;
+  Result := TUnitInfo.Create;
+  try
+    ParseSource(Result, Source, False, nil, nil);
+  except
+    Result.Free;
+    raise;
+  end;
+  FDocUnits[FDocNext].Free;
+  FDocUnits[FDocNext] := Result;
+  FDocKeys[FDocNext] := Key;
+  FDocNext := (FDocNext + 1) mod Length(FDocUnits);
 end;
 
 function TCodeInsight.GetHintDoc(const FileName, Source: string; Pos: Integer; out HintText: string;
@@ -4755,6 +4879,21 @@ begin
   if not Result then Result := FEng.ReadSource(FileName, Source);
 end;
 
+{ a file's unit parsed whole (the caller holds the lock, after BeginCall), with its text: the editor's
+  (LoadCurrent), else the file's - parsed again only when its age changed, and kept as a file's (LoadFileWhole);
+  nil when it cannot be read }
+function TCodeInsight.LoadWhole(const FileName: string; out Source: string): TUnitInfo;
+begin
+  Source := '';
+  if Assigned(FOnGetSource) and FOnGetSource(FileName, Source) then
+    Result := FEng.LoadCurrent(FileName, Source)
+  else
+  begin
+    Result := FEng.LoadFileWhole(FileName);
+    if Result <> nil then Source := Result.Source;
+  end;
+end;
+
 function TCodeInsight.Browse(Files: TStrings; AllUnits: Boolean): TCIBrowseModel;
 var
   B: TBrowseBuilder;
@@ -4781,18 +4920,17 @@ begin
       B := TBrowseBuilder.Create(FEng, Result);
       Loaded := TList.Create;
       try
-        { the project's units whole (their implementation too), as the editor has them; from
-          here on the engine parses none of them again in this call }
+        { the project's units whole (their implementation too), as the editor has them - a closed file parsed
+          again only when it changed on disk; from here on the engine parses none of them again in this call }
         for I := 0 to Files.Count - 1 do
-          if SourceFor(Files[I], S) then
+        begin
+          U := LoadWhole(Files[I], S);
+          if (U <> nil) and (U.MarkGen <> FEng.Gen) then
           begin
-            U := FEng.LoadCurrent(Files[I], S);
-            if U.MarkGen <> FEng.Gen then
-            begin
-              U.MarkGen := FEng.Gen;
-              Loaded.Add(U);
-            end;
+            U.MarkGen := FEng.Gen;
+            Loaded.Add(U);
           end;
+        end;
         for I := 0 to Loaded.Count - 1 do B.AddUnit(TUnitInfo(Loaded[I]), True, True);
         if AllUnits then
         begin
@@ -4846,11 +4984,12 @@ begin
   Result := False;
 end;
 
-{ the identifiers of Src (the text of UF) that name one of Targets - or the unit TargetUnit -:
-  their tokens' indexes in Hits. A declaration is found by its place, every other name as code
-  insight resolves it. The tokens are the result (the caller frees them). }
-function NamePlaces(Eng: TCIEngine; const FileName, Src: string; UF, TargetUnit: TUnitInfo;
-  Targets: TList; const UName: string; Hits: TList): TRawToks;
+{ the identifiers of RT - the tokens of Src (the text of UF) - that begin in A .. B - 1 (offsets; A at a
+  token that begins a declaration or a routine's heading) and name one of Targets - or the unit TargetUnit -:
+  their tokens' indexes in Hits. A declaration is found by its place, every other name as code insight
+  resolves it }
+procedure FindNamePlaces(Eng: TCIEngine; const FileName, Src: string; RT: TRawToks; UF, TargetUnit: TUnitInfo;
+  Targets: TList; const UName: string; Hits: TList; A, B: Integer);
 var
   Ctx: TCIContext;
   R: TResolved;
@@ -4858,63 +4997,90 @@ var
   T: PToken;
   K, Depth: Integer;
 begin
-  Result := TRawToks.Create(Src, False);
   { one context for the file's places: each routine lexed once for all of its places }
   Ctx := nil;
   try
-    try
-      { a parameter named in a routine's heading (in its brackets, before a colon or a comma)
-        declares a name of its own: DoIt(Count: Integer) in a class does not name the class's
-        property Count, although the class's scope finds it there }
-      Heading := False;
-      Depth := 0;
-      for K := 0 to Result.N - 1 do
-      begin
-        T := @Result.T[K];
-        case T.Kind of
-          tkKeyword:
-            if T.Keyword in [kwProcedure, kwFunction, kwConstructor, kwDestructor, kwProperty] then
+    { a parameter named in a routine's heading (in its brackets, before a colon or a comma)
+      declares a name of its own: DoIt(Count: Integer) in a class does not name the class's
+      property Count, although the class's scope finds it there }
+    Heading := False;
+    Depth := 0;
+    for K := RT.FirstAt(A) to RT.N - 1 do
+    begin
+      T := @RT.T[K];
+      if T.Start >= B then Break;
+      case T.Kind of
+        tkKeyword:
+          if T.Keyword in [kwProcedure, kwFunction, kwConstructor, kwDestructor, kwProperty] then
+          begin
+            Heading := True;
+            Depth := 0;
+          end;
+        tkSymbol:
+          if Heading and (T.Symbol in [syLParen, syLBracket]) then Inc(Depth)
+          else if (Depth > 0) and (T.Symbol in [syRParen, syRBracket]) then Dec(Depth)
+          else if (Depth = 0) and (T.Symbol = sySemicolon) then Heading := False;
+        tkIdent:
+          if not SameTextP(T.Ptr, T.PLen, UName) then
+            { not the name }
+          else if Heading and (Depth > 0) and (RT.IsSy(K + 1, syColon) or RT.IsSy(K + 1, syComma)) then
+          begin
+            { a parameter's declaration: one of the targets only by its place }
+            if (TargetUnit = nil) and IsDeclOf(Targets, UF, T.Start) then Hits.Add(Pointer(K));
+          end
+          else
+          begin
+            Hit := (TargetUnit = nil) and IsDeclOf(Targets, UF, T.Start);
+            if not Hit then
             begin
-              Heading := True;
-              Depth := 0;
+              if Ctx = nil then Ctx := TCIContext.CreateShared(Eng, FileName, Src);
+              Hit := Ctx.ResolveAt(T.Start + T.Len, R) and
+                (((TargetUnit <> nil) and (R.Kind = rkUnit) and (R.UnitInfo = TargetUnit)) or
+                 ((R.Sym <> nil) and (Targets.IndexOf(R.Sym) >= 0)));
             end;
-          tkSymbol:
-            if Heading and (T.Symbol in [syLParen, syLBracket]) then Inc(Depth)
-            else if (Depth > 0) and (T.Symbol in [syRParen, syRBracket]) then Dec(Depth)
-            else if (Depth = 0) and (T.Symbol = sySemicolon) then Heading := False;
-          tkIdent:
-            if not SameTextP(T.Ptr, T.PLen, UName) then
-              { not the name }
-            else if Heading and (Depth > 0) and (Result.IsSy(K + 1, syColon) or Result.IsSy(K + 1, syComma)) then
-            begin
-              { a parameter's declaration: one of the targets only by its place }
-              if (TargetUnit = nil) and IsDeclOf(Targets, UF, T.Start) then Hits.Add(Pointer(K));
-            end
-            else
-            begin
-              Hit := (TargetUnit = nil) and IsDeclOf(Targets, UF, T.Start);
-              if not Hit then
-              begin
-                if Ctx = nil then Ctx := TCIContext.CreateShared(Eng, FileName, Src);
-                Hit := Ctx.ResolveAt(T.Start + T.Len, R) and
-                  (((TargetUnit <> nil) and (R.Kind = rkUnit) and (R.UnitInfo = TargetUnit)) or
-                   ((R.Sym <> nil) and (Targets.IndexOf(R.Sym) >= 0)));
-              end;
-              if Hit then Hits.Add(Pointer(K));
-            end;
-        end;
+            if Hit then Hits.Add(Pointer(K));
+          end;
       end;
-    finally
-      Ctx.Free;
     end;
+  finally
+    Ctx.Free;
+  end;
+end;
+
+{ ... of the whole text, with its tokens made for it: they are the result (the caller frees them) }
+function NamePlaces(Eng: TCIEngine; const FileName, Src: string; UF, TargetUnit: TUnitInfo;
+  Targets: TList; const UName: string; Hits: TList): TRawToks;
+begin
+  Result := TRawToks.Create(Src, False);
+  try
+    FindNamePlaces(Eng, FileName, Src, Result, UF, TargetUnit, Targets, UName, Hits, 0, MaxInt);
   except
     Result.Free;
     raise;
   end;
 end;
 
+{ where the symbol S of U can be named: a local declaration of one of U's routines (a local, a parameter, a
+  nested routine, a label, a local type or constant) only in the text of the outermost routine around it, up to
+  the next routine's heading (code being typed after its end still sees it); else the whole text }
+procedure SymbolRange(U: TUnitInfo; S: TSymbol; out A, B: Integer);
+var
+  O: TRoutineSym;
+  I: Integer;
+begin
+  A := 0;
+  B := MaxInt;
+  if (S.UnitInfo <> U) or not (S.Owner is TRoutineSym) or not (sfImplBody in TRoutineSym(S.Owner).Flags) then Exit;
+  O := TRoutineSym(S.Owner);
+  while O.Owner is TRoutineSym do O := TRoutineSym(O.Owner);
+  I := U.ImplRoutineBefore(O.HeadStart);
+  if (I < 0) or (U.ImplRoutines[I] <> O) then Exit;
+  A := O.HeadStart;
+  if I + 1 < U.ImplRoutines.Count then B := TRoutineSym(U.ImplRoutines[I + 1]).HeadStart;
+end;
+
 function TCodeInsight.SymbolOccurrences(const FileName, Source: string; Pos: Integer;
-  Places, Decls: TList): Boolean;
+  Places, Decls: TList; Snap: TCISnapshot = nil): Boolean;
 var
   Ctx: TCIContext;
   R: TResolved;
@@ -4922,7 +5088,7 @@ var
   Targets, Hits: TList;
   S: TSymbol;
   RT: TRawToks;
-  K, A, E: Integer;
+  K, A, E, RA, RB: Integer;
 begin
   Result := False;
   Places.Clear;
@@ -4953,8 +5119,14 @@ begin
         end;
         if (TargetUnit = nil) and (Targets.Count = 0) then Exit;
         U := FEng.LoadCurrent(FileName, Source);
-        RT := NamePlaces(FEng, FileName, Source, U, TargetUnit, Targets, UpperCase(Copy(Source, A + 1, E - A)), Hits);
+        { a routine's local declaration only within the routine }
+        RA := 0;
+        RB := MaxInt;
+        if (TargetUnit = nil) and (Targets.Count = 1) then SymbolRange(U, TSymbol(Targets[0]), RA, RB);
+        if Snap <> nil then RT := Snap.Tokens else RT := TRawToks.Create(Source, False);
         try
+          FindNamePlaces(FEng, FileName, Source, RT, U, TargetUnit, Targets, UpperCase(Copy(Source, A + 1, E - A)), Hits,
+            RA, RB);
           for K := 0 to Hits.Count - 1 do
           begin
             A := RT.T[Integer(Hits[K])].Start;
@@ -4962,7 +5134,7 @@ begin
             if (TargetUnit = nil) and IsDeclOf(Targets, U, A) then Decls.Add(Pointer(A));
           end;
         finally
-          RT.Free;
+          if Snap = nil then RT.Free;
         end;
         Result := Places.Count > 0;
       finally
@@ -5814,11 +5986,16 @@ begin
 end;
 
 function TCodeInsight.NameUses(const FileName, Source: string; A, B: Integer; List: TList): Boolean;
+const
+  SymSlots = 1024;
 var
+  SlotSym: array[0..SymSlots - 1] of TSymbol;
+  SlotKey, SlotType: array[0..SymSlots - 1] of string;
+  Slot: Integer;
   Ctx, Ctx2: TCIContext;
   RT: TRawToks;
   R, R2: TResolved;
-  K, J, ArgIdx, E, Known: Integer;
+  K, J, ArgIdx, E, Known, CallTok: Integer;
   T: PToken;
   NU: TCINameUse;
   Routine: TRoutineSym;
@@ -5872,8 +6049,12 @@ begin
   try
     try
       FEng.BeginCall;
+      FillChar(SlotSym, SizeOf(SlotSym), 0);
       RT := TRawToks.Create(Source, False);
       Ctx := TCIContext.CreateShared(FEng, FileName, Source);
+      Ctx2 := nil;
+      CallTok := -1;
+      R2 := NoRes;
       try
         Ctx.Place(A, True);
         Routine := Ctx.Routine;
@@ -5908,7 +6089,19 @@ begin
           else if S <> nil then
           begin
             NU.Kind := SymKind(S);
-            if S.UnitInfo <> nil then NU.Key := S.UnitInfo.FileName + '#' + IntToStr(S.DeclStart);
+            { a symbol's key and type text made once while it stays in its slot (the names of a symbol come over
+              and over) }
+            Slot := (Cardinal(S) shr 4) and (SymSlots - 1);
+            if SlotSym[Slot] <> S then
+            begin
+              SlotSym[Slot] := S;
+              SlotKey[Slot] := '';
+              SlotType[Slot] := '';
+              if S.UnitInfo <> nil then SlotKey[Slot] := S.UnitInfo.FileName + '#' + IntToStr(S.DeclStart);
+              if S.Kind in [skVar, skLocal, skParam, skField, skConst, skProperty] then SlotType[Slot] := FEng.TypeText(S);
+            end;
+            NU.Key := SlotKey[Slot];
+            NU.TypeText := SlotType[Slot];
             if S.Kind in [skLocal, skParam] then NU.Local := not NU.Qualified;
             if (S.Kind = skParam) and not (S.Owner is TRoutineSym) then NU.Local := False;
             if (S.Kind = skRoutine) and (S.Owner is TRoutineSym) and InRoutines(S.Owner) then NU.NestedRoutine := True;
@@ -5917,7 +6110,6 @@ begin
             if (S.Kind = skType) and (S.TypeDesc <> nil) and (S.TypeDesc.OwnerRoutine <> nil) then NU.LocalType := True;
             if (S.Kind = skEnumValue) and (S.TypeDesc <> nil) and (S.TypeDesc.OwnerRoutine <> nil) then
               NU.LocalType := True;
-            if S.Kind in [skVar, skLocal, skParam, skField, skConst, skProperty] then NU.TypeText := FEng.TypeText(S);
             if S.Kind = skParam then NU.Modifier := ParamModifier(S);
           end;
           if NU.Qualified then Continue;
@@ -5952,11 +6144,13 @@ begin
                 NU.Written := Known = 1
               else
               begin
-                Ctx2 := TCIContext.Create(FEng, FileName, Source, RT.EndOf(J));
-                try
-                  if not Ctx2.ResolveHere(R2) then R2 := NoRes;
-                finally
-                  Ctx2.Free;
+                { the call's routine: resolved once for all of its arguments, by a second shared context
+                  (the calls come in about the text's order: each routine's tokens lexed once) }
+                if J <> CallTok then
+                begin
+                  if Ctx2 = nil then Ctx2 := TCIContext.CreateShared(FEng, FileName, Source);
+                  if not Ctx2.ResolveAt(RT.EndOf(J), R2) then R2 := NoRes;
+                  CallTok := J;
                 end;
                 if (R2.Sym is TRoutineSym) and (R2.Kind = rkRoutine) then
                 begin
@@ -5979,6 +6173,7 @@ begin
             NU.Written := True;
         end;
       finally
+        Ctx2.Free;
         Ctx.Free;
         RT.Free;
       end;
@@ -6304,11 +6499,11 @@ begin
   end;
 end;
 
-procedure TCodeInsight.PathUnits(const FromFile: string; Units: TStrings);
+procedure TCodeInsight.PathUnits(const FromFile: string; Units: TStrings; KeepFrom: Boolean);
 var
   Names: TStringList;
   I: Integer;
-  F: string;
+  F, From: string;
 begin
   Units.Clear;
   Names := TStringList.Create;
@@ -6316,10 +6511,11 @@ begin
   try
     try
       FEng.GetUnitNames(Names, FromFile);
+      From := FEng.NormFileName(FromFile);
       for I := 0 to Names.Count - 1 do
       begin
         F := FEng.FindUnitFile(Names[I], FromFile);
-        if (F = '') or SameText(FEng.NormFileName(F), FEng.NormFileName(FromFile)) then Continue;
+        if (F = '') or (not KeepFrom and SameText(FEng.NormFileName(F), From)) then Continue;
         if SameText(ExtractFileExt(F), '.pas') then Units.Add(Names[I] + '=' + F);
       end;
     except
@@ -6850,6 +7046,11 @@ begin
   end;
 end;
 
+function TCodeInsight.FileStamp(const FileName: string): string;
+begin
+  if Assigned(FOnStamp) then Result := FOnStamp(FileName) else Result := '';
+end;
+
 function TCodeInsight.ReadText(const FileName: string; out Text: string): Boolean;
 begin
   EnterCriticalSection(FLock);
@@ -6893,6 +7094,121 @@ begin
   finally
     LeaveCriticalSection(FLock);
   end;
+end;
+
+function ParseUnitText(CI: TCodeInsight; const FileName, Source: string): TUnitInfo;
+begin
+  Result := TUnitInfo.Create;
+  Result.FileName := FileName;
+  ParseSource(Result, Source, False, CI.Defines, nil);
+end;
+
+function DeclarationsHash(U: TUnitInfo; const Source: string): Cardinal;
+var
+  H: Cardinal;
+  I, P, K, Lines: Integer;
+  R: TRoutineSym;
+  Src: PChar;
+  Directive: Boolean;
+begin
+  H := HashSeed;
+  Src := PChar(Source);
+  P := 0;
+  for I := 0 to U.ImplRoutines.Count - 1 do
+  begin
+    R := TRoutineSym(U.ImplRoutines[I]);
+    if (R.Flags * [sfHasBody, sfBodyClosed] <> [sfHasBody, sfBodyClosed]) or (R.BodyStart < P) or
+      (R.BodyEnd <= R.BodyStart) or (R.BodyEnd > Length(Source)) then Continue;
+    { a body with a compiler directive (a define, a conditional, an include, a resource ...) stays in: what it does
+      may reach beyond the body }
+    Lines := 0;
+    Directive := False;
+    for K := R.BodyStart to R.BodyEnd - 2 do
+      if Src[K] = #10 then Inc(Lines)
+      else if (Src[K + 1] = '$') and ((Src[K] = '{') or (Src[K] = '*') and (K > 0) and (Src[K - 1] = '(')) then
+        Directive := True;
+    if Directive then Continue;
+    if Src[R.BodyEnd - 1] = #10 then Inc(Lines);
+    H := HashBytes(H, Src + P, R.BodyStart - P);
+    { a mark of the body left out, and its lines }
+    H := HashMix(HashMix(H, $FFFFFFFF), Cardinal(Lines));
+    P := R.BodyEnd;
+  end;
+  Result := HashBytes(H, Src + P, Length(Source) - P);
+end;
+
+{ --- TCISnapshot --- }
+
+constructor TCISnapshot.Create(CI: TCodeInsight; const FileName, Source: string);
+begin
+  inherited Create;
+  FCI := CI;
+  FFileName := FileName;
+  FSource := Source;
+end;
+
+destructor TCISnapshot.Destroy;
+begin
+  ForgetNames;
+  FBlocks.Free;
+  FTokens.Free;
+  FParsed.Free;
+  inherited Destroy;
+end;
+
+function TCISnapshot.Parsed: TUnitInfo;
+begin
+  if FParsed = nil then FParsed := ParseUnitText(FCI, FFileName, FSource);
+  Result := FParsed;
+end;
+
+function TCISnapshot.Tokens: TRawToks;
+begin
+  if FTokens = nil then FTokens := TRawToks.Create(FSource, False);
+  Result := FTokens;
+end;
+
+function TCISnapshot.Blocks: TPasBlocks;
+begin
+  if FBlocks = nil then FBlocks := TPasBlocks.Create(FSource);
+  Result := FBlocks;
+end;
+
+procedure TCISnapshot.ForgetNames;
+var
+  I: Integer;
+begin
+  if FNames <> nil then
+    for I := 0 to FNames.Count - 1 do TObject(FNames[I]).Free;
+  FreeAndNil(FNames);
+  FNamesRead := False;
+end;
+
+function TCISnapshot.DeclHash: Cardinal;
+begin
+  if not FDeclHashMade then
+  begin
+    FDeclHash := DeclarationsHash(Parsed, FSource);
+    FDeclHashMade := True;
+  end;
+  Result := FDeclHash;
+end;
+
+function TCISnapshot.Names: TList;
+var
+  I: Integer;
+begin
+  if not FNamesRead then
+  begin
+    FNamesRead := True;
+    FNames := TList.Create;
+    if not FCI.NameUses(FFileName, FSource, 0, Length(FSource), FNames) then
+    begin
+      for I := 0 to FNames.Count - 1 do TObject(FNames[I]).Free;
+      FreeAndNil(FNames);
+    end;
+  end;
+  Result := FNames;
 end;
 
 end.

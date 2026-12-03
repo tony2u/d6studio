@@ -107,6 +107,7 @@ type
     function Opened(Node: TObject): Boolean; override;
     procedure SetOpened(Node: TObject; Value: Boolean); override;
     procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    function RowName(Node: TObject): string; override;
     procedure SortTree(Col: Integer; Desc: Boolean); override;
     function ColumnHint(Col: Integer): string; override;
     function CellHint(Node: TObject; Col: Integer): string; override;
@@ -138,6 +139,11 @@ begin
     if Value then Tag := Tag or OpenedTag else Tag := Tag and not OpenedTag;
 end;
 
+function TLeakTree.RowName(Node: TObject): string;
+begin
+  Result := LeakCaption(TDbgLeakNode(Node));
+end;
+
 procedure TLeakTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
 const
   Icons: array[TDbgLeakNodeKind] of TSdIcon = (iiModules, iiClass, iiWarning, iiProcedure);
@@ -146,7 +152,7 @@ var
   N: TDbgLeakNode;
 begin
   N := TDbgLeakNode(Node);
-  Caption := LeakCaption(N);
+  Caption := RowName(Node);
   if N.Kind = lnType then Image := IconIndex(TypeIcons[LeakTypeKind(N)])
   else Image := IconIndex(Icons[N.Kind]);
   if N.Kind = lnFrame then Cells.Add('') else Cells.Add(IntToStr(N.Count));
@@ -258,12 +264,12 @@ var
   S: string;
 begin
   Result := '';
-  for I := 0 to LeakList.Items.Count - 1 do
+  for I := 0 to FTree.RowCount - 1 do
   begin
-    N := TDbgLeakNode(FTree.NodeAt(LeakList.Items[I]));
-    S := StringOfChar('>', LeakList.Items[I].Indent) + LeakCaption(N) + '=' + IntToStr(N.Count) + ',' + N.SizeText +
+    N := TDbgLeakNode(FTree.RowNode(I));
+    S := StringOfChar('>', FTree.RowDepth(I)) + LeakCaption(N) + '=' + IntToStr(N.Count) + ',' + N.SizeText +
       ',' + N.Location;
-    if LeakList.Items[I].Selected then S := S + '*';
+    if FTree.RowSelected(I) then S := S + '*';
     Result := Result + S + ';';
   end;
 end;

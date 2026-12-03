@@ -1064,13 +1064,13 @@ end;
 function FormClassOf(P: TSdProject; const FormName: string): string;
 var
   I: Integer;
-  Text, N, C: string;
+  N, C: string;
 begin
   Result := 'T' + FormName;
   for I := 0 to P.UnitCount - 1 do
     if SameText(P.Units[I].FormName, FormName) then
     begin
-      if ReadFormHeader(P.Units[I].FormFileName, Text, N, C) and (C <> '') then Result := C;
+      if ReadFormClass(P.Units[I].FormFileName, N, C) and (C <> '') then Result := C;
       Exit;
     end;
 end;

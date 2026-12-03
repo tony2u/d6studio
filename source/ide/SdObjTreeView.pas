@@ -48,6 +48,11 @@ type
       of Root.Components - FKidHead[I + 1] the first child of component I (of the root at 0),
       FKidNext[J] the one after child J; -1 ends a list }
     FKidHead, FKidNext: array of Integer;
+    { SyncTexts: the walk that makes the nodes (AddComponentNodes) meets the nodes there instead, in
+      their order - FSyncNode the one the next object must have; FSyncOk False at the first that differs }
+    FSync, FSyncOk: Boolean;
+    FSyncNode: TTreeNode;
+    function PutNode(Parent: TTreeNode; Data: Pointer; const Text: string; Icon: TSdIcon): TTreeNode;
     procedure IndexChildren(Root: TComponent);
     procedure AddComponentNodes(Parent: TTreeNode; C: TComponent);
     procedure AddFrameNodes(Parent: TTreeNode; Frame: TComponent; Container: TWinControl);
@@ -59,6 +64,11 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure Clear;
     procedure ShowDesigner(D: TFormDesigner);
+    { the nodes' names and captions as their objects have them now, each set only when it changed -
+      while the tree has the structure of its designer's form still (the same objects in the same places;
+      no node is touched that points to a freed one). False: the structure differs (an editor added,
+      deleted or moved collection items or menu items without a word): ShowDesigner makes it again }
+    function SyncTexts: Boolean;
     procedure SyncSelection;
     { the object of the chosen node (nil: none, or the tree is not up to date) }
     function SelectedObject: TPersistent;
@@ -93,12 +103,35 @@ begin
   FDesigner := nil;
 end;
 
+{ a node of Data under Parent: made (the tree is being made), or - SyncTexts - the node there in the
+  walk's order, its text set when it changed; nil when that node is not Data's under Parent (the walk
+  stops: the tree is made again) }
+function TObjTreeView.PutNode(Parent: TTreeNode; Data: Pointer; const Text: string; Icon: TSdIcon): TTreeNode;
+begin
+  if not FSync then
+  begin
+    Result := Tree.Items.AddChild(Parent, Text);
+    SetTreeIcon(Result, Icon);
+    Result.Data := Data;
+    Exit;
+  end;
+  Result := FSyncNode;
+  if not FSyncOk or (Result = nil) or (Result.Data <> Data) or (Result.Parent <> Parent) then
+  begin
+    FSyncOk := False;
+    Result := nil;
+    Exit;
+  end;
+  if Result.Text <> Text then Result.Text := Text;
+  FSyncNode := Result.GetNext;
+end;
+
 procedure TObjTreeView.AddCollections(Parent: TTreeNode; C: TComponent);
 var
   Count, I, J: Integer;
   Props: PPropList;
   Obj: TObject;
-  N, M: TTreeNode;
+  N: TTreeNode;
   Col: TCollection;
 begin
   Count := GetPropList(C.ClassInfo, [tkClass], nil);
@@ -111,15 +144,10 @@ begin
       Obj := GetObjectProp(C, Props^[I]);
       if not (Obj is TCollection) then Continue;
       Col := TCollection(Obj);
-      N := Tree.Items.AddChild(Parent, Props^[I]^.Name);
-      SetTreeIcon(N, iiCollection);
-      N.Data := Col;
+      N := PutNode(Parent, Col, Props^[I]^.Name, iiCollection);
+      if N = nil then Exit;
       for J := 0 to Col.Count - 1 do
-      begin
-        M := Tree.Items.AddChild(N, Format('%d - %s', [J, Col.Items[J].DisplayName]));
-        SetTreeIcon(M, iiItem);
-        M.Data := Col.Items[J];
-      end;
+        if PutNode(N, Col.Items[J], Format('%d - %s', [J, Col.Items[J].DisplayName]), iiItem) = nil then Exit;
     end;
   finally
     FreeMem(Props);
@@ -133,18 +161,19 @@ var
   Root: TComponent;
   MI: TMenuItem;
   Icon: TSdIcon;
+  Text: string;
 begin
   Root := FDesigner.Root;
-  N := Tree.Items.AddChild(Parent, C.Name);
   if C = Root then Icon := iiForm
   else if C is TControl then Icon := iiControl
   else if C is TMenuItem then Icon := iiItem
   else Icon := iiNonVisual;
-  SetTreeIcon(N, Icon);
-  N.Data := C;
+  Text := C.Name;
+  if (C is TMenuItem) and (TMenuItem(C).Caption <> '') then Text := C.Name + '  ' + TMenuItem(C).Caption;
+  N := PutNode(Parent, C, Text, Icon);
+  if N = nil then Exit;
   if C is TMenuItem then
   begin
-    if TMenuItem(C).Caption <> '' then N.Text := C.Name + '  ' + TMenuItem(C).Caption;
     for I := 0 to TMenuItem(C).Count - 1 do AddComponentNodes(N, TMenuItem(C).Items[I]);
     Exit;
   end;
@@ -278,6 +307,23 @@ begin
     Open.Free;
   end;
   SyncSelection;
+end;
+
+function TObjTreeView.SyncTexts: Boolean;
+begin
+  Result := False;
+  if FStale or (FDesigner = nil) or (FDesigner.Root = nil) or (Tree.Items.Count = 0) then Exit;
+  IndexChildren(FDesigner.Root);
+  FSync := True;
+  FSyncOk := True;
+  FSyncNode := Tree.Items.GetFirstNode;
+  try
+    AddComponentNodes(nil, FDesigner.Root);
+    Result := FSyncOk and (FSyncNode = nil);
+  finally
+    FSync := False;
+    FSyncNode := nil;
+  end;
 end;
 
 function TObjTreeView.FindData(Data: Pointer): TTreeNode;

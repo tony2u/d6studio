@@ -17,7 +17,7 @@ unit SdCIEngine;
 interface
 
 uses
-  Windows, SysUtils, Classes, SdPasLex, SdPasParser;
+  Windows, SysUtils, Classes, SdPasLex, SdPasParser, SdHash;
 
 type
   TEngGetSource = function(const FileName: string; var Source: string): Boolean of object;
@@ -30,10 +30,14 @@ type
   TCIReadFileFunc = function(const FileName: string): string;
   TCIFileAgeFunc = function(const FileName: string): Integer;
 
+  { a folder's Pascal units, kept until the folder's last write time changes (a file added, removed or renamed
+    in it): looked at again at most every DirCheckMs, listed again when its time differs or DirRelistMs passed }
   TDirIndex = class
   public
     Files: TStringList;     // sorted base names (case-insensitive)
-    Tick: Cardinal;
+    Tick: Cardinal;         // when the folder's time was last looked at
+    Listed: Cardinal;       // when it was listed
+    Stamp: Int64;           // its last write time then (-1: none, -2: list it again at the next look)
     destructor Destroy; override;
   end;
 
@@ -46,9 +50,22 @@ type
   TCIEngine = class
   private
     FUnits: TStringList;
+    { the parse caches by the defines their units were parsed with (the defines' text), the one in use - FUnits -
+      first; Objects: TUnitSet. A change of the defines takes the set parsed with the new ones, or a new set,
+      instead of parsing every unit again: two projects of a group with other conditionals each keep theirs while
+      both are used - MaxUnitSets at most, one not used for UnitSetIdleMs freed (TrimUnitSets) }
+    FUnitSets: TStringList;
     FDirs: TStringList;
+    FListGen: Integer;          // how often a folder's listing changed (DirIndex)
     FPathDirs: TStringList;
     FPathValid: Boolean;
+    { the units of the path's folders by name - the first folder's that has one, as FindUnitFor walks them -, made
+      again when a folder's listing changed (FListGen) or the path did; Objects: the index + 1 of the unit's file
+      in FPathFiles. The folders' times are looked at every DirCheckMs (FPathMapTick) }
+    FPathMap: TTextMap;
+    FPathFiles: TStringList;
+    FPathMapGen: Integer;
+    FPathMapTick: Cardinal;
     FBuiltin: TUnitInfo;
     FSystem: TUnitInfo;
     FSystemGen: Integer;
@@ -61,6 +78,10 @@ type
     procedure UnitFilesChanging(Sender: TObject);
     function FindUnitFor(const UnitName, FromFile: string; FromU: TUnitInfo): string;
     function DirIndex(const ADir: string): TDirIndex;
+    function PathFile(const UnitName: string): string;
+    procedure FreeUnits(List: TStringList);
+    procedure FreeUnitSet(Index: Integer);
+    procedure TrimUnitSets;
     procedure DoParse(U: TUnitInfo; const S: string; Full, CanTruncate: Boolean);
     procedure BuildPathDirs;
     function IsRootType(D: TTypeDesc): Boolean;
@@ -92,7 +113,13 @@ type
     { a used unit: only its interface is parsed (the current unit comes through LoadCurrent) }
     function LoadFile(const FileName: string): TUnitInfo;
     function LoadCurrent(const FileName, Source: string): TUnitInfo;
+    { a file's text from disk parsed whole - its implementation too -, again only when the file's age changed: kept
+      as a file's, which LoadFile takes as it is (not as an open file's text, which it reads again); nil when it
+      cannot be read }
+    function LoadFileWhole(const FileName: string): TUnitInfo;
     function UnitByName(const Name: string; FromUnit: TUnitInfo): TUnitInfo;
+    { how often a folder's listing changed (a unit added, removed or renamed in a folder looked at) }
+    property ListGen: Integer read FListGen;
     function SystemUnit: TUnitInfo;
     { SysInit, in every unit's scope after System as the compiler puts it there; nil: not found }
     function SysInitUnit: TUnitInfo;
@@ -288,6 +315,34 @@ begin
   end;
 end;
 
+const
+  DirCheckMs = 5000;            // a folder's last write time looked at again after this
+  DirRelistMs = 300000;         // ... and the folder listed again after this whatever its time (FAT keeps none)
+  MaxUnitSets = 2;              // parse caches kept: the one in use and the last other defines' (FUnitSets) ...
+  UnitSetIdleMs = 180000;       // ... which goes when not used for this long
+  ReadAttributesAccess = $0080; // FILE_READ_ATTRIBUTES: a folder opened for its times alone
+
+{ a folder's last write time (UTC, 100 ns) - a link's (symbolic, junction) target's -; -1 when it cannot be read }
+function FolderTime(const ADir: string): Int64;
+var
+  H: THandle;
+  T: TFileTime;
+begin
+  Result := -1;
+  H := CreateFile(PChar(ADir), ReadAttributesAccess, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil,
+    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+  if H = INVALID_HANDLE_VALUE then Exit;
+  try
+    if GetFileTime(H, nil, nil, @T) then
+    begin
+      Int64Rec(Result).Lo := T.dwLowDateTime;
+      Int64Rec(Result).Hi := T.dwHighDateTime;
+    end;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
 { TDirIndex }
 
 destructor TDirIndex.Destroy;
@@ -296,13 +351,47 @@ begin
   inherited Destroy;
 end;
 
+type
+  { a parse cache (TCIEngine.FUnitSets): the units, sorted by their full names in upper case (GetEntry), and when it
+    was last the one in use }
+  TUnitSet = class
+  public
+    Units: TStringList;
+    LastUsed: Cardinal;
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
+constructor TUnitSet.Create;
+begin
+  inherited Create;
+  Units := TStringList.Create;
+  Units.Sorted := True;
+end;
+
+destructor TUnitSet.Destroy;
+var
+  I: Integer;
+begin
+  for I := 0 to Units.Count - 1 do
+    Units.Objects[I].Free;
+  Units.Free;
+  inherited Destroy;
+end;
+
 { TCIEngine }
 
 constructor TCIEngine.Create;
+var
+  S: TUnitSet;
 begin
   inherited Create;
-  FUnits := TStringList.Create;
-  FUnits.Sorted := True;
+  S := TUnitSet.Create;
+  FUnits := S.Units;
+  FUnitSets := TStringList.Create;
+  FUnitSets.CaseSensitive := True;
+  FUnitSets.AddObject('', S);
+  FPathFiles := TStringList.Create;
   FDirs := TStringList.Create;
   FDirs.Sorted := True;
   FPathDirs := TStringList.Create;
@@ -322,8 +411,11 @@ destructor TCIEngine.Destroy;
 begin
   ClearCache;
   FBuiltin.Free;
-  FUnits.Free;
+  FUnitSets.Objects[0].Free;
+  FUnitSets.Free;
   FDirs.Free;
+  FPathMap.Free;
+  FPathFiles.Free;
   FPathDirs.Free;
   SearchPath.Free;
   Defines.Free;
@@ -380,15 +472,39 @@ begin
     Gen := 2;
   end;
   CurUnit := nil;
+  TrimUnitSets;
 end;
 
-procedure TCIEngine.ClearCache;
+procedure TCIEngine.FreeUnits(List: TStringList);
 var
   I: Integer;
 begin
-  for I := 0 to FUnits.Count - 1 do
-    FUnits.Objects[I].Free;
-  FUnits.Clear;
+  for I := 0 to List.Count - 1 do
+    List.Objects[I].Free;
+  List.Clear;
+end;
+
+{ parse cache Index (not the one in use) freed }
+procedure TCIEngine.FreeUnitSet(Index: Integer);
+begin
+  FUnitSets.Objects[Index].Free;
+  FUnitSets.Delete(Index);
+end;
+
+{ the parse caches of other defines not used for UnitSetIdleMs go }
+procedure TCIEngine.TrimUnitSets;
+var
+  I: Integer;
+begin
+  for I := FUnitSets.Count - 1 downto 1 do
+    if GetTickCount - TUnitSet(FUnitSets.Objects[I]).LastUsed >= UnitSetIdleMs then FreeUnitSet(I);
+end;
+
+{ every parse cache emptied - the other defines' sets go -, the folders listed again when asked for }
+procedure TCIEngine.ClearCache;
+begin
+  while FUnitSets.Count > 1 do FreeUnitSet(FUnitSets.Count - 1);
+  FreeUnits(FUnits);
   ClearDirs;
   FSystem := nil;
   FSystemGen := 0;
@@ -398,12 +514,12 @@ begin
   FPathValid := False;
 end;
 
+{ the folders' listings stay: each is a folder's, kept while the folder's time stays the same (DirIndex) }
 procedure TCIEngine.PathChanged;
 var
   I: Integer;
 begin
   FPathValid := False;
-  ClearDirs;
   FreeAndNil(FUnitIndex);
   // unit name -> file bindings may change: force re-resolution (cheap)
   for I := 0 to FUnits.Count - 1 do
@@ -412,25 +528,61 @@ begin
   FSysInitGen := 0;
 end;
 
+{ the parse cache of the defines now: the set parsed with them before, else a new one; a set over MaxUnitSets
+  goes, the least recently used first. A set taken back resolves its units' uses again on the path as it is now,
+  and checks every unit's text again (LoadFile) }
 procedure TCIEngine.DefinesChanged;
 var
-  I: Integer;
+  I, K: Integer;
+  Key: string;
+  S: TUnitSet;
 begin
+  Key := Defines.Text;
+  K := FUnitSets.IndexOf(Key);
+  if K = 0 then Exit;
+  TUnitSet(FUnitSets.Objects[0]).LastUsed := GetTickCount;
+  if K > 0 then
+  begin
+    S := TUnitSet(FUnitSets.Objects[K]);
+    FUnitSets.Delete(K);
+  end
+  else
+    S := TUnitSet.Create;
+  FUnitSets.InsertObject(0, Key, S);
+  FUnits := S.Units;
+  while FUnitSets.Count > MaxUnitSets do FreeUnitSet(FUnitSets.Count - 1);
   for I := 0 to FUnits.Count - 1 do
-    TUnitInfo(FUnits.Objects[I]).Loaded := False;
+    TUnitInfo(FUnits.Objects[I]).UnitsGen := 0;
+  FSystem := nil;
+  FSystemGen := 0;
+  FSysInit := nil;
+  FSysInitGen := 0;
+  CurUnit := nil;
 end;
 
+{ a file saved: read again by every parse cache, its folder listed again at the next look }
 procedure TCIEngine.InvalidateFile(const FileName: string);
 var
-  I: Integer;
-  D: string;
+  I, K: Integer;
+  D, Key: string;
+  DI: TDirIndex;
+  L: TStringList;
 begin
-  if FUnits.Find(AnsiUpperCase(NormFileName(FileName)), I) then
-    TUnitInfo(FUnits.Objects[I]).FileAgeStamp := -2;
+  Key := AnsiUpperCase(NormFileName(FileName));
+  for K := 0 to FUnitSets.Count - 1 do
+  begin
+    L := TUnitSet(FUnitSets.Objects[K]).Units;
+    if L.Find(Key, I) then TUnitInfo(L.Objects[I]).FileAgeStamp := -2;
+  end;
   // a new file may have appeared in that directory
   D := AnsiUpperCase(ExcludeTrailingPathDelimiter(ExtractFilePath(NormFileName(FileName))));
   if FDirs.Find(D, I) then
-    TDirIndex(FDirs.Objects[I]).Tick := GetTickCount - 100000;
+  begin
+    DI := TDirIndex(FDirs.Objects[I]);
+    DI.Tick := GetTickCount - 100000;
+    DI.Stamp := -2;
+    FPathMapTick := DI.Tick;
+  end;
 end;
 
 { a name ExpandFileName must not touch: '<untitled>' and the like, and the marked names
@@ -523,40 +675,101 @@ begin
     end;
   end;
   FPathValid := True;
+  FreeAndNil(FPathMap);
 end;
 
+{ a folder's units: listed the first time, again when its time changed (a folder that is still not there keeps its
+  empty listing) or DirRelistMs passed; a listing that changed changes FListGen. A listing that failed for another
+  reason than no such file or folder (access denied, a network error) is not trusted: listed again at the next look }
 function TCIEngine.DirIndex(const ADir: string): TDirIndex;
 var
   Key: string;
-  I: Integer;
+  I, R: Integer;
   SR: TSearchRec;
   Tick: Cardinal;
+  Stamp: Int64;
+  L: TStringList;
+  Known: Boolean;
 begin
   Key := AnsiUpperCase(ADir);
   Tick := GetTickCount;
-  if FDirs.Find(Key, I) then
+  Known := FDirs.Find(Key, I);
+  if Known then
   begin
     Result := TDirIndex(FDirs.Objects[I]);
-    if Tick - Result.Tick < 5000 then Exit;
-    Result.Files.Clear;
+    if Tick - Result.Tick < DirCheckMs then Exit;
+    Result.Tick := Tick;
+    Stamp := FolderTime(ADir);
+    if (Stamp = Result.Stamp) and (Tick - Result.Listed < DirRelistMs) then Exit;
   end
   else
   begin
     Result := TDirIndex.Create;
     Result.Files := TStringList.Create;
+    Result.Files.Sorted := True;
     FDirs.AddObject(Key, Result);
+    Stamp := FolderTime(ADir);
   end;
-  Result.Files.Sorted := False;
-  if FindFirst(ADir + '\*.pas', faAnyFile and not faDirectory, SR) = 0 then
+  { the time before the listing: a file that comes meanwhile changes it again, and the folder is listed once more }
+  Result.Stamp := Stamp;
+  Result.Listed := Tick;
+  Result.Tick := Tick;
+  L := TStringList.Create;
+  R := FindFirst(ADir + '\*.pas', faAnyFile and not faDirectory, SR);
+  if R = 0 then
   begin
     repeat
       if SameText(ExtractFileExt(SR.Name), '.pas') then
-        Result.Files.Add(ChangeFileExt(SR.Name, ''));
-    until FindNext(SR) <> 0;
+        L.Add(ChangeFileExt(SR.Name, ''));
+      R := FindNext(SR);
+    until R <> 0;
     SysUtils.FindClose(SR);
   end;
-  Result.Files.Sorted := True;
-  Result.Tick := Tick;
+  L.Sorted := True;
+  if (R <> ERROR_FILE_NOT_FOUND) and (R <> ERROR_NO_MORE_FILES) and (R <> ERROR_PATH_NOT_FOUND) then
+    Result.Stamp := -2;
+  { a failed listing of a folder listed before: what it had stays }
+  if Known and ((Result.Stamp = -2) or L.Equals(Result.Files)) then
+    L.Free
+  else
+  begin
+    Result.Files.Free;
+    Result.Files := L;
+    if Known then Inc(FListGen);
+  end;
+end;
+
+{ the file of unit UnitName in the first folder of the path that has one ('' none): the path's map, its folders'
+  times looked at again after DirCheckMs (a folder that changed is listed again); made again whenever a listing
+  changed since it was made, also by another look at a folder (GetUnitNames, the file's own folder) }
+function TCIEngine.PathFile(const UnitName: string): string;
+var
+  I, J: Integer;
+  Tick: Cardinal;
+  DI: TDirIndex;
+  Obj: TObject;
+begin
+  if not FPathValid then BuildPathDirs;
+  Tick := GetTickCount;
+  if (FPathMap = nil) or (Tick - FPathMapTick >= DirCheckMs) then
+  begin
+    for I := 0 to FPathDirs.Count - 1 do DirIndex(FPathDirs[I]);
+    FPathMapTick := Tick;
+  end;
+  if (FPathMap = nil) or (FPathMapGen <> FListGen) then
+  begin
+    if FPathMap = nil then FPathMap := TTextMap.Create(1024) else FPathMap.Clear;
+    FPathFiles.Clear;
+    for I := 0 to FPathDirs.Count - 1 do
+    begin
+      DI := DirIndex(FPathDirs[I]);
+      for J := 0 to DI.Files.Count - 1 do
+        if not FPathMap.Has(DI.Files[J]) then
+          FPathMap.Add(DI.Files[J], TObject(FPathFiles.Add(FPathDirs[I] + '\' + DI.Files[J] + '.pas') + 1));
+    end;
+    FPathMapGen := FListGen;
+  end;
+  if FPathMap.Find(UnitName, Obj) then Result := FPathFiles[Integer(Obj) - 1] else Result := '';
 end;
 
 function TCIEngine.FindUnitFile(const UnitName, FromFile: string): string;
@@ -632,16 +845,7 @@ begin
       end;
     end;
   end;
-  if not FPathValid then BuildPathDirs;
-  for I := 0 to FPathDirs.Count - 1 do
-  begin
-    DI := DirIndex(FPathDirs[I]);
-    if DI.Files.Find(UnitName, J) then
-    begin
-      Result := FPathDirs[I] + '\' + DI.Files[J] + '.pas';
-      Exit;
-    end;
-  end;
+  Result := PathFile(UnitName);
 end;
 
 procedure TCIEngine.GetUnitNames(List: TStrings; const FromFile: string);
@@ -779,6 +983,28 @@ begin
   U.FromIDE := True;
   U.CheckGen := Gen;
   Result := U;
+end;
+
+function TCIEngine.LoadFileWhole(const FileName: string): TUnitInfo;
+var
+  U: TUnitInfo;
+  S: string;
+  Age: Integer;
+begin
+  Result := nil;
+  U := GetEntry(FileName);
+  Age := FileAgeOf(U.FileName);
+  if U.Loaded and U.FullParsed and not U.FromIDE and (Age <> -1) and (Age = U.FileAgeStamp) then
+    Result := U
+  else if (Age <> -1) and ReadSource(U.FileName, S) then
+  begin
+    DoParse(U, S, True, False);
+    U.FromIDE := False;
+    U.FileAgeStamp := Age;
+    U.Loaded := True;
+    Result := U;
+  end;
+  if Result <> nil then Result.CheckGen := Gen;
 end;
 
 function TCIEngine.SystemUnit: TUnitInfo;

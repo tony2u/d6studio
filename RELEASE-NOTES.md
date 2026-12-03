@@ -14,6 +14,61 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.1.0] - 2026-12-03
+
+### Changed
+
+- **IDE**: Much faster with large projects. With a project of hundreds of units, Code Lens no longer keeps the
+  processor busy for minutes after a unit is opened or edited, and finding a file among the project's units no longer
+  slows down as the project grows (the Project Manager, the File Explorer, the To-Do List, Find in Files, the Browser).
+  In a unit of tens of thousands of lines, Error Insight, unused code, the inspections, Code Lens, spelling and the
+  parameter hint do far less work after each pause in typing, and switching to another page no longer checks it
+  again when the other pages changed only inside routines. A compile reads only the units that changed since the
+  last one, and units converted for the compiler (a character beyond ASCII in a comment, with the UTF-8 code page)
+  are no longer compiled again every time.
+  The form designer handles forms of thousands of components faster: pasting, deleting, moving and aligning many at
+  once, undo, and the zoomed view.
+  Long lists stay quick: expanding or collapsing all of a project's Metrics, the To-Do List of a large project,
+  the Window menu with many files open; and the IDE does less work while idle. In a project group, switching to a
+  file of another project keeps what code insight knows of each project, a desktop of many files opens faster, and
+  completion no longer gathers the names of the units on the paths again at every popup.
+- **Demos**: The OTA demo's self-test ticks a To-Do item as a user does, with Space on its row of the To-Do List.
+- **RTL/VCL**: Faster string and memory routines. `Move`, `FillChar`, `Pos`, `CompareStr`, `CompareText`, `SameText`,
+  `UpperCase`, `LowerCase`, `StrLen`, `StrCopy`, `StrComp` and `StrIComp` are the Fastcode project's routines, as in
+  Delphi 2006 and later, chosen for the processor when the program starts: several times faster for short strings
+  and blocks, with the RTL's results. `IntToStr` gains from the faster `Move`. A control finds the handler of a
+  message, and a dynamic method its code, about four times faster, and records with strings and interfaces are
+  finalized faster.
+- **Form designer**: A form zoomed in between whole multiples (110 %, 125 %, 150 % ...) looks sharp: its controls'
+  edges and text are no longer blurred, only the pixels where two of the form's meet are mixed. It also paints
+  faster at those zooms. Over the form, data module or frame the mouse pointer is zoomed with it, in and out, and
+  changes size at once when the zoom changes; a busy pointer keeps its size.
+
+### Fixed
+
+- **IDE**: A right click on a row of a list - the Error List, Messages, Call Stack, Message Hints, the Event Log,
+  an expert's messages - chooses that row, so that the menu's commands act on it.
+- **IDE**: Lists such as the To-Do List, Breakpoints and Watches no longer draw a dotted rectangle round the chosen
+  row, nor a highlight under the pointer: the selection alone shows the chosen row, as in the trees.
+- **IDE**: The Components view chooses the first component of its list at start-up; until now it could choose one
+  further down, the first of the packages loaded before the main window.
+- **RTL/VCL**: `Abort` raises `EAbort` also when it is called from code that keeps data in the `EBP` register, where
+  it raised an access violation; elsewhere it gave the exception the address of the caller's caller.
+- **RTL/VCL**: A DLL with the VCL linked in no longer leaves executable memory behind each time it is unloaded.
+- **RTL/VCL**: An edit, memo or combo box without a `PopupMenu` shows its own context menu (Undo, Cut, Copy, Paste
+  ...) instead of the `PopupMenu` of a parent. `Controls.NativeContextMenus := False` gives Delphi 6's behaviour; a
+  grid's in-place editor still shows the grid's menu.
+- **RTL/VCL**: A program no longer registers a window message of its own at each start, which Windows kept until the
+  user logged off: a long session with many program starts could run out of them, and windows could no longer be
+  created.
+- **RTL/VCL**: A program without `Application.Run`, such as a DLL, that shows hints no longer freezes when a hint is
+  cancelled.
+- **RTL/VCL**: An MDI child's active control gets the focus back when the child is activated again.
+- **RTL/VCL**: String, draw and DB grids no longer flicker: they no longer erase their background before painting it.
+- **RTL/VCL**: `TDateTimePicker.Checked` turns False when the user clears the check box (Windows Vista and later).
+- **RTL/VCL**: Destroying a `TActionList` that owns an action with free notifications no longer reads the action list
+  it has already freed.
+
 ## [1.6.0.0] - 2026-12-02
 
 ### Added
@@ -1236,8 +1291,9 @@ The first release.
   its settings. It also installs Microsoft's WinHelp viewer, which shows Delphi 6's help on
   Windows 10 and 11.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...HEAD
 [1.5.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.4.0.0...v1.5.0.0
+[1.6.1.0]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...v1.6.1.0
 [1.6.0.0]: https://github.com/tony2u/d6studio/compare/v1.5.0.0...v1.6.0.0
 [1.4.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.3.0.0...v1.4.0.0
 [1.3.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.1.0...v1.3.0.0

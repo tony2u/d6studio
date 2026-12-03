@@ -140,8 +140,10 @@ type
     FItemHeight: Integer;         // the tabs' height as comctl32 makes them (0: not measured yet)
     FRowInset: Integer;           // where comctl32 begins a row of tabs, from the control's left (FitRowHeight)
     FOnMove: TSdTabMoveEvent;
+    FKeyboardIn: Boolean;
     function BoxOf(Index: Integer; out R: TRect): Boolean;
     procedure SetHotTab(Value: Integer);
+    procedure SetKeyboardIn(Value: Boolean);
     procedure DragTo(Index: Integer);
     procedure EndPress;
     procedure PressCancelled(Sender: TObject);
@@ -172,6 +174,9 @@ type
       FitRowHeight - not scrolled then -; 0 before: what holds the control may let it start that
       far left of its own edge, so that the first tab lines up with the pages below }
     property RowInset: Integer read FRowInset;
+    { the keyboard is in the pages the tabs choose: the chosen tab in UIFocusColors, else in the
+      window colour as the other strips' chosen tabs }
+    property KeyboardIn: Boolean read FKeyboardIn write SetKeyboardIn;
     function TabTextW(Index: Integer): WideString;
     procedure SetTabTextW(Index: Integer; const W: WideString);
     { a modified file's tab: a green dot where its close box is (others a grey one), the box in its
@@ -727,6 +732,19 @@ begin
   end;
 end;
 
+procedure TSdFileTabs.SetKeyboardIn(Value: Boolean);
+var
+  R: TRect;
+begin
+  if Value = FKeyboardIn then Exit;
+  FKeyboardIn := Value;
+  if HandleAllocated and (TabIndex >= 0) then
+  begin
+    R := TabBand(TabIndex);
+    InvalidateRect(Handle, @R, False);
+  end;
+end;
+
 { the VCL paints the control through PaintWindow also when it has no pages yet }
 procedure TSdFileTabs.WMPaint(var Message: TWMPaint);
 begin
@@ -734,6 +752,10 @@ begin
   inherited;
   ControlState := ControlState - [csCustomPaint];
 end;
+
+const
+  FileTabFocusBack = clWindow;        // the chosen file's tab while the keyboard is in the pages
+  FileTabFocusFore = clWindowText;    // ... its title
 
 { The control's own painting (its themed tabs and frame) is covered: the face colour, the tabs
   on it. Painted into the VCL's buffer (DoubleBuffered: no flicker). }
@@ -743,6 +765,7 @@ var
   R: TRect;
   S, Box: TUIButtonState;
   Saved: Integer;
+  Back, Fore: TColor;
 begin
   UIFill(DC, Rect(0, 0, ClientWidth, ClientHeight), clBtnFace);
   { the scroll arrows lie a little below the row's top: a tab under them would show above and below
@@ -761,7 +784,16 @@ begin
         in its place otherwise, green for a modified file }
       Box := FCloser.State(I);
       if (Box = bsNormal) and (I <> FHotTab) then Box := bsDisabled;
-      UIDrawTab(DC, R, TabTextW(I), S, tsTop, True, Box);
+      { the chosen file's tab in FileTabFocusBack / Fore while the keyboard is in the pages, else
+        the state's }
+      Back := clNone;
+      Fore := clNone;
+      if (S = bsChecked) and FKeyboardIn then
+      begin
+        Back := FileTabFocusBack;
+        Fore := FileTabFocusFore;
+      end;
+      UIDrawTab(DC, R, TabTextW(I), S, tsTop, True, Box, nil, -1, Fore, Back);
       if Box = bsDisabled then UIDrawTabDot(DC, UITabCloseRect(R), TabModified(I));
     end;
   finally

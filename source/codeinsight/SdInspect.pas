@@ -73,6 +73,8 @@ function InspectionsFromText(const Off: string): TInspections;
 function InspectionsText(Enabled: TInspections): string;
 { the warnings of FileName's text Source of the inspections Enabled; nil when code insight cannot read it }
 function Inspect(CI: TCodeInsight; const FileName, Source: string; Enabled: TInspections): TInspectResult;
+{ ... of the text of a snapshot, with its tokens and block structure }
+function InspectIn(Snap: TCISnapshot; Enabled: TInspections): TInspectResult;
 { the inspection whose warning Msg is; False: none }
 function InspectionOf(const Msg: string; out Kind: TInspection): Boolean;
 { the warning's kind has a quick fix (by its message alone: the light bulb) }
@@ -83,7 +85,7 @@ function InspectionFix(const Source: string; const W: TCIError; out Fix: TInspec
 implementation
 
 uses
-  StrUtils;
+  StrUtils, SdHash;
 
 const
   { the warnings' messages, each with one name or text where '%s' is }
@@ -268,8 +270,8 @@ type
     CI: TCodeInsight;
     FileName, Src: string;
     Enabled: TInspections;
-    RT: TRawToks;
-    Bl: TPasBlocks;
+    RT: TRawToks;              // the snapshot's
+    Bl: TPasBlocks;            // the snapshot's
     Res: TInspectResult;
     { the names whose kinds are asked for in one pass (token indexes), and their kinds }
     Asked: TList;
@@ -277,10 +279,17 @@ type
     { the finally and except parts of the try statements: their offsets, from after the word to the end }
     PartStarts, PartEnds: array of Integer;
     PartFinally: array of Boolean;
+    { the line (1-based) of offset LineOfs, where Add counted to last: the next warning's line is counted from
+      there, forward or back }
+    LineOfs, LineNo: Integer;
+    FSeekTok: Integer;         // the token KindOf looks for
     constructor Create;
     destructor Destroy; override;
     procedure Add(Kind: TInspection; Start, Len: Integer; const Msg: string);
     function KindOf(Tok: Integer): TCIKind;
+    function CompareAsked(Index: Integer): Integer;
+    function CompareAskedPair(I, J: Integer): Integer;
+    procedure SwapAsked(I, J: Integer);
     procedure AskKinds;
     function TryPart(I: Integer; out K, EndOfs: Integer): Boolean;
     procedure FindParts;
@@ -303,19 +312,18 @@ constructor TInspector.Create;
 begin
   inherited Create;
   Asked := TList.Create;
+  LineNo := 1;
 end;
 
 destructor TInspector.Destroy;
 begin
   Asked.Free;
-  Bl.Free;
-  RT.Free;
   inherited Destroy;
 end;
 
 procedure TInspector.Add(Kind: TInspection; Start, Len: Integer; const Msg: string);
 var
-  I, Line: Integer;
+  I: Integer;
 begin
   if not (Kind in Enabled) then Exit;
   if Res.Count = Length(Res.Warnings) then
@@ -323,12 +331,20 @@ begin
     SetLength(Res.Warnings, Res.Count * 2 + 16);
     SetLength(Res.Kinds, Length(Res.Warnings));
   end;
-  Line := 1;
-  for I := 1 to Start do
-    if Src[I] = #10 then Inc(Line);
+  { the line: the line breaks between the last warning's place and this one's (the warnings come about in the
+    text's order) }
+  if Start >= LineOfs then
+  begin
+    for I := LineOfs + 1 to Start do
+      if Src[I] = #10 then Inc(LineNo);
+  end
+  else
+    for I := Start + 1 to LineOfs do
+      if Src[I] = #10 then Dec(LineNo);
+  LineOfs := Start;
   Res.Warnings[Res.Count].Start := Start;
   Res.Warnings[Res.Count].Len := Len;
-  Res.Warnings[Res.Count].Line := Line;
+  Res.Warnings[Res.Count].Line := LineNo;
   Res.Warnings[Res.Count].Col := Start - LineStartOf(Src, Start) + 1;
   Res.Warnings[Res.Count].Msg := Msg;
   Res.Kinds[Res.Count] := Kind;
@@ -336,23 +352,23 @@ begin
 end;
 
 { the kinds of the names of Asked, in one pass of code insight (their ends in the text's order) }
+function TInspector.CompareAskedPair(I, J: Integer): Integer;
+begin
+  Result := Integer(Asked[I]) - Integer(Asked[J]);
+end;
+
+procedure TInspector.SwapAsked(I, J: Integer);
+begin
+  Asked.Exchange(I, J);
+end;
+
 procedure TInspector.AskKinds;
 var
   Ends: array of Integer;
-  I, J, T: Integer;
+  I: Integer;
 begin
-  { in the text's order: the tokens' order }
-  for I := 1 to Asked.Count - 1 do
-  begin
-    T := Integer(Asked[I]);
-    J := I - 1;
-    while (J >= 0) and (Integer(Asked[J]) > T) do
-    begin
-      Asked[J + 1] := Asked[J];
-      Dec(J);
-    end;
-    Asked[J + 1] := Pointer(T);
-  end;
+  { in the text's order: the tokens' order (entries alike are one token) }
+  QuickSort(0, Asked.Count - 1, CompareAskedPair, SwapAsked);
   SetLength(Ends, Asked.Count);
   SetLength(AskedKinds, Asked.Count);
   for I := 0 to Asked.Count - 1 do Ends[I] := RT.EndOf(Integer(Asked[I]));
@@ -360,12 +376,19 @@ begin
     for I := 0 to High(AskedKinds) do AskedKinds[I] := ckUnknown;
 end;
 
+function TInspector.CompareAsked(Index: Integer): Integer;
+begin
+  Result := Integer(Asked[Index]) - FSeekTok;
+end;
+
+{ the kind of token Tok, found among Asked by a binary search (AskKinds sorted them) }
 function TInspector.KindOf(Tok: Integer): TCIKind;
 var
   I: Integer;
 begin
-  I := Asked.IndexOf(Pointer(Tok));
-  if I >= 0 then Result := AskedKinds[I] else Result := ckUnknown;
+  FSeekTok := Tok;
+  I := BinaryLast(Asked.Count, CompareAsked);
+  if (I >= 0) and (CompareAsked(I) = 0) then Result := AskedKinds[I] else Result := ckUnknown;
 end;
 
 { the tokens of routine R's body: from its begin (A) to its end (B, excluded); False: it has none, or no end }
@@ -814,7 +837,8 @@ begin
         if RT.IsKw(K, kwRaise) then Raises := True;
         if RT.IsKw(K, kwInherited) then Inherits := True;
         { a call of another constructor of its own - CreateNew, CreateShared -, which calls inherited }
-        if RT.IsIdent(K) and AnsiStartsText('Create', RT.Txt(K)) and not RT.IsSy(K - 1, syDot) and
+        if RT.IsIdent(K) and (RT.T[K].PLen >= 6) and (RT.T[K].Ptr^ in ['C', 'c']) and
+          AnsiStartsText('Create', RT.Txt(K)) and not RT.IsSy(K - 1, syDot) and
           (RT.IsSy(K + 1, syLParen) or RT.IsSy(K + 1, sySemicolon)) then Inherits := True;
       end;
       if IsFunc and not Named and not Raises then
@@ -883,19 +907,33 @@ end;
 
 function Inspect(CI: TCodeInsight; const FileName, Source: string; Enabled: TInspections): TInspectResult;
 var
+  Snap: TCISnapshot;
+begin
+  Result := nil;
+  if (CI = nil) or (Enabled = []) then Exit;
+  Snap := TCISnapshot.Create(CI, FileName, Source);
+  try
+    Result := InspectIn(Snap, Enabled);
+  finally
+    Snap.Free;
+  end;
+end;
+
+function InspectIn(Snap: TCISnapshot; Enabled: TInspections): TInspectResult;
+var
   Ins: TInspector;
   R, A, B, K, J: Integer;
 begin
   Result := nil;
-  if (CI = nil) or (Enabled = []) then Exit;
+  if (Snap = nil) or (Snap.CI = nil) or (Enabled = []) then Exit;
   Ins := TInspector.Create;
   try
-    Ins.CI := CI;
-    Ins.FileName := FileName;
-    Ins.Src := Source;
+    Ins.CI := Snap.CI;
+    Ins.FileName := Snap.FileName;
+    Ins.Src := Snap.Source;
     Ins.Enabled := Enabled;
-    Ins.RT := TRawToks.Create(Source, False);
-    Ins.Bl := TPasBlocks.Create(Source);
+    Ins.RT := Snap.Tokens;
+    Ins.Bl := Snap.Blocks;
     Ins.Res := TInspectResult.Create;
     { the names whose kind decides: an assigned name (a local variable's Create), a raised one, Format }
     for R := 0 to Ins.Bl.RoutineCount - 1 do

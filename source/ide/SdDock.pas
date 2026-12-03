@@ -481,6 +481,8 @@ type
     FHoverTimer: TTimer;
     FHoverPanel: TSdDockPanel;
     FFocusGroup: TSdDockGroup;      // the keyboard is in it: its caption in the active colours
+    FFocusCenter: Boolean;          // the keyboard is in Center
+    FOnFocusChanged: TNotifyEvent;
     FKeepFocus: TWinControl;        // had the keyboard when its view went to another window: Layout gives it back
     function GetArea(Index: Integer): TSdDockArea;
     function GetAreaCount: Integer;
@@ -627,6 +629,9 @@ type
     function InSlide(Wnd: HWND): Boolean;                       // a window of the group that slid out
     procedure FocusChanged;                                     // Screen.OnActiveControlChange
     property FocusGroup: TSdDockGroup read FFocusGroup;
+    property FocusCenter: Boolean read FFocusCenter;              // the keyboard is in Center
+    { FocusGroup or FocusCenter changed }
+    property OnFocusChanged: TNotifyEvent read FOnFocusChanged write FOnFocusChanged;
     procedure Layout;
     procedure Load(Ini: TCustomIniFile; const Section: string);
     procedure Save(Ini: TCustomIniFile; const Section: string);
@@ -2438,26 +2443,38 @@ begin
     end;
 end;
 
-{ The caption of the group the keyboard is in shows the active title colours, the others a
-  quiet grey; called when the focused control changes. Not while Layout runs: hiding the view
-  that has the keyboard takes it away before the view shown next gets it (a click on a tab), and
-  Layout paints at once - the caption would show grey in between. Layout calls it at its end. }
+{ Where the keyboard is: the group whose caption shows the active colours (the others a quiet
+  grey), or Center; OnFocusChanged tells the owner of a change. Called when the focused control
+  changes. Not while Layout runs: hiding the view that has the keyboard takes it away before the
+  view shown next gets it (a click on a tab), and Layout paints at once - the caption would show
+  grey in between. Layout calls it at its end. }
 procedure TSdDock.FocusChanged;
 var
   P: TSdDockPanel;
   G: TSdDockGroup;
+  C: TWinControl;
+  InCenter: Boolean;
 begin
   if FInLayout then Exit;
   G := nil;
-  if Screen.ActiveControl <> nil then
+  InCenter := False;
+  C := Screen.ActiveControl;
+  if C <> nil then
   begin
-    P := PanelOf(Screen.ActiveControl);
-    if P <> nil then G := P.FGroup;
+    P := PanelOf(C);
+    if P <> nil then G := P.FGroup
+    else if FCenter is TWinControl then
+      InCenter := (C = FCenter) or TWinControl(FCenter).ContainsControl(C);
   end;
-  if G = FFocusGroup then Exit;
-  if FFocusGroup <> nil then FFocusGroup.FCaption.Invalidate;
-  FFocusGroup := G;
-  if G <> nil then G.FCaption.Invalidate;
+  if (G = FFocusGroup) and (InCenter = FFocusCenter) then Exit;
+  if G <> FFocusGroup then
+  begin
+    if FFocusGroup <> nil then FFocusGroup.FCaption.Invalidate;
+    FFocusGroup := G;
+    if G <> nil then G.FCaption.Invalidate;
+  end;
+  FFocusCenter := InCenter;
+  if Assigned(FOnFocusChanged) then FOnFocusChanged(Self);
 end;
 
 function TSdDock.PanelOf(C: TComponent): TSdDockPanel;

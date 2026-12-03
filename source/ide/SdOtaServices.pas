@@ -2311,6 +2311,8 @@ type
   TSdMsgListHook = class(TUIWindowHook)
   private
     FMessages: TSdOtaMessages;       // nil: the IDE ends, the list is a plain list again
+    FShow: TObject;                  // the message added last: brought into view after the messages added now
+    FShowPosted: Boolean;            // ... ShowRowMessage is on its way
     function BoxHit(L: TListBox; X, Y: Integer; out Row: Integer): Boolean;
   protected
     procedure Hook(var Message: TMessage); override;
@@ -2371,6 +2373,28 @@ begin
   Result := (X >= BoxX - 2) and (X < BoxX + ExpandBoxSize + 2);
 end;
 
+var
+  ShowRowMessage: UINT;              // TSdMsgListHook: the message added last into view (ShowLater)
+
+{ the row of Obj in L from the last row (-1: no row) }
+function RowFromEnd(L: TListBox; Obj: TObject): Integer;
+begin
+  Result := L.Items.Count - 1;
+  while (Result >= 0) and (L.Items.Objects[Result] <> Obj) do Dec(Result);
+end;
+
+{ row I in view: the list scrolls only when it is not, as far as needed }
+procedure ShowRow(L: TListBox; I: Integer);
+var
+  Rows: Integer;
+begin
+  Rows := 1;
+  if L.ItemHeight > 0 then Rows := L.ClientHeight div L.ItemHeight;
+  if Rows < 1 then Rows := 1;
+  if I < L.TopIndex then L.TopIndex := I
+  else if I >= L.TopIndex + Rows then L.TopIndex := I - Rows + 1;
+end;
+
 procedure TSdMsgListHook.Hook(var Message: TMessage);
 var
   L: TListBox;
@@ -2378,6 +2402,16 @@ var
   M: TSdOtaMessage;
   Key: Word;
 begin
+  if (Message.Msg = ShowRowMessage) and (ShowRowMessage <> 0) then
+  begin
+    { a message that went meanwhile has no row: nothing scrolls }
+    FShowPosted := False;
+    Row := RowFromEnd(TListBox(FControl), FShow);
+    FShow := nil;
+    if Row >= 0 then ShowRow(TListBox(FControl), Row);
+    Exit;
+  end;
+  if Message.Msg = WM_DESTROY then FShowPosted := False;     // a message posted to this window is lost
   if FMessages = nil then
   begin
     FOldProc(Message);
@@ -2697,22 +2731,32 @@ begin
   if FView = nil then Result := nil else Result := FView.Lists[Index];
 end;
 
-{ row I in view: the list scrolls only when it is not, as far as needed }
-procedure ShowRow(L: TListBox; I: Integer);
+{ The list follows the messages added: the one added last is brought into view once the messages
+  added now are in - one scroll for a burst of messages, not one for each (a row's scroll paints) }
+procedure ShowLater(L: TListBox; M: TSdOtaMessage);
 var
-  Rows: Integer;
+  H: TSdMsgListHook;
+  I: Integer;
 begin
-  Rows := 1;
-  if L.ItemHeight > 0 then Rows := L.ClientHeight div L.ItemHeight;
-  if Rows < 1 then Rows := 1;
-  if I < L.TopIndex then L.TopIndex := I
-  else if I >= L.TopIndex + Rows then L.TopIndex := I - Rows + 1;
+  H := TSdMsgListHook(UIFindHook(L, TSdMsgListHook));
+  if (H = nil) or not L.HandleAllocated then
+  begin
+    I := RowFromEnd(L, M);
+    if I >= 0 then ShowRow(L, I);
+    Exit;
+  end;
+  H.FShow := M;
+  if H.FShowPosted then Exit;
+  H.FShowPosted := True;
+  PostMessage(L.Handle, ShowRowMessage, 0, 0);
 end;
 
 { The parent of a message is looked for from the end - of the group's messages and of the list's
   rows -, as it was usually added just before its children: a tree of messages (a parent per file,
   its hits as children) is added in linear time, not in one pass per message over every message
-  and every row (each row's object costs the list box a message). }
+  and every row (each row's object costs the list box a message). A child goes after its parent's
+  last descendant: at the list's end when the last row is its parent's or under it - the children of
+  the parent added last -, else found from the parent's row on. }
 
 { the index of Obj in L from the end (-1: not there) }
 function IndexFromEnd(L: TList; Obj: Pointer): Integer;
@@ -2721,11 +2765,16 @@ begin
   while (Result >= 0) and (L[Result] <> Obj) do Dec(Result);
 end;
 
-{ the row of Obj in L from the last row (-1: no row) }
-function RowFromEnd(L: TListBox; Obj: TObject): Integer;
+{ Obj is M's or a message under M }
+function RowOfTree(Obj: TObject; M: TSdOtaMessage): Boolean;
+var
+  X: TSdOtaMessage;
 begin
-  Result := L.Items.Count - 1;
-  while (Result >= 0) and (L.Items.Objects[Result] <> Obj) do Dec(Result);
+  Result := Obj = M;
+  if Result or not (Obj is TSdOtaMessage) then Exit;
+  X := TSdOtaMessage(Obj).Parent;
+  while (X <> nil) and (X <> M) do X := X.Parent;
+  Result := X <> nil;
 end;
 
 { M into its group and its list: a child after its parent's last descendant, indented }
@@ -2734,7 +2783,7 @@ var
   Grp: TSdOtaMessageGroup;
   GI, I: Integer;
   L: TListBox;
-  P, X: TSdOtaMessage;
+  P: TSdOtaMessage;
   R: TRect;
 begin
   Grp := GroupObj(G);
@@ -2768,24 +2817,18 @@ begin
     Exit;
   end;
   I := -1;
-  if P <> nil then
+  if (P <> nil) and not ((L.Items.Count > 0) and RowOfTree(L.Items.Objects[L.Items.Count - 1], P)) then
   begin
     I := RowFromEnd(L, P);
     if I >= 0 then
     begin
       Inc(I);
-      while I < L.Items.Count do
-      begin
-        if not (L.Items.Objects[I] is TSdOtaMessage) then Break;
-        X := TSdOtaMessage(L.Items.Objects[I]).Parent;
-        while (X <> nil) and (X <> P) do X := X.Parent;
-        if X = nil then Break;
-        Inc(I);
-      end;
+      while (I < L.Items.Count) and RowOfTree(L.Items.Objects[I], P) do Inc(I);
+      if I >= L.Items.Count then I := -1;
     end;
   end;
-  if I < 0 then I := L.Items.AddObject(M.Text, M) else L.Items.InsertObject(I, M.Text, M);
-  ShowRow(L, I);
+  if I < 0 then L.Items.AddObject(M.Text, M) else L.Items.InsertObject(I, M.Text, M);
+  ShowLater(L, M);
 end;
 
 procedure GroupAddedOne(const N: IInterface; Data: Pointer);
@@ -4641,4 +4684,5 @@ initialization
   SciMacroKeyEnd := MacroKeyEndHook;
   SciMacroChar := MacroCharHook;
   PageFileSystemOf := PageFileSystemOfID;
+  ShowRowMessage := RegisterWindowMessage('D6Studio.MessageShowRow');
 end.

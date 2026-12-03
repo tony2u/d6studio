@@ -178,6 +178,7 @@ type
     function Opened(Node: TObject): Boolean; override;
     procedure SetOpened(Node: TObject; Value: Boolean); override;
     procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    function RowName(Node: TObject): string; override;
     procedure SortTree(Col: Integer; Desc: Boolean); override;
     function ColumnHint(Col: Integer): string; override;
     function CellHint(Node: TObject; Col: Integer): string; override;
@@ -323,6 +324,11 @@ begin
     if Value then Tag := Tag or OpenedTag else Tag := Tag and not OpenedTag;
 end;
 
+function TProfTree.RowName(Node: TObject): string;
+begin
+  Result := FView.FProfile.Routines[TProfNode(Node).Routine]^.Name;
+end;
+
 procedure TProfTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
 var
   N: TProfNode;
@@ -332,7 +338,7 @@ var
 begin
   N := TProfNode(Node);
   R := FView.FProfile.Routines[N.Routine];
-  Caption := R^.Name;
+  Caption := RowName(Node);
   if R^.FileName <> '' then Image := IconIndex(iiProcedure) else Image := IconIndex(iiUnit);
   for I := 0 to ModeColumns(FView, Cols) - 1 do Cells.Add(CellText(FView, N, Cols[I]));
 end;
@@ -594,6 +600,7 @@ const
 var
   I: Integer;
   S: string;
+  Cells: TStringList;
 begin
   Result := ModeNames[FMode] + '|';
   if FMode = pfFlame then
@@ -601,12 +608,17 @@ begin
     if FFlame.Focus <> nil then Result := Result + 'focus=' + IntToStr(FFlame.Focus.Routine) + ';';
     Exit;
   end;
-  for I := 0 to ProfList.Items.Count - 1 do
-  begin
-    S := StringOfChar('>', ProfList.Items[I].Indent) + ProfList.Items[I].Caption + '=' +
-      StringReplace(ProfList.Items[I].SubItems.CommaText, '"', '', [rfReplaceAll]);
-    if ProfList.Items[I].Selected then S := S + '*';
-    Result := Result + S + ';';
+  Cells := TStringList.Create;
+  try
+    for I := 0 to FTree.RowCount - 1 do
+    begin
+      S := StringOfChar('>', FTree.RowDepth(I)) + FTree.RowCells(I, Cells) + '=' +
+        StringReplace(Cells.CommaText, '"', '', [rfReplaceAll]);
+      if FTree.RowSelected(I) then S := S + '*';
+      Result := Result + S + ';';
+    end;
+  finally
+    Cells.Free;
   end;
 end;
 

@@ -229,6 +229,10 @@ type
     procedure StartEdit(Key: Char);
     function RowCount: Integer;
     function ShowsDying: Boolean;
+    { a row shows a property of Item; ... the rows taken away (the selected one's name kept for the
+      next Rebuild) }
+    function ShowsItem(Item: TPersistent): Boolean;
+    procedure DropRows;
     function DebugText: string;
     procedure ExpandSelected(Expand: Boolean);   // the inspector's menu: Expand, Collapse
     { the inspector's menu, View and Arrange: the categories of the
@@ -321,6 +325,7 @@ type
     FTabs: TSdTabStrip;               // Properties / Events: the IDE's tabs (SdTabStrip)
     FGrid: TPropGrid;
     FFrameTop: Integer;
+    FRowsDropped: Boolean;            // ItemDeleted took the rows away: StructureChanged makes them again
     procedure SetShown(Value: Integer);
     procedure SetEmptyText(const Value: string);
     procedure SetClassX(Value: Integer);
@@ -344,6 +349,10 @@ type
     procedure SetDesigner(ADesigner: TFormDesigner);
     procedure SelectionChanged;
     procedure StructureChanged;
+    { Item goes: the rows that show it go at once (their property editors would read freed memory) - its
+      designer reports the structure or the selection after the message, and the rows are made again then.
+      True: rows went }
+    function ItemDeleted(Item: TPersistent): Boolean;
     procedure RefreshValues;
     procedure FocusProperty(Key: Char; const PropName: string);
     procedure ShowEvents(Value: Boolean);
@@ -1143,6 +1152,26 @@ begin
   finally
     L.Free;
   end;
+end;
+
+function TPropGrid.ShowsItem(Item: TPersistent): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to FRows.Count - 1 do
+    if (Rows[I].Prop <> nil) and Rows[I].Prop.HasInstance(Item) then Exit;
+  Result := False;
+end;
+
+procedure TPropGrid.DropRows;
+begin
+  if FListVisible then CloseUp(False);
+  if (FSelRow >= 0) and (FSelRow < FRows.Count) and (Rows[FSelRow].Top or IsCategoryRow(FSelRow)) then
+    FSelName[FEvents] := RowPath(FSelRow);
+  FEdit.Visible := False;
+  ClearRows;
+  Invalidate;
 end;
 
 function TPropGrid.DebugText: string;
@@ -3251,6 +3280,7 @@ end;
 procedure TObjectInspector.SelectionChanged;
 begin
   SyncBox;
+  FRowsDropped := False;
   FGrid.Rebuild;
 end;
 
@@ -3259,8 +3289,20 @@ begin
   FillBox;
   SyncBox;
   { the rows of a component that is going (not selected: that rebuilds on its own) go now,
-    before anything reads their values }
-  if FGrid.ShowsDying then FGrid.Rebuild;
+    before anything reads their values; rows ItemDeleted took away come again }
+  if FRowsDropped or FGrid.ShowsDying then
+  begin
+    FRowsDropped := False;
+    FGrid.Rebuild;
+  end;
+end;
+
+function TObjectInspector.ItemDeleted(Item: TPersistent): Boolean;
+begin
+  Result := FGrid.ShowsItem(Item);
+  if not Result then Exit;
+  FGrid.DropRows;
+  FRowsDropped := True;
 end;
 
 procedure TObjectInspector.RefreshValues;

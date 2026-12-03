@@ -167,6 +167,8 @@ type
     procedure Reset;
     procedure HideTip;
     procedure SetColors(const C: TSciMapColors);
+    { the document lines the map shows now (Entire: every line while the text is squeezed); False: it shows none }
+    function ShownLines(out First, Last: Integer): Boolean;
     property Room: Integer read FRoom write SetRoom;
     { the whole text in the map (squeezed when taller than it); False: the rows at their height, the
       box moving over the map's height as a scroll bar's thumb }
@@ -435,6 +437,19 @@ begin
   V.Org := F * V.LineH - BoxTop;
   V.Top := V.Org div V.LineH;
   V.Rows := (V.Org + V.H + V.LineH - 1) div V.LineH - V.Top;
+end;
+
+function TSciMinimap.ShownLines(out First, Last: Integer): Boolean;
+var
+  V: TSciMapView;
+begin
+  First := 0;
+  Last := -1;
+  Result := (FRoom > 0) and FControl.HandleAllocated;
+  if not Result then Exit;
+  ReadView(V);
+  First := Sci(SCI_DOCLINEFROMVISIBLE, V.Top);
+  Last := Sci(SCI_DOCLINEFROMVISIBLE, V.Top + V.Rows);
 end;
 
 { the squeezed map's row at Y pixels from its top: the row at Y / H of the text }

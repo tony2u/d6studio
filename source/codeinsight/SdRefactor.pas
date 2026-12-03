@@ -822,9 +822,7 @@ end;
 
 function ParseText(CI: TCodeInsight; const FileName, Source: string): TUnitInfo;
 begin
-  Result := TUnitInfo.Create;
-  Result.FileName := FileName;
-  ParseSource(Result, Source, False, CI.Defines, nil);
+  Result := ParseUnitText(CI, FileName, Source);
 end;
 
 function CommentStart(const Src: string; Ofs: Integer): Integer;

@@ -113,6 +113,8 @@ To zoom the form:
 
 The zoom is a picture of the form: the form's sizes and positions, and its form file, do not change. Each form has its own zoom, which starts at 100 % whenever the form is opened.
 
+Over the form, data module or frame the mouse pointer is zoomed with it, in and out: the arrows of a grab handle or of the form's edges keep their size relative to the form. Elsewhere in the design view, and for a busy pointer, the pointer keeps its normal size.
+
 @topic snap_lines
 @title Snap lines
 @keywords snap lines; Form Designer, snap lines; aligning controls, snap lines; baselines, snap lines
