@@ -11,6 +11,21 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.4.1] - 2026-12-04
+
+### Changed
+
+- **IDE**
+  - The version resource and *Help ? About* now report **1.6.4.1**. The modernized RTL/VCL, the
+    packages and Setup are the same as 1.6.4.0.
+
+### Fixed
+
+- **IDE**
+  - *File | New | Other*: the icons of the New items page are shown again. The 32 x 32 icon strip
+    (`icons32.bmp`) had not grown with the three icons 1.6.4.0 added, so the dialog showed none of
+    the items' icons.
+
 ## [1.6.4.0] - 2026-12-04
 
 ### Added
@@ -1172,7 +1187,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.4.1...HEAD
+[1.6.4.1]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...v1.6.4.1
 [1.6.4.0]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...v1.6.4.0
 [1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
 [1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.1...v1.6.2.0
