@@ -252,7 +252,7 @@ Project options that D6 Studio applies when it builds a program (each per projec
   option that manifest does not give - the UTF-8 code page with `ModernMan`, for example.
 - D6 Studio puts its manifest into the resource file that `{$R *.res}` links. A project source
   without that line - Delphi 6's console applications have none - gets no manifest, and *Messages*
-  warns at every build; add the line, or `ModernManUtf8` to the uses clause. *File 鈻?New 鈻?Console
+  warns at every build; add the line, or `ModernManUtf8` to the uses clause. *File ▸New ▸Console
   Application* writes it.
 - **Modern program header (DEP, ASLR)** (on by default): after linking, the program is marked as a
   Windows 6.0 program (Delphi 6's linker writes 4.0; 5.1 for Windows XP), DEP compatible,
@@ -272,18 +272,18 @@ IDE, area by area: what is new and what works better.
 - **One main window**: the Object Inspector, Code Explorer, Object TreeView, Project Manager,
   Components, Messages, To-Do List and the debugger views dock in tabbed groups; a group can float.
 - **Delphi 6's Code Explorer**: the unit's classes, routines, types, variables and uses as Delphi 6
-  shows them - its categories, icons, order and bold incomplete items (Environment Options 鈻?  Explorer), typing to search, Enter to jump, New and Rename that write the source; optionally
+  shows them - its categories, icons, order and bold incomplete items (Environment Options ▸  Explorer), typing to search, Enter to jump, New and Rename that write the source; optionally
   synchronized with the editor both ways (*Synchronize with the editor*, off by default).
 - **Form designer** with Borland's real design-time packages and property / component editors,
   visual form inheritance, frames, the Object Repository and component templates, the form
-  positioner, and the Diagram tab. Design packages are installed through Component 鈻?Install
+  positioner, and the Diagram tab. Design packages are installed through Component ▸Install
   Packages.
 - **Object Inspector** in Delphi 6's layout, with categories, value glyphs and Unicode property
   values.
 - **Code editor** (Scintilla): navigation bar, code completion and code parameters, matching and
   typing aids, a minimap beside the scroll bar, sticky scroll, browse history, bookmarks, a macro recorder with a macro
   library, code templates, a source formatter, and file encodings; flow-control words and identifiers of your own list in colours of
-  their own; case, sort and surround commands in Edit 鈻?Line and in a menu that a button by the selection
+  their own; case, sort and surround commands in Edit ▸Line and in a menu that a button by the selection
   opens; file tabs in one row or several. Code insight works on Pascal sources. C/C++, C#, resource scripts, IDL, XML,
   HTML, INI-style files (`.ini`, `.dof`, `.dsk` ...), SQL, batch files and make files (`.bpg`)
   are highlighted in the theme's colours, can be folded and have Toggle Comment. Other files are
@@ -292,11 +292,11 @@ IDE, area by area: what is new and what works better.
   types, routines, properties, fields, variables, local variables, parameters, constants and units
   - a moment after you stop typing or scrolling. A name it does not know keeps the identifier
   colour. Light and Dark colour the kinds; Classic, like Delphi 6, does not. Each kind can also be
-  bold, italic or underlined (Tools 鈻?Editor Options 鈻?Color), as can the kinds of the completion
+  bold, italic or underlined (Tools ▸Editor Options ▸Color), as can the kinds of the completion
   list. `Exit`, `Break`, `Continue`, `Halt`, `Abort`, `raise` and `goto` have a colour of their own (*Flow
-  control*, Tools 鈻?Editor Options 鈻?Highlighting), and so do the identifiers you list there (*Custom
+  control*, Tools ▸Editor Options ▸Highlighting), and so do the identifiers you list there (*Custom
   identifiers*).
-- **Error Insight** (Tools 鈻?Editor Options 鈻?Code Insight, on by default): a second after you stop
+- **Error Insight** (Tools ▸Editor Options ▸Code Insight, on by default): a second after you stop
   typing, the errors of the unit shown are underlined with a wavy line, in Delphi 6's compiler's
   words - syntax errors, undeclared identifiers and members, routines and methods declared without
   an implementation, methods implemented without a declaration or with another heading. Hover over
@@ -313,9 +313,9 @@ IDE, area by area: what is new and what works better.
   close without saving or a reload lets go, a change made by another program, the text before
   Format Project rewrites it. A timeline by day beside the chosen version's differences with the
   text now (inline or side by side, the changed words marked); *Restore Version*, *Restore Change*
-  for one block, the routines each version changed, a search through the versions, labels. Tools 鈻?  Editor Options 鈻?Display 鈻?*Keep file history* turns it off, *Versions kept* (50) sets how many a
+  for one block, the routines each version changed, a search through the versions, labels. Tools ▸  Editor Options ▸Display ▸*Keep file history* turns it off, *Versions kept* (50) sets how many a
   file keeps. It takes the place of Delphi 6's `.~pas` / `.~dfm` backup files.
-- **Colour themes** (Tools 鈻?Editor Options 鈻?Color): Light, Dark and Classic built in, and themes
+- **Colour themes** (Tools ▸Editor Options ▸Color): Light, Dark and Classic built in, and themes
   of your own - every colour of the editor, its margins and highlights, the names by kind, the
   debugger's lines and the completion list, with a live sample; choosing an element shows where it
   is in the sample. Changing a built-in theme makes your own copy of it; themes can be duplicated,
@@ -334,9 +334,9 @@ IDE, area by area: what is new and what works better.
   Debugger (`D6RemoteDebugger.exe`) running there.
 - **Resources and type libraries**: a resource view (bitmaps, icons, cursors, string tables,
   version, manifest), Import Type Library, Import ActiveX Control and the Type Library view.
-- **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools 鈻?Environment
-  Options 鈻?Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 6's own list.
-- **AI assistant** (View 鈻?AI Assistant): a chat in a dockable window that reads, searches, edits
+- **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools ▸Environment
+  Options ▸Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 6's own list.
+- **AI assistant** (View ▸AI Assistant): a chat in a dockable window that reads, searches, edits
   and compiles the code and changes forms through the IDE. It also opens, makes, builds and runs projects and
   debugs their programs with the IDE's debugger. It asks you before every change, build and run. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
@@ -352,6 +352,6 @@ IDE, area by area: what is new and what works better.
   runs Git for Windows' `git.exe`.
 - Both experts are design packages that Setup installs unless they are left out on its Components
   page (`AiHarness.bpl`, `GitExpert.bpl` in Delphi 6's `Projects\Bpl`) and registers with Delphi 6, so both D6 Studio and Delphi 6's own IDE
-  load them (they use only Delphi 6's Tools API); Component 鈻?Install Packages in either IDE turns
+  load them (they use only Delphi 6's Tools API); Component ▸Install Packages in either IDE turns
   them off or removes them for both.
 - **Delphi 6's keyboard defaults** and menus.
