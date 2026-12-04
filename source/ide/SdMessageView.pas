@@ -57,7 +57,29 @@ type
     property OnGroupChange: TNotifyEvent read FOnGroupChange write FOnGroupChange;
   end;
 
+  { a group of Messages of the IDE's own (Tests, SQL): its list made when its first line comes, each line's place a
+    TCompilerMessage of the group's, which OnDblClick shows (the list's Items.Objects) }
+  TSdMessageGroup = class
+  private
+    FView: TSdMessageView;
+    FName: string;
+    FOnDblClick: TNotifyEvent;
+    FList: TListBox;                 // its list of the view (nil: none yet; its place there changes as groups go)
+    FItems: TList;
+  public
+    constructor Create(View: TSdMessageView; const Name: string; OnDblClick: TNotifyEvent);
+    destructor Destroy; override;
+    procedure Clear;
+    { a line, its place FileName and Line ('' / 0: none) }
+    procedure Add(const Text, FileName: string; Line: Integer);
+    { the view shows the group (when it has lines) }
+    procedure Show;
+    function Count: Integer;
+  end;
 implementation
+
+uses
+  SdProject;
 
 const
   BuildGroup = 'Build';
@@ -231,4 +253,53 @@ begin
   end;
 end;
 
+{ ---------------------------------------------------------------- TSdMessageGroup }
+
+constructor TSdMessageGroup.Create(View: TSdMessageView; const Name: string; OnDblClick: TNotifyEvent);
+begin
+  inherited Create;
+  FView := View;
+  FName := Name;
+  FOnDblClick := OnDblClick;
+  FItems := TList.Create;
+end;
+
+destructor TSdMessageGroup.Destroy;
+begin
+  Clear;
+  FItems.Free;
+  inherited;
+end;
+
+procedure TSdMessageGroup.Clear;
+var
+  I: Integer;
+begin
+  if FList <> nil then FList.Items.Clear;
+  for I := 0 to FItems.Count - 1 do TObject(FItems[I]).Free;
+  FItems.Clear;
+end;
+
+procedure TSdMessageGroup.Add(const Text, FileName: string; Line: Integer);
+var
+  M: TCompilerMessage;
+begin
+  if FList = nil then FList := FView.Lists[FView.AddGroup(FName, FOnDblClick)];
+  M := TCompilerMessage.Create;
+  M.FileName := FileName;
+  M.Line := Line;
+  M.Text := Text;
+  FItems.Add(M);
+  FList.Items.AddObject(Text, M);
+end;
+
+procedure TSdMessageGroup.Show;
+begin
+  if FList <> nil then FView.ShowGroup(FView.ListGroup(FList));
+end;
+
+function TSdMessageGroup.Count: Integer;
+begin
+  Result := FItems.Count;
+end;
 end.

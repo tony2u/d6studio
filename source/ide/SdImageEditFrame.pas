@@ -10,12 +10,12 @@
 unit SdImageEditFrame;
 
 { D6 Studio - the image editor of a resource's page in the file area
-  (SdResPage): a bitmap, or the images of an icon or a cursor (the list beside the tools: New
+  (SdResPage): a bitmap, or the images of an icon or a cursor (the list at the left: New
   Image, Delete Image), pixel by pixel - Delphi's Image Editor's tools, Visual Studio's keys.
 
-  * The tools (the palette at the left, two columns, as Delphi's): select, lasso, zoom, colour
+  * The tools (a bar of their own under the page bar): select, lasso, zoom, colour
     picker, eraser, fill, pencil, brush, airbrush, text, line, rectangle, rounded rectangle,
-    ellipse, and for a cursor its hot spot. Under them the tool's options: the width of the
+    ellipse, and for a cursor its hot spot. At its end the tool's options, a drop-down: the width of the
     brush, the eraser, the line, the airbrush and of a shape's outline (1 - 8 pixels); a shape
     outlined, outlined and filled, or filled; a selection opaque or transparent (its pixels of
     the secondary colour show what is under them).
@@ -39,7 +39,7 @@ unit SdImageEditFrame;
     colour edits it (RGB, hex, alpha).
   * Undo / Redo per image (50 steps). The tool, its options, the colours and the text font are
     kept ([Image Editor]).
-  The view, the tool options, the preview and the colour bar are controls of this unit, made in
+  The view, the preview and the colour bar are controls of this unit, made in
   the frame's constructor; the .dfm holds the standard controls. }
 
 interface
@@ -150,20 +150,6 @@ type
     property Floating: TSdImage read FFloat;
   end;
 
-  { the options of the tool: widths, a shape's style, a selection opaque or transparent }
-  TSdToolOptions = class(TSdControl)
-  private
-    FDlg: TImageEditFrame;
-    function ItemRect(Kind, Index: Integer): TRect;
-    function ItemCount(Kind: Integer): Integer;
-  protected
-    procedure PaintBuffer(C: TCanvas); override;
-    procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
-  public
-    constructor Create(AOwner: TComponent); override;
-    function DebugText: string;
-  end;
-
   { the image at its actual size (scaled down when it is larger than the room) on a light and a
     dark ground }
   TSdImagePreview = class(TSdControl)
@@ -186,6 +172,8 @@ type
     FPrimary, FSecondary: Cardinal;   // $AARRGGBB
     FTransparent, FInverted: Boolean; // offered
     FDblPos: TPoint;                  // where the last double click was (DblClick has no position)
+    function PaletteHeight: Integer;
+    function PaletteLeft: Integer;
     function PaletteRight: Integer;
     { the palette's cells; -1 the screen, -2 the screen inverted; -10 - n the colour used n-th
       last; -20 the primary colour, -21 the secondary one }
@@ -212,8 +200,25 @@ type
     TopBar: TToolBar;
     tbDepth: TToolButton;
     tbSep5: TToolButton;
-    ToolPanel: TPanel;
     Tools: TToolBar;
+    tbToolOptions: TToolButton;
+    ToolOptionsMenu: TPopupMenu;
+    miStyleSep: TMenuItem;
+    miSelSep: TMenuItem;
+    aToolOptions: TAction;
+    aWidth1: TAction;
+    aWidth2: TAction;
+    aWidth3: TAction;
+    aWidth4: TAction;
+    aWidth5: TAction;
+    aWidth6: TAction;
+    aWidth7: TAction;
+    aWidth8: TAction;
+    aStyle0: TAction;
+    aStyle1: TAction;
+    aStyle2: TAction;
+    aSel0: TAction;
+    aSel1: TAction;
     lbImages: TListBox;
     BottomPanel: TPanel;
     StatusPanel: TPanel;
@@ -238,6 +243,8 @@ type
     procedure ToolUpdate(Sender: TObject);
     procedure ShapeExecute(Sender: TObject);
     procedure WidthExecute(Sender: TObject);
+    procedure OptionExecute(Sender: TObject);
+    procedure ToolOptionsMenuPopup(Sender: TObject);
     procedure ColorStepExecute(Sender: TObject);
     procedure DepthExecute(Sender: TObject);
     procedure DepthUpdate(Sender: TObject);
@@ -264,7 +271,6 @@ type
     FLoaded: Boolean;            // Load ran: the settings are kept when the editor goes
     FView: TSdPixelView;
     FColors: TSdColorBar;
-    FOptions: TSdToolOptions;
     FPreview: TSdImagePreview;
     function Current: TEditImage;
     procedure ShowImage(Index: Integer);
@@ -1791,138 +1797,6 @@ begin
   BitBlt(Canvas.Handle, 0, 0, W, H, FDibDC, 0, 0, SRCCOPY);
 end;
 
-{ ---------------------------------------------------------------- TSdToolOptions }
-
-const
-  OptWidths = 0;
-  OptStyles = 1;
-  OptSelection = 2;
-  OptRow: array[OptWidths..OptSelection] of Integer = (11, 18, 26);
-
-constructor TSdToolOptions.Create(AOwner: TComponent);
-begin
-  inherited Create(AOwner);
-  Buffered := True;
-  RedrawWhole := True;
-end;
-
-{ what the tool offers: 8 widths, 3 shape styles, opaque / transparent }
-function TSdToolOptions.ItemCount(Kind: Integer): Integer;
-begin
-  Result := 0;
-  if FDlg = nil then Exit;
-  case Kind of
-    OptWidths: if FDlg.FTool in WidthTools then Result := 8;
-    OptStyles: if FDlg.FTool in ShapeTools then Result := 3;
-    OptSelection: if FDlg.FTool in [ptSelect, ptLasso] then Result := 2;
-  end;
-end;
-
-function TSdToolOptions.ItemRect(Kind, Index: Integer): TRect;
-var
-  Y, K: Integer;
-begin
-  Y := 4;
-  for K := OptWidths to Kind - 1 do
-    if ItemCount(K) > 0 then Inc(Y, ItemCount(K) * OptRow[K] + 6);
-  Result := Rect(4, Y + Index * OptRow[Kind], ClientWidth - 4, Y + (Index + 1) * OptRow[Kind]);
-end;
-
-procedure TSdToolOptions.PaintBuffer(C: TCanvas);
-var
-  DC: HDC;
-  K, I, Th, Mid, Bottom: Integer;
-  R, S: TRect;
-  On: Boolean;
-begin
-  DC := C.Handle;
-  UIFill(DC, ClientRect, clWindow);
-  Bottom := 0;
-  for K := OptWidths to OptSelection do
-    if ItemCount(K) > 0 then Bottom := ItemRect(K, ItemCount(K) - 1).Bottom;
-  if Bottom > 0 then UIDrawBorder(DC, Rect(1, 1, ClientWidth - 1, Bottom + 3));
-  for K := OptWidths to OptSelection do
-    for I := 0 to ItemCount(K) - 1 do
-    begin
-      R := ItemRect(K, I);
-      case K of
-        OptWidths: On := FDlg.FWidth = I + 1;
-        OptStyles: On := Ord(FDlg.FStyle) = I;
-      else
-        On := FDlg.FTransparentSel = (I = 1);
-      end;
-      if On then UIFill(DC, R, UISelectionTint(clWindow));
-      case K of
-        OptWidths:
-          begin
-            Th := I + 1;
-            Mid := (R.Top + R.Bottom) div 2;
-            UIFill(DC, Rect(R.Left + 4, Mid - Th div 2, R.Right - 4, Mid - Th div 2 + Th), clWindowText);
-          end;
-        OptStyles:
-          begin
-            { outlined, outlined and filled, filled }
-            S := Rect(R.Left + 6, R.Top + 3, R.Right - 6, R.Bottom - 3);
-            if I <> 0 then UIFill(DC, S, clBtnShadow);
-            if I <> 2 then UIFrame(DC, S, clWindowText);
-          end;
-      else
-        begin
-          { opaque: the selection on its own ground; transparent: on a checkerboard }
-          S := Rect(R.Left + 4, R.Top + 3, R.Right - 4, R.Bottom - 3);
-          UIFill(DC, S, clWindow);
-          if I = 1 then
-            for Mid := 0 to (S.Right - S.Left - 1) div 4 do
-              for Th := 0 to (S.Bottom - S.Top - 1) div 4 do
-                if (Mid + Th) and 1 = 1 then
-                  UIFill(DC, Rect(S.Left + Mid * 4, S.Top + Th * 4, Min(S.Right, S.Left + Mid * 4 + 4),
-                    Min(S.Bottom, S.Top + Th * 4 + 4)), clBtnFace);
-          UIFill(DC, Rect(S.Left + 5, S.Top + 5, S.Right - 5, S.Bottom - 5), clHighlight);
-          UIFrame(DC, S, clBtnShadow);
-        end;
-      end;
-      if On then UIFrame(DC, R, clHighlight);
-    end;
-end;
-
-procedure TSdToolOptions.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-var
-  K, I: Integer;
-begin
-  inherited MouseDown(Button, Shift, X, Y);
-  for K := OptWidths to OptSelection do
-    for I := 0 to ItemCount(K) - 1 do
-      if PtInRect(ItemRect(K, I), Point(X, Y)) then
-      begin
-        case K of
-          OptWidths: FDlg.FWidth := I + 1;
-          OptStyles: FDlg.FStyle := TShapeStyle(I);
-        else
-          FDlg.FTransparentSel := I = 1;
-        end;
-        Invalidate;
-        FDlg.ViewChanged;
-        FDlg.ShowStatus;
-        Exit;
-      end;
-end;
-
-function TSdToolOptions.DebugText: string;
-var
-  K, I: Integer;
-  R: TRect;
-const
-  Names: array[OptWidths..OptSelection] of string = ('width', 'style', 'selection');
-begin
-  Result := '';
-  for K := OptWidths to OptSelection do
-    for I := 0 to ItemCount(K) - 1 do
-    begin
-      R := ItemRect(K, I);
-      Result := Result + Format('%s%d@%d,%d;', [Names[K], I, (R.Left + R.Right) div 2, (R.Top + R.Bottom) div 2]);
-    end;
-end;
-
 { ---------------------------------------------------------------- TSdImagePreview }
 
 constructor TSdImagePreview.Create(AOwner: TComponent);
@@ -2001,26 +1875,44 @@ begin
   Invalidate;
 end;
 
+{ 4 pixels above and below the palette - and the Screen box and the two rows of the colours used last, 36 high }
 function TSdColorBar.NeededHeight: Integer;
 begin
-  Result := Max(42, FRows * FStep + 8);
+  Result := Max(36, 4 + PaletteHeight) + 4;
+end;
+
+{ from the first row's top to the last row's bottom }
+function TSdColorBar.PaletteHeight: Integer;
+begin
+  Result := (FRows - 1) * FStep + FCell;
+end;
+
+{ after the primary and the secondary colour, which are as high as the palette }
+function TSdColorBar.PaletteLeft: Integer;
+begin
+  Result := 6 + PaletteHeight + 14;
 end;
 
 function TSdColorBar.PaletteRight: Integer;
 begin
-  Result := 56 + FCols * FStep;
+  Result := PaletteLeft + FCols * FStep;
 end;
 
 function TSdColorBar.CellRect(Index: Integer): TRect;
+var
+  H, S: Integer;
 begin
+  { the primary and the secondary colour overlap by a third, the two as high as the palette }
+  H := PaletteHeight;
+  S := H * 2 div 3;
   case Index of
-    -20: Result := Bounds(6, 4, 24, 24);
-    -21: Result := Bounds(18, 16, 24, 24);
+    -20: Result := Bounds(6, 4, S, S);
+    -21: Result := Bounds(6 + H - S, 4 + H - S, S, S);
     -2, -1:
       Result := Bounds(PaletteRight + 8 + (-Index - 1) * 50, 4, 46, 32);
   else
     if Index >= 0 then
-      Result := Bounds(56 + (Index mod FCols) * FStep, 4 + (Index div FCols) * FStep, FCell, FCell)
+      Result := Bounds(PaletteLeft + (Index mod FCols) * FStep, 4 + (Index div FCols) * FStep, FCell, FCell)
     else
     begin
       { the colours used last: two rows of four after the screen and the screen inverted }
@@ -2200,16 +2092,16 @@ begin
   TopBar.Images := IconList;
   Tools.Images := IconList;
   DepthMenu.Images := IconList;
+  ToolOptionsMenu.Images := IconList;
   UIPrepareFrame(Self);
+  { the drawing tools: a second bar under the page bar, in its look }
+  UIPageBar(Tools);
   FImages := TList.Create;
   FTextFont := TFont.Create;
   UINoListTracking(lbImages);
   UINoListPadding(lbImages);
-  UIFlatBorder(lbImages);
-  FOptions := TSdToolOptions.Create(Self);
-  FOptions.FDlg := Self;
-  FOptions.Align := alClient;
-  FOptions.Parent := ToolPanel;
+  UISideBorders(lbImages);
+  UITopBorder(BottomPanel, 0);
   FPreview := TSdImagePreview.Create(Self);
   FPreview.FDlg := Self;
   FPreview.Align := alRight;
@@ -2442,7 +2334,6 @@ begin
   end;
   if (FTool <> ptPicker) and (T = ptPicker) then FLastTool := FTool;
   FTool := T;
-  if FOptions <> nil then FOptions.Invalidate;
   ShowStatus;
 end;
 
@@ -2474,8 +2365,56 @@ begin
   else
     FWidth := 1;
   end;
-  FOptions.Invalidate;
   ShowStatus;
+end;
+
+{ the tool's options menu: a width (Tag 1 .. 8), a shape's style (10 + TShapeStyle), the selection opaque (20) or
+  transparent (21) }
+procedure TImageEditFrame.OptionExecute(Sender: TObject);
+var
+  T: Integer;
+begin
+  T := TComponent(Sender).Tag;
+  if T >= 20 then FTransparentSel := T = 21
+  else if T >= 10 then FStyle := TShapeStyle(T - 10)
+  else FWidth := T;
+  ViewChanged;
+  ShowStatus;
+end;
+
+{ what the tool offers - 8 widths, 3 shape styles (a shape: both), opaque or transparent - with the current one
+  checked }
+procedure TImageEditFrame.ToolOptionsMenuPopup(Sender: TObject);
+var
+  I: Integer;
+  A: TAction;
+  W, S, Sel: Boolean;
+begin
+  W := FTool in WidthTools;
+  S := FTool in ShapeTools;
+  Sel := FTool in [ptSelect, ptLasso];
+  for I := 0 to ToolOptionsMenu.Items.Count - 1 do
+  begin
+    A := TAction(ToolOptionsMenu.Items[I].Action);
+    if A = nil then Continue;
+    case A.Tag of
+      1..8:
+        begin
+          A.Visible := W;
+          A.Checked := FWidth = A.Tag;
+        end;
+      10..12:
+        begin
+          A.Visible := S;
+          A.Checked := Ord(FStyle) = A.Tag - 10;
+        end;
+    else
+      A.Visible := Sel;
+      A.Checked := FTransparentSel = (A.Tag = 21);
+    end;
+  end;
+  miStyleSep.Visible := W and S;
+  miSelSep.Visible := Sel and (W or S);
 end;
 
 { the next or the previous colour of the palette as the primary (Tag 1, -1) or the secondary
@@ -2512,7 +2451,6 @@ end;
 procedure TImageEditFrame.CommandExecute(Sender: TObject);
 var
   N: string;
-  P: TPoint;
 begin
   N := TComponent(Sender).Name;
   if N = 'EditUndoCommand' then
@@ -2554,15 +2492,11 @@ begin
   else if N = 'aOpaque' then
   begin
     FTransparentSel := not FTransparentSel;
-    FOptions.Invalidate;
     ViewChanged;
   end
   else if N = 'aResize' then ResizeImage
-  else if N = 'aDepth' then
-  begin
-    P := TopBar.ClientToScreen(Point(tbDepth.Left, tbDepth.Top + tbDepth.Height));
-    DepthMenu.Popup(P.X, P.Y);
-  end
+  else if N = 'aDepth' then UIDropButtonMenu(tbDepth)
+  else if N = 'aToolOptions' then UIDropButtonMenu(tbToolOptions)
   else if N = 'aImport' then ImportPicture
   else if N = 'aZoomIn' then FView.StepZoom(1, Point(FView.ClientWidth div 2, FView.ClientHeight div 2))
   else if N = 'aZoomOut' then FView.StepZoom(-1, Point(FView.ClientWidth div 2, FView.ClientHeight div 2))
@@ -2629,6 +2563,7 @@ begin
   aGrid.Checked := FGrid;
   aPreview.Checked := FShowPreview;
   aOpaque.Checked := not FTransparentSel;
+  aToolOptions.Enabled := FTool in WidthTools + [ptSelect, ptLasso];
   aDeleteImage.Enabled := FImages.Count > 1;
 end;
 
@@ -2695,8 +2630,9 @@ procedure TImageEditFrame.LayoutBottom;
 var
   H: Integer;
 begin
+  { 2 pixels above and below the bar, and the line above the panel }
   H := FColors.NeededHeight;
-  BottomPanel.Height := H + 6 + StatusPanel.Height;
+  BottomPanel.Height := H + 5 + StatusPanel.Height;
   FColors.SetBounds(4, 2, BottomPanel.ClientWidth - 8, H);
 end;
 
@@ -2741,28 +2677,52 @@ end;
 
 procedure TImageEditFrame.lbImagesDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
   State: TOwnerDrawState);
+const
+  Thumb = 32;
 var
   DC: HDC;
-  Img: TSdImage;
+  Img, Pic, Lifted, Small: TSdImage;
   R: TRect;
-  Fore: TColor;
+  Ground, Fore: TColor;
   S: string;
+  Big: Integer;
 begin
   DC := lbImages.Canvas.Handle;
   if odSelected in State then
   begin
-    UIFill(DC, Rect, clHighlight);
+    Ground := clHighlight;
     Fore := clHighlightText;
   end
   else
   begin
-    UIFill(DC, Rect, clWindow);
+    Ground := clWindow;
     Fore := clWindowText;
   end;
+  UIFill(DC, Rect, Ground);
   if (Index < 0) or (Index >= FImages.Count) then Exit;
   Img := TEditImage(FImages[Index]).Image;
-  R := Bounds(Rect.Left + 4, Rect.Top + 4, 32, 32);
-  DrawImage(DC, R, Img, HasMask and (Img.BitCount < 32), CheckGround, 1);
+  R := Bounds(Rect.Left + 4, Rect.Top + 4, Thumb, Thumb);
+  { the image shown with a selection that is lifted - a paste, an import, pixels moved - as it will be put down: the
+    image itself has it only then }
+  Lifted := nil;
+  if (Index = FCurrent) and (FView <> nil) and (FView.Floating <> nil) then Lifted := Composite;
+  if Lifted <> nil then Pic := Lifted else Pic := Img;
+  Small := nil;
+  try
+    { the thumbnail blended onto the row's ground as the icon shows on a window; an image larger than its box
+      averaged down to fit it, its proportions kept (skipping pixels broke thin lines up) }
+    Big := Max(Pic.Width, Pic.Height);
+    if Big > Thumb then
+    begin
+      Small := ScaleImage(Pic, Max(1, (Pic.Width * Thumb + Big div 2) div Big),
+        Max(1, (Pic.Height * Thumb + Big div 2) div Big), True);
+      Pic := Small;
+    end;
+    DrawImage(DC, R, Pic, HasMask and (Pic.BitCount < 32), RGBOf(Ground), 1);
+  finally
+    Small.Free;
+    Lifted.Free;
+  end;
   SelectObject(DC, lbImages.Font.Handle);
   SetBkMode(DC, TRANSPARENT);
   R := Classes.Rect(Rect.Left + 42, Rect.Top + 3, Rect.Right - 2, Rect.Top + 21);
@@ -3303,7 +3263,7 @@ begin
      Ord(FStyle), Ord(FTransparentSel), Ord(FGrid), Ord(FPreview.Visible), FView.Zoom, O.X, O.Y,
      FView.Sel.Left, FView.Sel.Top, FView.Sel.Right, FView.Sel.Bottom, Ord(FView.Floating <> nil),
      Img.HotX, Img.HotY, Current.Steps.UndoCount, Current.Steps.RedoCount, Ord(Current.Modified), H]);
-  Result := Result + FColors.DebugText + '|options=' + FOptions.DebugText + Buttons(TopBar, 'topbar') +
+  Result := Result + FColors.DebugText + Buttons(TopBar, 'topbar') +
     Buttons(Tools, 'tools');
 end;
 

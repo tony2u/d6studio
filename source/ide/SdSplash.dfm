@@ -4,47 +4,36 @@ object SplashForm: TSplashForm
   BorderStyle = bsNone
   Caption = 'D6 Studio'
   ClientHeight = 300
-  ClientWidth = 480
+  ClientWidth = 450
   Color = clWhite
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
-  Font.Name = 'Segoe UI'
+  Font.Name = 'Arial'
   Font.Style = []
   OldCreateOrder = False
+  Position = poDesigned
+  OnCreate = FormCreate
   PixelsPerInch = 96
   TextHeight = 15
-  OnCreate = FormCreate
   object imgSplash: TImage
     Left = 0
     Top = 0
-    Width = 480
+    Width = 450
     Height = 300
   end
-  object lblLine: TLabel
-    Left = 202
-    Top = 147
-    Width = 140
-    Height = 21
-    Caption = 'for Delphi 6'
-    Font.Charset = DEFAULT_CHARSET
-    Font.Color = 6381921
-    Font.Height = -16
-    Font.Name = 'Segoe UI'
-    Font.Style = []
-    ParentFont = False
-    Transparent = True
-  end
   object lblStatus: TLabel
-    Left = 24
-    Top = 271
-    Width = 3
-    Height = 15
+    Left = 200
+    Top = 257
+    Width = 239
+    Height = 14
+    Alignment = taRightJustify
+    AutoSize = False
     Font.Charset = DEFAULT_CHARSET
-    Font.Color = 7237230
-    Font.Height = -12
-    Font.Name = 'Segoe UI'
-    Font.Style = []
+    Font.Color = 12880
+    Font.Height = -11
+    Font.Name = 'Tahoma'
+    Font.Style = [fsBold]
     ParentFont = False
     Transparent = True
   end

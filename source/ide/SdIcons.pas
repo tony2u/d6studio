@@ -144,7 +144,16 @@ type
     { Project | Configuration Manager, the Project Manager's Build Configuration }
     iiBuildConfig,
     { View | Analysis Windows | Diagnostic Tools }
-    iiDiagTools);
+    iiDiagTools,
+    { View | Project Windows | Data Explorer: a connection, connected, its commands; a table }
+    iiDatabase, iiDbConnected, iiDbNew, iiDbEdit, iiDbConnect, iiDbDisconnect, iiDbTable,
+    { the Data Explorer's SQL: run the statement, the script, a new SQL file; Query Results: the next and last page, the view,
+      the first and previous page }
+    iiSqlRunStatement, iiSqlRunScript, iiSqlNewFile, iiPageNext, iiPageLast, iiQueryResults, iiPageFirst, iiPagePrev,
+    { the image editor: the drawing tool's options - width, shape style, selection -, and in their menu the widths 1 - 8
+      pixels, a shape outlined, outlined and filled, filled, a selection opaque, transparent }
+    iiDrawWidth, iiWidth1, iiWidth2, iiWidth3, iiWidth4, iiWidth5, iiWidth6, iiWidth7, iiWidth8, iiShapeOutlined,
+    iiShapeOutlinedFilled, iiShapeFilled, iiSelOpaque, iiSelTransparent);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the

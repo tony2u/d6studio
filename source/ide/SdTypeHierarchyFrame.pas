@@ -105,6 +105,9 @@ function OverrideNote(M: TCIBrowseSym): string;
 
 implementation
 
+uses
+  SdUI;
+
 {$R *.dfm}
 
 function TypeCaption(T: TCIBrowseSym): string;
@@ -437,7 +440,7 @@ const
 begin
   Result := ModeNames[FMode] + '|';
   if FRoot <> nil then Result := Result + FRoot.Name;
-  Result := Result + '|' + TreeText(TypeTree, MaxInt) + '|' + TreeText(MemberTree, MaxInt);
+  Result := Result + '|' + UITreeText(TypeTree, MaxInt) + '|' + UITreeText(MemberTree, MaxInt);
 end;
 
 end.

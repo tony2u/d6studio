@@ -129,22 +129,14 @@ type
     property OnOpenLine: TNotifyEvent read FOnOpenLine write FOnOpenLine;
   end;
 
-{ N and the noun, its plural but for one: "1 change", "3 changes" }
-function CountText(N: Integer; const Noun: string): string;
-
 implementation
 
 uses
-  Math, SdSciDefs, SdHistory;
+  Math, SdSciDefs, SdHistory, SdHash;
 
 const
   Context = 3;                         // unchanged lines shown around a change
 
-function CountText(N: Integer; const Noun: string): string;
-begin
-  Result := IntToStr(N) + ' ' + Noun;
-  if N <> 1 then Result := Result + 's';
-end;
 
 constructor TSdDiffPane.Create(AOwner: TComponent);
 begin

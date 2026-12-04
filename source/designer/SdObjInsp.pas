@@ -380,7 +380,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Math, SdDesignHost, SdCrashLog, SdSettings;
+  Math, SdDesignHost, SdCrashLog, SdSettings, SdHash;
 
 const
   DefaultSplit = 109;
@@ -568,12 +568,6 @@ begin
 end;
 
 { the object of an instance's class property; nil when it has none of the name }
-function PropObject(Instance: TObject; const Name: string): TObject;
-begin
-  Result := nil;
-  if (Instance <> nil) and (GetPropInfo(Instance, Name) <> nil) and (PropType(Instance, Name) = tkClass) then
-    Result := GetObjectProp(Instance, Name);
-end;
 
 { two fonts, or two size constraints, with the same values }
 function SameSample(A, B: TObject): Boolean;

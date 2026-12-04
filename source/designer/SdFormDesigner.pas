@@ -64,13 +64,22 @@ type
       first ancestor first (False: no frame of that class) }
     function FrameDfms(const AClassName: string; Dfms: TStrings): Boolean; virtual;
     { the new handler MethodName calls InstanceMethod of the placed frame InstancePath first
-      (TFormDesigner.ChainCall) }
+      (TFormDesigner.ChainCall); InstancePath '': the ancestor's handler, "inherited;" (CreateMethod) }
     procedure ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData); virtual;
     { the components of List (TComponent; nil: one that went meanwhile, skipped) added / the components
       named Names removed at once - a paste, a delete of many: one change of the unit for all; by default
       ComponentAdded / ComponentRemoved for each }
     procedure ComponentsAdded(List: TList); virtual;
     procedure ComponentsRemoved(Names: TStrings); virtual;
+    { the icon of the program, which a form without an Icon of its own shows in its title bar, as an
+      .ico file's bytes ('': the IDE's own, Application.Icon), and a key that changes when that icon
+      may have changed; by default '' }
+    function ProgramIconKey: string; virtual;
+    function ProgramIcon: string; virtual;
+    { the program the form runs in gets a PE header older than version 6.0: its windows with a fixed
+      border have the narrow frame of earlier versions of Windows (TSdDesignForm.ThinFrame); by
+      default False }
+    function OldProgramHeader: Boolean; virtual;
   end;
 
   { IDE-wide design services (inspector, menus); assigned by the main form }
@@ -112,6 +121,8 @@ type
   { the titles of a design-time menu bar: a rectangle per item of the menu (window coordinates;
     empty for an item that is not shown) }
   TMenuBarRects = array of TRect;
+  { a window's large icon (False) and small icon (True) }
+  TIconPair = array[Boolean] of HICON;
 
   { The root form being designed.  Left/Top are redeclared so that the streaming system and the
     Object Inspector see the designed position while the window itself stays docked. }
@@ -122,6 +133,16 @@ type
     FBarHeight: Integer;                 // height of the design-time menu bar (0 = none)
     FFrameActive: Boolean;
     FHitOrigin: TPoint;                  // the window's screen place at the last hit test (WMNCHitTest)
+    { the program's icon (TSdSourceBridge.ProgramIcon), large and small, read when first needed;
+      FIconKey: the bridge's key when it was read }
+    FProgramIcons: TIconPair;
+    FIconRead: Boolean;
+    FIconKey: string;
+    { the frame is the 3 px one of a fixed border under a program header older than 6.0 (ThinFrameWanted) }
+    FThinFrame: Boolean;
+    function ThinFrameWanted: Boolean;
+    function ProgramIcon(Small: Boolean): HICON;
+    function VclIcon: HICON;
     function OsFrameWanted: Boolean;
     function StageColor: TColor;
     { the frame - PrintDC: a WM_PRINT's (window coordinates), else the window's own }
@@ -150,9 +171,11 @@ type
     procedure CreateParams(var Params: TCreateParams); override;
     procedure WndProc(var Message: TMessage); override;
   public
+    destructor Destroy; override;
     procedure DesignShow;
     procedure UpdateMenuBar;             // after the menu or the selection changed
-    procedure UpdateBorder;              // after BorderStyle or BorderIcons changed
+    procedure UpdateBorder;              // after BorderStyle, BorderIcons or the program's header changed
+    procedure UpdateProgramIcon;         // after the program's icon may have changed (its key)
   published
     property Left: Integer read FDesignLeft write FDesignLeft;
     property Top: Integer read FDesignTop write FDesignTop;
@@ -316,6 +339,8 @@ type
     FNotifyStructure, FNotifySelection: Boolean;  // ... the structure, the selection (PostNotify)
     FFrameChains: TStringList;        // frame class -> its form files (TStrings; nil: no frame of the project)
     FAncestorTexts: TStringList;      // the ancestors' form texts the form was loaded with (FramesChanged)
+    FAncestorMethods: TStringList;    // the root's methods the ancestors' form texts name (MethodFromAncestor)
+    FReadingAncestors: Boolean;       // ReaderFindMethod adds the names it finds to FAncestorMethods
     FPendingFrame: string;            // the frame class the reader asked for last (ReaderFindComponentClass)
     FFrameDepth: Integer;             // frames read inside frames
     FPristine: TStringList;           // frame class -> the frame alone, while a form is written
@@ -445,6 +470,7 @@ type
     function NewModule(const AName: string): TComponent;
     function SplitModule(const DfmText: string; Module: TComponent; var ModuleText: string): string;
     function ModuleLines(All: Boolean): string;
+    function InheritedFrameSize(const Text: string): string;
     procedure MenuEditors;
     procedure ZOrderSelected(Front: Boolean);
     function VerbEditor(Index: Integer; out Comp: IComponentEditor; out Sel: ISelectionEditor;
@@ -561,6 +587,10 @@ type
     procedure ForgetPosted;
     function NeighbourOf(C: TControl; DX, DY: Integer): TControl;
     procedure UpdateHelpers;
+    { a form without an Icon of its own shows the program's icon (TSdSourceBridge.ProgramIcon): again
+      when its key changed; the frame follows the program's header (TSdSourceBridge.OldProgramHeader)
+      again too }
+    procedure UpdateProgramIcon;
     { the form positioner: shown for a form with Show form positioner, the form
       where it opens; PlacePositioner puts it into the lower right corner of the view shown again
       (the surface, or the zoomed view);
@@ -724,7 +754,7 @@ implementation
 
 uses
   StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdDelphiDir, SdEncoding, SdFileNames,
-  SdVclTheme;
+  SdVclTheme, SdResImage;
 
 const
   RawClassName = 'SdDesignHelper';
@@ -1620,8 +1650,33 @@ begin
 end;
 
 procedure TSdDesignForm.WMNCCalcSize(var Message: TWMNCCalcSize);
+const
+  SM_CXPADDEDBORDER = 92;
+var
+  DX, DY: Integer;
 begin
   inherited;
+  { the thin frame: the client area reaches out over what the sizing frame (with its padding) has
+    more than a fixed one - the sizing border stays the window's (DesignStyle), so the designer
+    still sizes the form at its right and bottom edges }
+  if FThinFrame then
+    with Message.CalcSize_Params^.rgrc[0] do
+    begin
+      DX := GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER) -
+        GetSystemMetrics(SM_CXFIXEDFRAME);
+      DY := GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER) -
+        GetSystemMetrics(SM_CYFIXEDFRAME);
+      if DX > 0 then
+      begin
+        Dec(Left, DX);
+        Inc(Right, DX);
+      end;
+      if DY > 0 then
+      begin
+        Dec(Top, DY);
+        Inc(Bottom, DY);
+      end;
+    end;
   FBarHeight := 0;
   if BarWanted then
   begin
@@ -1896,13 +1951,17 @@ begin
   F.MinBox := Style and WS_MINIMIZEBOX <> 0;
   F.MaxBox := Style and WS_MAXIMIZEBOX <> 0;
   F.SmallCaption := Ex and WS_EX_TOOLWINDOW <> 0;
+  F.HelpBox := Ex and WS_EX_CONTEXTHELP <> 0;
+  F.Thin := FThinFrame;
   if F.SysMenu and (Ex and WS_EX_DLGMODALFRAME = 0) then
   begin
-    { the small icon Windows shows in a caption: the form sets only its big icon, and Windows
-      makes the small one from it - the icon's own 16 x 16 image when the icon comes from a
-      resource. Drawing the big icon at 16 x 16 shrinks its 32 x 32 image instead. }
+    { the small icon Windows shows in a caption: the program's own 16 x 16 image (WndProc), or
+      for a form's own icon the one Windows makes from its big icon - the icon's own 16 x 16 image
+      when the icon comes from a resource. Drawing the big icon at 16 x 16 shrinks its 32 x 32
+      image instead. }
     F.Icon := HICON(SendMessage(Handle, WM_GETICON, ICON_SMALL2, 0));
     if F.Icon = 0 then F.Icon := HICON(GetClassLong(Handle, GCL_HICONSM));
+    if F.Icon = 0 then F.Icon := ProgramIcon(True);
     if F.Icon = 0 then F.Icon := Application.Icon.Handle;
   end;
   F.Active := FFrameActive;
@@ -1969,14 +2028,24 @@ begin
   if biHelp in Icons then ExStyle := ExStyle or WS_EX_CONTEXTHELP;
 end;
 
-{ BorderStyle and BorderIcons changed in the Object Inspector: the VCL makes the window again
-  only at run time, the designer changes its style in place. The client area keeps its size
-  (it is what the .dfm stores), the window follows the new frame. }
+{ a fixed border (bsSingle, bsDialog, bsToolWindow) of a form whose program gets a PE header older
+  than 6.0: Windows gives such a window the 3 px frame and 26 px title bar of earlier versions
+  (measured on Windows 11; a sizeable one keeps the 8 px frame) }
+function TSdDesignForm.ThinFrameWanted: Boolean;
+begin
+  Result := (FDsg <> nil) and (FDsg.HostKind = hkForm) and (FDsg.FBridge <> nil) and
+    (BorderStyle in [bsSingle, bsDialog, bsToolWindow]) and FDsg.FBridge.OldProgramHeader;
+end;
+
+{ BorderStyle and BorderIcons changed in the Object Inspector, or the program's header in the
+  project's options: the VCL makes the window again only at run time, the designer changes its
+  style and frame in place. The client area keeps its size (it is what the .dfm stores), the
+  window follows the new frame. }
 procedure TSdDesignForm.UpdateBorder;
 var
   S, E, S0, E0: DWORD;
   CW, CH: Integer;
-  Ico: HICON;
+  Thin: Boolean;
 begin
   if not HandleAllocated then Exit;
   S0 := DWORD(GetWindowLong(Handle, GWL_STYLE));
@@ -1984,9 +2053,11 @@ begin
   S := S0;
   E := E0;
   DesignStyle(S, E);
-  if (S = S0) and (E = E0) then Exit;
+  Thin := ThinFrameWanted;
+  if (S = S0) and (E = E0) and (Thin = FThinFrame) then Exit;
   CW := ClientWidth;
   CH := ClientHeight;
+  FThinFrame := Thin;
   SetWindowLong(Handle, GWL_STYLE, Longint(S));
   SetWindowLong(Handle, GWL_EXSTYLE, Longint(E));
   UIFrameChanged(Self);
@@ -1995,18 +2066,89 @@ begin
     ClientWidth := CW;
     ClientHeight := CH;
   end;
-  { a dialog shows no icon (TCustomForm.CreateWnd) }
-  if BorderStyle = bsDialog then Ico := 0
-  else if Icon.Handle <> 0 then Ico := Icon.Handle
-  else Ico := Application.Icon.Handle;
-  SendMessage(Handle, WM_SETICON, 1, Ico);
+  SendMessage(Handle, WM_SETICON, ICON_BIG, VclIcon);
   RedrawWindow(Handle, nil, 0, RDW_FRAME or RDW_INVALIDATE or RDW_ERASE or RDW_ALLCHILDREN);
+end;
+
+procedure DestroyIcons(const Icons: array of HICON);
+var
+  I: Integer;
+begin
+  for I := 0 to High(Icons) do
+    if Icons[I] <> 0 then DestroyIcon(Icons[I]);
+end;
+
+destructor TSdDesignForm.Destroy;
+begin
+  inherited Destroy;
+  DestroyIcons(FProgramIcons);
+end;
+
+{ the icon the VCL gives the window (TCustomForm.CreateWnd, IconChanged): none for a dialog, else
+  the form's own or the application's - which WndProc turns into the program's }
+function TSdDesignForm.VclIcon: HICON;
+begin
+  if BorderStyle = bsDialog then Result := 0
+  else if not Icon.Empty then Result := Icon.Handle
+  else Result := Application.Icon.Handle;
+end;
+
+{ the program's icon at the size of a window's large icon or its caption's (16 x 16, as the frame
+  draws it); 0: the bridge has none }
+function TSdDesignForm.ProgramIcon(Small: Boolean): HICON;
+var
+  Entries: TSdIconEntries;
+  Cursor: Boolean;
+begin
+  if not FIconRead and (FDsg <> nil) and (FDsg.FBridge <> nil) then
+  begin
+    FIconRead := True;
+    FIconKey := FDsg.FBridge.ProgramIconKey;
+    if ReadIconFile(FDsg.FBridge.ProgramIcon, Cursor, Entries) and not Cursor then
+    begin
+      FProgramIcons[False] := EntryIcon(Entries, GetSystemMetrics(SM_CXICON));
+      FProgramIcons[True] := EntryIcon(Entries, 16);
+    end;
+  end;
+  Result := FProgramIcons[Small];
+end;
+
+{ the window takes the program's icon again when its key changed; the old handles go once the
+  window holds the new ones }
+procedure TSdDesignForm.UpdateProgramIcon;
+var
+  Old: TIconPair;
+begin
+  if not FIconRead or (FDsg = nil) or (FDsg.FBridge = nil) or (FDsg.FBridge.ProgramIconKey = FIconKey) then Exit;
+  Old := FProgramIcons;
+  FillChar(FProgramIcons, SizeOf(FProgramIcons), 0);
+  FIconRead := False;
+  if HandleAllocated then
+  begin
+    SendMessage(Handle, WM_SETICON, ICON_BIG, VclIcon);
+    if not OsFrameWanted then RedrawWindow(Handle, nil, 0, RDW_FRAME or RDW_INVALIDATE);
+  end;
+  DestroyIcons(Old);
 end;
 
 procedure TSdDesignForm.WndProc(var Message: TMessage);
 var
   Style: Longint;
+  Small: HICON;
 begin
+  { a form without an Icon of its own shows the program's icon, as it will when it runs, not the
+    application's (D6 Studio's): with the icon's own small image for its caption. A form's own icon
+    takes the small image Windows makes of it. }
+  if (Message.Msg = WM_SETICON) and (Message.WParam = ICON_BIG) and HandleAllocated then
+  begin
+    Small := 0;
+    if (Message.LParam <> 0) and Icon.Empty and (ProgramIcon(False) <> 0) then
+    begin
+      Message.LParam := LPARAM(ProgramIcon(False));
+      Small := ProgramIcon(True);
+    end;
+    SendMessage(Handle, WM_SETICON, ICON_SMALL, LPARAM(Small));
+  end;
   if OsFrameWanted then
     case Message.Msg of
       $00AE, $00AF:
@@ -3370,6 +3512,9 @@ begin
   FDragged := TList.Create;
   FBuffered := TList.Create;
   FAncestorTexts := TStringList.Create;
+  FAncestorMethods := TStringList.Create;
+  FAncestorMethods.Sorted := True;
+  FAncestorMethods.Duplicates := dupIgnore;
   FZoom := 100;
   FSurface := TDesignSurface.Create(nil);
   FSurface.FDesigner := Self;
@@ -3499,6 +3644,7 @@ begin
   FreeFrameChains;
   FreeAndNil(FFrameClasses);
   FreeAndNil(FAncestorTexts);
+  FreeAndNil(FAncestorMethods);
   if FRoot <> nil then
     try
       DesignHost.NotifyDesignerClosed(Self);
@@ -3698,12 +3844,18 @@ begin
     F.Designer := Self;
     F.FDsg := Self;
     F.ParentWindow := FSurface.FStage.Handle;
+    FAncestorMethods.Clear;
     if (Ancestors <> nil) and (Ancestors.Count > 0) then
     begin
       { each ancestor's text is converted once: the ancestor alone is read from the same data }
       Bins := TList.Create;
       try
-        ReadInherited(F, Ancestors, Bins);
+        FReadingAncestors := True;
+        try
+          ReadInherited(F, Ancestors, Bins);
+        finally
+          FReadingAncestors := False;
+        end;
         FAncestorRoot := TSdDesignForm.CreateNew(nil);
         TComponentCracker(FAncestorRoot).SetDesigning(True);
         FAncestorRoot.OldCreateOrder := True;
@@ -3712,6 +3864,12 @@ begin
           TStream(Bins[I]).Position := 0;
           ReadStream(FAncestorRoot, TStream(Bins[I]), False);
         end;
+        { TCustomForm.ReadState sets OldCreateOrder to True before each text only in a class that derives
+          from TForm itself: the ancestor alone, a TSdDesignForm, at every text, the designed form, of a
+          class derived from TSdDesignForm, never - as the ancestors' classes at run time. The ancestor
+          alone takes the value the ancestors' texts gave the form, or a form two or more levels down
+          writes OldCreateOrder although no ancestor changed it }
+        FAncestorRoot.OldCreateOrder := F.OldCreateOrder;
       finally
         for I := 0 to Bins.Count - 1 do TObject(Bins[I]).Free;
         Bins.Free;
@@ -3786,6 +3944,8 @@ begin
   if (FHostKind = hkForm) and (FModule = nil) and (FAncestorRoot = nil) and (FForm <> nil) and
     (FForm.Position = poDesigned) and not FForm.IsControl then
     Result := WithDesignedPosition(Result, FForm);
+  if (FHostKind = hkFrame) and (FAncestorRoot <> nil) and (FForm <> nil) then
+    Result := InheritedFrameSize(Result);
   { a custom module: its own properties after the host's (LoadFromText takes them into the
     module again - undo and redo keep them) }
   if FModule = nil then Exit;
@@ -3794,6 +3954,36 @@ begin
   try
     SplitDfmRoot(Result, Header, Names, Texts, Rest);
     Result := JoinDfmRoot(Header, Texts, ModuleLines(False) + Rest);
+  finally
+    Texts.Free;
+    Names.Free;
+  end;
+end;
+
+{ An inherited frame's size in its host's text: a frame's size is its client area, and the ancestor
+  alone, a form without a parent window, has another frame around the same client area than the host,
+  so the writer's Width and Height (what a form with AutoScroll stores) differ though the frame's size
+  does not. The root's size goes as ClientWidth / ClientHeight, each only where it differs from the
+  ancestor's - else a frame's size, once written, would no longer follow its ancestor's }
+function TFormDesigner.InheritedFrameSize(const Text: string): string;
+var
+  Names, Texts: TStringList;
+  Header, Rest: string;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  Texts := TStringList.Create;
+  try
+    SplitDfmRoot(Text, Header, Names, Texts, Rest);
+    for I := Names.Count - 1 downto 0 do
+      if SameText(Names[I], 'Width') or SameText(Names[I], 'Height') or
+        SameText(Names[I], 'ClientWidth') or SameText(Names[I], 'ClientHeight') then
+        Texts.Delete(I);
+    if FForm.ClientWidth <> FAncestorRoot.ClientWidth then
+      Texts.Add(Format('  ClientWidth = %d', [FForm.ClientWidth]));
+    if FForm.ClientHeight <> FAncestorRoot.ClientHeight then
+      Texts.Add(Format('  ClientHeight = %d', [FForm.ClientHeight]));
+    Result := JoinDfmRoot(Header, Texts, Rest);
   finally
     Texts.Free;
     Names.Free;
@@ -3950,6 +4140,7 @@ begin
   if Address = nil then
     Address := CreateSubClassMethod(R, MethodName);
   Error := Address = nil;
+  if FReadingAncestors and (R = FRoot) then FAncestorMethods.Add(MethodName);
 end;
 
 { A pasted component keeps only the handlers this unit has: one copied from another form (or
@@ -4454,6 +4645,13 @@ begin
     SetWindowPos(Under[I], After, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE);
     After := Under[I];
   end;
+end;
+
+procedure TFormDesigner.UpdateProgramIcon;
+begin
+  if FForm = nil then Exit;
+  FForm.UpdateProgramIcon;
+  FForm.UpdateBorder;
 end;
 
 procedure TFormDesigner.UpdateHelpers;
@@ -5492,6 +5690,21 @@ var
   I: Integer;
 begin
   for I := 0 to Names.Count - 1 do ComponentRemoved(Names[I]);
+end;
+
+function TSdSourceBridge.ProgramIconKey: string;
+begin
+  Result := '';
+end;
+
+function TSdSourceBridge.ProgramIcon: string;
+begin
+  Result := '';
+end;
+
+function TSdSourceBridge.OldProgramHeader: Boolean;
+begin
+  Result := False;
 end;
 
 procedure TFormDesigner.SelectionChanged;
@@ -8402,8 +8615,11 @@ begin
   if Result.Code = nil then
     Result.Code := CreateSubClassMethod(FRoot, Name);
   Result.Data := FRoot;
-  if (FBridge <> nil) and not FBridge.MethodExists(Name) then
-    FBridge.CreateMethod(Name, TypeData);
+  { the handler of an ancestor's form made the form's own: it calls the ancestor's first, as Delphi
+    writes it ("inherited;") }
+  if (FBridge <> nil) and not FBridge.MethodExists(Name) and FBridge.CreateMethod(Name, TypeData) and
+    (FAncestorMethods.IndexOf(Name) >= 0) then
+    FBridge.ChainCall(Name, '', '', TypeData);
 end;
 
 function TFormDesigner.GetMethodName(const Method: TMethod): string;
@@ -8586,9 +8802,18 @@ begin
   GetComponentNames(TypeData, Proc);
 end;
 
+{ an event of the root's whose handler only an ancestor's unit has (a method the ancestors' form texts
+  name, which the form's unit does not declare): Borland's TMethodProperty.Edit then makes the form's
+  own handler of that name (CreateMethod), where it would show the method otherwise }
 function TFormDesigner.MethodFromAncestor(const Method: TMethod): Boolean;
+var
+  N: string;
 begin
   Result := False;
+  if (FRoot = nil) or (Method.Code = nil) or (Method.Data <> FRoot) or (FAncestorMethods.Count = 0) then Exit;
+  N := FRoot.MethodName(Method.Code);
+  Result := (N <> '') and (FAncestorMethods.IndexOf(N) >= 0) and (FBridge <> nil) and
+    not FBridge.MethodExists(N);
 end;
 
 function TFormDesigner.CreateComponent(ComponentClass: TComponentClass; Parent: TComponent;

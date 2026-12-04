@@ -11,6 +11,70 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.4.0] - 2026-12-04
+
+### Added
+
+- **IDE**
+  - Data Explorer (*View ▸ Project Windows ▸ Data Explorer*, a tab beside the File Explorer)
+    - Database connections as a tree: saved connections, and the connection components of the active project's forms;
+      a connection's tables with their fields and types, and its procedures.
+    - ADO, dbExpress, InterBase Express and BDE connections, through Delphi 6's own components.
+    - *New Connection*, *Edit Connection*, *Delete Connection*, *Connect* (also Enter, a double click), *Disconnect*,
+      *Refresh*, *Copy Name*.
+    - New Connection: a connection string with Windows' Data Link Properties, dbExpress's named connections and
+      drivers, a database, an alias, parameters, *Test Connection*; a password kept only when asked, protected for
+      your user account.
+    - SQL files: an SQL bar with the file's connection, *Run Statement* (Ctrl+Enter) and *Run Script*
+      (Shift+Ctrl+Enter); a question before statements that change data; errors in the Message view's SQL tab.
+    - Completion of the connection's tables and a table's fields in SQL files.
+    - *New SQL File* and *Select Rows* in the Data Explorer's menu.
+    - Drag a table onto a form: its dataset, a data source and a grid; a field: a label and its data-aware control; a
+      procedure or a connection: its component. The form's connection is reused; no password goes into the form.
+  - Query Results view (*View ▸ Project Windows ▸ Query Results*): a query's rows a page of 1000 at a time - *First*,
+    *Previous*, *Next*, *Last Page* -, sorted by a column, *Copy*, *Export CSV*.
+
+### Changed
+
+- **IDE**
+  - Every dialog opens centred on the main window, also one opened from a floating view or from another dialog.
+  - Image editor
+    - The drawing tools are a second tool bar under the editor's commands; *Tool Options*, a drop-down at its end,
+      holds the tool's width, a shape's style and an opaque or transparent selection, each with an icon.
+    - The list of an icon's or cursor's images is at the left edge, with no line above or below it; one line across
+      the editor above the colour bar.
+    - The primary and secondary colours are as high as the palette, with equal space above and below the colour bar.
+- **Form designer**
+  - A form without an icon of its own shows the program's icon in its title bar (*Project ▸ Options ▸ Application ▸
+    Icon*, else a new project's default icon), not D6 Studio's.
+
+### Fixed
+
+- **IDE**
+  - Enter in a view's tree or list no longer beeps.
+  - Project Manager: Enter on the selected node does what a double click does - activates a project, opens a unit; it
+    did nothing.
+  - A dialog opened from a docked view - the File Explorer's New File and New Folder - is centred on the main window; it
+    opened at the view's corner.
+  - File Explorer: a file or folder can be dragged out again, to Windows Explorer or another program; no drag started.
+  - Messages: an expert that removes its message group no longer takes the Tests tab's list with it, nor writes into it.
+  - Image editor
+    - The list's pictures of an icon's images are drawn transparently on the list and scaled down smoothly; edges looked
+      dotted and images larger than 32 x 32 jagged.
+    - The list's picture of the image shown follows a pasted or imported picture and moved pixels at once; it changed
+      only when the selection was put down.
+- **Form designer**
+  - The title of a designed form is smoothed as Windows' own title bars are; it looked bold and larger.
+  - Title bar: a designed form's title bar is the one the running program shows - a dialog's narrower close button, a
+    tool window's small one, the ? button of *biHelp*, and the thinner frame and lower title bar of a form with a fixed
+    border in a program built without *Modern program header* or for Windows XP.
+  - Visual form inheritance
+    - A double click on a component, or on its event in the Object Inspector, whose handler is the ancestor form's
+      makes the form's own handler beginning with `inherited;`, as Delphi 6 does; it did nothing.
+    - A form inherited from an inherited form no longer writes `OldCreateOrder` into its form file unchanged.
+    - An inherited frame writes its `Width` and `Height` only where they differ from its ancestor's, so it follows a
+      change of the ancestor's size.
+
 ## [1.6.3.0] - 2026-12-04
 
 ### Added
@@ -1108,7 +1172,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...HEAD
+[1.6.4.0]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...v1.6.4.0
 [1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
 [1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.1...v1.6.2.0
 [1.6.1.1]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.1.1

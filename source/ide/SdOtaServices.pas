@@ -276,6 +276,7 @@ type
   private
     FName: string;
     FMessages: TObjectList;          // TSdOtaMessage, owned
+    FList: TListBox;                 // its list of the view (nil: no view) - the view has the IDE's own groups too
   public
     constructor Create(const AName: string);
     destructor Destroy; override;
@@ -284,7 +285,7 @@ type
 
   TSdOtaMessages = class(TSdOtaService, IOTAMessageServices40, IOTAMessageServices)
   private
-    FGroups: TList;                  // TSdOtaMessageGroup, Build first (the view's order) ...
+    FGroups: TList;                  // TSdOtaMessageGroup, Build first ...
     FGroupRefs: TInterfaceList;      // ... their references
     FNotifiers: TSdNotifierList;
     FView: TSdMessageView;
@@ -2300,13 +2301,14 @@ var
 begin
   FView := View;
   if View = nil then Exit;
+  TSdOtaMessageGroup(FGroups[0]).FList := View.Lists[0];
   SetupList(View.Lists[0]);
   for I := 1 to FGroups.Count - 1 do
   begin
     G := TSdOtaMessageGroup(FGroups[I]);
-    View.AddGroup(G.FName, GroupDblClick);
-    SetupList(View.Lists[I]);
-    FillRows(View.Lists[I], G);
+    G.FList := View.Lists[View.AddGroup(G.FName, GroupDblClick)];
+    SetupList(G.FList);
+    FillRows(G.FList, G);
   end;
   FillRows(View.Lists[0], TSdOtaMessageGroup(FGroups[0]));
 end;
@@ -2504,9 +2506,10 @@ var
   H: TSdMsgListHook;
 begin
   if FView = nil then Exit;
-  for I := 0 to FView.GroupCount - 1 do
+  for I := 0 to FGroups.Count - 1 do
   begin
-    L := FView.Lists[I];
+    L := TSdOtaMessageGroup(FGroups[I]).FList;
+    TSdOtaMessageGroup(FGroups[I]).FList := nil;
     if L = nil then Continue;
     L.OnDrawItem := nil;
     H := TSdMsgListHook(UIFindHook(L, TSdMsgListHook));
@@ -2520,9 +2523,13 @@ var
   I: Integer;
 begin
   Result := nil;
-  if FView = nil then Exit;
-  I := FView.ListGroup(L);
-  if (I >= 0) and (I < FGroups.Count) then Result := TSdOtaMessageGroup(FGroups[I]);
+  if (FView = nil) or (L = nil) then Exit;
+  for I := 0 to FGroups.Count - 1 do
+    if TSdOtaMessageGroup(FGroups[I]).FList = L then
+    begin
+      Result := TSdOtaMessageGroup(FGroups[I]);
+      Exit;
+    end;
 end;
 
 { the shown text of a message: an expert's as it says it now (the text it had when it fails) }
@@ -2736,7 +2743,8 @@ end;
 
 function TSdOtaMessages.List(Index: Integer): TListBox;
 begin
-  if FView = nil then Result := nil else Result := FView.Lists[Index];
+  if (FView = nil) or (Index < 0) or (Index >= FGroups.Count) then Result := nil
+  else Result := TSdOtaMessageGroup(FGroups[Index]).FList;
 end;
 
 { The list follows the messages added: the one added last is brought into view once the messages
@@ -3154,7 +3162,11 @@ begin
   FGroups.Add(G);
   Result := G;
   FGroupRefs.Add(Result);
-  if FView <> nil then SetupList(FView.Lists[FView.AddGroup(GroupName, GroupDblClick)]);
+  if FView <> nil then
+  begin
+    G.FList := FView.Lists[FView.AddGroup(GroupName, GroupDblClick)];
+    SetupList(G.FList);
+  end;
   Notify(Result, True);
 end;
 
@@ -3190,7 +3202,7 @@ begin
   OtaHost.ShowMessages;
   if (MessageGroupIntf = nil) or (FView = nil) then Exit;
   I := FGroupRefs.IndexOf(MessageGroupIntf);
-  if I >= 0 then FView.ShowGroup(I);
+  if I >= 0 then FView.ShowGroup(FView.ListGroup(TSdOtaMessageGroup(FGroups[I]).FList));
 end;
 
 procedure TSdOtaMessages.RemoveMessageGroup(const MessageGroupIntf: IOTAMessageGroup);
@@ -3203,7 +3215,7 @@ begin
   if I <= 0 then Exit;                 // Build stays
   G := IOTAMessageGroup(FGroupRefs[I]);
   ClearGroup(I, False);
-  if FView <> nil then FView.RemoveGroup(I);
+  if FView <> nil then FView.RemoveGroup(FView.ListGroup(TSdOtaMessageGroup(FGroups[I]).FList));
   FGroups.Delete(I);
   FGroupRefs.Delete(I);
   Notify(G, False);

@@ -84,7 +84,6 @@ type
     FOnRecord, FOnChoose, FOnChange: TNotifyEvent;
     procedure Changed;
     { a message box of the view, its answer }
-    function Ask(const Text: string; Flags: UINT): Integer;
     { the macros chosen in the list, in its order }
     procedure SelectedMacros(L: TList);
     procedure ImportFiles(Files: TStrings);
@@ -211,10 +210,6 @@ begin
 end;
 
 
-function TMacrosView.Ask(const Text: string; Flags: UINT): Integer;
-begin
-  Result := MessageBox(Application.MainForm.Handle, PChar(Text), 'Macro Library', Flags);
-end;
 
 procedure TMacrosView.SelectedMacros(L: TList);
 var

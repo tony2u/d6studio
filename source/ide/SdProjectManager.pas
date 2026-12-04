@@ -80,6 +80,7 @@ type
     procedure TreeCustomDrawItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
       var DefaultDraw: Boolean);
     procedure TreeDblClick(Sender: TObject);
+    procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure CommandExecute(Sender: TObject);
     procedure StatusBarExecute(Sender: TObject);
   private
@@ -245,6 +246,14 @@ var
 begin
   N := UITreeDblClickNode(Tree);
   if (N <> nil) and (N = Tree.Selected) and Assigned(FOnOpen) then FOnOpen(Self, N);
+end;
+
+{ Enter on the chosen node: what a double click on it does }
+procedure TProjectManagerView.TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key <> VK_RETURN) or (Shift <> []) or Tree.IsEditing or (Tree.Selected = nil) then Exit;
+  Key := 0;
+  if Assigned(FOnOpen) then FOnOpen(Self, Tree.Selected);
 end;
 
 procedure TProjectManagerView.CommandExecute(Sender: TObject);

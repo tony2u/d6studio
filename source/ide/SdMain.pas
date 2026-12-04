@@ -30,7 +30,7 @@ uses
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
-  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
+  SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdDataExplorer, SdDataDrivers, SdDataDrop, SdQueryResults, SdSqlScript, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBox, SdHash;
 
 const
@@ -94,6 +94,7 @@ type
   TMainServices = class(TIDEServices)
   private
     FMain: TAppBuilder;
+    function PageProject(Page: TEditorPage): TSdProject;
   public
     function CodeInsight: TCodeInsight; override;
     function ProjectExeBase: string; override;
@@ -111,12 +112,17 @@ type
     function AncestorDfms(Page: TEditorPage; const ClassName: string; Dfms: TStrings): Boolean; override;
     function FormBase(Page: TEditorPage; const ClassName: string; Dfms: TStrings): string; override;
     function FormUnitName(Page: TEditorPage; const ClassName: string): string; override;
+    function ProgramIconKey(Page: TEditorPage): string; override;
+    function ProgramIcon(Page: TEditorPage): string; override;
+    function OldProgramHeader(Page: TEditorPage): Boolean; override;
     function DiagramBar: TWinControl; override;
     function NavigationBar: TWinControl; override;
     function ZoomBar: TWinControl; override;
     function HistoryBar: TWinControl; override;
     function DesignerBar: TWinControl; override;
     function CodeBar: TWinControl; override;
+    function SqlBar: TWinControl; override;
+    function SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean; override;
     function MinimapBar: TWinControl; override;
     function UndoBar: TWinControl; override;
     function ViewTabsMenu: TPopupMenu; override;
@@ -902,6 +908,8 @@ type
     miMacroMenu: TMenuItem;
     miViewMacros: TMenuItem;
     miViewFileExplorer: TMenuItem;
+    miViewDataExplorer: TMenuItem;
+    miViewQueryResults: TMenuItem;
     miViewMetrics: TMenuItem;
     miViewProfiler: TMenuItem;
     miViewLeaks: TMenuItem;
@@ -948,6 +956,15 @@ type
     aPlayMacroRepeat: TAction;
     aViewMacros: TAction;
     aViewFileExplorer: TAction;
+    aViewDataExplorer: TAction;
+    aViewQueryResults: TAction;
+    aSqlRunStatement: TAction;
+    aSqlRunScript: TAction;
+    SqlBar: TToolBar;
+    cbSqlConnection: TComboBox;
+    tbSqlSep: TToolButton;
+    tbSqlRun: TToolButton;
+    tbSqlRunScript: TToolButton;
     aViewMetrics: TAction;
     aViewProfiler: TAction;
     aViewLeaks: TAction;
@@ -1311,6 +1328,9 @@ type
     procedure ActDesign(Sender: TObject);
     procedure ActSearch(Sender: TObject);
     procedure ActView(Sender: TObject);
+    { a .sql page's Run Statement and Run Script; its connection chosen on the SQL bar }
+    procedure ActSql(Sender: TObject);
+    procedure SqlConnectionChange(Sender: TObject);
     procedure ActHistory(Sender: TObject);
     procedure HistoryMenuPopup(Sender: TObject);
     procedure ActPreview(Sender: TObject);
@@ -1503,6 +1523,16 @@ type
     FFileExp: TFileExplorerView;     // View | Project Windows | File Explorer (SdFileExplorer) ...
     FFileExpHost: TFileExplorerHost; // ... what it asks of the IDE
     FFileExpPanel: TSdDockPanel;     // ... its view of the dock
+    FDataExp: TDataExplorerView;     // View | Project Windows | Data Explorer (SdDataExplorer) ...
+    FDataExpHost: TDataExplorerHost; // ... what it asks of the IDE
+    FDataExpPanel: TSdDockPanel;     // ... its view of the dock
+    FQueryView: TQueryResultsView;   // the rows of a .sql page's last query (SdQueryResults) ...
+    FQueryPanel: TSdDockPanel;       // ... its view of the dock
+    FSqlMsgs: TSdMessageGroup;       // Messages' SQL group: what the statements did, their errors
+    FSqlFiles: TStringList;          // a .sql file's connection: file=connection ([SQL Files])
+    FSqlNoAsk: TStringList;          // the connections whose changing statements run without a question
+    FSqlKeys: Boolean;               // Ctrl+Enter is Run Statement's (a .sql page is shown), not Open File at Cursor's
+    FOpenFileKey: TShortCut;         // ... Open File at Cursor's key meanwhile
     FMetricsView: TMetricsView;      // Project | Metrics: the results (SdMetricsView)
     FMetricsPanel: TSdDockPanel;     // ... its view of the dock
     FBuildConfigFile: string;        // the project whose configurations the Project Manager's Build Configuration lists
@@ -1529,8 +1559,7 @@ type
     FTestProcess: THandle;           // ... its program run without the debugger (0: none)
     FTestCover: TSdCoverage;         // ... its program run with coverage (nil: none)
     FTestHostDir: string;            // ... while its test host is compiled: the host's folder (CompileNow)
-    FTestMsgGroup: Integer;          // ... the Tests group of Messages (-1: none yet)
-    FTestMessages: TList;            // ... its lines' places (TCompilerMessage, owned)
+    FTestMsgs: TSdMessageGroup;      // ... the Tests group of Messages
     FTestsStale: Boolean;            // ... the sources changed: the tests are found again when no run goes on
     FTestKnown: TStringList;         // ... the group's units: where a failure's source is looked for
     FTestsOnSave: TStringList;       // ... the test projects whose tests run after the tests are found again (a save)
@@ -1893,7 +1922,9 @@ type
     procedure TestCoverEnded(Sender: TObject);
     procedure TestCoverageChanged(Sender: TObject);
     procedure TestGoto(Sender: TObject; Node: TSdTestNode; Failure: Boolean);
-    procedure TestMessagesDblClick(Sender: TObject);
+    { a line of a message group of the IDE's own (TSdMessageGroup: Tests, SQL): its place shown }
+    procedure MsgGroupDblClick(Sender: TObject);
+
     procedure TestsAtCaret(Nodes: TList);
     procedure ApplyTestMarks(Page: TEditorPage);
     procedure TestMarkClick(Page: TEditorPage; Line: Integer; const P: TPoint);
@@ -2014,6 +2045,9 @@ type
     { Edit | Form Designer | Hide Non-Visual Components: Environment Options' Show non-visual components the other way
       round, for every form at once }
     procedure ToggleNonVisual;
+    { the designed forms without an icon of their own show their program's icon again where it changed
+      (Project | Options | Application, a resource saved into the .res) }
+    procedure UpdateProgramIcons;
     procedure ForgetDesigner(Page: TEditorPage);
     procedure FreePage(Page: TWinControl);
     function DocModified(Doc: TWinControl): Boolean;
@@ -2031,6 +2065,14 @@ type
     { the page bar of Doc, the page shown: the zoom bar first, what its view puts there after it - lent
       while nothing of the centre reaches the screen (SwapPage) or Doc's view changed }
     procedure ArrangePageBar(Doc: TWinControl);
+    { the SQL bar for the page shown: its connections, the page's; Ctrl+Enter Run Statement's on a .sql page }
+    procedure SqlFollow(Doc: TWinControl);
+    function SqlConnectionOf(P: TEditorPage): string;
+    procedure RunSql(Script: Boolean);
+    { the Data Explorer's New SQL File (Table '') and Select Rows }
+    procedure DataExpSql(Sender: TObject; const Connection, Table: string);
+    procedure DataExpRename(Sender: TObject; const OldName, NewName: string);
+    function SqlCompletions(P: TEditorPage; List: TCIItemList; var Start: Integer): Boolean;
     { a view's zoom changed (SdZoom.OnZoomChanged): the status bar shows it }
     procedure ZoomViewChanged(Sender: TObject);
     procedure EditorZoomChanged(Sender: TObject);
@@ -2257,6 +2299,11 @@ type
     procedure CompBarToolBar(Sender: TObject);
     procedure CompBarCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
     procedure CompBarDrop(Sender: TObject; Cls: TComponentClass; const ScreenPt: TPoint; var Done: Boolean);
+    { a drag of components (the Components view's, the Data Explorer's) is over ScreenPt: the code or diagram of a
+      unit with a form shows its form there; True when the designed form takes a drop at the point }
+    function DesignDropAllowed(const ScreenPt: TPoint): Boolean;
+    { the Data Explorer's drop at ScreenPt: its components onto the designed form there }
+    function DropDataAt(const Drop: TSdDataDrop; const ScreenPt: TPoint): Boolean;
     function PaletteToolClick(Designer: TFormDesigner; const ScreenPt: TPoint; Shift: TShiftState): Boolean;
     procedure StructGotoLine(Sender: TObject; Line, Col: Integer);
     procedure StructAddItem;
@@ -3371,6 +3418,51 @@ type
     procedure ExpertsChanged; override;
   end;
 
+{ ---------------------------------------------------------------- the Data Explorer's host }
+
+type
+  TDataExpMainHost = class(TDataExplorerHost)
+  private
+    FMain: TAppBuilder;
+  public
+    function ProjectFile: string; override;
+    procedure GetFormUnits(Units: TStrings); override;
+    function FormText(const UnitFile: string; out Text, FormFile: string): Boolean; override;
+    function CanDropData(const ScreenPt: TPoint): Boolean; override;
+    function DropData(const Drop: TSdDataDrop; const ScreenPt: TPoint): Boolean; override;
+  end;
+
+function RefFormTextOf(Main: TAppBuilder; const Pas: string; out Dfm, DfmFile: string): Boolean; forward;
+
+function TDataExpMainHost.CanDropData(const ScreenPt: TPoint): Boolean;
+begin
+  Result := FMain.DesignDropAllowed(ScreenPt);
+end;
+
+function TDataExpMainHost.DropData(const Drop: TSdDataDrop; const ScreenPt: TPoint): Boolean;
+begin
+  Result := FMain.DropDataAt(Drop, ScreenPt);
+end;
+
+function TDataExpMainHost.ProjectFile: string;
+begin
+  if FMain.FProject <> nil then Result := FMain.FProject.FileName else Result := '';
+end;
+
+procedure TDataExpMainHost.GetFormUnits(Units: TStrings);
+var
+  I: Integer;
+begin
+  if FMain.FProject = nil then Exit;
+  for I := 0 to FMain.FProject.UnitCount - 1 do
+    if FMain.FProject.Units[I].HasForm then Units.Add(FMain.FProject.Units[I].FileName);
+end;
+
+function TDataExpMainHost.FormText(const UnitFile: string; out Text, FormFile: string): Boolean;
+begin
+  Result := RefFormTextOf(FMain, UnitFile, Text, FormFile);
+end;
+
 { ---------------------------------------------------------------- the File Explorer's host }
 
 type
@@ -3672,30 +3764,62 @@ end;
   activated; the keyboard stays where it is }
 { the key mapping's commands that are the IDE's: its menu commands; Read / Write Block (Delphi's
   Ctrl+K R / W) a file into the text at the caret, the block into a file }
-function TMainServices.AncestorDfms(Page: TEditorPage; const ClassName: string; Dfms: TStrings): Boolean;
-var
-  P: TSdProject;
+{ the project of Page's file (Delphi's rule: TSdProjectGroup.ProjectForFile); no page: the active one }
+function TMainServices.PageProject(Page: TEditorPage): TSdProject;
 begin
-  if Page <> nil then P := FMain.FGroup.ProjectForFile(Page.FileName) else P := FMain.FProject;
-  Result := FMain.AncestorDfms(ClassName, Dfms, P);
+  if Page <> nil then Result := FMain.FGroup.ProjectForFile(Page.FileName) else Result := FMain.FProject;
+end;
+
+function TMainServices.AncestorDfms(Page: TEditorPage; const ClassName: string; Dfms: TStrings): Boolean;
+begin
+  Result := FMain.AncestorDfms(ClassName, Dfms, PageProject(Page));
 end;
 
 function TMainServices.FormBase(Page: TEditorPage; const ClassName: string; Dfms: TStrings): string;
-var
-  P: TSdProject;
 begin
-  if Page <> nil then P := FMain.FGroup.ProjectForFile(Page.FileName) else P := FMain.FProject;
-  if not FMain.AncestorDfms(ClassName, Dfms, P, @Result) then Result := '';
+  if not FMain.AncestorDfms(ClassName, Dfms, PageProject(Page), @Result) then Result := '';
 end;
 
 function TMainServices.FormUnitName(Page: TEditorPage; const ClassName: string): string;
 var
-  P: TSdProject;
   Pas, Dfm: string;
 begin
   Result := '';
-  if Page <> nil then P := FMain.FGroup.ProjectForFile(Page.FileName) else P := FMain.FProject;
-  if FMain.FindFormClass(ClassName, P, Pas, Dfm) then Result := FSGetUnitName(Pas);
+  if FMain.FindFormClass(ClassName, PageProject(Page), Pas, Dfm) then Result := FSGetUnitName(Pas);
+end;
+
+{ the project's icon, MAINICON of its .res (SdProject.ProgramIconOf); the key changes with the
+  project and with its .res }
+function TMainServices.ProgramIconKey(Page: TEditorPage): string;
+var
+  P: TSdProject;
+begin
+  P := PageProject(Page);
+  if P = nil then Result := '|'
+  else Result := P.FileName + '|' + FileStampKey(ChangeFileExt(P.FileName, '.res'));
+end;
+
+function TMainServices.ProgramIcon(Page: TEditorPage): string;
+var
+  P: TSdProject;
+begin
+  P := PageProject(Page);
+  if P = nil then Result := ProgramIconOf('') else Result := ProgramIconOf(P.FileName);
+end;
+
+{ the header the compile gives a Win32 program (TSdProject.HeaderVersion: 0 - the linker's 4.0 - or
+  5.1 below 6.0); a library's or a package's forms run in a host whose header is not known here: the
+  one of today's programs }
+function TMainServices.OldProgramHeader(Page: TEditorPage): Boolean;
+var
+  P: TSdProject;
+  Major, Minor: Word;
+begin
+  P := PageProject(Page);
+  Result := False;
+  if (P = nil) or (P.Platform <> spWin32) or P.IsLibrary or P.IsPackage then Exit;
+  P.HeaderVersion(Major, Minor);
+  Result := Major < 6;
 end;
 
 function TMainServices.DiagramBar: TWinControl;
@@ -3717,6 +3841,16 @@ end;
 function TMainServices.CodeBar: TWinControl;
 begin
   Result := FMain.CodeBar;
+end;
+
+function TMainServices.SqlBar: TWinControl;
+begin
+  Result := FMain.SqlBar;
+end;
+
+function TMainServices.SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean;
+begin
+  Result := FMain.SqlCompletions(Page, List, Start);
 end;
 
 function TMainServices.MinimapBar: TWinControl;
@@ -4369,6 +4503,29 @@ begin
   FFileExpPanel.ShowStatus := True;
   FFileExp.Panel := FFileExpPanel;
   FFileExp.ProjectChanged;
+  { View | Project Windows | Data Explorer: database connections, saved and of the project's forms, a tab of the
+    Project Manager's group after the File Explorer's }
+  FDataExpHost := TDataExpMainHost.Create;
+  TDataExpMainHost(FDataExpHost).FMain := Self;
+  FDataExp := TDataExplorerView.Create(Self);
+  FDataExp.Host := FDataExpHost;
+  FDataExp.OnMenuPopup := PaneMenuPopup;
+  FDataExp.Load(Settings);
+  FDataExpPanel := FDock.AddTab(FDataExp, 'DataExplorer', 'Data Explorer', FProjPanel);
+  FDataExpPanel.ToolBar := FDataExp.Bar;
+  FDataExpPanel.FocusControl := FDataExp.Tree;
+  FDataExpPanel.PopupMenu := FDataExp.DxPopup;
+  FDataExpPanel.ShowStatus := True;
+  FDataExp.Panel := FDataExpPanel;
+  FDataExp.OnSql := DataExpSql;
+  FDataExp.OnRename := DataExpRename;
+  { a .sql page's SQL: the files' connections, the SQL bar's box, the results' view in the bottom group, hidden
+    until a query shows rows }
+  FSqlFiles := TStringList.Create;
+  FSqlNoAsk := TStringList.Create;
+  Settings.ReadSectionValues('SQL Files', FSqlFiles);
+  Settings.ReadSection('SQL No Questions', FSqlNoAsk);
+  UIFlatBorder(cbSqlConnection);
   { files dropped on the Project Manager: into the active project }
   AcceptFileDrops(FProjView.Tree, ProjFilesDropped);
   { the Components view (after Component Bar) in place of Delphi's component palette }
@@ -4610,6 +4767,15 @@ begin
   FMetricsPanel.PopupMenu := FMetricsView.MetricsPopup;
   FMetricsPanel.ShowStatus := True;
   FDock.HidePanel(FMetricsPanel);
+  FQueryView := TQueryResultsView.Create(Self);
+  FQueryView.OnMenuPopup := PaneMenuPopup;
+  FQueryPanel := FDock.AddTab(FQueryView, 'QueryResults', 'Query Results', FBottomPanels[BT_MESSAGES]);
+  FQueryPanel.ToolBar := FQueryView.Bar;
+  FQueryPanel.FocusControl := FQueryView.ResultList;
+  FQueryPanel.PopupMenu := FQueryView.ResultsPopup;
+  FQueryPanel.ShowStatus := True;
+  FQueryView.Panel := FQueryPanel;
+  FDock.HidePanel(FQueryPanel);
   { Run | Profile: the profiles of the runs, saved ones, their heat in the editor }
   FProfView := TProfilerView.Create(Self);
   FProfView.OnMenuPopup := PaneMenuPopup;
@@ -4629,11 +4795,11 @@ begin
     Manager's group }
   FTestModel := TSdTestModel.Create;
   FTestJobs := TList.Create;
-  FTestMessages := TList.Create;
+  FTestMsgs := TSdMessageGroup.Create(FMsgView, 'Tests', MsgGroupDblClick);
+  FSqlMsgs := TSdMessageGroup.Create(FMsgView, 'SQL', MsgGroupDblClick);
   FTestKnown := TStringList.Create;
   FTestsOnSave := TStringList.Create;
   FTestAsked := TStringList.Create;
-  FTestMsgGroup := -1;
   FTestView := TTestExplorerView.Create(Self);
   FTestView.OnMenuPopup := PaneMenuPopup;
   FTestView.SetModel(FTestModel);
@@ -4733,7 +4899,7 @@ begin
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FTestView.TestPopup, FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
     MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FResView.ResPopup, MsgPopup, FBreakView.BreakPopup,
-    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FProfView.ProfPopup, FLeaksView.LeakPopup, FDiagView.DiagPopup, FBookmarkView.BookmarkPopup, FFileExp.FxPopup, DockPopup]);
+    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefView.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FProfView.ProfPopup, FLeaksView.LeakPopup, FDiagView.DiagPopup, FBookmarkView.BookmarkPopup, FFileExp.FxPopup, FDataExp.DxPopup, FQueryView.ResultsPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
   FDock.CaptionMenu := DockPopup;
@@ -6160,6 +6326,7 @@ begin
     project's bold }
   else if Panel = FProjPanel then FProjView.MarkActive
   else if Panel = FFileExpPanel then FFileExp.Shown
+  else if Panel = FDataExpPanel then FDataExp.Shown
   else if Panel = FObjTreePanel then RefreshObjTree(True)
   else if Panel = FBottomPanels[BT_TODO] then
   begin
@@ -6254,6 +6421,7 @@ begin
   FTodo.Free;
   FTodoHost.Free;
   FFileExpHost.Free;
+  FDataExpHost.Free;
   FBookmarkHost.Free;
   FMacros.Free;
   QuickFixClear;
@@ -6286,8 +6454,10 @@ begin
   FTestModel.Free;
   if FTestJobs <> nil then FreeObjects(FTestJobs);
   FTestJobs.Free;
-  if FTestMessages <> nil then FreeObjects(FTestMessages);
-  FTestMessages.Free;
+  FTestMsgs.Free;
+  FSqlMsgs.Free;
+  FSqlFiles.Free;
+  FSqlNoAsk.Free;
   FTestKnown.Free;
   FTestsOnSave.Free;
   FTestAsked.Free;
@@ -6487,6 +6657,8 @@ begin
   begin
     if (Page <> nil) and Page.CodeView then Page.Editor.ReplaceSel(Arg);
   end
+  else if Verb = 'dxdrag' then               // the Data Explorer's drag of its node chosen (then post the mouse to its tree)
+    FDataExp.TestDrag
   else if Verb = 'sel' then                  // sel <anchor> <caret>: the editor's selection (byte positions)
   begin
     if (Page <> nil) and Page.CodeView then Page.Editor.SetSel(StrToIntDef(A1, 0), StrToIntDef(A2, 0));
@@ -7149,6 +7321,12 @@ begin
     L.Add('dinsp=' + FDebugInsp.DebugText);
     L.Add('browser=' + FBrowser.DebugText);
     L.Add('browsertree=' + FBrowser.DebugTree);
+    { the Data Explorer: its nodes, '>' per level, and the node chosen }
+    L.Add('dataexp=' + UITreeText(FDataExp.Tree, 300) + ' | ' + FDataExp.DebugText);
+    L.Add('queryresults=' + FQueryView.DebugText + ' status=' + FQueryPanel.StatusText);
+    L.Add('sqlbar=' + cbSqlConnection.Text + ' of ' + cbSqlConnection.Items.CommaText + ' runkey=' +
+      ShortCutToText(aSqlRunStatement.ShortCut) + ' openkey=' + ShortCutToText(aOpenFileAtCursor.ShortCut));
+    if FDataExp.Tree.Selected <> nil then L.Add('dxsel=' + FDataExp.Tree.Selected.Text + ' dxstatus=' + FDataExpPanel.StatusText) else L.Add('dxsel=');
     L.Add('callhierarchy=' + FCallView.DebugText);
     L.Add('typehierarchy=' + FTypeView.DebugText);
     L.Add('typelib=' + FTypeLibView.DebugText);
@@ -7400,6 +7578,7 @@ var
   HL: TStringList;
   V: TSdPackageView;
   S: string;
+  I: Integer;
 begin
   if Settings = nil then Exit;
   { the window's place and state at every close (it started maximized whenever Autosave Desktop
@@ -7443,6 +7622,14 @@ begin
   WriteOptions(HistorySwitchTable, Settings, 'Layout');
   if FTodo <> nil then FTodo.Save(Settings);
   FFileExp.Save(Settings);
+  FDataExp.Save(Settings);
+  Settings.EraseSection('SQL Files');
+  { a named file's: an untitled page's goes with the page }
+  for I := 0 to FSqlFiles.Count - 1 do
+    if (ExtractFilePath(FSqlFiles.Names[I]) <> '') and (ValueFromIndex(FSqlFiles, I) <> '') then
+      Settings.WriteString('SQL Files', FSqlFiles.Names[I], ValueFromIndex(FSqlFiles, I));
+  Settings.EraseSection('SQL No Questions');
+  for I := 0 to FSqlNoAsk.Count - 1 do Settings.WriteBool('SQL No Questions', FSqlNoAsk[I], True);
   Settings.WriteString(CompSection, 'Used', FCompBar.Used.CommaText);
   Settings.WriteString(CompSection, 'Favourites', FCompBar.Favourites.CommaText);
   SaveEditorOptions(Settings);
@@ -12769,6 +12956,7 @@ begin
     else if Doc is TSdResPage then TSdResPage(Doc).ArrangePageBar;
     if not ShowZoomFit(DocZoomView(Doc)) then Break;
   end;
+  SqlFollow(Doc);
 end;
 
 procedure TAppBuilder.ZoomViewChanged(Sender: TObject);
@@ -12837,6 +13025,12 @@ begin
   if not SameText(Old, Page.FileName) then FDebug.RenameFileBreakpoints(Old, Page.FileName);
   FHistory.Renamed(Old, Page.FileName);
   OtaModules.PageRenamed(Page, Old);
+  { a .sql file keeps its connection under its new name }
+  if FSqlFiles.IndexOfName(Old) >= 0 then
+  begin
+    FSqlFiles.Values[Page.FileName] := FSqlFiles.Values[Old];
+    if not SameText(Old, Page.FileName) then FSqlFiles.Values[Old] := '';
+  end;
 end;
 
 function TAppBuilder.SavePage(Page: TEditorPage): Boolean;
@@ -14156,6 +14350,7 @@ begin
   try
     FProjView.ShowGroup(FProject);
     if FFileExp <> nil then FFileExp.ProjectChanged;
+    if FDataExp <> nil then FDataExp.ProjectChanged;
   finally
     RefreshPackageViews;
     if FResPanel.Showing then RefreshResourceView;
@@ -15844,16 +16039,7 @@ begin
       if not SyntaxOnly then
       begin
         if FTestHostDir <> '' then Exe := TestHostExe(P) else Exe := P.ExeName;
-        Major := 0;
-        Minor := 0;
-        if P.ModernHeader then
-          if P.WindowsXP then
-          begin
-            Major := 5;
-            Minor := 1;
-          end
-          else
-            Major := 6;
+        P.HeaderVersion(Major, Minor);
         { exception reports: the symbol table of the detailed map the linker wrote beside the program }
         if (FTestHostDir = '') and P.ExceptionReports then Map := ChangeFileExt(Exe, '.map') else Map := '';
         FCompiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0), Map);
@@ -17188,9 +17374,12 @@ begin
   PlaceComponent(Cls, FCompBar.AddingAfter);
 end;
 
-{ a drag over the code or the diagram of a unit with a form shows its form, where the component
-  can go }
 procedure TAppBuilder.CompBarCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
+begin
+  Accept := DesignDropAllowed(ScreenPt);
+end;
+
+function TAppBuilder.DesignDropAllowed(const ScreenPt: TPoint): Boolean;
 var
   P: TEditorPage;
   V: TWinControl;
@@ -17206,7 +17395,29 @@ begin
       if PtInRect(R, ScreenPt) then P.ShowDesign(True, False);
     end;
   end;
-  Accept := (ActiveDesigner <> nil) and (ActiveDesigner.ControlAtScreen(ScreenPt) <> nil);
+  Result := (ActiveDesigner <> nil) and (ActiveDesigner.ControlAtScreen(ScreenPt) <> nil);
+end;
+
+{ the components as form text (SdDataDrop) for the designed form - a data module takes no controls -, dropped as a
+  component template is; what the kind's package could not make said in a message box }
+function TAppBuilder.DropDataAt(const Drop: TSdDataDrop; const ScreenPt: TPoint): Boolean;
+var
+  D: TFormDesigner;
+  Text: string;
+begin
+  Result := False;
+  D := ActiveDesigner;
+  if (D = nil) or (ActivePage = nil) or not DesignDropAllowed(ScreenPt) then Exit;
+  try
+    Text := DataDropText(Drop, D.Root, ActivePage.FileName, D.HostKind <> hkDataModule);
+  except
+    on E: Exception do
+    begin
+      MessageBox(Handle, PChar(E.Message), 'Data Explorer', MB_OK or MB_ICONWARNING);
+      Exit;
+    end;
+  end;
+  if Text <> '' then Result := D.DropText(Text, ScreenPt);
 end;
 
 procedure TAppBuilder.CompBarDrop(Sender: TObject; Cls: TComponentClass; const ScreenPt: TPoint; var Done: Boolean);
@@ -18101,8 +18312,7 @@ end;
 { Messages' Tests group emptied: the failures of the runs that start now, not of the ones before }
 procedure TAppBuilder.TestClearMessages;
 begin
-  if FTestMsgGroup >= 0 then FMsgView.Lists[FTestMsgGroup].Items.Clear;
-  FreeObjects(FTestMessages);
+  FTestMsgs.Clear;
 end;
 
 { where the test host of project P is built: its program's name in a folder of D6 Studio's data per project }
@@ -18292,8 +18502,8 @@ var
   L: TList;
   I: Integer;
   T: TSdTestNode;
-  M: TCompilerMessage;
-  S: string;
+  S, F: string;
+  Ln: Integer;
   Failed: Boolean;
 begin
   if FClosing or (FTestRun = nil) then Exit;
@@ -18305,30 +18515,29 @@ begin
     T := TSdTestNode(L[I]);
     if not (T.State in [tsFailed, tsError]) then Continue;
     Failed := True;
-    if FTestMsgGroup < 0 then FTestMsgGroup := FMsgView.AddGroup('Tests', TestMessagesDblClick);
-    M := TCompilerMessage.Create;
-    M.FileName := T.FailFile;
-    M.Line := T.FailLine;
-    if M.FileName = '' then
+    if T.FailFile <> '' then
     begin
-      M.FileName := T.FileName;
-      M.Line := T.Line;
+      F := T.FailFile;
+      Ln := T.FailLine;
+    end
+    else
+    begin
+      F := T.FileName;
+      Ln := T.Line;
     end;
     if T.State = tsFailed then S := '[Failed] ' else S := '[Error] ';
     S := S + T.FullName + ': ';
     if (T.State = tsError) and (T.ErrorClass <> '') then S := S + T.ErrorClass + ': ';
     S := S + StringReplace(T.Message, #13#10, ' ', [rfReplaceAll]);
     if T.FailFile <> '' then S := S + Format(' (%s, line %d)', [ExtractFileName(T.FailFile), T.FailLine]);
-    M.Text := S;
-    FTestMessages.Add(M);
-    FMsgView.Lists[FTestMsgGroup].Items.AddObject(S, M);
+    FTestMsgs.Add(S, F, Ln);
   end;
   FTestPanel.StatusText := FTestRun.Summary;
   FTestSummary := FTestRun.Summary;
   if Failed then FTestPanel.TabTextColor := UIErrorTabText else FTestPanel.TabTextColor := clNone;
-  if Failed and (FTestMsgGroup >= 0) then
+  if Failed and (FTestMsgs.Count > 0) then
   begin
-    FMsgView.ShowGroup(FTestMsgGroup);
+    FTestMsgs.Show;
     ShowBottom(BT_MESSAGES, False);
   end;
   for I := 0 to FPages.Count - 1 do ApplyTestMarks(Pages[I]);
@@ -18403,8 +18612,283 @@ begin
   ShowFileLine(Node.FileName, Line, 1);
 end;
 
+{ ---------------------------------------------------------------- SQL of the .sql pages (the Data Explorer's) }
+
+procedure TAppBuilder.SqlFollow(Doc: TWinControl);
+var
+  P: TEditorPage;
+  Sql: Boolean;
+  Names: TStringList;
+begin
+  if FClosing or (FDataExp = nil) then Exit;
+  P := nil;
+  if Doc is TEditorPage then P := TEditorPage(Doc);
+  Sql := (P <> nil) and P.IsSql;
+  { Ctrl+Enter: Run Statement on a .sql page, Open File at Cursor (its key as the key mapping gave it) elsewhere }
+  if Sql <> FSqlKeys then
+  begin
+    FSqlKeys := Sql;
+    if Sql then
+    begin
+      FOpenFileKey := aOpenFileAtCursor.ShortCut;
+      aOpenFileAtCursor.ShortCut := 0;
+      aSqlRunStatement.ShortCut := ShortCut(VK_RETURN, [ssCtrl]);
+    end
+    else
+    begin
+      aSqlRunStatement.ShortCut := 0;
+      aOpenFileAtCursor.ShortCut := FOpenFileKey;
+    end;
+  end;
+  if not Sql then Exit;
+  Names := TStringList.Create;
+  try
+    FDataExp.ConnectionNames(Names);
+    if not cbSqlConnection.Items.Equals(Names) then cbSqlConnection.Items.Assign(Names);
+    cbSqlConnection.ItemIndex := cbSqlConnection.Items.IndexOf(SqlConnectionOf(P));
+  finally
+    Names.Free;
+  end;
+end;
+
+function TAppBuilder.SqlConnectionOf(P: TEditorPage): string;
+begin
+  Result := FSqlFiles.Values[P.FileName];
+end;
+
+procedure TAppBuilder.SqlConnectionChange(Sender: TObject);
+var
+  P: TEditorPage;
+begin
+  P := ActivePage;
+  if (P <> nil) and P.IsSql then FSqlFiles.Values[P.FileName] := cbSqlConnection.Text;
+end;
+
+procedure TAppBuilder.ActSql(Sender: TObject);
+begin
+  RunSql(Sender = aSqlRunScript);
+end;
+
+{ a statement as a message names it: its first line, shortened }
+function SqlShort(const Sql: string): string;
+var
+  P: Integer;
+begin
+  Result := Sql;
+  P := Pos(#10, Result);
+  if P > 0 then Result := TrimRight(Copy(Result, 1, P - 1)) + ' ...';
+  if Length(Result) > 60 then Result := Copy(Result, 1, 57) + '...';
+end;
+
+{ Run Statement (the statement at the caret, or those of the selection) and Run Script (every statement) of the .sql
+  page shown, on its connection: a statement that gives rows into the Query Results view, another's rows changed
+  into Messages' SQL group; one that changes data or structure asked about first (not for a connection the user
+  said not to ask about again); the first error stops the run, its line marked and Messages shown }
+procedure TAppBuilder.RunSql(Script: Boolean);
+var
+  P: TEditorPage;
+  Name, Sql, Msg, Where, Last: string;
+  L: TSqlStatements;
+  Names: TStringList;
+  S: TSdDataSession;
+  R: TSdResultSet;
+  I, N, LineOffset: Integer;
+  Started: Cardinal;
+  Checked, Failed, Rows: Boolean;
+begin
+  P := ActivePage;
+  if (P = nil) or not P.IsSql then Exit;
+  Name := SqlConnectionOf(P);
+  Names := TStringList.Create;
+  try
+    FDataExp.ConnectionNames(Names);
+    if (Name = '') or (Names.IndexOf(Name) < 0) then
+    begin
+      MessageBox(Handle, 'Choose the connection the file runs on in the box of the SQL bar.', AppTitle,
+        MB_OK or MB_ICONINFORMATION);
+      Exit;
+    end;
+  finally
+    Names.Free;
+  end;
+  { the statements: the selection's (their lines counted from the selection's), the one at the caret or all of them }
+  LineOffset := 0;
+  if not Script and (P.Editor.SelEnd > P.Editor.SelStart) then
+  begin
+    SplitSql(P.Editor.SelText, L);
+    LineOffset := P.Editor.LineFromPos(P.Editor.SelStart);
+  end
+  else
+  begin
+    SplitSql(P.GetSource, L);
+    if not Script then
+    begin
+      I := StatementAt(L, P.Editor.CaretPos);
+      if I < 0 then SetLength(L, 0)
+      else
+      begin
+        L[0] := L[I];
+        SetLength(L, 1);
+      end;
+    end;
+  end;
+  if Length(L) = 0 then
+  begin
+    StatusBar.Panels[spMessage].Text := 'No SQL statement at the caret.';
+    Exit;
+  end;
+  S := FDataExp.SessionFor(Name, False);
+  if S = nil then Exit;                  // the Data Explorer said why
+  FSqlMsgs.Clear;
+  ClearErrorLine;
+  Failed := False;
+  Rows := False;
+  Last := '';
+  Where := ExtractFileName(P.FileName);
+  for I := 0 to High(L) do
+  begin
+    Sql := L[I].Text;
+    if SqlChangesData(Sql) and (FSqlNoAsk.IndexOf(Name) < 0) then
+    begin
+      Checked := False;
+      if not AskYesNoCheck(AppTitle, 'Run a statement that changes data or structure?',
+        SqlShort(Sql) + #13#10#13#10 + 'on ' + Name, 'Do not ask again for this connection', Checked) then
+      begin
+        Last := Format('[Skipped] %s(%d): %s', [Where, LineOffset + L[I].Line + 1, SqlShort(Sql)]);
+        FSqlMsgs.Add(Last, P.FileName, LineOffset + L[I].Line + 1);
+        Break;
+      end;
+      if Checked then FSqlNoAsk.Add(Name);
+    end;
+    Started := GetTickCount;
+    Screen.Cursor := crHourGlass;
+    try
+      try
+        if SqlReturnsRows(Sql) then
+        begin
+          R := TSdResultSet.Create(S, S.OpenQuery(Sql));
+          try
+            R.Fetch(QueryPage);
+          except
+            R.Free;
+            raise;
+          end;
+          FQueryView.ShowResult(R, Name, GetTickCount - Started);
+          Rows := True;
+          Msg := CountText(R.RowCount, 'row');
+          if not R.Done then Msg := Msg + ' and more';
+        end
+        else
+        begin
+          N := S.Execute(Sql);
+          if N >= 0 then Msg := CountText(N, 'row') + ' changed' else Msg := 'done';
+        end;
+        Last := Format('[Done] %s(%d): %s - %s', [Where, LineOffset + L[I].Line + 1, SqlShort(Sql), Msg]);
+        FSqlMsgs.Add(Last, P.FileName, LineOffset + L[I].Line + 1);
+      except
+        on E: Exception do
+        begin
+          Failed := True;
+          Last := Format('[Error] %s(%d): %s', [Where, LineOffset + L[I].Line + 1,
+            StringReplace(E.Message, #13#10, ' ', [rfReplaceAll])]);
+          FSqlMsgs.Add(Last, P.FileName, LineOffset + L[I].Line + 1);
+          MarkErrorLine(P, LineOffset + L[I].Line + 1);
+        end;
+      end;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    if Failed then Break;
+  end;
+  if Failed then
+  begin
+    FSqlMsgs.Show;
+    ShowBottom(BT_MESSAGES, False);
+  end
+  else if Rows then ShowDockPanel(FQueryPanel);
+  if Last <> '' then StatusBar.Panels[spMessage].Text := Last;
+end;
+
+{ a saved connection renamed or deleted (NewName ''): the .sql files bound to it and "Do not ask again" follow - a
+  connection made later under the old name is no longer taken for it }
+procedure TAppBuilder.DataExpRename(Sender: TObject; const OldName, NewName: string);
+var
+  I: Integer;
+begin
+  I := FSqlNoAsk.IndexOf(OldName);
+  if I >= 0 then
+    if NewName = '' then FSqlNoAsk.Delete(I) else FSqlNoAsk[I] := NewName;
+  for I := FSqlFiles.Count - 1 downto 0 do
+    if ValueFromIndex(FSqlFiles, I) = OldName then
+      if NewName = '' then FSqlFiles.Delete(I) else FSqlFiles[I] := FSqlFiles.Names[I] + '=' + NewName;
+  SqlFollow(ActivePage);
+end;
+
+{ New SQL File on a connection (a new .sql page bound to it) and Select Rows of a table (its rows, at once) }
+procedure TAppBuilder.DataExpSql(Sender: TObject; const Connection, Table: string);
+var
+  Name, Text: string;
+  N: Integer;
+begin
+  N := 1;
+  repeat
+    Name := 'Query' + IntToStr(N) + '.sql';
+    Inc(N);
+  until (FindPage(Name) = nil) and (FSqlFiles.IndexOfName(Name) < 0);
+  if Table <> '' then Text := 'select * from ' + Table else Text := '';
+  FSqlFiles.Values[Name] := Connection;
+  NewUntitledPage(Name, Text);
+  if Table <> '' then RunSql(False);
+end;
+
+{ a .sql page's completion: after "table." that table's fields, else its connection's tables - the connection opened
+  quietly, its names read once (TSdDataSession) }
+function TAppBuilder.SqlCompletions(P: TEditorPage; List: TCIItemList; var Start: Integer): Boolean;
+var
+  S: TSdDataSession;
+  Names: TStrings;
+  Pos0, D: Integer;
+  Table: string;
+  It: PCIItem;
+  I: Integer;
+  Kind: TCIKind;
+begin
+  Result := False;
+  if SqlConnectionOf(P) = '' then Exit;
+  Pos0 := P.Editor.CaretPos;
+  Start := Pos0;
+  while (Start > 0) and P.Editor.IsIdentChar(P.Editor.CharAt(Start - 1)) do Dec(Start);
+  if P.Editor.IsCommentOrString(Pos0 - 1) then Exit;
+  S := FDataExp.SessionFor(SqlConnectionOf(P), True);
+  if S = nil then Exit;
+  try
+    if (Start > 0) and (P.Editor.CharAt(Start - 1) = '.') then
+    begin
+      D := Start - 1;
+      while (D > 0) and P.Editor.IsIdentChar(P.Editor.CharAt(D - 1)) do Dec(D);
+      Table := P.Editor.GetRange(D, Start - 1);
+      if S.Tables.IndexOf(Table) < 0 then Exit;
+      Names := S.FieldNames(Table);
+      Kind := ckField;
+    end
+    else
+    begin
+      Names := S.Tables;
+      Kind := ckType;
+    end;
+  except
+    Exit;
+  end;
+  for I := 0 to Names.Count - 1 do
+  begin
+    It := List.Add;
+    It^.Name := Names[I];
+    It^.Kind := Kind;
+  end;
+  Result := List.Count > 0;
+end;
 { a line of Messages' Tests group: where its test failed }
-procedure TAppBuilder.TestMessagesDblClick(Sender: TObject);
+procedure TAppBuilder.MsgGroupDblClick(Sender: TObject);
 var
   L: TListBox;
   M: TCompilerMessage;
@@ -19897,6 +20381,14 @@ begin
     if Pages[I].Designer <> nil then Pages[I].Designer.UpdateHelpers;
 end;
 
+procedure TAppBuilder.UpdateProgramIcons;
+var
+  I: Integer;
+begin
+  for I := 0 to FPages.Count - 1 do
+    if Pages[I].Designer <> nil then Pages[I].Designer.UpdateProgramIcon;
+end;
+
 procedure TAppBuilder.ActDesign(Sender: TObject);
 var
   D: TFormDesigner;
@@ -21364,6 +21856,8 @@ begin
   else if Sender = aViewRefactorings then ViewDockPanel(FRefPanel)
   else if Sender = aViewMacros then ViewDockPanel(FMacroPanel)
   else if Sender = aViewFileExplorer then ViewDockPanel(FFileExpPanel)
+  else if Sender = aViewDataExplorer then ViewDockPanel(FDataExpPanel)
+  else if Sender = aViewQueryResults then ViewDockPanel(FQueryPanel)
   else if Sender = aViewMetrics then ViewDockPanel(FMetricsPanel)
   else if Sender = aViewProfiler then ViewDockPanel(FProfPanel)
   else if Sender = aViewLeaks then ViewDockPanel(FLeaksPanel)
@@ -22116,6 +22610,7 @@ begin
       raise EInOutError.CreateFmt('%s is no 32-bit resource file: it is not changed.', [ExtractFileName(R.ResFile)]);
     Key := P.ApplyTo(R, True);
     P.Saved(Key);
+    UpdateProgramIcons;
     Result := True;
   except
     on E: Exception do
@@ -22923,6 +23418,7 @@ begin
     if Src <> Old then SetProjectSourceOf(P, Src);
     ConfigureCodeInsight;
     RefreshProjectTree;           // the target platform is shown at the project
+    UpdateProgramIcons;           // Application | Icon
   end;
 end;
 

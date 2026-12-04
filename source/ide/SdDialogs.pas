@@ -325,6 +325,10 @@ const
   while a message is shown. DialogValid: Msg '' passes (True); else Msg in a message box (Title,
   '' the dialog's caption) and False - Bad (when given) gets the focus, with its page of a page
   control shown first and its text selected. The second form: the condition Ok, Msg when it fails. }
+{ a question with Yes and No, a warning, and a check box under them (Check: its text): True for Yes, Checked the box's
+  state in and out; Windows' task dialog, centred on the main window (a message box without the check box where there
+  is none) - the Data Explorer's question before a statement that changes data }
+function AskYesNoCheck(const Title, Instruction, Text, Check: string; var Checked: Boolean): Boolean;
 function DialogValid(Form: TForm; const Msg: string; Bad: TWinControl; const Title: string = ''): Boolean; overload;
 function DialogValid(Form: TForm; Ok: Boolean; const Msg: string; Bad: TWinControl;
   const Title: string = ''): Boolean; overload;
@@ -378,7 +382,7 @@ implementation
 
 uses
   Messages, ShellAPI, ShLwApi, ActiveX, ShlObj, SdEncoding, {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
-  Dialogs, ComCtrls, SdFileNames,
+  Dialogs, ComCtrls, CommCtrl, SdFileNames,
   SdFindDlg, SdReplaceDlg, SdFindInFilesDlg, SdListDlg,
   SdInstallCompDlg, SdAboutDlg, SdCompileDlg, SdVarEntryDlg, SdListEditDlg, SdUI,
   SdAlignDlg, SdSizeDlg, SdScaleDlg, SdMacroPlayDlg, SdTabOrderDlg, SdWindowListDlg, SdDesktopDlg, SdDesktopDeleteDlg, SdDesktopsDlg,
@@ -1178,6 +1182,54 @@ begin
   Settings.WriteInteger('UI', SizeKey, FontChoiceSize(Size));
 end;
 
+{ the task dialog centred on its owner when it is made, as every dialog of the IDE: Windows' own place for it lies
+  above the owner's centre }
+function CentreTaskDialog(Wnd: HWND; Notification: UINT; WP: WPARAM; LP: LPARAM; Owner: LONG_PTR): HRESULT; stdcall;
+var
+  R: TRect;
+begin
+  if (Notification = TDN_CREATED) and (Owner <> 0) and GetWindowRect(Wnd, R) then
+  begin
+    R := UICentredOn(HWND(Owner), R.Right - R.Left, R.Bottom - R.Top);
+    SetWindowPos(Wnd, 0, R.Left, R.Top, 0, 0, SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE);
+  end;
+  Result := S_OK;
+end;
+
+function AskYesNoCheck(const Title, Instruction, Text, Check: string; var Checked: Boolean): Boolean;
+var
+  C: TTaskDialogConfig;
+  WTitle, WInstruction, WText, WCheck: WideString;
+  Button: Integer;
+  Verified: BOOL;
+  Owner: HWND;
+begin
+  WTitle := Title;
+  WInstruction := Instruction;
+  WText := Text;
+  WCheck := Check;
+  if Application.MainForm <> nil then Owner := Application.MainForm.Handle else Owner := 0;
+  FillChar(C, SizeOf(C), 0);
+  C.cbSize := SizeOf(C);
+  C.hwndParent := Owner;
+  C.dwFlags := TDF_POSITION_RELATIVE_TO_WINDOW or TDF_ALLOW_DIALOG_CANCELLATION;
+  if Checked then C.dwFlags := C.dwFlags or TDF_VERIFICATION_FLAG_CHECKED;
+  C.dwCommonButtons := TDCBF_YES_BUTTON or TDCBF_NO_BUTTON;
+  C.pszWindowTitle := PWideChar(WTitle);
+  C.pszMainIcon := TD_WARNING_ICON;
+  C.pszMainInstruction := PWideChar(WInstruction);
+  C.pszContent := PWideChar(WText);
+  C.nDefaultButton := IDNO;
+  C.pszVerificationText := PWideChar(WCheck);
+  C.pfCallback := CentreTaskDialog;
+  C.lpCallbackData := LONG_PTR(Owner);
+  Button := IDNO;
+  Verified := Checked;
+  if TaskDialogIndirect(C, @Button, nil, @Verified) = S_OK then Checked := Verified
+  else Button := MessageBox(Owner, PChar(Instruction + #13#10#13#10 + Text), PChar(Title),
+    MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2);
+  Result := Button = IDYES;
+end;
 function DialogValid(Form: TForm; const Msg: string; Bad: TWinControl; const Title: string): Boolean;
 var
   C: TWinControl;

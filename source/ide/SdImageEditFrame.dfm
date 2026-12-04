@@ -144,126 +144,132 @@ object ImageEditFrame: TImageEditFrame
       Action = aDeleteImage
     end
   end
-  object ToolPanel: TPanel
+  object Tools: TToolBar
     Left = 0
     Top = 22
-    Width = 56
-    Height = 474
-    Align = alLeft
-    BevelOuter = bvNone
-    ParentColor = True
+    Width = 840
+    Height = 22
+    Align = alTop
+    AutoSize = True
+    ButtonWidth = 23
+    Caption = 'Tools'
+    EdgeBorders = []
+    Flat = True
+    ParentShowHint = False
+    ShowHint = True
     TabOrder = 1
-    object Tools: TToolBar
+    Wrapable = False
+    object tbSelect: TToolButton
       Left = 0
       Top = 0
-      Width = 56
-      Height = 176
-      AutoSize = True
-      ButtonWidth = 23
-      Caption = 'Tools'
-      EdgeBorders = []
-      Flat = True
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 0
-      object tbSelect: TToolButton
-        Left = 0
-        Top = 0
-        Action = aSelect
-        Style = tbsCheck
-      end
-      object tbLasso: TToolButton
-        Left = 23
-        Top = 0
-        Action = aLasso
-        Style = tbsCheck
-      end
-      object tbZoomTool: TToolButton
-        Left = 0
-        Top = 22
-        Action = aZoomTool
-        Style = tbsCheck
-      end
-      object tbPicker: TToolButton
-        Left = 23
-        Top = 22
-        Action = aPicker
-        Style = tbsCheck
-      end
-      object tbEraser: TToolButton
-        Left = 0
-        Top = 44
-        Action = aEraser
-        Style = tbsCheck
-      end
-      object tbFill: TToolButton
-        Left = 23
-        Top = 44
-        Action = aFill
-        Style = tbsCheck
-      end
-      object tbPencil: TToolButton
-        Left = 0
-        Top = 66
-        Action = aPencil
-        Style = tbsCheck
-      end
-      object tbBrush: TToolButton
-        Left = 23
-        Top = 66
-        Action = aBrush
-        Style = tbsCheck
-      end
-      object tbAirbrush: TToolButton
-        Left = 0
-        Top = 88
-        Action = aAirbrush
-        Style = tbsCheck
-      end
-      object tbText: TToolButton
-        Left = 23
-        Top = 88
-        Action = aText
-        Style = tbsCheck
-      end
-      object tbLine: TToolButton
-        Left = 0
-        Top = 110
-        Action = aLine
-        Style = tbsCheck
-      end
-      object tbRect: TToolButton
-        Left = 23
-        Top = 110
-        Action = aRect
-        Style = tbsCheck
-      end
-      object tbRoundRect: TToolButton
-        Left = 0
-        Top = 132
-        Action = aRoundRect
-        Style = tbsCheck
-      end
-      object tbEllipse: TToolButton
-        Left = 23
-        Top = 132
-        Action = aEllipse
-        Style = tbsCheck
-      end
-      object tbHotspot: TToolButton
-        Left = 0
-        Top = 154
-        Action = aHotspot
-        Style = tbsCheck
-      end
+      Action = aSelect
+      Style = tbsCheck
+    end
+    object tbLasso: TToolButton
+      Left = 23
+      Top = 0
+      Action = aLasso
+      Style = tbsCheck
+    end
+    object tbZoomTool: TToolButton
+      Left = 46
+      Top = 0
+      Action = aZoomTool
+      Style = tbsCheck
+    end
+    object tbPicker: TToolButton
+      Left = 69
+      Top = 0
+      Action = aPicker
+      Style = tbsCheck
+    end
+    object tbEraser: TToolButton
+      Left = 92
+      Top = 0
+      Action = aEraser
+      Style = tbsCheck
+    end
+    object tbFill: TToolButton
+      Left = 115
+      Top = 0
+      Action = aFill
+      Style = tbsCheck
+    end
+    object tbPencil: TToolButton
+      Left = 138
+      Top = 0
+      Action = aPencil
+      Style = tbsCheck
+    end
+    object tbBrush: TToolButton
+      Left = 161
+      Top = 0
+      Action = aBrush
+      Style = tbsCheck
+    end
+    object tbAirbrush: TToolButton
+      Left = 184
+      Top = 0
+      Action = aAirbrush
+      Style = tbsCheck
+    end
+    object tbText: TToolButton
+      Left = 207
+      Top = 0
+      Action = aText
+      Style = tbsCheck
+    end
+    object tbLine: TToolButton
+      Left = 230
+      Top = 0
+      Action = aLine
+      Style = tbsCheck
+    end
+    object tbRect: TToolButton
+      Left = 253
+      Top = 0
+      Action = aRect
+      Style = tbsCheck
+    end
+    object tbRoundRect: TToolButton
+      Left = 276
+      Top = 0
+      Action = aRoundRect
+      Style = tbsCheck
+    end
+    object tbEllipse: TToolButton
+      Left = 299
+      Top = 0
+      Action = aEllipse
+      Style = tbsCheck
+    end
+    object tbHotspot: TToolButton
+      Left = 322
+      Top = 0
+      Action = aHotspot
+      Style = tbsCheck
+    end
+    object tbSep6: TToolButton
+      Left = 345
+      Top = 0
+      Width = 8
+      Style = tbsSeparator
+    end
+    object tbToolOptions: TToolButton
+      Left = 353
+      Top = 0
+      Action = aToolOptions
+      DropdownMenu = ToolOptionsMenu
+      Style = tbsDropDown
     end
   end
   object lbImages: TListBox
-    Left = 56
-    Top = 22
+    Left = 0
+    Top = 44
     Width = 132
-    Height = 474
+    Height = 452
     Align = alLeft
+    BorderStyle = bsNone
     ItemHeight = 40
     Style = lbOwnerDrawFixed
     TabOrder = 2
@@ -323,6 +329,69 @@ object ImageEditFrame: TImageEditFrame
     end
     object miDepth32: TMenuItem
       Action = aDepth32
+      RadioItem = True
+    end
+  end
+  object ToolOptionsMenu: TPopupMenu
+    OnPopup = ToolOptionsMenuPopup
+    Left = 220
+    Top = 108
+    object miWidth1: TMenuItem
+      Action = aWidth1
+      RadioItem = True
+    end
+    object miWidth2: TMenuItem
+      Action = aWidth2
+      RadioItem = True
+    end
+    object miWidth3: TMenuItem
+      Action = aWidth3
+      RadioItem = True
+    end
+    object miWidth4: TMenuItem
+      Action = aWidth4
+      RadioItem = True
+    end
+    object miWidth5: TMenuItem
+      Action = aWidth5
+      RadioItem = True
+    end
+    object miWidth6: TMenuItem
+      Action = aWidth6
+      RadioItem = True
+    end
+    object miWidth7: TMenuItem
+      Action = aWidth7
+      RadioItem = True
+    end
+    object miWidth8: TMenuItem
+      Action = aWidth8
+      RadioItem = True
+    end
+    object miStyleSep: TMenuItem
+      Caption = '-'
+    end
+    object miStyle0: TMenuItem
+      Action = aStyle0
+      RadioItem = True
+    end
+    object miStyle1: TMenuItem
+      Action = aStyle1
+      RadioItem = True
+    end
+    object miStyle2: TMenuItem
+      Action = aStyle2
+      RadioItem = True
+    end
+    object miSelSep: TMenuItem
+      Caption = '-'
+    end
+    object miSel0: TMenuItem
+      Action = aSel0
+      RadioItem = True
+    end
+    object miSel1: TMenuItem
+      Action = aSel1
       RadioItem = True
     end
   end
@@ -741,6 +810,90 @@ object ImageEditFrame: TImageEditFrame
       Hint = 'Delete the image'
       ImageIndex = 6
       OnExecute = CommandExecute
+    end
+    object aToolOptions: TAction
+      Caption = '&Tool Options'
+      Hint = 'The tool''s options: the width, a shape''s style, the selection opaque or transparent'
+      ImageIndex = 330
+      OnExecute = CommandExecute
+    end
+    object aWidth1: TAction
+      Tag = 1
+      Caption = '&1 Pixel'
+      ImageIndex = 331
+      OnExecute = OptionExecute
+    end
+    object aWidth2: TAction
+      Tag = 2
+      Caption = '&2 Pixels'
+      ImageIndex = 332
+      OnExecute = OptionExecute
+    end
+    object aWidth3: TAction
+      Tag = 3
+      Caption = '&3 Pixels'
+      ImageIndex = 333
+      OnExecute = OptionExecute
+    end
+    object aWidth4: TAction
+      Tag = 4
+      Caption = '&4 Pixels'
+      ImageIndex = 334
+      OnExecute = OptionExecute
+    end
+    object aWidth5: TAction
+      Tag = 5
+      Caption = '&5 Pixels'
+      ImageIndex = 335
+      OnExecute = OptionExecute
+    end
+    object aWidth6: TAction
+      Tag = 6
+      Caption = '&6 Pixels'
+      ImageIndex = 336
+      OnExecute = OptionExecute
+    end
+    object aWidth7: TAction
+      Tag = 7
+      Caption = '&7 Pixels'
+      ImageIndex = 337
+      OnExecute = OptionExecute
+    end
+    object aWidth8: TAction
+      Tag = 8
+      Caption = '&8 Pixels'
+      ImageIndex = 338
+      OnExecute = OptionExecute
+    end
+    object aStyle0: TAction
+      Tag = 10
+      Caption = '&Outlined'
+      ImageIndex = 339
+      OnExecute = OptionExecute
+    end
+    object aStyle1: TAction
+      Tag = 11
+      Caption = 'Outlined and &Filled'
+      ImageIndex = 340
+      OnExecute = OptionExecute
+    end
+    object aStyle2: TAction
+      Tag = 12
+      Caption = 'F&illed'
+      ImageIndex = 341
+      OnExecute = OptionExecute
+    end
+    object aSel0: TAction
+      Tag = 20
+      Caption = '&Opaque Selection'
+      ImageIndex = 342
+      OnExecute = OptionExecute
+    end
+    object aSel1: TAction
+      Tag = 21
+      Caption = '&Transparent Selection'
+      ImageIndex = 343
+      OnExecute = OptionExecute
     end
   end
 end

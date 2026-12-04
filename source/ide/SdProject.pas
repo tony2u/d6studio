@@ -179,6 +179,9 @@ type
     { Project | Options | Linker: the program's PE header as for Windows Vista and later - version
       6.0, DEP, ASLR, terminal-server aware (SdPEHeader); on by default; a Win32 program only }
     function ModernHeader: Boolean;
+    { the version the compile writes into the program's PE header (SdPEHeader.ModernizeHeader): 6.0 with
+      ModernHeader, 5.1 with it for Windows XP; 0.0 without it - the header stays the linker's, 4.0 }
+    procedure HeaderVersion(out Major, Minor: Word);
     { Project | Options | Compiler | Debugging: the debugger sets System.ReportMemoryLeaksOnShutdown in
       every module of the program, and FastMM4's leak report goes to the Memory Leaks view; on by default }
     function ReportMemoryLeaks: Boolean;
@@ -637,6 +640,9 @@ function FinishProgram(const ExeName: string; Major, Minor: Word; MoveDebug: Boo
   by the images of an .ico stream (other resources stay) / written to Ico as an .ico file }
 function SetProjectIcon(const ResFile: string; Ico: TStream): Boolean;
 function ProjectIcon(const ResFile: string; Ico: TStream): Boolean;
+{ the icon the program of ProjectFile gets, as an .ico file's bytes: MAINICON of its .res, else the
+  icon a new project's .res is given (ProjectFile '': that one) }
+function ProgramIconOf(const ProjectFile: string): string;
 { the Resources view: a 32-bit resource file (one the view may write);
   the manifest D6 Studio writes for Project | Options; the text of a new manifest of the project's
   own - what the options would give (at least the visual styles), without D6 Studio's mark }
@@ -1000,6 +1006,38 @@ begin
   Ico.Write(S[1], Length(S));
   Ico.Position := 0;
   Result := True;
+end;
+
+{ the .ico a new project's .res gets (EnsureProjectRes) }
+function DefaultIconStream: TStream;
+begin
+  Result := TResourceStream.Create(HInstance, 'DEFAULTICON', RT_RCDATA);
+end;
+
+function ProgramIconOf(const ProjectFile: string): string;
+var
+  S: TStream;
+  Found: Boolean;
+begin
+  S := TMemoryStream.Create;
+  try
+    { a .res that cannot be read, or not as a 32-bit resource file, gives the default icon }
+    try
+      Found := (ProjectFile <> '') and ProjectIcon(ChangeFileExt(ProjectFile, '.res'), S);
+    except
+      on Exception do Found := False;
+    end;
+    if not Found then
+    begin
+      FreeAndNil(S);
+      S := DefaultIconStream;
+    end;
+    SetLength(Result, S.Size);
+    S.Position := 0;
+    if Result <> '' then S.ReadBuffer(Result[1], Length(Result));
+  finally
+    S.Free;
+  end;
 end;
 
 { --- version information (VS_VERSIONINFO, the layout of the Windows resource compiler) --- }
@@ -1808,7 +1846,7 @@ function EnsureProjectRes(const ProjectFile, Source: string; Themes: Boolean; Dp
   Utf8: Boolean; Level: TSdExecutionLevel; var Note: string): Boolean;
 var
   ResFile, Text: string;
-  RS: TResourceStream;
+  RS: TStream;
   Items: TResItems;
   K: Integer;
   Ours: Boolean;
@@ -1821,7 +1859,7 @@ begin
     if not FileExists(ResFile) then
     begin
       // the Delphi IDE creates <project>.res (the application icon) when $R *.res asks for it
-      RS := TResourceStream.Create(HInstance, 'DEFAULTICON', RT_RCDATA);
+      RS := DefaultIconStream;
       try
         WriteIconRes(RS, ResFile);
         Result := True;
@@ -2754,6 +2792,20 @@ function TSdProject.ModernHeader: Boolean;
 begin
   Result := (OptInt(ThemeSection, ModernHeaderKey, 1) <> 0) and (Platform = spWin32) and
     not IsLibrary and not IsPackage;
+end;
+
+procedure TSdProject.HeaderVersion(out Major, Minor: Word);
+begin
+  Major := 0;
+  Minor := 0;
+  if ModernHeader then
+    if WindowsXP then
+    begin
+      Major := 5;
+      Minor := 1;
+    end
+    else
+      Major := 6;
 end;
 
 function TSdProject.ReportMemoryLeaks: Boolean;

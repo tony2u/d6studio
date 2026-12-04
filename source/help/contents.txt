@@ -22,6 +22,10 @@
 2 Page bar and zoom=page_bar_zoom
 2 View|IDE Insight=ide_insight
 2 File Explorer=file_explorer
+2 Data Explorer=data_explorer
+2 New Connection dialog box=connection_dialog
+2 SQL files=sql_files
+2 Query Results view=query_results
 2 Bookmarks view=bookmarks_view
 2 Print Selection dialog box=print_dialog
 2 Compiling dialog box=compile_dialog

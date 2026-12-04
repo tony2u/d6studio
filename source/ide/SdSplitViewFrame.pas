@@ -83,8 +83,6 @@ type
       TListColumn.Width keeps the value and sends nothing when it is the same again: set while
       the list was empty or hidden, the column stayed 0 px wide. }
     procedure FitColumn(V: TListView);
-    { a tree's nodes as text, '>' per level, at most Max (the test mode's state) }
-    function TreeText(Tree: TTreeView; Max: Integer): string;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -204,22 +202,6 @@ end;
 procedure TSdSplitView.FitColumn(V: TListView);
 begin
   if V.HandleAllocated then ListView_SetColumnWidth(V.Handle, 0, LVSCW_AUTOSIZE_USEHEADER);
-end;
-
-function TSdSplitView.TreeText(Tree: TTreeView; Max: Integer): string;
-var
-  N: TTreeNode;
-  K: Integer;
-begin
-  Result := '';
-  N := Tree.Items.GetFirstNode;
-  K := 0;
-  while (N <> nil) and (K < Max) do
-  begin
-    Result := Result + StringOfChar('>', N.Level) + N.Text + ';';
-    N := N.GetNext;
-    Inc(K);
-  end;
 end;
 
 procedure TSdSplitView.Choose;

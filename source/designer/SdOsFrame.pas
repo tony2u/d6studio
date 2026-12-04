@@ -20,13 +20,21 @@ unit SdOsFrame;
     line around the client area. The outer 7 px at the left, right and bottom are the invisible
     sizing border - they show what lies behind the window. The window keeps its real size.
   * Title bar: from the top edge of the window down to the client area (31 px = 1 px border +
-    30), over the full visible width. Icon 16 x 16 at x = 9; caption in the caption font,
-    grey-scale anti-aliased, at x = 30; both vertically centred.
-  * Caption buttons at the right: close, maximise, minimise, each glyph 10 x 10 at 10 px from
-    the top, their left edges 29, 75 and 120 px from the right edge. The glyphs are the
-    coverage maps of the real ones (GlyphMin, GlyphMax, GlyphClose) blended in the text colour.
-    Without minimise and maximise box only the close button exists; with one of the two the
-    other is shown disabled.
+    30), over the full visible width. Icon 16 x 16 at x = 9; caption in the system's caption
+    font at x = 30, with ClearType's natural rendering while the system uses ClearType
+    (CaptionQuality); both vertically centred.
+  * A program whose PE header is older than version 6.0 gets the frame of earlier versions for a
+    window with a fixed border (bsSingle, bsDialog, bsToolWindow): 3 px, of which the innermost
+    is visible, and a title bar of 26 px; icon and caption 5 px further left (Thin). Its sizeable
+    windows keep the 8 px frame.
+  * Caption buttons at the right: close, maximise, minimise, each glyph 10 x 10 vertically
+    centred (10 px from the top of a 31 px title bar, 8 of a 26 px one), their left edges 29, 75
+    and 120 px from the right edge. The glyphs are the coverage maps of the real ones (GlyphMin,
+    GlyphMax, GlyphClose, GlyphHelp) blended in the text colour. Without minimise and maximise box
+    only the close button exists, 34 px wide (its glyph at 21) - or with WS_EX_CONTEXTHELP the
+    help button and the close button, 47 px each (the help glyph at 72); with one of the two the
+    other is shown disabled. A tool window's close button is a 19 x 19 box 2 px from the right
+    edge and 4 from the bottom of the title bar, with a 5 x 5 cross (DrawToolClose).
   * Colours: with "Show accent color on title bars and window borders" (registry DWM\
     ColorPrevalence) the active title bar and border have the accent colour (DWM\AccentColor),
     the text is white or black, whichever contrasts; otherwise the title bar is white with
@@ -49,7 +57,9 @@ type
     Icon: HICON;                  // 0 = none
     Active: Boolean;
     SysMenu, MinBox, MaxBox: Boolean;
+    HelpBox: Boolean;             // WS_EX_CONTEXTHELP: shown without minimise and maximise box
     SmallCaption: Boolean;        // tool window
+    Thin: Boolean;                // the 3 px frame of a fixed border under a header older than 6.0
     Back: TColor;                 // what lies behind the window
   end;
 
@@ -96,10 +106,31 @@ const
     (0, 65, 230, 65, 0, 0, 65, 230, 65, 0),
     (65, 230, 65, 0, 0, 0, 0, 65, 230, 65),
     (220, 65, 0, 0, 0, 0, 0, 0, 65, 221));
+  GlyphHelp: TGlyph = (
+    (32, 222, 255, 255, 190, 16, 0, 0, 0, 0),
+    (64, 128, 16, 80, 255, 112, 0, 0, 0, 0),
+    (0, 0, 0, 0, 206, 128, 0, 0, 0, 0),
+    (0, 0, 0, 112, 255, 48, 0, 0, 0, 0),
+    (0, 0, 96, 255, 96, 0, 0, 0, 0, 0),
+    (0, 0, 238, 112, 0, 0, 0, 0, 0, 0),
+    (0, 0, 255, 64, 0, 0, 0, 0, 0, 0),
+    (0, 0, 64, 32, 0, 0, 0, 0, 0, 0),
+    (0, 0, 128, 64, 0, 0, 0, 0, 0, 0),
+    (0, 0, 255, 158, 0, 0, 0, 0, 0, 0));
+  { the tool window's close cross, its pixels in the 5 x 5 square }
+  ToolCross: array[0..4] of string[5] = ('XX XX', ' XXX ', '  X  ', ' XXX ', 'XX XX');
   CloseLeft = 29;               // left edge of the glyph, measured from the right edge
   MaxLeft = 75;
   MinLeft = 120;
-  GlyphTop = 10;
+  HelpLeft = 72;                // the help glyph, beside the close button
+  CloseAloneLeft = 21;          // the close glyph of a close button without others: 34 px wide
+  ButtonWidth = 47;             // a caption button beside others
+  CloseAloneWidth = 34;
+  ToolBoxLeft = 21;             // a tool window's close box: its left edge from the right edge,
+  ToolBoxSize = 19;             //   its size, and its bottom above the title bar's bottom
+  ToolBoxBottom = 4;
+  ToolCrossInset = 7;           // the cross in the box
+  ToolCloseColor = TColor($005050C7);   // the active window's box, its cross white
   Radius = 8;
 
 var
@@ -256,6 +287,49 @@ begin
     end;
 end;
 
+{ a tool window's close button at X, Y: red with a white cross while the window is active, else
+  the title bar's colour 10 % darker with a cross 40 % of the way to white }
+procedure DrawToolClose(DC: HDC; X, Y: Integer; Title: TColor; Active: Boolean);
+var
+  Box, Ink: TColor;
+  I, J: Integer;
+begin
+  if Active then
+  begin
+    Box := ToolCloseColor;
+    Ink := clWhite;
+  end
+  else
+  begin
+    Box := Mix(Title, clBlack, 26);
+    Ink := Mix(Box, clWhite, 100);
+  end;
+  Fill(DC, X, Y, X + ToolBoxSize, Y + ToolBoxSize, Box);
+  for J := 0 to 4 do
+    for I := 0 to 4 do
+      if ToolCross[J][I + 1] = 'X' then
+        SetPixelV(DC, X + ToolCrossInset + I, Y + ToolCrossInset + J, ColorToRGB(Ink));
+end;
+
+{ the smoothing of the caption's text: ClearType's natural rendering while the system smooths
+  fonts with ClearType - the nearest GDI comes to the DirectWrite text of Windows' own title bars
+  (measured against one: grey-scale anti-aliasing drew the same font heavier) -, else the system's
+  own smoothing }
+function CaptionQuality: Byte;
+const
+  SPI_GETFONTSMOOTHINGTYPE = $200A;
+  FE_FONTSMOOTHINGCLEARTYPE = 2;
+  CLEARTYPE_NATURAL_QUALITY = 6;
+var
+  Smooth: BOOL;
+  Kind: UINT;
+begin
+  Result := DEFAULT_QUALITY;
+  if SystemParametersInfo(SPI_GETFONTSMOOTHING, 0, @Smooth, 0) and Smooth and
+    SystemParametersInfo(SPI_GETFONTSMOOTHINGTYPE, 0, @Kind, 0) and (Kind = FE_FONTSMOOTHINGCLEARTYPE) then
+    Result := CLEARTYPE_NATURAL_QUALITY;
+end;
+
 procedure DrawOsFrame(DC: HDC; const F: TOsFrame; const Skip: TRect);
 var
   Title, Text, Border, C: TColor;
@@ -266,7 +340,7 @@ var
   Which: TUINonClientFont;
   Font, OldFont: HFONT;
   TR: TRect;
-  TH, I, J, X, Right, Saved: Integer;
+  TH, I, J, X, Right, Saved, GlyphTop, Inset, CloseX: Integer;
   TM: TTextMetric;
 begin
   if (F.Width <= 0) or (F.Height <= 0) then Exit;
@@ -299,30 +373,48 @@ begin
       Fill(B, V.Left, 0, V.Right, TH, Border);
       Fill(B, V.Left + 1, 1, V.Right - 1, TH, Title);
       Right := V.Right - 1;
-      { buttons }
+      { buttons: Windows' layout by the buttons the window has }
+      GlyphTop := (TH - 10) div 2;
       if F.SysMenu then
-      begin
-        DrawGlyph(B, V.Right - CloseLeft, GlyphTop, GlyphClose, Title, Text, True);
-        Right := V.Right - CloseLeft - 18;
-        if (F.MinBox or F.MaxBox) and not F.SmallCaption then
+        if F.SmallCaption then
         begin
-          DrawGlyph(B, V.Right - MaxLeft, GlyphTop, GlyphMax, Title, Text, F.MaxBox);
-          DrawGlyph(B, V.Right - MinLeft, GlyphTop, GlyphMin, Title, Text, F.MinBox);
-          Right := V.Right - MinLeft - 18;
+          DrawToolClose(B, V.Right - ToolBoxLeft, TH - ToolBoxBottom - ToolBoxSize, Title, F.Active);
+          Right := V.Right - ToolBoxLeft - 4;
+        end
+        else
+        begin
+          CloseX := CloseLeft;
+          if F.MinBox or F.MaxBox then
+          begin
+            DrawGlyph(B, V.Right - MaxLeft, GlyphTop, GlyphMax, Title, Text, F.MaxBox);
+            DrawGlyph(B, V.Right - MinLeft, GlyphTop, GlyphMin, Title, Text, F.MinBox);
+            Right := V.Right - MinLeft - 18;
+          end
+          else if F.HelpBox then
+          begin
+            DrawGlyph(B, V.Right - HelpLeft, GlyphTop, GlyphHelp, Title, Text, True);
+            Right := V.Right - 2 * ButtonWidth;
+          end
+          else
+          begin
+            CloseX := CloseAloneLeft;
+            Right := V.Right - CloseAloneWidth;
+          end;
+          DrawGlyph(B, V.Right - CloseX, GlyphTop, GlyphClose, Title, Text, True);
         end;
-      end;
-      { icon and caption }
-      X := V.Left + 9;
+      { icon and caption: 5 px further left in the thin frame }
+      if F.Thin then Inset := 4 else Inset := 9;
+      X := V.Left + Inset;
       if (F.Icon <> 0) and not F.SmallCaption then
       begin
         DrawIconEx(B, X, (TH - 16 + 1) div 2, F.Icon, 16, 16, 0, 0, DI_NORMAL);
-        X := V.Left + 30;
+        X := V.Left + Inset + 21;
       end;
       Font := 0;
       if F.SmallCaption then Which := ncSmallCaption else Which := ncCaption;
       if UINonClientFont(Which, LF) then
       begin
-        LF.lfQuality := ANTIALIASED_QUALITY;
+        LF.lfQuality := CaptionQuality;
         Font := CreateFontIndirect(LF);
       end;
       if Font = 0 then Font := GetStockObject(DEFAULT_GUI_FONT);
@@ -330,7 +422,8 @@ begin
       GetTextMetrics(B, TM);
       SetBkMode(B, TRANSPARENT);
       SetTextColor(B, ColorToRGB(Text));
-      TR := Rect(X, (TH - TM.tmHeight) div 2, Right, TH);
+      { centred, an odd pixel above it as Windows does (the same for 31 and 26 px title bars) }
+      TR := Rect(X, (TH - TM.tmHeight + 1) div 2, Right, TH);
       if TR.Right > TR.Left then
         DrawText(B, PChar(F.Caption), Length(F.Caption), TR, DT_LEFT or DT_TOP or DT_SINGLELINE or
           DT_NOPREFIX or DT_END_ELLIPSIS);

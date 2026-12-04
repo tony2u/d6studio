@@ -10,15 +10,15 @@
 unit SdSplash;
 
 { D6 Studio - the start-up screen: shown while the design packages load,
-  the main window is made and the experts load, as Delphi 7's splash screen is, and freed when the
-  main window is on the screen. Unlike Delphi 7's it names the package being loaded. -ns or /ns on
-  the command line starts without it, as in Delphi. The picture is the bitmap resource SPLASH
-  (splash.bmp); the status line is drawn over its bottom strip.
+  the main window is made and the experts load, as Delphi 6's splash screen is, and freed when the
+  main window is on the screen. Unlike Delphi 6's it names the package being loaded. -ns or /ns on
+  the command line starts without it, as in Delphi. Like Delphi 6's it is one picture, the bitmap
+  resource SPLASH (splash.bmp); the status line is a label over the picture's band.
 
-  Experts put themselves on Delphi 7's splash screen: they find it by its name, SplashScreen
+  Experts put themselves on Delphi 6's splash screen: they find it by its name, SplashScreen
   (GExperts also wants the class TForm itself), and add their controls to it. So the window shown
-  is a plain TForm of that name, which takes the picture and the status line of this form's
-  design. What experts add is laid out for this picture (SplashExpertsAdded). }
+  is a plain TForm of that name, which takes the picture and the status line of this form's design. What experts add
+  stays where they put it, as on Delphi 6's (SplashExpertsAdded). }
 
 interface
 
@@ -28,7 +28,6 @@ uses
 type
   TSplashForm = class(TForm)
     imgSplash: TImage;
-    lblLine: TLabel;
     lblStatus: TLabel;
     procedure FormCreate(Sender: TObject);
   private
@@ -46,10 +45,9 @@ type
 
 { -ns or /ns: the switch that starts without the start-up screen (not a file to open) }
 function IsNoSplashSwitch(const Arg: string): Boolean;
-{ What experts put on the start-up screen, laid out for its picture: GExperts' rows (PluginLogoN,
-  PluginTitleN, PluginVersionN - placed at x 140, y 150 + 32 N, in white, for Delphi 7's dark
-  picture) go under the program's name, in the picture's colours. Anything else stays where its
-  expert put it (CnWizards' logo in the top right corner). Called after each expert has loaded. }
+{ What experts put on the start-up screen, painted: it stays where its expert put it, as on Delphi
+  6's - GExperts' rows (PluginLogoN, PluginTitleN, PluginVersionN at x 140, y 150 + 32 N, in white)
+  on the band, CnWizards' logo in the top right corner. Called after each expert has loaded. }
 procedure SplashExpertsAdded;
 
 var
@@ -61,15 +59,6 @@ uses
   SdUI, SdSettings, SdDesignHost;
 
 {$R *.dfm}
-
-const
-  StatusBottom = 14;        // the status line's distance from the bottom edge
-  { the rows of experts' entries: under the line below the name (lblLine: x 202, y 147, 16 px), in
-    its colours - the picture's name's and that line's }
-  ExpertRowsLeft = 202;
-  ExpertRowsTop = 180;
-  ExpertTitleColor = $1E1E1E;
-  ExpertVersionColor = $616161;
 
 { no message loop runs yet: the window painted now, with the windows experts put on it (Update
   paints the window itself only) }
@@ -87,12 +76,10 @@ procedure TSplashForm.FormCreate(Sender: TObject);
 var
   R: TRect;
 begin
-  UIApplyFont(lblStatus.Font);
   imgSplash.Picture.Bitmap.LoadFromResourceName(HInstance, 'SPLASH');
   ClientWidth := imgSplash.Picture.Width;
   ClientHeight := imgSplash.Picture.Height;
   imgSplash.SetBounds(0, 0, ClientWidth, ClientHeight);
-  lblStatus.Top := ClientHeight - StatusBottom - lblStatus.Height;
   { centred on the monitor where the main window opens }
   R := Screen.MonitorFromRect(MainWindowRect, mdNearest).WorkareaRect;
   SetBounds(R.Left + (R.Right - R.Left - Width) div 2, R.Top + (R.Bottom - R.Top - Height) div 2,
@@ -100,7 +87,7 @@ begin
   MakeScreen;
 end;
 
-{ the window shown: a plain TForm named SplashScreen, as Delphi 7's, with this form's bounds,
+{ the window shown: a plain TForm named SplashScreen, as Delphi 6's, with this form's bounds,
   picture and status line }
 procedure TSplashForm.MakeScreen;
 begin
@@ -113,9 +100,8 @@ begin
   { the picture and the status line paint at once, without erasing }
   FScreen.DoubleBuffered := True;
   FScreen.SetBounds(Left, Top, Width, Height);
-  imgSplash.Parent := FScreen;
-  lblLine.Parent := FScreen;
-  lblStatus.Parent := FScreen;
+  while ControlCount > 0 do
+    Controls[0].Parent := FScreen;
   { no task bar button: the main window brings the program's }
   SetWindowLong(FScreen.Handle, GWL_EXSTYLE, GetWindowLong(FScreen.Handle, GWL_EXSTYLE) or WS_EX_TOOLWINDOW);
   FScreenProc := FScreen.WindowProc;
@@ -123,7 +109,7 @@ begin
 end;
 
 { The window shown is Visible for the VCL, so that the windows experts put on it show at once, as
-  on Delphi 7's splash screen (the VCL keeps the windows of a form that is not showing hidden).
+  on Delphi 6's splash screen (the VCL keeps the windows of a form that is not showing hidden).
   It is shown without being activated - the VCL's own showing activates a form: it takes no input,
   and the main window is activated when it appears. }
 procedure TSplashForm.ScreenWndProc(var Message: TMessage);
@@ -134,8 +120,8 @@ begin
     FScreenProc(Message);
 end;
 
-{ the picture and the status line go first (their parent is the window shown), then the window
-  with what experts put on it }
+{ the picture and the status line go first (their parent is the window shown, their owner this
+  form), then the window with what experts put on it }
 destructor TSplashForm.Destroy;
 begin
   inherited;
@@ -181,38 +167,9 @@ end;
 procedure SplashExpertsAdded;
 var
   F: TForm;
-  N, Y, Bottom: Integer;
-  Logo, Title, Version: TComponent;
 begin
   if (SplashForm = nil) or (SplashForm.FScreen = nil) then Exit;
   F := SplashForm.FScreen;
-  Y := ExpertRowsTop;
-  N := 0;
-  while F.FindComponent('PluginLogo' + IntToStr(N)) is TControl do
-  begin
-    Logo := F.FindComponent('PluginLogo' + IntToStr(N));
-    Title := F.FindComponent('PluginTitle' + IntToStr(N));
-    Version := F.FindComponent('PluginVersion' + IntToStr(N));
-    TControl(Logo).SetBounds(ExpertRowsLeft, Y, TControl(Logo).Width, TControl(Logo).Height);
-    Bottom := Y + TControl(Logo).Height;
-    if Title is TLabel then
-    begin
-      TLabel(Title).Font.Color := ExpertTitleColor;
-      TLabel(Title).SetBounds(ExpertRowsLeft + TControl(Logo).Width + 8, Y, TLabel(Title).Width,
-        TLabel(Title).Height);
-      if Y + TLabel(Title).Height > Bottom then Bottom := Y + TLabel(Title).Height;
-      if Version is TLabel then
-      begin
-        TLabel(Version).Font.Color := ExpertVersionColor;
-        TLabel(Version).SetBounds(TLabel(Title).Left, Y + TLabel(Title).Height, TLabel(Version).Width,
-          TLabel(Version).Height);
-        if TLabel(Version).Top + TLabel(Version).Height > Bottom then
-          Bottom := TLabel(Version).Top + TLabel(Version).Height;
-      end;
-    end;
-    Y := Bottom + 6;
-    Inc(N);
-  end;
   PaintNow(F);
   UITestStartShot(F, 'D6S_SPLASHSHOT');
 end;

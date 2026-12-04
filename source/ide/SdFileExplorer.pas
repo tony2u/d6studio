@@ -148,7 +148,6 @@ type
     FEditing: Boolean;               // Rename edits the node's name (no edit by a click)
     FFollow: Boolean;
     procedure CloseWatches;
-    procedure DeleteNodes(N: TTreeNode; ChildrenOnly: Boolean);
     procedure OpenWatches;
     { the roots the tree must show: the project's folder, then the pinned ones (not it twice) }
     procedure WantedRoots(Paths: TStrings; Kinds: TList);
@@ -186,7 +185,6 @@ type
     procedure PinFolder(const Dir: string);
     procedure Unpin(const Dir: string);
     procedure Say(const Text: string);
-    function Ask(const Text: string; Flags: UINT): Integer;
     procedure SetFollow(Value: Boolean);
     procedure StartDrag(N: TTreeNode);
     procedure DrawMark(N: TTreeNode; DC: HDC);
@@ -241,7 +239,7 @@ type
   { what a root is: the project's folder or a pinned one }
   TFxRootKind = (rkNone, rkProject, rkPinned);
 
-  { a node's file or folder (TTreeNode.Data, freed by DeleteNodes) }
+  { a node's file or folder (TTreeNode.Data, freed by UIDeleteNodes) }
   TFxItem = class
     Name: string;          // the name shown
     Path: string;          // usable full name, no backslash at its end
@@ -363,6 +361,7 @@ begin
   UIFlatBorder(FilterEdit);
   UICueBanner(FilterEdit, UIFilterCue);
   TFxTreeHook.Create(Tree, True);
+  UITreeOwnDrag(Tree);
   FPinned := TStringList.Create;
 end;
 
@@ -370,7 +369,7 @@ destructor TFileExplorerView.Destroy;
 begin
   CloseWatches;
   Tree.OnChange := nil;
-  DeleteNodes(nil, False);
+  UIDeleteNodes(Tree, nil, False);
   FPinned.Free;
   inherited;
 end;
@@ -547,7 +546,7 @@ begin
       N := N.GetNext;
     end;
     Sel := SelectedPath;
-    DeleteNodes(nil, False);
+    UIDeleteNodes(Tree, nil, False);
     WantedRoots(Paths, Kinds);
     for I := 0 to Paths.Count - 1 do
     begin
@@ -664,7 +663,7 @@ begin
       else
       begin
         Next := C.GetNextSibling;
-        DeleteNodes(C, False);
+        UIDeleteNodes(Tree, C, False);
         C := Next;
       end;
     end;
@@ -737,40 +736,6 @@ begin
     end;
   end;
   AllowExpansion := Node.Count > 0;
-end;
-
-{ nodes deleted with their items: N and every node below it, only the nodes below it (ChildrenOnly), or
-  with N = nil every node. OnDeletion cannot free the items: when the tree's window is made again (the
-  view docked, floated or moved) TCustomTreeView.DestroyWnd keeps the nodes with their Data, clears
-  them - OnDeletion runs for each - and CreateWnd makes them again with the same Data }
-procedure TFileExplorerView.DeleteNodes(N: TTreeNode; ChildrenOnly: Boolean);
-var
-  Items: TList;
-  C: TTreeNode;
-  I: Integer;
-begin
-  Items := TList.Create;
-  try
-    if N = nil then C := Tree.Items.GetFirstNode else C := N.GetFirstChild;
-    while (C <> nil) and ((N = nil) or C.HasAsParent(N)) do
-    begin
-      Items.Add(C.Data);
-      C := C.GetNext;
-    end;
-    if N = nil then
-      Tree.Items.Clear
-    else if ChildrenOnly then
-      N.DeleteChildren
-    else
-    begin
-      Items.Add(N.Data);
-      N.Delete;
-    end;
-    { after the nodes: deleting the chosen one reads its item (OnChange) }
-    for I := 0 to Items.Count - 1 do TObject(Items[I]).Free;
-  finally
-    Items.Free;
-  end;
 end;
 
 { an open file with unsaved changes: the file tabs' green dot after its name }
@@ -964,10 +929,6 @@ begin
   Ask(Text, MB_OK or MB_ICONINFORMATION);
 end;
 
-function TFileExplorerView.Ask(const Text: string; Flags: UINT): Integer;
-begin
-  Result := MessageBox(Application.MainForm.Handle, PChar(Text), 'File Explorer', Flags);
-end;
 
 procedure TFileExplorerView.UpdateCommands;
 var
@@ -1113,7 +1074,7 @@ begin
   { a folder's nodes below it have their old names: read again when it opens }
   if It.Folder then
   begin
-    DeleteNodes(Node, True);
+    UIDeleteNodes(Tree, Node, True);
     It.Loaded := False;
     Node.HasChildren := True;
   end

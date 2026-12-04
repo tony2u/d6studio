@@ -985,7 +985,7 @@ begin
       Result := Result + FDetailRows[I] + ';';
     end
   else
-    Result := Result + TreeText(DetailTree, 80);
+    Result := Result + UITreeText(DetailTree, 80);
   Result := Result + '|';
   if (FLast = DetailTree) and (DetailTree.Selected <> nil) then Result := Result + DetailTree.Selected.Text
   else
@@ -999,7 +999,7 @@ function TSdBrowser.DebugTree: string;
 var
   I: Integer;
 begin
-  if View = ViewClasses then Result := TreeText(ClassTree, 200)
+  if View = ViewClasses then Result := UITreeText(ClassTree, 200)
   else
   begin
     Result := '';

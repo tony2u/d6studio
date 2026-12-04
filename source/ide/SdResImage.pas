@@ -95,6 +95,9 @@ function ImageToEntry(Img: TSdImage): TSdIconEntry;
 { .ico and .cur files: False when Bytes is neither }
 function ReadIconFile(const Bytes: string; var Cursor: Boolean; var Entries: TSdIconEntries): Boolean;
 function WriteIconFile(const Entries: TSdIconEntries; Cursor: Boolean): string;
+{ the image of an icon's Entries that suits Size x Size pixels - that size with the most colours, else
+  the smallest larger one, else the largest - as an icon handle the caller destroys; 0: none }
+function EntryIcon(const Entries: TSdIconEntries; Size: Integer): HICON;
 
 { the directory of a group: its entries without their data, the ids of their RT_ICON / RT_CURSOR
   images; and back. EntryResData is an image as an RT_ICON / RT_CURSOR holds it (a cursor's with
@@ -1135,6 +1138,29 @@ begin
     Data := Data + Entries[I].Data;
   end;
   Result := Dir + Data;
+end;
+
+function EntryIcon(const Entries: TSdIconEntries; Size: Integer): HICON;
+
+  { the order of preference: the size itself, then larger ones from the smallest, then smaller
+    ones from the largest; more colours first within one size }
+  function Rank(const E: TSdIconEntry): Integer;
+  begin
+    if E.Width = Size then Result := 3000000 + E.BitCount
+    else if E.Width > Size then Result := 2000000 - E.Width * 64 + E.BitCount
+    else Result := 1000000 + E.Width * 64 + E.BitCount;
+  end;
+
+var
+  I, Best: Integer;
+begin
+  Result := 0;
+  Best := -1;
+  for I := 0 to High(Entries) do
+    if (Entries[I].Data <> '') and ((Best < 0) or (Rank(Entries[I]) > Rank(Entries[Best]))) then Best := I;
+  if Best >= 0 then
+    Result := CreateIconFromResourceEx(PByte(PChar(Entries[Best].Data)), Length(Entries[Best].Data), True,
+      $00030000, Size, Size, LR_DEFAULTCOLOR);
 end;
 
 function ReadGroupDir(const Dir: string; Cursor: Boolean; var Entries: TSdIconEntries; var Ids: TSdIds): Boolean;

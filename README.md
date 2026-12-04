@@ -55,6 +55,9 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     unit dependency graph with its circular references and a source formatter.
   - **Building**: build configurations - Debug, Release or your own - for each project, switched in
     the Project Manager.
+  - **Data Explorer**: your database connections and those of your forms - ADO, dbExpress, InterBase
+    Express and the BDE - with their tables, fields and procedures; SQL files run on them, their rows in a Query
+    Results view; a table, field or procedure dragged onto a form brings its components along.
   - **Exception reports**: the unhandled exceptions of the programs it builds reported with every
     thread's stack down to the routine and source line, the modules and the system, linked in at the
     compile without touching the sources.
@@ -158,6 +161,22 @@ frame. The fixed OTA demo self-test checks key bindings and new data modules as 
 
 The modernized RTL/VCL and the Windows 11 components did not change in 1.6.3, so only the IDE and the
 two experts were rebuilt.
+
+### What 1.6.4 adds
+
+D6 Studio now carries **d7studio 1.6.4.0**'s IDE changes as well: a Data Explorer that shows the
+project's database connections - the saved ones and those of its forms, ADO, dbExpress, InterBase
+Express and the BDE - with their tables, fields and procedures; SQL files that run on a connection,
+with a question before a statement that changes data, and completion of the connection's tables and
+their fields; the rows a query returns in a Query Results view, a page at a time, sorted by a column,
+copied or exported; and a table, field, procedure or connection dragged onto a form with its
+components. Every dialog now opens centred on the main window, also one opened from a floating view. The
+image editor has its drawing tools in a second tool bar with *Tool Options* at its end, its list of an
+icon's images at the left edge, and its colours as high as the palette. A designed form's title bar is
+the one the running program shows. Enter in a view's tree or list no longer beeps.
+
+The modernized RTL/VCL and the Windows 11 components did not change in 1.6.4, so only the IDE was
+rebuilt.
 
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.

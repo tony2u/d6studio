@@ -3,7 +3,7 @@
   D6Studio.hlp's context number, or 0 with Keyword '-': F1 there is the IDE's own command }
 
 const
-  HelpMapCount = 159;
+  HelpMapCount = 162;
   HelpMap: array[0..HelpMapCount - 1] of THelpMapEntry = (
     (Key: 'TAboutDlg'; Context: 9211082; Keyword: ''),
     (Key: 'TAddCodeTemplateDlg'; Context: 8772405; Keyword: ''),
@@ -36,7 +36,9 @@ const
     (Key: 'TCompileDlg'; Context: 8145934; Keyword: ''),
     (Key: 'TCompInfoDlg'; Context: 6687335; Keyword: ''),
     (Key: 'TCompTemplateDlg'; Context: 16316158; Keyword: ''),
+    (Key: 'TConnectionDlg'; Context: 1273076; Keyword: ''),
     (Key: 'TCustomizeDlg'; Context: 11044389; Keyword: ''),
+    (Key: 'TDataExplorerView'; Context: 4415671; Keyword: ''),
     (Key: 'TDebuggerOptionsFrame'; Context: 7185256; Keyword: ''),
     (Key: 'TDebuggerOptionsFrame.tsEventLog'; Context: 8697349; Keyword: ''),
     (Key: 'TDebuggerOptionsFrame.tsGeneral'; Context: 16049767; Keyword: ''),
@@ -125,6 +127,7 @@ const
     (Key: 'TProjOptionsFrame.tsMessages'; Context: 12757319; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsPackages'; Context: 5522871; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsVersionInfo'; Context: 5469418; Keyword: ''),
+    (Key: 'TQueryResultsView'; Context: 2959357; Keyword: ''),
     (Key: 'TRefactorDlg'; Context: 9621205; Keyword: ''),
     (Key: 'TRefactoringsView'; Context: 4686368; Keyword: ''),
     (Key: 'TRefactorListDlg'; Context: 9621205; Keyword: ''),

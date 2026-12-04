@@ -7,7 +7,7 @@
 @link page_bar_zoom Page bar and zoom
 @f1 TDesignSurface
 
-In D6 Studio a form is designed in a page of the main window: open a unit that has a form and click the *Design* tab, or press F12 (*View|Toggle Form/Unit*). The form, data module or frame is shown in the frame it will have at run time: a dialog has a dialog frame, a tool window a small caption, and the controls have the look of the running Windows. A data module, a frame and a form without a border have no title bar, only a thin line that marks their edges.
+In D6 Studio a form is designed in a page of the main window: open a unit that has a form and click the *Design* tab, or press F12 (*View|Toggle Form/Unit*). The form, data module or frame is shown in the frame it will have at run time: a dialog has a dialog frame with its narrower Close button, a tool window a small Close button, a form whose BorderIcons include biHelp a ? button, and the controls have the look of the running Windows. The frame also follows *Project|Options|Linker*: a program built without *Modern program header*, or for Windows XP, gets from Windows a thinner frame and a lower title bar for a form with a fixed border (bsSingle, bsDialog, bsToolWindow), and the designer shows that frame. A form whose Icon property is empty shows the program's icon in its title bar - the icon of *Project|Options|Application*, or the default icon of a new project - as it will when the program runs. A data module, a frame and a form without a border have no title bar, only a thin line that marks their edges.
 
 # Putting components on the form
 
@@ -30,7 +30,7 @@ The selection is also made in the [[object_treeview]] and in the instance list o
 
 - Drag a selected control to move it, or one of its handles to change its size. Ctrl+arrow moves the selection by one pixel, Shift+arrow changes its size by one pixel.
 - Change the properties and events of the selection in the [[object_inspector]].
-- Double-click a component for its default action: most controls get an event handler in the unit, other components open their editor.
+- Double-click a component for its default action: most controls get an event handler in the unit, other components open their editor. In an inherited form, a handler that comes from the ancestor form becomes the form's own: the designer writes one that begins with `inherited;`, which runs the ancestor's handler first.
 - Del deletes the selection; Edit|Cut, Copy and Paste move components between forms, or within one, through the clipboard as form text.
 
 # Context menu
@@ -170,7 +170,7 @@ Choose View|Object Inspector (F11) to display the Object Inspector, a view of th
 - A value with a button (...) opens an editor of its own: click the button, or press Ctrl+Enter.
 - A property with a plus sign holds other properties (a set, *Font*, *Constraints* ...). Click the sign, or press Right or +, to open it; Left or - closes it.
 - A Boolean value has a check box: one click switches it. Typing Yes or No works too.
-- On the Events tab, double-click an event's value to have the designer write an empty handler in the unit and show it in the Code editor; type a name first to give the handler that name. The arrow lists the methods of the form that fit the event.
+- On the Events tab, double-click an event's value to have the designer write an empty handler in the unit and show it in the Code editor; type a name first to give the handler that name. The arrow lists the methods of the form that fit the event. In an inherited form, an event whose handler is the ancestor form's gets a handler of the form's own that begins with `inherited;`.
 
 Values that differ from their default are bold (*Bold non default values*). Type the first letters of a property's name in the list to go to it; Up, Down, Page Up, Page Down, Ctrl+Home and Ctrl+End move through the rows.
 
@@ -278,7 +278,7 @@ Choose View|Project Manager (Ctrl+Alt+F11) to display the Project Manager. It sh
 
 - Packages opened beside the group are listed after it, each a node of its own; see [[packages_beside_group]].
 - Resource scripts (`{$R 'x.res' 'x.rc'}`) are listed after the units; a double click opens the script.
-- A double click on a project makes it the active project and opens or closes no node. On the active project it opens the project source; on a unit it opens the unit.
+- A double click on a project makes it the active project and opens or closes no node. On the active project it opens the project source; on a unit it opens the unit. Enter does the same for the selected node.
 - Drop files from Explorer on the Project Manager to add units and resource scripts to the active project.
 
 # Tool bar
@@ -379,11 +379,11 @@ The version information and the manifest D6 Studio writes come from Project Opti
 @link resources Resources view
 @f1 TImageEditFrame
 
-The image editor opens a bitmap, or the images of an icon or a cursor, from the Resources view. An icon or cursor lists its images beside the tools; *New Image...* (Ins) adds images of other sizes or colours, *Delete Image* removes one.
+The image editor opens a bitmap, or the images of an icon or a cursor, from the Resources view. An icon or cursor lists its images at the left; *New Image...* (Ins) adds images of other sizes or colours, *Delete Image* removes one.
 
 # Tools
 
-Select (Shift+Alt+S), Lasso, Zoom (Ctrl+M), Pick Colour, Eraser (Shift+Ctrl+I), Fill (Ctrl+F), Pencil (Ctrl+I), Brush (Ctrl+B), Airbrush (Ctrl+A), Text (Ctrl+T), Line (Ctrl+L), Rectangle (Alt+R), Rounded Rectangle (Alt+W), Ellipse (Ctrl+P) and, for a cursor, Hot Spot. Under the tools are the width of the brush, eraser, line and airbrush, the style of a shape (outlined, outlined and filled, filled) and whether a selection is opaque or transparent (Ctrl+J).
+The tools are on a bar of their own under the editor's commands: Select (Shift+Alt+S), Lasso, Zoom (Ctrl+M), Pick Colour, Eraser (Shift+Ctrl+I), Fill (Ctrl+F), Pencil (Ctrl+I), Brush (Ctrl+B), Airbrush (Ctrl+A), Text (Ctrl+T), Line (Ctrl+L), Rectangle (Alt+R), Rounded Rectangle (Alt+W), Ellipse (Ctrl+P) and, for a cursor, Hot Spot. *Tool Options*, the drop-down at the end of the bar, holds what the tool offers: the width of the brush, eraser, line, airbrush and a shape's outline (1 to 8 pixels), the style of a shape (outlined, outlined and filled, filled) and whether a selection is opaque or transparent (Ctrl+J).
 
 The left button draws in the primary colour, the right button in the secondary colour. Shift keeps a line straight or diagonal and a rectangle or ellipse square.
 

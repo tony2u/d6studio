@@ -191,7 +191,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Math, CommCtrl, SdSciDefs, SdZoom;
+  Math, CommCtrl, SdSciDefs, SdZoom, SdHash;
 
 const
   DayNames: array[1..7] of string = ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday');

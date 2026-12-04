@@ -75,6 +75,14 @@ type
     { the unit that declares form class ClassName of Page's project (as AncestorDfms finds its
       form); '' when there is none }
     function FormUnitName(Page: TEditorPage; const ClassName: string): string; virtual;
+    { the icon of the program Page's form shows when its Icon is empty, as an .ico file's bytes ('': the
+      IDE's own), and a key that changes when that icon may have changed }
+    function ProgramIconKey(Page: TEditorPage): string; virtual;
+    function ProgramIcon(Page: TEditorPage): string; virtual;
+    { the program Page's form runs in gets a PE header older than version 6.0 (Project | Options |
+      Linker | Modern program header off, or Target Windows XP): Windows then gives its windows with
+      a fixed border the narrow frame of earlier versions; by default False }
+    function OldProgramHeader(Page: TEditorPage): Boolean; virtual;
     { the Diagram tab's tool bar: one for every page, on the bar of the page whose diagram is shown }
     function DiagramBar: TWinControl; virtual; abstract;
     { the main form's other bars lent to the bar of the page shown (SdPageBar): the navigation boxes
@@ -86,6 +94,10 @@ type
     function CodeBar: TWinControl; virtual;        // a bar of the code view's commands (none: nil)
     function MinimapBar: TWinControl; virtual;     // ... of its minimap's, at the bar's right end (none: nil)
     function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
+    function SqlBar: TWinControl; virtual;         // a .sql page's: its connection, Run (none: nil)
+    { a .sql page's completion: the names of its connection's tables, or of a table's fields after 'table.', from
+      Start (the name's first character) - False: none (the default) }
+    function SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean; virtual;
     { the strip of a page's views (Code, Design, Diagram, Preview, History) under it: its menu (nil: none,
       the default) and its tabs at its right end (False: at its left, the default) }
     function ViewTabsMenu: TPopupMenu; virtual;
@@ -188,6 +200,9 @@ type
     procedure SelectionChanged; override;
     function FrameDfms(const AClassName: string; Dfms: TStrings): Boolean; override;
     procedure ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData); override;
+    function ProgramIconKey: string; override;
+    function ProgramIcon: string; override;
+    function OldProgramHeader: Boolean; override;
   end;
 
   { the page's file and its form for the History tab (SdHistoryFrame) }
@@ -598,6 +613,7 @@ type
     { ... as one undo step of the editor (the IDE's edits of a unit: Use Unit, To-Do comments ...) }
     procedure SetSourceUndoable(const NewSource: string);
     function IsPascal: Boolean;
+    function IsSql: Boolean;                        // a .sql file's (the Data Explorer runs it)
     function UnitName: string;
     { the title of its file tab (a modified file's tab shows a dot: SetTabModified) }
     function TabCaption: string;
@@ -1089,6 +1105,21 @@ begin
   Result := '';
 end;
 
+function TIDEServices.ProgramIconKey(Page: TEditorPage): string;
+begin
+  Result := '';
+end;
+
+function TIDEServices.ProgramIcon(Page: TEditorPage): string;
+begin
+  Result := '';
+end;
+
+function TIDEServices.OldProgramHeader(Page: TEditorPage): Boolean;
+begin
+  Result := False;
+end;
+
 function TIDEServices.NavigationBar: TWinControl;
 begin
   Result := nil;
@@ -1112,6 +1143,16 @@ end;
 function TIDEServices.CodeBar: TWinControl;
 begin
   Result := nil;
+end;
+
+function TIDEServices.SqlBar: TWinControl;
+begin
+  Result := nil;
+end;
+
+function TIDEServices.SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean;
+begin
+  Result := False;
 end;
 
 function TIDEServices.MinimapBar: TWinControl;
@@ -1329,6 +1370,21 @@ begin
   if IDE <> nil then Result := IDE.ProjectExeBase else Result := '';
 end;
 
+function TPageBridge.ProgramIconKey: string;
+begin
+  if IDE <> nil then Result := IDE.ProgramIconKey(FPage) else Result := '';
+end;
+
+function TPageBridge.ProgramIcon: string;
+begin
+  if IDE <> nil then Result := IDE.ProgramIcon(FPage) else Result := '';
+end;
+
+function TPageBridge.OldProgramHeader: Boolean;
+begin
+  Result := (IDE <> nil) and IDE.OldProgramHeader(FPage);
+end;
+
 procedure TPageBridge.DesignerModified;
 begin
   FPage.FFormModified := True;
@@ -1480,45 +1536,59 @@ begin
   if Result then FPage.SourceEdit(Src, Old, True);
 end;
 
+{ the position in Src where its line Line (1-based) starts; 0: Src has fewer lines }
+function LineStartPos(const Src: string; Line: Integer): Integer;
+var
+  N: Integer;
+begin
+  Result := 1;
+  N := 1;
+  while (N < Line) and (Result <= Length(Src)) do
+  begin
+    if Src[Result] = #10 then Inc(N);
+    Inc(Result);
+  end;
+  if N <> Line then Result := 0;
+end;
+
 { the first statement of the new handler MethodName: the call of the placed frame's handler with
-  the same parameters - Frame21.Button1Click(Sender); -, a line of its own at the body's indent }
+  the same parameters - Frame21.Button1Click(Sender); -, or for an ancestor's handler (InstancePath
+  '') "inherited;", a line of its own at the body's indent }
 procedure TPageBridge.ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData);
 var
   Src, Old, ResType, Call, EOL: string;
   Names: TStringList;
-  L, C, I, P, Line: Integer;
+  L, C, I, P: Integer;
 begin
   Src := FPage.GetSource;
   Old := Src;
   if not FSFindMethodBody(Src, FPage.FFormClass, MethodName, L, C) then Exit;
-  Names := TStringList.Create;
-  try
-    MethodParamsFromTypeData(TypeData, ResType, Names);
-    Call := InstancePath + '.' + InstanceMethod;
-    if Names.Count > 0 then
-    begin
-      Call := Call + '(';
-      for I := 0 to Names.Count - 1 do
-      begin
-        if I > 0 then Call := Call + ', ';
-        Call := Call + Names[I];
-      end;
-      Call := Call + ')';
-    end;
-  finally
-    Names.Free;
-  end;
-  if ResType <> '' then Call := 'Result := ' + Call;
-  if Pos(#13#10, Src) > 0 then EOL := #13#10 else EOL := #10;
-  { the start of the body's line L }
-  P := 1;
-  Line := 1;
-  while (Line < L) and (P <= Length(Src)) do
+  if InstancePath = '' then
+    Call := 'inherited'
+  else
   begin
-    if Src[P] = #10 then Inc(Line);
-    Inc(P);
+    Names := TStringList.Create;
+    try
+      MethodParamsFromTypeData(TypeData, ResType, Names);
+      Call := InstancePath + '.' + InstanceMethod;
+      if Names.Count > 0 then
+      begin
+        Call := Call + '(';
+        for I := 0 to Names.Count - 1 do
+        begin
+          if I > 0 then Call := Call + ', ';
+          Call := Call + Names[I];
+        end;
+        Call := Call + ')';
+      end;
+    finally
+      Names.Free;
+    end;
+    if ResType <> '' then Call := 'Result := ' + Call;
   end;
-  if Line <> L then Exit;
+  if Pos(#13#10, Src) > 0 then EOL := #13#10 else EOL := #10;
+  P := LineStartPos(Src, L);         // the start of the body's line L
+  if P = 0 then Exit;
   Insert(StringOfChar(' ', C - 1) + Call + ';' + EOL, Src, P);
   FPage.SourceEdit(Src, Old, True);
 end;
@@ -1534,10 +1604,21 @@ end;
 
 procedure TPageBridge.ShowMethod(const AName: string);
 var
-  L, C: Integer;
+  Src: string;
+  L, C, P, E: Integer;
 begin
-  if FSFindMethodBody(FPage.GetSource, FPage.FFormClass, AName, L, C) then
+  Src := FPage.GetSource;
+  if FSFindMethodBody(Src, FPage.FFormClass, AName, L, C) then
   begin
+    { a body that begins with "inherited;" (an ancestor's handler made the form's own): the caret on
+      the line after it, as Delphi puts it }
+    P := LineStartPos(Src, L);
+    if P > 0 then
+    begin
+      E := P;
+      while (E <= Length(Src)) and not (Src[E] in [#13, #10]) do Inc(E);
+      if SameText(Trim(Copy(Src, P, E - P)), 'inherited;') and (LineStartPos(Src, L + 1) > 0) then Inc(L);
+    end;
     FPage.ShowDesign(False);
     { like Delphi: in an empty body the caret waits at the statement indentation }
     FPage.FEditor.GotoLineColVirtual(L - 1, C - 1);
@@ -1752,6 +1833,11 @@ end;
 function TEditorPage.IsPascal: Boolean;
 begin
   Result := FEditor.Language = slPascal;
+end;
+
+function TEditorPage.IsSql: Boolean;
+begin
+  Result := FEditor.Language = slSql;
 end;
 
 function TEditorPage.UnitName: string;
@@ -2558,6 +2644,7 @@ var
   Header, Rest, V: string;
   Names, Texts: TStringList;
   I: Integer;
+  Inh: Boolean;
 begin
   Result := Dfm;
   if (FRootKind = hkForm) or (FDesigner = nil) then Exit;
@@ -2590,9 +2677,17 @@ begin
       end;
       if HostRootProp(FRootKind, Names[I]) then Result := Result + Texts[I] + #13#10;
     end;
+    { a frame's size as Width and Height; an inherited frame only the one that differs from its
+      ancestors' (its host's text has it: TFormDesigner.InheritedFrameSize), so that a change of
+      theirs reaches it }
     if FRootKind = hkFrame then
-      Result := Result + Format('  Width = %d'#13#10'  Height = %d'#13#10,
-        [FDesigner.Form.ClientWidth, FDesigner.Form.ClientHeight]);
+    begin
+      Inh := IsInheritedDfm(Dfm);
+      if not Inh or (Names.IndexOf('ClientWidth') >= 0) then
+        Result := Result + Format('  Width = %d'#13#10, [FDesigner.Form.ClientWidth]);
+      if not Inh or (Names.IndexOf('ClientHeight') >= 0) then
+        Result := Result + Format('  Height = %d'#13#10, [FDesigner.Form.ClientHeight]);
+    end;
     for I := 0 to FRootExtra.Count - 1 do Result := Result + FRootExtra[I] + #13#10;
     Result := Result + Rest + #13#10;
   finally
@@ -3457,6 +3552,12 @@ end;
 
 procedure TEditorPage.InvokeCodeInsight(Key: Char);
 begin
+  { a .sql page's list is the IDE's own (its connection's names): no code insight manager handles the file }
+  if IsSql then
+  begin
+    if Key in [#0, '.'] then OpenCompletion(False);
+    Exit;
+  end;
   if (IDE <> nil) and IDE.CIInvoke(Self, Key, -1) then Exit;
   case Key of
     #0, '.': OpenCompletion(False);
@@ -3637,6 +3738,21 @@ var
   Start: Integer;
 begin
   AutoTimer.Enabled := False;
+  if IsSql and (IDE <> nil) and (CompletionPopup <> nil) then
+  begin
+    { a .sql page: its connection's tables and fields }
+    List := TCIItemList.Create;
+    try
+      if IDE.SqlCompletions(Self, List, Start) and (List.Count > 0) then
+      begin
+        CompletionPopup.Open(FEditor, List, Start, Auto);
+        List := nil;      // owned by the popup now
+      end;
+    finally
+      List.Free;
+    end;
+    Exit;
+  end;
   if not IsPascal or (IDE = nil) or (IDE.CodeInsight = nil) or (CompletionPopup = nil) then Exit;
   { completion while typing: only while D6 Studio's own code insight is the file's (the other
     ways here asked IDE.CIInvoke first) }
@@ -3682,9 +3798,14 @@ var
   S, P, LineStart: Integer;
 begin
   AutoTimer.Enabled := False;
-  if not EditorOptions.AutoComplete or DesignView or not Visible or not IsPascal then Exit;
+  if not EditorOptions.AutoComplete or DesignView or not Visible or not (IsPascal or IsSql) then Exit;
   if (CompletionPopup = nil) or CompletionPopup.Active then Exit;
   W := AutoPrefixAtCaret(S);
+  if IsSql then
+  begin
+    if (Length(W) >= 2) and (S <> FAutoDismissed) then OpenCompletion(True);
+    Exit;
+  end;
   if (Length(W) < 2) or IsPascalKeyword(W) or (S = FAutoDismissed) then Exit;
   { a name that is being invented (procedure Foo, unit Bar, property Baz) needs no list }
   LineStart := FEditor.PosFromLine(FEditor.LineFromPos(S));
@@ -4036,9 +4157,9 @@ begin
   if IDE <> nil then
   begin
     IDE.CIChanged(Self);
-    if ((Ch = Ord('.')) or (Ch = Ord('('))) and IDE.CIInvoke(Self, Chr(Ch), -1) then Exit;
+    if ((Ch = Ord('.')) or (Ch = Ord('('))) and not IsSql and IDE.CIInvoke(Self, Chr(Ch), -1) then Exit;
   end;
-  if not IsPascal then Exit;
+  if not (IsPascal or IsSql) then Exit;
   AutoTimer.Enabled := False;
   { an open list is filtered at once, not when the editor paints: a key typed ahead (Enter)
     must find it filtered for every character before it }
@@ -4058,6 +4179,7 @@ begin
   end
   else
     FAutoDismissed := -1;
+  if not IsPascal then Exit;           // a .sql page has no parameter hints
   if (Ch = Ord('(')) and EditorOptions.AutoParameters and not FEditor.IsCommentOrString(FEditor.CaretPos - 2) then
     UpdateParamHint(True)
   else if Ch in [Ord('('), Ord(','), Ord(')')] then
@@ -5900,7 +6022,9 @@ procedure TCodePageView.ArrangeBar;
 var
   Nav: TWinControl;
 begin
-  if FPage.NavigationWanted then Nav := IDE.NavigationBar else Nav := nil;
+  if FPage.NavigationWanted then Nav := IDE.NavigationBar
+  else if FPage.IsSql then Nav := IDE.SqlBar
+  else Nav := nil;
   FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.CodeBar, Nav, IDE.MinimapBar], Nav);
 end;
 
@@ -5940,6 +6064,7 @@ end;
 procedure TDesignPageView.Activate(TakeFocus, Active: Boolean);
 begin
   if FPage.FDesigner = nil then Exit;
+  FPage.FDesigner.UpdateProgramIcon;
   FPage.FDesigner.UpdateHelpers;
   if TakeFocus then FPage.FDesigner.FocusSurface;
 end;

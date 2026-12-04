@@ -55,6 +55,8 @@ type
       the control, not shortcuts of the IDE (the code editor keeps its own); nothing while a name is
       edited (Editing) or with Shift, Ctrl or Alt. Key is 0 when it ran one }
     procedure CommandKey(var Key: Word; Shift: TShiftState; Editing: Boolean; Open, Rename, Delete: TAction);
+    { a message box of the view, titled with its name (Caption), on the main window: its answer }
+    function Ask(const Text: string; Flags: UINT): Integer;
     { the view paints its own ground under its children: its window does not clip them (set it
       before the window is made - in the constructor) }
     property PaintsUnderChildren: Boolean read FPaintsUnderChildren write FPaintsUnderChildren;
@@ -72,6 +74,11 @@ uses
   SdUI, SdIcons;
 
 {$R *.dfm}
+
+function TSdView.Ask(const Text: string; Flags: UINT): Integer;
+begin
+  Result := MessageBox(Application.MainForm.Handle, PChar(Text), PChar(Caption), Flags);
+end;
 
 constructor TSdView.Create(AOwner: TComponent);
 var

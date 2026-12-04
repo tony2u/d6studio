@@ -20,8 +20,10 @@ unit SdHash;
   Also the sort of a table by its own order and exchange (QuickSort), which every sort of the debugger and the
   code insight goes through, the binary search of a sorted table by its own comparison with the key sought
   (BinaryLast), numbers and texts as the fields of a CSV file (DotNumber, CsvField: the
-  metrics' and the Diagnostic Tools' exports), and a list of one item (OneString, OnePointer) for a routine of
-  one item that the routine of several serves: they depend on none of D6 Studio's units either. }
+  metrics' and the Diagnostic Tools' exports), a count with its noun (CountText), a published property of an object
+  by its name (PropObject, PropString: the Object Inspector's, the Data Explorer's), and a list of one item
+  (OneString, OnePointer) for a routine of one item that the routine of several serves: they depend on none of D6
+  Studio's units either. }
 
 interface
 
@@ -132,6 +134,11 @@ function BinaryLast(Count: Integer; Compare: TSearchCompare): Integer;
 function DotNumber(V: Double; Decimals: Integer): string;
 { S as a field of a CSV line: in quotes, its quotes doubled, when it holds a comma, a quote or a line break }
 function CsvField(const S: string): string;
+{ N and the noun, its plural but for one: "1 change", "3 changes" }
+function CountText(N: Integer; const Noun: string): string;
+{ Instance's published property Name of an object or a string type (nil / '': no such property, or of another type) }
+function PropObject(Instance: TObject; const Name: string): TObject;
+function PropString(Instance: TObject; const Name: string): string;
 
 { a new list that holds S alone / P alone (the caller frees it): the routine of one item calls the routine of
   several with it }
@@ -141,7 +148,7 @@ function OnePointer(P: Pointer): TList;
 implementation
 
 uses
-  SysUtils;
+  SysUtils, TypInfo;
 
 function DotNumber(V: Double; Decimals: Integer): string;
 var
@@ -162,6 +169,27 @@ function OnePointer(P: Pointer): TList;
 begin
   Result := TList.Create;
   Result.Add(P);
+end;
+
+function PropObject(Instance: TObject; const Name: string): TObject;
+begin
+  Result := nil;
+  if (Instance <> nil) and (GetPropInfo(Instance, Name) <> nil) and (PropType(Instance, Name) = tkClass) then
+    Result := GetObjectProp(Instance, Name);
+end;
+
+function PropString(Instance: TObject; const Name: string): string;
+begin
+  Result := '';
+  if (Instance <> nil) and (GetPropInfo(Instance, Name) <> nil) and
+    (PropType(Instance, Name) in [tkString, tkLString, tkWString]) then
+    Result := GetStrProp(Instance, Name);
+end;
+
+function CountText(N: Integer; const Noun: string): string;
+begin
+  Result := IntToStr(N) + ' ' + Noun;
+  if N <> 1 then Result := Result + 's';
 end;
 
 function CsvField(const S: string): string;

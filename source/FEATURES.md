@@ -143,7 +143,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   and _Formatter Options_ open one dialog with Delphi 6's pages in a tree, and OK applies them
   all; _Project 鈻?Options_ has the same form. The pages are larger, and their lists use the full
   height.
-- **Dialogs open on the window they came from**, centred on it and kept inside one monitor's work
+- **Dialogs open centred on the main window**, whatever window opened them, and kept inside one monitor's work
   area, also on monitors left of or above the primary one.
 - **A clean dialog layout.** Dialogs have a white body and their command buttons in a gray band at
   the foot, below a thin line, all buttons of one size. _Tools 鈻?Environment Options 鈻?Preferences 鈻?  User interface 鈻?Dialogs_ makes the body gray instead; the dialogs opened afterwards follow it.
@@ -454,8 +454,11 @@ Delphi 6 has none of them.
 ## The form designer
 
 - **Forms are designed in the main window**, each in the frame it will have at run time: the frame
-  follows _BorderStyle_ and _BorderIcons_ (a dialog has a dialog frame, a tool window a small
-  caption), and the controls show the look of the running Windows. A form without a border, a data
+  follows _BorderStyle_ and _BorderIcons_ (a dialog has a dialog frame with its narrower close
+  button, a tool window a small close button, _biHelp_ a ? button) and the program's header: without
+  _Modern program header_, or for Windows XP, a form with a fixed border has the thinner frame and
+  lower title bar Windows gives such a program. The controls show the look of the running Windows. A form without an _Icon_ of its
+  own shows the program's icon (_Project | Options | Application | Icon_), as it will at run time. A form without a border, a data
   module or a frame has no title bar, only a thin border line that marks its edges. Delphi 6 shows
   every form with a sizeable frame and classic controls.
 - **Controls move and resize live** under the mouse, not as outlines; a box marks a resized control's
@@ -562,6 +565,32 @@ Delphi 6 has none of them.
   do not change, and Delphi 6 builds the project without it.
 - **A hint about antivirus programs**: when one blocks or removes the program you have just built,
   the message says so and suggests excluding the output folder.
+
+## Databases
+
+- **A Data Explorer** (_View ▸ Project Windows ▸ Data Explorer_, a tab beside the Project Manager): your database
+  connections as a tree - those you saved, and under the active project the connection components of its forms and
+  data modules (`TADOConnection`, `TSQLConnection`, `TIBDatabase`, `TDatabase`), as the forms are, also while one is
+  being designed. Double-click a connection or press Enter to open it: its _Tables_ and _Procedures_, each with the number of names, and a
+  table's fields with their types. A form's connection opens through a copy, so the component on the form never
+  changes. Delphi 6 has only its separate SQL Explorer, for the BDE.
+- **Drag onto a form.** A table dropped on the form being designed adds its dataset, a _TDataSource_ and a _TDBGrid_;
+  a field adds a label and the data-aware control of its type (an edit, a memo, an image, a check box) on the table's
+  data source, the table too when the form has none; a procedure its stored procedure; a connection its component.
+  The form's own connection component is used when it connects to the same database, else one is added - with the
+  user name but never the password: the program asks for it when it connects.
+- **ADO, dbExpress, InterBase Express and the BDE**, through Delphi 6's own components. _New Connection_ sets one up:
+  a connection string with Windows' _Data Link Properties_ (_Build..._), one of dbExpress's named connections or
+  drivers with its parameters, an InterBase or Firebird database, a BDE alias; a user and a password; _Test
+  Connection_ tries it. The connections are kept with D6 Studio's settings, a password only when you ask for it,
+  protected by Windows for your user account.
+- **SQL files.** A `.sql` file runs on a connection of the Data Explorer, chosen on the SQL bar above it: _Run
+  Statement_ (Ctrl+Enter) runs the statement at the caret or those selected, _Run Script_ (Shift+Ctrl+Enter) all of
+  them. A statement that changes data or structure asks first. Completion offers the connection's tables and, after
+  `table.`, its fields. Errors go to the Message view's SQL tab with their line marked. _New SQL File_ and _Select Rows_
+  in the Data Explorer's menu open one.
+- **A Query Results view**: a query's rows a page of 1000 at a time, each page fetched when you go to it, sorted by a
+  click on a column's header; _Copy_ them tab-separated into a spreadsheet or _Export CSV_.
 
 ## The profiler
 

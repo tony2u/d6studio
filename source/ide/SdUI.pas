@@ -61,10 +61,8 @@ const
 { A form from the form designer (.dfm) is laid out for the font it was designed with: Segoe
   UI 9, the UI font. UIPrepareForm gives a dialog the UI font and - when that has other metrics
   (a font the user chose, a system with another message font) - lays its controls out for it.
-  A dialog whose .dfm says Position = poOwnerFormCenter is centred on the form it was opened
-  from when it is first shown, on that form's monitor (TOwnerCenter); one that says
-  poMainFormCenter on the main window, whatever window its command came from. Call it first
-  thing in OnCreate. }
+  A dialog whose .dfm says Position = poOwnerFormCenter or poMainFormCenter is centred on the main window when
+  it is first shown, whatever window opened it (TOwnerCenter). Call it first thing in OnCreate. }
 { test support (test command writedlg): a dialog is created only to be laid out for the
   UI font and written back as its .dfm - its OnCreate stops after UIPrepareForm }
 var
@@ -106,6 +104,14 @@ procedure UIListRowWidth(List: TCustomListBox; Right: Integer);
 procedure UIListHeader(List: TCustomListBox; Header: TWinControl);
 { a list view's item chosen and given the caret; Show: scrolled into view }
 procedure UIChooseItem(It: TListItem; Show: Boolean = True);
+{ nodes of Tree deleted with the objects of their Data: N and every node below it, only the nodes below it (ChildrenOnly),
+  or with N = nil every node. OnDeletion cannot free them: when the tree's window is made again (a view docked,
+  floated or moved) TCustomTreeView.DestroyWnd keeps the nodes with their Data, clears them - OnDeletion runs for each -
+  and CreateWnd makes them again with the same Data }
+procedure UIDeleteNodes(Tree: TTreeView; N: TTreeNode; ChildrenOnly: Boolean);
+{ a tree's nodes as one text for the test channel's state: each node's text after a '>' per level and before a ';',
+  the first Max nodes }
+function UITreeText(Tree: TTreeView; Max: Integer): string;
 { a list that fits its rows itself (the completion list, the inspector's drop-down) or shortens
   them (the Components view): no tracking }
 procedure UINoListTracking(List: TCustomListBox);
@@ -157,6 +163,9 @@ procedure UICentreChildren(Strip: TWinControl; H: Integer);
 { a combo box or an edit framed by the flat border of the views' lists (UIDrawBorder) instead of
   the theme's }
 procedure UIFlatBorder(Control: TWinControl);
+{ the flat border's left and right lines alone, in the non-client area of a control without a border of its own
+  (BorderStyle bsNone): a list whose top and bottom meet the lines of what lies above and below it }
+procedure UISideBorders(Control: TWinControl);
 { an edit box's grey hint while it is empty (EM_SETCUEBANNER), set again with each new window;
   Focused: also while the box has the focus (one that takes the focus when its dialog opens) }
 procedure UICueBanner(Edit: TCustomEdit; const Cue: WideString; Focused: Boolean = False);
@@ -664,6 +673,10 @@ procedure UIRestoreTreePlace(Tree: TTreeView; const Place: TUITreePlace);
   node's box) }
 procedure UITreeNoDblClickToggle(Tree: TCustomTreeView);
 function UITreeDblClickNode(Tree: TCustomTreeView): TTreeNode;
+{ a tree whose own drag of a node (TVN_BEGINDRAG) its view handles while the VCL's drag stays off (DragMode
+  dmManual): the window's TVS_DISABLEDRAGDROP, which the VCL gives it then, taken off - also a window made anew -,
+  so that Windows tells a drag at all }
+procedure UITreeOwnDrag(Tree: TCustomTreeView);
 { a tree's node in bold or not: a state of its item in the tree's window, which a new window of the
   tree does not keep (set it again then) }
 procedure UITreeSetBold(Node: TTreeNode; Bold: Boolean);
@@ -2071,13 +2084,18 @@ type
   The theme's highlight under the pointer is the list view's own: it starts it from a mouse move, in an active window.
   A move without a button down reaches the VCL (hints, OnMouseMove) but not the view's window procedure - the VCL's
   DefaultHandler calls DefWndProc, Windows' plain one for that call -; a move with a button down (a drag, a rubber
-  band) reaches it as before }
+  band) reaches it as before.
+  The characters of Enter, Ctrl+Enter and Esc go no further: the view's incremental search finds no row for them and
+  beeps, and the view's commands of these keys run on their WM_KEYDOWN (OnKeyDown, NM_RETURN) - a name being edited
+  has a window of its own }
 procedure TPlainRowsHook.Hook(var Message: TMessage);
 var
   CD: PNMCustomDraw;
   Own: Pointer;
 begin
   case Message.Msg of
+    WM_CHAR:
+      if not (TWMChar(Message).CharCode in [13, 10, 27]) then FOldProc(Message);
     WM_SETFOCUS:
       begin
         HideFocusRect(FControl.Handle);
@@ -2541,6 +2559,51 @@ begin
   if Show then It.MakeVisible(False);
 end;
 
+function UITreeText(Tree: TTreeView; Max: Integer): string;
+var
+  N: TTreeNode;
+  K: Integer;
+begin
+  Result := '';
+  N := Tree.Items.GetFirstNode;
+  K := 0;
+  while (N <> nil) and (K < Max) do
+  begin
+    Result := Result + StringOfChar('>', N.Level) + N.Text + ';';
+    N := N.GetNext;
+    Inc(K);
+  end;
+end;
+
+procedure UIDeleteNodes(Tree: TTreeView; N: TTreeNode; ChildrenOnly: Boolean);
+var
+  Items: TList;
+  C: TTreeNode;
+  I: Integer;
+begin
+  Items := TList.Create;
+  try
+    if N = nil then C := Tree.Items.GetFirstNode else C := N.GetFirstChild;
+    while (C <> nil) and ((N = nil) or C.HasAsParent(N)) do
+    begin
+      Items.Add(C.Data);
+      C := C.GetNext;
+    end;
+    if N = nil then
+      Tree.Items.Clear
+    else if ChildrenOnly then
+      N.DeleteChildren
+    else
+    begin
+      Items.Add(N.Data);
+      N.Delete;
+    end;
+    { after the nodes: deleting the chosen one reads its object (OnChange) }
+    for I := 0 to Items.Count - 1 do TObject(Items[I]).Free;
+  finally
+    Items.Free;
+  end;
+end;
 procedure UIListHeader(List: TCustomListBox; Header: TWinControl);
 var
   T: TListTracker;
@@ -2720,18 +2783,13 @@ begin
   Result := T.Found;
 end;
 
-{ A dialog centred on the form it was opened from when it is first shown (Position =
-  poOwnerFormCenter in its .dfm). The VCL's own centring turns a negative x or y
-  into 0 (TCustomForm.CMShowingChanged), and SetWindowToMonitor then puts the dialog at that place
-  on the owner's monitor: a dialog of a window on a monitor left of (or above) the primary one
-  opened at that monitor's edge. The hook places the window in the
-  SetWindowPos that shows it - after the VCL's places, before anything is seen -, once, as the
-  VCL does: a modeless dialog shown again stays where it was put. The form it belongs to is
-  taken before that, when the VCL starts to show it (CM_SHOWINGCHANGED): ShowWindow activates the
-  dialog first, and the dialog is Screen.ActiveCustomForm by the time its window is placed
-  (measured) - a floating view's dialog went to the main window. A dialog of the whole IDE
-  (Position = poMainFormCenter: the Compiling dialog) is centred on the main window even when its
-  command came from a floating view, placed the same way. }
+{ A dialog centred on the main window when it is first shown (Position = poOwnerFormCenter or poMainFormCenter in its
+  .dfm), whatever window opened it. The VCL's own centring turns a negative x or y into 0
+  (TCustomForm.CMShowingChanged), and SetWindowToMonitor then puts the dialog at that place on the owner's monitor: a
+  dialog of a window on a monitor left of (or above) the primary one opened at that monitor's edge. The hook places the
+  window in the SetWindowPos that shows it - after the VCL's places, before anything is seen -, once, as the VCL does: a
+  modeless dialog shown again stays where it was put. What it is centred on is taken when the VCL starts to show it
+  (CM_SHOWINGCHANGED). }
 type
   TOwnerCenter = class(TUIWindowHook)
   protected
@@ -2747,24 +2805,12 @@ begin
     not IsIconic(F.Handle) and (GetWindowLong(F.Handle, GWL_STYLE) and WS_CHILD = 0);
 end;
 
-{ the form a dialog belongs to: its owner, the form of an owner control; a dialog of the main
-  window belongs to the window its command came from when that is another one (a floating
-  view's); a poMainFormCenter dialog belongs to the main window; nil: none to centre on }
+{ what a dialog is centred on: the main window, whatever window - a floating view, a docked one, another dialog -
+  opened it; nil while it is no window to centre on (not shown yet, minimized) }
 function DialogOwner(Dialog: TCustomForm): TCustomForm;
 begin
-  Result := nil;
-  if TForm(Dialog).Position = poMainFormCenter then
-  begin
-    Result := Application.MainForm;
-    if not CentreOn(Result, Dialog) then Result := nil;
-    Exit;
-  end;
-  if Dialog.Owner is TCustomForm then Result := TCustomForm(Dialog.Owner)
-  else if Dialog.Owner is TControl then Result := GetParentForm(TControl(Dialog.Owner));
-  if Result = nil then Result := Application.MainForm;
-  if (Result = Application.MainForm) and CentreOn(Screen.ActiveCustomForm, Dialog) then
-    Result := Screen.ActiveCustomForm
-  else if not CentreOn(Result, Dialog) then Result := nil;
+  Result := Application.MainForm;
+  if not CentreOn(Result, Dialog) then Result := nil;
 end;
 
 procedure TOwnerCenter.Hook(var Message: TMessage);
@@ -4752,6 +4798,50 @@ begin
 end;
 
 type
+  { 1 px of non-client area at each side, a line in the border's colour; a scroll bar stays beside the client
+    area, inside the lines }
+  TSideBorders = class(TUIWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TSideBorders.Hook(var Message: TMessage);
+var
+  DC: HDC;
+  R: TRect;
+begin
+  FOldProc(Message);
+  case Message.Msg of
+    WM_NCCALCSIZE:
+      with PRect(Message.LParam)^ do
+      begin
+        Inc(Left);
+        Dec(Right);
+      end;
+    WM_NCPAINT, WM_NCACTIVATE:
+      if FControl.HandleAllocated then
+      begin
+        DC := GetWindowDC(FControl.Handle);
+        if DC = 0 then Exit;
+        try
+          GetWindowRect(FControl.Handle, R);
+          OffsetRect(R, -R.Left, -R.Top);
+          UIVLine(DC, 0, 0, R.Bottom, clBtnShadow);
+          UIVLine(DC, R.Right - 1, 0, R.Bottom, clBtnShadow);
+        finally
+          ReleaseDC(FControl.Handle, DC);
+        end;
+      end;
+  end;
+end;
+
+procedure UISideBorders(Control: TWinControl);
+begin
+  if UIFindHook(Control, TSideBorders) = nil then TSideBorders.Create(Control, True);
+  UIFrameChanged(Control);
+end;
+
+type
   TCueBanner = class(TUIWindowHook)
   private
     FCue: WideString;
@@ -6187,6 +6277,34 @@ begin
     Exit;
   end;
   FOldProc(Message);
+end;
+
+type
+  { UITreeOwnDrag's hook: TVS_DISABLEDRAGDROP off as the window is made (CreateParams gives it every time) }
+  TTreeDragHook = class(TUIWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TreeDragOn(Tree: TWinControl);
+var
+  S: Longint;
+begin
+  if not Tree.HandleAllocated then Exit;
+  S := GetWindowLong(Tree.Handle, GWL_STYLE);
+  if S and TVS_DISABLEDRAGDROP <> 0 then SetWindowLong(Tree.Handle, GWL_STYLE, S and not TVS_DISABLEDRAGDROP);
+end;
+
+procedure TTreeDragHook.Hook(var Message: TMessage);
+begin
+  FOldProc(Message);
+  if Message.Msg = WM_CREATE then TreeDragOn(FControl);
+end;
+
+procedure UITreeOwnDrag(Tree: TCustomTreeView);
+begin
+  if UIFindHook(Tree, TTreeDragHook) = nil then TTreeDragHook.Create(Tree, True);
+  TreeDragOn(Tree);
 end;
 
 procedure UITreeNoDblClickToggle(Tree: TCustomTreeView);

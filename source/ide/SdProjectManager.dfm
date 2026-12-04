@@ -67,6 +67,7 @@ inherited ProjectManagerView: TProjectManagerView
     OnChange = TreeChange
     OnCustomDrawItem = TreeCustomDrawItem
     OnDblClick = TreeDblClick
+    OnKeyDown = TreeKeyDown
   end
   object Actions: TActionList
     Left = 24

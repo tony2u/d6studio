@@ -139,6 +139,8 @@ type
     property List: TListView read FList;
     property Root: TObject read FRoot;
     property ShowRoot: Boolean read FShowRoot write FShowRoot;
+    { no column sorts the rows (until a click on one): a new root of other columns }
+    procedure ClearSort;
     property SortColumn: Integer read FSortCol;
     property SortDesc: Boolean read FSortDesc;
   end;
@@ -566,6 +568,12 @@ begin
   FCacheRow := -1;
   MeasureInView(True);
   FList.Invalidate;
+end;
+
+procedure TSdTreeList.ClearSort;
+begin
+  FSortCol := -1;
+  FSortDesc := False;
 end;
 
 procedure TSdTreeList.SetRoot(Root: TObject);

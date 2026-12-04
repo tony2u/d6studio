@@ -649,6 +649,119 @@ A double click or Enter opens a file in the IDE - a project, package or project 
 
 The tool bar has Refresh, Locate, Pin and Show. The status line shows the full name of the item chosen.
 
+@topic data_explorer
+@title Data Explorer
+@keywords Data Explorer; databases, connections; connections, database; tables, browsing; ADO, connections; dbExpress, connections; InterBase Express, connections; BDE, connections
+@see connection_dialog; sql_files; query_results; project_manager; file_explorer
+@f1 TDataExplorerView
+
+Choose View|Project Windows|Data Explorer to display the Data Explorer, a tab beside the Project Manager and the File Explorer. It shows database connections as a tree:
+
+* the connections you saved, at the top, each with the name you gave it;
+* under the active project's node, the connection components of the project's forms and data modules - TADOConnection, TSQLConnection, TIBDatabase and TDatabase - named after their form, as the IDE has them: the designer's form when it is open, else the form file.
+
+Double-click a connection, press Enter or choose Connect to open it. It then shows its Tables and its Procedures, each with the number of its names, and a table its fields with their types. Each level is read from the database when you first open it. A connection of a form is opened through a copy of the component: the component on the form never changes, and its Connected property stays as it is.
+
+The connections use Delphi 6's own components: ADO, dbExpress, InterBase Express and the BDE. A kind of connection whose package or database client is not installed cannot be opened, and the message says why.
+
+# Dragging onto a form
+
+Drag a node of the tree onto the form you are designing to add components there, at the place you drop them:
+
+| Node | What the form gets |
+|---|---|
+| A table | The table's dataset - TADOTable, TTable, TIBTable, or for dbExpress a TSQLDataSet with a TDataSetProvider and a TClientDataSet -, a TDataSource and a TDBGrid. |
+| A field | A label and the data-aware control of the field's type - TDBEdit, TDBMemo, TDBImage or TDBCheckBox - on the form's data source of the table. When the form has none, the table and its data source come first. |
+| A procedure | The stored procedure component of the connection's kind, with the procedure's name. |
+| A connection | Its connection component. |
+
+When the form already has a connection component that connects to the same database, the new components use it; otherwise a connection component is added. It gets the user name but never the password: its LoginPrompt asks for the password when the program connects. A data module gets no controls: a table brings its dataset and data source only, and a field cannot be dropped there.
+
+# Context menu
+
+| Command | Description |
+|---|---|
+| Connect | Opens the connection and shows its tables and procedures (Enter, a double click). |
+| Disconnect | Closes the connection and takes its tables and procedures out of the tree. |
+| New Connection | Adds a connection, set up in the New Connection dialog box. |
+| Edit Connection | Changes the saved connection (F2). A connection of a form is changed on its form. |
+| Delete Connection | Deletes the saved connection (Del), after a question. |
+| Copy Name | Copies the name of the connection, table, procedure or field to the clipboard. |
+| New SQL File | Opens a new SQL file that runs on the connection. See [[sql_files|SQL files]]. |
+| Select Rows | Opens a new SQL file with `select * from` the table, runs it and shows its rows in the [[query_results|Query Results view]]. |
+| Collapse All | Closes every node. |
+| Refresh | Reads the chosen connection, folder or table again from its database. On the project's node, reads the project's forms again. |
+
+The tool bar has New, Edit, Delete, Connect, Disconnect and Refresh. The status line tells what is chosen: a connection's kind, its form and whether it is open.
+
+The saved connections are kept with D6 Studio's settings. A password is kept only when you ask for it, protected by Windows for your user account.
+
+@topic sql_files
+@title SQL files
+@keywords SQL files; SQL, running; Run Statement; Run Script; SQL bar; .sql files; queries, running; completion, SQL
+@see data_explorer; query_results; messages_view
+
+A file whose name ends in `.sql` is coloured as SQL in the Code editor and runs on one of the [[data_explorer|Data Explorer's]] connections. New SQL File in the Data Explorer opens a new one on the connection chosen there; any `.sql` file you open works the same way.
+
+Above the text, the SQL bar holds the file's connection - the saved connections and those of the project's forms - and two buttons. The file remembers its connection.
+
+| Command | Description |
+|---|---|
+| Run Statement (Ctrl+Enter) | Runs the statement at the caret, or the statements selected. |
+| Run Script (Shift+Ctrl+Enter) | Runs every statement of the file, in their order. |
+
+On a `.sql` page Ctrl+Enter runs the statement; elsewhere it keeps its own command, Open File at Cursor.
+
+A statement ends at a `;`, at an empty line, or at a line that holds only `GO`. A `;` or an empty line inside a string or a comment ends nothing. InterBase's `SET TERM` sets another terminator, as isql does - `SET TERM ^ ;` before a procedure whose body holds `;`, `SET TERM ; ^` after it; while it is set, an empty line ends nothing.
+
+A statement that gives rows - `SELECT`, a `WITH` whose statement is a `SELECT`, and the like - shows them in the [[query_results|Query Results view]]. Another runs, and the Message view's SQL tab tells how many rows it changed. Before any statement that does more than read - `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `SELECT ... INTO`, a procedure's call, `COMMIT` and every other - a question asks whether to run it; check *Do not ask again for this connection* to run such statements on that connection without asking. Renaming or deleting the connection in the Data Explorer takes that choice along or away. The first statement that fails stops the run: its error goes to the SQL tab of the [[messages_view|Message view]], and its line is marked in the editor.
+
+While you type, and with Ctrl+Space, the completion list offers the names of the connection's tables, and after `table.` the fields of that table.
+
+@topic query_results
+@title Query Results view
+@keywords Query Results view; results, of a query; rows, of a query; CSV, exporting rows; pages, of rows
+@see sql_files; data_explorer
+@f1 TQueryResultsView
+
+Choose View|Project Windows|Query Results to display the Query Results view. It shows the rows of the last statement that gave rows, run from a [[sql_files|SQL file]] or with Select Rows in the [[data_explorer|Data Explorer]]: the rows' numbers, then a column for each field. Numbers are aligned to the right; an empty value is shown as (null), a binary value by its size.
+
+The rows come a page of 1000 at a time: the first page at once, the next when you go to it. Click a column's header to sort the rows fetched by it, from the first page; click it again to sort the other way.
+
+| Command | Description |
+|---|---|
+| First Page | Shows the first 1000 rows. |
+| Previous Page | Shows the 1000 rows before those shown. |
+| Next Page | Shows the next 1000 rows, and fetches them when they are not there yet. |
+| Last Page | Fetches every row that is left and shows the last page. |
+| Copy | Copies the rows chosen, or those of the page, with the fields' names first, separated by tabs (Ctrl+C). |
+| Export CSV | Writes every row of the statement as a CSV file, fetching those that are left first. A text is written whole; the list shows it on one line, its first 1000 characters. |
+
+The status line tells which rows are shown, how many there are, whether more can be fetched, how long the statement took and its connection. When the connection is closed before every row was fetched, the rows already there stay.
+@topic connection_dialog
+@title New Connection dialog box
+@where Data Explorer|New Connection
+@keywords New Connection dialog box; Edit Connection dialog box; connections, database; connection string; Data Link Properties
+@see data_explorer
+@f1 TConnectionDlg
+
+Choose New Connection in the Data Explorer to add a connection to a database, or Edit Connection to change a saved one. The rows the kind of connection does not need are hidden.
+
+| Item | Description |
+|---|---|
+| Name | The name the Data Explorer shows. Each saved connection has a name of its own. |
+| Kind | ADO, dbExpress, InterBase Express or BDE: the components Delphi 6 connects with. |
+| Connection string | ADO: the connection string. Build opens Windows' Data Link Properties dialog box, where you choose the provider and the database. |
+| Connection | dbExpress: a named connection of dbExpress's connections file, with its driver and parameters; (none) for a driver alone. |
+| Driver | dbExpress: the driver, with its parameters. |
+| Database | InterBase Express: the database file, or server:file. Browse chooses a file. |
+| Alias | BDE: the alias of the BDE's configuration. |
+| Parameters | dbExpress, InterBase Express and BDE: the connection's parameters, one Name=Value on each line. |
+| User name | The user the connection logs in as. |
+| Password | The user's password. |
+| Save the password | Keeps the password with the connection, protected by Windows for your user account. Unchecked, the password is kept only while D6 Studio runs. |
+
+Test Connection opens the connection as the Data Explorer would and says whether it works, or why it does not.
 @topic bookmarks_view
 @title Bookmarks view
 @keywords Bookmarks view; bookmarks, naming; bookmarks, list

@@ -98,6 +98,9 @@ type
 
 implementation
 
+uses
+  SdUI;
+
 {$R *.dfm}
 
 const
@@ -426,7 +429,7 @@ function TSdCallHierarchy.DebugText: string;
 begin
   if FCallees then Result := 'callees|' else Result := 'callers|';
   if RootNode <> nil then Result := Result + RootNode.Name;
-  Result := Result + '|' + TreeText(CallTree, MaxInt) + '|' + TreeText(SiteTree, MaxInt);
+  Result := Result + '|' + UITreeText(CallTree, MaxInt) + '|' + UITreeText(SiteTree, MaxInt);
 end;
 
 end.
