@@ -12866,7 +12866,42 @@ object AppBuilder: TAppBuilder
       ShortCut = 24648
       OnExecute = ActSearch
     end
-    object SearchReplaceCommand: TAction
+    object aFindInForms: TAction
+      Category = 'Search'
+      Caption = 'Find in F&orms...'
+      Hint = 
+        'Find in Forms: find components of the forms by their class, nam' +
+        'e and properties'
+      ImageIndex = 156
+      OnExecute = ActSearch
+    end
+    object aReplaceInForms: TAction
+      Category = 'Search'
+      Caption = 'Replace in For&ms...'
+      Hint = 
+        'Replace in Forms: set or remove a property, replace the class o' +
+        'r rename components of the forms, the changes previewed'
+      ImageIndex = 14
+      OnExecute = ActSearch
+    end
+    object aStructSearch: TAction
+      Category = 'Search'
+      Caption = 'Str&uctural Search...'
+      Hint = 
+        'Structural Search: find code by its structure - a pattern with p' +
+        'laceholders such as $X$.Free;'
+      ImageIndex = 156
+      OnExecute = ActSearch
+    end
+    object aStructReplace: TAction
+      Category = 'Search'
+      Caption = 'Structural Re&place...'
+      Hint = 
+        'Structural Replace: replace code that matches a pattern, the cha' +
+        'nges previewed'
+      ImageIndex = 14
+      OnExecute = ActSearch
+    end    object SearchReplaceCommand: TAction
       Caption = '&Replace...'
       Hint = 'Replace'
       ImageIndex = 14
@@ -15473,12 +15508,6 @@ object AppBuilder: TAppBuilder
       object SearchFindItem: TMenuItem
         Action = SearchFindCommand
       end
-      object SearchFileFindItem: TMenuItem
-        Action = SearchFileFindCommand
-      end
-      object miReplaceInFiles: TMenuItem
-        Action = aReplaceInFiles
-      end
       object SearchReplaceItem: TMenuItem
         Action = SearchReplaceCommand
       end
@@ -15487,6 +15516,33 @@ object AppBuilder: TAppBuilder
       end
       object SearchIncrementalItem: TMenuItem
         Action = SearchIncrementalCommand
+      end
+      object N28: TMenuItem
+        Caption = '-'
+      end
+      object SearchFileFindItem: TMenuItem
+        Action = SearchFileFindCommand
+      end
+      object miReplaceInFiles: TMenuItem
+        Action = aReplaceInFiles
+      end
+      object N29: TMenuItem
+        Caption = '-'
+      end
+      object miFindInForms: TMenuItem
+        Action = aFindInForms
+      end
+      object miReplaceInForms: TMenuItem
+        Action = aReplaceInForms
+      end
+      object N30: TMenuItem
+        Caption = '-'
+      end
+      object miStructSearch: TMenuItem
+        Action = aStructSearch
+      end
+      object miStructReplace: TMenuItem
+        Action = aStructReplace
       end
       object N11: TMenuItem
         Caption = '-'

@@ -342,6 +342,7 @@ type
     FUnused: TUnusedResult;            // Error Insight's hints: code nothing uses (SdUnused; nil none)
     FInspect: TInspectResult;          // Error Insight's warnings: the code inspections (SdInspect; nil none) ...
     FInspectOff: string;               // ... Editor Options' inspections off they were found with
+    FInspectStamp: Integer;            // ... and the saved patterns' stamp (SdStructSearch.InspectStamp)
     FUnusedVersion: Integer;           // ... the text they were found in (-1: none)
     FLenses: TLensResult;              // Code Lens: the lenses shown (SdCodeLens; nil none)
     FLensVersion: Integer;             // ... the text they were found in (-1: none)
@@ -888,7 +889,7 @@ implementation
 uses
   Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
   SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix, SdDelphiDir,
-  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy, SdHash;
+  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy, SdHash, SdDfmText, SdStructSearch;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -4683,7 +4684,7 @@ begin
   begin
     if (FUnusedVersion <> FTextVersion) or (FUnusedGen <> PagesDeclGen(Self)) or
       ((FUnused <> nil) <> EditorOptions.FadeUnused) or ((FInspect <> nil) <> EditorOptions.Inspections) or
-      ((FInspect <> nil) and (FInspectOff <> EditorOptions.InspectionsOff)) then
+      ((FInspect <> nil) and ((FInspectOff <> EditorOptions.InspectionsOff) or (FInspectStamp <> InspectStamp))) then
       UnusedTimer.Enabled := True;
   end
   else if (FUnused <> nil) or (FInspect <> nil) then
@@ -4710,6 +4711,7 @@ begin
   if EditorOptions.Inspections then
     FInspect := InspectIn(Snapshot, InspectionsFromText(EditorOptions.InspectionsOff));
   FInspectOff := EditorOptions.InspectionsOff;
+  FInspectStamp := InspectStamp;
   FUnusedVersion := FTextVersion;
   FUnusedGen := PagesDeclGen(Self);
   ShowUnused;

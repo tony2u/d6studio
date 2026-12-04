@@ -280,6 +280,7 @@ type
     function HasMask: Boolean;
     procedure Changed;
     procedure ViewChanged;
+    procedure InvalidateCurrentRow;
     procedure Transform(Kind: Integer);
     procedure CopySelection;
     procedure PasteImage;
@@ -2100,7 +2101,8 @@ begin
   FTextFont := TFont.Create;
   UINoListTracking(lbImages);
   UINoListPadding(lbImages);
-  UISideBorders(lbImages);
+  { at the page's left edge, whose frame is the list's left line }
+  UISideBorders(lbImages, False, True);
   UITopBorder(BottomPanel, 0);
   FPreview := TSdImagePreview.Create(Self);
   FPreview.FDlg := Self;
@@ -2571,17 +2573,30 @@ end;
 procedure TImageEditFrame.Changed;
 begin
   if Current <> nil then Current.Modified := True;
-  lbImages.Invalidate;
   FView.UpdateScrollBars;
   ViewChanged;
   ShowStatus;
 end;
 
-{ ... what is shown changed (a drawing on its way) }
+{ ... what is shown changed (a drawing on its way): the view, the preview and the current image's row follow it
+  as it goes }
 procedure TImageEditFrame.ViewChanged;
 begin
   FView.Invalidate;
   if FPreview.Visible then FPreview.Invalidate;
+  InvalidateCurrentRow;
+end;
+
+{ the current image's row painted again, nothing erased: the list paints through its buffer, and the other rows
+  stay - each step of a stroke repainted the whole list before }
+procedure TImageEditFrame.InvalidateCurrentRow;
+var
+  R: TRect;
+begin
+  if not lbImages.Visible or not lbImages.HandleAllocated or (FCurrent < 0) or
+    (FCurrent >= lbImages.Items.Count) then Exit;
+  R := lbImages.ItemRect(FCurrent);
+  InvalidateRect(lbImages.Handle, @R, False);
 end;
 
 function TImageEditFrame.Composite: TSdImage;

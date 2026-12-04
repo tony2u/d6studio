@@ -163,9 +163,10 @@ procedure UICentreChildren(Strip: TWinControl; H: Integer);
 { a combo box or an edit framed by the flat border of the views' lists (UIDrawBorder) instead of
   the theme's }
 procedure UIFlatBorder(Control: TWinControl);
-{ the flat border's left and right lines alone, in the non-client area of a control without a border of its own
-  (BorderStyle bsNone): a list whose top and bottom meet the lines of what lies above and below it }
-procedure UISideBorders(Control: TWinControl);
+{ the flat border's left and / or right line alone, in the non-client area of a control without a border of its own
+  (BorderStyle bsNone): a list whose top and bottom meet the lines of what lies above and below it - and a side at
+  the page's own frame without one }
+procedure UISideBorders(Control: TWinControl; Left: Boolean = True; Right: Boolean = True);
 { an edit box's grey hint while it is empty (EM_SETCUEBANNER), set again with each new window;
   Focused: also while the box has the focus (one that takes the focus when its dialog opens) }
 procedure UICueBanner(Edit: TCustomEdit; const Cue: WideString; Focused: Boolean = False);
@@ -4798,9 +4799,11 @@ begin
 end;
 
 type
-  { 1 px of non-client area at each side, a line in the border's colour; a scroll bar stays beside the client
-    area, inside the lines }
+  { 1 px of non-client area at the left and / or the right side, a line in the border's colour; a scroll bar
+    stays beside the client area, inside the lines }
   TSideBorders = class(TUIWindowHook)
+  private
+    FLeft, FRight: Boolean;
   protected
     procedure Hook(var Message: TMessage); override;
   end;
@@ -4815,8 +4818,8 @@ begin
     WM_NCCALCSIZE:
       with PRect(Message.LParam)^ do
       begin
-        Inc(Left);
-        Dec(Right);
+        if FLeft then Inc(Left);
+        if FRight then Dec(Right);
       end;
     WM_NCPAINT, WM_NCACTIVATE:
       if FControl.HandleAllocated then
@@ -4826,8 +4829,8 @@ begin
         try
           GetWindowRect(FControl.Handle, R);
           OffsetRect(R, -R.Left, -R.Top);
-          UIVLine(DC, 0, 0, R.Bottom, clBtnShadow);
-          UIVLine(DC, R.Right - 1, 0, R.Bottom, clBtnShadow);
+          if FLeft then UIVLine(DC, 0, 0, R.Bottom, clBtnShadow);
+          if FRight then UIVLine(DC, R.Right - 1, 0, R.Bottom, clBtnShadow);
         finally
           ReleaseDC(FControl.Handle, DC);
         end;
@@ -4835,9 +4838,14 @@ begin
   end;
 end;
 
-procedure UISideBorders(Control: TWinControl);
+procedure UISideBorders(Control: TWinControl; Left: Boolean; Right: Boolean);
+var
+  H: TSideBorders;
 begin
-  if UIFindHook(Control, TSideBorders) = nil then TSideBorders.Create(Control, True);
+  H := TSideBorders(UIFindHook(Control, TSideBorders));
+  if H = nil then H := TSideBorders.Create(Control, True);
+  H.FLeft := Left;
+  H.FRight := Right;
   UIFrameChanged(Control);
 end;
 

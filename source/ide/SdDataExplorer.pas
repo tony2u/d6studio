@@ -171,7 +171,7 @@ procedure FormConnections(const Text, FormFile, Prefix: string; List: TList);
 implementation
 
 uses
-  CommCtrl, DB, SdUI, SdIcons, SdFormDesigner, SdConnectionDlg;
+  CommCtrl, DB, SdUI, SdIcons, SdFormDesigner, SdDfmText, SdConnectionDlg;
 
 {$R *.dfm}
 

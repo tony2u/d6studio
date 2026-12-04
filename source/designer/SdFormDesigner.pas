@@ -712,15 +712,6 @@ var
   PaletteToolHook: TPaletteToolHook;
 
 function HostRootProp(Kind: THostKind; const AName: string): Boolean;
-function DfmObjectHeader(const DfmText: string; var ObjName, ObjClass: string): Boolean;
-{ the form text with another name and class in its first line }
-function DfmRenameRoot(const DfmText, NewName, NewClass: string): string;
-{ form text at its root: the first line, the root's properties (Names: the property's name, Texts:
-  its lines - with those of a value that goes on over several lines) and the rest, from the first
-  child or the closing end on (its lines joined by line breaks, without one at the end) }
-procedure SplitDfmRoot(const Dfm: string; var Header: string; Names, Texts: TStrings; var Rest: string);
-{ ... and back: the header, the properties' lines and the rest, each with a line break after it }
-function JoinDfmRoot(const Header: string; Texts: TStrings; const Rest: string): string;
 function DfmIsBinary(const Data: string): Boolean;
 function DfmBinaryToText(const Data: string): string;
 { .dfm data (binary or text) as text, and the name and class of its form }
@@ -754,7 +745,7 @@ implementation
 
 uses
   StdCtrls, ComCtrls, Themes, UxTheme, Math, DesignWindows, SdOsFrame, SdCrashLog, SdSettings, SdDelphiDir, SdEncoding, SdFileNames,
-  SdVclTheme, SdResImage;
+  SdVclTheme, SdResImage, SdDfmText;
 
 const
   RawClassName = 'SdDesignHelper';
@@ -1409,137 +1400,6 @@ begin
   Line := Line + Cls;
   if ffChildPos in Flags then Line := Line + ' [' + IntToStr(Position) + ']';
   Result := DfmObjectHeader(Line, FormName, FormClass);
-end;
-
-function DfmObjectHeader(const DfmText: string; var ObjName, ObjClass: string): Boolean;
-var
-  Line: string;
-  P, C: Integer;
-begin
-  Result := False;
-  P := Pos(#10, DfmText);
-  if P = 0 then Line := DfmText else Line := Copy(DfmText, 1, P - 1);
-  Line := Trim(Line);
-  P := Pos(' ', Line);
-  if P = 0 then Exit;
-  if not (SameText(Copy(Line, 1, P - 1), 'object') or SameText(Copy(Line, 1, P - 1), 'inherited') or
-    SameText(Copy(Line, 1, P - 1), 'inline')) then Exit;
-  Line := Trim(Copy(Line, P + 1, MaxInt));
-  C := Pos(':', Line);
-  if C = 0 then Exit;
-  ObjName := Trim(Copy(Line, 1, C - 1));
-  ObjClass := Trim(Copy(Line, C + 1, MaxInt));
-  P := Pos(' ', ObjClass);
-  if P > 0 then ObjClass := Copy(ObjClass, 1, P - 1);
-  Result := (ObjName <> '') and (ObjClass <> '');
-end;
-
-function DfmRenameRoot(const DfmText, NewName, NewClass: string): string;
-var
-  P, K: Integer;
-  Line: string;
-begin
-  Result := DfmText;
-  P := Pos(#10, DfmText);
-  if P = 0 then P := Length(DfmText) + 1;
-  Line := Copy(DfmText, 1, P - 1);
-  { the keyword (object / inherited / inline) and its indentation stay }
-  K := 1;
-  while (K <= Length(Line)) and (Line[K] in [' ', #9]) do Inc(K);
-  while (K <= Length(Line)) and (Line[K] in ['A'..'Z', 'a'..'z']) do Inc(K);
-  if K > Length(Line) then Exit;
-  Result := Copy(Line, 1, K - 1) + ' ' + NewName + ': ' + NewClass;
-  if (Line <> '') and (Line[Length(Line)] = #13) then Result := Result + #13;
-  Result := Result + Copy(DfmText, P, MaxInt);
-end;
-
-{ The lines as TStrings.Text splits a text - a line ends at CR LF, CR, LF or #0, and #0 ends the
-  text -, read one by one from the start of the root's lines: the children (the bulk of a form) are
-  not split into lines. The rest is the remaining lines joined by CR LF without one at the end and
-  without the empty lines it starts with, as TStrings gave it: one copy for a text whose line
-  breaks are all CR LF. }
-procedure SplitDfmRoot(const Dfm: string; var Header: string; Names, Texts: TStrings; var Rest: string);
-var
-  Len, P, Q, E, Eq: Integer;
-  S, T, Entry, Line: string;
-  CrLfOnly: Boolean;
-
-  { the line at Q, Q after its line break; False at the text's end }
-  function ReadLine(var Q: Integer; out Line: string): Boolean;
-  var
-    Start: Integer;
-  begin
-    Result := (Q <= Len) and (Dfm[Q] <> #0);
-    if not Result then Exit;
-    Start := Q;
-    while (Q <= Len) and not (Dfm[Q] in [#0, #10, #13]) do Inc(Q);
-    Line := Copy(Dfm, Start, Q - Start);
-    if (Q <= Len) and (Dfm[Q] = #13) then Inc(Q);
-    if (Q <= Len) and (Dfm[Q] = #10) then Inc(Q);
-  end;
-
-begin
-  Header := '';
-  Rest := '';
-  Len := Length(Dfm);
-  P := 1;
-  if not ReadLine(P, Header) then Exit;
-  while True do
-  begin
-    Q := P;
-    if not ReadLine(Q, S) then Break;
-    T := LowerCase(TrimLeft(S));
-    { a root property starts at column 3; children and the closing "end" finish the list }
-    if (Copy(S, 1, 2) <> '  ') or (Copy(S, 3, 1) = ' ') or (Copy(T, 1, 7) = 'object ') or
-      (Copy(T, 1, 10) = 'inherited ') or (Copy(T, 1, 7) = 'inline ') then Break;
-    P := Q;
-    Entry := S;
-    while ReadLine(Q, Line) and (Copy(Line, 1, 3) = '   ') do
-    begin
-      Entry := Entry + #13#10 + Line;
-      P := Q;
-    end;
-    Eq := Pos('=', S);
-    if Eq = 0 then Eq := Length(S) + 1;
-    Names.Add(Trim(Copy(S, 1, Eq - 1)));
-    Texts.Add(Entry);
-  end;
-  { the rest from P: its empty lines first left out }
-  while (P <= Len) and (Dfm[P] in [#13, #10]) do
-    if (Dfm[P] = #13) and (P < Len) and (Dfm[P + 1] = #10) then Inc(P, 2) else Inc(P);
-  CrLfOnly := True;
-  E := P;
-  while (E <= Len) and (Dfm[E] <> #0) do
-  begin
-    if Dfm[E] = #13 then
-    begin
-      if (E < Len) and (Dfm[E + 1] = #10) then Inc(E) else CrLfOnly := False;
-    end
-    else if Dfm[E] = #10 then
-      CrLfOnly := False;
-    Inc(E);
-  end;
-  if CrLfOnly then
-  begin
-    { E: after its last character; the last line break goes }
-    if (E - P >= 2) and (Dfm[E - 2] = #13) and (Dfm[E - 1] = #10) then Dec(E, 2);
-    Rest := Copy(Dfm, P, E - P);
-  end
-  else
-    while ReadLine(P, Line) do
-    begin
-      if Rest <> '' then Rest := Rest + #13#10;
-      Rest := Rest + Line;
-    end;
-end;
-
-function JoinDfmRoot(const Header: string; Texts: TStrings; const Rest: string): string;
-var
-  I: Integer;
-begin
-  Result := Header + #13#10;
-  for I := 0 to Texts.Count - 1 do Result := Result + Texts[I] + #13#10;
-  Result := Result + Rest + #13#10;
 end;
 
 { Dfm with "Position = poDesigned" among the properties of its root when it has no Position line.

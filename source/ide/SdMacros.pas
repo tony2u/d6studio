@@ -24,7 +24,7 @@ unit SdMacros;
 interface
 
 uses
-  SysUtils, Classes, IniFiles, ActiveX, Menus, ToolsAPI, SdOtaRecord;
+  SysUtils, Classes, IniFiles, ActiveX, Menus, ToolsAPI, SdOtaRecord, SdNamedLib;
 
 const
   MacroSection = 'Macros';            // the section of D6Studio.ini and of a macro file
@@ -32,49 +32,41 @@ const
   MacroFileFilter = 'D6 Studio macros (*.d6macros)|*.d6macros|Any file (*.*)|*.*';
 
 type
-  TSdMacro = class
+  TSdMacro = class(TNamedItem)
   private
-    FName: string;
     FRec: IOTARecord;
     function GetItems: TSdOtaRecord;
   public
     constructor Create(const AName: string);
-    property Name: string read FName write FName;
     property Rec: IOTARecord read FRec;              // the macro's own record
     property Items: TSdOtaRecord read GetItems;
   end;
 
-  TSdMacroLibrary = class
+  { the macros (SdNamedLib's library: names, order, the settings and macro files) and the current one, which Add,
+    Delete and Move keep by itself, not by its index }
+  TSdMacroLibrary = class(TNamedLibrary)
   private
-    FList: TList;
     FCurrent, FTimes: Integer;
     FToEnd: Boolean;
+    FLoadCurrent: Integer;           // while the settings are read: the index of the current macro there
     function GetMacro(Index: Integer): TSdMacro;
-    { the macros of Ini's [Macros] added at the end, those whose keys do not read left out; the one
-      of index Cur (0 based, -1 none) becomes the current one: their number }
-    function ReadMacros(Ini: TCustomIniFile; Cur: Integer): Integer;
+  protected
+    function NewItem: TNamedItem; override;
+    function ReadItem(Ini: TCustomIniFile; const Section: string; N: Integer; Item: TNamedItem): Boolean; override;
+    procedure WriteItem(Ini: TCustomIniFile; const Section: string; N: Integer; Item: TNamedItem); override;
+    procedure ItemRead(FileIndex, Index: Integer); override;
   public
     constructor Create;
-    destructor Destroy; override;
-    procedure Clear;
-    function Count: Integer;
-    function IndexOf(M: TSdMacro): Integer;
+    procedure Clear; override;
     { the current macro (nil: none) }
     function CurrentMacro: TSdMacro;
     { a copy of Rec's items under Name (made unique) at Index (clipped); its index }
     function Add(const Name: string; const Rec: IOTARecord; Index: Integer): Integer;
-    procedure Delete(Index: Integer);
-    procedure Move(Index, NewIndex: Integer);
-    { 'Macro N', N one more than the highest such name }
-    function NewName: string;
-    { Name, or Name (2), (3) ... when another macro (not Other) has it }
-    function UniqueName(const Name: string; Other: TSdMacro = nil): string;
+    procedure Delete(Index: Integer); override;
+    procedure Move(Index, NewIndex: Integer); override;
     { the settings: the macros and the current one, those there before dropped }
-    procedure Load(Ini: TCustomIniFile);
-    procedure Save(Ini: TCustomIniFile);
-    { a macro file: its macros added at the end (their number) / Macros (TSdMacro) written to it }
-    function ImportFile(const FileName: string): Integer;
-    procedure ExportFile(const FileName: string; Macros: TList);
+    procedure Load(Ini: TCustomIniFile); override;
+    procedure Save(Ini: TCustomIniFile); override;
     property Macros[Index: Integer]: TSdMacro read GetMacro; default;
     property Current: Integer read FCurrent write FCurrent;
     { Play Macro Repeatedly: the number of times, until the end of the file }
@@ -92,7 +84,7 @@ implementation
 constructor TSdMacro.Create(const AName: string);
 begin
   inherited Create;
-  FName := AName;
+  Name := AName;
   FRec := TSdOtaRecord.Create;
 end;
 
@@ -197,44 +189,45 @@ end;
 
 constructor TSdMacroLibrary.Create;
 begin
-  inherited Create;
-  FList := TList.Create;
+  inherited Create(MacroSection, 'Macro ');
   FCurrent := -1;
+  FLoadCurrent := -1;
   FTimes := 1;
 end;
 
-destructor TSdMacroLibrary.Destroy;
-begin
-  Clear;
-  FList.Free;
-  inherited Destroy;
-end;
-
 procedure TSdMacroLibrary.Clear;
-var
-  I: Integer;
 begin
-  for I := 0 to FList.Count - 1 do TSdMacro(FList[I]).Free;
-  FList.Clear;
+  inherited Clear;
   FCurrent := -1;
-end;
-
-function TSdMacroLibrary.Count: Integer;
-begin
-  Result := FList.Count;
 end;
 
 function TSdMacroLibrary.GetMacro(Index: Integer): TSdMacro;
 begin
-  Result := TSdMacro(FList[Index]);
+  Result := TSdMacro(Items[Index]);
 end;
 
-function TSdMacroLibrary.IndexOf(M: TSdMacro): Integer;
+function TSdMacroLibrary.NewItem: TNamedItem;
 begin
-  Result := FList.IndexOf(M);
+  Result := TSdMacro.Create('');
 end;
 
-{ the current macro (nil: none): Add, Delete and Move keep it by itself, not by its index }
+{ a macro whose keys do not read, or that has none, is left out }
+function TSdMacroLibrary.ReadItem(Ini: TCustomIniFile; const Section: string; N: Integer; Item: TNamedItem): Boolean;
+begin
+  Result := HexToRecord(Ini.ReadString(Section, 'Keys' + IntToStr(N), ''), TSdMacro(Item).Rec) and
+    (TSdMacro(Item).Items.Count > 0);
+end;
+
+procedure TSdMacroLibrary.WriteItem(Ini: TCustomIniFile; const Section: string; N: Integer; Item: TNamedItem);
+begin
+  Ini.WriteString(Section, 'Keys' + IntToStr(N), RecordToHex(TSdMacro(Item).Rec));
+end;
+
+procedure TSdMacroLibrary.ItemRead(FileIndex, Index: Integer);
+begin
+  if FileIndex = FLoadCurrent then FCurrent := Index;
+end;
+
 function TSdMacroLibrary.CurrentMacro: TSdMacro;
 begin
   if FCurrent >= 0 then Result := Macros[FCurrent] else Result := nil;
@@ -244,14 +237,11 @@ function TSdMacroLibrary.Add(const Name: string; const Rec: IOTARecord; Index: I
 var
   M, Cur: TSdMacro;
 begin
-  M := TSdMacro.Create(UniqueName(Name));
+  M := TSdMacro.Create(Name);
   M.Rec.Append(Rec);
-  if Index < 0 then Index := 0;
-  if Index > FList.Count then Index := FList.Count;
   Cur := CurrentMacro;
-  FList.Insert(Index, M);
-  FCurrent := FList.IndexOf(Cur);
-  Result := Index;
+  Result := Insert(M, Index);
+  FCurrent := IndexOf(Cur);
 end;
 
 procedure TSdMacroLibrary.Delete(Index: Integer);
@@ -260,9 +250,8 @@ var
 begin
   Cur := CurrentMacro;
   if Index = FCurrent then Cur := nil;
-  Macros[Index].Free;
-  FList.Delete(Index);
-  FCurrent := FList.IndexOf(Cur);
+  inherited Delete(Index);
+  FCurrent := IndexOf(Cur);
 end;
 
 procedure TSdMacroLibrary.Move(Index, NewIndex: Integer);
@@ -270,75 +259,8 @@ var
   Cur: TSdMacro;
 begin
   Cur := CurrentMacro;
-  FList.Move(Index, NewIndex);
-  FCurrent := FList.IndexOf(Cur);
-end;
-
-function TSdMacroLibrary.NewName: string;
-const
-  Base = 'Macro ';
-var
-  I, N, Top: Integer;
-begin
-  Top := 0;
-  for I := 0 to FList.Count - 1 do
-    if SameText(Copy(Macros[I].Name, 1, Length(Base)), Base) then
-    begin
-      N := StrToIntDef(Copy(Macros[I].Name, Length(Base) + 1, MaxInt), 0);
-      if N > Top then Top := N;
-    end;
-  Result := Base + IntToStr(Top + 1);
-end;
-
-function TSdMacroLibrary.UniqueName(const Name: string; Other: TSdMacro): string;
-
-  function Taken(const S: string): Boolean;
-  var
-    I: Integer;
-  begin
-    Result := False;
-    for I := 0 to FList.Count - 1 do
-      if (Macros[I] <> Other) and SameText(Macros[I].Name, S) then
-      begin
-        Result := True;
-        Exit;
-      end;
-  end;
-
-var
-  Base: string;
-  N: Integer;
-begin
-  Base := Trim(Name);
-  if Base = '' then Base := NewName;
-  Result := Base;
-  N := 1;
-  while Taken(Result) do
-  begin
-    Inc(N);
-    Result := Format('%s (%d)', [Base, N]);
-  end;
-end;
-
-function TSdMacroLibrary.ReadMacros(Ini: TCustomIniFile; Cur: Integer): Integer;
-var
-  I: Integer;
-  M: TSdMacro;
-begin
-  Result := 0;
-  for I := 1 to Ini.ReadInteger(MacroSection, 'Count', 0) do
-  begin
-    M := TSdMacro.Create('');
-    if not HexToRecord(Ini.ReadString(MacroSection, 'Keys' + IntToStr(I), ''), M.Rec) or (M.Items.Count = 0) then
-    begin
-      M.Free;
-      Continue;
-    end;
-    M.Name := UniqueName(Ini.ReadString(MacroSection, 'Name' + IntToStr(I), ''));
-    if I - 1 = Cur then FCurrent := FList.Count;
-    FList.Add(M);
-    Inc(Result);
-  end;
+  inherited Move(Index, NewIndex);
+  FCurrent := IndexOf(Cur);
 end;
 
 procedure TSdMacroLibrary.Load(Ini: TCustomIniFile);
@@ -346,54 +268,20 @@ begin
   Clear;
   FTimes := Ini.ReadInteger(MacroSection, 'Times', 1);
   FToEnd := Ini.ReadBool(MacroSection, 'ToEnd', False);
-  ReadMacros(Ini, Ini.ReadInteger(MacroSection, 'Current', -1));
-end;
-
-procedure WriteMacros(Ini: TCustomIniFile; Macros: TList);
-var
-  I: Integer;
-begin
-  Ini.EraseSection(MacroSection);
-  Ini.WriteInteger(MacroSection, 'Count', Macros.Count);
-  for I := 0 to Macros.Count - 1 do
-  begin
-    Ini.WriteString(MacroSection, 'Name' + IntToStr(I + 1), TSdMacro(Macros[I]).Name);
-    Ini.WriteString(MacroSection, 'Keys' + IntToStr(I + 1), RecordToHex(TSdMacro(Macros[I]).Rec));
+  FLoadCurrent := Ini.ReadInteger(MacroSection, 'Current', -1);
+  try
+    ReadItems(Ini);
+  finally
+    FLoadCurrent := -1;
   end;
 end;
 
 procedure TSdMacroLibrary.Save(Ini: TCustomIniFile);
 begin
-  WriteMacros(Ini, FList);
+  inherited Save(Ini);
   Ini.WriteInteger(MacroSection, 'Current', FCurrent);
   Ini.WriteInteger(MacroSection, 'Times', FTimes);
   Ini.WriteBool(MacroSection, 'ToEnd', FToEnd);
-end;
-
-function TSdMacroLibrary.ImportFile(const FileName: string): Integer;
-var
-  Ini: TMemIniFile;
-begin
-  Ini := TMemIniFile.Create(FileName);
-  try
-    Result := ReadMacros(Ini, -1);
-  finally
-    Ini.Free;
-  end;
-end;
-
-procedure TSdMacroLibrary.ExportFile(const FileName: string; Macros: TList);
-var
-  Ini: TMemIniFile;
-begin
-  Ini := TMemIniFile.Create('');
-  try
-    WriteMacros(Ini, Macros);
-    Ini.Rename(FileName, False);
-    Ini.UpdateFile;
-  finally
-    Ini.Free;
-  end;
 end;
 
 end.

@@ -85,7 +85,7 @@ function InspectionFix(const Source: string; const W: TCIError; out Fix: TInspec
 implementation
 
 uses
-  StrUtils, SdHash;
+  StrUtils, SdHash, SdStructSearch;
 
 const
   { the warnings' messages, each with one name or text where '%s' is }
@@ -153,9 +153,45 @@ end;
 function InspectionHasFix(const Msg: string): Boolean;
 var
   K: TInspection;
+  P: TStructPattern;
 begin
-  Result := InspectionOf(Msg, K) and
+  { a pattern's warning first: its message ends with the pattern's name, which none of the others does }
+  if InspectPatterns <> nil then P := InspectPatterns.PatternOfWarning(Msg) else P := nil;
+  if P <> nil then Result := Trim(P.Replace) <> ''
+  else Result := InspectionOf(Msg, K) and
     (K in [inFreeOutsideTry, inRaiseCast, inDestroyCalled, inCompareBool, inSelfAssign, inWith]);
+end;
+
+{ a pattern's warning: its replacement at the match (False: none there) }
+function PatternFix(const Source: string; const W: TCIError; out Fix: TInspectFix): Boolean;
+var
+  P: TStructPattern;
+  M: TStructMatcher;
+  RT: TRawToks;
+  Mt: TStructMatch;
+begin
+  Result := False;
+  if InspectPatterns = nil then Exit;
+  P := InspectPatterns.PatternOfWarning(W.Msg);
+  if (P = nil) or (Trim(P.Replace) = '') then Exit;
+  M := TStructMatcher.Create(P.Pattern);
+  RT := TRawToks.Create(Source, False);
+  try
+    Mt := M.MatchAt(RT, W.Start);
+    if Mt = nil then Exit;
+    try
+      Fix.Caption := Format('Apply ''%s''', [P.Name]);
+      Fix.Start := Mt.Start;
+      Fix.Len := Mt.Len;
+      Fix.Text := StructReplaceText(P.Replace, Mt, Source);
+      Result := True;
+    finally
+      Mt.Free;
+    end;
+  finally
+    RT.Free;
+    M.Free;
+  end;
 end;
 
 function InspectionsFromText(const Off: string): TInspections;
@@ -285,6 +321,8 @@ type
     FSeekTok: Integer;         // the token KindOf looks for
     constructor Create;
     destructor Destroy; override;
+    procedure Put(Kind: TInspection; Start, Len: Integer; const Msg: string);
+    procedure Patterns;
     procedure Add(Kind: TInspection; Start, Len: Integer; const Msg: string);
     function KindOf(Tok: Integer): TCIKind;
     function CompareAsked(Index: Integer): Integer;
@@ -322,10 +360,15 @@ begin
 end;
 
 procedure TInspector.Add(Kind: TInspection; Start, Len: Integer; const Msg: string);
+begin
+  if Kind in Enabled then Put(Kind, Start, Len, Msg);
+end;
+
+{ a warning, whether its inspection is on or not (a pattern's: Kind only keeps the sort's order) }
+procedure TInspector.Put(Kind: TInspection; Start, Len: Integer; const Msg: string);
 var
   I: Integer;
 begin
-  if not (Kind in Enabled) then Exit;
   if Res.Count = Length(Res.Warnings) then
   begin
     SetLength(Res.Warnings, Res.Count * 2 + 16);
@@ -925,7 +968,8 @@ var
   R, A, B, K, J: Integer;
 begin
   Result := nil;
-  if (Snap = nil) or (Snap.CI = nil) or (Enabled = []) then Exit;
+  if (Snap = nil) or (Snap.CI = nil) or ((Enabled = []) and ((InspectPatterns = nil) or (InspectPatterns.InspectCount = 0))) then
+    Exit;
   Ins := TInspector.Create;
   try
     Ins.CI := Snap.CI;
@@ -954,12 +998,47 @@ begin
     Ins.FindParts;
     Ins.Routines;
     Ins.TryParts;
+    Ins.Patterns;
     Ins.SortWarnings;
     Result := Ins.Res;
     Ins.Res := nil;
   finally
     Ins.Res.Free;
     Ins.Free;
+  end;
+end;
+
+{ the user's structural patterns marked as inspections (SdStructSearch.InspectPatterns): a warning at each match, the
+  pattern's message and name }
+procedure TInspector.Patterns;
+var
+  I, K: Integer;
+  P: TStructPattern;
+  M: TStructMatcher;
+  L: TList;
+begin
+  if InspectPatterns = nil then Exit;
+  L := TList.Create;
+  try
+    for I := 0 to InspectPatterns.Count - 1 do
+    begin
+      P := InspectPatterns[I];
+      if not P.Inspect then Continue;
+      M := TStructMatcher.Create(P.Pattern);
+      try
+        M.FindIn(RT, L);
+        for K := 0 to L.Count - 1 do
+        begin
+          Put(Low(TInspection), TStructMatch(L[K]).Start, TStructMatch(L[K]).Len, P.WarningText);
+          TObject(L[K]).Free;
+        end;
+        L.Clear;
+      finally
+        M.Free;
+      end;
+    end;
+  finally
+    L.Free;
   end;
 end;
 
@@ -979,6 +1058,11 @@ begin
   Fix.Len := 0;
   Fix.Text := '';
   Fix.RemoveWith := False;
+  if (InspectPatterns <> nil) and (InspectPatterns.PatternOfWarning(W.Msg) <> nil) then
+  begin
+    Result := PatternFix(Source, W, Fix);
+    Exit;
+  end;
   if not InspectionOf(W.Msg, Kind) then Exit;
   RT := TRawToks.Create(Source, False);
   try

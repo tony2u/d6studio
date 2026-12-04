@@ -163,7 +163,7 @@ implementation
 
 uses
   RTLConsts, SdSciDefs, SdSciEdit, SdEncoding, SdEditorThemes, SdEditorOptions, SdCodeInsight, SdUI,
-  SdOtaModules, SdHints, SdDocComment;
+  SdOtaModules, SdOtaEditors, SdHints, SdDocComment;
 
 const
   TimerId = 1;

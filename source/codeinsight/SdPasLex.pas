@@ -232,6 +232,26 @@ function LastOnLine(const S: string; Ofs: Integer): Boolean;
   when nothing else stands on them (a // comment after B goes with them); False: left as it is }
 function WholeLines(const S: string; var A, B: Integer): Boolean;
 
+{ changes of a text by offset (0-based): Add the deletions and insertions, Apply makes them all - the last in the
+  text first, so that every offset is one of the text as it was }
+type
+  TEditRec = record
+    Ofs, Del: Integer;
+    Ins: string;
+  end;
+
+  TEdits = class
+  private
+    FItems: array of TEditRec;
+    FCount: Integer;
+  public
+    procedure Add(Ofs, Del: Integer; const Ins: string);
+    function HasAt(Ofs: Integer): Boolean;
+    procedure Apply(var S: string);
+    procedure Clear;
+    property Count: Integer read FCount;
+  end;
+
 implementation
 
 const
@@ -1523,6 +1543,61 @@ function TRawToks.IndexAt(Ofs: Integer): Integer;
 begin
   Result := FirstAt(Ofs);
   if (Result >= N) or (T[Result].Start <> Ofs) then Result := -1;
+end;
+
+{ ---------------------------------------------------------------------------- }
+{ edit list }
+
+procedure TEdits.Add(Ofs, Del: Integer; const Ins: string);
+begin
+  if FCount >= Length(FItems) then SetLength(FItems, FCount + 8);
+  FItems[FCount].Ofs := Ofs;
+  FItems[FCount].Del := Del;
+  FItems[FCount].Ins := Ins;
+  Inc(FCount);
+end;
+
+procedure TEdits.Clear;
+begin
+  FCount := 0;
+end;
+
+function TEdits.HasAt(Ofs: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to FCount - 1 do
+    if FItems[I].Ofs = Ofs then Exit;
+  Result := False;
+end;
+
+procedure TEdits.Apply(var S: string);
+var
+  Order: array of Integer;
+  I, J, T: Integer;
+begin
+  SetLength(Order, FCount);
+  for I := 0 to FCount - 1 do Order[I] := I;
+  // descending by offset; for equal offsets the later added edit is applied first
+  for I := 1 to FCount - 1 do
+  begin
+    T := Order[I];
+    J := I - 1;
+    while (J >= 0) and ((FItems[Order[J]].Ofs < FItems[T].Ofs) or
+      ((FItems[Order[J]].Ofs = FItems[T].Ofs) and (Order[J] < T))) do
+    begin
+      Order[J + 1] := Order[J];
+      Dec(J);
+    end;
+    Order[J + 1] := T;
+  end;
+  for I := 0 to FCount - 1 do
+    with FItems[Order[I]] do
+    begin
+      if Del > 0 then Delete(S, Ofs + 1, Del);
+      if Ins <> '' then Insert(Ins, S, Ofs + 1);
+    end;
 end;
 
 initialization

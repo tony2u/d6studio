@@ -38,6 +38,8 @@ function FSRemoveField(var Source: string; const AClassName, FieldName: string):
 function FSRemoveFields(var Source: string; const AClassName: string; Names: TStrings): Boolean;
 function FSRenameField(var Source: string; const AClassName, OldName, NewName: string): Boolean;
 function FSSetFieldType(var Source: string; const AClassName, FieldName, NewType: string): Boolean;
+{ the place (0-based offset) of the name of field FieldName in class AClassName's declaration; -1: none }
+function FSFieldPos(const Source, AClassName, FieldName: string): Integer;
 procedure FSGetFields(const Source, AClassName: string; Names, Types: TStrings);
 function FSMethodExists(const Source, AClassName, MethodName: string): Boolean;
 procedure FSGetMethods(const Source, AClassName: string; Names, Signatures: TStrings);
@@ -165,79 +167,6 @@ begin
     end;
   end;
   Result := False;
-end;
-
-{ ---------------------------------------------------------------------------- }
-{ edit list }
-
-type
-  TEditRec = record
-    Ofs, Del: Integer;
-    Ins: string;
-  end;
-
-  TEdits = class
-  private
-    FItems: array of TEditRec;
-    FCount: Integer;
-  public
-    procedure Add(Ofs, Del: Integer; const Ins: string);
-    function HasAt(Ofs: Integer): Boolean;
-    procedure Apply(var S: string);
-    procedure Clear;
-    property Count: Integer read FCount;
-  end;
-
-procedure TEdits.Add(Ofs, Del: Integer; const Ins: string);
-begin
-  if FCount >= Length(FItems) then SetLength(FItems, FCount + 8);
-  FItems[FCount].Ofs := Ofs;
-  FItems[FCount].Del := Del;
-  FItems[FCount].Ins := Ins;
-  Inc(FCount);
-end;
-
-procedure TEdits.Clear;
-begin
-  FCount := 0;
-end;
-
-function TEdits.HasAt(Ofs: Integer): Boolean;
-var
-  I: Integer;
-begin
-  Result := True;
-  for I := 0 to FCount - 1 do
-    if FItems[I].Ofs = Ofs then Exit;
-  Result := False;
-end;
-
-procedure TEdits.Apply(var S: string);
-var
-  Order: array of Integer;
-  I, J, T: Integer;
-begin
-  SetLength(Order, FCount);
-  for I := 0 to FCount - 1 do Order[I] := I;
-  // descending by offset; for equal offsets the later added edit is applied first
-  for I := 1 to FCount - 1 do
-  begin
-    T := Order[I];
-    J := I - 1;
-    while (J >= 0) and ((FItems[Order[J]].Ofs < FItems[T].Ofs) or
-      ((FItems[Order[J]].Ofs = FItems[T].Ofs) and (Order[J] < T))) do
-    begin
-      Order[J + 1] := Order[J];
-      Dec(J);
-    end;
-    Order[J + 1] := T;
-  end;
-  for I := 0 to FCount - 1 do
-    with FItems[Order[I]] do
-    begin
-      if Del > 0 then Delete(S, Ofs + 1, Del);
-      if Ins <> '' then Insert(Ins, S, Ofs + 1);
-    end;
 end;
 
 { deletes the declaration [A, B); whole lines when it stands alone }
@@ -855,6 +784,32 @@ begin
     end;
   except
     Result := False;
+  end;
+end;
+
+function FSFieldPos(const Source, AClassName, FieldName: string): Integer;
+var
+  U: TUnitInfo;
+  C, M: TSymbol;
+  L, Ofs: Integer;
+begin
+  Result := -1;
+  try
+    U := ParseU(Source);
+    try
+      C := FindClass(U, AClassName);
+      if C = nil then Exit;
+      M := FindMember(C.TypeDesc, FieldName, skField);
+      if M = nil then Exit;
+      Ofs := 0;
+      for L := 2 to M.Line do Ofs := NextLineStart(Source, Ofs);
+      Ofs := Ofs + M.Col - 1;
+      if SameText(Copy(Source, Ofs + 1, Length(FieldName)), FieldName) then Result := Ofs;
+    finally
+      U.Free;
+    end;
+  except
+    Result := -1;
   end;
 end;
 

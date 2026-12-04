@@ -62,6 +62,8 @@
 2 Project|Check Spelling=check_spelling
 1 Searching and messages
 2 Find in Files dialog box=find_in_files
+2 Find in Forms dialog box=find_in_forms
+2 Structural Search dialog box=structural_search
 2 Find Text dialog box=find_text
 2 Replace Text dialog box=replace_text
 2 Search Results window=search_results
@@ -79,6 +81,7 @@
 2 Highlighting=ed_highlighting
 2 Typing=ed_typing
 2 Inspections=ed_inspections
+2 Your Inspections=ed_patterns
 2 Spelling=ed_spelling
 2 Code Templates dialog box=code_templates_dialog
 2 Add Code Template dialog box=add_code_template

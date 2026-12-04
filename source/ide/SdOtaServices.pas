@@ -140,7 +140,7 @@ uses
   SdEditorThemes, SdEditorOptions, SdIcons,
   SdFileNames, SdOtaDesktop, SdFormDesigner, SdOtaToDo, SdOtaCodeInsight, SdOtaSpeedSettings,
   SdOtaToolsFilter, SdOtaRecord, SdOtaFileSystems, SdPageFileSystem, SdUI, SdOtaLegacy, SdOtaEditWindow,
-  SdTypeLib, Utf8Mode, SdOtaStudio;
+  SdTypeLib, Utf8Mode, SdOtaStudio, SdOtaEditors;
 
 type
   TSdIDEServices = class;

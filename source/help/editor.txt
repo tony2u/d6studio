@@ -303,7 +303,7 @@ The fixes are also offered:
 | A heading that differs from its declaration | The heading made as the declaration. |
 | A missing `;`, `)`, `then`, `do`, `of` or `end` | It is inserted. |
 | `=` found where `:=` is expected, or the other way round | It is replaced. |
-| A misspelled word | Windows' suggestions in its place; the word added to the dictionary, or ignored until D7 Studio closes. A word written twice: the second one removed. See [[spelling]]. |
+| A misspelled word | Windows' suggestions in its place; the word added to the dictionary, or ignored until D6 Studio closes. A word written twice: the second one removed. See [[spelling]]. |
 | A `;` before `else` | It is removed. |
 | Code inspections | See [[code_inspections]]. |
 | Unused units, variables, members and routines | Removed - one unit, or every unused unit at once. |
@@ -317,7 +317,7 @@ An error without a fix shows "No quick fix for this error". Fixes are offered on
 
 Code inspections find code that compiles but is likely wrong or unclear. Such code gets an amber wavy underline (the theme's Warnings colour), its message under the pointer and a [Warning] row in the [[error_list]]. Warnings are not counted as errors.
 
-The inspections run after Error Insight finds no errors in the file. Each can be turned off on the [[ed_inspections]] page of Editor Options.
+The inspections run after Error Insight finds no errors in the file. Each can be turned off on the [[ed_inspections]] page of Editor Options. Your own saved patterns of [[structural_search|Structural Search]] can be inspections too: see [[ed_patterns]].
 
 | Inspection | Quick fix |
 |---|---|
@@ -340,7 +340,7 @@ The inspections run after Error Insight finds no errors in the file. Each can be
 @see ed_spelling; check_spelling; quick_fixes; error_list
 @link ed_spelling Spelling page
 
-D7 Studio checks the spelling of what people read: the comments and string literals of every language the Code editor colours, the text of Markdown and plain text files, and the captions, hints and texts of components in the Object Inspector. It uses the spell checker of Windows (Windows 8 or later), so every language Windows has a spelling dictionary for can be checked, and no dictionary comes with D7 Studio.
+D6 Studio checks the spelling of what people read: the comments and string literals of every language the Code editor colours, the text of Markdown and plain text files, and the captions, hints and texts of components in the Object Inspector. It uses the spell checker of Windows (Windows 8 or later), so every language Windows has a spelling dictionary for can be checked, and no dictionary comes with D6 Studio.
 
 A second after you stop typing, misspelled words get a blue wavy underline (the theme's Spelling colour), their message under the pointer, a marker on the scroll bar and a [Spelling] row in the [[error_list]]. The lines in view are checked first; the rest of the file follows in small steps while you work, and a comment or string that did not change is not checked again.
 
@@ -348,7 +348,7 @@ What is not a word of a language is left alone: names in CamelCase or capitals o
 
 # Languages
 
-With no language chosen on the [[ed_spelling]] page, D7 Studio checks Windows' own language and English (United States). A word counts as misspelled only when every language checked lacks it, so a comment may mix two languages.
+With no language chosen on the [[ed_spelling]] page, D6 Studio checks Windows' own language and English (United States). A word counts as misspelled only when every language checked lacks it, so a comment may mix two languages.
 
 # Fixing a word
 
@@ -357,8 +357,8 @@ Press Alt+Enter, click the light bulb in the gutter, or use the Quick Fix submen
 | Fix | Description |
 |---|---|
 | Change to 'word' | Windows' suggestions; the word is replaced, one Undo takes it back. |
-| Add 'word' to the dictionary | The word is never marked again. The dictionary is kept with D7 Studio's settings and edited on the Spelling page. |
-| Ignore 'word' | The word is not marked until D7 Studio closes. |
+| Add 'word' to the dictionary | The word is never marked again. The dictionary is kept with D6 Studio's settings and edited on the Spelling page. |
+| Ignore 'word' | The word is not marked until D6 Studio closes. |
 | Remove the repeated 'word' | For a word written twice in a row: the second one goes. |
 
 In the Object Inspector, the same fixes are on the Spelling submenu of its context menu while the selected value has a misspelled word.
@@ -648,16 +648,84 @@ Each file is searched in its own encoding, and the lines found are shown in Unic
 
 Replace in Files changes nothing at once. Its changes are shown in the [[refactorings_view]], each with a check box to leave it out; nothing changes before you choose Apply. The changes to an open file are undone there in one step.
 
+@topic find_in_forms
+@title Find in Forms dialog box
+@where Search|Find in Forms
+@keywords Find in Forms dialog box; Replace in Forms command; Replace in Forms dialog box; forms, searching; components, finding; components, renaming; components, replacing the class; properties, setting in many forms
+@see search_results; refactorings_view; find_in_files
+@f1 TFindInFormsDlg
+
+Choose Search|Find in Forms to find the components of your forms by their class, their name and their properties. The components found are listed in the [[search_results]] window, one row per component, or per property when you search for one: Unit1.dfm(42): Edit1: TEdit  Font.Name = 'MS Sans Serif'. Double-click a row to open the form with that component selected.
+
+Choose Search|Replace in Forms to change what it finds: the same dialog box, titled Replace in Forms, with an **Action** and a Replace button.
+
+| Option | Description |
+|---|---|
+| Class | The class of the components, such as `TEdit`, or a mask with `*` and `?`. Leave it empty for any class. |
+| Descendants | Classes derived from Class count too: `TCustomEdit` finds edits, memos and the like. |
+| Name | The name of the components, or a mask: `Edit*`. Leave it empty for any name. |
+| Property | A property as the form file names it, such as `Caption` or `Font.Name`, or a mask: `Font.*`. A collection's items are named by the collection: `Columns.Width`. Leave it empty for any property. With no property and no value, each component found is listed once. |
+| Value | The text the property's value holds. A string's value is compared as you read it, without quotes. Leave it empty for any value. |
+| Match case | Upper and lower case must match as typed. |
+| Whole value | The value must be Value, not only hold it. |
+| Regular expression | Value is a pattern, in the syntax described under [[find_text]]. |
+| Include subfolders | With Forms in a folder, the folders inside it are searched as well. |
+| Where | The forms of the active project, of every project of the project group, the forms that are open, or the form files of the folder given in Folder. |
+| Action | Replace in Forms only: what to do with each component found. |
+| Property, New value | Set a property's value: the property and its new value, typed as in the Object Inspector - a string without quotes, a name of the property's type (`clRed`, `taCenter`), a set as `[fsBold, fsItalic]`. The value is checked against the component's properties when its class is installed. Remove a property: the property, which then takes its default value. |
+| New class | Replace the class: the class that replaces the components' own, a component class of the installed packages. |
+| New names | Rename the components: the pattern of the new names, its `*` standing for what the `*` of Name matched - Name `Edit*` and New names `ed*` rename Edit1 to ed1; with Name empty, for the whole name. |
+
+Replace in Forms changes nothing at once. Its changes are shown in the [[refactorings_view]], each with a check box to leave it out, and Before you apply lists what it left as it is and why: a value of the wrong type, a component inherited from an ancestor form or placed with a frame, a name a form has already. Nothing changes before you choose Apply.
+
+When it replaces a class, the field of each component in its unit takes the new class, and the unit that declares the class is added to the uses clause. The properties and events the new class does not have are left out of the form, and an event whose handler takes other parameters too. The forms among those searched that inherit the form take the new class for the inherited component as well, with what the new class does not have left out there too. The code that names the old class otherwise, such as a typecast, is not changed.
+
+When it renames components, each is renamed as Edit|Refactor|Rename renames it: its field, the code that names it, its event handlers' references and the other forms that name it.
+@topic structural_search
+@title Structural Search dialog box
+@where Search|Structural Search
+@keywords Structural Search dialog box; Structural Replace command; patterns, searching code; placeholders; searching, by structure; replacing, by structure; .d6patterns files
+@see search_results; refactorings_view; ed_patterns; code_inspections
+@f1 TStructSearchDlg
+
+Choose Search|Structural Search to find code by its structure rather than its text. A pattern is Pascal code with placeholders; it matches wherever the code has the same tokens, whatever its spacing, line breaks, comments and the case of its names. The lines found are listed in the [[search_results]] window.
+
+Choose Search|Structural Replace to change what it finds: the same dialog box, titled Structural Replace, with a **Replace with** box and a Replace button.
+
+| Placeholder | Matches |
+|---|---|
+| `$X$` | An expression: `A`, `F.List`, `Items[I] + 1`. It stops at a comma, a semicolon, `:=`, `then`, `do` and the like. |
+| `$X:ident$` | One name. |
+| `$X:stmt$` | One statement, with its blocks: `begin ... end`, `if ... then ... else ...`. |
+| `$X:stmts$` | Statements one after another, or none. |
+| `$$` | A `$` (a hexadecimal number: `$$FF`). |
+
+A placeholder used twice stands for the same code both times: `$X$.Free; $X$ := nil;` finds `List.Free; List := nil;` but not `List.Free; Other := nil;`.
+
+| Option | Description |
+|---|---|
+| Pattern | The code to find, with placeholders. |
+| Replace with | Structural Replace only: the code that replaces each match. Its placeholders take the code each one matched: `FreeAndNil($X$);`. A replacement of several lines takes the indentation of the line it replaces. |
+| Name | A saved pattern: choose one to fill the boxes, or type a name and choose Save. |
+| Save | Saves the pattern, its replacement and its message under the name - a saved pattern of that name is changed. |
+| Delete | Deletes the saved pattern of the name. |
+| Import, Export | Adds the patterns of .d6patterns files, or writes every saved pattern into one. |
+| Message | What the pattern's warning says when it is a code inspection (see [[ed_patterns]]). |
+| Where | The units of the active project, of every project of the project group, the open files, or the units of the folder given in Folder (Include subfolders: the folders inside it too). |
+
+D6 Studio comes with a few saved patterns: Free and nil, Assigned before Free, nil before Free and Boolean by if.
+
+Structural Replace changes nothing at once. Its changes are shown in the [[refactorings_view]], each with a check box to leave it out; nothing changes before you choose Apply. A replacement may need a unit the code does not use yet, such as SysUtils for FreeAndNil: Error Insight then marks the name, and its quick fix adds the unit.
 @topic search_results
 @title Search Results window
 @where View|Output Windows|Search Results
-@keywords Search Results window; Find in Files, results; Why Does A Use B; Check Spelling, results
+@keywords Search Results window; Find in Files, results; Find in Forms, results; Why Does A Use B; Check Spelling, results
 @see find_in_files; messages_view
 @f1 TSearchResultsView
 
 The Search Results window lists the lines Search|Find in Files found, one row per line, as File(line): text, with the text in Unicode. A file that could not be read is listed too. The status bar says how many matches were found in how many files.
 
-Double-click a row, or press Enter, to open the file at that line. Choose View|Output Windows|Search Results to display the window again with the last results.
+Double-click a row, or press Enter, to open the file at that line; a row of [[find_in_forms|Find in Forms]] opens the form with its component selected. Choose View|Output Windows|Search Results to display the window again with the last results.
 
 The window is a tab beside Messages, and it comes to the front after a search. The Diagram tab's Why Does A Use B? command lists its places here too. Its context menu is the Message view's; Clear All Messages clears the messages and the search results.
 
@@ -1087,6 +1155,23 @@ Use the Typing page of Editor Options to turn the typing aids of the Code editor
 
 Smart indent and Block completion work in Pascal files with **Auto indent mode** on (Source Options page). The line, selection and folding commands are on the Edit menu; see [[editor_commands]].
 
+@topic ed_patterns
+@title Your Inspections
+@where Tools|Editor Options
+@keywords Your Inspections page, Editor Options; code inspections, your own; patterns, as inspections; quick fixes, of patterns
+@see structural_search; code_inspections; ed_inspections
+@f1 TEditorOptionsFrame.tsPatterns
+
+Use the Your Inspections page of Editor Options to make your saved patterns of [[structural_search|Structural Search]] code inspections. A checked pattern gets a warning at each match, as the [[code_inspections]] do: an amber wavy underline with the pattern's message and its name, and a [Warning] row in the Error List. When the pattern has a replacement, Alt+Enter offers it as the quick fix.
+
+| Option | Description |
+|---|---|
+| The list | The saved patterns, each with its warning's message. Check a pattern to make it an inspection. |
+| New | A new pattern: its name, pattern, replacement and message. |
+| Edit | The chosen pattern's name, pattern, replacement and message. A double click edits it too. |
+| Delete | Deletes the chosen pattern. |
+
+Code inspections on the [[ed_inspections]] page turns your patterns on and off with the other inspections. The changes count when you choose OK.
 @topic ed_spelling
 @title Spelling
 @where Tools|Editor Options

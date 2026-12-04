@@ -67,7 +67,7 @@ interface
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, SdProject, SdRunParamsDlg, SdCompInfoDlg,
   SdSourceBPDlg, SdDbgEngine, SdDbgTarget, SdRepository, SdAddRepositoryDlg, SdImportTypeLibDlg, SdWatchEditDlg, SdTodo,
-  SdAddTodoDlg, SdPackageAddDlg, SdInputDlg, SdOptionsDlg, SdResImage, SdResPropsDlg;
+  SdAddTodoDlg, SdPackageAddDlg, SdInputDlg, SdOptionsDlg, SdResImage, SdResPropsDlg, SdStructSearch;
 
 type
   { what BrowseFile asks for: an existing file to open; any name to open (one that may not exist
@@ -101,6 +101,34 @@ type
     Where: Integer;                        // 0 project files, 1 open files, 2 directory
     Directory, Mask: string;
     Recurse: Boolean;
+  end;
+
+  { Search | Find in Forms and Replace in Forms: what the dialog asks }
+  TFormReplaceAction = (fraSetValue, fraRemoveProp, fraReplaceClass, fraRename);
+  TFindInFormsRec = record
+    ClassMask: string;                     // the components: their class (a mask) ...
+    Descendants: Boolean;                  // ... or a class derived from it
+    NameMask: string;                      // ... their name (a mask)
+    PropMask: string;                      // ... a property (a mask) ...
+    ValueText: string;                     // ... and its value
+    MatchCase, WholeValue, RegExp: Boolean;
+    Where: Integer;                        // 0 the active project's forms, 1 the project group's, 2 the open forms, 3 a folder's
+    Directory: string;
+    Recurse: Boolean;
+    Replace: Boolean;                      // Replace in Forms: the dialog asks for the action too
+    Action: TFormReplaceAction;
+    Target: string;                        // the property to set or remove, the new class, the new names' pattern
+    NewValue: string;                      // the property's new value
+  end;
+
+  { Search | Structural Search and Structural Replace: what the dialog asks; a saved pattern's name and message }
+  TStructSearchRec = record
+    Pattern, ReplaceText, Name, Message: string;
+    Replace: Boolean;                      // Structural Replace: the dialog asks for ReplaceText too
+    Where: Integer;                        // 0 the active project's units, 1 the project group's, 2 the open files, 3 a folder's
+    Directory: string;
+    Recurse: Boolean;
+    LibChanged: Boolean;                   // back: the dialog saved, deleted or imported patterns (OK or not)
   end;
 
   { Component | Install Component: what the dialog was given and gives back }
@@ -151,6 +179,11 @@ const
 
 function FindDialog(AOwner: TComponent; var Opts: TFindOptionsRec; Replace: Boolean): Boolean;
 function FindInFilesDialog(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
+function FindInFormsDialog(AOwner: TComponent; var Opts: TFindInFormsRec): Boolean;
+{ Lib: the saved patterns, which the dialog changes; EditOnly: one saved pattern's name, pattern, replacement and
+  message, no place (Editor Options | Inspections) }
+function StructSearchDialog(AOwner: TComponent; var Opts: TStructSearchRec; Lib: TStructLibrary;
+  EditOnly: Boolean = False): Boolean;
 function GotoLineDialog(AOwner: TComponent; MaxLine: Integer; var Line: Integer): Boolean;
 { Check: what OK finds wrong with the text ('' nothing; nil: no check) - the dialog stays open then }
 function InputDialog(AOwner: TComponent; const ACaption, Prompt: string; var Value: string;
@@ -383,7 +416,7 @@ implementation
 uses
   Messages, ShellAPI, ShLwApi, ActiveX, ShlObj, SdEncoding, {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
   Dialogs, ComCtrls, CommCtrl, SdFileNames,
-  SdFindDlg, SdReplaceDlg, SdFindInFilesDlg, SdListDlg,
+  SdFindDlg, SdReplaceDlg, SdFindInFilesDlg, SdFindInFormsDlg, SdStructSearchDlg, SdListDlg,
   SdInstallCompDlg, SdAboutDlg, SdCompileDlg, SdVarEntryDlg, SdListEditDlg, SdUI,
   SdAlignDlg, SdSizeDlg, SdScaleDlg, SdMacroPlayDlg, SdTabOrderDlg, SdWindowListDlg, SdDesktopDlg, SdDesktopDeleteDlg, SdDesktopsDlg,
   SdBuildConfigsDlg,
@@ -1341,6 +1374,17 @@ end;
 function FindInFilesDialog(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
 begin
   Result := TFindInFilesDlg.Execute(AOwner, Opts);
+end;
+
+function FindInFormsDialog(AOwner: TComponent; var Opts: TFindInFormsRec): Boolean;
+begin
+  Result := TFindInFormsDlg.Execute(AOwner, Opts);
+end;
+
+function StructSearchDialog(AOwner: TComponent; var Opts: TStructSearchRec; Lib: TStructLibrary;
+  EditOnly: Boolean): Boolean;
+begin
+  Result := TStructSearchDlg.Execute(AOwner, Opts, Lib, EditOnly);
 end;
 
 { Go to Line Number's check: a number (one out of range goes to the first or the last line) }

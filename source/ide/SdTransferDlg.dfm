@@ -136,7 +136,8 @@ object TransferDlg: TTransferDlg
     object aDown: TAction
       OnExecute = aMoveExecute
       OnUpdate = aMoveUpdate
-    end    object aExport: TAction
+    end
+    object aExport: TAction
       Caption = 'E&xport...'
       Hint = 'Save the tools to a file'
       OnExecute = aExportExecute
@@ -147,7 +148,6 @@ object TransferDlg: TTransferDlg
       Hint = 'Add the tools of a file to the list'
       OnExecute = aImportExecute
     end
-
   end
   object pnlFooter: TPanel
     Left = 0

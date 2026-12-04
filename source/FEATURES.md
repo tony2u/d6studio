@@ -127,6 +127,151 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Replace in Files** (_Search 鈻?Replace in Files_, Shift+Ctrl+H): a text or a regular expression replaced in the
   project's files, the open files or a folder. The changes show first in the _Refactorings_ view, each with a check
   box to leave it out, and nothing changes before _Apply_; an open file's changes are undone in one step.
+
+- **The Browser works without a compile.** _View 鈻?Browser_ reads the units as the editor has them,
+  unsaved changes included; Delphi 6's needs a compiled project. It is brought up to date when you
+D6 Studio takes the place of Delphi 6's own IDE for Delphi 6 projects. It compiles with Delphi 6's
+compiler, loads Delphi 6's design packages and experts, and keeps what your hands know: Delphi 6's
+menus in their order, its default keys and its seven key mappings, its option pages and dialogs,
+the Code Explorer and the Project Manager. This file lists, area by area, what D6 Studio's IDE adds
+and what it does better.
+
+What Setup changes in Delphi 6's folder, and what your programs get from the modernized RTL/VCL,
+is in [README.md](README.md), beside this file (in Delphi 6's `Bin`); the
+modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
+
+## The look
+
+- **The look of the running Windows.** Every control is drawn with Windows' visual styles, list
+  and tree views look like Explorer's, and borders are one flat line. Delphi 6's IDE shows the
+  classic, unthemed controls.
+- **Flat menus and a flat tool bar** in the style of Visual Studio: white, with an icon column and
+  the shortcuts at the right - also those of keys the editor handles itself, such as Ctrl+Space
+  for _Code Completion_.
+- **The caption shows where you work.** The docked group that has the keyboard shows its caption
+  in Windows' title-bar colour (the accent colour when Windows shows it on title bars); the others
+  are grey.
+- **Hints** are white and flat, and appear at once.
+- **A UI font of your choice.** D6 Studio uses Windows' UI font, Segoe UI 9.
+  _Tools 鈻?Environment Options 鈻?Preferences 鈻?User interface 鈻?Font_ (a name and a size) chooses another one
+  (Tahoma 8 gives Delphi 6's proportions); it applies at the next start, and D6 Studio offers to
+  restart at once.
+- **Modern icons** - JetBrains' IntelliJ icons and drawings in their style - on every command and view, at 32 脳 32 in _File 鈻?New 鈻?  Other_. Disabled images are faded, as Visual Studio fades them, not flat grey shapes.
+- **No flicker**: views, tabs and lists never show a half-drawn state while they fill, resize or
+  switch.
+- **Lists** get a horizontal scroll bar as soon as a row is wider than the list, and roomier rows.
+
+## The main window
+
+- **One window.** The code editor and the form designer are pages of the main window, and every
+  tool view docks in it: Object Inspector, Code Explorer, Object TreeView, Project Manager, File
+  Explorer, Components, Messages, Search Results, To-Do List and the debugger views. In Delphi 6 the form,
+  the code editor and the tool windows are windows of their own.
+- **Docking areas** left of, right of and below the editor, and one across the whole bottom of the
+  window. Views share an area in tabbed groups, or stand side by side in new columns.
+- **Dock guides.** While you drag a view, guides like Visual Studio's show where it can dock: at
+  the window's left, right and bottom edges, and in the middle of the group, floating window or
+  editor under the pointer - as a tab, before or after a group, or beside the editor. Drop it on a
+  guide to dock it there, with a translucent mark showing where it will land; drop it anywhere else
+  and it floats. Esc cancels.
+- **Docking inside the editor area.** The guides over the editor dock a view inside the editor
+  area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
+  these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
+- **Desktops on the tool bar or the title bar.** The Desktops button at the right end of the tool bar row opens
+  the Desktops dialog; its arrow lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._,
+  _Delete..._, _Set Debug Desktop..._ and _Reset Layout_, which View 鈻?Desktops has too. Turn on _Environment Options 鈻?Preferences 鈻?Show desktops on the title
+  bar_ to have a box left of the main window's minimize button instead: it shows the current desktop, and a click
+  opens the same menu.
+- **Default Layout and Debug Layout desktops, ready-made**, as in RAD Studio. _Default Layout_ is the default layout;
+  _Debug Layout_ is the debug desktop unless you chose another, so a debug run brings the Call Stack, Watches and
+  Local Variables to the left, the Event Log, Breakpoints and Thread Status below the editor and Diagnostic Tools to a
+  column at the right, and puts the design views and the Project Manager away until the debugger stops. Both are ordinary
+  desktops you can change; _Reset Layout_ restores them.
+- **The dock's commands in every view's menu** (right-click its caption or its tab): _Docking_ (_Dock Left_,
+  _Dock Right_, _Dock Bottom_, _Dock Bottom (Full Width)_, _Dock in Editor Area_ - left, top, right or
+  bottom -, _Floating_), _Tabs_ (top, bottom, left or right), _Auto Hide_ and _Close_.
+- **Tool bars with or without captions.** Right-click a view's tool bar and choose _Show Captions_ to show
+  each button's name beside its icon, or only the icons. Each view remembers its choice, and all package
+  editors share one. Most views show the captions at first; the Components view shows only icons.
+- **Auto hide.** The pin on a caption collapses its group into tabs along the window's edge. Click
+  a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag
+  its inner edge to make it wider or taller. A failed compile slides Messages out, a debugger stop its view.
+- **Floating groups.** Any group floats in a window of its own, which stays above the main window
+  and has no task bar button. A double click on its caption docks it back where it was.
+- **Tabs in any order.** Drag a group's tabs, or the file tabs, into the order you want.
+- **File tabs** have a close box when the pointer is on them, a middle click closes them too, and in its place
+  a modified file's tab shows a green dot, the others a light grey one. A file whose text is back to what was saved -
+  by undo or by typing it back - is no longer modified. The project's desktop keeps their order, and Delphi 6 reopens the files in that order
+  too. The tabs go into as many rows as they need with _Multi-line Tabs_ in their right-click menu.
+- **A page's view tabs** (Code, Design, Diagram, Preview, History) at the left or the right end of the strip under
+  the page: _Tabs at the Left_ / _Tabs at the Right_ in the strip's right-click menu.
+- **The _Tabs_ menu** (Delphi 6's _Window_): _Next Tab_ (Ctrl+Tab) and _Previous Tab_ (Ctrl+Shift+Tab) go through
+  the file tabs, then come the open files and the windows outside the main window - floating views and the
+  components' design windows -, any of them brought to the front with a click.
+- **Back where you left off.** D6 Studio opens the project that was open when it closed (or the
+  files named on its command line), and no new Project1 is made. Its start-up screen shows what it
+  is loading.
+- **The window's place** is kept at every close and restored, on its monitor.
+- **The Components view in place of the palette.** _View 鈻?Components_ lists the installed
+  components of one palette page, or of all, as the Component Bar expert does. Its bold header shows the page
+  (_All Components_, or the filter you type): click it for the list of pages, or step through them with the arrows
+  beside it (Shift+Up / Shift+Down); the x beside them (or Esc) shows all components again. Type in the list to filter it over every page (`*` and `?` for a mask;
+  Backspace takes a letter back, Esc clears it), or click a letter of the letter bar beside the list for the
+  components that begin with it. Its tool bar (_Tool Bar_ in its menu shows it) sorts the list by name, last used, most used or palette order,
+  filters by the names' start or anywhere in them (_Match Anywhere_), shows or hides the letter bar, shows your
+  favourites and opens its options; its menu also resets the usage statistics. The status line below the
+  list shows how many components it holds and their order. Enter or a
+  double click puts the chosen component on the form - with Shift beside the one added before, in the same
+  container, for several in a row; drag it to drop it where you want it; Ctrl+Enter shows its
+  page. A click on the grey star at the end of a row - or _Add to Favourites_ in its menu - pins a component: its star
+  lights up, and your favourites make the first category, _Favourites_ (the star on its tool bar shows it).
+  _Classic Look_ in its menu, or _Tools 鈻?Environment Options 鈻?Components_, chooses Delphi 6's tiles or
+  icons beside the names; the options page also sets
+  the order and a shortcut key for the view.
+- **IDE Insight** (_View 鈻?IDE Insight_, Ctrl+.): type part of a name and one list finds it among the menu
+  commands (with their menu and shortcut; experts' commands too), the commands of the code editor's right-click menu
+  and of the bar at the top of the code editor, the form designer and the _Diagram_ and _History_ tabs, the open,
+  project and recent files, the pages of every Options dialog and each setting on them, the palette's components
+  while you design a form, and your desktops. Enter or a click runs the command, opens the file, opens Options at
+  that page (on the setting's control), puts the component on the form or loads the desktop;
+  Esc or a click elsewhere closes it. What you chose before comes first, and an empty box lists it under
+  _Recently Used_, each entry with its kind; Delete removes one, _Clear Recently Used_ all of them. Its window is as
+  high as its list. While the status bar has nothing else to say, it reminds you of the key.
+- **Filter the lists you choose from.** _View ▸ Units_ (Ctrl+F12), _View ▸ Forms_ (Shift+F12), _Remove From
+  Project_, _Import Type Library_, _Import ActiveX Control_ and the other dialogs that list names have a filter box
+  above the list: type part of a name (or a mask
+  with `*` and `?`) and only the names that hold it remain, those that start with it first. The arrow keys move in
+  the list while you type, and Enter opens the name chosen.
+- **The status bar** also shows Error Insight's count of errors (click it for the list), the
+  file's encoding and, when it is not 100 %, the zoom of what the page shows.
+- **A tool bar on every page.** Above the code, the form, the diagram and a resource's editor, a bar
+  holds what that view needs: the navigation boxes over Pascal code, the Diagram's buttons, a resource editor's
+  commands - after the zoom bar, which comes first.
+- **Zoom everywhere, one way.** The code editor, the form designer, the Diagram tab, the Markdown preview and the image, text and hex editors of resources zoom with the zoom bar - _Zoom Out_, _Zoom In_, _Reset Zoom_,
+  and _Zoom to Fit_ for the form, the diagram and images -, with Ctrl+Num +, Ctrl+Num - and
+  Ctrl+Num / and with the mouse wheel
+  while you hold the zoom key: Ctrl by default, or Ctrl+Shift, or Alt, or none (_Tools 鈻?Environment
+  Options 鈻?Preferences 鈻?Zoom key_). The wheel never zooms while a mouse button is down.
+- **Search results** have a view of their own beside Messages, with the found text in Unicode. _Find in
+  Files_ takes regular expressions too.
+- **Replace in Files** (_Search 鈻?Replace in Files_, Shift+Ctrl+H): a text or a regular expression replaced in the
+  project's files, the open files or a folder. The changes show first in the _Refactorings_ view, each with a check
+  box to leave it out, and nothing changes before _Apply_; an open file's changes are undone in one step.
+- **Find in Forms** (_Search ▸ Find in Forms_): the components of the forms, found by their class - with _Descendants_,
+  the classes derived from it too -, their name and their properties: a property's value as text, as the whole value
+  or as a regular expression, in the active project's forms, the project group's, the open forms or a folder's. The
+  results are listed in Search Results; a double click opens the form with the component selected.
+- **Replace in Forms** (_Search ▸ Replace in Forms_) changes what it finds: a property's value set - checked against
+  the component's properties, a string written as Delphi writes it -, a property removed, the components' class
+  replaced - the unit's field and uses clause follow, and what the new class does not have is left out of the form -,
+  or the components renamed by a pattern (`Edit*` to `ed*`), with the code and the forms that name them. The changes
+  show first in the _Refactorings_ view, and nothing changes before _Apply_. Delphi 7 has neither.
+- **Structural Search** (_Search ▸ Structural Search_): code found by its structure, not its text. A pattern is Pascal
+  with placeholders - `$X$` an expression, `$X:ident$` a name, `$X:stmt$` a statement, `$X:stmts$` statements - and
+  matches whatever the code's spacing, line breaks, comments and case; a placeholder used twice stands for the same
+  code. _Search ▸ Structural Replace_ replaces what matches, each placeholder taking the code it matched -
+  `$X$.Free; $X$ := nil;` becomes `FreeAndNil($X$);` -, previewed in the _Refactorings_ view. Patterns are saved by
+  name, exported and imported as `.d6patterns` files; a few come with D6 Studio.
 - **The Browser works without a compile.** _View 鈻?Browser_ reads the units as the editor has them,
   unsaved changes included; Delphi 6's needs a compiled project. It is brought up to date when you
   save a unit of the project, as well as after a compile. It docks like every view.
@@ -301,6 +446,8 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   `then`, `do` or `else`, and `with` statements. Each can be turned off on the page. Where there is one, a quick fix
   makes it right: the object freed in try ... finally, `.Create`, `Free`, the Boolean itself, the statement removed,
   the with statement taken away. The colour is the theme's _Warnings_.
+  Your own saved patterns of _Structural Search_ become inspections too on _Editor Options ▸ Your Inspections_: a
+  warning at each match, the pattern's replacement its quick fix.
 - **Spelling** (_Tools ▸ Editor Options ▸ Spelling_, on by default): the comments and string literals of every language,
   the text of Markdown and plain text files and, in the Object Inspector, captions, hints and texts are checked with
   Windows' spell checker - the lines in view first, the rest of the file in small steps while you work. A misspelled

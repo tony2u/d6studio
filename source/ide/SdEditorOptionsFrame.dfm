@@ -1577,6 +1577,70 @@ object EditorOptionsFrame: TEditorOptionsFrame
         WordWrap = True
       end
     end
+    object tsPatterns: TTabSheet
+      Caption = 'Your Inspections'
+      TabVisible = False
+      object lblPatternsNote: TLabel
+        Left = 9
+        Top = 9
+        Width = 620
+        Height = 30
+        AutoSize = False
+        Caption = 
+          'Your saved patterns of Search | Structural Search. A checked one is a code inspection: a warning at each match, its replacement the quick fix. Code inspections on the Inspections page turns them on and off with the others.'
+        WordWrap = True
+      end
+      object lvPatterns: TListView
+        Left = 9
+        Top = 45
+        Width = 524
+        Height = 360
+        Checkboxes = True
+        Columns = <
+          item
+            Caption = 'Pattern'
+            Width = 170
+          end
+          item
+            Caption = 'Warning'
+            Width = 330
+          end>
+        HideSelection = False
+        ReadOnly = True
+        RowSelect = True
+        TabOrder = 0
+        ViewStyle = vsReport
+        OnDblClick = btnPatEditClick
+        OnSelectItem = lvPatternsSelectItem
+      end
+      object btnPatNew: TButton
+        Left = 541
+        Top = 45
+        Width = 88
+        Height = 26
+        Caption = '&New...'
+        TabOrder = 1
+        OnClick = btnPatNewClick
+      end
+      object btnPatEdit: TButton
+        Left = 541
+        Top = 79
+        Width = 88
+        Height = 26
+        Caption = '&Edit...'
+        TabOrder = 2
+        OnClick = btnPatEditClick
+      end
+      object btnPatDelete: TButton
+        Left = 541
+        Top = 113
+        Width = 88
+        Height = 26
+        Caption = '&Delete'
+        TabOrder = 3
+        OnClick = btnPatDeleteClick
+      end
+    end
     object tsSpelling: TTabSheet
       Caption = 'Spelling'
       TabVisible = False

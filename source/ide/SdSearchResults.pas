@@ -32,31 +32,47 @@ type
   private
     FText: array of WideString;        // the rows as shown: real file names, each file's text in Unicode
     FOnOpen: TSearchOpenEvent;
+    FOpener: TSearchOpenEvent;          // the results' own way of opening a row (BeginResults); nil: OnOpen
   public
     procedure Clear;
-    { a new list of results: BeginResults empties the list, AddResult adds a row (Item the text the
-      list keeps, Shown the row as it is drawn), EndResults ends the update }
-    procedure BeginResults;
+    { a new list of results: BeginResults empties the list - Opener: how its rows open, else OnOpen -, AddResult adds a
+      row (Item the text the list keeps, Shown the row as it is drawn), EndResults ends the update }
+    procedure BeginResults(Opener: TSearchOpenEvent = nil);
     procedure AddResult(const Item: string; const Shown: WideString);
     procedure EndResults;
     property OnOpen: TSearchOpenEvent read FOnOpen write FOnOpen;
   end;
 
+{ a search's status line: 'N matches in H files of T files.', and how many could not be read (Noun: file, form) }
+function SearchSummary(Matches, Hit, Total, Unread: Integer; const Noun: string): string;
+
 implementation
 
+uses
+  SdHash;
+
 {$R *.dfm}
+
+function SearchSummary(Matches, Hit, Total, Unread: Integer; const Noun: string): string;
+begin
+  if Matches = 1 then Result := '1 match' else Result := IntToStr(Matches) + ' matches';
+  Result := Format('%s in %s of %s.', [Result, CountText(Hit, Noun), CountText(Total - Unread, Noun)]);
+  if Unread > 0 then Result := Result + ' ' + CountText(Unread, Noun) + ' could not be read.';
+end;
 
 
 procedure TSearchResultsView.Clear;
 begin
   SearchList.Items.Clear;
   FText := nil;
+  FOpener := nil;
 end;
 
-procedure TSearchResultsView.BeginResults;
+procedure TSearchResultsView.BeginResults(Opener: TSearchOpenEvent);
 begin
   SearchList.Items.BeginUpdate;
   Clear;
+  FOpener := Opener;
 end;
 
 { the shown rows grow by doubling (trimmed in EndResults) }
@@ -90,7 +106,8 @@ begin
   if (Q = 0) or (S[Q] <> '(') then Exit;
   F := Copy(S, 1, Q - 1);
   Line := StrToIntDef(Copy(S, Q + 1, P - Q - 1), 1);
-  if Assigned(FOnOpen) then FOnOpen(Self, F, Line);
+  if Assigned(FOpener) then FOpener(Self, F, Line)
+  else if Assigned(FOnOpen) then FOnOpen(Self, F, Line);
 end;
 
 { each row as found, in Unicode (FText); its width for the list's horizontal tracking }

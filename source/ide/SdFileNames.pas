@@ -109,6 +109,9 @@ function SameFileStamp(const A, B: TSdFileStamp): Boolean;
 function FileStampKey(const Path: string): string;
 { the file opened by its Unicode name (CreateFileW, shared for reading and writing); EInOutError when it cannot be }
 function OpenU(const Path: string; Access, Disposition: DWORD): THandle;
+{ the files of folder Dir whose names fit one of Masks (separated by ';') into Files, as usable names - Recurse: those of
+  its folders too, at every depth }
+procedure FindFilesU(const Dir, Masks: string; Recurse: Boolean; Files: TStrings);
 function ReadFileU(const Path: string): string;                  // the bytes of the file
 function ReadFileHeadU(const Path: string; MaxBytes: Integer): string;   // ... its first MaxBytes at most
 procedure WriteFileU(const Path, Data: string);
@@ -393,6 +396,56 @@ begin
     nil, Disposition, FILE_ATTRIBUTE_NORMAL, 0);
   if Result = INVALID_HANDLE_VALUE then
     raise EInOutError.CreateFmt('Cannot open file "%s". %s', [Path, SysErrorMessage(GetLastError)]);
+end;
+
+procedure FindFilesU(const Dir, Masks: string; Recurse: Boolean; Files: TStrings);
+var
+  List: TStringList;
+
+  { the files of a folder through the Unicode API: every name becomes a usable one }
+  procedure AddDir(const D: WideString);
+  var
+    FD: TWin32FindDataW;
+    H: THandle;
+    M: Integer;
+    Name: WideString;
+  begin
+    for M := 0 to List.Count - 1 do
+    begin
+      H := FindFirstFileW(PWideChar(D + '\' + WideString(Trim(List[M]))), FD);
+      if H <> INVALID_HANDLE_VALUE then
+      begin
+        repeat
+          if FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY = 0 then
+            Files.Add(UsablePath(D + '\' + WideString(FD.cFileName)));
+        until not FindNextFileW(H, FD);
+        Windows.FindClose(H);
+      end;
+    end;
+    if Recurse then
+    begin
+      H := FindFirstFileW(PWideChar(D + '\*'), FD);
+      if H <> INVALID_HANDLE_VALUE then
+      begin
+        repeat
+          Name := FD.cFileName;
+          if (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Name <> '.') and (Name <> '..') then
+            AddDir(D + '\' + Name);
+        until not FindNextFileW(H, FD);
+        Windows.FindClose(H);
+      end;
+    end;
+  end;
+
+begin
+  List := TStringList.Create;
+  try
+    List.Delimiter := ';';
+    List.DelimitedText := Masks;
+    if DirectoryExists(Dir) then AddDir(WidePath(ExcludeTrailingPathDelimiter(Dir)));
+  finally
+    List.Free;
+  end;
 end;
 
 function ReadFileU(const Path: string): string;

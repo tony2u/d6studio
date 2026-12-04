@@ -320,6 +320,9 @@ function ExprCheck(RT: TRawToks; U: TUnitInfo; A, B: Integer; out K0, K1, St: In
 
 implementation
 
+uses
+  SdDfmText;
+
 const
   WrapColumn = 75;
   SectionWords = [kwVar, kwConst, kwType, kwResourcestring, kwThreadvar];
@@ -593,27 +596,129 @@ begin
 end;
 
 procedure TRefactoring.AddTextChange(const FileName, OldText, NewText: string);
+const
+  Window = 200;                      // how far a difference looks for the lines where the texts meet again
+type
+  TLines = array of Integer;         // the lines' starts, and the text's end after the last
 var
-  PA, PB, EA, EB: Integer;
+  OL, NL: TLines;
+  I, J, K, OD, ND, ON, NN: Integer;
+
+  procedure Split(const S: string; var L: TLines);
+  var
+    P, N: Integer;
+  begin
+    N := 0;
+    SetLength(L, 16);
+    P := 0;
+    while P < Length(S) do
+    begin
+      if N >= Length(L) - 1 then SetLength(L, Length(L) * 2);
+      L[N] := P;
+      Inc(N);
+      P := NextLineStart(S, P);
+    end;
+    L[N] := Length(S);
+    SetLength(L, N + 1);
+  end;
+
+  { line I of a text, its line break with it }
+  function OldLine(I: Integer): string;
+  begin
+    Result := Copy(OldText, OL[I] + 1, OL[I + 1] - OL[I]);
+  end;
+
+  function NewLine(I: Integer): string;
+  begin
+    Result := Copy(NewText, NL[I] + 1, NL[I + 1] - NL[I]);
+  end;
+
+  { old line I replaced by new line J: their text, when their line breaks are the same }
+  procedure ReplaceLine(I, J: Integer);
+  var
+    OE, NE: Integer;
+  begin
+    OE := LineEndOf(OldText, OL[I]);
+    NE := LineEndOf(NewText, NL[J]);
+    if Copy(OldText, OE + 1, OL[I + 1] - OE) = Copy(NewText, NE + 1, NL[J + 1] - NE) then
+      AddEdit(FileName, OL[I], OE - OL[I], Copy(NewText, NL[J] + 1, NE - NL[J]))
+    else
+      AddEdit(FileName, OL[I], OL[I + 1] - OL[I], NewLine(J));
+  end;
+
+  { the new lines A .. B - 1 }
+  function NewLines(A, B: Integer): string;
+  begin
+    Result := Copy(NewText, NL[A] + 1, NL[B] - NL[A]);
+  end;
+
 begin
   SetSource(FileName, OldText);
-  PA := 0;
-  PB := 0;
-  while (PA < Length(OldText)) or (PB < Length(NewText)) do
+  Split(OldText, OL);
+  Split(NewText, NL);
+  ON := High(OL);                    // the number of lines
+  NN := High(NL);
+  I := 0;
+  J := 0;
+  while (I < ON) or (J < NN) do
   begin
-    EA := LineEndOf(OldText, PA);
-    EB := LineEndOf(NewText, PB);
-    if Copy(OldText, PA + 1, EA - PA) <> Copy(NewText, PB + 1, EB - PB) then
-      AddEdit(FileName, PA, EA - PA, Copy(NewText, PB + 1, EB - PB));
-    if (PA >= Length(OldText)) <> (PB >= Length(NewText)) then
+    if (I < ON) and (J < NN) and (OldLine(I) = NewLine(J)) then
     begin
-      { the line counts differ: the rest as one change }
-      AddEdit(FileName, EA, Length(OldText) - EA, Copy(NewText, EB + 1, MaxInt));
-      Exit;
+      Inc(I);
+      Inc(J);
+      Continue;
     end;
-    PA := NextLineStart(OldText, PA);
-    PB := NextLineStart(NewText, PB);
-    if (PA = EA) and (PB = EB) then Break;
+    if I >= ON then
+    begin
+      AddEdit(FileName, OL[ON], 0, NewLines(J, NN));            // lines added at the end
+      Break;
+    end;
+    if J >= NN then
+    begin
+      AddEdit(FileName, OL[I], OL[ON] - OL[I], '');            // lines removed at the end
+      Break;
+    end;
+    { one line changed: the lines after it meet again }
+    if (I + 1 <= ON) and (J + 1 <= NN) and ((I + 1 = ON) and (J + 1 = NN) or
+      (I + 1 < ON) and (J + 1 < NN) and (OldLine(I + 1) = NewLine(J + 1))) then
+    begin
+      ReplaceLine(I, J);
+      Inc(I);
+      Inc(J);
+      Continue;
+    end;
+    { lines added before old line I, or old lines removed before new line J: the nearer meeting }
+    ND := 0;
+    for K := J + 1 to J + Window do
+      if (K < NN) and (NewLine(K) = OldLine(I)) then
+      begin
+        ND := K - J;
+        Break;
+      end;
+    OD := 0;
+    for K := I + 1 to I + Window do
+      if (K < ON) and (OldLine(K) = NewLine(J)) then
+      begin
+        OD := K - I;
+        Break;
+      end;
+    if (ND > 0) and ((OD = 0) or (ND <= OD)) then
+    begin
+      AddEdit(FileName, OL[I], 0, NewLines(J, J + ND));
+      Inc(J, ND);
+    end
+    else if OD > 0 then
+    begin
+      AddEdit(FileName, OL[I], OL[I + OD] - OL[I], '');
+      Inc(I, OD);
+    end
+    else
+    begin
+      { no meeting near: the line replaced }
+      ReplaceLine(I, J);
+      Inc(I);
+      Inc(J);
+    end;
   end;
 end;
 
@@ -1649,115 +1754,44 @@ end;
 function DfmRename(const Dfm: string; Kind: TRefFormKind; const OldName, NewName, FormName: string;
   Own: Boolean): string;
 var
-  P, LS, LE, Depth, I, J, Q: Integer;
-  Line, T, Word, Name, Cls, Value: string;
-  InList: Char;
-  Stack: array of Boolean;           // the blocks open: True - inside a frame placed on the form
-
-  function IsValueName(const S: string): Boolean;
-  var
-    K: Integer;
-  begin
-    Result := S <> '';
-    for K := 1 to Length(S) do
-      if not (IdentTab[S[K]] or (S[K] = '.')) then Result := False;
-  end;
-
-  procedure Push(Frame: Boolean);
-  begin
-    SetLength(Stack, Depth + 1);
-    Stack[Depth] := Frame or ((Depth > 0) and Stack[Depth - 1]);
-    Inc(Depth);
-  end;
-
+  D: TDfmText;
+  E: TEdits;
+  I: Integer;
+  O: TDfmObject;
+  Pr: TDfmProp;
 begin
-  Result := '';
-  P := 0;
-  Depth := 0;
-  InList := #0;
-  while P < Length(Dfm) do
-  begin
-    LS := P;
-    LE := LineEndOf(Dfm, P);
-    P := NextLineStart(Dfm, P);
-    if P <= LS then P := Length(Dfm);
-    Line := Copy(Dfm, LS + 1, LE - LS);
-    T := Trim(Line);
-    I := Length(Line) - Length(TrimLeft(Line));         // the indentation
-    if InList <> #0 then
+  Result := Dfm;
+  D := TDfmText.Create(Dfm);
+  E := TEdits.Create;
+  try
+    { the headers: a component of the form (not one of a placed frame's, not the form), a class anywhere }
+    for I := 0 to D.Objects.Count - 1 do
     begin
-      { a list of strings, a binary property: up to its closing bracket }
-      if (T <> '') and (T[Length(T)] = InList) then InList := #0;
-    end
-    else
-    begin
-      J := System.Pos(' ', T);
-      Word := LowerCase(Copy(T, 1, J - 1));
-      if (Word = 'object') or (Word = 'inherited') or (Word = 'inline') then
-      begin
-        { object Name: TClass [n] }
-        Q := System.Pos(':', T);
-        if Q > 0 then
-        begin
-          Name := Trim(Copy(T, J + 1, Q - J - 1));
-          Cls := Trim(Copy(T, Q + 1, MaxInt));
-          if System.Pos(' ', Cls) > 0 then Cls := Copy(Cls, 1, System.Pos(' ', Cls) - 1);
-        end
-        else
-        begin
-          Name := '';
-          Cls := Trim(Copy(T, J + 1, MaxInt));
-        end;
-        case Kind of
-          rfComponent:
-            if Own and SameText(Name, OldName) and not ((Depth > 0) and Stack[Depth - 1]) and (Depth > 0) then
-              Line := Copy(Line, 1, I + J) + NewName + Copy(Line, I + J + Length(Name) + 1, MaxInt);
-          rfClass:
-            if SameText(Cls, OldName) then
-            begin
-              Q := I + System.Pos(':', T);
-              while (Q < Length(Line)) and (Line[Q + 1] = ' ') do Inc(Q);
-              Line := Copy(Line, 1, Q) + NewName + Copy(Line, Q + Length(Cls) + 1, MaxInt);
-            end;
-        end;
-        Push(Word = 'inline');
-      end
-      else if (T = 'item') then
-        Push(False)
-      else if (LowerCase(T) = 'end') or (LowerCase(T) = 'end>') then
-      begin
-        if Depth > 0 then Dec(Depth);
-      end
-      else
-      begin
-        Q := System.Pos(' = ', T);
-        if Q > 0 then
-        begin
-          Value := Copy(T, Q + 3, MaxInt);
-          if (Value = '(') or (Value = '{') then
-          begin
-            if Value = '(' then InList := ')' else InList := '}';
-          end
-          else if Value = '<' then
-            { a collection: its items follow as item ... end }
-          else if IsValueName(Value) then
-          begin
-            if Own and (Kind <> rfClass) and SameText(Value, OldName) then
-              Line := Copy(Line, 1, I + Q + 2) + NewName + Copy(Line, I + Q + 2 + Length(Value) + 1, MaxInt)
-            else if (Kind = rfComponent) and (FormName <> '') and SameText(Value, FormName + '.' + OldName) then
-              Line := Copy(Line, 1, I + Q + 2) + FormName + '.' + NewName +
-                Copy(Line, I + Q + 2 + Length(Value) + 1, MaxInt);
-          end
-          else if (Value <> '') and (Value[1] = '<') and (Value[Length(Value)] = '>') then
-            { an empty collection }
-          else if (Value <> '') and (Value[1] = '(') and (Value[Length(Value)] <> ')') then
-            InList := ')'
-          else if (Value <> '') and (Value[1] = '{') and (Value[Length(Value)] <> '}') then
-            InList := '}';
-        end;
+      O := TDfmObject(D.Objects[I]);
+      case Kind of
+        rfComponent:
+          if Own and (O.Parent <> nil) and not O.InFrame and (O.NameStart >= 0) and SameText(O.Name, OldName) then
+            E.Add(O.NameStart, Length(O.Name), NewName);
+        rfClass:
+          if (O.ClassStart >= 0) and SameText(O.ClassName, OldName) then
+            E.Add(O.ClassStart, Length(O.ClassName), NewName);
       end;
     end;
-    Result := Result + Line + Copy(Dfm, LE + 1, P - LE);
+    { the values that name it: a component or a handler of the form, a component of the form through its name }
+    if Kind <> rfClass then
+      for I := 0 to D.Props.Count - 1 do
+      begin
+        Pr := TDfmProp(D.Props[I]);
+        if Pr.Kind <> dvkName then Continue;
+        if Own and SameText(Pr.Raw, OldName) then
+          E.Add(Pr.ValueStart, Length(Pr.Raw), NewName)
+        else if (Kind = rfComponent) and (FormName <> '') and SameText(Pr.Raw, FormName + '.' + OldName) then
+          E.Add(Pr.ValueStart, Length(Pr.Raw), FormName + '.' + NewName);
+      end;
+    E.Apply(Result);
+  finally
+    E.Free;
+    D.Free;
   end;
 end;
 

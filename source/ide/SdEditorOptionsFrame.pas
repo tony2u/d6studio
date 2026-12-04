@@ -27,7 +27,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls,
-  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit, SdInspect, SdSpell;
+  ExtCtrls, CheckLst, ActnList, SdEditorThemes, SdEditorOptions, SdSciEdit, SdInspect, SdSpell, SdStructSearch;
 
 type
   TEditorOptionsFrame = class(TFrame)
@@ -182,6 +182,12 @@ type
     cbInspEmptyStatement: TCheckBox;
     cbInspWith: TCheckBox;
     lblInspectionsNote: TLabel;
+    tsPatterns: TTabSheet;
+    lblPatternsNote: TLabel;
+    lvPatterns: TListView;
+    btnPatNew: TButton;
+    btnPatEdit: TButton;
+    btnPatDelete: TButton;
     tsSpelling: TTabSheet;
     cbSpellCheck: TCheckBox;
     gbSpellWhat: TGroupBox;
@@ -260,6 +266,10 @@ type
     procedure InspectionsClick(Sender: TObject);
     procedure SpellCheckClick(Sender: TObject);
     procedure cbMinimapChange(Sender: TObject);
+    procedure btnPatNewClick(Sender: TObject);
+    procedure btnPatEditClick(Sender: TObject);
+    procedure btnPatDeleteClick(Sender: TObject);
+    procedure lvPatternsSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
   private
     FOpts: TEditorOptions;            // the values being edited
     FFileType: Integer;               // the file type shown on Source Options
@@ -271,6 +281,10 @@ type
     FSampleBold: TFont;               // the completion list sample's bold font
     FLoading: Boolean;
     FSpellTags: TStringList;          // the tags of the Spelling page's languages, in the list's order
+    FPatterns: TStructLibrary;        // Your Inspections: a copy of the saved patterns, given back after OK
+    procedure FillPatterns(Select: Integer);
+    procedure KeepPatternChecks;
+    function EditPattern(P: TStructPattern): Boolean;
     function InspectionBox(K: TInspection): TCheckBox;
     procedure LoadSpelling;
     procedure SaveSpelling;
@@ -493,6 +507,7 @@ begin
   FHighlighterIDs.Free;
   FSampleBold.Free;
   FSpellTags.Free;
+  FPatterns.Free;
   inherited;
 end;
 
@@ -647,6 +662,9 @@ begin
   for K := Low(TInspection) to High(TInspection) do
     InspectionBox(K).Checked := K in InspectionsFromText(FOpts.InspectionsOff);
   InspectionsClick(nil);
+  if FPatterns = nil then FPatterns := TStructLibrary.Create;
+  if InspectPatterns <> nil then FPatterns.Assign(InspectPatterns);
+  FillPatterns(-1);
   LoadSpelling;
   cbParamNames.Enabled := SciInlineHintsSupported;     // a stock Scintilla.dll cannot show them
   cbCompleteAllUnits.Checked := FOpts.CompleteAllUnits;
@@ -735,6 +753,15 @@ begin
   for K := Low(TInspection) to High(TInspection) do
     if InspectionBox(K).Checked then Include(Insp, K);
   FOpts.InspectionsOff := InspectionsText(Insp);
+  if (FPatterns <> nil) and (InspectPatterns <> nil) then
+  begin
+    KeepPatternChecks;
+    if not InspectPatterns.SameAs(FPatterns) then
+    begin
+      InspectPatterns.Assign(FPatterns);
+      PatternsChanged;
+    end;
+  end;
   SaveSpelling;
   FOpts.CompleteAllUnits := cbCompleteAllUnits.Checked;
   FOpts.CodeDelay := DelayAmount.Position;
@@ -1535,6 +1562,99 @@ begin
   cbCodeLensPlace.Enabled := cbCodeLens.Checked;
 end;
 
+{ Your Inspections: the copy's patterns in the list, a check box each - an inspection or not -, Select chosen }
+procedure TEditorOptionsFrame.FillPatterns(Select: Integer);
+var
+  I: Integer;
+  Item: TListItem;
+begin
+  lvPatterns.Items.BeginUpdate;
+  try
+    lvPatterns.Items.Clear;
+    for I := 0 to FPatterns.Count - 1 do
+    begin
+      Item := lvPatterns.Items.Add;
+      Item.Caption := FPatterns[I].Name;
+      Item.SubItems.Add(FPatterns[I].Message);
+      Item.Checked := FPatterns[I].Inspect;
+    end;
+  finally
+    lvPatterns.Items.EndUpdate;
+  end;
+  if (Select >= 0) and (Select < lvPatterns.Items.Count) then lvPatterns.Selected := lvPatterns.Items[Select];
+  lvPatternsSelectItem(nil, nil, False);
+end;
+
+{ the list's check boxes into the copy }
+procedure TEditorOptionsFrame.KeepPatternChecks;
+var
+  I: Integer;
+begin
+  for I := 0 to lvPatterns.Items.Count - 1 do
+    if I < FPatterns.Count then FPatterns[I].Inspect := lvPatterns.Items[I].Checked;
+end;
+
+{ a pattern's name, pattern, replacement and message in the pattern dialog; True: OK, P changed }
+function TEditorOptionsFrame.EditPattern(P: TStructPattern): Boolean;
+var
+  Opts: TStructSearchRec;
+begin
+  Opts.Name := P.Name;
+  Opts.Pattern := P.Pattern;
+  Opts.ReplaceText := P.Replace;
+  Opts.Message := P.Message;
+  Opts.Replace := True;
+  Result := StructSearchDialog(Self, Opts, FPatterns, True);
+  if not Result then Exit;
+  P.Name := FPatterns.UniqueName(Opts.Name, P);
+  P.Pattern := Opts.Pattern;
+  P.Replace := Opts.ReplaceText;
+  P.Message := Opts.Message;
+end;
+
+procedure TEditorOptionsFrame.btnPatNewClick(Sender: TObject);
+var
+  P: TStructPattern;
+begin
+  KeepPatternChecks;
+  P := TStructPattern.Create;
+  P.Name := FPatterns.NewName;
+  P.Inspect := True;
+  if not EditPattern(P) then
+  begin
+    P.Free;
+    Exit;
+  end;
+  FillPatterns(FPatterns.Insert(P, FPatterns.Count));
+end;
+
+procedure TEditorOptionsFrame.btnPatEditClick(Sender: TObject);
+begin
+  if lvPatterns.Selected = nil then Exit;
+  KeepPatternChecks;
+  if EditPattern(FPatterns[lvPatterns.Selected.Index]) then FillPatterns(lvPatterns.Selected.Index);
+end;
+
+procedure TEditorOptionsFrame.btnPatDeleteClick(Sender: TObject);
+var
+  I: Integer;
+begin
+  if lvPatterns.Selected = nil then Exit;
+  I := lvPatterns.Selected.Index;
+  if MessageBox(Handle, PChar(Format('Delete the pattern ''%s''?', [FPatterns[I].Name])), 'Delete Pattern',
+    MB_YESNO or MB_ICONQUESTION) <> IDYES then Exit;
+  KeepPatternChecks;
+  FPatterns.Delete(I);
+  FillPatterns(I - 1);
+end;
+
+{ Edit and Delete for a pattern chosen }
+procedure TEditorOptionsFrame.lvPatternsSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
+begin
+  btnPatEdit.Enabled := lvPatterns.Selected <> nil;
+  btnPatDelete.Enabled := lvPatterns.Selected <> nil;
+end;
+
 { the Inspections page: an inspection's check box, the one of its groups whose Tag is the inspection }
 function TEditorOptionsFrame.InspectionBox(K: TInspection): TCheckBox;
 var
@@ -1640,6 +1760,7 @@ begin
   gbInspCorrect.Enabled := cbInspections.Checked;
   gbInspStyle.Enabled := cbInspections.Checked;
   for K := Low(TInspection) to High(TInspection) do InspectionBox(K).Enabled := cbInspections.Checked;
+  lvPatterns.Enabled := cbInspections.Checked;
 end;
 
 { a row of the list's sample chooses its kind's element (the list's ground: Completion list,

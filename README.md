@@ -52,7 +52,10 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky
     scroll and a bookmarks view.
   - **Code tools**: refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a
-    unit dependency graph with its circular references and a source formatter.
+    unit dependency graph with its circular references and a source formatter; Find and Replace in Forms
+    finds components across the forms by class, name and property and sets a property, replaces their class
+    or renames them, previewed first; Structural Search and Replace find and rewrite code by patterns with
+    placeholders, and a saved pattern can be a code inspection of your own.
   - **Building**: build configurations - Debug, Release or your own - for each project, switched in
     the Project Manager.
   - **Data Explorer**: your database connections and those of your forms - ADO, dbExpress, InterBase
@@ -181,6 +184,20 @@ rebuilt.
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.
 
+### What 1.6.5 adds
+
+D6 Studio now carries **d7studio 1.6.5.1**'s IDE changes as well: *Search | Find in Forms* finds the
+components of forms by their class (with *Descendants*), name and property values - as text, as the
+whole value or as a regular expression - in the active project, the project group, the open forms or a
+folder, and lists them in Search Results; a double click opens the form with the component selected.
+*Search | Replace in Forms* sets or removes a property, replaces the class of components or renames
+them by a pattern, the changes previewed in the Refactorings view. *Search | Structural Search* and
+*Structural Replace* find Pascal code by its structure, with placeholders for expressions, names and
+statements, saved patterns (`.d6patterns` files) and each pattern as an editor inspection. The code
+of the views and dialogs moved to units of their own; no feature changed with it.
+
+The modernized RTL/VCL and the Windows 11 components did not change in 1.6.5, so only the IDE was
+rebuilt.
 ## Documents
 
 | Document | For |

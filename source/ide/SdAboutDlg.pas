@@ -129,10 +129,10 @@ begin
   { the values right of the wider caption, as far from it as designed }
   lblDelphiDir.Left := CaptionsRight + MulDiv(ValueGap, lblVersion.Height, LineH);
   lblCodePage.Left := lblDelphiDir.Left;
-  { the name three times the UI font's size, in the light face of the start-up screen where the UI
-    font has it, and its line a third larger than the UI font }
+  { the name three times the UI font's size, bold as the start-up screen's, and its line a third larger
+    than the UI font }
   lblTitle.Font.Height := 3 * Font.Height;
-  if SameText(Font.Name, 'Segoe UI') then lblTitle.Font.Name := 'Segoe UI Semilight';
+  lblTitle.Font.Style := [fsBold];
   lblEdition.Font.Height := MulDiv(Font.Height, 4, 3);
   Version := ProgramVersion;
   lblVersion.Caption := 'Version ' + Version;

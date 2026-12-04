@@ -3,7 +3,7 @@
   D6Studio.hlp's context number, or 0 with Keyword '-': F1 there is the IDE's own command }
 
 const
-  HelpMapCount = 162;
+  HelpMapCount = 165;
   HelpMap: array[0..HelpMapCount - 1] of THelpMapEntry = (
     (Key: 'TAboutDlg'; Context: 9211082; Keyword: ''),
     (Key: 'TAddCodeTemplateDlg'; Context: 8772405; Keyword: ''),
@@ -59,6 +59,7 @@ const
     (Key: 'TEditorOptionsFrame.tsHighlighting'; Context: 4009102; Keyword: ''),
     (Key: 'TEditorOptionsFrame.tsInspections'; Context: 5113491; Keyword: ''),
     (Key: 'TEditorOptionsFrame.tsKeyMappings'; Context: 5930991; Keyword: ''),
+    (Key: 'TEditorOptionsFrame.tsPatterns'; Context: 11994276; Keyword: ''),
     (Key: 'TEditorOptionsFrame.tsSourceOptions'; Context: 5891439; Keyword: ''),
     (Key: 'TEditorOptionsFrame.tsSpelling'; Context: 7844968; Keyword: ''),
     (Key: 'TEditorOptionsFrame.tsTyping'; Context: 5900597; Keyword: ''),
@@ -79,6 +80,7 @@ const
     (Key: 'TFindDlg'; Context: 12511075; Keyword: ''),
     (Key: 'TFindErrorDlg'; Context: 10813549; Keyword: ''),
     (Key: 'TFindInFilesDlg'; Context: 5510494; Keyword: ''),
+    (Key: 'TFindInFormsDlg'; Context: 3331311; Keyword: ''),
     (Key: 'TFormatterFrame'; Context: 15509822; Keyword: ''),
     (Key: 'TFormatterFrame.tsAlign'; Context: 3535668; Keyword: ''),
     (Key: 'TFormatterFrame.tsCapitalization'; Context: 15002503; Keyword: ''),
@@ -156,6 +158,7 @@ const
     (Key: 'TSizeDlg'; Context: 12744728; Keyword: ''),
     (Key: 'TSourceBPDlg'; Context: 14227911; Keyword: ''),
     (Key: 'TStringTableFrame'; Context: 16213969; Keyword: ''),
+    (Key: 'TStructSearchDlg'; Context: 7863327; Keyword: ''),
     (Key: 'TTableOptionsDlg'; Context: 9060855; Keyword: ''),
     (Key: 'TTabOrderDlg'; Context: 8701000; Keyword: ''),
     (Key: 'TTestExplorerView'; Context: 12621886; Keyword: ''),

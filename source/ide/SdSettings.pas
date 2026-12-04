@@ -68,6 +68,11 @@ procedure WriteOptions(const Table: TSdOptions; Ini: TCustomIniFile; const Secti
 procedure CopyIniSection(Src: TCustomIniFile; const SrcSection: string; Dst: TCustomIniFile; const DstSection: string);
 
 procedure LoadSettings;
+{ The settings read again from their file, as at the start: what was in memory goes, and SaveSettings
+  counts as changed only what is written from now on. For a file written by other code of this
+  process (Tools | Import Delphi 7 Settings): without it, the next save would write the values in
+  memory over the keys that code added. Save first what must be kept. }
+procedure ReloadSettings;
 { Writes what this instance changed into the settings file (see the implementation). Quiet: a
   failure is logged in error.log and gives False - SettingsSaveError says why; the settings stay
   in memory, and the next save tries again. A command of the user that saves reports False. }
@@ -599,6 +604,13 @@ begin
   ForceDirectories(SettingsDir);
   Settings := TMemIniFile.Create(SettingsDir + 'D6Studio.ini');
   Loaded := TMemIniFile.Create('');
+  CopySettings(Settings, Loaded);
+end;
+
+procedure ReloadSettings;
+begin
+  if Settings = nil then Exit;
+  Settings.Rename(Settings.FileName, True);
   CopySettings(Settings, Loaded);
 end;
 

@@ -197,10 +197,14 @@ function ImportTheme(const FileName: string; var T: TEditorTheme): Boolean;
 { the first tab width of a Tab stops value ("4"; columns "9 17" -> 8) }
 function TabWidthOf(const TabStops: string): Integer;
 
+{ the user's saved patterns of Structural Search (SdStructSearch.InspectPatterns) changed - also on Editor Options |
+  Your Inspections: into the settings, and Error Insight's inspections asked to look again }
+procedure PatternsChanged;
+
 implementation
 
 uses
-  Forms, SdSettings, SdUI, SdFileNames;
+  Forms, SdSettings, SdUI, SdFileNames, SdStructSearch;
 
 const
   SecEditor = 'Editor';
@@ -1101,6 +1105,12 @@ begin
   Present := ReadThemeColors(Ini, Section, C);
   for E := eeFlowControl to eeCustomIdent do
     if not (E in Present) then C[E] := LightDark[EditorIsDark(C)][E];
+end;
+
+procedure PatternsChanged;
+begin
+  if InspectPatterns <> nil then InspectPatterns.Save(Settings);
+  Inc(InspectStamp);
 end;
 
 initialization

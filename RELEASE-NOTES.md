@@ -11,6 +11,44 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.5.1] - 2026-12-04
+
+### Fixed
+
+- **IDE**
+  - *Tools ▸ Import Delphi 7 Settings*: the imported editor font and colours were put back to D6 Studio's defaults when
+    it closed after the import.
+
+## [1.6.5.0] - 2026-12-04
+
+### Added
+
+- **IDE**
+  - Find in Forms (*Search ▸ Find in Forms*)
+    - Components of the forms found by their class (with *Descendants*), name and properties: a property's value as
+      text, the whole value or a regular expression; in the active project's forms, the project group's, the open
+      forms or a folder's. The results in Search Results; a double click opens the form with the component selected.
+    - *Search ▸ Replace in Forms*: set a property's value (checked against the component's properties), remove a
+      property, replace the components' class - the unit's field and uses clause follow, what the new class lacks
+      is left out of the form - or rename the components by a pattern (`Edit*` to `ed*`) with the code and the
+      forms that name them. The changes are previewed in the Refactorings view.
+  - Structural Search (*Search ▸ Structural Search*)
+    - Code found by its structure: Pascal with placeholders - `$X$` an expression, `$X:ident$` a name, `$X:stmt$` a
+      statement, `$X:stmts$` statements -, whatever its spacing, line breaks, comments and case; the same placeholder
+      twice is the same code. In the active project's units, the project group's, the open files or a folder's.
+    - *Search ▸ Structural Replace*: what matches replaced (`$X$.Free; $X$ := nil;` to `FreeAndNil($X$);`), previewed
+      in the Refactorings view.
+    - Saved patterns: save, delete, import and export as .d7patterns files; a few ready-made ones.
+    - *Editor Options ▸ Your Inspections*: a saved pattern as a code inspection - a warning at each match, its
+      replacement the quick fix.
+### Changed
+
+- **IDE**
+  - Search menu: its find and replace commands grouped by reach - this file (Find, Replace, Search Again, Incremental
+    Search), files, forms, structural -, each group set off by a line.
+
+## [1.6.4.0]
+
 ## [1.6.4.1] - 2026-12-04
 
 ### Changed
@@ -27,6 +65,7 @@ installing in [README.md](source/README.md).
     the items' icons.
 
 ## [1.6.4.0] - 2026-12-04
+
 
 ### Added
 
@@ -228,7 +267,7 @@ installing in [README.md](source/README.md).
 
 ### Fixed
 
-- **Start-up screen**: the picture now reads **D6 Studio**; it still said *D7 Studio*.
+- **Start-up screen**: the picture now reads **D6 Studio**; it still said *D6 Studio*.
 
 ## [1.6.1.0]
 
@@ -1187,7 +1226,9 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.4.1...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...HEAD
+[1.6.5.1]: https://github.com/tony2u/d6studio/compare/v1.6.5.0...v1.6.5.1
+[1.6.5.0]: https://github.com/tony2u/d6studio/compare/v1.6.4.1...v1.6.5.0
 [1.6.4.1]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...v1.6.4.1
 [1.6.4.0]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...v1.6.4.0
 [1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
