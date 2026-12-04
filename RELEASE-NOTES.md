@@ -47,8 +47,6 @@ installing in [README.md](source/README.md).
   - Search menu: its find and replace commands grouped by reach - this file (Find, Replace, Search Again, Incremental
     Search), files, forms, structural -, each group set off by a line.
 
-## [1.6.4.0]
-
 ## [1.6.4.1] - 2026-12-04
 
 ### Changed
