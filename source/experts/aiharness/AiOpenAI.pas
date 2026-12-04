@@ -63,7 +63,6 @@ type
 
   TAiOpenAICompatible = class(TAiRemoteBackend)
   private
-    FSse: TAiSseParser;
     FProto: TAiOpenAIProtocol;     // the protocol of the stream that is read
     FOwn: string;                  // ... and the owner of its native blocks (NativeId)
     FItems: TList;                 // Responses: the answer's items by output index; Chat: its blocks (TJson, owned; a text block's nil)
@@ -81,20 +80,14 @@ type
     FUsage: TAiUsage;
     FPromptTokens: Int64;          // the request's prompt, cache reads and writes included
     FOutputTokens: Int64;
-    FToolsJson: string;            // the tool list as sent, for FToolsFrom with FToolsCount tools in FToolsProto
-    FToolsFrom: TAiToolList;
-    FToolsCount: Integer;
-    FToolsProto: TAiOpenAIProtocol;
+
     FSummaryRequest: Boolean;      // the request asks for a summary of the conversation
     FPendingSummary: string;       // the request starts from this summary (UTF-8; '' none)
     FSummaryBlock: TAiBlock;       // the summary the answer starts with (owned until it is added)
     FSummaryUsage: TAiUsage;       // what the summary cost
-    FInfoModel: string;            // the model FWindow describes
-    FInfoAsked: Boolean;           // the server said what it knows of FInfoModel
-    FWindow: Int64;
+
     FWarnedModel: string;          // the transcript was told that this model's context is small
     procedure Prepare;
-    procedure HandleEvent(const EventName, Data: string);
     procedure RespEvent(J: TJson);
     procedure ChatEvent(J: TJson);
     procedure ChatError(Err: TJson);
@@ -116,7 +109,6 @@ type
     function ChatMessage: TAiMessage;
     procedure AddRespBlock(Msg: TAiMessage; Native: TJson; var HasCall: Boolean);
     procedure PatchItem(N: TJson; Index: Integer);
-    function IsOwnCompaction(B: TAiBlock): Boolean;
     procedure FindStart(Conversation: TAiConversation; out First, FirstBlock: Integer; out Summary: string);
     function RespItems(Msg: TAiMessage; FromBlock: Integer): string;
     function ChatMessages(Msg: TAiMessage): string;
@@ -130,13 +122,14 @@ type
     function Summarize(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiBlock;
     function Post(const Body: string; Events: TAiBackendEvents): TAiMessage;
-    procedure ModelInfo(Ask: Boolean);
     procedure CheckWindow(Events: TAiBackendEvents);
   protected
     procedure ResetStream; override;
-    procedure Feed(const Data: string); override;
     procedure FinishStream; override;
+    procedure HandleEvent(const EventName, Data: string); override;
     function BuildMessage: TAiMessage; override;
+    procedure PrepareStream; override;
+    procedure AskInfo(const Model: string); override;
     { what a provider's class says of the provider: }
     { the request's headers besides the content type: the key }
     procedure AddHeaders(Headers: TStrings); virtual;
@@ -173,7 +166,6 @@ type
     class function DefaultCompactAt: Integer; override;
     class function MinCompactAt: Integer; override;
     function Ready(out Problem: string): Boolean; override;
-    function ContextWindow: Int64; override;
     function CompactAt: Integer; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiMessage; override;
@@ -186,11 +178,8 @@ type
     function EndpointUrl: string;
     { the request body (UTF-8 JSON) - public for the tests }
     function BuildRequest(Conversation: TAiConversation; const System: string; Tools: TAiToolList): string;
-    { a recorded stream read into a message (the tests) }
-    function ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
-    { learns the model's window as Send does before a request (the tests) }
-    procedure AskModelInfo;
   end;
+
 
   { OpenAI: the Responses API with its server compaction }
   TAiOpenAIBackend = class(TAiOpenAICompatible)
@@ -261,36 +250,6 @@ begin
   end;
 end;
 
-{ a tool call's input from the arguments the model sent: input that is not a JSON object is
-  kept as text only, for the session's INVALID_JSON answer }
-procedure SetCallInput(B: TAiBlock; const Args: string);
-var
-  P: TJson;
-begin
-  if Trim(Args) = '' then
-  begin
-    B.Input := TJson.NewObject;
-    B.InputText := '{}';
-    Exit;
-  end;
-  P := TJson.TryParse(Args);
-  if (P <> nil) and P.IsObject then B.Input := P
-  else
-  begin
-    P.Free;
-    B.Input := nil;
-  end;
-  B.InputText := Args;
-end;
-
-{ a tool call's arguments as a JSON text: the input, else the text the model sent }
-function CallArguments(B: TAiBlock): string;
-begin
-  if B.Input <> nil then Result := B.Input.ToJson
-  else if Trim(B.InputText) <> '' then Result := B.InputText
-  else Result := '{}';
-end;
-
 { a user message of one text: the Responses API's item, Chat Completions' message }
 function RespUserItem(const Utf8: string): string;
 begin
@@ -302,8 +261,42 @@ begin
   Result := '{"role":"user","content":' + JsonQuote(Utf8) + '}';
 end;
 
-{ Part - JSON text, '' none - appended to the comma-separated list in B; Any: B holds an item }
-procedure AppendPart(B: TKitStringBuilder; var Any: Boolean; const Part: string);
+{ a picture as a data URL }
+function ImageDataUrl(Blk: TAiBlock): string;
+begin
+  Result := 'data:' + Blk.Name + ';base64,' + Blk.Text;
+end;
+
+{ a user message of Chat Completions with its text and pictures as parts }
+function ChatUserParts(Msg: TAiMessage; const Text: string): string;
+var
+  M, Parts, P: TJson;
+  J: Integer;
+begin
+  M := TJson.NewObject;
+  try
+    M.PutStr('role', 'user');
+    Parts := M.PutArray('content');
+    if Text <> '' then
+    begin
+      P := Parts.AddObject;
+      P.PutStr('type', 'text');
+      P.PutStr('text', Text);
+    end;
+    for J := 0 to Msg.Count - 1 do
+      if Msg[J].Kind = abImage then
+      begin
+        P := Parts.AddObject;
+        P.PutStr('type', 'image_url');
+        P.PutObject('image_url').PutStr('url', ImageDataUrl(Msg[J]));
+      end;
+    Result := M.ToJson;
+  finally
+    M.Free;
+  end;
+end;
+
+{ Part - JSON text, '' none - appended to the comma-separated list in B; Any: B holds an item }procedure AppendPart(B: TKitStringBuilder; var Any: Boolean; const Part: string);
 begin
   if Part = '' then Exit;
   if Any then B.AppendChar(',');
@@ -353,8 +346,6 @@ end;
 constructor TAiOpenAICompatible.Create(ASettings: TAiSettings);
 begin
   inherited;
-  FSse := TAiSseParser.Create;
-  FSse.OnEvent := HandleEvent;
   FItems := TList.Create;
   FParts := TList.Create;
   FKinds := TList.Create;
@@ -372,7 +363,6 @@ begin
   FParts.Free;
   FKinds.Free;
   FToolMap.Free;
-  FSse.Free;
   inherited;
 end;
 
@@ -523,39 +513,18 @@ end;
 
 { ---------------------------------------------------------------- the model }
 
-procedure TAiOpenAICompatible.ModelInfo(Ask: Boolean);
+{ the server's answer on the model's window: asked again after the next answer while it has none }
+procedure TAiOpenAICompatible.AskInfo(const Model: string);
 var
-  M: string;
-  Info: TAiModelInfo;
   W: Int64;
 begin
-  M := ModelName;
-  if M <> FInfoModel then
-  begin
-    FInfoModel := M;
-    FInfoAsked := False;
-    FWindow := 0;
-    if Provider.FindModel(M, Info) then FWindow := Info.Window;
-  end;
-  if not Ask or FInfoAsked or (M = '') then Exit;
-  W := AskWindow(M);
+  W := AskWindow(Model);
   if W > 0 then
   begin
     FWindow := W;
     FInfoAsked := True;
   end
   else if W < 0 then FInfoAsked := True;
-end;
-
-procedure TAiOpenAICompatible.AskModelInfo;
-begin
-  ModelInfo(True);
-end;
-
-function TAiOpenAICompatible.ContextWindow: Int64;
-begin
-  ModelInfo(False);
-  Result := FWindow;
 end;
 
 { the setting, and with a summary of the backend's own at most three quarters of a known window:
@@ -591,11 +560,6 @@ end;
 
 { ---------------------------------------------------------------- the request }
 
-function TAiOpenAICompatible.IsOwnCompaction(B: TAiBlock): Boolean;
-begin
-  Result := (B.Kind = abSummary) and (B.Native <> nil) and (B.NativeOwner = FOwn) and
-    (B.Native.Str('type') = 'compaction');
-end;
 
 { where the request's history starts: message First from its block FirstBlock - the provider's
   own last compaction item when it comes after the last readable summary -, else the message
@@ -616,7 +580,7 @@ begin
       if I < L then Break;
       M := Conversation[I];
       for J := M.Count - 1 downto 0 do
-        if IsOwnCompaction(M[J]) then
+        if IsNativeCompaction(M[J], FOwn) then
         begin
           First := I;
           FirstBlock := J;
@@ -670,6 +634,13 @@ begin
         for J := FromBlock to Msg.Count - 1 do
         begin
           Blk := Msg[J];
+          if Blk.Kind = abImage then
+          begin
+            P := Content.AddObject;
+            P.PutStr('type', 'input_image');
+            P.PutStr('image_url', ImageDataUrl(Blk));
+            Continue;
+          end;
           if (Blk.Kind = abText) and (Trim(Blk.Text) <> '') then S := Blk.Text
           else if (Blk.Kind = abSummary) and (Trim(Blk.Text) <> '') then S := SummaryIntro + Blk.Text
           else Continue;
@@ -728,7 +699,7 @@ end;
 function TAiOpenAICompatible.ChatMessages(Msg: TAiMessage): string;
 var
   B: TKitStringBuilder;
-  Any, HasCalls: Boolean;
+  Any, HasCalls, HasImages: Boolean;
   J: Integer;
   Blk: TAiBlock;
   M, Calls, C, F, Reason: TJson;
@@ -746,6 +717,7 @@ begin
   try
     Any := False;
     Text := '';
+    HasImages := False;
     if Msg.Role = arUser then
     begin
       for J := 0 to Msg.Count - 1 do
@@ -764,9 +736,11 @@ begin
           end;
         end
         else if Blk.Kind = abText then AddText(Blk.Text)
-        else if (Blk.Kind = abSummary) and (Trim(Blk.Text) <> '') then AddText(SummaryIntro + Blk.Text);
+        else if (Blk.Kind = abSummary) and (Trim(Blk.Text) <> '') then AddText(SummaryIntro + Blk.Text)
+        else if Blk.Kind = abImage then HasImages := True;
       end;
-      if Text <> '' then AppendPart(B, Any, ChatUserItem(Text));
+      if HasImages then AppendPart(B, Any, ChatUserParts(Msg, Text))
+      else if Text <> '' then AppendPart(B, Any, ChatUserItem(Text));
     end
     else
     begin
@@ -882,11 +856,7 @@ var
   P: TAiOpenAIProtocol;
 begin
   P := FProto;
-  if (Tools = FToolsFrom) and (Tools.Count = FToolsCount) and (P = FToolsProto) and (FToolsJson <> '') then
-  begin
-    Result := FToolsJson;
-    Exit;
-  end;
+  if CachedTools(Tools, Ord(P), Result) then Exit;
   Arr := TJson.NewArray;
   try
     for I := 0 to Tools.Count - 1 do
@@ -909,10 +879,7 @@ begin
   finally
     Arr.Free;
   end;
-  FToolsJson := Result;
-  FToolsFrom := Tools;
-  FToolsCount := Tools.Count;
-  FToolsProto := P;
+  StoreTools(Tools, Ord(P), Result);
 end;
 
 { the tools; a request for a summary calls none - tool_choice none, or no tools where the server
@@ -1101,9 +1068,14 @@ begin
     FPendingSummary := '';
     FreeAndNil(FSummaryBlock);    // the answer took it when it came
   end;
-  { a server that loads the model with the request knows its context now }
-  ModelInfo(True);
-  CheckWindow(Events);
+  { a server that loads the model with the request knows its context now; the answer is kept
+    whatever that question meets (a stop) }
+  try
+    ModelInfo(True);
+    CheckWindow(Events);
+  except
+    on Exception do ;
+  end;
 end;
 
 { ---------------------------------------------------------------- the stream }
@@ -1116,7 +1088,6 @@ begin
   FKinds.Clear;
   FToolMap.Clear;
   FreeAndNil(FFinal);
-  FSse.Reset;
   FTextBlock := -1;
   FReasonBlock := -1;
   FOpenBlock := -1;
@@ -1129,14 +1100,9 @@ begin
   FOutputTokens := 0;
 end;
 
-procedure TAiOpenAICompatible.Feed(const Data: string);
-begin
-  FSse.Feed(Data);
-end;
-
 procedure TAiOpenAICompatible.FinishStream;
 begin
-  FSse.Finish;
+  inherited;
   if FProto = opChat then FinishOpenBlock;
 end;
 
@@ -1308,11 +1274,10 @@ begin
   begin
     D := J.Obj('error');
     if D = nil then D := J;
-    Code := D.Str('code');
-    if Code = '' then Code := D.Str('type');
-    if (Code = '') or (Code = 'error') then Code := 'error';
+    ErrorOf(D, Code, FStreamError);
+    if Code = '' then Code := 'error';
     FStreamErrorType := Code;
-    FStreamError := D.Str('message', 'The stream reported an error.');
+    if FStreamError = '' then FStreamError := 'The stream reported an error.';
     FStreamErrorRetry := (Code = 'server_error') or (Code = 'rate_limit_exceeded') or
       (Code = 'server_is_overloaded');
   end;
@@ -1321,20 +1286,9 @@ end;
 { Chat: an error in the stream - OpenRouter sends one as a chunk with an "error" member }
 procedure TAiOpenAICompatible.ChatError(Err: TJson);
 var
-  M, C: TJson;
   Code: string;
 begin
-  Code := '';
-  if Err.IsObject then
-  begin
-    FStreamError := Err.Str('message');
-    M := Err.Obj('metadata');
-    if M <> nil then Code := M.Str('error_type');
-    if Code = '' then Code := Err.Str('type');
-    C := Err.Get('code');
-    if (Code = '') and (C <> nil) and not C.IsNull then Code := C.AsString;
-  end
-  else FStreamError := Err.AsString;
+  ErrorOf(Err, Code, FStreamError);
   if FStreamError = '' then FStreamError := 'The stream reported an error.';
   if Code = '' then Code := 'error';
   FStreamErrorType := Code;
@@ -1706,18 +1660,9 @@ begin
   SetStop(Result, HasCall);
 end;
 
-function TAiOpenAICompatible.ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
+procedure TAiOpenAICompatible.PrepareStream;
 begin
   Prepare;
-  ResetStream;
-  FEvents := Events;
-  try
-    Feed(Stream);
-    FinishStream;
-    Result := BuildMessage;
-  finally
-    FEvents := nil;
-  end;
 end;
 
 { ---------------------------------------------------------------- TAiOpenAIBackend }

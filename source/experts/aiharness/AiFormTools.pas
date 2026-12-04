@@ -11,13 +11,17 @@ unit AiFormTools;
 
 { The harness's tools for forms, through the form designer (IOTAFormEditor) and the designed
   components themselves (INTAComponent, RTTI):
-    reading:  form_list_components, form_get_properties;
+    reading:  form_list_components, form_get_properties, form_screenshot (a picture of the form);
     changing: form_set_property, form_add_component, form_delete_component (approved first).
   A form is named by its unit (or .dfm); without a path the form of the current module is used.
   Values are text as the Object Inspector shows them: numbers, True/False, enumeration names
   (alClient), sets ([akLeft,akTop]), colours (clRed or $00FF8000), cursors, shortcuts (Ctrl+S),
   component names for references, the lines of a TStrings. Nested properties are named with a
-  dot (Font.Style). Event handlers are not set here: they need code in the unit. }
+  dot (Font.Style). An event's value is its handler's name, as on the Object Inspector's Events page: the
+  designer makes the method in the unit when it has none (IDesigner.CreateMethod), '' takes it away.
+  Each change gives the session the call that undoes it (TAiToolContext.AddUndo), which Changes makes to
+  put it back: the old value, the component added deleted, a component deleted made again from its text
+  (form_restore_component, a tool the model does not get). }
 
 interface
 
@@ -30,9 +34,17 @@ implementation
 
 uses
   Windows, SysUtils, Classes, TypInfo, Variants, Graphics, Controls, Menus, ToolsAPI, DesignIntf,
-  AiJson, AiText, AiIde;
+  AiJson, AiText, AiIde, AiImages;
 
 type
+  TFormPictureTool = class(TAiPathTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
   TListComponentsTool = class(TAiPathTool)
   public
     function Name: string; override;
@@ -56,6 +68,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -66,6 +79,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -80,13 +94,25 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
+type
+  { form_delete_component undone: the component made again from its form text, with its children }
+  TRestoreComponentTool = class(TAiChangeTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
 procedure AddFormTools(List: TAiToolList);
 begin
   List.Add(TListComponentsTool.Create);
   List.Add(TGetPropertiesTool.Create);
+  List.Add(TFormPictureTool.Create);
   List.Add(TSetPropertyTool.Create);
   List.Add(TAddComponentTool.Create);
   List.Add(TDeleteComponentTool.Create);
+  List.AddHidden(TRestoreComponentTool.Create);
 end;
 
 { ---------------------------------------------------------------- helpers }
@@ -101,7 +127,8 @@ begin
   Result := False;
   FE := nil;
   Problem := '';
-  F := Utf8ToIde(Input.Str('path'));
+  { a form file stands for its unit }
+  F := UnitFileOf(ArgPath(Input, 'path'));
   if F = '' then
   begin
     M := ModuleServices.CurrentModule;
@@ -113,8 +140,6 @@ begin
   end
   else
   begin
-    F := ResolvePath(F);
-    if SameText(ExtractFileExt(F), '.dfm') then F := ChangeFileExt(F, '.pas');
     M := FindModuleOf(F);
     if M = nil then
     begin
@@ -163,6 +188,21 @@ function ComponentOf(Root: TComponent; const Name: string): TComponent;
 begin
   if (Name = '') or SameText(Name, Root.Name) then Result := Root
   else Result := Root.FindComponent(Name);
+end;
+
+{ the form of the input (its member path) and its component that the member Member names ('': the form); False
+  with Problem (UTF-8) }
+function FormComponentArg(Input: TJson; const Member: string; out FE: IOTAFormEditor; out Root, C: TComponent;
+  out Problem: string): Boolean;
+begin
+  Root := nil;
+  C := nil;
+  Result := FormEditorFor(Input, FE, Problem);
+  if not Result then Exit;
+  Root := RootOf(FE);
+  C := ComponentOf(Root, Utf8ToIde(Input.Str(Member)));
+  Result := C <> nil;
+  if not Result then Problem := 'The form has no component ' + Input.Str(Member) + '.';
 end;
 
 { the object a dotted property path leads to, and the last name in it }
@@ -282,6 +322,35 @@ begin
   end;
 end;
 
+type
+  { the names IDesigner.GetMethods gives }
+  TMethodNames = class
+  public
+    Names: TStringList;
+    procedure Add(const S: string);
+  end;
+
+procedure TMethodNames.Add(const S: string);
+begin
+  Names.Add(S);
+end;
+
+{ the unit's method Name fits an event of the type TypeData }
+function HandlerFits(D: IDesigner; TypeData: PTypeData; const Name: string): Boolean;
+var
+  N: TMethodNames;
+begin
+  N := TMethodNames.Create;
+  N.Names := TStringList.Create;
+  try
+    D.GetMethods(TypeData, N.Add);
+    Result := N.Names.IndexOf(Name) >= 0;
+  finally
+    N.Names.Free;
+    N.Free;
+  end;
+end;
+
 { I within the range of the ordinal type T (a subrange such as TBorderStyle = bsNone..bsSingle, a
   TFontCharset = 0..255); Cardinal has no Longint range to check }
 function InRange(T: PTypeInfo; I: Longint): Boolean;
@@ -293,8 +362,8 @@ begin
 end;
 
 { Value (IDE string; Utf8 for wide strings) set on Instance.Info; '' or the problem }
-function SetValue(Root: TComponent; Instance: TPersistent; Info: PPropInfo; const Value, Utf8: string;
-  CheckOnly: Boolean): string;
+function SetValue(Root: TComponent; FE: IOTAFormEditor; Instance: TPersistent; Info: PPropInfo; const Value, Utf8: string;
+  CheckOnly: Boolean; Raw: Boolean = False): string;
 var
   T: PTypeInfo;
   I: Longint;
@@ -305,6 +374,8 @@ var
   Obj: TObject;
   C: TComponent;
   Cls: TClass;
+  D: IDesigner;
+  M: TMethod;
 begin
   Result := '';
   T := Info^.PropType^;
@@ -384,8 +455,9 @@ begin
           if (Obj is TStrings) or Cls.InheritsFrom(TStrings) then
           begin
             if Obj = nil then raise Exception.Create('the list is not there');
-            if not CheckOnly then
-              TStrings(Obj).Text := StringReplace(NormalizeNewLines(Value, #13#10), '\n', #13#10, [rfReplaceAll]);
+            if CheckOnly then
+            else if Raw then TStrings(Obj).Text := NormalizeNewLines(Value, #13#10)
+            else TStrings(Obj).Text := StringReplace(NormalizeNewLines(Value, #13#10), '\n', #13#10, [rfReplaceAll]);
           end
           else if Cls.InheritsFrom(TComponent) then
           begin
@@ -403,8 +475,21 @@ begin
             raise Exception.CreateFmt('%s is an object: set its properties as %s.<property>', [Info^.Name, Info^.Name]);
         end;
       tkMethod:
-        raise Exception.Create('event handlers cannot be set by this tool: write the method in the unit (edit_file), ' +
-          'then the user assigns it in the Object Inspector');
+        if V = '' then
+        begin
+          M.Code := nil;
+          M.Data := nil;
+          if not CheckOnly then SetMethodProp(Instance, Info, M);
+        end
+        else
+        begin
+          if not IsValidIdent(V) then raise Exception.CreateFmt('"%s" is not a method name', [V]);
+          D := DesignerOf(FE);
+          if D = nil then raise Exception.Create('the designer cannot make event handlers here');
+          if D.MethodExists(V) and not HandlerFits(D, GetTypeData(T), V) then
+            raise Exception.CreateFmt('the unit has a method %s whose parameters are not those of %s', [V, T^.Name]);
+          if not CheckOnly then SetMethodProp(Instance, Info, D.CreateMethod(V, GetTypeData(T)));
+        end;
     else
       raise Exception.Create('this kind of property cannot be set here');
     end;
@@ -412,6 +497,184 @@ begin
     on E: EConvertError do Result := Format('"%s" is not a valid value of %s: %s', [Value, Info^.Name, E.Message]);
     on E: Exception do Result := Format('%s: %s', [Info^.Name, E.Message]);
   end;
+end;
+
+{ the property's value now as SetValue takes it, to put it back: a list's whole text (Raw: its line breaks as they
+  are, a '\n' in a line kept), a referenced component's name ('' for none), a handler's name ('' for none), else what
+  ValueText shows; False for an object that is neither (its own properties are set one by one) }
+function UndoValue(Instance: TPersistent; Info: PPropInfo; FE: IOTAFormEditor; out Value: string;
+  out Raw: Boolean): Boolean;
+var
+  Obj: TObject;
+begin
+  Result := True;
+  Value := '';
+  Raw := False;
+  if Info^.PropType^^.Kind <> tkClass then
+  begin
+    Value := ValueText(Instance, Info, FE);
+    Exit;
+  end;
+  Obj := GetObjectProp(Instance, Info);
+  if Obj = nil then Exit;
+  if Obj is TComponent then Value := TComponent(Obj).Name
+  else if Obj is TStrings then
+  begin
+    Value := TStrings(Obj).Text;
+    Raw := True;
+  end
+  else Result := False;
+end;
+
+{ C and the components it holds as the form file writes them (an IDE string), C's own name first }
+function ComponentText(Root, C: TComponent): string;
+var
+  Bin, Txt: TMemoryStream;
+  W: TWriter;
+begin
+  Bin := TMemoryStream.Create;
+  Txt := TMemoryStream.Create;
+  try
+    W := TWriter.Create(Bin, 4096);
+    try
+      W.Root := Root;
+      W.WriteSignature;
+      W.WriteComponent(C);
+    finally
+      W.Free;
+    end;
+    Bin.Position := 0;
+    ObjectBinaryToText(Bin, Txt);
+    SetString(Result, PChar(Txt.Memory), Txt.Size);
+  finally
+    Txt.Free;
+    Bin.Free;
+  end;
+end;
+
+type
+  TComponentAccess = class(TComponent);
+
+  { collects a component and those the form file writes inside it: what TComponent.GetChildren gives, as TWriter
+    asks for them - a container's controls, a menu's items, an action list's actions, a dataset's fields }
+  TWrittenList = class
+  private
+    FRoot: TComponent;
+    FList: TList;
+    procedure Add(Child: TComponent);
+  end;
+
+procedure TWrittenList.Add(Child: TComponent);
+begin
+  FList.Add(Child);
+  TComponentAccess(Child).GetChildren(Add, FRoot);
+end;
+
+{ C and the components the form file writes inside it (Root's form), into L }
+procedure WrittenComponents(Root, C: TComponent; L: TList);
+var
+  W: TWrittenList;
+begin
+  W := TWrittenList.Create;
+  try
+    W.FRoot := Root;
+    W.FList := L;
+    W.Add(C);
+  finally
+    W.Free;
+  end;
+end;
+
+type
+  { what a scan of published properties collects (ForEachProp's Data) }
+  TPropScan = record
+    D: IDesigner;
+    Written: TList;
+    Lines: TStrings;
+  end;
+  PPropScan = ^TPropScan;
+  TPropProc = procedure(Comp: TComponent; Info: PPropInfo; Data: PPropScan);
+
+{ the published properties of Kinds of Comp, Proc called with each }
+procedure ForEachProp(Comp: TComponent; Kinds: TTypeKinds; Proc: TPropProc; Data: PPropScan);
+var
+  N, K: Integer;
+  List: PPropList;
+begin
+  N := GetPropList(Comp.ClassInfo, Kinds, nil);
+  if N = 0 then Exit;
+  GetMem(List, N * SizeOf(Pointer));
+  try
+    GetPropList(Comp.ClassInfo, Kinds, List);
+    for K := 0 to N - 1 do Proc(Comp, List^[K], Data);
+  finally
+    FreeMem(List);
+  end;
+end;
+
+procedure AddHandler(Comp: TComponent; Info: PPropInfo; Data: PPropScan);
+var
+  M: TMethod;
+begin
+  M := GetMethodProp(Comp, Info);
+  if (M.Code <> nil) or (M.Data <> nil) then
+    Data^.Lines.Add(Comp.Name + '.' + string(Info^.Name) + '=' + Data^.D.GetMethodName(M));
+end;
+
+procedure AddReference(Comp: TComponent; Info: PPropInfo; Data: PPropScan);
+var
+  Obj: TObject;
+begin
+  if Info^.SetProc = nil then Exit;
+  Obj := GetObjectProp(Comp, Info);
+  if (Obj is TComponent) and (Data^.Written.IndexOf(Obj) >= 0) then
+    Data^.Lines.Add(Comp.Name + '.' + string(Info^.Name) + '=' + TComponent(Obj).Name);
+end;
+
+{ the event handlers that are set of Written (WrittenComponents), as lines 'Component.Event=Handler' (IDE strings) }
+procedure HandlersOf(Written: TList; D: IDesigner; L: TStrings);
+var
+  I: Integer;
+  S: TPropScan;
+begin
+  if D = nil then Exit;
+  S.D := D;
+  S.Written := Written;
+  S.Lines := L;
+  for I := 0 to Written.Count - 1 do ForEachProp(TComponent(Written[I]), [tkMethod], AddHandler, @S);
+end;
+
+{ the properties of the form's other components - the form's own too - that refer to one of Written, as lines
+  'Component.Property=Name' (IDE strings): a deleted component's references, nil once it is gone }
+procedure ReferencesTo(Root: TComponent; Written: TList; L: TStrings);
+var
+  I: Integer;
+  Comp: TComponent;
+  S: TPropScan;
+begin
+  S.D := nil;
+  S.Written := Written;
+  S.Lines := L;
+  for I := 0 to Root.ComponentCount do
+  begin
+    if I = Root.ComponentCount then Comp := Root else Comp := Root.Components[I];
+    if Written.IndexOf(Comp) < 0 then ForEachProp(Comp, [tkClass], AddReference, @S);
+  end;
+end;
+
+type
+  { a reader of a component's form text into the designed form: the handlers it names are left unset (the
+    designed form has no such methods), and set again afterwards through the designer }
+  TRestoreReader = class(TReader)
+  private
+    procedure SkipMethod(Reader: TReader; const MethodName: string; var Address: Pointer; var Error: Boolean);
+  end;
+
+procedure TRestoreReader.SkipMethod(Reader: TReader; const MethodName: string; var Address: Pointer;
+  var Error: Boolean);
+begin
+  Address := nil;
+  Error := False;
 end;
 
 procedure Modified(FE: IOTAFormEditor);
@@ -618,6 +881,56 @@ begin
   end;
 end;
 
+{ ---------------------------------------------------------------- form_screenshot }
+
+function TFormPictureTool.Name: string;
+begin
+  Result := 'form_screenshot';
+end;
+
+function TFormPictureTool.Description: string;
+begin
+  Result := 'Returns a picture of a form as the designer shows it - its client area with its controls - for a model ' +
+    'that sees pictures: to check a layout, alignment, sizes, captions that do not fit. Larger forms are made ' +
+    'smaller (at most 1568 pixels on the long side). A data module has no picture.';
+end;
+
+procedure TFormPictureTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'path', 'string', 'The form''s unit (or .dfm); default: the current module.', False);
+end;
+
+procedure TFormPictureTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  FE: IOTAFormEditor;
+  Root: TComponent;
+  Problem: string;
+  Image: TAiImage;
+begin
+  if not FormEditorFor(Input, FE, Problem) then
+  begin
+    Res.Fail(Problem);
+    Exit;
+  end;
+  Root := RootOf(FE);
+  if not (Root is TWinControl) then
+  begin
+    Res.Fail(IdeToUtf8(Root.Name + ' is a ' + Root.ClassParent.ClassName + ': it has no picture; form_list_components ' +
+      'lists its components.'));
+    Exit;
+  end;
+  if not ControlImage(TWinControl(Root), Image, Problem) then
+  begin
+    Res.Fail('The picture could not be made: ' + IdeToUtf8(Problem));
+    Exit;
+  end;
+  Res.Ok(IdeToUtf8(Format('The picture of %s (%s, %d x %d) follows.', [Root.Name, ExtractFileName(FE.FileName),
+    Image.Width, Image.Height])), Format('picture %d x %d', [Image.Width, Image.Height]));
+  Res.ImageMime := Image.Mime;
+  Res.ImageData := Image.Data;
+  Res.ImageText := IdeToUtf8(Root.Name + ': ' + ImageText(Image));
+end;
+
 { ---------------------------------------------------------------- form_set_property }
 
 function TSetPropertyTool.Name: string;
@@ -630,8 +943,10 @@ begin
   Result := 'Sets a published property of a component on a form (or of the form), as the Object Inspector does. ' +
     'Give the value as text: numbers, True/False, enumeration names (alClient), sets ([akLeft,akTop]), colours ' +
     '(clRed, $00FF8000), cursors (crHandPoint), shortcuts (Ctrl+S), a component''s name for a reference, the lines ' +
-    'of a list separated by \n. Name nested properties with a dot (Font.Style). Event handlers cannot be set. ' +
-    'The user is asked to approve it.';
+    'of a list separated by \n. Name nested properties with a dot (Font.Style). For an event (OnClick ...) give ' +
+    'the handler''s name (Button1Click): the designer makes the method in the unit when it has none - then ' +
+    'write its body with edit_file -, or assigns the unit''s method of that name; an empty value takes the ' +
+    'handler away. The user is asked to approve it.';
 end;
 
 procedure TSetPropertyTool.DefineInput(Schema: TJson);
@@ -689,7 +1004,7 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
-  Problem := SetValue(Root, Target, Info, Utf8ToIde(Input.Str('value')), Input.Str('value'), True);
+  Problem := SetValue(Root, FE, Target, Info, Utf8ToIde(Input.Str('value')), Input.Str('value'), True);
   if Problem <> '' then
   begin
     Res.Fail(IdeToUtf8(Problem));
@@ -702,7 +1017,8 @@ begin
   Result := True;
 end;
 
-procedure TSetPropertyTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+{ an event's handler may be a new method of the unit: the unit's text changes too }
+procedure TSetPropertyTool.ChangedFiles(Input: TJson; Files: TStrings);
 var
   FE: IOTAFormEditor;
   Root, C: TComponent;
@@ -710,19 +1026,58 @@ var
   Info: PPropInfo;
   Problem: string;
 begin
+  if PropertyOf(Input, FE, Root, C, Target, Info, Problem) and (Info^.PropType^^.Kind = tkMethod) then
+    Files.Add(UnitFileOf(FE.FileName));
+end;
+
+procedure TSetPropertyTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  FE: IOTAFormEditor;
+  Root, C: TComponent;
+  Target: TPersistent;
+  Info: PPropInfo;
+  Problem, Old, Handler: string;
+  HasUndo, IsNew, Raw: Boolean;
+  D: IDesigner;
+  U: TJson;
+begin
   if not PropertyOf(Input, FE, Root, C, Target, Info, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
-  Problem := SetValue(Root, Target, Info, Utf8ToIde(Input.Str('value')), Input.Str('value'), False);
+  HasUndo := UndoValue(Target, Info, FE, Old, Raw);
+  Handler := Trim(Utf8ToIde(Input.Str('value')));
+  D := DesignerOf(FE);
+  IsNew := (Info^.PropType^^.Kind = tkMethod) and (Handler <> '') and (D <> nil) and not D.MethodExists(Handler);
+  Problem := SetValue(Root, FE, Target, Info, Utf8ToIde(Input.Str('value')), Input.Str('value'), False,
+    Input.Bool('raw', False));
   if Problem <> '' then
   begin
     Res.Fail(IdeToUtf8(Problem));
     Exit;
   end;
   Modified(FE);
-  Res.Ok(IdeToUtf8(Format('%s.%s is now %s.', [C.Name, Utf8ToIde(Input.Str('property')), ValueText(Target, Info, FE)])), 'set');
+  if HasUndo then
+  begin
+    U := TJson.NewObject;
+    try
+      U.PutStr('path', IdeToUtf8(FE.FileName));
+      if C <> Root then U.PutStr('component', IdeToUtf8(C.Name));
+      U.PutStr('property', Input.Str('property'));
+      U.PutStr('value', IdeToUtf8(Old));
+      { not in the schema: only the undoing call sets it }
+      if Raw then U.PutBool('raw', True);
+      Context.AddUndo(Name, U);
+    finally
+      U.Free;
+    end;
+  end;
+  if IsNew then
+    Res.Ok(IdeToUtf8(Format('%s.%s is now %s, a new method of %s: read the unit and write its body with edit_file.',
+      [C.Name, Utf8ToIde(Input.Str('property')), Handler, ExtractFileName(UnitFileOf(FE.FileName))])), 'new handler')
+  else
+    Res.Ok(IdeToUtf8(Format('%s.%s is now %s.', [C.Name, Utf8ToIde(Input.Str('property')), ValueText(Target, Info, FE)])), 'set');
 end;
 
 { ---------------------------------------------------------------- form_add_component }
@@ -763,26 +1118,48 @@ begin
   if Input.Str('name') <> '' then Result := Input.Str('name') + ': ' + Result;
 end;
 
+{ an event among the properties may bring a new method into the unit }
+procedure TAddComponentTool.ChangedFiles(Input: TJson; Files: TStrings);
+var
+  FE: IOTAFormEditor;
+  Problem: string;
+  Root, Parent: TComponent;
+  Cls: TPersistentClass;
+  Props: TJson;
+  I: Integer;
+  Info: PPropInfo;
+begin
+  Props := Input.Obj('properties');
+  Cls := GetClass(Utf8ToIde(Input.Str('class_name')));
+  if (Props = nil) or (Cls = nil) or not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then Exit;
+  for I := 0 to Props.Count - 1 do
+  begin
+    Info := GetPropInfo(Cls, Utf8ToIde(Props.Name(I)));
+    if (Info <> nil) and (Info^.PropType^^.Kind = tkMethod) then
+    begin
+      Files.Add(UnitFileOf(FE.FileName));
+      Exit;
+    end;
+  end;
+end;
+
 function TAddComponentTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
 var
   FE: IOTAFormEditor;
-  Problem, ParentName, CompName: string;
+  Problem, CompName: string;
   Root, Parent: TComponent;
   Props: TJson;
 begin
   Result := False;
-  if not FormEditorFor(Input, FE, Problem) then
+  if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
-  Root := RootOf(FE);
-  ParentName := Utf8ToIde(Input.Str('parent'));
-  Parent := ComponentOf(Root, ParentName);
   { the form or data module itself takes any component; a named parent must hold controls }
-  if (Parent = nil) or ((Parent <> Root) and not (Parent is TWinControl)) then
+  if (Parent <> Root) and not (Parent is TWinControl) then
   begin
-    Res.Fail('The form has no container ' + Input.Str('parent') + '.');
+    Res.Fail(Input.Str('parent') + ' is no container of controls.');
     Exit;
   end;
   CompName := Utf8ToIde(Input.Str('name'));
@@ -796,6 +1173,7 @@ begin
     Res.Fail(Input.Str('name') + ' is not a valid component name.');
     Exit;
   end;
+  Change.IsAction := True;
   Change.FileName := FE.FileName;
   Change.Title := Format('Add a %s to %s', [Utf8ToIde(Input.Str('class_name')), ExtractFileName(FE.FileName)]);
   Change.After := Format('Class: %s'#13#10'Name: %s'#13#10'Parent: %s',
@@ -816,18 +1194,16 @@ var
   Root, Parent, Made: TComponent;
   Container, C: IOTAComponent;
   N: INTAComponent;
-  Props: TJson;
+  Props, Undo: TJson;
   I: Integer;
   Target: TPersistent;
   Info: PPropInfo;
 begin
-  if not FormEditorFor(Input, FE, Problem) then
+  if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
-  Root := RootOf(FE);
-  Parent := ComponentOf(Root, Utf8ToIde(Input.Str('parent')));
   if Parent = Root then Container := FE.GetRootComponent else Container := FE.FindComponent(Parent.Name);
   if Container = nil then
   begin
@@ -862,11 +1238,19 @@ begin
         Continue;
       end;
       V := Props.Item(I).AsString;
-      Problem := SetValue(Root, Target, Info, Utf8ToIde(V), V, False);
+      Problem := SetValue(Root, FE, Target, Info, Utf8ToIde(V), V, False);
       if Problem <> '' then Errors := Errors + Problem + #13#10;
     end;
   Modified(FE);
   C.Select(False);
+  Undo := TJson.NewObject;
+  try
+    Undo.PutStr('path', IdeToUtf8(FE.FileName));
+    Undo.PutStr('component', IdeToUtf8(Made.Name));
+    Context.AddUndo('form_delete_component', Undo);
+  finally
+    Undo.Free;
+  end;
   if Errors = '' then
     Res.Ok(IdeToUtf8(Format('Added %s: %s to %s%s.', [Made.Name, Made.ClassName, Parent.Name, Bounds(Made)])), 'added ' + IdeToUtf8(Made.Name))
   else
@@ -897,57 +1281,197 @@ begin
   Result := Input.Str('component');
 end;
 
+{ the form and the component of the input, one that can be deleted; False with Problem (UTF-8) }
+function DeletePlan(Input: TJson; out FE: IOTAFormEditor; out C: TComponent; out Problem: string): Boolean;
+var
+  Root: TComponent;
+begin
+  Result := FormComponentArg(Input, 'component', FE, Root, C, Problem);
+  if Result and (C = Root) then
+  begin
+    Problem := 'The form itself cannot be deleted: delete its unit with delete_file.';
+    Result := False;
+  end;
+end;
+
 function TDeleteComponentTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
 var
   FE: IOTAFormEditor;
   Problem: string;
-  Root, C: TComponent;
+  C: TComponent;
 begin
-  Result := False;
-  if not FormEditorFor(Input, FE, Problem) then
+  Result := DeletePlan(Input, FE, C, Problem);
+  if not Result then
   begin
     Res.Fail(Problem);
     Exit;
   end;
-  Root := RootOf(FE);
-  C := ComponentOf(Root, Utf8ToIde(Input.Str('component')));
-  if (C = nil) or (C = Root) then
-  begin
-    Res.Fail('The form has no component ' + Input.Str('component') + ' that can be deleted.');
-    Exit;
-  end;
+  Change.IsAction := True;
   Change.FileName := FE.FileName;
   Change.Title := Format('Delete %s (%s) from %s', [C.Name, C.ClassName, ExtractFileName(FE.FileName)]);
   Change.Before := C.Name + ': ' + C.ClassName + Bounds(C);
-  Result := True;
 end;
 
 procedure TDeleteComponentTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
 var
   FE: IOTAFormEditor;
-  Problem, CompName: string;
+  Problem: string;
+  Comp, Root: TComponent;
   C: IOTAComponent;
+  Undo, A: TJson;
+  Handlers, Refs: TStringList;
+  Written: TList;
+  I: Integer;
 begin
-  if not FormEditorFor(Input, FE, Problem) then
+  if not DeletePlan(Input, FE, Comp, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
-  CompName := Utf8ToIde(Input.Str('component'));
-  C := FE.FindComponent(CompName);
-  if C = nil then
+  { what makes it again: its text, its parent, its handlers; a component that cannot be written has none }
+  Root := RootOf(FE);
+  Undo := TJson.NewObject;
+  Handlers := TStringList.Create;
+  Refs := TStringList.Create;
+  Written := TList.Create;
+  try
+    try
+      Undo.PutStr('path', IdeToUtf8(FE.FileName));
+      if (Comp is TControl) and (TControl(Comp).Parent <> nil) and (TControl(Comp).Parent <> Root) then
+        Undo.PutStr('parent', IdeToUtf8(TControl(Comp).Parent.Name));
+      Undo.PutStr('text', IdeToUtf8(ComponentText(Root, Comp)));
+      WrittenComponents(Root, Comp, Written);
+      HandlersOf(Written, DesignerOf(FE), Handlers);
+      A := Undo.PutArray('handlers');
+      for I := 0 to Handlers.Count - 1 do A.AddString(IdeToUtf8(Handlers[I]));
+      ReferencesTo(Root, Written, Refs);
+      if Refs.Count > 0 then
+      begin
+        A := Undo.PutArray('references');
+        for I := 0 to Refs.Count - 1 do A.AddString(IdeToUtf8(Refs[I]));
+      end;
+    except
+      FreeAndNil(Undo);
+    end;
+    C := FE.FindComponent(Comp.Name);
+    if C = nil then
+    begin
+      Res.Fail('The designer has no component ' + Input.Str('component') + '.');
+      Exit;
+    end;
+    if not C.Delete then
+    begin
+      Res.Fail('The designer did not delete ' + Input.Str('component') + '.');
+      Exit;
+    end;
+    C := nil;
+    Modified(FE);
+    if Undo <> nil then Context.AddUndo('form_restore_component', Undo);
+    Res.Ok('Deleted ' + Input.Str('component') + '.', 'deleted');
+  finally
+    Written.Free;
+    Refs.Free;
+    Handlers.Free;
+    Undo.Free;
+  end;
+end;
+
+{ ---------------------------------------------------------------- form_restore_component }
+
+function TRestoreComponentTool.Name: string;
+begin
+  Result := 'form_restore_component';
+end;
+
+function TRestoreComponentTool.Description: string;
+begin
+  Result := 'Makes a deleted component again from its form text, inside its parent, with its handlers and the ' +
+    'references of the other components to it.';
+end;
+
+procedure TRestoreComponentTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'path', 'string', 'The form''s unit or form file.', True);
+  SchemaProp(Schema, 'parent', 'string', 'The container it was in (default: the form).', False);
+  SchemaProp(Schema, 'text', 'string', 'The component as the form file writes it.', True);
+  SchemaArray(Schema, 'handlers', 'string', 'Its handlers and those of what it holds: "Component.Event=Handler".', False);
+  SchemaArray(Schema, 'references', 'string', 'The other components'' properties that referred to it or what it ' +
+    'holds: "Component.Property=Name".', False);
+end;
+
+procedure TRestoreComponentTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  FE: IOTAFormEditor;
+  Problem, Text, S, CompName, Prop: string;
+  Root, Parent, Made, Comp: TComponent;
+  Txt, Bin: TMemoryStream;
+  R: TRestoreReader;
+  A: TJson;
+  I, P, Q, N: Integer;
+  Target: TPersistent;
+  Info: PPropInfo;
+  Errors: string;
+begin
+  if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
-    Res.Fail('The form has no component ' + Input.Str('component') + '.');
+    Res.Fail(Problem);
     Exit;
   end;
-  if not C.Delete then
-  begin
-    Res.Fail('The designer did not delete ' + Input.Str('component') + '.');
-    Exit;
+  Text := Utf8ToIde(Input.Str('text'));
+  Txt := TMemoryStream.Create;
+  Bin := TMemoryStream.Create;
+  try
+    Txt.Write(PChar(Text)^, Length(Text));
+    Txt.Position := 0;
+    ObjectTextToBinary(Txt, Bin);
+    Bin.Position := 0;
+    R := TRestoreReader.Create(Bin, 4096);
+    try
+      R.Root := Root;
+      R.Owner := Root;
+      R.Parent := Parent;
+      R.OnFindMethod := R.SkipMethod;
+      R.ReadSignature;
+      R.BeginReferences;
+      try
+        Made := R.ReadComponent(nil);
+        R.FixupReferences;
+      finally
+        R.EndReferences;
+      end;
+    finally
+      R.Free;
+    end;
+  finally
+    Bin.Free;
+    Txt.Free;
   end;
-  C := nil;
+  { the handlers through the designer, which knows the unit's methods; then the references to it }
+  Errors := '';
+  for N := 0 to 1 do
+  begin
+    if N = 0 then A := Input.Arr('handlers') else A := Input.Arr('references');
+    if A = nil then Continue;
+    for I := 0 to A.Count - 1 do
+    begin
+      S := Utf8ToIde(A.Item(I).AsString);
+      P := Pos('.', S);
+      Q := Pos('=', S);
+      if (P = 0) or (Q < P) then Continue;
+      CompName := Copy(S, 1, P - 1);
+      Prop := Copy(S, P + 1, Q - P - 1);
+      Comp := ComponentOf(Root, CompName);
+      if Comp = nil then Continue;
+      Problem := FindProp(Comp, Prop, Target, Info);
+      if Problem = '' then Problem := SetValue(Root, FE, Target, Info, Copy(S, Q + 1, MaxInt), '', False);
+      if Problem <> '' then Errors := Errors + Problem + #13#10;
+    end;
+  end;
   Modified(FE);
-  Res.Ok('Deleted ' + Input.Str('component') + '.', 'deleted');
+  if Errors = '' then Res.Ok(IdeToUtf8('Made ' + Made.Name + ' again.'), 'made again')
+  else Res.Ok(IdeToUtf8('Made ' + Made.Name + ' again, but not all its handlers and references:'#13#10 + Errors),
+    'made again');
 end;
 
 end.
+

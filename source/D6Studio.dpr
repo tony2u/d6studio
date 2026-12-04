@@ -279,6 +279,7 @@ uses
   SdOtaLegacyModules in 'ide\SdOtaLegacyModules.pas',
   SdOtaLegacy in 'ide\SdOtaLegacy.pas',
   SdOtaServices in 'ide\SdOtaServices.pas',
+  SdOtaStudio in 'ide\SdOtaStudio.pas',
   SdHttp in 'ide\SdHttp.pas',
   SdUpdate in 'ide\SdUpdate.pas',
   SdSysInfo in 'ide\SdSysInfo.pas',

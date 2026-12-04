@@ -102,6 +102,10 @@ type
 
 { S as a JSON string literal, quotes included }
 function JsonQuote(const Utf8: string): string;
+{ a number of a JSON object's member (0 when it is missing or not a number) }
+function JsonInt64(O: TJson; const Name: string): Int64;
+{ a JSON number literal as a Double, whatever the locale's decimal separator (0 when it is none) }
+function JsonDouble(V: TJson): Double;
 
 implementation
 
@@ -837,6 +841,26 @@ function TJson.Arr(const AName: string): TJson;
 begin
   Result := Get(AName);
   if (Result <> nil) and (Result.FKind <> jkArray) then Result := nil;
+end;
+
+function JsonInt64(O: TJson; const Name: string): Int64;
+var
+  V: TJson;
+begin
+  Result := 0;
+  if O = nil then Exit;
+  V := O.Get(Name);
+  if (V <> nil) and (V.Kind = jkNumber) then Result := V.AsInt64(0);
+end;
+
+function JsonDouble(V: TJson): Double;
+var
+  Code: Integer;
+begin
+  Result := 0;
+  if (V = nil) or (V.Kind <> jkNumber) then Exit;
+  Val(V.AsString, Result, Code);    // Val reads '.' as the decimal point in every locale
+  if Code <> 0 then Result := 0;
 end;
 
 end.

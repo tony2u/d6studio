@@ -242,9 +242,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   files, make files and Markdown are coloured in the theme's colours, and all but the last three can be folded.
 - **A class diagram.** The _Diagram_ tab of every unit, program and package draws its classes,
   interfaces and records as UML boxes with their fields, methods and properties, and lines to their
-  ancestors and interfaces. Open and close the boxes, zoom (also to fit the whole diagram),
-  double-click to go to the code. (Delphi 6's Diagram page shows a module's components instead.)
-- **A unit dependency graph.** The Diagram tab's _Units_ mode, and _Project 鈻?Unit Dependencies_ for the active
+  ancestors and interfaces. Open and close the boxes, zoom (also to fit the whole diagram; the mouse
+  pointer zooms with it), double-click to go to the code. (Delphi 6's Diagram page shows a module's components instead.)
+- **A unit dependency graph.** The Diagram tab's _Units_ mode, and _Project ▸ Unit Dependencies_ for the active
   project, draws which units use which: a line from each unit to the units it uses (dashed through its
   implementation's uses clause), the units of a circular reference and their lines in red, Delphi's units as grey
   boxes (_Delphi's Units_ hides them). On a unit it shows the units it uses and those that use it. _Why Does A Use
@@ -718,8 +718,19 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
 - **For expert authors**: D6 Studio sends the registered message `D6Studio.EditorOptionsChanged` to
   its windows when options change, so an expert can take a new editor font at once, and
   `D6Studio.ExpertViewStatus` shows an expert's text in its view's status line.
-- **Two experts of D6 Studio's own**, packages that Setup installs and D6 Studio loads (Component 鈻?  Install Packages turns them off): the AI assistant (View 鈻?AI Assistant), a chat that reads,
-  edits and compiles the code and changes forms, makes, builds and runs projects and debugs their programs,
-  asking before every change, build and run; and Git (View 鈻?Git,
-  View 鈻?Git History), the changes, history, diffs and blame of the project's repository. Both use
-  only Delphi 6's Tools API, so they load in Delphi 6's IDE too.
+- **An AI assistant** (View ▸ AI Assistant), a chat that works with your projects in the IDE: it reads and
+  searches the code, edits it in the editor, compiles it, changes forms, makes, builds and runs projects and
+  debugs their programs. It asks before every change, build and run - allowed one by one or by kind for the
+  chat, its proposed text changed first if you like -, and after its changes it compiles the project and fixes
+  what does not compile. Claude, OpenAI, OpenRouter, any OpenAI-compatible service, or a model on your own
+  computer (Ollama, LM Studio). Slash commands, built in and your own; files handed to it with `@`; an Ask
+  mode that only explains and plans; *Explain*, *Fix*, *Review*, *Document* and *Write Tests* in the code
+  editor's menu and *Fix with AI Assistant* in the Messages view's. It uses code insight and Error Insight to find declarations, references and errors, proposes renames in the
+  Refactorings view, runs your DUnit tests in the Test Explorer, sets event handlers, sees the designed form
+  and pictures you paste, reads the project's Git history. Its chats are saved and reopened - a message edited and
+  sent again, or the chat forked, in a new one -, the files, forms and options it changed reviewed and put back
+  (Changes), its cost kept under a limit you set. It follows the project's
+  `AGENTS.md` and `CLAUDE.md`.
+- **Git** (View ▸ Git, View ▸ Git History): the changes, history, diffs and blame of the project's repository.
+- Both are packages that Setup installs and D6 Studio loads (Component ▸ Install Packages turns them off); they
+  use only Delphi 6's Tools API, so they load in Delphi 6's IDE too.

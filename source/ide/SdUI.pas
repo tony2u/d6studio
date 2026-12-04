@@ -187,6 +187,9 @@ procedure UITipOffLine(var R: TRect; const Line: TRect);
 function UIWorkArea(Wnd: HWND): TRect;
 { ... of the monitor that holds point P (the nearest one when P is on none) }
 function UIWorkAreaAt(const P: TPoint): TRect;
+{ a window W x H centred on window Wnd, Offset px down and right of that (screen coordinates),
+  whole on one monitor - one larger than the work area keeps its caption on it }
+function UICentredOn(Wnd: HWND; W, H: Integer; Offset: Integer = 0): TRect;
 { the drop-down list of Box as wide as its widest item (text in the box's font, ItemExtra more for
   what an owner-drawn row shows besides it, and the list's scroll bar), never narrower than the box
   nor wider than its monitor's work area: from the box's OnDropDown, when its items are known }
@@ -2654,6 +2657,15 @@ begin
   Result := Controls.MonitorWorkAreaAt(P);
 end;
 
+function UICentredOn(Wnd: HWND; W, H: Integer; Offset: Integer): TRect;
+var
+  O: TRect;
+begin
+  GetWindowRect(Wnd, O);
+  Result := Bounds(O.Left + (O.Right - O.Left - W) div 2 + Offset, O.Top + (O.Bottom - O.Top - H) div 2 + Offset, W, H);
+  UIFitWorkArea(Result, False);
+end;
+
 type
   TComboAccess = class(TCustomComboBox);
 
@@ -2759,7 +2771,7 @@ procedure TOwnerCenter.Hook(var Message: TMessage);
 var
   P: PWindowPos;
   F: TCustomForm;
-  O, R: TRect;
+  R: TRect;
   W, H: Integer;
 begin
   if (Message.Msg = CM_SHOWINGCHANGED) and not FPlaced and FControl.Showing then
@@ -2782,10 +2794,8 @@ begin
           W := P^.cx;
           H := P^.cy;
         end;
-        GetWindowRect(F.Handle, O);
-        R := Bounds(O.Left + (O.Right - O.Left - W) div 2, O.Top + (O.Bottom - O.Top - H) div 2, W, H);
         { whole on one monitor - never cut: a dialog larger than the area keeps its caption on it }
-        UIFitWorkArea(R, False);
+        R := UICentredOn(F.Handle, W, H);
         P^.x := R.Left;
         P^.y := R.Top;
         P^.flags := P^.flags and not SWP_NOMOVE;

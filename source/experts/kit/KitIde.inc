@@ -25,6 +25,15 @@ function ModuleServices: IOTAModuleServices;
 function EditorServices: IOTAEditorServices;
 function IdeName: string;
 
+const
+  { the Git expert's settings key under the IDE's (KitIdeRegKey): its git.exe, which the AI harness's git tools use
+    too }
+  KitGitSubKey = 'Git';
+
+{ SubKey under the IDE's registry key (IOTAServices.GetBaseRegistryKey, without its leading backslash; Fallback
+  where the IDE gives none), for KitReadRegString / KitWriteRegString }
+function KitIdeRegKey(const SubKey, Fallback: string): string;
+
 function ProjectGroup: IOTAProjectGroup;
 function ActiveProject: IOTAProject;
 function ProjectFolder(P: IOTAProject): string;
@@ -45,9 +54,13 @@ function OpenSourceEditor(const FileName: string): IOTASourceEditor;
   too) - IOTAActionServices.OpenFile opens those as projects, in a group of their own -, any other
   file with OpenFile; False: not opened }
 function KitOpenFile(const FileName: string): Boolean;
+{ a project, package or project group file (.dpr, .dpk, .bpg) }
+function KitIsProjectFile(const FileName: string): Boolean;
 { the files open in the IDE; Objects[i] <> nil when the file's module has unsaved changes (its
   text or its form) }
 procedure OpenFiles(L: TStrings);
+{ the files open in the IDE whose module has unsaved changes }
+procedure ModifiedFiles(L: TStrings);
 { one of the module's editors (its text, its form) has unsaved changes }
 function ModuleModified(M: IOTAModule): Boolean;
 
@@ -80,13 +93,19 @@ type
     as FAIL exception with its code address (KitAddrInfo: the package's map names the routine), and
     DONE passed=N failed=M. With <Prefix>_DIALOGS set it then gets ready for pictures
     (PrepareForPictures), writes PICTURES, shows every dialog of the expert in turn (ShowDialogs:
-    each modal - the test that started it takes its picture and closes it) and writes DIALOGS }
+    each modal - the test that started it takes its picture and closes it) and writes DIALOGS.
+    With <Prefix>_START set (a script runs it in Delphi 7's IDE, where nobody answers) the IDE's
+    message boxes are answered while it runs: one whose text holds an expected one (Expect) with
+    its answer and a line BOX <its text>, another with Yes, OK or Cancel and a FAIL line }
   TKitSelfTest = class
   private
     FTimer: TTimer;
     FPictures: Boolean;
+    FWatchdog: TTimer;
+    FBoxes: TStringList;
     procedure Tick(Sender: TObject);
     procedure ShowForPictures;
+    procedure WatchdogTick(Sender: TObject);
   protected
     FLog: string;
     FDir: string;
@@ -103,6 +122,8 @@ type
     procedure Say(const S: string);
     { PASS Name, else FAIL Name: Detail - its lines joined by ' | ', at most 1500 characters }
     procedure Check(Cond: Boolean; const Name: string; const Detail: string = '');
+    { a message box of the IDE's whose text holds Text is answered with Answer (mrOk ...) }
+    procedure Expect(const Text: string; Answer: Integer);
   public
     constructor Create(const Prefix: string);
     destructor Destroy; override;
@@ -124,6 +145,15 @@ function IdeName: string;
 begin
   Result := Application.Title;
   if Result = '' then Result := 'the Delphi IDE';
+end;
+
+function KitIdeRegKey(const SubKey, Fallback: string): string;
+begin
+  Result := '';
+  if BorlandIDEServices <> nil then Result := (BorlandIDEServices as IOTAServices).GetBaseRegistryKey;
+  if Result = '' then Result := Fallback;
+  if (Result <> '') and (Result[1] = '\') then Delete(Result, 1, 1);
+  Result := IncludeTrailingPathDelimiter(Result) + SubKey;
 end;
 
 function ProjectGroup: IOTAProjectGroup;
@@ -353,12 +383,17 @@ end;
 
 procedure TKitFileCreator.FormCreated(const FormEditor: IOTAFormEditor); begin end;
 
-function KitOpenFile(const FileName: string): Boolean;
+function KitIsProjectFile(const FileName: string): Boolean;
 var
   Ext: string;
 begin
   Ext := LowerCase(ExtractFileExt(FileName));
-  if (Ext = '.dpr') or (Ext = '.dpk') or (Ext = '.bpg') then
+  Result := (Ext = '.dpr') or (Ext = '.dpk') or (Ext = '.bpg');
+end;
+
+function KitOpenFile(const FileName: string): Boolean;
+begin
+  if KitIsProjectFile(FileName) then
     Result := ModuleServices.CreateModule(TKitFileCreator.Create(FileName)) <> nil
   else
     Result := (BorlandIDEServices as IOTAActionServices).OpenFile(FileName);
@@ -402,6 +437,21 @@ begin
       begin
         if Changed then L.AddObject(SE.FileName, TObject(1)) else L.Add(SE.FileName);
       end;
+  end;
+end;
+
+procedure ModifiedFiles(L: TStrings);
+var
+  All: TStringList;
+  I: Integer;
+begin
+  All := TStringList.Create;
+  try
+    OpenFiles(All);
+    for I := 0 to All.Count - 1 do
+      if All.Objects[I] <> nil then L.Add(All[I]);
+  finally
+    All.Free;
   end;
 end;
 
@@ -562,6 +612,13 @@ begin
   FLog := GetEnvironmentVariable(Prefix + '_LOG');
   FDir := IncludeTrailingPathDelimiter(GetEnvironmentVariable(Prefix + '_DIR'));
   FPictures := GetEnvironmentVariable(Prefix + '_DIALOGS') <> '';
+  FBoxes := TStringList.Create;
+  if GetEnvironmentVariable(Prefix + '_START') <> '' then
+  begin
+    FWatchdog := TTimer.Create(nil);
+    FWatchdog.Interval := 500;
+    FWatchdog.OnTimer := WatchdogTick;
+  end;
   FTimer := TTimer.Create(nil);
   FTimer.Interval := 200;
   FTimer.OnTimer := Tick;
@@ -570,7 +627,54 @@ end;
 destructor TKitSelfTest.Destroy;
 begin
   FTimer.Free;
+  FWatchdog.Free;
+  FBoxes.Free;
   inherited;
+end;
+
+procedure TKitSelfTest.Expect(const Text: string; Answer: Integer);
+begin
+  FBoxes.AddObject(Text, TObject(Answer));
+end;
+
+{ the IDE's message boxes shown now (the VCL's TMessageForm, modal; its text in the label Message) answered }
+procedure TKitSelfTest.WatchdogTick(Sender: TObject);
+var
+  I, K: Integer;
+  F: TForm;
+  L: TComponent;
+  S: string;
+  Buf: array[0..1023] of Char;
+  Known: Boolean;
+begin
+  for I := Screen.FormCount - 1 downto 0 do
+  begin
+    F := Screen.Forms[I];
+    if not (F.Visible and (fsModal in F.FormState) and (F.ClassName = 'TMessageForm')) then Continue;
+    L := F.FindComponent('Message');
+    S := '';
+    if L is TControl then
+    begin
+      TControl(L).GetTextBuf(Buf, SizeOf(Buf));
+      S := Buf;
+    end;
+    S := F.Caption + ': ' + StringReplace(S, #13#10, ' | ', [rfReplaceAll]);
+    Known := False;
+    for K := 0 to FBoxes.Count - 1 do
+      if Pos(FBoxes[K], S) > 0 then
+      begin
+        Known := True;
+        Say('BOX ' + S);
+        F.ModalResult := Integer(FBoxes.Objects[K]);
+        Break;
+      end;
+    if Known then Continue;
+    Inc(FFailed);
+    Say('FAIL a message of the IDE: ' + S);
+    if F.FindComponent('Yes') <> nil then F.ModalResult := mrYes
+    else if F.FindComponent('OK') <> nil then F.ModalResult := mrOk
+    else F.ModalResult := mrCancel;
+  end;
 end;
 
 procedure TKitSelfTest.Tick(Sender: TObject);

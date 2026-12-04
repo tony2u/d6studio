@@ -1,7 +1,7 @@
 object AiChatWindow: TAiChatWindow
   Left = 300
   Top = 160
-  Width = 460
+  Width = 600
   Height = 560
   Caption = 'AI Assistant'
   Color = clBtnFace
@@ -16,7 +16,7 @@ object AiChatWindow: TAiChatWindow
   object TopBar: TPanel
     Left = 0
     Top = 0
-    Width = 452
+    Width = 592
     Height = 24
     Align = alTop
     BevelOuter = bvNone
@@ -26,7 +26,7 @@ object AiChatWindow: TAiChatWindow
     object MainBar: TToolBar
       Left = 0
       Top = 1
-      Width = 131
+      Width = 254
       Height = 22
       Align = alNone
       AutoSize = True
@@ -45,41 +45,73 @@ object AiChatWindow: TAiChatWindow
         Top = 0
         Action = aNewChat
       end
-      object Sep1: TToolButton
+      object ChatsButton: TToolButton
         Left = 23
+        Top = 0
+        Action = aChats
+      end
+      object Sep1: TToolButton
+        Left = 46
         Top = 0
         Width = 8
         Style = tbsSeparator
       end
       object StopButton: TToolButton
-        Left = 31
+        Left = 54
         Top = 0
         Action = aStop
       end
       object ContinueButton: TToolButton
-        Left = 54
+        Left = 77
         Top = 0
         Action = aContinue
       end
       object Sep2: TToolButton
-        Left = 77
+        Left = 100
         Top = 0
         Width = 8
         Style = tbsSeparator
       end
+      object AskModeButton: TToolButton
+        Left = 108
+        Top = 0
+        Action = aAskMode
+        Style = tbsCheck
+      end
+      object GoAheadButton: TToolButton
+        Left = 131
+        Top = 0
+        Action = aGoAhead
+      end
+      object FixErrorsButton: TToolButton
+        Left = 154
+        Top = 0
+        Action = aFixErrors
+      end
+      object Sep3: TToolButton
+        Left = 177
+        Top = 0
+        Width = 8
+        Style = tbsSeparator
+      end
+      object ChangesButton: TToolButton
+        Left = 185
+        Top = 0
+        Action = aChanges
+      end
       object CopyButton: TToolButton
-        Left = 85
+        Left = 208
         Top = 0
         Action = aCopy
       end
       object SettingsButton: TToolButton
-        Left = 108
+        Left = 231
         Top = 0
         Action = aSettings
       end
     end
     object ProviderLabel: TLabel
-      Left = 300
+      Left = 440
       Top = 0
       Width = 146
       Height = 22
@@ -103,7 +135,7 @@ object AiChatWindow: TAiChatWindow
   object Body: TPanel
     Left = 0
     Top = 24
-    Width = 452
+    Width = 592
     Height = 483
     Align = alClient
     BevelOuter = bvNone
@@ -115,7 +147,7 @@ object AiChatWindow: TAiChatWindow
     object Splitter: TSplitter
       Left = 0
       Top = 386
-      Width = 452
+      Width = 592
       Height = 4
       Cursor = crVSplit
       Align = alBottom
@@ -124,7 +156,7 @@ object AiChatWindow: TAiChatWindow
     object InputPanel: TPanel
       Left = 0
       Top = 390
-      Width = 452
+      Width = 592
       Height = 90
       Align = alBottom
       BevelOuter = bvNone
@@ -136,7 +168,7 @@ object AiChatWindow: TAiChatWindow
       object Input: TMemo
         Left = 6
         Top = 6
-        Width = 440
+        Width = 580
         Height = 76
         Align = alClient
         BorderStyle = bsNone
@@ -148,6 +180,7 @@ object AiChatWindow: TAiChatWindow
         ParentFont = False
         TabOrder = 0
         OnChange = InputChange
+    OnClick = InputClick
         OnKeyDown = InputKeyDown
         OnKeyPress = InputKeyPress
       end
@@ -156,26 +189,26 @@ object AiChatWindow: TAiChatWindow
   object StatusPanel: TPanel
     Left = 0
     Top = 505
-    Width = 452
+    Width = 592
     Height = 21
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
     TabOrder = 2
     DesignSize = (
-      452
+      592
       21)
     object StatusLabel: TLabel
       Left = 4
       Top = 3
-      Width = 368
+      Width = 508
       Height = 15
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       Caption = 'Ready'
     end
     object ContextMeter: TPaintBox
-      Left = 380
+      Left = 520
       Top = 8
       Width = 64
       Height = 6
@@ -237,6 +270,58 @@ object AiChatWindow: TAiChatWindow
       ImageIndex = 6
       OnExecute = aSelectAllExecute
     end
+    object aChats: TAction
+      Caption = 'C&hats'
+      Hint = 'Reopen a saved chat'
+      ImageIndex = 7
+      OnExecute = aChatsExecute
+      OnUpdate = aChatsUpdate
+    end
+    object aChanges: TAction
+      Caption = 'C&hanges...'
+      Hint = 'Review the files the assistant changed in this chat, and put them back'
+      ImageIndex = 8
+      OnExecute = aChangesExecute
+      OnUpdate = aChangesUpdate
+    end
+    object aDeleteChat: TAction
+      Caption = '&Delete This Chat'
+      Hint = 'Delete the saved chat shown and start a new one'
+      OnExecute = aDeleteChatExecute
+      OnUpdate = aDeleteChatUpdate
+    end
+    object aChatsFolder: TAction
+      Caption = 'Open Chats &Folder'
+      Hint = 'Show the folder of the saved chats in Explorer'
+      OnExecute = aChatsFolderExecute
+    end
+    object aFixErrors: TAction
+      Caption = '&Fix Compile Errors'
+      Hint = 'Let the assistant compile the active project and fix its errors'
+      ImageIndex = 9
+      OnExecute = aFixErrorsExecute
+      OnUpdate = aFixErrorsUpdate
+    end
+    object aAskMode: TAction
+      Caption = '&Ask Mode'
+      Hint = 'Ask mode: the assistant only reads, explains and plans; it changes nothing'
+      ImageIndex = 10
+      OnExecute = aAskModeExecute
+      OnUpdate = aAskModeUpdate
+    end
+    object aForkChat: TAction
+      Caption = '&Fork Chat'
+      Hint = 'Go on in a copy of this chat; the chat as it is stays in Chats'
+      OnExecute = aForkChatExecute
+      OnUpdate = aForkChatUpdate
+    end
+    object aGoAhead: TAction
+      Caption = '&Go Ahead'
+      Hint = 'Leave Ask mode and let the assistant carry out what it proposed'
+      ImageIndex = 11
+      OnExecute = aGoAheadExecute
+      OnUpdate = aGoAheadUpdate
+    end
   end
   object Icons: TImageList
     Left = 64
@@ -253,6 +338,7 @@ object AiChatWindow: TAiChatWindow
   end
   object TranscriptMenu: TPopupMenu
     Images = Icons
+    OnPopup = TranscriptMenuPopup
     Left = 144
     Top = 64
     object miCopy: TMenuItem
@@ -267,5 +353,34 @@ object AiChatWindow: TAiChatWindow
     object miNewChat: TMenuItem
       Action = aNewChat
     end
+    object miChanges: TMenuItem
+      Action = aChanges
+    end
+    object miSep2: TMenuItem
+      Caption = '-'
+    end
+    object miAskMode: TMenuItem
+      Action = aAskMode
+    end
+    object miGoAhead: TMenuItem
+      Action = aGoAhead
+    end
+    object miFixErrors: TMenuItem
+      Action = aFixErrors
+    end
+    object miSep3: TMenuItem
+      Caption = '-'
+    end
+    object miEditResend: TMenuItem
+      Caption = '&Edit and Resend'
+      Hint = 'Change one of your messages and send it again, in a new chat that goes on from before it'
+    end
+    object miForkChat: TMenuItem
+      Action = aForkChat
+    end
+  end
+  object ChatsMenu: TPopupMenu
+    Left = 224
+    Top = 64
   end
 end

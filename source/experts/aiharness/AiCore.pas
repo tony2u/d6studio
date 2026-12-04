@@ -43,8 +43,8 @@ type
   TAiRole = (arUser, arAssistant);
 
   { abSummary: a summary of the conversation before it, which it stands for in the requests
-    after it }
-  TAiBlockKind = (abText, abReasoning, abToolCall, abToolResult, abSummary, abOther);
+    after it; abImage: a picture in a user message (pasted, or a tool's: after the results) }
+  TAiBlockKind = (abText, abReasoning, abToolCall, abToolResult, abSummary, abOther, abImage);
 
   TAiStopReason = (asNone, asEndTurn, asToolUse, asMaxTokens, asRefusal, asPauseTurn,
     asStopSequence, asOther);
@@ -68,6 +68,8 @@ type
     FIsError: Boolean;
     FNative: TJson;
     FNativeOwner: string;
+    FSummary: string;
+    FIsContext: Boolean;
     procedure SetInput(Value: TJson);
     procedure SetNative(Value: TJson);
   public
@@ -77,11 +79,11 @@ type
     property Kind: TAiBlockKind read FKind write FKind;
     { abText: the text; abReasoning: what is shown of it (may be empty); abToolResult: the
       result; abSummary: the summary (empty: none could be written, or its provider keeps it
-      encrypted in Native); abOther: a description }
+      encrypted in Native); abOther: a description; abImage: the picture's bytes in Base64 }
     property Text: string read FText write FText;
     { abToolCall / abToolResult: the call's id }
     property Id: string read FId write FId;
-    { abToolCall: the tool's name }
+    { abToolCall: the tool's name; abImage: the picture's media type (image/png ...) }
     property Name: string read FName write FName;
     { abToolCall: the input object (owned); nil when the model's input was not valid JSON }
     property Input: TJson read FInput write SetInput;
@@ -93,6 +95,11 @@ type
     property Native: TJson read FNative write SetNative;
     { the id of the backend whose format Native is }
     property NativeOwner: string read FNativeOwner write FNativeOwner;
+    { abToolResult: the short line the transcript shows of it }
+    property Summary: string read FSummary write FSummary;
+    { abText of a user message: what the harness added (the IDE's state, a note), not what the
+      user typed }
+    property IsContext: Boolean read FIsContext write FIsContext;
   end;
 
   TAiMessage = class
@@ -117,6 +124,10 @@ type
     function Add(Block: TAiBlock): TAiBlock;
     function AddText(const Utf8: string): TAiBlock;
     function AddToolResult(const CallId, Utf8: string; IsError: Boolean): TAiBlock;
+    { a picture: its media type and its bytes in Base64; Description the transcript's line of it }
+    function AddImage(const Mime, Base64, Description: string): TAiBlock;
+    { the blocks from Index on dropped }
+    procedure DeleteFrom(Index: Integer);
     function Count: Integer;
     { the text blocks joined }
     function Text: string;
@@ -137,6 +148,8 @@ type
     { appends Msg (owned from now on) }
     procedure Add(Msg: TAiMessage);
     procedure Clear;
+    { the messages from Index on dropped: a new chat goes on from those before it (an edited message, a fork) }
+    procedure Truncate(Index: Integer);
     function Count: Integer;
     function Last: TAiMessage;
     { the last message with a summary of the conversation before it (HasSummary); -1: none.
@@ -313,6 +326,10 @@ type
     procedure ListProtocols(L: TStrings);
     { a backend of this provider (the caller owns it) }
     function NewBackend(Settings: TAiSettings): TAiBackend;
+    { the model and the effort Settings give this provider ('<Id>.Model', '<Id>.Effort'), trimmed; the
+      defaults when they give none (Settings nil too) }
+    function ModelSetting(Settings: TAiSettings): string;
+    function EffortSetting(Settings: TAiSettings): string;
     property BackendClass: TAiBackendClass read FBackendClass;
     { made from a catalog's data, not from its class }
     property Defined: Boolean read FDefined;
@@ -332,6 +349,12 @@ type
     provider catalogs: models, and the providers they define added }
   TAiProviderLoader = procedure(Providers: TList);
 
+  { the kinds of calls the user may allow for the rest of a chat at once: edits of text, forms,
+    options and saves; files and projects made, closed, removed, deleted, renamed; builds and
+    runs; the debugger's steps and evaluations that run code }
+  TAiApprovalKind = (akEdit, akFiles, akRun, akDebug);
+  TAiApprovalKinds = set of TAiApprovalKind;
+
   { what a change will do, for the approval }
   TAiChangePreview = class
   public
@@ -341,7 +364,20 @@ type
     After: string;       // the text that comes (may be empty)
     Notes: string;
     IsAction: Boolean;   // an action (build, run, close ...): Before / After describe it, no lines are counted
+    { the member of the call's input the user may change before allowing it ('': none), its
+      value (UTF-8), and whether the user changed it (EditText then the new value) }
+    EditName: string;
+    EditText: string;
+    Edited: Boolean;
     procedure Clear;
+  end;
+
+  { the text of a file as the IDE has it - its editor buffer, else the disk - for the checkpoints
+    of a chat's changes }
+  TAiTextAccess = class
+  public
+    { UTF-8; Exists False (and '') when there is no such file }
+    function ReadText(const FileName: string; out Exists: Boolean): string; virtual; abstract;
   end;
 
   TAiToolResult = class
@@ -349,6 +385,15 @@ type
     Text: string;        // what the model gets
     IsError: Boolean;
     Summary: string;     // a short line for the transcript
+    { a picture that goes to the model after the round's results (the designed form): its media type,
+      its bytes in Base64 ('' none) and the transcript's line of it }
+    ImageMime: string;
+    ImageData: string;
+    ImageText: string;
+    { the call ran and found problems in the code (a compile with errors): it did not check it as good }
+    Problems: Boolean;
+    { the call checked another project than the active one: it says nothing of the active project's code }
+    OtherProject: Boolean;
     procedure Ok(const AText, ASummary: string);
     procedure Fail(const AText: string);
   end;
@@ -359,6 +404,18 @@ type
     procedure RunInMainThread(Method: TThreadMethod); virtual; abstract;
     function Cancelled: Boolean; virtual; abstract;
     procedure Status(const Utf8: string); virtual; abstract;
+    { the call that undoes the one that runs (main thread, from its Execute): the tool's name and its input
+      (copied), for Changes to put the change back; the base keeps nothing }
+    procedure AddUndo(const ToolName: string; Input: TJson); virtual;
+  end;
+
+  { a context that runs everything at once in the calling thread (the main thread): a call made outside
+    a session - Changes putting a change back, the self-test }
+  TAiDirectContext = class(TAiToolContext)
+  public
+    procedure RunInMainThread(Method: TThreadMethod); override;
+    function Cancelled: Boolean; override;
+    procedure Status(const Utf8: string); override;
   end;
 
   TAiTool = class
@@ -374,6 +431,22 @@ type
     function AsksFirst(Input: TJson): Boolean; virtual;
     { True: Execute is called in the main thread (the IDE's tools); False: in the worker thread }
     function RunsInMainThread: Boolean; virtual;
+    { the kind of a call that asks first, for "allow all of this kind" (the base: akEdit) }
+    function ApprovalKind(Input: TJson): TAiApprovalKind; virtual;
+    { the files (IDE strings) whose text the call changes and that a chat's checkpoints can put
+      back; the base: none. Called in the main thread before Execute }
+    procedure ChangedFiles(Input: TJson; Files: TStrings); virtual;
+    { the review of a chat's changes lists the call as a change that cannot be put back, when it
+      has no ChangedFiles; the base: a change (IsChange) of the kinds akEdit and akFiles }
+    function ListsChange(Input: TJson): Boolean; virtual;
+    { the call changes what a compile reads - code, forms, options, files of a project - so that the session's
+      check after a turn compiles the project; the base: ListsChange }
+    function ChangesCode(Input: TJson): Boolean; virtual;
+    { a call that succeeds without Problems has checked the code: it compiled it (the base: False) }
+    function ChecksCode: Boolean; virtual;
+    { the call only reads: it runs in Ask mode, where nothing may change; the base: no change, and not asked
+      first }
+    function ReadsOnly(Input: TJson): Boolean; virtual;
     { a short description of a call for the transcript ('Unit1.pas, lines 1-200') }
     function Summarize(Input: TJson): string; virtual;
     { describes the change for the approval; False with Res filled when the call cannot be done
@@ -396,18 +469,33 @@ type
     function IsChange: Boolean; override;
   end;
 
+  { the tools of a session: those the model gets (Count, Tools, Find) and hidden ones only the harness
+    calls (FindAny: the calls that put a change back) }
   TAiToolList = class
   private
     FTools: TObjectList;
+    FHidden: TObjectList;
     function GetTool(Index: Integer): TAiTool;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Add(Tool: TAiTool);
+    procedure AddHidden(Tool: TAiTool);
     function Count: Integer;
     function Find(const Name: string): TAiTool;
+    { a tool the model gets or a hidden one }
+    function FindAny(const Name: string): TAiTool;
+    { the tool Name (FindAny) run at once in the calling thread - the main thread - with the input InputJson, outside
+      a session (Changes putting a change back, the self-test): True when it did what it was asked; Text its result
+      or why it failed (an IDE string). Context nil: a TAiDirectContext }
+    function RunDirect(const Name, InputJson: string; Context: TAiToolContext; out Text: string): Boolean;
     property Tools[Index: Integer]: TAiTool read GetTool; default;
   end;
+
+{ an amount in US dollars as the harness writes it: two decimals after a point, whatever the locale's separator }
+function DollarText(Value: Double): string;
+{ an amount the user typed: a point or a comma, an optional leading $; False when it is not a number of 0 or more }
+function ParseDollars(const S: string; out Value: Double): Boolean;
 
 const
   { what a summary of the conversation keeps: the instructions of a request that summarizes it }
@@ -459,8 +547,13 @@ procedure AddUsage(var Total: TAiUsage; const U: TAiUsage);
   output }
 function UsageCost(const Usage: TAiUsage; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): Double;
 function StopReasonText(R: TAiStopReason): string;
+{ what "allow all" of a kind allows, for its button: 'edits', 'file changes' ... }
+function ApprovalKindText(K: TAiApprovalKind): string;
 { 'a|b|c' as lines }
 procedure SplitBars(const S: string; L: TStrings);
+{ the harness's folder of its files (the user's provider list, the chats): %LOCALAPPDATA%\D7AiHarness\, else
+  under %TEMP% }
+function HarnessDataFolder: string;
 
 implementation
 
@@ -654,6 +747,13 @@ begin
   Result := Names[R];
 end;
 
+function ApprovalKindText(K: TAiApprovalKind): string;
+const
+  Names: array[TAiApprovalKind] of string = ('edits', 'file changes', 'builds and runs', 'debugger steps');
+begin
+  Result := Names[K];
+end;
+
 { ---------------------------------------------------------------- TAiBlock }
 
 constructor TAiBlock.Create(AKind: TAiBlockKind);
@@ -694,6 +794,8 @@ begin
   Result.FIsError := FIsError;
   if FNative <> nil then Result.FNative := FNative.Clone;
   Result.FNativeOwner := FNativeOwner;
+  Result.FSummary := FSummary;
+  Result.FIsContext := FIsContext;
 end;
 
 { ---------------------------------------------------------------- TAiMessage }
@@ -733,6 +835,22 @@ begin
   Result.Id := CallId;
   Result.Text := SanitizeUtf8(Utf8);
   Result.IsError := IsError;
+end;
+
+function TAiMessage.AddImage(const Mime, Base64, Description: string): TAiBlock;
+begin
+  Result := Add(TAiBlock.Create(abImage));
+  Result.Name := Mime;
+  Result.Text := Base64;
+  Result.Summary := Description;
+end;
+
+procedure TAiMessage.DeleteFrom(Index: Integer);
+begin
+  if Index < 0 then Index := 0;
+  while FBlocks.Count > Index do FBlocks.Delete(FBlocks.Count - 1);
+  Cache := '';
+  CacheOwner := '';
 end;
 
 function TAiMessage.Count: Integer;
@@ -793,6 +911,12 @@ end;
 procedure TAiConversation.Clear;
 begin
   FMessages.Clear;
+end;
+
+procedure TAiConversation.Truncate(Index: Integer);
+begin
+  if Index < 0 then Index := 0;
+  while FMessages.Count > Index do FMessages.Delete(FMessages.Count - 1);
 end;
 
 function TAiConversation.Count: Integer;
@@ -1128,6 +1252,19 @@ begin
   if not FDefined then FBackendClass.ListProtocols(L);
 end;
 
+function TAiProvider.ModelSetting(Settings: TAiSettings): string;
+begin
+  Result := '';
+  if Settings <> nil then Result := Trim(Settings.ReadString(FId + '.Model', FDefaultModel));
+  if Result = '' then Result := FDefaultModel;
+end;
+
+function TAiProvider.EffortSetting(Settings: TAiSettings): string;
+begin
+  Result := FBackendClass.DefaultEffort;
+  if Settings <> nil then Result := Trim(Settings.ReadString(FId + '.Effort', Result));
+end;
+
 function TAiProvider.NewBackend(Settings: TAiSettings): TAiBackend;
 begin
   Result := FBackendClass.Create(Settings);
@@ -1144,6 +1281,9 @@ begin
   After := '';
   Notes := '';
   IsAction := False;
+  EditName := '';
+  EditText := '';
+  Edited := False;
 end;
 
 procedure TAiToolResult.Ok(const AText, ASummary: string);
@@ -1151,6 +1291,8 @@ begin
   Text := AText;
   Summary := ASummary;
   IsError := False;
+  Problems := False;
+  ImageData := '';
 end;
 
 procedure TAiToolResult.Fail(const AText: string);
@@ -1158,6 +1300,8 @@ begin
   Text := AText;
   Summary := AText;
   IsError := True;
+  Problems := False;
+  ImageData := '';
 end;
 
 { ---------------------------------------------------------------- TAiTool }
@@ -1185,6 +1329,35 @@ end;
 function TAiTool.RunsInMainThread: Boolean;
 begin
   Result := True;
+end;
+
+function TAiTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akEdit;
+end;
+
+procedure TAiTool.ChangedFiles(Input: TJson; Files: TStrings);
+begin
+end;
+
+function TAiTool.ListsChange(Input: TJson): Boolean;
+begin
+  Result := IsChange and (ApprovalKind(Input) in [akEdit, akFiles]);
+end;
+
+function TAiTool.ChangesCode(Input: TJson): Boolean;
+begin
+  Result := ListsChange(Input);
+end;
+
+function TAiTool.ChecksCode: Boolean;
+begin
+  Result := False;
+end;
+
+function TAiTool.ReadsOnly(Input: TJson): Boolean;
+begin
+  Result := not IsChange and not AsksFirst(Input);
 end;
 
 function TAiTool.Summarize(Input: TJson): string;
@@ -1342,23 +1515,120 @@ begin
   Result := TrimRightText(Result);
 end;
 
+{ ---------------------------------------------------------------- contexts }
+
+procedure TAiToolContext.AddUndo(const ToolName: string; Input: TJson);
+begin
+end;
+
+procedure TAiDirectContext.RunInMainThread(Method: TThreadMethod);
+begin
+  Method;
+end;
+
+function TAiDirectContext.Cancelled: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TAiDirectContext.Status(const Utf8: string);
+begin
+end;
+
 { ---------------------------------------------------------------- TAiToolList }
 
 constructor TAiToolList.Create;
 begin
   inherited Create;
   FTools := TObjectList.Create(True);
+  FHidden := TObjectList.Create(True);
 end;
 
 destructor TAiToolList.Destroy;
 begin
   FTools.Free;
+  FHidden.Free;
   inherited;
 end;
 
 procedure TAiToolList.Add(Tool: TAiTool);
 begin
   FTools.Add(Tool);
+end;
+
+procedure TAiToolList.AddHidden(Tool: TAiTool);
+begin
+  FHidden.Add(Tool);
+end;
+
+function TAiToolList.FindAny(const Name: string): TAiTool;
+var
+  I: Integer;
+begin
+  Result := Find(Name);
+  if Result <> nil then Exit;
+  for I := 0 to FHidden.Count - 1 do
+    if TAiTool(FHidden[I]).Name = Name then
+    begin
+      Result := TAiTool(FHidden[I]);
+      Exit;
+    end;
+end;
+
+function TAiToolList.RunDirect(const Name, InputJson: string; Context: TAiToolContext; out Text: string): Boolean;
+var
+  Tool: TAiTool;
+  Input: TJson;
+  Res: TAiToolResult;
+  Own: TAiToolContext;
+begin
+  Result := False;
+  Tool := FindAny(Name);
+  if Tool = nil then
+  begin
+    Text := 'no tool ' + Name;
+    Exit;
+  end;
+  Own := nil;
+  if Context = nil then
+  begin
+    Own := TAiDirectContext.Create;
+    Context := Own;
+  end;
+  Input := nil;
+  Res := TAiToolResult.Create;
+  try
+    try
+      Input := TJson.Parse(InputJson);
+      Tool.Execute(Context, Input, Res);
+      Text := Utf8ToIde(Res.Text);
+      Result := not Res.IsError;
+    except
+      on E: Exception do Text := E.ClassName + ': ' + E.Message + ' at ' + KitAddrInfo(ExceptAddr);
+    end;
+  finally
+    Own.Free;
+    Res.Free;
+    Input.Free;
+  end;
+end;
+
+{ ---------------------------------------------------------------- amounts }
+
+function DollarText(Value: Double): string;
+begin
+  Result := StringReplace(FormatFloat('0.00', Value), DecimalSeparator, '.', []);
+end;
+
+function ParseDollars(const S: string; out Value: Double): Boolean;
+var
+  T: string;
+  Code: Integer;
+begin
+  T := StringReplace(Trim(S), ',', '.', []);
+  if (T <> '') and (T[1] = '$') then Delete(T, 1, 1);
+  Val(T, Value, Code);
+  Result := (T <> '') and (Code = 0) and (Value >= 0);
 end;
 
 function TAiToolList.Count: Integer;
@@ -1382,6 +1652,13 @@ end;
 function TAiToolList.GetTool(Index: Integer): TAiTool;
 begin
   Result := TAiTool(FTools[Index]);
+end;
+
+function HarnessDataFolder: string;
+begin
+  Result := GetEnvironmentVariable('LOCALAPPDATA');
+  if Result = '' then Result := GetEnvironmentVariable('TEMP');
+  Result := IncludeTrailingPathDelimiter(Result) + 'D7AiHarness\';
 end;
 
 initialization

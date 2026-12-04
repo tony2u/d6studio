@@ -178,7 +178,8 @@ function ExtraIconRGBA(N: Integer): string;
 { the images for disabled commands (SdUI.UIDisabledImages), greyed as Visual Studio greys them }
 function DisabledIcons: HIMAGELIST;
 { an image after the command icons (an expert's, INTAServices.AddMasked): Bmp's 16 x 16 top left,
-  MaskColor transparent (clNone: none); greyed for the disabled images too. The image's index in
+  MaskColor transparent (clNone: none) - a 32-bit bitmap with an alpha channel by its straight alpha
+  instead, the mask colour not used; greyed for the disabled images too. The image's index in
   IconList (-1: no list). }
 function AddExtraIcon(Bmp: TBitmap; MaskColor: TColor): Integer;
 { adds the 32 x 32 image of a LargeIcons icon to List (32 x 32, 32 bits): its index, -1 when the
@@ -426,6 +427,34 @@ begin
   KeepExtraPixels(Pix);
 end;
 
+{ Bmp's 16 x 16 top left into Pix (256 pixels) as they are, when it has 32 bits and an alpha channel
+  - a pixel's alpha other than 0: its straight alpha (pixels of alpha 0 transparent, whatever their
+  colour). False, Pix undefined, for any other bitmap. }
+function BitmapAlphaPixels(Bmp: TBitmap; var Pix: TIconPixels): Boolean;
+var
+  X, Y: Integer;
+  Row: PCardinal;
+  P: Cardinal;
+begin
+  Result := False;
+  if Bmp.PixelFormat <> pf32bit then Exit;
+  for Y := 0 to 15 do
+  begin
+    if Y < Bmp.Height then Row := Bmp.ScanLine[Y] else Row := nil;
+    for X := 0 to 15 do
+    begin
+      if (Row <> nil) and (X < Bmp.Width) then
+      begin
+        P := Row^;
+        Inc(Row);
+      end
+      else P := 0;
+      if P shr 24 = 0 then P := 0 else Result := True;
+      Pix[Y * 16 + X] := P;
+    end;
+  end;
+end;
+
 function AddExtraIcon(Bmp: TBitmap; MaskColor: TColor): Integer;
 var
   Pix: TIconPixels;
@@ -440,16 +469,17 @@ begin
   { the colour's RGB alone: a mask colour may carry Windows' palette-relative flag in its top
     byte ($02FF00FF), which the bitmap's pixels never have }
   Mask := ColorToRGB(MaskColor) and $FFFFFF;
-  for Y := 0 to 15 do
-    for X := 0 to 15 do
-    begin
-      if (X < Bmp.Width) and (Y < Bmp.Height) then C := ColorToRGB(Bmp.Canvas.Pixels[X, Y]) and $FFFFFF
-      else C := Mask;
-      if (MaskColor <> clNone) and (C = Mask) then Pix[Y * 16 + X] := 0
-      else
-        Pix[Y * 16 + X] := $FF000000 or Cardinal(GetRValue(C)) shl 16 or Cardinal(GetGValue(C)) shl 8 or
-          Cardinal(GetBValue(C));
-    end;
+  if not BitmapAlphaPixels(Bmp, Pix) then
+    for Y := 0 to 15 do
+      for X := 0 to 15 do
+      begin
+        if (X < Bmp.Width) and (Y < Bmp.Height) then C := ColorToRGB(Bmp.Canvas.Pixels[X, Y]) and $FFFFFF
+        else C := Mask;
+        if (MaskColor <> clNone) and (C = Mask) then Pix[Y * 16 + X] := 0
+        else
+          Pix[Y * 16 + X] := $FF000000 or Cardinal(GetRValue(C)) shl 16 or Cardinal(GetGValue(C)) shl 8 or
+            Cardinal(GetBValue(C));
+      end;
   KeepExtraPixels(Pix);                     // the disabled list, if made, ends with it too
   AppendPixels(IconList.Handle, Pix);
   Result := ImageList_GetImageCount(IconList.Handle) - 1;

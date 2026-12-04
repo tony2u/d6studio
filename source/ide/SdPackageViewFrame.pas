@@ -126,6 +126,8 @@ var
   I: Integer;
   N: TTreeNode;
   Place: TUITreePlace;
+  ByName: TStringList;
+  U: TProjectUnit;
 
   { the images are the Project Manager's tree images, as a package's nodes there have them }
   function Folder(const Text: string): TTreeNode;
@@ -139,31 +141,41 @@ begin
   { the same package again keeps its place; another one starts at the top }
   if P = FProject then Place := UISaveTreePlace(Tree);
   FProject := P;
+  { the units and the required packages by name, as the Project Manager lists them (the package
+    keeps the order of its contains / requires clause) }
+  ByName := TStringList.Create;
   Tree.Items.BeginUpdate;
   try
+    ByName.Sorted := True;
+    ByName.Duplicates := dupAccept;
     Tree.Items.Clear;
     FContains := nil;
     FRequires := nil;
     FReqPaths.Clear;
     if P = nil then Exit;
     FContains := Folder('Contains');
-    for I := 0 to P.UnitCount - 1 do
+    for I := 0 to P.UnitCount - 1 do ByName.AddObject(ExtractFileName(P.Units[I].FileName), P.Units[I]);
+    for I := 0 to ByName.Count - 1 do
     begin
-      N := Tree.Items.AddChild(FContains, ExtractFileName(P.Units[I].FileName));
-      SetTreeIcon(N, UnitIcons[P.Units[I].HasForm]);
-      N.Data := P.Units[I];
+      U := TProjectUnit(ByName.Objects[I]);
+      N := Tree.Items.AddChild(FContains, ByName[I]);
+      SetTreeIcon(N, UnitIcons[U.HasForm]);
+      N.Data := U;
     end;
     FRequires := Folder('Requires');
-    for I := 0 to P.Requires.Count - 1 do
+    ByName.Clear;
+    ByName.AddStrings(P.Requires);
+    for I := 0 to ByName.Count - 1 do
     begin
-      N := Tree.Items.AddChild(FRequires, P.Requires[I] + '.dcp');
+      N := Tree.Items.AddChild(FRequires, ByName[I] + '.dcp');
       SetTreeIcon(N, iiPmSource);
-      FReqPaths.Add(P.FindDcp(P.Requires[I]));
+      FReqPaths.Add(P.FindDcp(ByName[I]));
     end;
     FContains.Expand(False);
     FRequires.Expand(False);
   finally
     Tree.Items.EndUpdate;
+    ByName.Free;
   end;
   if P <> nil then UIRestoreTreePlace(Tree, Place);   // not the bottom, where the Expands scrolled to
 end;

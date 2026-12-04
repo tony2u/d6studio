@@ -20,7 +20,9 @@ The model backend is abstract (`TAiBackend`). The backends:
    `brcc32 AiIcons.rc` in the package's folder first.
 2. D6 Studio's Setup does this already: it installs `AiHarness.bpl` into Delphi 6's `Projects\Bpl` and lists
    it in `D6Studio.ini`, where D6 Studio loads it.
-3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows.
+3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows. In D7
+   Studio a button at the end of the tool bar, after a separator, opens it too (not in Delphi 6's IDE, which
+   saves its tool bars' buttons and would show it blank at its next start).
 4. **Settings...** in the window. **Provider** chooses the backend (so does the box at the right end
    of the window's tool bar); each provider keeps its own values:
    - **Model**: chosen from the provider's list, or typed (a custom endpoint has no list).
@@ -31,6 +33,10 @@ The model backend is abstract (`TAiBackend`). The backends:
    - **Tool rounds per message**: 60, for all providers.
    - **Summarize at**: the prompt's size that sets a summary off. 0 means never; the minimum is the
      provider's (see "Long chats are summarized" below).
+   - **Cost limit per chat (US$)**: the rough cost at which a chat stops before its next request; 0, the
+     default, means no limit. For all providers; one whose prices are unknown has none.
+   - **Compile the project after the assistant changed code**: on by default (see "A turn that changed
+     code ends with a compile" below).
    - **Base URL**: the server's address. Left as it is, it is the provider's own. Point it at a proxy,
      another port, or Ollama's cloud (`https://ollama.com/v1`).
    - **Protocol**: the custom endpoint's choice, Chat Completions (default) or Responses. The other
@@ -159,6 +165,31 @@ The format (`"format": 1`; a list of another format is not read):
   missing (an API key). The choice is saved, as Settings' Provider. The text cannot be clicked while
   the assistant works; a provider chosen in Settings meanwhile is taken at the next message.
 - Type a message. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. There is no Send button.
+- **Slash commands.** A message that begins with `/name` sends the command's prompt, with what follows the
+  name as its arguments. Typing `/` lists the commands under the box (Up / Down, Enter takes one, Esc closes
+  the list). Built in: `/explain`, `/fix`, `/review`, `/document`, `/tests` (the selection, else the routine at
+  the cursor) and `/fix-errors` (compile the active project and fix its errors). Commands of your own are
+  Markdown files whose name is the command's: the project's in `.d7ai\commands\` of its folder and of every
+  folder above it, yours in `%LOCALAPPDATA%\D7AiHarness\Commands\`. A later one of a name takes the place of
+  an earlier: built in, yours, the outermost folder's ... the project's own folder's. A file may begin with a
+  front matter between two lines `---` whose `description:` the list shows (else its first line);
+  `` in the prompt is replaced by the arguments, which otherwise follow it. The prompt goes with
+  the message in a `<command>` block (`AiCommands`).
+- **Files named with @.** `@Unit1.pas` sends the file with the message, read as `read_file` reads it (its
+  first 2000 lines, 256 KB for all the files of a message), so that the model needs no tool for it. Typing `@`
+  lists the active project's files and those open in the editor, those whose name begins with what is typed
+  first; a file of another name is named by its path (relative: against the project's folder), punctuation
+  after the name is no part of it. A path with white space goes in double quotes, `@"My Notes\todo.txt"` -
+  the list and a file dropped on the box write it so (`MentionWord`). The transcript says which files went with
+  the message.
+- **Ask mode** (the eye on the tool bar; the status line says `Ask mode`): only the tools that read run - a
+  call of another goes back to the model unrun, and each message tells it so - and the assistant explains,
+  answers and plans. **Go Ahead** leaves Ask mode and sends "Go ahead: carry out what you proposed." A saved
+  chat keeps its mode.
+- **From the IDE's menus.** The code editor's local menu has an **AI Assistant** submenu in every edit window:
+  *Explain*, *Fix*, *Review*, *Document* and *Write Tests* send the built-in commands, *Ask About the
+  Selection* shows the window. The Messages view's local menu has **Fix with AI Assistant**, as the tool bar's
+  **Fix Compile Errors** does: the command `/fix-errors`.
 - Each message carries the IDE's state at that moment: the active project, the file in the code
   editor with the cursor's line and column, and the selected text. So "this", "here" and "the
   selection" mean what you see.
@@ -194,8 +225,14 @@ The format (`"format": 1`; a list of another format is not read):
   removes or replaces. For an action - a build, a run, a step of the debugger, closing the projects
   - it shows what the action does and on what. Then you choose:
   - **Allow**;
-  - **Allow all in this chat**;
+  - **Allow all** of its kind, for the rest of the chat: edits (text, forms, options, saves), file
+    changes (new projects and modules, removing, deleting, renaming, closing), builds and runs, or
+    debugger steps. The button names the kind, and the transcript says what is allowed from then on;
   - **Deny**, optionally with a reason that goes to the assistant.
+
+  **Edit Text** (for an edit, an insert or a new file) shows the text the assistant proposes in a box
+  where you can change it; Allow then makes the change with your text, and the assistant is told
+  what was applied. **Show Changes** goes back to the lines.
 
   Reading and searching never ask, nor do opening a project, the debugger's state, breakpoints,
   pausing the program and an evaluation that calls no code in it.
@@ -203,9 +240,45 @@ The format (`"format": 1`; a list of another format is not read):
   is saved unless you allow `save_files`. When its work is done and compiles, the assistant saves the
   files it changed itself (you approve it) rather than leaving *File | Save All* to you: it leaves
   you only what its tools cannot do.
+- **Changes...** (the tool bar, the transcript's menu) reviews the files the assistant changed in this
+  chat: from its start, or from one of your messages on (**Show**). For the file chosen it shows its
+  text before those changes against its text now, the lines that differ with three around them.
+  **Revert File** puts it back as it was, **Revert All** every file shown: an existing file's editor
+  buffer gets its old text (Edit | Undo takes it back), a file the assistant made is taken out of
+  the project and deleted to the Recycle Bin, a file deleted since is made again in the encoding it
+  had. The assistant is told with your next message - the chat keeps the note, so it is told after
+  the chat is opened again too. A form's changes and project options are listed after the files and put back
+  too - **Revert Change**, and Revert All before the files -: each such call keeps the call that undoes it (the
+  old value, the component added deleted, a component deleted made again from its form text with its
+  handlers). Changes that cannot be put back this way - a project made or closed, a unit renamed - are listed
+  to be undone in the IDE.
+- **A turn that changed code ends with a compile** (Settings' check box, on by default). When the model ends
+  its turn after a change of code - text, forms, options, files of a project; not a save or closing projects -
+  and no compile, build or run succeeded since, the harness runs `compile_project` itself, shown as the
+  model's calls are. Its errors go to the model in a user message of their own (`<build_check>`), and the
+  turn goes on; an answer without changes after it is not checked again, and after three checks the harness
+  stops checking that turn. Not in Ask mode.
+- **The cost limit**: before each request the chat's rough cost is weighed against Settings' *Cost limit per
+  chat*; once reached, the turn stops and says so, and **Continue** lets the chat cost as much again.
+- **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert) or a picture file dropped on it
+  (PNG, JPEG, GIF, BMP) goes with the next message, for a model that sees pictures; another file dropped on
+  the box is named with `@`. Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
+  through GDI+). `form_screenshot` gives the model a picture of the designed form.
+- **Edit and Resend** (the transcript's menu) lists your messages; the one you choose goes back into the input
+  box and a new chat goes on from before it - its pictures attached again; the files, forms and project
+  options the assistant changed from it on are put back if you want, else the assistant is told that they stay.
+  A message written after a turn that stopped in the middle (Stop, the pause after the tool rounds, the cost
+  limit, an error) shares the message of the tool results before it: only your part of it goes, the results
+  stay. **Fork Chat** goes on in a copy of the whole chat. The chat as it was stays in Chats.
+- **Every chat is saved** after each answer, in `%LOCALAPPDATA%\D7AiHarness\Chats` (the
+  conversation as the provider sent it, and the files' texts for Changes). **Chats** lists the saved
+  ones, the newest first, with their project and date: choose one and it goes on where it was - its
+  transcript drawn again, the next message with the whole conversation, to the provider of the
+  settings. **Delete This Chat** deletes the one shown and starts a new one; **Open Chats Folder**
+  shows the folder.
 - **Stop**, or **Esc** in the window (the input box, the transcript, Send), ends the assistant's
-  work. **Continue** sends the conversation again after an error, a stop, a declined answer or the
-  tool-round limit. **New Chat** starts over.
+  work. **Continue** sends the conversation again after an error, a stop, a declined answer, the
+  tool-round limit or the cost limit. **New Chat** starts over.
 - The status line shows the effort the next message goes with (`effort high`: the provider's *Effort*
   in Settings; nothing for a provider without levels) and counts the tokens of the chat (`1,800 in, 110
   out, 2,400 cached`). It also shows
@@ -238,7 +311,7 @@ The format (`"format": 1`; a list of another format is not read):
 | `get_ide_state` | The project group, active project, open files (unsaved ones marked), the code editor's file, cursor and selection, the form shown | no |
 | `list_project_files` | The files of a project, units with their forms | no |
 | `read_file` | A text file with line numbers, in parts of up to 2000 lines; an open file from its editor buffer | no |
-| `search_code` | Plain-text search in the project, the group, the open files or a folder | no |
+| `search_code` | Search in the project, the group, the open files or a folder: plain text, or a regular expression line by line (`regex`) | no |
 | `list_folder` | The files and subfolders of a folder | no |
 | `open_file` | Shows a file at a line in the code editor | no |
 | `edit_file` | Replaces text that occurs once (or every occurrence) in the editor buffer | yes |
@@ -262,11 +335,36 @@ The format (`"format": 1`; a list of another format is not read):
 | `rename_file` | Renames a unit as Save As does - its name, its form, the projects' uses clauses - and deletes the old files; any other file on disk | yes |
 | `form_list_components` | A form's components as a tree, with positions and captions | no |
 | `form_get_properties` | A component's published properties and values, nested objects too | no |
-| `form_set_property` | Sets a property as the Object Inspector does (`Font.Style = [fsBold]`) | yes |
+| `form_screenshot` | A picture of the designed form (its client area with its controls), for a model that sees pictures | no |
+| `form_set_property` | Sets a property as the Object Inspector does (`Font.Style = [fsBold]`); an event's value is its handler, which the designer makes in the unit when it has none (`OnClick = Button1Click`), '' takes it away | yes |
 | `form_add_component` | Adds a component of a registered class, with a parent, bounds and properties | yes |
 | `form_delete_component` | Deletes a component | yes |
 | `get_settings` | A project's options (Project \| Options), the IDE's environment options (Delphi's folder, library and browsing paths, package output, compiling, the designer, code insight) and the code editor's (block indent, tabs, right margin, font); or the options named; or every option the IDE lists | no |
 | `set_project_option` | Sets one option of a project: a number (a switch 1 on, 0 off), True / False, or text | yes |
+| `git_status` | The branch and the changed, staged and untracked files of the active project's Git repository | no |
+| `git_diff` | A unified diff: the work tree's changes, the staged ones, a commit's, or the work tree against a revision; `stat` for the counts | no |
+| `git_log` | The commits, newest first, of a file or folder or a revision range | no |
+
+**In D6 Studio** five more tools use D6 Studio's own services (`IKitStudioServices`, below); Delphi 6's IDE has none, and they
+are left out there. A place is a file, a line and the name on it (`occurrence` when the line has it more than once).
+
+| Tool | What it does | Asks first |
+|---|---|---|
+| `find_declaration` | Where a name is declared, as Find Declaration does, with the declaration | no |
+| `find_references` | Every place of a symbol in the group, the packages beside it and the open files, by code insight | no |
+| `get_diagnostics` | Error Insight's errors - and, without errors, the inspections' warnings and the unused code's hints, as Editor Options turn them on - of a unit's, program's or package's text, without a compile | no |
+| `rename_symbol` | D6 Studio's Rename: the rename planned and shown in the Refactorings view, where you apply it or not | no (you apply it there; not in Ask mode) |
+| `run_tests` | The DUnit tests of a test project, or one class or test (by its name, or as the results name it, after its unit), run in the Test Explorer, each one's result - those that did not run too, with the Test Explorer's own summary | yes |
+
+**A tool's result is cut** when the results of one round of tools would take more than a quarter of
+the model's context window (of 100,000 tokens when it is not known): at a line, with a note that
+tells the model how to ask for less (`read_file` with `offset` and `limit`, `search_code` with
+`max_results` or a narrower scope). The transcript marks such a result `(cut)`.
+
+**Regular expressions** (`search_code` with `regex`) are the harness's own, as Delphi 6 has none: `.`,
+classes `[a-z]` and `[^...]`, `\d \w \s` and their negations, `\b \B`, `^` and `$` (the line's ends),
+groups `( )` and `(?: )`, `|`, and `* + ? {n} {n,} {n,m}` (also lazy). No backreferences, no
+lookarounds. A line is matched in time proportional to its length (no backtracking).
 
 `compile_project` never touches the project's own output. Everything goes to
 `%TEMP%\D6AiHarness\<project>-<hash>\`. The compile works like this:
@@ -276,6 +374,10 @@ The format (`"format": 1`; a list of another format is not read):
   them as they are (a BOM, UTF-16).
 - **Options.** The project's `.cfg` supplies the options. In front of its paths go the project's
   folder and the copied units' own folders; after them, the IDE's library path.
+- **Run-time packages.** When the project builds with them (`-LU` in its `.cfg`), copies of their
+  `.dcp` files come first on the paths, in the scratch folder's `dcp\`: Delphi 6's IDE holds the
+  packages it compiled with open for writing, and dcc32 could not open the originals. A copy is made
+  again when its package changes.
 - **Make.** It is a make (`-M`), as in the IDE. Before each compile, the `.dcu` of every unit copied,
   this time or the last time, is deleted, so changes that were undone never linger.
 - **Paths.** dcc32 reads the system code page. Paths with other characters reach it in their short
@@ -308,8 +410,10 @@ projects.
 | `AiText` | UTF-8 and code page conversions, files with their encodings, lines, Base64, DPAPI (`..\kit\KitText.inc`) |
 | `AiJson` | JSON: a document tree, a parser and a writer (UTF-8, number literals kept) |
 | `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread; the proxy of the environment variables, Windows or netsh, its login), a parser of server-sent events |
-| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first), `TAiSettings` |
-| `AiAgent` | `TAiSession`, the agent loop in a worker thread |
+| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first, `ApprovalKind`: what Allow all allows, `ChangedFiles`: the files Changes can put back), `TAiSettings` |
+| `AiAgent` | `TAiSession`, the agent loop in a worker thread: approvals by kind, the user's own text, the checkpoints of the files changed, the cap on a round's results, Ask mode (`ReadOnly`: `TAiTool.ReadsOnly`), the compile after a turn's changes (`CheckCode`: `TAiTool.ChangesCode`, `ChecksCode`, `TAiToolResult.Problems`), the cost limit |
+| `AiChats` | The checkpoints of a chat's changes (each file's text before a turn's first change and after its last), the chats on disk (JSON, with an index), the conversation as JSON, the line diff of the review |
+| `AiRegex` | The regular expressions of `search_code`: a parser, a Thompson automaton, a Pike machine |
 | `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information |
 | `AiClaude` | The Claude backend |
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
@@ -317,13 +421,17 @@ projects.
 | `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 6's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
 | `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
-| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools` | The tools |
-| `AiPrompt` | The system prompt and the IDE's state sent with each message |
+| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiGitTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`) |
+| `AiStudioTools` | The tools of D6 Studio's own services, which the kit's `KitStudio.inc` declares (`IKitStudioServices`: `Supports(BorlandIDEServices, ...)`; D6 Studio's `SdOtaStudio` answers it) |
+| `AiImages` | Pictures for the models: a control painted, a bitmap or a picture file as PNG in Base64, no larger than the models take (GDI+) |
+| `AiPrompt` | The system prompt and the IDE's state sent with each message, with the prompt of its slash command and the files it names with @ |
+| `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded |
+| `AiCompletion` | The input box's list of commands and files while `/` or `@` is typed |
 | `AiHost` | The settings (registry) and the sessions made from them |
-| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg` | The window and the dialogs |
+| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`) |
 | `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
 | `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in |
-| `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop |
+| `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop, the AI Assistant submenu of the code editor's local menu and Fix with AI Assistant in the Messages view's (the kit's `TKitLocalMenu`) |
 | `AiSelfTest` | The self-test in the IDE (on the kit's `TKitSelfTest`) |
 | `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D6 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |
 
@@ -510,15 +618,30 @@ And, where the server differs, it overrides:
 
 ## In Delphi 6's own IDE
 
-The harness works in Delphi 6's own IDE as well as in D6 Studio (checked on 2026-11-24). Builds from
-before that day do not work there: files open in the editor read as empty (`read_file`,
-`edit_file`, `search_code` and `compile_project` go wrong), and the tool bar shows only New
-Chat, Stop and Continue. If you use an older `AiHarness.bpl` in Delphi 6, build and install it
+The harness works in Delphi 6's own IDE as well as in D6 Studio, with the same tools (checked on
+2026-12-03) but those of D6 Studio's own services (find_declaration, find_references, get_diagnostics, rename_symbol,
+run_tests). It compiles against Delphi 6's own units alone, and what differs there:
+- Delphi 6 says *Cannot find resource file ... Recreated.* when `add_project_resource` saves a project
+  whose `.res` is not there yet, and writes the `.res`; its Project Manager's Remove asks once more.
+  Answer them as usual: the tool goes on.
+- `debug_breakpoint` sets and takes out a breakpoint with the editor's *Toggle Breakpoint* there, the
+  file shown at the line: Delphi 6's Tools API cannot set one while no program runs, nor take one out.
+- `compile_project` compiles with copies of the run-time packages' `.dcp` files (above): once
+  Delphi 6's IDE has compiled with them, it keeps the originals open.
+
+Builds from before 2026-11-24 do not work there: files open in the editor read as empty
+(`read_file`, `edit_file`, `search_code` and `compile_project` go wrong), and the tool bar shows only
+New Chat, Stop and Continue. If you use an older `AiHarness.bpl` in Delphi 6, build and install it
 again.
 
 ## Limits
 
-- Event handlers are not set by the form tools: they need code in the unit.
+- A handler the designer makes has an empty body: the model writes it with `edit_file`.
+- The git tools read the disk: unsaved changes in the editor are not in what they show. They run the
+  `git.exe` the Git expert uses (its setting, else the PATH, else Git for Windows' folder); an argument the
+  model gives that begins with `-` is refused.
+- A component made again by Changes gets its properties, the controls inside it and its handlers back, not
+  what other components referred to it (another's `FocusControl`, `PopupMenu` ...).
 - `set_project_option` sets numbers, flags and text; not the version information's keys (a list).
   The IDE writes the project's options files: D6 Studio at once, Delphi 6 when the project is saved
   (File | Save All). `compile_project` reads the project's `.cfg`, so in Delphi 6 a changed option
@@ -537,8 +660,8 @@ again.
   in the program); it reads fields and variables at once.
 - `remove_from_project` goes through the IDE's Remove, which asks once more, as Delphi 6's does.
   `rename_file` does not change the uses clauses of other units that name the unit.
-- `search_code` searches plain text, not regular expressions.
-- The transcript is plain text: Markdown is not rendered. Conversations are not saved.
+- Changes puts back text files, a form's changes and project options. Projects made or closed and renamed
+  units are listed, to be undone in the IDE; a file put back is not saved.
 - A chat is summarized only by models that can do it, at the prompt size set. A single request
   larger than the window (a huge tool result) still fails; New Chat starts over. A summary keeps
   what its instructions name, not every detail.
@@ -551,7 +674,7 @@ again.
 - A local server cuts what does not fit the context it gave the model (see "Local servers need a
   large context").
 - A tool runs in the IDE's main thread at its next chance, also inside the IDE's own nested message
-  loops (a dialog, a compile in progress). After Allow all in this chat, no dialog stands between
+  loops (a dialog, a compile in progress). After Allow all of a kind, no dialog stands between
   the call and the change.
 - In Delphi 6's IDE, which works in the system code page, characters that the code page lacks become
   `?`. D6 Studio, which works in UTF-8, keeps them.

@@ -239,7 +239,7 @@ end;
 
 procedure TGitHistoryView.UpdateScope;
 begin
-  if FPath <> '' then FScopeText := Utf8ToIde(PathName(FPath)) + GitDot + 'file'
+  if FPath <> '' then FScopeText := Utf8ToIde(PathName(FPath)) + KitDot + 'file'
   else if FAll then FScopeText := 'All branches'
   else if GitHostInstance.Status.Branch <> '' then FScopeText := Utf8ToIde(GitHostInstance.Status.Branch)
   else FScopeText := 'HEAD';

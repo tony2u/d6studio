@@ -23,6 +23,11 @@ unit AiCompile;
                         include, resource and object paths, then the .cfg's own, then the IDE's
                         library path (Delphi 7 writes the .cfg without it); the output folders
                         replaced;
+    dcp\                copies of the .dcp files of the run-time packages the .cfg builds with
+                        (-LU), first on the paths: Delphi 7's IDE holds the packages it compiled
+                        with open for writing, and dcc32, which opens a .dcp denying writes, then
+                        reports "Required package ... not found" for the original. A copy is
+                        refreshed when its package's time or size changes;
     out\, dcu\          what the compiler writes.
   It makes the project (-M) like the IDE: units whose .dcu is up to date are not compiled again.
   The .dcu of every unit copied, this time or the last time, is deleted first, so that one
@@ -44,7 +49,7 @@ unit AiCompile;
 interface
 
 uses
-  ToolsAPI, AiCore;
+  ToolsAPI, AiJson, AiCore;
 
 procedure AddCompileTools(List: TAiToolList);
 
@@ -52,16 +57,20 @@ procedure AddCompileTools(List: TAiToolList);
   as Project | Compile and Project | Build do; True when it succeeded. Output: the file the build
   writes; Note: what became of it. Main thread. }
 function BuildInIde(P: IOTAProject; Full: Boolean; out Output, Note: string): Boolean;
+{ the project of a tool's input member 'project' that the IDE can build now - none runs under the debugger
+  (Debugging: what to say then); False with Problem (UTF-8). Main thread. }
+function BuildableProject(Input: TJson; const Debugging: string; out P: IOTAProject; out Problem: string): Boolean;
 
 implementation
 
 uses
-  Windows, SysUtils, Classes, AiJson, AiText, AiIde, AiCompileCore, AiProcess;
+  Windows, SysUtils, Classes, AiText, AiIde, AiCompileCore, AiProcess;
 
 const
   GroupName = 'AI Harness';
   MaxListed = 100;
   MirroredList = 'mirrored.txt';
+  CompileTimeout = 10 * 60;    // seconds dcc32 may take
 
 type
   TCompileTool = class(TAiTool)
@@ -73,6 +82,7 @@ type
     FDir: string;              // the project's folder
     FRunDir: string;           // the same as dcc32 names it
     FProjFile: string;
+    FOther: Boolean;          // FProjFile is not the active project (IsOtherProject)
     FScratch: string;
     FCompileFile: string;
     FMap: TStringList;         // original=scratch copy (IDE strings)
@@ -82,6 +92,7 @@ type
     FIncluded: Integer;
     FOutput: string;
     FExitCode: Integer;
+    FEnded: TKitRunEnd;
     FResultText: string;
     FSummary: string;
     procedure Mirror(const F, Text: string; FE: IOTAFormEditor);
@@ -96,6 +107,7 @@ type
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
     function RunsInMainThread: Boolean; override;
+    function ChecksCode: Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
@@ -111,6 +123,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function IsChange: Boolean; override;
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -202,23 +215,29 @@ end;
 { each folder of a ';' list (an IDE string) in the compiler's form and code page }
 function CompilerList(const Dirs: string): string;
 var
-  P, Q: Integer;
-  D: string;
+  L: TStringList;
+  I: Integer;
 begin
   Result := '';
-  P := 1;
-  while P <= Length(Dirs) do
-  begin
-    Q := P;
-    while (Q <= Length(Dirs)) and (Dirs[Q] <> ';') do Inc(Q);
-    D := Trim(Copy(Dirs, P, Q - P));
-    if D <> '' then
+  L := TStringList.Create;
+  try
+    KitSplitList(Dirs, L);
+    for I := 0 to L.Count - 1 do
     begin
       if Result <> '' then Result := Result + ';';
-      Result := Result + CompilerText(NoSlash(D));
+      Result := Result + CompilerText(NoSlash(L[I]));
     end;
-    P := Q + 1;
+  finally
+    L.Free;
   end;
+end;
+
+{ a path of the system code page (a unit's in the project file) in the one form CompilerText gives every
+  path - its long names made short where it has characters beyond ASCII -, so that two spellings of one
+  file compare equal }
+function CompilerForm(const SysPath: string): string;
+begin
+  Result := CompilerText(LongPath(SystemToIde(SysPath)));
 end;
 
 { the project's .cfg for the scratch build: Front (the project's folder and the copied units'
@@ -295,23 +314,22 @@ end;
 function HasBom(const FileName: string): Boolean;
 var
   F: TFileStream;
-  B: array[0..2] of Byte;
-  N: Integer;
+  Head: string;
+  Enc: TKitFileEncoding;
 begin
   Result := False;
   try
     F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
     try
-      FillChar(B, SizeOf(B), 0);
-      N := F.Read(B, 3);
+      SetLength(Head, 3);
+      SetLength(Head, F.Read(Head[1], 3));
     finally
       F.Free;
     end;
   except
     Exit;
   end;
-  Result := ((N >= 3) and (B[0] = $EF) and (B[1] = $BB) and (B[2] = $BF)) or
-    ((N >= 2) and (((B[0] = $FF) and (B[1] = $FE)) or ((B[0] = $FE) and (B[1] = $FF))));
+  Result := KitBomEncoding(Head, Enc);
 end;
 
 { a file's text in the system code page, the encoding it has on disk converted }
@@ -373,25 +391,32 @@ begin
   Result := False;
 end;
 
+function TCompileTool.ChecksCode: Boolean;
+begin
+  Result := True;
+end;
+
 procedure TCompileTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
 begin
   FInput := Input;
   FProblem := '';
   Context.RunInMainThread(Prepare);
+  Res.OtherProject := FOther;
   if FProblem <> '' then
   begin
     Res.Fail(FProblem);
     Exit;
   end;
   Context.Status('Compiling ' + IdeToUtf8(ExtractFileName(FProjFile)) + ' ...');
-  FExitCode := RunConsole(FCmd, FRunDir, FOutput, 10 * 60 * 1000, Context.Cancelled);
-  if Context.Cancelled then
+  FExitCode := RunConsole(FCmd, FRunDir, FOutput, CompileTimeout * 1000, Context.Cancelled, FEnded);
+  if Context.Cancelled or (FEnded = reCancelled) then
   begin
     Res.Fail('The compile was stopped.');
     Exit;
   end;
   Context.RunInMainThread(Report);
   Res.Ok(FResultText, FSummary);
+  Res.Problems := FExitCode <> 0;
 end;
 
 { a scratch copy of the unit F with Text (the system code page) and its form: the designer's
@@ -409,6 +434,102 @@ begin
   if Dfm <> '' then WriteFileBytes(ChangeFileExt(Copy_, '.dfm'), Dfm)
   else if FileExists(Form) then CopyFile(PChar(Form), PChar(ChangeFileExt(Copy_, '.dfm')), False);
   FMap.Add(F + '=' + Copy_);
+end;
+
+{ the run-time packages a .cfg builds with: the names of its -LU option, ';' between them ('' none) }
+function CfgPackages(const CfgFile: string): string;
+var
+  L: TStringList;
+  I: Integer;
+  S: string;
+begin
+  Result := '';
+  if not FileExists(CfgFile) then Exit;
+  L := TStringList.Create;
+  try
+    L.Text := ReadFileBytes(CfgFile);
+    for I := 0 to L.Count - 1 do
+    begin
+      S := Trim(L[I]);
+      if UpperCase(Copy(S, 1, 3)) = '-LU' then Result := StringReplace(Copy(S, 4, MaxInt), '"', '', [rfReplaceAll]);
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+{ Src copied to Dst, Src opened sharing reading and writing (an IDE may hold it open for writing),
+  Dst given Src's time }
+procedure CopyShared(const Src, Dst: string);
+var
+  S, D: TFileStream;
+  Age: Integer;
+begin
+  Age := FileAge(Src);
+  S := TFileStream.Create(Src, fmOpenRead or fmShareDenyNone);
+  try
+    D := TFileStream.Create(Dst, fmCreate);
+    try
+      D.CopyFrom(S, 0);
+      if Age <> -1 then FileSetDate(D.Handle, Age);
+    finally
+      D.Free;
+    end;
+  finally
+    S.Free;
+  end;
+end;
+
+function FileSizeOf(const F: string): Int64;
+var
+  SR: TSearchRec;
+begin
+  Result := -1;
+  if FindFirst(F, faAnyFile, SR) = 0 then
+  begin
+    Result := SR.Size;
+    FindClose(SR);
+  end;
+end;
+
+{ Folder given a copy of the .dcp of each package of Packages (';' between them), the first found along
+  Dirs (';' between them): one there already stays while its package's time and size are the same.
+  True when Folder holds one }
+function CopyPackages(const Packages, Dirs, Folder: string): Boolean;
+var
+  Names, Paths: TStringList;
+  I, K: Integer;
+  Src, Dst: string;
+begin
+  Result := False;
+  Names := TStringList.Create;
+  Paths := TStringList.Create;
+  try
+    KitSplitList(Packages, Names);
+    KitSplitList(Dirs, Paths);
+    for I := 0 to Names.Count - 1 do
+    begin
+      for K := 0 to Paths.Count - 1 do
+      begin
+        Src := IncludeTrailingPathDelimiter(Paths[K]) + Names[I] + '.dcp';
+        if not FileExists(Src) then Continue;
+        ForceDirectories(Folder);
+        Dst := Folder + Names[I] + '.dcp';
+        try
+          if not FileExists(Dst) or (FileAge(Dst) <> FileAge(Src)) or (FileSizeOf(Dst) <> FileSizeOf(Src)) then
+            CopyShared(Src, Dst);
+          Result := True;
+        except
+          { not read: dcc32 is left to the original, and says so }
+          DeleteFile(Dst);
+        end;
+        Break;
+      end;
+    end;
+  finally
+    Paths.Free;
+    Names.Free;
+  end;
 end;
 
 { main thread: the scratch folder, the copies, the command line }
@@ -442,6 +563,7 @@ begin
       Exit;
     end;
   end;
+  FOther := IsOtherProject(FProjFile);
   Ext := LowerCase(ExtractFileExt(FProjFile));
   if (Ext <> '.dpr') and (Ext <> '.dpk') then
   begin
@@ -470,7 +592,7 @@ begin
   Gone := TStringList.Create;
   try
     { the units the project file names, as dcc32 will look for them }
-    RewriteUnitPaths(ProjText, SysDir, '', Units);
+    RewriteUnitPaths(ProjText, SysDir, '', Units, CompilerForm);
     for I := 0 to Units.Count - 1 do Units[I] := LongPath(SystemToIde(Units[I]));
     { the open units with unsaved changes (text or form) }
     OpenFiles(Open);
@@ -502,7 +624,7 @@ begin
         Front := Front + ';' + CompilerText(NoSlash(ExtractFilePath(F)));
     end;
     FCompileFile := FScratch + 'src\' + ExtractFileName(FProjFile);
-    WriteFileBytes(FCompileFile, RewriteUnitPaths(ProjText, SysDir, SysMap.Text, FFound));
+    WriteFileBytes(FCompileFile, RewriteUnitPaths(ProjText, SysDir, SysMap.Text, FFound, CompilerForm));
     for I := 0 to FMap.Count - 1 do
       if FFound.IndexOf(SysMap.Names[I]) >= 0 then Inc(FIncluded)
       else FNotIncluded.Add(FMap.Names[I]);
@@ -524,6 +646,10 @@ begin
     Units.Free;
     Open.Free;
   end;
+  { the run-time packages' .dcp files: copies first on the paths }
+  if CopyPackages(CfgPackages(ChangeFileExt(FProjFile, '.cfg')), IdeLibraryPath + ';' +
+    ExtractFilePath(ExcludeTrailingPathDelimiter(DelphiBinFolder)) + 'Lib', FScratch + 'dcp\') then
+    Front := CompilerText(NoSlash(FScratch + 'dcp')) + ';' + Front;
   WriteFileBytes(ChangeFileExt(FCompileFile, '.cfg'),
     ScratchCfg(ChangeFileExt(FProjFile, '.cfg'), Front, CompilerList(IdeLibraryPath), CompilerText(FScratch)));
   if FileExists(ChangeFileExt(FProjFile, '.res')) then
@@ -554,7 +680,7 @@ begin
     Result := Copy(FBack[I], Length(FBack.Names[I]) + 2, MaxInt);
     Exit;
   end;
-  if (Length(F) > 1) and ((F[2] = ':') or (Copy(F, 1, 2) = '\\')) then
+  if KitIsAbsolutePath(F) then
   begin
     Result := LongPath(F);
     Exit;
@@ -630,7 +756,10 @@ begin
     begin
       Tail := Trim(SystemToIde(FOutput));
       if Length(Tail) > 3000 then Tail := '...' + Copy(Tail, Length(Tail) - 3000, MaxInt);
-      B.Add(Format('dcc32 ended with exit code %d. Its output:', [FExitCode]));
+      if FEnded = reTimedOut then
+        B.Add(Format('dcc32 did not end within %d minutes and was stopped. Its output:', [CompileTimeout div 60]))
+      else
+        B.Add(Format('dcc32 ended with exit code %d. Its output:', [FExitCode]));
       B.Add(Tail);
     end;
     FResultText := IdeToUtf8(B.Text);
@@ -643,6 +772,11 @@ begin
 end;
 
 { ---------------------------------------------------------------- build_project }
+
+function TBuildTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akRun;
+end;
 
 function TBuildTool.Name: string;
 begin
@@ -686,23 +820,26 @@ begin
 end;
 
 { main thread: the IDE's build }
+function BuildableProject(Input: TJson; const Debugging: string; out P: IOTAProject; out Problem: string): Boolean;
+begin
+  Result := ProjectArg(Input, 'project', P, Problem);
+  if not Result then Problem := IdeToUtf8(Problem)
+  else if DebugProcess <> nil then
+  begin
+    Problem := Debugging;
+    Result := False;
+  end;
+end;
+
 procedure TBuildTool.Build;
 var
   P: IOTAProject;
-  Problem: string;
 begin
   FBuilt := False;
-  if not ProjectArg(FInput, 'project', P, Problem) then
-  begin
-    FProblem := IdeToUtf8(Problem);
-    Exit;
-  end;
-  if DebugProcess <> nil then
-  begin
-    FProblem := 'The program runs under the debugger: end it first (debug_control with action reset).';
-    Exit;
-  end;
+  if not BuildableProject(FInput, 'The program runs under the debugger: end it first (debug_control with action ' +
+    'reset).', P, FProblem) then Exit;
   FProjFile := P.FileName;
+  FOther := IsOtherProject(FProjFile);
   FBuilt := BuildInIde(P, FInput.Str('mode') = 'build', FOutputFile, FOutputNote);
 end;
 
@@ -714,6 +851,7 @@ begin
   FProblem := '';
   Context.Status('Building the project ...');
   Context.RunInMainThread(Build);
+  Res.OtherProject := FOther;
   if FProblem <> '' then
   begin
     Res.Fail(FProblem);

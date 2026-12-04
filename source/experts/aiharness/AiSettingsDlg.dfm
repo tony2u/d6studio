@@ -3,7 +3,7 @@ object AiSettingsDialog: TAiSettingsDialog
   Top = 220
   BorderStyle = bsDialog
   Caption = 'AI Assistant Settings'
-  ClientHeight = 585
+  ClientHeight = 632
   ClientWidth = 552
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -30,6 +30,30 @@ object AiSettingsDialog: TAiSettingsDialog
       Caption = '&Provider:'
       FocusControl = BackendCombo
     end
+    object ModelLabel: TLabel
+      Left = 9
+      Top = 54
+      Width = 37
+      Height = 15
+      Caption = '&Model:'
+      FocusControl = ModelCombo
+    end
+    object EffortLabel: TLabel
+      Left = 9
+      Top = 85
+      Width = 32
+      Height = 15
+      Caption = '&Effort:'
+      FocusControl = EffortCombo
+    end
+    object ReasoningLabel: TLabel
+      Left = 9
+      Top = 116
+      Width = 87
+      Height = 15
+      Caption = '&Show reasoning:'
+      FocusControl = ReasoningCombo
+    end
     object BackendCombo: TComboBox
       Left = 157
       Top = 20
@@ -40,14 +64,6 @@ object AiSettingsDialog: TAiSettingsDialog
       TabOrder = 0
       OnChange = BackendComboChange
     end
-    object ModelLabel: TLabel
-      Left = 9
-      Top = 54
-      Width = 37
-      Height = 15
-      Caption = '&Model:'
-      FocusControl = ModelCombo
-    end
     object ModelCombo: TComboBox
       Left = 157
       Top = 51
@@ -55,14 +71,6 @@ object AiSettingsDialog: TAiSettingsDialog
       Height = 23
       ItemHeight = 15
       TabOrder = 1
-    end
-    object EffortLabel: TLabel
-      Left = 9
-      Top = 85
-      Width = 34
-      Height = 15
-      Caption = '&Effort:'
-      FocusControl = EffortCombo
     end
     object EffortCombo: TComboBox
       Left = 157
@@ -72,14 +80,6 @@ object AiSettingsDialog: TAiSettingsDialog
       Style = csDropDownList
       ItemHeight = 15
       TabOrder = 2
-    end
-    object ReasoningLabel: TLabel
-      Left = 9
-      Top = 116
-      Width = 94
-      Height = 15
-      Caption = '&Show reasoning:'
-      FocusControl = ReasoningCombo
     end
     object ReasoningCombo: TComboBox
       Left = 157
@@ -95,53 +95,32 @@ object AiSettingsDialog: TAiSettingsDialog
     Left = 12
     Top = 164
     Width = 528
-    Height = 115
+    Height = 169
     Caption = 'Limits'
     TabOrder = 1
     object MaxTokensLabel: TLabel
       Left = 9
       Top = 23
-      Width = 120
+      Width = 114
       Height = 15
       Caption = '&Output limit (tokens):'
       FocusControl = MaxTokensEdit
     end
-    object MaxTokensEdit: TEdit
-      Left = 157
-      Top = 20
-      Width = 140
-      Height = 23
-      TabOrder = 0
-    end
     object RoundsLabel: TLabel
       Left = 9
       Top = 54
-      Width = 138
+      Width = 135
       Height = 15
       Caption = '&Tool rounds per message:'
       FocusControl = RoundsEdit
     end
-    object RoundsEdit: TEdit
-      Left = 157
-      Top = 51
-      Width = 140
-      Height = 23
-      TabOrder = 1
-    end
     object CompactLabel: TLabel
       Left = 9
       Top = 85
-      Width = 128
+      Width = 121
       Height = 15
       Caption = 'Summarize &at (tokens):'
       FocusControl = CompactEdit
-    end
-    object CompactEdit: TEdit
-      Left = 157
-      Top = 82
-      Width = 140
-      Height = 23
-      TabOrder = 2
     end
     object CompactNote: TLabel
       Left = 305
@@ -157,10 +136,68 @@ object AiSettingsDialog: TAiSettingsDialog
       Font.Style = []
       ParentFont = False
     end
+    object CostLabel: TLabel
+      Left = 9
+      Top = 116
+      Width = 131
+      Height = 15
+      Caption = '&Cost limit per chat (US$):'
+      FocusControl = CostEdit
+    end
+    object CostNote: TLabel
+      Left = 305
+      Top = 116
+      Width = 214
+      Height = 15
+      AutoSize = False
+      Caption = '0: no limit'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clGrayText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+    end
+    object MaxTokensEdit: TEdit
+      Left = 157
+      Top = 20
+      Width = 140
+      Height = 23
+      TabOrder = 0
+    end
+    object RoundsEdit: TEdit
+      Left = 157
+      Top = 51
+      Width = 140
+      Height = 23
+      TabOrder = 1
+    end
+    object CompactEdit: TEdit
+      Left = 157
+      Top = 82
+      Width = 140
+      Height = 23
+      TabOrder = 2
+    end
+    object CostEdit: TEdit
+      Left = 157
+      Top = 113
+      Width = 140
+      Height = 23
+      TabOrder = 3
+    end
+    object CheckBuildCheck: TCheckBox
+      Left = 157
+      Top = 142
+      Width = 362
+      Height = 19
+      Caption = 'Co&mpile the project after the assistant changed code'
+      TabOrder = 4
+    end
   end
   object KeyGroup: TGroupBox
     Left = 12
-    Top = 285
+    Top = 339
     Width = 528
     Height = 168
     Caption = 'Connection'
@@ -168,50 +205,26 @@ object AiSettingsDialog: TAiSettingsDialog
     object UrlLabel: TLabel
       Left = 9
       Top = 23
-      Width = 54
+      Width = 51
       Height = 15
       Caption = '&Base URL:'
       FocusControl = UrlEdit
     end
-    object UrlEdit: TEdit
-      Left = 157
-      Top = 20
-      Width = 362
-      Height = 23
-      TabOrder = 0
-    end
     object ProtocolLabel: TLabel
       Left = 9
       Top = 54
-      Width = 49
+      Width = 48
       Height = 15
       Caption = 'P&rotocol:'
       FocusControl = ProtocolCombo
     end
-    object ProtocolCombo: TComboBox
-      Left = 157
-      Top = 51
-      Width = 140
-      Height = 23
-      Style = csDropDownList
-      ItemHeight = 15
-      TabOrder = 1
-    end
     object KeyLabel: TLabel
       Left = 9
       Top = 85
-      Width = 23
+      Width = 22
       Height = 15
       Caption = '&Key:'
       FocusControl = KeyEdit
-    end
-    object KeyEdit: TEdit
-      Left = 157
-      Top = 82
-      Width = 362
-      Height = 23
-      PasswordChar = '*'
-      TabOrder = 2
     end
     object KeyNote: TLabel
       Left = 157
@@ -228,6 +241,30 @@ object AiSettingsDialog: TAiSettingsDialog
       ParentFont = False
       WordWrap = True
     end
+    object UrlEdit: TEdit
+      Left = 157
+      Top = 20
+      Width = 362
+      Height = 23
+      TabOrder = 0
+    end
+    object ProtocolCombo: TComboBox
+      Left = 157
+      Top = 51
+      Width = 140
+      Height = 23
+      Style = csDropDownList
+      ItemHeight = 15
+      TabOrder = 1
+    end
+    object KeyEdit: TEdit
+      Left = 157
+      Top = 82
+      Width = 362
+      Height = 23
+      PasswordChar = '*'
+      TabOrder = 2
+    end
     object ForgetKeyCheck: TCheckBox
       Left = 157
       Top = 141
@@ -239,16 +276,16 @@ object AiSettingsDialog: TAiSettingsDialog
   end
   object ProvidersGroup: TGroupBox
     Left = 12
-    Top = 459
+    Top = 513
     Width = 528
-    Height = 63
+    Height = 55
     Caption = 'Providers'
     TabOrder = 3
     object ProvidersNote: TLabel
       Left = 9
       Top = 23
       Width = 390
-      Height = 30
+      Height = 17
       AutoSize = False
       Caption = 'The list the assistant came with applies.'
       Font.Charset = DEFAULT_CHARSET
@@ -273,7 +310,7 @@ object AiSettingsDialog: TAiSettingsDialog
   end
   object Footer: TPanel
     Left = 0
-    Top = 534
+    Top = 581
     Width = 552
     Height = 51
     Align = alBottom

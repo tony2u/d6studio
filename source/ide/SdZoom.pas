@@ -14,7 +14,8 @@ unit SdZoom;
   and the zoom bar on the page bar (ZoomBar of SdMain.dfm: its commands), the wheel and the status
   bar use it. The wheel zooms with the key of Environment Options | Preferences | Zoom key held
   ([UI] ZoomKey): Ctrl, Ctrl+Shift, Alt or none; without it the wheel scrolls. The editors' zoom is
-  one for every editor (EditorZoom). }
+  one for every editor (EditorZoom). A picture at a zoom (ZoomPixels) and the pointer at it
+  (TSdZoomCursors, ChooseCursorAgain): the form designer's and the Diagram tab's. }
 
 interface
 
@@ -90,10 +91,45 @@ function ZoomText(Percent: Integer): string;      // '100 %'
   settings (Editor Options' Zoom: Scintilla's points added to the font size, -10 .. 20) }
 function EditorZoom: ISdZoomView;
 
+{ a picture and the pointer at a zoom: the form designer's and the Diagram tab's }
+type
+  TZoomPixels = array[0..MaxInt div 8] of Cardinal;
+  PZoomPixels = ^TZoomPixels;
+  TZoomBlendFunc = function(A, B, W: Cardinal): Cardinal;
+
+  TZoomedCursor = record
+    Src, Zoomed: HCURSOR;     // Zoomed 0: the cursor stays as it is (ZoomCursor)
+  end;
+  TZoomedCursors = array of TZoomedCursor;
+
+  { the pointers a view shows at its zoom - over all of it or a part, its WM_SETCURSOR says - each
+    made once per cursor and zoom: area averages of its pixels, in and out, the busy (animated)
+    cursors kept as they are }
+  TSdZoomCursors = class
+  private
+    FList: TZoomedCursors;
+    FZoom: Integer;
+  public
+    destructor Destroy; override;
+    { Src at Zoom (not 100) shown, set once - set by the window's own WM_SETCURSOR and then replaced,
+      the pointer flashed at its own size at every move }
+    procedure Show(Src: HCURSOR; Zoom: Integer);
+  end;
+
+{ two 32-bit pixels mixed, W / 256 of B }
+function ZoomBlend(A, B, W: Cardinal): Cardinal;
+{ a zoom above 100 % of the SrcW x SrcH pixels Src: W x H pixels of the zoomed picture from X0, Y0
+  on into Dst, rows DstW apart, an area average (Blend: ZoomBlend, or with alpha) }
+procedure ZoomPixels(Src: PZoomPixels; SrcW, SrcH, Zoom, X0, Y0, W, H: Integer; Dst: PZoomPixels;
+  DstW: Integer; Blend: TZoomBlendFunc);
+{ the pointer of the window under the mouse, where it is Within or a window on it, chosen again -
+  after a zoom: Windows asks for it only when the mouse moves }
+procedure ChooseCursorAgain(Within: HWND);
+
 implementation
 
 uses
-  SysUtils, SdUI, SdSettings, SdEditorOptions;
+  Messages, SysUtils, Math, SdUI, SdSettings, SdEditorOptions;
 
 const
   EditorZoomMin = -10;            // Scintilla's range of points
@@ -226,6 +262,415 @@ end;
 function ZoomText(Percent: Integer): string;
 begin
   Result := IntToStr(Percent) + ' %';
+end;
+
+{ ---------------------------------------------------------------- a zoomed picture and pointer }
+
+type
+  TZoomTaps = array of Integer;
+
+{ two 32-bit pixels mixed, W / 256 of B: red and blue in one product, green in another }
+function ZoomBlend(A, B, W: Cardinal): Cardinal;
+begin
+  Result := ((((A and $FF00FF) * (256 - W) + (B and $FF00FF) * W) shr 8) and $FF00FF) or
+    ((((A and $FF00) * (256 - W) + (B and $FF00) * W) shr 8) and $FF00);
+end;
+
+{ for N pixels of the zoomed picture from D0 on, along a side of Limit pixels: the picture's pixel
+  each begins in (Idx) and the part of it, in 256ths, that lies in the next one (Wt; 0: none) - above
+  100 % a zoomed pixel covers at most two }
+procedure ZoomTaps(D0, N, Limit, Zoom: Integer; var Idx, Wt: TZoomTaps);
+var
+  K, D, S, E: Integer;
+begin
+  SetLength(Idx, N);
+  SetLength(Wt, N);
+  for K := 0 to N - 1 do
+  begin
+    D := D0 + K;
+    S := D * 100 div Zoom;
+    E := (D + 1) * 100 - (S + 1) * Zoom;   // the part in the next pixel, in hundredths of a zoomed pixel
+    Idx[K] := S;
+    if (E > 0) and (S + 1 < Limit) then Wt[K] := E * 256 div 100 else Wt[K] := 0;
+  end;
+end;
+
+{ the same with their alpha too (premultiplied pixels: a cursor's) }
+function ZoomBlendAlpha(A, B, W: Cardinal): Cardinal;
+begin
+  Result := ZoomBlend(A, B, W) or ((((A shr 24) * (256 - W) + (B shr 24) * W) shr 8) shl 24);
+end;
+
+{ a zoom above 100 % of the SrcW x SrcH pixels Src: W x H pixels of the zoomed picture from X0, Y0
+  on into Dst, rows DstW apart. Each zoomed pixel takes the colours of the pixels it covers by the
+  part of it each covers - an area average: the pixels stay sharp and only where two meet does a
+  zoomed pixel mix them (Blend), where HALFTONE blurred every edge by a pixel; a whole multiple
+  copies them. The parts follow the pixel's place in the zoomed picture, so a part of it made alone
+  is the same as made whole. Each row of Src it needs is scaled across once, then two such rows are
+  mixed down per row of Dst. }
+procedure ZoomPixels(Src: PZoomPixels; SrcW, SrcH, Zoom, X0, Y0, W, H: Integer; Dst: PZoomPixels;
+  DstW: Integer; Blend: TZoomBlendFunc);
+var
+  J, K, R, A, Wt: Integer;
+  XI, XW, YI, YW: TZoomTaps;
+  Rows: array[0..1] of array of Cardinal;
+  Tags: array[0..1] of Integer;
+  Ra, Rb, D: PZoomPixels;
+
+  { the row Row of Src scaled across into Rows[Slot] }
+  procedure ScaleRow(Row, Slot: Integer);
+  var
+    K: Integer;
+    S, D: PZoomPixels;
+  begin
+    S := @Src[Row * SrcW];
+    D := @Rows[Slot][0];
+    for K := 0 to W - 1 do
+      if XW[K] = 0 then D[K] := S[XI[K]]
+      else D[K] := Blend(S[XI[K]], S[XI[K] + 1], XW[K]);
+    Tags[Slot] := Row;
+  end;
+
+begin
+  ZoomTaps(X0, W, SrcW, Zoom, XI, XW);
+  ZoomTaps(Y0, H, SrcH, Zoom, YI, YW);
+  SetLength(Rows[0], W);
+  SetLength(Rows[1], W);
+  Tags[0] := -1;
+  Tags[1] := -1;
+  A := 0;
+  for J := 0 to H - 1 do
+  begin
+    R := YI[J];
+    if Tags[A] <> R then
+      if Tags[1 - A] = R then A := 1 - A else ScaleRow(R, A);
+    Ra := @Rows[A][0];
+    D := @Dst[J * DstW];
+    Wt := YW[J];
+    if Wt = 0 then
+      Move(Ra^, D^, W * SizeOf(Cardinal))
+    else
+    begin
+      if Tags[1 - A] <> R + 1 then ScaleRow(R + 1, 1 - A);
+      Rb := @Rows[1 - A][0];
+      for K := 0 to W - 1 do D[K] := Blend(Ra[K], Rb[K], Wt);
+    end;
+  end;
+end;
+
+{ below 100 %: the first and the last of a side's Side pixels that the zoomed pixel D covers }
+function CoverFirst(D, Zoom: Integer): Integer;
+begin
+  Result := D * 100 div Zoom;
+end;
+
+function CoverLast(D, Side, Zoom: Integer): Integer;
+begin
+  Result := Min(Side - 1, ((D + 1) * 100 - 1) div Zoom);
+end;
+
+{ a zoom below 100 % of the SrcW x SrcH pixels Src into the W x H pixels Dst: each the average of
+  the pixels it covers by the part of it each covers, their alpha too (premultiplied: a cursor's) }
+procedure ShrinkPixels(Src: PZoomPixels; SrcW, SrcH, Zoom: Integer; Dst: PZoomPixels; W, H: Integer);
+var
+  X, Y, SX, SY, WY, Wt, Total, K: Integer;
+  Sum: array[0..3] of Integer;
+  C: Cardinal;
+begin
+  for Y := 0 to H - 1 do
+    for X := 0 to W - 1 do
+    begin
+      FillChar(Sum, SizeOf(Sum), 0);
+      Total := 0;
+      { in hundredths of a zoomed pixel: the source pixel S lies on S * Zoom .. (S + 1) * Zoom }
+      for SY := CoverFirst(Y, Zoom) to CoverLast(Y, SrcH, Zoom) do
+      begin
+        WY := Min((SY + 1) * Zoom, (Y + 1) * 100) - Max(SY * Zoom, Y * 100);
+        for SX := CoverFirst(X, Zoom) to CoverLast(X, SrcW, Zoom) do
+        begin
+          Wt := WY * (Min((SX + 1) * Zoom, (X + 1) * 100) - Max(SX * Zoom, X * 100));
+          C := Src[SY * SrcW + SX];
+          for K := 0 to 3 do Inc(Sum[K], Integer(C shr (K * 8) and $FF) * Wt);
+          Inc(Total, Wt);
+        end;
+      end;
+      C := 0;
+      if Total > 0 then
+        for K := 0 to 3 do C := C or (Cardinal((Sum[K] + Total div 2) div Total) shl (K * 8));
+      Dst[Y * W + X] := C;
+    end;
+end;
+
+{ the cursor Cur at Zoom (not 100 %; at most 256 px, at least 1), its hot spot on the middle of the
+  pixels its own became: an area average of its pixels (ZoomPixels' above 100 %, ShrinkPixels'
+  below), or - a black and white cursor that inverts the
+  screen somewhere (its AND and XOR bits both set) - its bits taken from the nearest pixel, so it
+  still inverts; 0 where it stays as it is: an animated cursor (the busy ones), a coloured one that
+  inverts, one that cannot be read }
+function ZoomCursor(Cur: HCURSOR; Zoom: Integer): HCURSOR;
+var
+  Info: TIconInfo;
+  BM: Windows.TBitmap;
+  BI: TBitmapInfo;
+  DC: HDC;
+  W, H, W2, H2, X, Y, I, Al, RowBytes: Integer;
+  Mono, HasAlpha, Inverts, AndOn, XorOn: Boolean;
+  SX, SY, Cls, K: Integer;
+  Mask, Color, Pix, Big: array of Cardinal;
+  C, AndBit, XorBit: Cardinal;
+  MaskBits: array of Byte;
+  Bits: PCardinal;
+  Ii: TIconInfo;
+
+  { the first and last pixel of the cursor's (W or H long) side that the zoomed one's D2 takes its
+    bits from: above 100 % the one its middle lies on, below every one it covers }
+  function First(D2, Side: Integer): Integer;
+  begin
+    if Zoom < 100 then Result := CoverFirst(D2, Zoom)
+    else Result := Min(Side - 1, (2 * D2 + 1) * 100 div (2 * Zoom));
+  end;
+
+  function Last(D2, Side: Integer): Integer;
+  begin
+    if Zoom < 100 then Result := CoverLast(D2, Side, Zoom)
+    else Result := First(D2, Side);
+  end;
+
+  procedure SetBit(Y, X: Integer);
+  begin
+    MaskBits[Y * RowBytes + X shr 3] := MaskBits[Y * RowBytes + X shr 3] or ($80 shr (X and 7));
+  end;
+
+  { the channel in the low byte of V of a pixel of alpha Al premultiplied }
+  function Premultiplied(V: Cardinal; Al: Integer): Cardinal;
+  begin
+    Result := (V and $FF) * Cardinal(Al) div 255;
+  end;
+
+  { a premultiplied channel (the low byte of V) of a pixel of alpha Al back to straight }
+  function Straight(V: Cardinal; Al: Integer): Cardinal;
+  begin
+    Result := (V and $FF) * 255 div Cardinal(Al);
+    if Result > 255 then Result := 255;
+  end;
+
+  function ReadBits(Bmp: HBITMAP; BH: Integer; var Into: array of Cardinal): Boolean;
+  begin
+    FillChar(BI, SizeOf(BI), 0);
+    BI.bmiHeader.biSize := SizeOf(TBitmapInfoHeader);
+    BI.bmiHeader.biWidth := W;
+    BI.bmiHeader.biHeight := -BH;
+    BI.bmiHeader.biPlanes := 1;
+    BI.bmiHeader.biBitCount := 32;
+    BI.bmiHeader.biCompression := BI_RGB;
+    Result := GetDIBits(DC, Bmp, 0, BH, @Into[0], BI, DIB_RGB_COLORS) = BH;
+  end;
+
+begin
+  Result := 0;
+  if (Cur = 0) or (Cur = LoadCursor(0, IDC_WAIT)) or (Cur = LoadCursor(0, IDC_APPSTARTING)) then Exit;
+  if not GetIconInfo(Cur, Info) then Exit;
+  DC := CreateCompatibleDC(0);
+  try
+    if GetObject(Info.hbmMask, SizeOf(BM), @BM) = 0 then Exit;
+    Mono := Info.hbmColor = 0;
+    W := BM.bmWidth;
+    H := BM.bmHeight;
+    if Mono then H := H div 2;
+    if (W <= 0) or (H <= 0) then Exit;
+    if Max(W, H) * Zoom div 100 > 256 then Zoom := 25600 div Max(W, H);
+    if Zoom = 100 then Exit;
+    { the pixels, premultiplied: a black and white cursor's from its AND and XOR bits, a coloured one's
+      from its alpha, else from its mask }
+    SetLength(Pix, W * H);
+    W2 := Max(1, W * Zoom div 100);
+    H2 := Max(1, H * Zoom div 100);
+    RowBytes := (W2 + 15) div 16 * 2;
+    FillChar(Ii, SizeOf(Ii), 0);
+    Ii.fIcon := False;
+    Ii.xHotspot := Min(W2 - 1, (2 * Integer(Info.xHotspot) + 1) * Zoom div 200);
+    Ii.yHotspot := Min(H2 - 1, (2 * Integer(Info.yHotspot) + 1) * Zoom div 200);
+    if Mono then
+    begin
+      SetLength(Mask, W * H * 2);
+      if not ReadBits(Info.hbmMask, H * 2, Mask) then Exit;
+      Inverts := False;
+      for I := 0 to W * H - 1 do
+      begin
+        AndBit := Mask[I] and $FFFFFF;
+        XorBit := Mask[W * H + I] and $FFFFFF;
+        if AndBit = 0 then Pix[I] := $FF000000 or XorBit
+        else if XorBit = 0 then Pix[I] := 0
+        else Inverts := True;
+      end;
+      { its AND bits over its XOR bits: each pixel the strongest of those it takes them from -
+        inverted, black, white, transparent - so a line one pixel wide stays when it shrinks }
+      if Inverts then
+      begin
+        SetLength(MaskBits, RowBytes * H2 * 2);
+        FillChar(MaskBits[0], Length(MaskBits), 0);
+        for Y := 0 to H2 - 1 do
+          for X := 0 to W2 - 1 do
+          begin
+            Cls := 0;
+            for SY := First(Y, H) to Last(Y, H) do
+              for SX := First(X, W) to Last(X, W) do
+              begin
+                AndOn := Mask[SY * W + SX] and $FFFFFF <> 0;
+                XorOn := Mask[W * H + SY * W + SX] and $FFFFFF <> 0;
+                if AndOn and XorOn then K := 3          // inverted
+                else if AndOn then K := 0               // transparent
+                else if XorOn then K := 1               // white
+                else K := 2;                            // black
+                if K > Cls then Cls := K;
+              end;
+            if Cls in [0, 3] then SetBit(Y, X);         // AND
+            if Cls in [1, 3] then SetBit(H2 + Y, X);    // XOR
+          end;
+        Ii.hbmMask := CreateBitmap(W2, H2 * 2, 1, 1, @MaskBits[0]);
+        if Ii.hbmMask <> 0 then
+        begin
+          Result := CreateIconIndirect(Ii);
+          DeleteObject(Ii.hbmMask);
+        end;
+        Exit;
+      end;
+    end
+    else
+    begin
+      SetLength(Color, W * H);
+      SetLength(Mask, W * H);
+      if not ReadBits(Info.hbmColor, H, Color) or not ReadBits(Info.hbmMask, H, Mask) then Exit;
+      HasAlpha := False;
+      for I := 0 to W * H - 1 do
+        if Color[I] shr 24 <> 0 then
+        begin
+          HasAlpha := True;
+          Break;
+        end;
+      for I := 0 to W * H - 1 do
+      begin
+        C := Color[I];
+        if HasAlpha then
+        begin
+          Al := C shr 24;
+          Pix[I] := (Cardinal(Al) shl 24) or (Premultiplied(C shr 16, Al) shl 16) or
+            (Premultiplied(C shr 8, Al) shl 8) or Premultiplied(C, Al);
+        end
+        else if Mask[I] and $FFFFFF = 0 then Pix[I] := $FF000000 or (C and $FFFFFF)
+        else if C and $FFFFFF = 0 then Pix[I] := 0
+        else Exit;
+      end;
+    end;
+    SetLength(Big, W2 * H2);
+    if Zoom > 100 then ZoomPixels(@Pix[0], W, H, Zoom, 0, 0, W2, H2, @Big[0], W2, ZoomBlendAlpha)
+    else ShrinkPixels(@Pix[0], W, H, Zoom, @Big[0], W2, H2);
+    { back to straight alpha, and the mask: set where nothing shows }
+    SetLength(MaskBits, RowBytes * H2);
+    FillChar(MaskBits[0], Length(MaskBits), 0);
+    for Y := 0 to H2 - 1 do
+      for X := 0 to W2 - 1 do
+      begin
+        C := Big[Y * W2 + X];
+        Al := C shr 24;
+        if Al = 0 then
+        begin
+          Big[Y * W2 + X] := 0;
+          SetBit(Y, X);
+        end
+        else if Al < 255 then
+          Big[Y * W2 + X] := (C and $FF000000) or (Straight(C shr 16, Al) shl 16) or
+            (Straight(C shr 8, Al) shl 8) or Straight(C, Al);
+      end;
+    Ii.hbmColor := UICreateDib32(W2, H2, Bits);
+    Ii.hbmMask := CreateBitmap(W2, H2, 1, 1, @MaskBits[0]);
+    if (Ii.hbmColor <> 0) and (Ii.hbmMask <> 0) then
+    begin
+      Move(Big[0], Bits^, W2 * H2 * SizeOf(Cardinal));
+      GdiFlush;
+      Result := CreateIconIndirect(Ii);
+    end;
+    if Ii.hbmColor <> 0 then DeleteObject(Ii.hbmColor);
+    if Ii.hbmMask <> 0 then DeleteObject(Ii.hbmMask);
+  finally
+    DeleteDC(DC);
+    if Info.hbmMask <> 0 then DeleteObject(Info.hbmMask);
+    if Info.hbmColor <> 0 then DeleteObject(Info.hbmColor);
+  end;
+end;
+
+{ the zoomed cursors of List given back - one still shown first replaced by its own }
+procedure DestroyZoomedCursors(const List: TZoomedCursors);
+var
+  I: Integer;
+  Cur: HCURSOR;
+begin
+  Cur := Windows.GetCursor;
+  for I := 0 to Length(List) - 1 do
+    if List[I].Zoomed <> 0 then
+    begin
+      if List[I].Zoomed = Cur then Windows.SetCursor(List[I].Src);
+      DestroyCursor(List[I].Zoomed);
+    end;
+end;
+
+destructor TSdZoomCursors.Destroy;
+begin
+  DestroyZoomedCursors(FList);
+  inherited Destroy;
+end;
+
+{ Src at Zoom shown, set once: each cursor made at a zoom once (FList; at most 32 kept), one
+  that stays as it is too; those of another zoom given back after the new one is shown }
+procedure TSdZoomCursors.Show(Src: HCURSOR; Zoom: Integer);
+var
+  Cur: HCURSOR;
+  I, N: Integer;
+  Found: Boolean;
+  Old: TZoomedCursors;
+begin
+  Old := nil;
+  if (FZoom <> Zoom) or (Length(FList) >= 32) then
+  begin
+    Old := FList;
+    FList := nil;
+    FZoom := Zoom;
+  end;
+  Cur := 0;
+  Found := False;
+  N := Length(FList);
+  for I := 0 to N - 1 do
+    if FList[I].Src = Src then
+    begin
+      Cur := FList[I].Zoomed;
+      Found := True;
+      Break;
+    end;
+  if not Found then   // not made yet at this zoom
+  begin
+    Cur := ZoomCursor(Src, Zoom);
+    SetLength(FList, N + 1);
+    FList[N].Src := Src;
+    FList[N].Zoomed := Cur;
+  end;
+  if Cur = 0 then Cur := Src;
+  if Windows.GetCursor <> Cur then Windows.SetCursor(Cur);
+  DestroyZoomedCursors(Old);
+end;
+
+{ the pointer of the window under the mouse, where it is Within or a window on it, chosen again:
+  Windows asks for it only when the mouse moves - after a zoom the old one stayed until then }
+procedure ChooseCursorAgain(Within: HWND);
+var
+  P: TPoint;
+  W: HWND;
+  Hit: LRESULT;
+begin
+  if (Within = 0) or not GetCursorPos(P) then Exit;
+  W := WindowFromPoint(P);
+  if (W = 0) or ((W <> Within) and not IsChild(Within, W)) then Exit;
+  Hit := SendMessage(W, WM_NCHITTEST, 0, MakeLParam(Word(P.X), Word(P.Y)));
+  SendMessage(W, WM_SETCURSOR, W, MakeLParam(Word(Hit), WM_MOUSEMOVE));
 end;
 
 { ---------------------------------------------------------------- the editors' zoom }

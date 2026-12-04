@@ -73,6 +73,24 @@ object AiApproveDialog: TAiApproveDialog
     TabOrder = 0
     OnDrawItem = DiffListDrawItem
   end
+  object EditMemo: TMemo
+    Left = 12
+    Top = 62
+    Width = 656
+    Height = 327
+    Anchors = [akLeft, akTop, akRight, akBottom]
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWindowText
+    Font.Height = -12
+    Font.Name = 'Consolas'
+    Font.Style = []
+    ParentFont = False
+    ScrollBars = ssBoth
+    TabOrder = 3
+    Visible = False
+    WantTabs = True
+    WordWrap = False
+  end
   object ReasonEdit: TEdit
     Left = 12
     Top = 417
@@ -102,8 +120,17 @@ object AiApproveDialog: TAiApproveDialog
       Brush.Color = clBtnShadow
       Pen.Color = clBtnShadow
     end
+    object EditButton: TButton
+      Left = 12
+      Top = 13
+      Width = 100
+      Height = 26
+      Caption = '&Edit Text'
+      TabOrder = 3
+      OnClick = EditButtonClick
+    end
     object AllowButton: TButton
-      Left = 336
+      Left = 308
       Top = 13
       Width = 88
       Height = 26
@@ -113,12 +140,12 @@ object AiApproveDialog: TAiApproveDialog
       TabOrder = 0
     end
     object AllowAllButton: TButton
-      Left = 432
+      Left = 404
       Top = 13
-      Width = 140
+      Width = 168
       Height = 26
       Anchors = [akRight, akBottom]
-      Caption = 'Allow all in this &chat'
+      Caption = 'Allow a&ll builds and runs'
       ModalResult = 8
       TabOrder = 1
     end

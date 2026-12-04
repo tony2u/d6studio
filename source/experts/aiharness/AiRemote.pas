@@ -29,7 +29,17 @@ type
   TAiRemoteBackend = class(TAiBackend)
   private
     FHttp: TAiHttpClient;
+    FSse: TAiSseParser;
+    FToolsJson: string;           // the tool list as sent, for FToolsFrom with FToolsCount tools, of FToolsKey
+    FToolsFrom: TAiToolList;
+    FToolsCount: Integer;
+    FToolsKey: Integer;
+    procedure SseEvent(const EventName, Data: string);
   protected
+    { what is known of the model of the settings (ModelInfo) }
+    FInfoModel: string;           // the model FWindow describes
+    FInfoAsked: Boolean;          // the server said what it knows of FInfoModel
+    FWindow: Int64;               // its context window (0: unknown)
     { what the stream of the attempt that runs got (ResetStream clears it) }
     FEvents: TAiBackendEvents;    // where the stream reports; nil when nobody listens
     FGotContent: Boolean;         // a part of the answer came
@@ -39,10 +49,25 @@ type
     FStreamErrorRetry: Boolean;   // it may pass: an attempt before any content is repeated
     { a new attempt's stream }
     procedure ResetStream; virtual;
-    { a part of a 2xx answer's body, as it arrives }
-    procedure Feed(const Data: string); virtual; abstract;
+    { a part of a 2xx answer's body, as it arrives: read as server-sent events }
+    procedure Feed(const Data: string); virtual;
     { the body ended }
     procedure FinishStream; virtual;
+    { an event of the stream: its name and data; an answer that came in one piece (a server that
+      does not stream, an error) is one event of no name with the whole body }
+    procedure HandleEvent(const EventName, Data: string); virtual; abstract;
+    { before a recorded stream is read (ParseStream), what Send does before its request: nothing }
+    procedure PrepareStream; virtual;
+    { what is known of a model the settings name now, without asking (FWindow: the provider's list) }
+    procedure ModelChanged(const Model: string); virtual;
+    { asks the server about the model (the base: nothing to ask); FInfoAsked when it answered, or
+      will not }
+    procedure AskInfo(const Model: string); virtual;
+    { what is known of the model of the settings - asked once per model when Ask }
+    procedure ModelInfo(Ask: Boolean);
+    { the tool list in the API's form, kept from the last request (Key: what else it depends on) }
+    function CachedTools(Tools: TAiToolList; Key: Integer; out Json: string): Boolean;
+    procedure StoreTools(Tools: TAiToolList; Key: Integer; const Json: string);
     { the message the stream gave (the caller owns it) }
     function BuildMessage: TAiMessage; virtual; abstract;
     { the error of an answer that is not 2xx: its type (or code) and message, UTF-8 }
@@ -72,6 +97,12 @@ type
     constructor Create(ASettings: TAiSettings); override;
     destructor Destroy; override;
     function ModelName: string; override;
+    { what the last request learned of the model's context window (no request here) }
+    function ContextWindow: Int64; override;
+    { asks about the model of the settings, as Send does before a model's first request (the tests) }
+    procedure AskModelInfo;
+    { a recorded stream read into a message (the tests) }
+    function ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
     procedure Cancel; override;
     procedure ResetCancel; override;
     { the settings' values }
@@ -89,10 +120,17 @@ const
 
 { a transport failure that may pass: a timeout, a refused or dropped connection, a bad response }
 function TransientHttp(Code: DWORD): Boolean;
-{ a number of a JSON object's member (0 when it is missing or not a number) }
-function JsonInt64(O: TJson; const Name: string): Int64;
-{ a JSON number literal as a Double, whatever the locale's decimal separator (0 when it is none) }
-function JsonDouble(V: TJson): Double;
+
+{ an API's error - an object with "message", "code", "type" and OpenRouter's "metadata.error_type"
+  (the first of those three there names it), or a string (Ollama) -: its kind and message, UTF-8 }
+procedure ErrorOf(E: TJson; out ErrType, ErrMsg: string);
+{ the block is a summary of the server's own (a native block of type compaction) of the backend Owner }
+function IsNativeCompaction(Blk: TAiBlock; const Owner: string): Boolean;
+{ a tool call's input from the arguments the model sent: input that is not a JSON object is kept
+  as text only, for the session's INVALID_JSON answer }
+procedure SetCallInput(B: TAiBlock; const Args: string);
+{ a tool call's arguments as a JSON text: the input, else the text the model sent }
+function CallArguments(B: TAiBlock): string;
 
 { a stream's parts by their index, in a TList that owns its objects (nil where none came yet) }
 { the object at Index; nil outside the list }
@@ -111,14 +149,57 @@ begin
   Result := (Code = 12002) or (Code = 12029) or (Code = 12030) or (Code = 12152);
 end;
 
-function JsonInt64(O: TJson; const Name: string): Int64;
+procedure ErrorOf(E: TJson; out ErrType, ErrMsg: string);
 var
-  V: TJson;
+  M, C: TJson;
 begin
-  Result := 0;
-  if O = nil then Exit;
-  V := O.Get(Name);
-  if (V <> nil) and (V.Kind = jkNumber) then Result := V.AsInt64(0);
+  ErrType := '';
+  ErrMsg := '';
+  if E = nil then Exit;
+  if not E.IsObject then
+  begin
+    ErrMsg := E.AsString;
+    Exit;
+  end;
+  ErrMsg := E.Str('message');
+  M := E.Obj('metadata');
+  if M <> nil then ErrType := M.Str('error_type');
+  C := E.Get('code');
+  if (ErrType = '') and (C <> nil) and not C.IsNull then ErrType := C.AsString;
+  if ErrType = '' then ErrType := E.Str('type');
+end;
+
+function IsNativeCompaction(Blk: TAiBlock; const Owner: string): Boolean;
+begin
+  Result := (Blk <> nil) and (Blk.Native <> nil) and (Blk.NativeOwner = Owner) and
+    (Blk.Native.Str('type') = 'compaction');
+end;
+
+procedure SetCallInput(B: TAiBlock; const Args: string);
+var
+  P: TJson;
+begin
+  if Trim(Args) = '' then
+  begin
+    B.Input := TJson.NewObject;
+    B.InputText := '{}';
+    Exit;
+  end;
+  P := TJson.TryParse(Args);
+  if (P <> nil) and P.IsObject then B.Input := P
+  else
+  begin
+    P.Free;
+    B.Input := nil;
+  end;
+  B.InputText := Args;
+end;
+
+function CallArguments(B: TAiBlock): string;
+begin
+  if B.Input <> nil then Result := B.Input.ToJson
+  else if Trim(B.InputText) <> '' then Result := B.InputText
+  else Result := '{}';
 end;
 
 function IndexedObject(List: TList; Index: Integer): TObject;
@@ -159,28 +240,101 @@ begin
   List.Clear;
 end;
 
-function JsonDouble(V: TJson): Double;
-var
-  Code: Integer;
-begin
-  Result := 0;
-  if (V = nil) or (V.Kind <> jkNumber) then Exit;
-  Val(V.AsString, Result, Code);    // Val reads '.' as the decimal point in every locale
-  if Code <> 0 then Result := 0;
-end;
-
 { ---------------------------------------------------------------- TAiRemoteBackend }
 
 constructor TAiRemoteBackend.Create(ASettings: TAiSettings);
 begin
   inherited;
   FHttp := TAiWinHttpClient.Create('D6AiHarness/1.0');
+  FSse := TAiSseParser.Create;
+  FSse.OnEvent := SseEvent;
 end;
 
 destructor TAiRemoteBackend.Destroy;
 begin
   FHttp.Free;
+  FSse.Free;
   inherited;
+end;
+
+procedure TAiRemoteBackend.SseEvent(const EventName, Data: string);
+begin
+  HandleEvent(EventName, Data);
+end;
+
+procedure TAiRemoteBackend.Feed(const Data: string);
+begin
+  FSse.Feed(Data);
+end;
+
+procedure TAiRemoteBackend.PrepareStream;
+begin
+end;
+
+function TAiRemoteBackend.ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
+begin
+  PrepareStream;
+  ResetStream;
+  FEvents := Events;
+  try
+    Feed(Stream);
+    FinishStream;
+    Result := BuildMessage;
+  finally
+    FEvents := nil;
+  end;
+end;
+
+procedure TAiRemoteBackend.ModelChanged(const Model: string);
+var
+  Info: TAiModelInfo;
+begin
+  FWindow := 0;
+  if Provider.FindModel(Model, Info) then FWindow := Info.Window;
+end;
+
+procedure TAiRemoteBackend.AskInfo(const Model: string);
+begin
+  FInfoAsked := True;
+end;
+
+procedure TAiRemoteBackend.ModelInfo(Ask: Boolean);
+var
+  M: string;
+begin
+  M := ModelName;
+  if M <> FInfoModel then
+  begin
+    FInfoModel := M;
+    FInfoAsked := False;
+    ModelChanged(M);
+  end;
+  if Ask and not FInfoAsked and (M <> '') then AskInfo(M);
+end;
+
+procedure TAiRemoteBackend.AskModelInfo;
+begin
+  ModelInfo(True);
+end;
+
+function TAiRemoteBackend.ContextWindow: Int64;
+begin
+  ModelInfo(False);
+  Result := FWindow;
+end;
+
+function TAiRemoteBackend.CachedTools(Tools: TAiToolList; Key: Integer; out Json: string): Boolean;
+begin
+  Result := (Tools = FToolsFrom) and (Tools.Count = FToolsCount) and (Key = FToolsKey) and (FToolsJson <> '');
+  if Result then Json := FToolsJson else Json := '';
+end;
+
+procedure TAiRemoteBackend.StoreTools(Tools: TAiToolList; Key: Integer; const Json: string);
+begin
+  FToolsJson := Json;
+  FToolsFrom := Tools;
+  FToolsCount := Tools.Count;
+  FToolsKey := Key;
 end;
 
 procedure TAiRemoteBackend.SetHttp(Client: TAiHttpClient);
@@ -192,13 +346,13 @@ end;
 
 function TAiRemoteBackend.ModelName: string;
 begin
-  Result := Trim(Setting('Model', Provider.DefaultModel));
-  if Result = '' then Result := Provider.DefaultModel;
+  Result := Provider.ModelSetting(Settings);
+
 end;
 
 function TAiRemoteBackend.Effort: string;
 begin
-  Result := Trim(Setting('Effort', DefaultEffort));
+  Result := Provider.EffortSetting(Settings);
 end;
 
 function TAiRemoteBackend.Reasoning: string;
@@ -236,10 +390,12 @@ begin
   FStreamError := '';
   FStreamErrorType := '';
   FStreamErrorRetry := False;
+  FSse.Reset;
 end;
 
 procedure TAiRemoteBackend.FinishStream;
 begin
+  FSse.Finish;
 end;
 
 function TAiRemoteBackend.ConnectionHint: string;
@@ -281,7 +437,7 @@ end;
    OpenAI's and OpenRouter's form), or with an "error" string (Ollama) *)
 procedure TAiRemoteBackend.ParseError(const Body: string; out ErrType, ErrMsg: string);
 var
-  J, E, M, C: TJson;
+  J, E: TJson;
 begin
   ErrType := '';
   ErrMsg := '';
@@ -293,18 +449,7 @@ begin
   end;
   try
     E := J.Get('error');
-    if E = nil then Exit;
-    if E.IsString then
-      ErrMsg := E.AsString
-    else if E.IsObject then
-    begin
-      ErrType := E.Str('type');
-      M := E.Obj('metadata');
-      if (ErrType = '') and (M <> nil) then ErrType := M.Str('error_type');
-      C := E.Get('code');
-      if (ErrType = '') and (C <> nil) and C.IsString then ErrType := C.AsString;
-      ErrMsg := E.Str('message');
-    end;
+    if (E <> nil) and (E.IsString or E.IsObject) then ErrorOf(E, ErrType, ErrMsg);
   finally
     J.Free;
   end;
@@ -378,6 +523,10 @@ begin
           raise EAiBackendError.CreateFmt('The API stopped the answer (%s): %s',
             [Utf8ToIde(FStreamErrorType), Utf8ToIde(FStreamError)]);
         end;
+        if not FComplete and FSse.PlainBody then
+          { a body that is no stream: asking again gets the same }
+          raise EAiBackendError.Create('The API answered without streaming the answer, which the assistant needs: ' +
+            Utf8ToIde(TruncateUtf8(SanitizeUtf8(FSse.Plain), 300)));
         if not FComplete then
         begin
           if not FGotContent and (Attempt < MaxRetries) then

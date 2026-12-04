@@ -689,11 +689,11 @@ D6 Studio's own experts, the AI Assistant and Git, are expert packages in Delphi
 
 @topic ai_assistant
 @title AI Assistant window
-@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant)
+@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant); Chats command (AI Assistant); AI Assistant, saved chats; AI Assistant, slash commands; AI Assistant, Ask mode; Ask mode (AI Assistant); Go Ahead command (AI Assistant); Fix Compile Errors command (AI Assistant); Fix with AI Assistant command (Messages view); AI Assistant command (Code editor menu); AI Assistant, pictures; Edit and Resend command (AI Assistant); Fork Chat command (AI Assistant)
 @f1 TAiChatWindow
-@see ai_settings; ai_approve; ai_providers; experts
+@see ai_settings; ai_approve; ai_changes; ai_providers; experts
 
-Choose View|AI Assistant to display the AI Assistant, a chat with an AI model that works with your code in the IDE: it reads and searches the code, edits it in the Code editor, compiles it, changes forms in the Form Designer and reads and sets the project's options. It also opens, creates, builds and runs projects, and debugs their programs with the integrated debugger. It asks you before every change, build and run. The AI Assistant is an expert of D6 Studio's that Setup installs; it uses only Delphi 7's Tools API, so it works in Delphi 7's IDE too.
+Choose View|AI Assistant, or its button at the end of the tool bar, to display the AI Assistant, a chat with an AI model that works with your code in the IDE: it reads and searches the code, edits it in the Code editor, compiles it, changes forms in the Form Designer and reads and sets the project's options. It also opens, creates, builds and runs projects, and debugs their programs with the integrated debugger. It asks you before every change, build and run. The AI Assistant is an expert of D6 Studio's that Setup installs; it uses only Delphi 6's Tools API, so it works in Delphi 6's IDE too.
 
 Before the first chat, choose **Settings** and enter the API key of your provider ([[ai_settings]]), or set the provider's environment variable. Local servers (Ollama, LM Studio) need no key.
 
@@ -705,15 +705,41 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 - The answer appears under **Assistant** as it streams in, formatted: bold text, headings, lists, code on a shaded ground. The whole conversation shows the Code editor's font and size, as the message box does. The model's reasoning is grey. Each tool the assistant uses is shown in grey with its outcome.
 - Every change, build and run is shown before it is made, in the dialog box Allow this change? ([[ai_approve]]). Reading and searching never ask, nor do opening a project, setting breakpoints, reading the debugger's state and pausing the program.
 - Edits go into the editor: you can undo them, and nothing is saved unless you allow it. When its work is done, the assistant saves the files it changed itself, which you allow as any change.
+- **Changes** reviews the files the assistant changed in this chat and puts them back as they were ([[ai_changes]]).
+- After a turn that changed code, the assistant's work is compiled before it ends, unless the assistant compiled it since: when the project does not compile, the assistant gets the errors and fixes them (**Compile the project after the assistant changed code** in Settings).
+- A chat stops before its next request once its rough cost reaches **Cost limit per chat** in Settings; **Continue** lets it cost as much again.
+- Every chat is saved after each answer. **Chats** lists the saved chats, the newest first, with their project and date; choose one and it goes on where it was. A tool's result too large for the model's context window is cut, and the assistant is told how to ask for less.
 - The status line shows the effort the next message goes with (the provider's **Effort** in Settings), counts the tokens of the chat, a rough cost, and how full the model's context window is. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
+
+# Commands and files in a message
+
+- A message that begins with **/** and a command's name sends the command's request: type **/** to see the commands, Up and Down to choose one, Enter to take it. What you write after the name goes with it, as its subject. The built-in commands are **/explain**, **/fix**, **/review**, **/document**, **/tests** and **/fix-errors**.
+- Commands of your own are Markdown files: the file's name is the command's, its text the request, where `$ARGUMENTS` stands for what you write after the name (without it, that follows the request). A first line `---`, a line `description: ...` and a line `---` say what the command does in the list. Put a project's commands into the folder **.d7ai\commands** in the project's folder or a folder above it, and your own into **%LOCALAPPDATA%\D7AiHarness\Commands**. A command of the project's folder takes the place of a command of the same name above it, of yours and of a built-in one.
+- A picture you paste into the message box (**Ctrl+V**) or a picture file you drop on it goes with your next message, for a model that sees pictures. A file of another kind dropped on the box is named with **@**.
+- **@** and a file's name, as in **@Unit1.pas**, sends the file with the message, as the assistant reads it, so that it needs no tool for it: type **@** to choose from the files of the active project and those open in the editor. A file not in the list is named by its path, relative to the project's folder; a path with spaces goes in double quotes, as in **@"My Notes\todo.txt"** (a file dropped on the box is named so). The conversation says which files went with the message.
+
+# Ask mode
+
+In Ask mode the assistant only reads, explains and plans: the tools that would change something are not run, and it describes the change instead. Click the eye on the tool bar to turn Ask mode on or off; the status line says when it is on. **Go Ahead** leaves Ask mode and tells the assistant to carry out what it proposed, each change shown to you first as ever.
+
+# From the Code editor and the Messages view
+
+The Code editor's context menu has an **AI Assistant** submenu for the selected text, or without a selection the routine at the cursor: **Explain**, **Fix**, **Review**, **Document** and **Write Tests** send the commands of these names, and **Ask About the Selection** shows the AI Assistant to type a question. In the Messages view's context menu, **Fix with AI Assistant** has the assistant compile the active project and fix its errors.
 
 # Commands
 
 | Command | Description |
 |---|---|
 | New Chat | Starts a new conversation. |
+| Chats | Lists the saved chats and reopens the one you choose. Its menu also has **Delete This Chat** (deletes the chat shown and starts a new one) and **Open Chats Folder**. |
+| Changes | Opens the Changes of This Chat dialog box ([[ai_changes]]). |
 | Stop | Stops the assistant (Esc). |
-| Continue | Sends the conversation again after an error, a stop or the tool-round limit. |
+| Continue | Sends the conversation again after an error, a stop, the tool-round limit or the cost limit. |
+| Ask Mode | Turns Ask mode on or off. |
+| Edit and Resend | In the conversation's context menu: lists your messages; the one you choose goes back into the message box, to change and send again, in a new chat that goes on from before it. The files, forms and project options the assistant changed from that message on can be put back first. The chat as it was stays in **Chats**. |
+| Fork Chat | In the conversation's context menu: goes on in a copy of the whole chat; the chat as it was stays in **Chats**. |
+| Go Ahead | Leaves Ask mode and lets the assistant carry out what it proposed. |
+| Fix Compile Errors | Has the assistant compile the active project and fix its errors (the command /fix-errors). |
 | Copy | Copies the selected text of the conversation. |
 | Select All | Selects the whole conversation. |
 | Settings | Opens the AI Assistant Settings dialog box. |
@@ -726,7 +752,7 @@ The text at the right end of the tool bar shows the provider and model of the ne
 | Tool | What it does | Asks first |
 |---|---|---|
 | get_ide_state | The project group, active project, open files, the Code editor's file, cursor and selection, the form shown | No |
-| list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor | No |
+| list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor. search_code finds plain text or a regular expression | No |
 | open_file | Shows a file at a line in the Code editor | No |
 | edit_file, insert_text | Change text in the editor | Yes |
 | create_file | Creates a file, optionally added to the project. Not a project or form file: new_project and new_module make those | Yes |
@@ -741,13 +767,21 @@ The text at the right end of the tool bar shows the provider and model of the ne
 | add_project_resource | Gives a project its resource file (the icon and version information) | Yes |
 | remove_from_project, delete_file, rename_file | Take a file out of a project, delete it, rename a unit with its form | Yes |
 | form_list_components, form_get_properties | Read a form's components and properties | No |
-| form_set_property, form_add_component, form_delete_component | Change a form | Yes |
+| form_screenshot | A picture of the form in the Form Designer, for a model that sees pictures | No |
+| form_set_property, form_add_component, form_delete_component | Change a form. An event's value is the name of its handler: the Form Designer makes the method in the unit when it has none | Yes |
 | get_settings | Reads the project's, the IDE's and the Code editor's options | No |
 | set_project_option | Sets one option of a project | Yes |
+| git_status, git_diff, git_log | Read the Git repository of the project: the changed files, the differences, the commits | No |
+| find_declaration, find_references | Where a name is declared, and every place of its symbol in the projects and the open files, by code insight | No |
+| get_diagnostics | Error Insight's errors, and the warnings and hints the Code editor shows, of a unit, program or package, without a compile | No |
+| rename_symbol | Plans D6 Studio's Rename and shows it in the Refactorings view, where you apply it or not | No (you apply it) |
+| run_tests | Runs the DUnit tests of a test project, or one class or test, in the Test Explorer, and reports each one's result, those that did not run too | Yes |
+
+The last five work with D6 Studio's code insight, Error Insight, refactorings and Test Explorer; in Delphi 6's IDE the AI Assistant has no such tools.
 
 `compile_project` never writes the project's own output: it compiles into a folder under `%TEMP%\D7AiHarness`. `build_project` and `run_program` build with the IDE, into the project's output folder.
 
-Note: The form tools do not set event handlers, and conversations are not saved.
+Note: The git tools read the files on disk, not the unsaved changes in the editor. They need Git for Windows.
 
 @topic ai_settings
 @title AI Assistant Settings dialog box
@@ -774,6 +808,8 @@ Use the AI Assistant Settings dialog box to choose the provider and model of the
 | Output limit (tokens) | The longest answer the model may give. |
 | Tool rounds per message | How many rounds of tools the assistant may use for one message. |
 | Summarize at (tokens) | The prompt size at which the conversation so far is summarized. 0: never. |
+| Cost limit per chat (US$) | The rough cost at which a chat stops before its next request; **Continue** lets it cost as much again. 0: no limit. A provider whose prices are unknown has none. |
+| Compile the project after the assistant changed code | After a turn that changed code, compile the active project unless the assistant compiled it since, and give the assistant the errors. On by default. |
 
 # Connection
 
@@ -796,18 +832,38 @@ The settings are kept under Delphi 7's registry key, so they are the same in D6 
 
 @topic ai_approve
 @title Allow this change? dialog box
-@keywords Allow this change? dialog box; AI Assistant, approving changes; Allow all in this chat
+@keywords Allow this change? dialog box; AI Assistant, approving changes; Allow all button (AI Assistant); Edit Text button (AI Assistant)
 @f1 TAiApproveDialog
-@see ai_assistant
+@see ai_assistant; ai_changes
 @link ai_assistant AI Assistant window
 
-The AI Assistant shows this dialog box before every change it makes: an edit, a new file, a save, a change of a form or of a project option. It names the tool and the file, and shows the change as lines: the lines that stay in grey, the ones that go on red (`-`), the ones that come on green (`+`).
+The AI Assistant shows this dialog box before every change it makes, build and run: an edit, a new file, a save, a change of a form or of a project option, a build, a run, a step of the debugger. It names the tool and the file, and shows the change as lines: the lines that stay in grey, the ones that go on red (`-`), the ones that come on green (`+`).
 
 | Button | Description |
 |---|---|
+| Edit Text | Shows the text the assistant proposes - an edit's new text, an insert, a new file's content - in a box where you can change it. **Allow** then makes the change with your text, and the assistant is told what was applied. **Show Changes** shows the lines again. |
 | Allow | Makes this change. |
-| Allow all in this chat | Makes this change and every later one of this chat without asking. |
+| Allow all | Makes this change and every later one of its kind in this chat without asking. The button names the kind: edits (text, forms, options, saves), file changes (new projects and modules, removing, deleting, renaming, closing), builds and runs, or debugger steps. |
 | Deny | Refuses the change. Type in the box why, if you like: the reason goes to the assistant. |
+
+@topic ai_changes
+@title Changes of This Chat dialog box
+@keywords Changes of This Chat dialog box; AI Assistant, reviewing changes; AI Assistant, reverting changes; Revert File button (AI Assistant); Revert Change button (AI Assistant); Revert All button (AI Assistant)
+@f1 TAiChangesDialog
+@see ai_assistant; ai_approve
+@link ai_assistant AI Assistant window
+
+Choose **Changes** in the AI Assistant window to review the files the assistant changed in this chat and to put them back as they were.
+
+| Item | Description |
+|---|---|
+| Show | Which changes: all of this chat, or those from one of your messages on. |
+| The list of files | The files changed; **(new)** marks a file the assistant made. After them come the changes that are not a file's: those of forms and project options, which can be put back, and those that cannot be put back here - a project made or closed, a unit renamed -: undo those in the IDE. |
+| The lines | For the file chosen, its text before the changes against its text now: the lines that differ, with three lines around them. |
+| Revert File | Puts the file chosen back as it was before the changes shown. For a change of a form or a project option, the button is **Revert Change**: it puts the property, component or option back as it was before it. |
+| Revert All | Puts every change shown back: the forms' and the options' first, the newest first, then the files. |
+
+A file is put back in its editor, unsaved: **Edit|Undo** takes it back again. A file the assistant made is taken out of the project and deleted to the Recycle Bin; a file deleted since is made again in the encoding it had. When a file changed after the assistant's last change, the line under the list says so: putting it back drops that change too. A component the assistant deleted is made again with its properties, the controls inside it and its event handlers; what other components referred to it is not set again. The assistant is told what was put back with your next message.
 
 @topic ai_providers
 @title AI Assistant providers and models
@@ -855,7 +911,7 @@ The expert runs `git.exe` of Git for Windows (git 2.26 or later): install Git fo
 
 The repository is the one that holds the active project's folder; with no project open, the one that holds the file in the Code editor. The views follow the active project.
 
-- **View|Git** displays the Git window: the changes, the commit, branches, stashes ([[git_view]]).
+- **View|Git** displays the Git window: the changes, the commit, branches, stashes ([[git_view]]). It has a button at the end of the tool bar, after a separator, as **View|Git History** has.
 - **View|Git History** displays the history of the repository ([[git_history]]).
 - The **Git Diff** window shows diffs and blame ([[git_diff]]).
 - The Code editor's context menu ends with **Git**: **Diff with HEAD** (the editor's text against the last commit, unsaved changes included), **Blame** (lines not saved yet are "Not committed") and **History** (the file's history).

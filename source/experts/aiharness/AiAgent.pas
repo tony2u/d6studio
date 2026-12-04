@@ -16,6 +16,15 @@ unit AiAgent;
        in the main thread (TThread.Synchronize);
     3. the results go back as the next user message, and the loop repeats until the model ends
        its turn, the user stops it, or MaxRounds tool rounds have run.
+  A change may be allowed for the rest of the chat by its kind (TAiApprovalKind), and the user may
+  change the text a call proposes before allowing it: the call then runs with their text, and its
+  result says so. Before a call that changes files the checkpoints (AiChats) keep their text, and
+  after it what it made of them, so that a turn's changes can be reviewed and put back. A tool's
+  result larger than a share of the model's context window is cut, with a note to the model.
+  In Ask mode (ReadOnly) only the calls that read run; the others go back to the model unrun. A turn
+  that changed code and did not compile it since ends with the harness's own compile (CheckCode): its
+  errors go back to the model in a user message of their own, and the turn goes on, a few times at
+  most. A chat that has cost CostLimit dollars stops before its next request (atrCostLimit).
   The conversation is only ever appended to: a message once sent is never changed, so the
   model's reasoning blocks stay valid and the prompt cache keeps its prefix. A refused, failed
   or cancelled response is not added; the conversation then ends with the user's message, and
@@ -27,13 +36,14 @@ unit AiAgent;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, SyncObjs, AiText, AiJson, AiCore, AiHttp;
+  Windows, Messages, SysUtils, Classes, SyncObjs, AiText, AiJson, AiCore, AiHttp, AiChats;
 
 type
   TAiEventKind = (aeTurnStarted, aeBlockStarted, aeDelta, aeBlockFinished, aeToolStarted,
     aeToolFinished, aeStatus, aeUsage, aeTurnFinished, aeError);
 
-  TAiTurnResult = (atrNone, atrDone, atrError, atrCancelled, atrRefused, atrLimit);
+  { atrLimit: the tool-round limit; atrCostLimit: the chat's cost limit }
+  TAiTurnResult = (atrNone, atrDone, atrError, atrCancelled, atrRefused, atrLimit, atrCostLimit);
 
   TAiEvent = class
   public
@@ -54,15 +64,29 @@ type
 
   TAiEventHandler = procedure(Sender: TObject; Event: TAiEvent) of object;
 
+  { aaAllowAll: this call and every later one of its kind in this chat }
   TAiApproval = (aaAllow, aaAllowAll, aaDeny);
 
   { asks the user to allow a change (main thread) }
   TAiApprover = class
   public
-    { Reason: what the user wants the model to know when they deny it (UTF-8) }
-    function Approve(Tool: TAiTool; Change: TAiChangePreview; out Reason: string): TAiApproval; virtual; abstract;
+    { Kind: the call's kind, which aaAllowAll allows from then on. The user may change the text of
+      Change.EditName (Change.Edited, Change.EditText). Reason: what the user wants the model to
+      know when they deny it (UTF-8) }
+    function Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
+      out Reason: string): TAiApproval; virtual; abstract;
   end;
 
+const
+  { the tags round the user message of the check after a turn: the compile's errors for the model }
+  BuildCheckOpen = '<build_check>';
+  BuildCheckClose = '</build_check>';
+
+{ what the transcript shows of a tool's result (UTF-8): its summary, else 'done', or the first line of
+  a failure }
+function ResultSummary(const Summary, Text: string; IsError: Boolean): string;
+
+type
   TAiSession = class
   private
     FBackend: TAiBackend;
@@ -77,7 +101,9 @@ type
     FCancelled: Boolean;
     FOnEvent: TAiEventHandler;
     FApprover: TAiApprover;
-    FAllowAll: Boolean;
+    FAllowed: TAiApprovalKinds;
+    FCheckpoints: TAiCheckpoints;
+    FFiles: TAiTextAccess;
     FMaxRounds: Integer;
     FTotal: TAiUsage;
     FContextTokens: Int64;
@@ -86,12 +112,24 @@ type
     FCanCompact: Boolean;
     FLastResult: TAiTurnResult;
     FDestroying: Boolean;
+    FReadOnly: Boolean;
+    FCheckCode: Boolean;
+    FCodeChanged: Boolean;      // a call changed code that no call compiled since
+    FChecks: Integer;           // the harness's compiles in this turn
+    FCostLimit: Double;
+    FTurnBase: TAiUsage;        // the chat's usage when the turn began
+    FTurnUsage: TAiUsage;       // the turn's own (worker thread)
     { the tool call that runs in the main thread }
     FCurTool: TAiTool;
     FCurInput: TJson;
     FCurResult: TAiToolResult;
     FCurApproved: Boolean;
     FCurContext: TAiToolContext;
+    FCurTitle: string;          // the approval's title of the call (UTF-8)
+    FEditedInput: TJson;        // the call's input with the user's text (owned), else nil
+    FEditNote: string;          // what the result says of the user's text
+    FUndoTool: string;          // the call that undoes the running one (TAiToolContext.AddUndo)
+    FUndoInput: string;
     procedure WndProc(var Msg: TMessage);
     procedure Post(Event: TAiEvent);
     procedure PostSimple(Kind: TAiEventKind; const Text, Detail: string; IsError: Boolean);
@@ -99,19 +137,34 @@ type
     procedure StartThread;
     procedure JoinThread;
     procedure RunTurn(Thread: TThread);
-    procedure RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult);
+    procedure RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult;
+      var Budget: Integer);
     procedure DoApprove;
     procedure DoExecute;
     procedure SetSystem(const Value: string);
+    function GetAllowAll: Boolean;
+    procedure SetAllowAll(Value: Boolean);
+    procedure SetFiles(Value: TAiTextAccess);
+    function ResultBudget: Integer;
+    function CheckAfterTurn(Thread: TThread; Context: TAiToolContext): Boolean;
+    function CostReached(out Spent: Double): Boolean;
   public
     { the session owns ABackend and ATools }
     constructor Create(ABackend: TAiBackend; ATools: TAiToolList; const ASystem: string);
     destructor Destroy; override;
-    { adds the user's text (UTF-8) - after Context, the IDE's state, when it is not empty - and
-      starts a turn }
-    procedure Send(const UserText, Context: string);
+    { adds the user's text (UTF-8) - after Context, the IDE's state, when it is not empty - and the
+      pictures that go with it (abImage blocks of Pictures, nil: none; the message owns them from now
+      on), and starts a turn }
+    procedure Send(const UserText, Context: string; Pictures: TAiMessage = nil);
     { sends the conversation again after a turn that failed, was stopped or hit MaxRounds }
     procedure Retry;
+    { a note (UTF-8) that goes to the model with the next message, before the IDE's state: what
+      the user did meanwhile (put files back ...). It is in the conversation at once (a user message
+      at its end, which the next message goes on), so a chat saved now keeps it }
+    procedure AddNote(const Utf8: string);
+    { the conversation and the checkpoints were read back (a saved chat): the counts taken from
+      its messages, nothing allowed yet }
+    procedure Reloaded;
     function CanRetry: Boolean;
     procedure Cancel;
     function Busy: Boolean;
@@ -129,8 +182,14 @@ type
     property System: string read FSystem write SetSystem;
     property OnEvent: TAiEventHandler read FOnEvent write FOnEvent;
     property Approver: TAiApprover read FApprover write FApprover;
-    { the user allowed every change of this conversation }
-    property AllowAll: Boolean read FAllowAll write FAllowAll;
+    { the kinds of calls the user allowed for the rest of this conversation }
+    property Allowed: TAiApprovalKinds read FAllowed write FAllowed;
+    { the user allowed every kind }
+    property AllowAll: Boolean read GetAllowAll write SetAllowAll;
+    { the files' texts before and after the changes, turn by turn }
+    property Checkpoints: TAiCheckpoints read FCheckpoints;
+    { how the checkpoints read a file's text (the session owns it; nil: no checkpoints) }
+    property Files: TAiTextAccess read FFiles write SetFiles;
     property MaxRounds: Integer read FMaxRounds write FMaxRounds;
     property TotalUsage: TAiUsage read FTotal;
     { how full the model's context window is after the last answer, and its size (0: unknown) }
@@ -141,12 +200,25 @@ type
     property CompactAt: Integer read FCompactAt;
     property CanCompact: Boolean read FCanCompact;
     property LastResult: TAiTurnResult read FLastResult;
+    { Ask mode: only the calls that read run (TAiTool.ReadsOnly); set between turns }
+    property ReadOnly: Boolean read FReadOnly write FReadOnly;
+    { a turn that changed code ends with a compile of the active project (compile_project), its errors given to
+      the model; set between turns }
+    property CheckCode: Boolean read FCheckCode write FCheckCode;
+    { the chat stops before a request once its estimated cost reaches this many US dollars (0: no limit; a
+      provider whose prices are unknown has none); set between turns }
+    property CostLimit: Double read FCostLimit write FCostLimit;
   end;
 
 implementation
 
 const
   WM_AI_EVENTS = WM_APP + $3A1;
+  SNotRun = 'Not run: the user stopped the assistant.';
+  { the harness's compiles after a turn's changes, at most, before the model has the last word }
+  MaxChecks = 3;
+  { the tool the check runs }
+  CheckTool = 'compile_project';
 
 type
   TAiTurnThread = class(TThread)
@@ -171,6 +243,7 @@ type
     procedure RunInMainThread(Method: TThreadMethod); override;
     function Cancelled: Boolean; override;
     procedure Status(const Utf8: string); override;
+    procedure AddUndo(const ToolName: string; Input: TJson); override;
   end;
 
   TAiSessionEvents = class(TAiBackendEvents)
@@ -238,6 +311,12 @@ begin
   FSession.PostSimple(aeStatus, Utf8, '', False);
 end;
 
+procedure TAiSessionContext.AddUndo(const ToolName: string; Input: TJson);
+begin
+  FSession.FUndoTool := ToolName;
+  FSession.FUndoInput := Input.ToJson;
+end;
+
 { ---------------------------------------------------------------- TAiSessionEvents }
 
 constructor TAiSessionEvents.Create(ASession: TAiSession);
@@ -293,6 +372,7 @@ begin
   if FTools = nil then FTools := TAiToolList.Create;
   FSystem := ASystem;
   FConversation := TAiConversation.Create;
+  FCheckpoints := TAiCheckpoints.Create;
   FLock := TCriticalSection.Create;
   FQueue := TList.Create;
   FMaxRounds := 60;
@@ -316,6 +396,9 @@ begin
   FQueue.Free;
   FLock.Free;
   FConversation.Free;
+  FCheckpoints.Free;
+  FFiles.Free;
+  FEditedInput.Free;
   FTools.Free;
   FBackend.Free;
   inherited;
@@ -342,12 +425,33 @@ begin
   if Wake and (FWnd <> 0) then PostMessage(FWnd, WM_AI_EVENTS, 0, 0);
 end;
 
+function ResultSummary(const Summary, Text: string; IsError: Boolean): string;
+var
+  P: Integer;
+begin
+  Result := Summary;
+  if Result <> '' then Exit;
+  if not IsError then
+  begin
+    Result := 'done';
+    Exit;
+  end;
+  Result := Text;
+  P := Pos(#10, Result);
+  if P > 0 then SetLength(Result, P - 1);
+end;
+
+function NewEvent(Kind: TAiEventKind): TAiEvent;
+begin
+  Result := TAiEvent.Create;
+  Result.Kind := Kind;
+end;
+
 procedure TAiSession.PostSimple(Kind: TAiEventKind; const Text, Detail: string; IsError: Boolean);
 var
   E: TAiEvent;
 begin
-  E := TAiEvent.Create;
-  E.Kind := Kind;
+  E := NewEvent(Kind);
   E.Text := Text;
   E.Detail := Detail;
   E.IsError := IsError;
@@ -455,12 +559,16 @@ begin
   FCancelled := False;
   FBackend.ResetCancel;
   FLastResult := atrNone;
+  FChecks := 0;
+  FTurnBase := FTotal;
+  FillChar(FTurnUsage, SizeOf(FTurnUsage), 0);
   FThread := TAiTurnThread.Create(Self);
 end;
 
-procedure TAiSession.Send(const UserText, Context: string);
+procedure TAiSession.Send(const UserText, Context: string; Pictures: TAiMessage);
 var
   Msg: TAiMessage;
+  I: Integer;
 begin
   if Busy then raise Exception.Create('The assistant is still working on the last message.');
   Msg := FConversation.Last;
@@ -469,14 +577,89 @@ begin
     Msg := TAiMessage.Create(arUser);
     FConversation.Add(Msg);
   end;
-  if Context <> '' then Msg.AddText(Context);
+  if Context <> '' then Msg.AddText(Context).IsContext := True;
   Msg.AddText(UserText);
+  if Pictures <> nil then
+  begin
+    for I := 0 to Pictures.Count - 1 do Msg.AddImage(Pictures[I].Name, Pictures[I].Text, Pictures[I].Summary);
+    Pictures.DeleteFrom(0);
+  end;
+  FCheckpoints.BeginTurn(UserText);
   StartThread;
 end;
 
-function TAiSession.CanRetry: Boolean;
+procedure TAiSession.AddNote(const Utf8: string);
+var
+  Msg: TAiMessage;
 begin
-  Result := not Busy and (FConversation.Last <> nil) and (FConversation.Last.Role = arUser);
+  if Busy then raise Exception.Create('The assistant is still working.');
+  Msg := FConversation.Last;
+  if (Msg = nil) or (Msg.Role <> arUser) then
+  begin
+    Msg := TAiMessage.Create(arUser);
+    FConversation.Add(Msg);
+  end;
+  Msg.AddText(Utf8).IsContext := True;
+end;
+
+procedure TAiSession.Reloaded;
+var
+  I: Integer;
+  M: TAiMessage;
+begin
+  if Busy then raise Exception.Create('The assistant is still working.');
+  FillChar(FTotal, SizeOf(FTotal), 0);
+  FContextTokens := 0;
+  for I := 0 to FConversation.Count - 1 do
+  begin
+    M := FConversation[I];
+    if M.Role <> arAssistant then Continue;
+    AddUsage(FTotal, M.Usage);
+    if M.ContextTokens > 0 then FContextTokens := M.ContextTokens;
+  end;
+  FContextWindow := FBackend.ContextWindow;
+  FAllowed := [];
+  FLastResult := atrNone;
+end;
+
+function TAiSession.GetAllowAll: Boolean;
+begin
+  Result := FAllowed = [Low(TAiApprovalKind)..High(TAiApprovalKind)];
+end;
+
+procedure TAiSession.SetAllowAll(Value: Boolean);
+begin
+  if Value then FAllowed := [Low(TAiApprovalKind)..High(TAiApprovalKind)] else FAllowed := [];
+end;
+
+procedure TAiSession.SetFiles(Value: TAiTextAccess);
+begin
+  if Value = FFiles then Exit;
+  FFiles.Free;
+  FFiles := Value;
+end;
+
+{ the bytes the tools' results of one round may take: a quarter of the model's context window
+  (some 3 bytes a token in code), else of 100,000 tokens; 16 KB at least }
+function TAiSession.ResultBudget: Integer;
+var
+  Window: Int64;
+begin
+  Window := FBackend.ContextWindow;
+  if Window <= 0 then Window := 100000;
+  if Window > 2000000 then Window := 2000000;
+  Result := Integer(Window div 4) * 3;
+  if Result < 16384 then Result := 16384;
+end;
+
+function TAiSession.CanRetry: Boolean;
+var
+  Last: TAiMessage;
+begin
+  Last := FConversation.Last;
+  { after the user's message, or an answer the server paused (sent again as it is, it goes on) }
+  Result := not Busy and (Last <> nil) and ((Last.Role = arUser) or
+    ((Last.Role = arAssistant) and (Last.StopReason = asPauseTurn)));
 end;
 
 procedure TAiSession.Retry;
@@ -495,7 +678,9 @@ procedure TAiSession.Clear;
 begin
   if Busy then raise Exception.Create('The assistant is still working.');
   FConversation.Clear;
-  FAllowAll := False;
+  FCheckpoints.Clear;
+  FAllowed := [];
+  FCodeChanged := False;
   FLastResult := atrNone;
   FillChar(FTotal, SizeOf(FTotal), 0);
   FContextTokens := 0;
@@ -521,26 +706,36 @@ procedure TAiSession.RunTurn(Thread: TThread);
 var
   Msg, Results: TAiMessage;
   Calls: TList;
-  Rounds, I: Integer;
+  Rounds, I, Budget: Integer;
   Res: TAiToolResult;
   Events: TAiSessionEvents;
   Context: TAiSessionContext;
   Outcome: TAiTurnResult;
   E: TAiEvent;
+  Spent: Double;
+  Pics: TAiMessage;          // the round's pictures, which go after its results
 begin
   Outcome := atrError;
   Events := TAiSessionEvents.Create(Self);
   Context := TAiSessionContext.Create(Self, TAiTurnThread(Thread));
   Calls := TList.Create;
+  Pics := TAiMessage.Create(arUser);
   try
     try
       PostSimple(aeTurnStarted, FBackend.ModelName, '', False);
       Rounds := 0;
       repeat
         if FCancelled then raise EAiCancelled.Create('Cancelled.');
+        if CostReached(Spent) then
+        begin
+          PostSimple(aeStatus, Format('This chat has cost about $%s, its limit is $%s (Settings): press Continue to ' +
+            'allow as much again.', [DollarText(Spent), DollarText(FCostLimit)]), '', True);
+          Outcome := atrCostLimit;
+          Exit;
+        end;
         Msg := FBackend.Send(FConversation, FSystem, FTools, Events);
-        E := TAiEvent.Create;
-        E.Kind := aeUsage;
+        AddUsage(FTurnUsage, Msg.Usage);
+        E := NewEvent(aeUsage);
         E.Usage := Msg.Usage;
         E.ContextTokens := Msg.ContextTokens;
         E.ContextWindow := FBackend.ContextWindow;
@@ -566,6 +761,8 @@ begin
           Inc(Rounds);
           if Rounds >= FMaxRounds then
           begin
+            PostSimple(aeStatus, Format('Paused after %d rounds: press Continue to let the assistant go on.',
+              [Rounds]), '', True);
             Outcome := atrLimit;
             Exit;
           end;
@@ -577,27 +774,33 @@ begin
         if Calls.Count = 0 then
         begin
           if Msg.StopReason = asMaxTokens then
-            PostSimple(aeStatus, 'The answer reached the output token limit (max_tokens).', '', True);
+            PostSimple(aeStatus, 'The answer reached the output token limit (max_tokens).', '', True)
+          else if CheckAfterTurn(Thread, Context) then Continue;
           Outcome := atrDone;
           Exit;
         end;
         Results := TAiMessage.Create(arUser);
+        Budget := ResultBudget;
+        Pics.DeleteFrom(0);
         try
           for I := 0 to Calls.Count - 1 do
           begin
             Res := TAiToolResult.Create;
             try
-              if FCancelled then Res.Fail('Not run: the user stopped the assistant.')
+              if FCancelled then Res.Fail(SNotRun)
               else if Msg.StopReason = asMaxTokens then
                 Res.Fail('Not run: the response reached the output token limit (max_tokens) before ' +
                   'this tool call was complete. Repeat the call; split large content into smaller edits.')
               else
-                RunTool(Thread, Context, TAiBlock(Calls[I]), Res);
-              Results.AddToolResult(TAiBlock(Calls[I]).Id, Res.Text, Res.IsError);
+                RunTool(Thread, Context, TAiBlock(Calls[I]), Res, Budget);
+              Results.AddToolResult(TAiBlock(Calls[I]).Id, Res.Text, Res.IsError).Summary := Res.Summary;
+              { a tool's picture goes after the results: the APIs take the results first }
+              if Res.ImageData <> '' then Pics.AddImage(Res.ImageMime, Res.ImageData, Res.ImageText);
             finally
               Res.Free;
             end;
           end;
+          for I := 0 to Pics.Count - 1 do Results.AddImage(Pics[I].Name, Pics[I].Text, Pics[I].Summary);
         except
           Results.Free;
           raise;
@@ -626,26 +829,95 @@ begin
       end;
     end;
   finally
+    Pics.Free;
     Calls.Free;
     Context.Free;
     Events.Free;
-    E := TAiEvent.Create;
-    E.Kind := aeTurnFinished;
+    E := NewEvent(aeTurnFinished);
     E.TurnResult := Outcome;
     Post(E);
   end;
 end;
 
-procedure TAiSession.RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult);
+{ worker thread: the chat's estimated cost now reached its limit (Spent: that cost) }
+function TAiSession.CostReached(out Spent: Double): Boolean;
+var
+  U: TAiUsage;
+begin
+  Spent := 0;
+  Result := False;
+  if FCostLimit <= 0 then Exit;
+  U := FTurnBase;
+  AddUsage(U, FTurnUsage);
+  Spent := FBackend.EstimateCost(U);
+  Result := Spent >= FCostLimit;
+end;
+
+{ worker thread, the model ended its turn: when the turn changed code that no call compiled since, the
+  harness compiles the active project itself (shown as the tool's call). True when the compile found
+  errors: they went to the model as a user message of their own, and the turn goes on }
+function TAiSession.CheckAfterTurn(Thread: TThread; Context: TAiToolContext): Boolean;
+var
+  Call: TAiBlock;
+  Res: TAiToolResult;
+  Msg: TAiMessage;
+  Budget: Integer;
+begin
+  Result := False;
+  if not FCheckCode or FReadOnly or not FCodeChanged or FCancelled or (FTools.Find(CheckTool) = nil) then Exit;
+  if FChecks >= MaxChecks then
+  begin
+    PostSimple(aeStatus, Format('The project still does not compile after %d checks: the assistant stops here.',
+      [MaxChecks]), '', True);
+    Exit;
+  end;
+  Inc(FChecks);
+  FCodeChanged := False;
+  Call := TAiBlock.Create(abToolCall);
+  Res := TAiToolResult.Create;
+  try
+    Call.Name := CheckTool;
+    Call.Id := 'harness-check';
+    Call.Input := TJson.NewObject;
+    Budget := ResultBudget;
+    RunTool(Thread, Context, Call, Res, Budget);
+    if FCancelled then raise EAiCancelled.Create('Cancelled.');
+    if Res.IsError then
+    begin
+      { no project to compile, or the compile could not run: nothing for the model to fix }
+      PostSimple(aeStatus, 'The changes could not be compiled: ' + ResultSummary('', Res.Text, True), '', False);
+      Exit;
+    end;
+    if not Res.Problems then
+    begin
+      PostSimple(aeStatus, 'The changes compile.', '', False);
+      Exit;
+    end;
+    { the next check comes after the model changed code again: one that only answers is not asked twice }
+    Msg := TAiMessage.Create(arUser);
+    Msg.AddText(BuildCheckOpen + #10 + 'The harness compiled the active project after your changes in this turn, ' +
+      'and the compile failed:'#10 + Res.Text + #10 + 'Fix the errors, compile again (compile_project), then ' +
+      'finish. If an error cannot be fixed, say why.'#10 + BuildCheckClose).IsContext := True;
+    FConversation.Add(Msg);
+    PostSimple(aeStatus, 'The changes do not compile: the assistant gets the errors.', '', False);
+    Result := True;
+  finally
+    Res.Free;
+    Call.Free;
+  end;
+end;
+
+procedure TAiSession.RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult;
+  var Budget: Integer);
 var
   Tool: TAiTool;
   Schema, Bad: TJson;
   Problem: string;
   E: TAiEvent;
+  Limit, Cut, Total: Integer;
 begin
   Tool := FTools.Find(Call.Name);
-  E := TAiEvent.Create;
-  E.Kind := aeToolStarted;
+  E := NewEvent(aeToolStarted);
   E.Text := Call.Name;
   if (Tool <> nil) and (Call.Input <> nil) then
     try
@@ -677,31 +949,66 @@ begin
         Schema.Free;
       end;
       if Problem <> '' then Res.Fail('Invalid input: ' + Problem)
+      else if FReadOnly and not Tool.ReadsOnly(Call.Input) then
+      begin
+        Res.Fail('Not run: the chat is in Ask mode, where you only read, explain and plan. Describe the change ' +
+          'or the plan instead; the user switches to Agent mode to let you carry it out.');
+        Res.Summary := 'not run: Ask mode';
+      end
       else
       begin
         FCurTool := Tool;
         FCurInput := Call.Input;
         FCurResult := Res;
         FCurContext := Context;
+        FCurTitle := '';
+        FEditNote := '';
         FCurApproved := not Tool.AsksFirst(Call.Input);
-        if not FCurApproved then TAiTurnThread(Thread).RunSync(DoApprove);
-        if FCurApproved then
-        begin
-          if Tool.RunsInMainThread then TAiTurnThread(Thread).RunSync(DoExecute)
-          else Tool.Execute(Context, Call.Input, Res);
+        try
+          if not FCurApproved then TAiTurnThread(Thread).RunSync(DoApprove);
+          if FCurApproved then
+          begin
+            if Tool.RunsInMainThread then TAiTurnThread(Thread).RunSync(DoExecute)
+            else Tool.Execute(Context, FCurInput, Res);
+            if FEditNote <> '' then Res.Text := Res.Text + #10#10 + FEditNote;
+            { what the session's check after the turn needs to know }
+            if not Res.IsError then
+              if Tool.ChecksCode then
+              begin
+                { a compile of another project says nothing of the active one's code }
+                if not Res.OtherProject then FCodeChanged := FCodeChanged and Res.Problems;
+              end
+              else if Tool.ChangesCode(FCurInput) then FCodeChanged := True;
+          end;
+        finally
+          FCurInput := nil;
+          FreeAndNil(FEditedInput);
         end;
       end;
     end;
   except
-    on Ex: EAiCancelled do Res.Fail('Not run: the user stopped the assistant.');
+    on Ex: EAiCancelled do Res.Fail(SNotRun);
     on Ex: Exception do Res.Fail('The tool failed: ' + IdeToUtf8(Ex.Message));
   end;
-  if Res.Summary = '' then
+  { a result larger than what is left of the round's share of the context window is cut at a line,
+    with a note on how to ask for less }
+  Limit := Budget;
+  if Limit < 4096 then Limit := 4096;
+  Total := Length(Res.Text);
+  if Total > Limit then
   begin
-    if Res.IsError then Res.Summary := Res.Text else Res.Summary := 'done';
+    Res.Text := TruncateUtf8(Res.Text, Limit);
+    Cut := Length(Res.Text);
+    while (Cut > Limit div 2) and (Res.Text[Cut] <> #10) do Dec(Cut);
+    if Res.Text[Cut] = #10 then SetLength(Res.Text, Cut);
+    Res.Text := Res.Text + Format(#10'[The result was cut here, at %d of its %d bytes, to fit the model''s ' +
+      'context window. Ask for less: read_file with offset and limit, search_code with max_results, a narrower ' +
+      'scope or filter.]', [Length(Res.Text), Total]);
+    if Res.Summary <> '' then Res.Summary := Res.Summary + ' (cut)';
   end;
-  E := TAiEvent.Create;
-  E.Kind := aeToolFinished;
+  Dec(Budget, Length(Res.Text));
+  Res.Summary := ResultSummary(Res.Summary, Res.Text, Res.IsError);
+  E := NewEvent(aeToolFinished);
   E.Text := Res.Summary;
   E.Detail := Call.Name;
   E.IsError := Res.IsError;
@@ -712,20 +1019,23 @@ end;
 procedure TAiSession.DoApprove;
 var
   Change: TAiChangePreview;
-  Reason: string;
+  Reason, Shown, Field: string;
+  Kind: TAiApprovalKind;
 begin
   FCurApproved := False;
   DrainEvents;
   if FCancelled then
   begin
-    FCurResult.Fail('Not run: the user stopped the assistant.');
+    FCurResult.Fail(SNotRun);
     Exit;
   end;
   Change := TAiChangePreview.Create;
   try
     try
       if not FCurTool.Preview(FCurInput, Change, FCurResult) then Exit;
-      if FAllowAll then
+      FCurTitle := IdeToUtf8(Change.Title);
+      Kind := FCurTool.ApprovalKind(FCurInput);
+      if Kind in FAllowed then
       begin
         FCurApproved := True;
         Exit;
@@ -736,10 +1046,11 @@ begin
         Exit;
       end;
       Reason := '';
-      case FApprover.Approve(FCurTool, Change, Reason) of
+      Shown := Change.EditText;
+      case FApprover.Approve(FCurTool, Change, Kind, Reason) of
         aaAllowAll:
           begin
-            FAllowAll := True;
+            Include(FAllowed, Kind);
             FCurApproved := True;
           end;
         aaAllow: FCurApproved := True;
@@ -750,8 +1061,31 @@ begin
           FCurResult.Fail('The user denied this change. Do not try it again; ask the user what to do instead.');
         FCurResult.Summary := 'denied by the user';
       end;
+      { the user's own text in place of the proposed one: the call runs with it, if it still can }
+      if FCurApproved and Change.Edited and (Change.EditName <> '') and (Change.EditText <> Shown) then
+      begin
+        Field := Change.EditName;
+        FEditedInput := FCurInput.Clone;
+        FEditedInput.PutStr(Field, Change.EditText);
+        FCurInput := FEditedInput;
+        Change.Clear;
+        if not FCurTool.Preview(FCurInput, Change, FCurResult) then
+        begin
+          FCurApproved := False;
+          FCurResult.Text := 'The user changed the proposed ' + Field + ' before allowing the call, and with ' +
+            'their text it cannot be made: ' + FCurResult.Text;
+          Exit;
+        end;
+        FEditNote := 'Note: the user changed your proposed ' + Field + ' before allowing the call; what was ' +
+          'applied is this:' + #10 + TruncateUtf8(FEditedInput.Str(Field), 8000);
+      end;
     except
-      on Ex: Exception do FCurResult.Fail('The tool failed: ' + IdeToUtf8(Ex.Message));
+      on Ex: Exception do
+      begin
+        { a preview that failed after the approval (the user's text) runs nothing }
+        FCurApproved := False;
+        FCurResult.Fail('The tool failed: ' + IdeToUtf8(Ex.Message));
+      end;
     end;
   finally
     Change.Free;
@@ -760,17 +1094,57 @@ end;
 
 { main thread: the tool runs }
 procedure TAiSession.DoExecute;
+var
+  Changed: TStringList;
+  I: Integer;
+  Exists: Boolean;
+  Text: string;
 begin
   if FCancelled then
   begin
-    FCurResult.Fail('Not run: the user stopped the assistant.');
+    FCurResult.Fail(SNotRun);
     Exit;
   end;
+  Changed := TStringList.Create;
   try
-    FCurTool.Execute(FCurContext, FCurInput, FCurResult);
-  except
-    on Ex: EAiCancelled do FCurResult.Fail('Not run: the user stopped the assistant.');
-    on Ex: Exception do FCurResult.Fail('The tool failed: ' + IdeToUtf8(Ex.Message));
+    { the files' texts before the call, kept at the turn's first change of each; a file that cannot
+      be read is left out }
+    if FFiles <> nil then
+    begin
+      try
+        FCurTool.ChangedFiles(FCurInput, Changed);
+      except
+        Changed.Clear;
+      end;
+      for I := Changed.Count - 1 downto 0 do
+        try
+          Text := FFiles.ReadText(Changed[I], Exists);
+          FCheckpoints.FileBefore(Changed[I], Exists, Text);
+        except
+          Changed.Delete(I);
+        end;
+    end;
+    FUndoTool := '';
+    FUndoInput := '';
+    try
+      FCurTool.Execute(FCurContext, FCurInput, FCurResult);
+    except
+      on Ex: EAiCancelled do FCurResult.Fail(SNotRun);
+      on Ex: Exception do FCurResult.Fail('The tool failed: ' + IdeToUtf8(Ex.Message));
+    end;
+    { what the call made of them; a change asked for that cannot be put back is kept by its title }
+    for I := 0 to Changed.Count - 1 do
+      try
+        Text := FFiles.ReadText(Changed[I], Exists);
+        FCheckpoints.FileAfter(Changed[I], Exists, Text);
+      except
+      end;
+    if (FUndoTool <> '') and not FCurResult.IsError then
+      FCheckpoints.AddOther(FCurTool.Name, FCurTitle, FUndoTool, FUndoInput)
+    else if (Changed.Count = 0) and (FCurTitle <> '') and not FCurResult.IsError and FCurTool.ListsChange(FCurInput) then
+      FCheckpoints.AddOther(FCurTool.Name, FCurTitle);
+  finally
+    Changed.Free;
   end;
 end;
 

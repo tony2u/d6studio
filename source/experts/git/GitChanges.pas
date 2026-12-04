@@ -398,21 +398,21 @@ begin
     S := BranchText(St);
     if S = '' then S := 'No commits yet';
     case H.State of
-      rsMerging: S := S + GitDot + 'Merging';
-      rsRebasing: S := S + GitDot + 'Rebasing';
-      rsCherryPicking: S := S + GitDot + 'Cherry-picking';
-      rsReverting: S := S + GitDot + 'Reverting';
-      rsApplying: S := S + GitDot + 'Applying patches';
+      rsMerging: S := S + KitDot + 'Merging';
+      rsRebasing: S := S + KitDot + 'Rebasing';
+      rsCherryPicking: S := S + KitDot + 'Cherry-picking';
+      rsReverting: S := S + KitDot + 'Reverting';
+      rsApplying: S := S + KitDot + 'Applying patches';
     end;
-    if H.StatusFailure <> '' then S := S + GitDot + 'The status could not be read: ' + FirstLine(H.StatusFailure)
+    if H.StatusFailure <> '' then S := S + KitDot + 'The status could not be read: ' + FirstLine(H.StatusFailure)
     else
     begin
       N := St.Count;
-      if N = 0 then S := S + GitDot + 'No changes'
-      else if N = 1 then S := S + GitDot + '1 change'
-      else S := S + GitDot + Format('%d changes', [N]);
-      if St.CountStaged > 0 then S := S + GitDot + Format('%d staged', [St.CountStaged]);
-      if St.CountConflicts > 0 then S := S + GitDot + Format('%d conflicts', [St.CountConflicts]);
+      if N = 0 then S := S + KitDot + 'No changes'
+      else if N = 1 then S := S + KitDot + '1 change'
+      else S := S + KitDot + Format('%d changes', [N]);
+      if St.CountStaged > 0 then S := S + KitDot + Format('%d staged', [St.CountStaged]);
+      if St.CountConflicts > 0 then S := S + KitDot + Format('%d conflicts', [St.CountConflicts]);
     end;
   end;
   ShowViewStatus(Self, StatusPanel, StatusLabel, S);

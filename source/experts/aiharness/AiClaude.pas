@@ -56,7 +56,6 @@ uses
 type
   TAiClaudeBackend = class(TAiRemoteBackend)
   private
-    FSse: TAiSseParser;
     FBlocks: TList;            // native blocks (TJson, owned) by stream index
     FParts: TList;             // TKitStringBuilder by index: the streamed text, thinking or input JSON
     FSigs: TList;              // TKitStringBuilder by index: a thinking block's signature
@@ -66,27 +65,20 @@ type
     FUsage: TAiUsage;
     FCompacted: TAiUsage;      // what a summarization of the context cost (usage.iterations)
     FStarted: Boolean;
-    FInfoModel: string;        // the model that FWindow and FCompaction describe
-    FInfoAsked: Boolean;       // the Models API was asked about FInfoModel
-    FWindow: Int64;            // its context window (0: unknown)
-    FCompaction: Boolean;      // it summarizes a long conversation (compact_20260112)
+    FCompaction: Boolean;      // the model of FInfoModel summarizes a long conversation (compact_20260112)
     FBetas: string;            // the anthropic-beta header of the last BuildRequest
-    FToolsJson: string;        // the tool list as sent, for FToolsFrom with FToolsCount tools
-    FToolsFrom: TAiToolList;
-    FToolsCount: Integer;
-    procedure HandleEvent(const EventName, Data: string);
     procedure ReadUsage(U: TJson);
     function NativeBlock(Index: Integer): TJson;
     procedure SetNativeBlock(Index: Integer; Block: TJson);
     procedure FinishBlock(Index: Integer);
     function MessageJson(Msg: TAiMessage; Compaction: Boolean): string;
     function ToolsJson(Tools: TAiToolList): string;
-    procedure ModelInfo(Ask: Boolean);
   protected
     procedure ResetStream; override;
-    procedure Feed(const Data: string); override;
-    procedure FinishStream; override;
+    procedure HandleEvent(const EventName, Data: string); override;
     function BuildMessage: TAiMessage; override;
+    procedure ModelChanged(const Model: string); override;
+    procedure AskInfo(const Model: string); override;
   public
     constructor Create(ASettings: TAiSettings); override;
     destructor Destroy; override;
@@ -104,7 +96,6 @@ type
     class function DefaultCompactAt: Integer; override;
     class function MinCompactAt: Integer; override;
     function Ready(out Problem: string): Boolean; override;
-    function ContextWindow: Int64; override;
     function ModelCompacts: Boolean; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiMessage; override;
@@ -112,11 +103,6 @@ type
     function BuildRequest(Conversation: TAiConversation; const System: string; Tools: TAiToolList): string;
     { the beta features the last BuildRequest's request uses (the anthropic-beta header) }
     property Betas: string read FBetas;
-    { asks the Models API about the model of the settings, as Send does before a model's first
-      request - public for the tests }
-    procedure AskModelInfo;
-    { a recorded stream read into a message (the tests) }
-    function ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
   end;
 
 const
@@ -204,13 +190,15 @@ begin
   else Result := abOther;
 end;
 
+const
+  { a tool_use block's member that holds its input as it streamed, until BuildMessage }
+  StreamedInput = 'x-harness-streamed-input';
+
 { ---------------------------------------------------------------- TAiClaudeBackend }
 
 constructor TAiClaudeBackend.Create(ASettings: TAiSettings);
 begin
   inherited;
-  FSse := TAiSseParser.Create;
-  FSse.OnEvent := HandleEvent;
   FBlocks := TList.Create;
   FParts := TList.Create;
   FSigs := TList.Create;
@@ -222,7 +210,6 @@ begin
   FBlocks.Free;
   FParts.Free;
   FSigs.Free;
-  FSse.Free;
   inherited;
 end;
 
@@ -305,33 +292,28 @@ begin
   Result := FCompaction;
 end;
 
-{ what the model of the settings offers: from the Models API when Ask (GET /v1/models/<id>, once
-  per model), else - and when the API does not answer - the provider's list, then what this unit
-  knows }
-procedure TAiClaudeBackend.ModelInfo(Ask: Boolean);
+{ what the model offers without asking: the provider's list, then what this unit knows }
+procedure TAiClaudeBackend.ModelChanged(const Model: string);
+begin
+  inherited;
+  if FWindow <= 0 then FWindow := ClaudeContextWindow(Model);
+  FCompaction := ClaudeCompaction(Model);
+end;
+
+{ what the Models API says of the model (GET /v1/models/<id>) }
+procedure TAiClaudeBackend.AskInfo(const Model: string);
 var
-  M: string;
   Headers: TStringList;
   J, V: TJson;
-  Info: TAiModelInfo;
 begin
-  M := ModelName;
-  if M <> FInfoModel then
-  begin
-    FInfoModel := M;
-    FInfoAsked := False;
-    if Provider.FindModel(M, Info) and (Info.Window > 0) then FWindow := Info.Window
-    else FWindow := ClaudeContextWindow(M);
-    FCompaction := ClaudeCompaction(M);
-  end;
-  if not Ask or FInfoAsked or (ApiKey = '') then Exit;
+  if ApiKey = '' then Exit;
   Headers := TStringList.Create;
   try
     Headers.Add('x-api-key: ' + ApiKey);
     Headers.Add('anthropic-version: ' + AnthropicVersion);
     { an answer - the record, or a refusal that asking again would not change - is asked for once;
       no answer, again before the next request }
-    J := GetJson(BaseUrl + '/v1/models/' + M, Headers, FInfoAsked);
+    J := GetJson(BaseUrl + '/v1/models/' + Model, Headers, FInfoAsked);
   finally
     Headers.Free;
   end;
@@ -349,17 +331,6 @@ begin
   end;
 end;
 
-procedure TAiClaudeBackend.AskModelInfo;
-begin
-  ModelInfo(True);
-end;
-
-{ what Send learned of the model (no request here) }
-function TAiClaudeBackend.ContextWindow: Int64;
-begin
-  ModelInfo(False);
-  Result := FWindow;
-end;
 
 function TAiClaudeBackend.Ready(out Problem: string): Boolean;
 begin
@@ -369,12 +340,6 @@ end;
 
 { ---------------------------------------------------------------- the request }
 
-{ the block is a compaction block of the API's (the backend Owner's) }
-function IsCompaction(Blk: TAiBlock; const Owner: string): Boolean;
-begin
-  Result := (Blk <> nil) and (Blk.Native <> nil) and (Blk.NativeOwner = Owner) and
-    (Blk.Native.Str('type') = 'compaction');
-end;
 
 function HasCompaction(Msg: TAiMessage; const Owner: string): Boolean;
 var
@@ -382,7 +347,7 @@ var
 begin
   Result := False;
   for I := 0 to Msg.Count - 1 do
-    if IsCompaction(Msg[I], Owner) then
+    if IsNativeCompaction(Msg[I], Owner) then
     begin
       Result := True;
       Exit;
@@ -400,7 +365,7 @@ end;
   a message of its own) and the form is not kept. }
 function TAiClaudeBackend.MessageJson(Msg: TAiMessage; Compaction: Boolean): string;
 var
-  M, Content, B: TJson;
+  M, Content, B, P: TJson;
   J, LastFallback: Integer;
   Blk: TAiBlock;
   NativeType: string;
@@ -461,6 +426,15 @@ begin
               if Blk.Text <> '' then B.PutStr('content', Blk.Text) else B.PutStr('content', '(no output)');
               if Blk.IsError then B.PutBool('is_error', True);
             end;
+          abImage:
+            begin
+              B := Content.AddObject;
+              B.PutStr('type', 'image');
+              P := B.PutObject('source');
+              P.PutStr('type', 'base64');
+              P.PutStr('media_type', Blk.Name);
+              P.PutStr('data', Blk.Text);
+            end;
           abSummary:
             { another backend's: in a user message as text; an assistant message's goes as a
               message of its own (BuildRequest) }
@@ -495,11 +469,7 @@ var
   Arr, T: TJson;
   I: Integer;
 begin
-  if (Tools = FToolsFrom) and (Tools.Count = FToolsCount) and (FToolsJson <> '') then
-  begin
-    Result := FToolsJson;
-    Exit;
-  end;
+  if CachedTools(Tools, 0, Result) then Exit;
   Arr := TJson.NewArray;
   try
     for I := 0 to Tools.Count - 1 do
@@ -512,9 +482,7 @@ begin
   finally
     Arr.Free;
   end;
-  FToolsJson := Result;
-  FToolsFrom := Tools;
-  FToolsCount := Tools.Count;
+  StoreTools(Tools, 0, Result);
 end;
 
 function TAiClaudeBackend.BuildRequest(Conversation: TAiConversation; const System: string;
@@ -558,7 +526,7 @@ begin
     else
     begin
       Summary := Conversation[First].Summary;
-      if (Conversation[First].Role = arAssistant) and not (Compaction and IsCompaction(Summary, Id)) then
+      if (Conversation[First].Role = arAssistant) and not (Compaction and IsNativeCompaction(Summary, Id)) then
         Arr.Add(TJson.NewRaw(SummaryMessageJson(Summary.Text)));
     end;
     Echoed := False;
@@ -606,7 +574,6 @@ begin
   ClearIndexed(FBlocks);
   ClearIndexed(FParts);
   ClearIndexed(FSigs);
-  FSse.Reset;
   FModel := '';
   FStopReason := '';
   FStopDetail := '';
@@ -626,10 +593,10 @@ begin
 end;
 
 { the streamed parts of block Index into its JSON: text, thinking and signature, or the tool
-  call's input (parsed; input that is not valid JSON is kept aside for the session) }
+  call's input text (BuildMessage reads it) }
 procedure TAiClaudeBackend.FinishBlock(Index: Integer);
 var
-  Blk, Parsed: TJson;
+  Blk: TJson;
   Part, Sig: TKitStringBuilder;
   T, S: string;
 begin
@@ -648,20 +615,7 @@ begin
       if S <> '' then Blk.PutStr('content', S);   // else as it came (null: no summary)
     end
     else if T = 'tool_use' then
-    begin
-      if Trim(S) = '' then Blk.PutObject('input')
-      else
-      begin
-        Parsed := TJson.TryParse(S);
-        if (Parsed <> nil) and Parsed.IsObject then Blk.Put('input', Parsed)
-        else
-        begin
-          Parsed.Free;
-          Blk.PutObject('input');
-          Blk.PutStr('x-harness-invalid-input', S);   // removed again by BuildMessage
-        end;
-      end;
-    end;
+      Blk.PutStr(StreamedInput, S);   // read and removed by BuildMessage
   end;
   if Sig <> nil then Blk.PutStr('signature', Sig.Text);
   { finished: the builders go }
@@ -671,15 +625,6 @@ begin
   if Index < FSigs.Count then FSigs[Index] := nil;
 end;
 
-procedure TAiClaudeBackend.Feed(const Data: string);
-begin
-  FSse.Feed(Data);
-end;
-
-procedure TAiClaudeBackend.FinishStream;
-begin
-  FSse.Finish;
-end;
 
 { the token counts of a usage object into Usage; a count it lacks stays as it is }
 procedure TakeUsage(U: TJson; var Usage: TAiUsage);
@@ -725,7 +670,7 @@ end;
 
 procedure TAiClaudeBackend.HandleEvent(const EventName, Data: string);
 var
-  J, M, CB, D, Blk, SD, Arr, Err: TJson;
+  J, M, CB, D, Blk, SD, Arr: TJson;
   T, DT, BT, S: string;
   Index: Integer;
   Done: TAiBlock;
@@ -846,17 +791,9 @@ begin
       FComplete := True
     else if T = 'error' then
     begin
-      Err := J.Obj('error');
-      if Err <> nil then
-      begin
-        FStreamErrorType := Err.Str('type', 'error');
-        FStreamError := Err.Str('message', 'The stream reported an error.');
-      end
-      else
-      begin
-        FStreamErrorType := 'error';
-        FStreamError := 'The stream reported an error.';
-      end;
+      ErrorOf(J.Obj('error'), FStreamErrorType, FStreamError);
+      if FStreamErrorType = '' then FStreamErrorType := 'error';
+      if FStreamError = '' then FStreamError := 'The stream reported an error.';
       FStreamErrorRetry := (FStreamErrorType = 'overloaded_error') or (FStreamErrorType = 'api_error') or
         (FStreamErrorType = 'rate_limit_error');
     end;
@@ -868,9 +805,9 @@ end;
 function TAiClaudeBackend.BuildMessage: TAiMessage;
 var
   I, LastFallback: Integer;
-  N, Input: TJson;
+  N: TJson;
   B: TAiBlock;
-  T, Bad: string;
+  T, Args: string;
 begin
   { blocks the stream did not finish (cut off) get what they streamed }
   for I := 0 to FBlocks.Count - 1 do FinishBlock(I);
@@ -899,19 +836,13 @@ begin
     begin
       B.Id := N.Str('id');
       B.Name := N.Str('name');
-      Bad := N.Str('x-harness-invalid-input');
-      N.Remove('x-harness-invalid-input');
-      Input := N.Obj('input');
-      if Bad <> '' then
-      begin
-        B.Input := nil;
-        B.InputText := Bad;
-      end
-      else
-      begin
-        if Input <> nil then B.Input := Input.Clone else B.Input := TJson.NewObject;
-        B.InputText := B.Input.ToJson;
-      end;
+      { the input as it streamed, else as the block began; what goes back to the API is an object }
+      if N.Has(StreamedInput) then Args := N.Str(StreamedInput)
+      else if N.Obj('input') <> nil then Args := N.Obj('input').ToJson
+      else Args := '';
+      N.Remove(StreamedInput);
+      SetCallInput(B, Args);
+      if B.Input <> nil then N.Put('input', B.Input.Clone) else N.PutObject('input');
       if I < LastFallback then
       begin
         { a call of the declined attempt: not run, not echoed }
@@ -931,18 +862,6 @@ begin
   end;
 end;
 
-function TAiClaudeBackend.ParseStream(const Stream: string; Events: TAiBackendEvents): TAiMessage;
-begin
-  ResetStream;
-  FEvents := Events;
-  try
-    Feed(Stream);
-    FinishStream;
-    Result := BuildMessage;
-  finally
-    FEvents := nil;
-  end;
-end;
 
 { ---------------------------------------------------------------- sending }
 

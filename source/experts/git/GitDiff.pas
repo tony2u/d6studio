@@ -277,15 +277,15 @@ begin
       else
       begin
         S := Format('+%d  -%d', [FDiff.Added, FDiff.Removed]);
-        if FDiff.Hunks = 1 then S := S + GitDot + '1 hunk'
-        else if FDiff.Hunks > 1 then S := S + GitDot + Format('%d hunks', [FDiff.Hunks]);
-        if FDiff.Files > 1 then S := S + GitDot + Format('%d files', [FDiff.Files]);
+        if FDiff.Hunks = 1 then S := S + KitDot + '1 hunk'
+        else if FDiff.Hunks > 1 then S := S + KitDot + Format('%d hunks', [FDiff.Hunks]);
+        if FDiff.Files > 1 then S := S + KitDot + Format('%d files', [FDiff.Files]);
       end;
     gmBlame:
       begin
         S := Format('%d lines', [FBlame.Count]);
-        if FBlame.CommitCount = 1 then S := S + GitDot + '1 commit'
-        else S := S + GitDot + Format('%d commits', [FBlame.CommitCount]);
+        if FBlame.CommitCount = 1 then S := S + KitDot + '1 commit'
+        else S := S + KitDot + Format('%d commits', [FBlame.CommitCount]);
       end;
   else
     S := 'Nothing shown';
@@ -332,7 +332,7 @@ begin
   Caption := 'Git Diff';
   FNote := Note;
   if Path <> '' then Name := Utf8ToIde(PathName(Path)) else Name := 'Commit ' + Copy(Id, 1, 7);
-  if Note <> '' then SetInfo(Name + GitDot + Note, Name, PathText(Path)) else SetInfo(Name, Name, PathText(Path));
+  if Note <> '' then SetInfo(Name + KitDot + Note, Name, PathText(Path)) else SetInfo(Name, Name, PathText(Path));
   Request;
 end;
 
@@ -343,7 +343,7 @@ begin
   Target(gmBlame, 0, Path, '', '', EditorFile);
   Caption := 'Git Blame';
   Name := Utf8ToIde(PathName(Path));
-  SetInfo(Name + GitDot + 'blame', Name, PathText(Path));
+  SetInfo(Name + KitDot + 'blame', Name, PathText(Path));
   Request;
 end;
 

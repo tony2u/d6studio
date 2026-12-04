@@ -255,6 +255,7 @@
 2 AI Assistant window=ai_assistant
 2 AI Assistant Settings dialog box=ai_settings
 2 Allow this change? dialog box=ai_approve
+2 Changes of This Chat dialog box=ai_changes
 2 AI Assistant providers and models=ai_providers
 1 Git
 2 Git expert=git_expert

@@ -61,7 +61,8 @@ unit SdDock;
 
   Floating: a group dropped anywhere but on a guide (and not on its own place) floats in a window of its own
   (TDockFloatForm, owned by the dock's form), with its caption, tabs and views; FloatGroup /
-  FloatPanel do it without a drag. Its caption moves the window, and over a target docks it
+  FloatPanel do it without a drag - a window with no place of its own yet is centred on the dock's
+  form when it is first shown. Its caption moves the window, and over a target docks it
   again; a double click on it, or DockBack, puts it back where it was docked last. Views dropped
   onto it become its tabs. Floating groups belong to an area of their own (Float) that takes no
   room in the dock. Their parts are children of their window - the one exception to "keeps its
@@ -218,6 +219,8 @@ type
     FBounds, FSplit: TRect;         // in its host: the dock, or its floating window
     FFloat: TDockFloatForm;         // its window while it floats (made when the dock's form has one)
     FFloatRect: TRect;              // the window's place on the screen (also kept while docked)
+    FCentre: Boolean;               // no place yet: FFloatRect is the size, the window is centred on the
+    FCentreOffset: Integer;         // dock's form when first shown, this far down and right of the centre
     FHomeArea: TSdDockArea;         // where it was docked last (DockBack) ...
     FHomeIndex: Integer;            // ... before the Index-th visible group there (-1: last)
     function GetPanel(Index: Integer): TSdDockPanel;
@@ -541,6 +544,9 @@ type
     function HostOf(G: TSdDockGroup): TWinControl;
     procedure MoveParts(G: TSdDockGroup; Host: TWinControl);
     function EnsureFloat(G: TSdDockGroup): Boolean;
+    procedure SetFloatPlace(G: TSdDockGroup; const R: TRect; Centred: Boolean; Offset: Integer);
+    procedure ApplyFloatPlace(G: TSdDockGroup);
+    procedure CentreFloat(G: TSdDockGroup);
     procedure Unfloat(G: TSdDockGroup);
     procedure KeepFloatOnly;
     function NewArea(const AName: string; AEdge: TSdDockEdge; ASize: Integer): TSdDockArea;
@@ -611,10 +617,13 @@ type
     procedure SizeGroup(G: TSdDockGroup; ASize: Integer);
     procedure TabPanel(P: TSdDockPanel; G: TSdDockGroup);                         // a tab of G
     procedure MergeGroup(G, Target: TSdDockGroup);                                // all of G into Target
-    { floating: in a window of its own at R (screen; empty: where it floated last, else beside
-      its place), and back where it was docked last }
-    procedure FloatGroup(G: TSdDockGroup; const R: TRect);
-    procedure FloatPanel(P: TSdDockPanel; const R: TRect);                        // a group of its own
+    { floating: in a window of its own at R (screen; empty: where it floated last, else as large
+      as it is docked, centred on the dock's form), and back where it was docked last. Centred: R
+      gives only the size - the window is centred on the dock's form when it is first shown (Offset
+      px down and right of the centre), until then a saved arrangement keeps it so }
+    procedure FloatGroup(G: TSdDockGroup; const R: TRect; Centred: Boolean = False; Offset: Integer = 0);
+    procedure FloatPanel(P: TSdDockPanel; const R: TRect;                         // a group of its own
+      Centred: Boolean = False; Offset: Integer = 0);
     procedure DockBack(G: TSdDockGroup);
     { a floating window for one view of AWidth x AHeight (no tabs, no status line), in the
       middle of the work area }
@@ -753,13 +762,11 @@ begin
   Result.BottomRight := Host.ClientToScreen(R.BottomRight);
 end;
 
-{ the window of a group that floats for the first time: as large as the group is at B in Host
-  (the window's border and margin around it), a little down and right of that place }
-function FirstFloatRect(Host: TControl; const B: TRect): TRect;
+{ the size of the window of a group that floats for the first time: as large as the group is at B
+  (the window's border and margin around it) }
+function FirstFloatSize(const B: TRect): TRect;
 begin
-  Result := ScreenRect(Host, B);
-  InflateRect(Result, FloatMargin + 1, FloatMargin + 1);
-  OffsetRect(Result, 24, 24);
+  Result := Rect(0, 0, B.Right - B.Left + 2 * (FloatMargin + 1), B.Bottom - B.Top + 2 * (FloatMargin + 1));
 end;
 
 function SizeKey(A: TSdDockArea): string;
@@ -2090,7 +2097,8 @@ end;
 { A floating group's window, made once the dock's form has a window (it is the owner): exactly
   where the group floated last - also across monitors, also partly off them (it was pushed whole
   onto one monitor) -, unless no monitor shows its caption any
-  more (one was unplugged since): then whole on the nearest one }
+  more (one was unplugged since): then whole on the nearest one. A group without a place gets one
+  at its first show (CentreFloat). }
 function TSdDock.EnsureFloat(G: TSdDockGroup): Boolean;
 var
   Form: TCustomForm;
@@ -2100,9 +2108,9 @@ begin
   if Result then Exit;
   Form := GetParentForm(Self);
   if (Form = nil) or not Form.HandleAllocated then Exit;
+  if IsRectEmpty(G.FFloatRect) then SetFloatPlace(G, Rect(0, 0, 240, 320), True, 0);
   R := G.FFloatRect;
-  if IsRectEmpty(R) then R := Bounds(Form.Left + 80, Form.Top + 80, 240, 320);
-  if not UICaptionOnScreen(R, FloatMargin + 1 + UIPaneCaptionHeight) then UIFitWorkArea(R);
+  if not G.FCentre and not UICaptionOnScreen(R, FloatMargin + 1 + UIPaneCaptionHeight) then UIFitWorkArea(R);
   G.FFloatRect := R;
   G.FFloat := TDockFloatForm.CreateFor(Form.Handle, 80, MinGroup + 2 * (FloatMargin + 1));
   G.FFloat.BoundsRect := R;
@@ -2110,6 +2118,47 @@ begin
   G.FFloat.OnResize := FloatResize;     // after its window is made (no layout from that)
   MoveParts(G, G.FFloat);
   Result := True;
+end;
+
+{ G's window at R (screen); Centred: R's size, centred on the dock's form when it is first shown }
+procedure TSdDock.SetFloatPlace(G: TSdDockGroup; const R: TRect; Centred: Boolean; Offset: Integer);
+begin
+  G.FCentre := Centred;
+  if Centred then
+  begin
+    G.FFloatRect := Rect(0, 0, R.Right - R.Left, R.Bottom - R.Top);
+    G.FCentreOffset := Offset;
+  end
+  else
+    G.FFloatRect := R;
+end;
+
+{ G's window, if it has one, where SetFloatPlace put G: at its place, or centred now when it is
+  shown (a hidden one is centred when it shows) }
+procedure TSdDock.ApplyFloatPlace(G: TSdDockGroup);
+begin
+  if G.FFloat = nil then Exit;
+  if not G.FCentre then
+  begin
+    if not EqualRect(G.FFloat.BoundsRect, G.FFloatRect) then G.FFloat.BoundsRect := G.FFloatRect;
+  end
+  else if G.FFloat.Visible then
+    CentreFloat(G);
+end;
+
+{ G's window centred on the dock's form, whole on its monitor: its place from now on }
+procedure TSdDock.CentreFloat(G: TSdDockGroup);
+var
+  Form: TCustomForm;
+  R: TRect;
+begin
+  Form := GetParentForm(Self);
+  if (G.FFloat = nil) or (Form = nil) or not Form.HandleAllocated or IsIconic(Form.Handle) then Exit;
+  R := UICentredOn(Form.Handle, G.FFloatRect.Right - G.FFloatRect.Left, G.FFloatRect.Bottom - G.FFloatRect.Top,
+    G.FCentreOffset);
+  G.FCentre := False;
+  G.FFloatRect := R;
+  G.FFloat.BoundsRect := R;
 end;
 
 { G docks again: its parts back into the dock (hidden; Layout shows them), its window goes. The
@@ -2157,6 +2206,7 @@ begin
     G := TSdDockGroup(FFloatArea.FGroups[I]);
     if G.FFloat = nil then Continue;
     Want := FFloatsShown and (Form <> nil) and Form.Visible and (G.VisibleCount > 0);
+    if Want and G.FCentre and not G.FFloat.Visible then CentreFloat(G);   // its first show
     if G.FFloat.Visible <> Want then G.FFloat.Visible := Want;
   end;
 end;
@@ -2168,26 +2218,26 @@ begin
   Layout;
 end;
 
-procedure TSdDock.FloatGroup(G: TSdDockGroup; const R: TRect);
+procedure TSdDock.FloatGroup(G: TSdDockGroup; const R: TRect; Centred: Boolean; Offset: Integer);
 begin
   if G = nil then Exit;
   if G = FSlid then DropSlide;
   G.FAutoHide := False;
-  if not IsRectEmpty(R) then G.FFloatRect := R
+  if not IsRectEmpty(R) then SetFloatPlace(G, R, Centred, Offset)
   else if IsRectEmpty(G.FFloatRect) and not IsRectEmpty(G.FBounds) and (G.FArea <> FFloatArea) then
-    G.FFloatRect := FirstFloatRect(Self, G.FBounds);   // the first time: beside its docked place
+    SetFloatPlace(G, FirstFloatSize(G.FBounds), True, 0);   // the first time: as large as docked, centred
   if G.FArea <> FFloatArea then
   begin
     KeepSize(G);
     PlaceGroup(G, FFloatArea, nil);
   end
-  else if G.FFloat <> nil then
-    G.FFloat.BoundsRect := G.FFloatRect;
+  else
+    ApplyFloatPlace(G);
   if G.VisibleCount = 0 then G.FActive.FVisible := True;
   Layout;
 end;
 
-procedure TSdDock.FloatPanel(P: TSdDockPanel; const R: TRect);
+procedure TSdDock.FloatPanel(P: TSdDockPanel; const R: TRect; Centred: Boolean; Offset: Integer);
 var
   G, From: TSdDockGroup;
 begin
@@ -2195,7 +2245,7 @@ begin
   From := P.FGroup;
   if From.FPanels.Count = 1 then
   begin
-    FloatGroup(From, R);
+    FloatGroup(From, R, Centred, Offset);
     Exit;
   end;
   G := NewGroup(FFloatArea, nil);
@@ -2210,12 +2260,9 @@ begin
     G.FHomeArea := From.FArea;
     G.FHomeIndex := -1;
   end;
-  if not IsRectEmpty(R) then G.FFloatRect := R
+  if not IsRectEmpty(R) then SetFloatPlace(G, R, Centred, Offset)
   else if not IsRectEmpty(From.FBounds) then
-  begin
-    { beside its group: in the dock, or in the group's floating window }
-    G.FFloatRect := FirstFloatRect(HostOf(From), From.FBounds);
-  end;
+    SetFloatPlace(G, FirstFloatSize(From.FBounds), True, 0);   // as large as its group, centred
   { the window first: the view goes straight into it (Join) - a tab of a floating group went
     into the dock and then into the new window, a new window of its own twice }
   EnsureFloat(G);
@@ -4740,16 +4787,18 @@ begin
             if SameText(S, TabSideNames[Side]) then G.FTabSide := Side;
           G.FTabs.Side := G.FTabSide;
           G.FAutoHide := Ini.ReadBool(Section, 'AutoHide' + IntToStr(I), False) and (A <> FFloatArea);
-          { a floating one: its window (Float<n>=left,top,width,height) and where it docks back
+          { a floating one: its window (Float<n>=left,top,width,height; with Centre<n>=offset only
+            its size: never shown, centred at its first show) and where it docks back
             (Home<n>=area,index) }
           if A = FFloatArea then
           begin
             R := StrToRect(Ini.ReadString(Section, 'Float' + IntToStr(I), ''));
             if not IsRectEmpty(R) then
             begin
-              G.FFloatRect := R;
+              S := Ini.ReadString(Section, 'Centre' + IntToStr(I), '');
+              SetFloatPlace(G, R, S <> '', StrToIntDef(S, 0));
               { a kept group's window moves there (a new group's is made there) }
-              if (G.FFloat <> nil) and not EqualRect(G.FFloat.BoundsRect, R) then G.FFloat.BoundsRect := R;
+              ApplyFloatPlace(G);
             end;
             S := Ini.ReadString(Section, 'Home' + IntToStr(I), '');
             G.FHomeArea := FindArea(Copy(S, 1, Pos(',', S + ',') - 1));
@@ -4823,6 +4872,7 @@ begin
       begin
         if G.FFloat <> nil then G.FFloatRect := G.FFloat.BoundsRect;
         Ini.WriteString(Section, 'Float' + IntToStr(I + 1), RectToStr(G.FFloatRect));
+        if G.FCentre then Ini.WriteInteger(Section, 'Centre' + IntToStr(I + 1), G.FCentreOffset);
         if G.FHomeArea <> nil then
           Ini.WriteString(Section, 'Home' + IntToStr(I + 1), Format('%s,%d', [G.FHomeArea.FName, G.FHomeIndex]));
       end;

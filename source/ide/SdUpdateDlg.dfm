@@ -1,7 +1,6 @@
 object UpdateDlg: TUpdateDlg
   Left = 200
   Top = 120
-  ActiveControl = btnUpdate
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Update D6 Studio'

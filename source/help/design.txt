@@ -335,7 +335,7 @@ File|Open, File|Open Project, File|Reopen, File|New|Package and the *Edit* butto
 @see packages_beside_group; project_manager; prj_packages
 @f1 TSdPackageView
 
-The package editor shows a package: the units of its *contains* clause and the packages of its *requires* clause, with their folders in the *Path* column. Each open package has its own package editor, a view of the main window that floats at first. Its caption is *Package - X.dpk*. Choose View|Project Windows|Package Editor to show the active package's editor. A package is a library of units that programs and the IDE load at run time; a design package also registers components, property editors and experts in the IDE.
+The package editor shows a package: the units of its *contains* clause and the packages of its *requires* clause, each sorted by name, with their folders in the *Path* column. Each open package has its own package editor, a view of the main window that floats at first. Its caption is *Package - X.dpk*. Choose View|Project Windows|Package Editor to show the active package's editor. A package is a library of units that programs and the IDE load at run time; a design package also registers components, property editors and experts in the IDE.
 
 A double click or Enter opens a unit, with its form in the designer; Del removes the selected item.
 

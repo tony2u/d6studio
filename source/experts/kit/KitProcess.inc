@@ -15,7 +15,8 @@
   UTF-16: names outside the IDE's code page reach the program as they are. The program runs in a
   job object of its own: a cancel or a timeout ends it with every program it started (Git for
   Windows' cmd\git.exe is a launcher that starts the real git, which starts its helpers).
-  The unit (interface: uses Windows, SysUtils, Classes; implementation: uses the expert's text
+  Also git.exe found and run as the experts read its output (KitFindGitExe, KitRunGit).
+  The unit (interface: uses Windows, SysUtils, Classes; implementation: uses Registry and the expert's text
   unit of KitText.inc) includes this file in its interface with KIT_INTERFACE defined and again in
   its implementation. }
 
@@ -24,6 +25,9 @@
 type
   { asked while a program runs: True ends it }
   TKitCancelQuery = function: Boolean of object;
+  { how a program run by RunProcess ended: by itself (its exit code), after the time allowed, or
+    because it was cancelled }
+  TKitRunEnd = (reExited, reTimedOut, reCancelled);
 
 { runs CommandLine in Dir (UTF-16; Dir '': the current folder) and returns its exit code. Output gets
   what it wrote to stdout and Errors what it wrote to stderr - with MergeErrors both go into Output,
@@ -32,10 +36,26 @@ type
   when Cancelled answers True: then the result is -1. Raises EOSError when it cannot be started. }
 function RunProcess(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
   out Output, Errors: string; TimeoutMs: Cardinal; Cancelled: TKitCancelQuery): Integer;
+{ RunProcess, and how the program ended (an exit code of -1 is a program's own too) }
+function RunProcessEx(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
+  out Output, Errors: string; TimeoutMs: Cardinal; Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
 
-{ RunProcess with CommandLine and Dir as IDE strings, stdout and stderr into Output }
+{ RunProcessEx with CommandLine and Dir as IDE strings, stdout and stderr into Output }
 function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
-  Cancelled: TKitCancelQuery): Integer;
+  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
+
+{ Arg as Windows' command line rules read it back (CommandLineToArgvW, the C runtime): quoted when
+  it is empty or holds a space, a tab or a quote }
+function KitQuoteArg(const Arg: WideString): WideString;
+{ git.exe: Configured when it names one, else the one in a folder of the PATH (its absolute folders
+  only: never the current folder - a project's - nor the IDE's), else Git for Windows' (its registry
+  key, the Program Files folders); '' when there is none }
+function KitFindGitExe(const Configured: WideString): WideString;
+{ git (Exe) run with Args (UTF-8) in Dir (UTF-8; '': the current folder), its output as the experts
+  read it: no pager, prompt or editor, no colours, paths unquoted, the log in UTF-8, no optional
+  locks; RunProcess's result }
+function KitRunGit(const Exe: WideString; const Dir: string; const Args: array of string; out Output, Errors: string;
+  TimeoutMs: Cardinal; Cancelled: TKitCancelQuery): Integer;
 
 {$ELSE}
 
@@ -177,6 +197,14 @@ end;
 function RunProcess(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
   out Output, Errors: string; TimeoutMs: Cardinal; Cancelled: TKitCancelQuery): Integer;
 var
+  Ended: TKitRunEnd;
+begin
+  Result := RunProcessEx(CommandLine, Dir, Env, MergeErrors, Output, Errors, TimeoutMs, Cancelled, Ended);
+end;
+
+function RunProcessEx(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
+  out Output, Errors: string; TimeoutMs: Cardinal; Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
+var
   SA: TSecurityAttributes;
   OutRead, OutWrite, ErrRead, ErrWrite: THandle;
   SI: TStartupInfoEx;
@@ -211,6 +239,7 @@ var
 
 begin
   Result := -1;
+  Ended := reExited;
   Output := '';
   Errors := '';
   OutRead := 0;
@@ -304,6 +333,7 @@ begin
         Done := WaitForSingleObject(PI.hProcess, 15) = WAIT_OBJECT_0;
         if not Done and ((Assigned(Cancelled) and Cancelled) or (GetTickCount - Started > TimeoutMs)) then
         begin
+          if Assigned(Cancelled) and Cancelled then Ended := reCancelled else Ended := reTimedOut;
           if Job <> 0 then TerminateJobObject(Job, 1) else TerminateProcess(PI.hProcess, 1);
           WaitForSingleObject(PI.hProcess, 5000);
           Drain(OutRead, OutB);
@@ -341,12 +371,165 @@ begin
 end;
 
 function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
-  Cancelled: TKitCancelQuery): Integer;
+  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
 var
   Errors: string;
 begin
-  Result := RunProcess(CodePageToWide(CommandLine, CP_ACP), CodePageToWide(Dir, CP_ACP), nil, True,
-    Output, Errors, TimeoutMs, Cancelled);
+  Result := RunProcessEx(CodePageToWide(CommandLine, CP_ACP), CodePageToWide(Dir, CP_ACP), nil, True,
+    Output, Errors, TimeoutMs, Cancelled, Ended);
 end;
 
+{ ---------------------------------------------------------------- git.exe }
+
+function KitQuoteArg(const Arg: WideString): WideString;
+var
+  I, N, K: Integer;
+  Need: Boolean;
+begin
+  Need := Arg = '';
+  for I := 1 to Length(Arg) do
+    if (Arg[I] = ' ') or (Arg[I] = #9) or (Arg[I] = '"') then Need := True;
+  if not Need then
+  begin
+    Result := Arg;
+    Exit;
+  end;
+  Result := '"';
+  I := 1;
+  while True do
+  begin
+    N := 0;
+    while (I <= Length(Arg)) and (Arg[I] = '\') do
+    begin
+      Inc(N);
+      Inc(I);
+    end;
+    if I > Length(Arg) then
+    begin
+      { backslashes before the closing quote doubled }
+      for K := 1 to N * 2 do Result := Result + '\';
+      Break;
+    end;
+    if Arg[I] = '"' then
+    begin
+      for K := 1 to N * 2 + 1 do Result := Result + '\';
+      Result := Result + '"';
+    end
+    else
+    begin
+      for K := 1 to N do Result := Result + '\';
+      Result := Result + Arg[I];
+    end;
+    Inc(I);
+  end;
+  Result := Result + '"';
+end;
+
+{ an environment variable (UTF-16), however long it is }
+function EnvW(const Name: WideString): WideString;
+var
+  N: DWORD;
+  Buf: WideString;
+begin
+  Result := '';
+  N := GetEnvironmentVariableW(PWideChar(Name), nil, 0);
+  if N = 0 then Exit;
+  SetLength(Buf, N);
+  N := GetEnvironmentVariableW(PWideChar(Name), PWideChar(Buf), N);
+  if (N > 0) and (N < DWORD(Length(Buf))) then Result := Copy(Buf, 1, N);
+end;
+
+{ the file Name in the first absolute folder of the PATH that has it; '' none. Not SearchPathW: it
+  looks in the program's folder and the current one (the active project's) first }
+function FindOnPath(const Name: WideString): WideString;
+var
+  Path, Dir: WideString;
+  I, Start: Integer;
+begin
+  Result := '';
+  Path := EnvW('PATH') + ';';
+  Start := 1;
+  for I := 1 to Length(Path) do
+    if Path[I] = ';' then
+    begin
+      Dir := Trim(Copy(Path, Start, I - Start));
+      Start := I + 1;
+      if (Length(Dir) >= 2) and (Dir[1] = '"') and (Dir[Length(Dir)] = '"') then Dir := Copy(Dir, 2, Length(Dir) - 2);
+      if not (((Length(Dir) >= 3) and (Dir[2] = ':') and (Dir[3] = '\')) or (Copy(Dir, 1, 2) = '\\')) then Continue;
+      if Dir[Length(Dir)] <> '\' then Dir := Dir + '\';
+      if FileExistsW(Dir + Name) then
+      begin
+        Result := Dir + Name;
+        Exit;
+      end;
+    end;
+end;
+
+function KitFindGitExe(const Configured: WideString): WideString;
+const
+  KEY_WOW64_64KEY = $0100;
+var
+  R: TRegistry;
+  Dir: string;
+  Candidates: array[0..2] of WideString;
+  I: Integer;
+begin
+  Result := Configured;
+  if (Result <> '') and FileExistsW(Result) then Exit;
+  Result := FindOnPath('git.exe');
+  if Result <> '' then Exit;
+  { Git for Windows writes its folder into the 64-bit registry. OpenKey keeps the flag for it;
+    Delphi 7's OpenKeyReadOnly opens with KEY_READ alone, the 32-bit view }
+  R := TRegistry.Create(KEY_READ or KEY_WOW64_64KEY);
+  try
+    R.RootKey := HKEY_LOCAL_MACHINE;
+    if R.OpenKey('SOFTWARE\GitForWindows', False) then
+    begin
+      Dir := R.ReadString('InstallPath');
+      R.CloseKey;
+      if Dir <> '' then
+      begin
+        Result := CodePageToWide(IncludeTrailingPathDelimiter(Dir) + 'cmd\git.exe', CP_ACP);
+        if FileExistsW(Result) then Exit;
+      end;
+    end;
+  finally
+    R.Free;
+  end;
+  Candidates[0] := EnvW('ProgramW6432');
+  Candidates[1] := EnvW('ProgramFiles');
+  Candidates[2] := EnvW('LOCALAPPDATA');
+  if Candidates[2] <> '' then Candidates[2] := Candidates[2] + '\Programs';
+  for I := 0 to High(Candidates) do
+    if Candidates[I] <> '' then
+    begin
+      Result := Candidates[I] + '\Git\cmd\git.exe';
+      if FileExistsW(Result) then Exit;
+    end;
+  Result := '';
+end;
+
+function KitRunGit(const Exe: WideString; const Dir: string; const Args: array of string; out Output, Errors: string;
+  TimeoutMs: Cardinal; Cancelled: TKitCancelQuery): Integer;
+var
+  Cmd: WideString;
+  Env: TStringList;
+  I: Integer;
+begin
+  { what the user's configuration must not change in what is read back }
+  Cmd := KitQuoteArg(Exe) + ' --no-pager -c core.quotepath=off -c color.ui=never -c log.showSignature=false' +
+    ' -c log.showRoot=true -c i18n.logOutputEncoding=UTF-8';
+  for I := 0 to High(Args) do Cmd := Cmd + ' ' + KitQuoteArg(Utf8ToWide(Args[I]));
+  Env := TStringList.Create;
+  try
+    Env.Add('GIT_TERMINAL_PROMPT=0');
+    Env.Add('GIT_OPTIONAL_LOCKS=0');
+    Env.Add('GIT_EDITOR=true');
+    Env.Add('GIT_MERGE_AUTOEDIT=no');
+    Env.Add('GIT_PAGER=cat');
+    Result := RunProcess(Cmd, Utf8ToWide(Dir), Env, False, Output, Errors, TimeoutMs, Cancelled);
+  finally
+    Env.Free;
+  end;
+end;
 {$ENDIF}

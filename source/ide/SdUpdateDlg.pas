@@ -71,6 +71,8 @@ begin
   FNotes.TabStop := True;
   FNotes.Parent := pnlNotes;
   FNotes.OnLink := NotesLink;
+  { the notes take the focus: the form sends the wheel to its focused control }
+  ActiveControl := FNotes;
 end;
 
 { a link of the notes: a web address opens in the browser (the notes link no files of their own) }

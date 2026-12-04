@@ -85,8 +85,8 @@ type
 
 var
   Host: TCatalogHost;
-  FileStampSeen: Int64 = -1;     // the time of the ProviderFile the providers were made with (-1: none;
-                                 // -2: it could not be read then, to be tried again)
+  FileStampSeen: string = '';    // KitFileStamp of the ProviderFile the providers were made with ('': none;
+                                 // '*': it could not be read then, to be tried again)
   FileProblem: string;           // what was wrong with it, not said yet
   FileApplied: Boolean;          // the providers are its
 
@@ -338,9 +338,7 @@ end;
 
 function ProviderFile: string;
 begin
-  Result := GetEnvironmentVariable('LOCALAPPDATA');
-  if Result = '' then Result := GetEnvironmentVariable('TEMP');
-  Result := IncludeTrailingPathDelimiter(Result) + 'D7AiHarness\providers.json';
+  Result := HarnessDataFolder + 'providers.json';
 end;
 
 function ProviderFileApplies: Boolean;
@@ -374,17 +372,6 @@ begin
   Catalog := ParseProviderCatalog(Text, Error);
 end;
 
-{ the file's last write time; -1 when it is not there }
-function FileStamp(const FileName: string): Int64;
-var
-  Data: TWin32FileAttributeData;
-begin
-  if GetFileAttributesEx(PChar(FileName), GetFileExInfoStandard, @Data) then
-    Result := Int64(Data.ftLastWriteTime.dwHighDateTime) shl 32 or Data.ftLastWriteTime.dwLowDateTime
-  else
-    Result := -1;
-end;
-
 const
   { what the file the user is given says of itself: a member the reader does not read }
   FileNote = '"_comment": "The AI assistant''s providers and models. While this file is here it replaces the list ' +
@@ -413,12 +400,12 @@ var
   Error: string;
   Problems: TStringList;
 begin
-  FileStampSeen := FileStamp(ProviderFile);
+  FileStampSeen := KitFileStamp(ProviderFile);
   FileProblem := '';
   Problems := nil;
   if not ReadProviderFile(J, Error) then
   begin
-    FileStampSeen := -2;
+    FileStampSeen := '*';
     FileProblem := 'It could not be read, and the list the assistant came with applies. ' + Error;
   end
   else if Error <> '' then
@@ -438,14 +425,14 @@ end;
 
 function CheckProviderFile(out Problem: string): Boolean;
 var
-  Stamp: Int64;
+  Stamp: string;
   J: TJson;
   Error: string;
 begin
   Problem := '';
   Result := False;
   AiProviderCount;   // the providers made, and FileStampSeen with them
-  Stamp := FileStamp(ProviderFile);
+  Stamp := KitFileStamp(ProviderFile);
   if Stamp <> FileStampSeen then
   begin
     { a file that cannot be read now (being saved) is tried again at the next call }

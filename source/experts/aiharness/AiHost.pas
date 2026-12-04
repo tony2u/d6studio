@@ -47,15 +47,45 @@ function NewTools: TAiToolList;
 function ProjectSystemPrompt(Files: TStrings): string;
 { a session with the selected backend, the tools and the system prompt }
 function NewSession: TAiSession;
+{ the settings of a session that a chat's next message goes with: the tool rounds, the compile after changes and the
+  cost limit - CostFactor times the setting (Continue past the limit raises it) }
+procedure ApplySessionSettings(S: TAiSession; CostFactor: Integer);
+{ how a session's checkpoints read a file: its editor buffer, else the disk (the caller owns it) }
+function NewTextAccess: TAiTextAccess;
+{ the setting CostLimit: a chat's cost limit in US dollars ('2.50'; 0 or none: no limit) }
+function CostLimitSetting: Double;
+{ the setting CheckAfterChanges: a turn that changed code ends with a compile of the project (default
+  on) }
+function CheckAfterChangesSetting: Boolean;
 
 implementation
 
 uses
   ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
-  AiProjectTools, AiDebugTools;
+  AiProjectTools, AiDebugTools, AiGitTools, AiStudioTools;
+
+type
+  { a file's text as the IDE has it: its editor buffer, else the disk }
+  TIdeTextAccess = class(TAiTextAccess)
+  public
+    function ReadText(const FileName: string; out Exists: Boolean): string; override;
+  end;
 
 var
   FSettings: TAiSettings;
+
+function TIdeTextAccess.ReadText(const FileName: string; out Exists: Boolean): string;
+var
+  FromEditor, Modified: Boolean;
+begin
+  Exists := (FindSourceEditor(FileName) <> nil) or FileExists(FileName);
+  if Exists then Result := ReadFileUtf8(FileName, FromEditor, Modified) else Result := '';
+end;
+
+function NewTextAccess: TAiTextAccess;
+begin
+  Result := TIdeTextAccess.Create;
+end;
 
 constructor TAiRegistrySettings.Create(const AKey: string);
 begin
@@ -74,17 +104,9 @@ begin
 end;
 
 function HarnessSettings: TAiSettings;
-var
-  Base: string;
 begin
   if FSettings = nil then
-  begin
-    Base := '';
-    if BorlandIDEServices <> nil then Base := (BorlandIDEServices as IOTAServices).GetBaseRegistryKey;
-    if Base = '' then Base := 'Software\D6AiHarness';
-    if (Base <> '') and (Base[1] = '\') then Delete(Base, 1, 1);
-    FSettings := TAiRegistrySettings.Create(IncludeTrailingPathDelimiter(Base) + SettingsSubKey);
-  end;
+    FSettings := TAiRegistrySettings.Create(KitIdeRegKey(SettingsSubKey, 'Software\D6AiHarness'));
   Result := FSettings;
 end;
 
@@ -118,6 +140,9 @@ begin
   AddOptionTools(Result);
   AddProjectTools(Result);
   AddDebugTools(Result);
+  AddGitTools(Result);
+  { D6 Studio's own: none in Delphi 7's IDE }
+  AddStudioTools(Result);
 end;
 
 function ProjectSystemPrompt(Files: TStrings): string;
@@ -130,10 +155,28 @@ begin
   Result := SystemPrompt(IdeName, ProjectInstructions(F, Files));
 end;
 
+function CostLimitSetting: Double;
+begin
+  if not ParseDollars(HarnessSettings.ReadString('CostLimit', '0'), Result) then Result := 0;
+end;
+
+function CheckAfterChangesSetting: Boolean;
+begin
+  Result := HarnessSettings.ReadBool('CheckAfterChanges', True);
+end;
+
 function NewSession: TAiSession;
 begin
   Result := TAiSession.Create(NewBackend, NewTools, ProjectSystemPrompt(nil));
-  Result.MaxRounds := HarnessSettings.ReadInteger('MaxRounds', 60);
+  ApplySessionSettings(Result, 1);
+  Result.Files := NewTextAccess;
+end;
+
+procedure ApplySessionSettings(S: TAiSession; CostFactor: Integer);
+begin
+  S.MaxRounds := HarnessSettings.ReadInteger('MaxRounds', 60);
+  S.CheckCode := CheckAfterChangesSetting;
+  S.CostLimit := CostLimitSetting * CostFactor;
 end;
 
 initialization

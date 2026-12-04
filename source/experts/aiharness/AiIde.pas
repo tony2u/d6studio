@@ -17,7 +17,7 @@ unit AiIde;
 interface
 
 uses
-  Windows, SysUtils, Classes, Forms, ExtCtrls, ActnList, ToolsAPI, AiText, AiJson, AiCore;
+  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, ActnList, ToolsAPI, AiText, AiJson, AiCore;
 
 {$DEFINE KIT_INTERFACE}
 {$I ..\kit\KitIde.inc}
@@ -26,6 +26,9 @@ uses
 { the project called NameOrFile (its file, its file name or its name without extension); the
   active project when NameOrFile is empty; nil when there is none }
 function FindProject(const NameOrFile: string): IOTAProject;
+{ FileName is not the active project's (no project is active, too): a compile or build of it says nothing of the
+  active project's code (TAiToolResult.OtherProject) }
+function IsOtherProject(const FileName: string): Boolean;
 
 { the open project a tool's input member Name names (FindProject; none: the active one); False with
   Problem (an IDE string) when there is none }
@@ -40,6 +43,12 @@ function ArgIde(Input: TJson; const Name: string): string;
 function ArgPath(Input: TJson; const Name: string): string;
 { FileName relative to the active project's folder when it lies inside it }
 function DisplayPath(const FileName: string): string;
+{ a file's text is no text: it holds a NUL, or it is a binary form }
+function IsBinary(const Text: string): Boolean;
+{ the unit of a form file (X.dfm: X.pas), any other file itself }
+function UnitFileOf(const FileName: string): string;
+{ project P lists FileName among its modules' files (its own file not counted) }
+function ProjectHasFile(P: IOTAProject; const FileName: string): Boolean;
 
 { the lines around the lines First..Last of Text, numbered }
 function Snippet(const Text: string; First, Last: Integer): string;
@@ -76,6 +85,14 @@ uses
   Variants, AiCompileCore;
 
 {$I ..\kit\KitIde.inc}
+
+function IsOtherProject(const FileName: string): Boolean;
+var
+  P: IOTAProject;
+begin
+  P := ActiveProject;
+  Result := (P = nil) or not SameText(P.FileName, FileName);
+end;
 
 function FindProject(const NameOrFile: string): IOTAProject;
 var
@@ -136,13 +153,9 @@ begin
     Result := '';
     Exit;
   end;
-  if (Length(P) > 1) and ((P[2] = ':') or (Copy(P, 1, 2) = '\\')) then Result := ExpandFileName(P)
-  else
-  begin
-    Base := ProjectFolder(ActiveProject);
-    if Base = '' then Base := GetCurrentDir;
-    Result := ExpandFileName(IncludeTrailingPathDelimiter(Base) + P);
-  end;
+  Base := ProjectFolder(ActiveProject);
+  if Base = '' then Base := GetCurrentDir;
+  Result := KitPathAgainst(Base, P);
 end;
 
 function ArgIde(Input: TJson; const Name: string): string;
@@ -164,6 +177,31 @@ begin
     Result := Copy(FileName, Length(Base) + 1, MaxInt)
   else
     Result := FileName;
+end;
+
+function IsBinary(const Text: string): Boolean;
+begin
+  Result := (Pos(#0, Text) > 0) or (Copy(Text, 1, 4) = 'TPF0');
+end;
+
+function UnitFileOf(const FileName: string): string;
+begin
+  if SameText(ExtractFileExt(FileName), '.dfm') then Result := ChangeFileExt(FileName, '.pas')
+  else Result := FileName;
+end;
+
+function ProjectHasFile(P: IOTAProject; const FileName: string): Boolean;
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    L.CaseSensitive := False;
+    ProjectFiles(P, L);
+    Result := L.IndexOf(FileName) > 0;
+  finally
+    L.Free;
+  end;
 end;
 
 function Snippet(const Text: string; First, Last: Integer): string;
@@ -274,8 +312,7 @@ begin
     Dir := OptionText(ProjectOptionsOf(P), 'OutputDir');
   end;
   Dir := ExpandIdeMacros(Dir);
-  if (Dir = '') or not ((Length(Dir) > 1) and ((Dir[2] = ':') or (Copy(Dir, 1, 2) = '\\'))) then
-    Dir := ProjectFolder(P) + Dir;
+  if Dir = '' then Dir := ProjectFolder(P) else Dir := KitPathAgainst(ProjectFolder(P), Dir);
   Result := ExpandFileName(IncludeTrailingPathDelimiter(Dir) + ChangeFileExt(ExtractFileName(P.FileName), Ext));
 end;
 

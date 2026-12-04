@@ -478,7 +478,6 @@ type
     function LineIndent(Line: Integer): Integer;
     function LineBlank(Line: Integer): Boolean;
     function PrevTextLine(Line: Integer): Integer;
-    function EolText: string;
     function TextAreaLeft: Integer;
     function LinkWordAt(P: Integer; out S, E: Integer): Boolean;
     procedure PlaceCell(P, V: Integer; out Line, Col: Integer);
@@ -801,6 +800,8 @@ type
       in the Code lens colour (STYLE_CODE_LENS), those of before gone; the lines shown stay where they are }
     procedure ShowLenses(const Lines: array of Integer; const Texts: array of string; const AtEnd: array of Boolean;
       Count: Integer);
+    { the text's line break (its EOL mode) }
+    function EolText: string;
     { the lens at client X, Y (its text, not the blanks before it): its line, whether at the line's end }
     function LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
     { the values of a stop: Texts[K] at the end of line Lines[K], in the Changed inline values colour where

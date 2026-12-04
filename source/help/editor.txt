@@ -717,7 +717,7 @@ On the page bar, after the zoom bar:
 | Collapse All | Closes every box. |
 | Reset | Resets the diagram: 100 %, every box closed. |
 
-The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whole diagram at the largest zoom that fits the window. The rows of boxes are arranged anew at every zoom. The same commands are on the diagram's context menu.
+The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whole diagram at the largest zoom that fits the window. The rows of boxes are arranged anew at every zoom, and the mouse pointer is zoomed with the diagram. The same commands are on the diagram's context menu.
 
 @topic unit_dependencies
 @title Unit dependency graph

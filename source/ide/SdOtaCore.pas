@@ -189,6 +189,20 @@ type
     { an existing file - of the disk (FileSystem '') or of an expert's file system - shown with Text,
       not read from it and not modified (a creator's text, Delphi 7's); an open page as it is }
     function OpenWithText(const FileName, FileSystem, Text: string; Activate: Boolean): TEditorPage; virtual; abstract;
+    { D6 Studio's services for its own experts (SdOtaStudio): the files a refactoring reaches; the name at Pos of
+      FileName's Source (editor text) renamed to NewName, planned and shown in the Refactorings view (False with
+      Problem); a run of DUnit tests started in the Test Explorer without its boxes (ProjectFile '' as Run Tests
+      chooses; Test '' all, a class or Class.Method, either after its unit's name), whether it is over, and the
+      results of its tests - those it was started for, the ones that did not run too - as lines }
+    procedure StudioFiles(Files: TStrings); virtual; abstract;
+    function StudioProposeRename(const FileName, Source: string; Pos: Integer; const NewName: string;
+      out Summary, Problem: string): Boolean; virtual; abstract;
+    function StudioStartTests(const ProjectFile, Test: string; out Problem: string): Boolean; virtual; abstract;
+    function StudioTestsDone: Boolean; virtual; abstract;
+    procedure StudioTestResults(Results: TStrings; out Summary: string); virtual; abstract;
+    { editor text S of the file FileName as an IDE string: converted from the encoding of its page, or of the file
+      when it is not open (SourceOf gives such a file's text in its own encoding) }
+    function StudioFromEditor(const FileName, S: string): string; virtual; abstract;
   end;
 
   { a call of one notifier: N is the interface Each asked for (cast it: IOTAFormNotifier(N)),

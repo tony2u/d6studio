@@ -69,7 +69,7 @@ type
     FForm: TCustomForm;
     FHook: TUIWindowHook;           // on the form: its showing and its caption
     FPanel: TSdDockPanel;
-    FFloatRect: TRect;              // the form's own place (screen) when it came: its first window
+    FFloatRect: TRect;              // the form's own bounds when it came: its first window's size
     FPlaced: Boolean;               // floated once, or placed by a saved arrangement
     FSyncing: Boolean;
     procedure NoVclDocking;
@@ -275,7 +275,8 @@ begin
 end;
 
 { the expert showed or hid its form: the view does the same - the first time it floats in a
-  window of its own at the form's place, unless a saved arrangement placed it }
+  window of its own of the form's size, centred on the main window, unless a saved arrangement
+  placed it }
 procedure TSdExpertView.FormVisibleChanged;
 begin
   if not CanFollow then Exit;
@@ -287,7 +288,7 @@ begin
       if not FPlaced then
       begin
         FPlaced := True;
-        FViews.FDock.FloatPanel(FPanel, FFloatRect);
+        FViews.FDock.FloatPanel(FPanel, FFloatRect, True);
       end;
       ShowForExpert;
     end

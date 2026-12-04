@@ -1,6 +1,3 @@
-[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
-[1.0.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.0.0...v1.0.1.0
-[1.0.0.0]: https://github.com/iznoguuud/d6studio/releases/tag/v1.0.0.0
 # D6 Studio release notes
 
 What changed in each version of D6 Studio: the IDE and its experts, the modernized RTL/VCL that
@@ -13,6 +10,84 @@ and the topic they concern. What D6 Studio's IDE has that Delphi 6's does not is
 installing in [README.md](source/README.md).
 
 ## [Unreleased]
+
+## [1.6.3.0] - 2026-12-04
+
+### Added
+
+- **Experts**
+  - Tool bar: *AI Assistant*, *Git* and *Git History* at its end in D6 Studio, after a separator for each expert.
+  - AI Assistant
+    - Chats: every chat is saved; *Chats* reopens one where it was, deletes it or shows the folder.
+    - Changes: reviews the files, forms and project options the assistant changed, from any of your
+      messages on, and puts them back.
+    - *Allow this change?*: *Edit Text* changes the proposed text before you allow it.
+    - `search_code` searches with regular expressions.
+    - A tool's result too large for the model's context window is cut, and the model is told how to ask
+      for less.
+    - Slash commands: `/explain`, `/fix`, `/review`, `/document`, `/tests`, `/fix-errors`, and commands of
+      your own from Markdown files (the project's `.d7ai\commands`, yours in `%LOCALAPPDATA%\D7AiHarness\Commands`);
+      `/` lists them.
+    - `@Unit1.pas` sends the file with the message; `@` lists the project's and the open files.
+    - Ask mode: the assistant only reads, explains and plans; *Go Ahead* lets it carry the plan out.
+    - The code editor's menu: *AI Assistant* - Explain, Fix, Review, Document, Write Tests, Ask About the
+      Selection.
+    - *Fix with AI Assistant* in the Messages view's menu, *Fix Compile Errors* on the tool bar.
+    - After a turn that changed code, the project is compiled and the assistant gets the errors (a setting,
+      on by default).
+    - Settings: *Cost limit per chat*; Continue lets the chat cost as much again.
+    - Event handlers: `form_set_property` assigns an event's handler; the method is made in the unit.
+    - Pictures: `form_screenshot` shows the model the designed form; a picture pasted into the message box
+      or dropped on it goes with the message.
+    - `git_status`, `git_diff` and `git_log` read the project's Git repository.
+    - *Edit and Resend* and *Fork Chat* in the conversation's menu go on in a new chat.
+    - In D6 Studio: `find_declaration`, `find_references` and `get_diagnostics` through code insight and Error
+      Insight; `rename_symbol` shows D6 Studio's Rename in the Refactorings view for you to apply; `run_tests` runs
+      the DUnit tests in the Test Explorer.
+
+### Changed
+
+- **IDE**
+  - Diagram tab: the mouse pointer zooms with the diagram, in and out, as in the form designer.
+  - Floating views: a view that floats for the first time - one shown floating, a package editor, an expert's
+    window, *Floating* on a docked view - opens centred on the main window.
+- **Experts**
+  - AI Assistant
+    - *Allow all* allows the change's kind for the chat - edits, file changes, builds and runs, or
+      debugger steps -, not every change.
+    - The window opens wider.
+    - Its image is a sparkle.
+
+### Fixed
+
+- **IDE**
+  - Open Tools API, as in Delphi 6
+    - After an expert's key binding hands a key on (`krNextProc`, `krUnhandled`), the IDE's own command
+      runs; `GetNextBindingRec` gives it after the expert's binding.
+    - A data module, frame or form a creator makes without a name is named after its unit
+      (`MyUnitDataModule`).
+- **Experts**
+  - AI Assistant
+    - `compile_project` compiles the unsaved changes of a project whose folder has characters beyond
+      ASCII.
+    - `search_code` and `list_folder` take wildcards in their masks (`Sd*.pas`, `Unit?.pas`).
+    - `delete_file` and `rename_file` refuse a unit's form file alone; `insert_text` refuses form and
+      binary files.
+    - `run_program` tells a program you stopped, or one that exits with -1, from one that ran out of
+      time; `compile_project` says when dcc32 ran out of time.
+    - Stop no longer loses an answer that has just come (Ollama, LM Studio, OpenRouter).
+    - Base URLs with an IPv6 address work (`http://[::1]:11434/v1`); a server that does not stream
+      gets a clear message instead of four more tries.
+    - Continue goes on after the server paused a turn too often, and says when the provider has no
+      key; a new *Tool rounds per message* applies from the next message.
+    - `AGENTS.md` and `CLAUDE.md` of a project on a network share are looked for up to the share.
+  - AI Assistant in Delphi 6's IDE
+    - `debug_breakpoint` sets and removes breakpoints.
+    - `compile_project` compiles a project with run-time packages after the IDE has built one.
+  - In Delphi 6's IDE the tool buttons of AI Assistant and Git show the highlight under the mouse, not a
+    black frame.
+- **Demos**
+  - The OTA demo: its self-test checks key bindings and new data modules as Delphi 6 has them.
 
 ## [1.6.2.0] - 2026-12-03
 
@@ -1033,7 +1108,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...HEAD
+[1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
 [1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.1...v1.6.2.0
 [1.6.1.1]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.1.1
 [1.6.1.0]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...v1.6.1.0

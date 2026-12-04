@@ -40,10 +40,10 @@ unit GitHost;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Contnrs, Forms, ToolsAPI, GitText, GitCore;
+  Windows, Messages, SysUtils, Classes, Contnrs, Forms, ToolsAPI, GitText, GitIde, GitCore;
 
 const
-  GitSettingsSubKey = 'Git';
+  GitSettingsSubKey = KitGitSubKey;
 
 type
   TGitTask = class;
@@ -281,7 +281,7 @@ procedure FreeGitHost;
 implementation
 
 uses
-  GitIde;
+  GitProcess;
 
 const
   WM_GITTASKDONE = WM_APP + $4701;
@@ -440,8 +440,6 @@ end;
 { ---------------------------------------------------------------- TGitHost }
 
 constructor TGitHost.Create;
-var
-  Base: string;
 begin
   inherited Create;
   FStatus := TGitStatus.Create;
@@ -453,11 +451,7 @@ begin
   FSnapFiles := TStringList.Create;
   FSnapStamps := TStringList.Create;
   FWnd := Classes.AllocateHWnd(WndProc);
-  Base := '';
-  if BorlandIDEServices <> nil then Base := (BorlandIDEServices as IOTAServices).GetBaseRegistryKey;
-  if Base = '' then Base := 'Software\D6GitExpert';
-  if Base[1] = '\' then Delete(Base, 1, 1);
-  FKey := IncludeTrailingPathDelimiter(Base) + GitSettingsSubKey;
+  FKey := KitIdeRegKey(GitSettingsSubKey, 'Software\D6GitExpert');
 end;
 
 destructor TGitHost.Destroy;
@@ -516,7 +510,7 @@ begin
   end;
   if FGitChecked then Exit;
   FGitChecked := True;
-  FGitExe := FindGitExe(CodePageToWide(ReadSetting('GitPath', ''), CP_ACP));
+  FGitExe := KitFindGitExe(CodePageToWide(ReadSetting('GitPath', ''), CP_ACP));
   if FGitExe <> '' then
   begin
     FGit := TGit.Create(FGitExe);
@@ -971,18 +965,6 @@ begin
     FWatcher := TGitWatcher.Create(Utf8ToWide(FWatched), FWnd);
 end;
 
-{ the last write time and size of a file, '' when it is missing }
-function FileStamp(const FileName: string): string;
-var
-  D: TWin32FileAttributeData;
-begin
-  if GetFileAttributesExW(PWideChar(CodePageToWide(FileName, CP_ACP)), GetFileExInfoStandard, @D) then
-    Result := Format('%x.%x.%d.%d', [D.ftLastWriteTime.dwHighDateTime, D.ftLastWriteTime.dwLowDateTime,
-      D.nFileSizeHigh, D.nFileSizeLow])
-  else
-    Result := '';
-end;
-
 { the files of module M: its own, then its editors' (a unit's form) }
 procedure ModuleFiles(M: IOTAModule; L: TStrings);
 var
@@ -1027,7 +1009,7 @@ begin
           if K < 0 then K := FSnapModules.Add(M.FileName);
           if Files.Objects[J] <> nil then FSnapFiles.AddObject(Files[J], TObject(-1 - K))
           else FSnapFiles.AddObject(Files[J], TObject(K));
-          FSnapStamps.Add(FileStamp(Files[J]));
+          FSnapStamps.Add(KitFileStamp(Files[J]));
         end;
       end;
     except
@@ -1054,7 +1036,7 @@ begin
   SetLength(NewOptions, FSnapModules.Count);
   for I := 0 to FSnapFiles.Count - 1 do
   begin
-    S := FileStamp(FSnapFiles[I]);
+    S := KitFileStamp(FSnapFiles[I]);
     { a file git deleted stays as the IDE holds it }
     if (S = '') or (S = FSnapStamps[I]) then Continue;
     K := Integer(FSnapFiles.Objects[I]);

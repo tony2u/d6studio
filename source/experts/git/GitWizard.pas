@@ -13,9 +13,11 @@ unit GitWizard;
   It adds View | Git and View | Git History after Window List (Delphi 7's item ViewWindowListItem in
   ViewsMenu, found by name as experts find their places), the dockable views of GitChanges,
   GitHistory and GitDiff, registered with the IDE's desktop, and a Git submenu at the end of
-  the code editor's local menu (EditorLocalMenu of every edit window, put there again when a window
-  appears - a file opened, View | New Edit Window): Diff with HEAD and Blame of the editor's text -
-  also when it is not saved -, and the file's History. Its IDE notifier also tells the host
+  the code editor's local menu (EditorLocalMenu of every edit window, the kit's TKitLocalMenu: put there
+  again when a window appears - a file opened, View | New Edit Window): Diff with HEAD and Blame of the editor's text -
+  also when it is not saved -, and the file's History. The actions and the submenu show their images
+  of GitIcons.bmp, added to the IDE's image list (KitIdeImage); Git and Git History also have buttons at
+  the end of the standard tool bar, after a separator (the kit's TKitToolButtons). Its IDE notifier also tells the host
   (GitHost) of projects opened, closed or made active. With the environment variable
   GITEXPERT_SELFTEST_LOG set it also adds Tools | Git Self-Test (GitSelfTest). Removing the package
   takes all of it away (the destructor). }
@@ -27,20 +29,16 @@ procedure Register;
 implementation
 
 uses
-  Windows, SysUtils, Classes, Forms, Menus, ActnList, ExtCtrls, ToolsAPI, GitUI, GitHost, GitIde, GitChanges, GitHistory,
-  GitDiff, GitSelfTest;
+  Windows, SysUtils, Classes, Menus, ActnList, ToolsAPI, GitUI, GitHost, GitIde, GitChanges, GitHistory,
+  GitDiff, GitSelfTest, GitViews;
 
 const
   ActionCategory = 'Git';
-  EditorMenuName = 'GitEditorMenu';
-  EditorSepName = 'GitEditorSep';
-  WindowCheck = 1000;          // ms between the looks for new edit windows
 
 type
   TGitExpert = class;
 
-  { the IDE's file notifications: a file opened may have brought an edit window, whose local menu
-    gets the Git submenu; a project opened, closed or made active moves the host's repository }
+  { the IDE's file notifications: a project opened, closed or made active moves the host's repository }
   TGitIdeNotifier = class(TNotifierObject, IOTAIDENotifier)
   private
     Expert: TGitExpert;
@@ -55,10 +53,11 @@ type
     FActions: TList;            // the expert's actions in the IDE's action list
     FItems: TList;              // its items in the IDE's main menu
     FEdDiff, FEdHistory, FEdBlame: TAction;
+    FEditorMenu: TKitLocalMenu; // the Git submenu of the code editor's local menus
+    FToolButtons: TKitToolButtons;  // Git's and Git History's buttons at the end of the standard tool bar
     FNotifier: Integer;
-    FWindowTimer: TTimer;       // new edit windows (no notification tells of them)
-    FFormCount: Integer;
-    function NewAction(const ACaption, AName: string; Handler, Update: TNotifyEvent): TAction;
+    { an action in the IDE's action list, with the cell Cell of GitIcons.bmp (-1: none) as its image }
+    function NewAction(const ACaption, AName: string; Cell: Integer; Handler, Update: TNotifyEvent): TAction;
     procedure AddMenuItem(A: TAction; const AName: string; Parent, After: TMenuItem);
     procedure ShowView(Sender: TObject);
     procedure ShowHistory(Sender: TObject);
@@ -67,16 +66,12 @@ type
     procedure EditorDiff(Sender: TObject);
     procedure EditorHistory(Sender: TObject);
     procedure EditorBlame(Sender: TObject);
-    procedure WindowTimerTick(Sender: TObject);
     { the code editor's file: its name in the IDE and its repository path (UTF-8); False, after
       saying why, when it is not in the active project's repository }
     function EditorFile(out FileName, Path: string): Boolean;
-    procedure RemoveEditorMenus;
   public
     constructor Create;
     destructor Destroy; override;
-    { the Git submenu in the local menu of every edit window that has none }
-    procedure InstallEditorMenus;
     function GetIDString: string;
     function GetName: string;
     function GetState: TWizardState;
@@ -89,7 +84,6 @@ procedure TGitIdeNotifier.FileNotification(NotifyCode: TOTAFileNotification; con
   var Cancel: Boolean);
 begin
   if Expert = nil then Exit;
-  if NotifyCode = ofnFileOpened then Expert.InstallEditorMenus;
   { the host is there once a view or a command of the editor asked for it }
   if (NotifyCode in [ofnActiveProjectChanged, ofnFileOpened, ofnFileClosing]) and (GitHostIfAny <> nil) then
     GitHostIfAny.ProjectChanged;
@@ -105,12 +99,20 @@ end;
 
 { ---------------------------------------------------------------- TGitExpert }
 
+{ the cell Cell of GitIcons.bmp in the IDE's image list (one entry per cell, kept when the package is
+  loaded again); -1 for -1 }
+function IdeImage(Cell: Integer): Integer;
+begin
+  if Cell < 0 then Result := -1
+  else Result := KitIdeImage(GitIconsResource, Cell, 'D7Studio.GitExpert.Image' + IntToStr(Cell));
+end;
+
 constructor TGitExpert.Create;
 var
   NTA: INTAServices;
   After, Views, Tools: TMenuItem;
   N: TGitIdeNotifier;
-  A: TAction;
+  A, ShowAction: TAction;
 begin
   inherited Create;
   FActions := TList.Create;
@@ -121,36 +123,38 @@ begin
   NTA := BorlandIDEServices as INTAServices;
   After := KitFindMenuItem(NTA.MainMenu.Items, 'ViewWindowListItem');
   Views := KitFindMenuItem(NTA.MainMenu.Items, 'ViewsMenu');
-  A := NewAction('&Git', 'GitShowCommand', ShowView, nil);
-  AddMenuItem(A, 'GitShowItem', Views, After);
-  A := NewAction('Git &History', 'GitHistoryCommand', ShowHistory, nil);
+  ShowAction := NewAction('&Git', 'GitShowCommand', giGit, ShowView, nil);
+  AddMenuItem(ShowAction, 'GitShowItem', Views, After);
+  A := NewAction('Git &History', 'GitHistoryCommand', giHistory, ShowHistory, nil);
   AddMenuItem(A, 'GitHistoryItem', Views, TMenuItem(FItems[FItems.Count - 1]));
-  FEdDiff := NewAction('&Diff with HEAD', 'GitEditorDiffCommand', EditorDiff, EditorUpdate);
-  FEdHistory := NewAction('&History', 'GitEditorHistoryCommand', EditorHistory, EditorUpdate);
-  FEdBlame := NewAction('&Blame', 'GitEditorBlameCommand', EditorBlame, EditorUpdate);
+  FToolButtons := TKitToolButtons.Create([ShowAction, A]);
+  FEdDiff := NewAction('&Diff with HEAD', 'GitEditorDiffCommand', giDiff, EditorDiff, EditorUpdate);
+  FEdHistory := NewAction('&History', 'GitEditorHistoryCommand', giHistory, EditorHistory, EditorUpdate);
+  FEdBlame := NewAction('&Blame', 'GitEditorBlameCommand', giBlame, EditorBlame, EditorUpdate);
   if GetEnvironmentVariable('GITEXPERT_SELFTEST_LOG') <> '' then
   begin
-    A := NewAction('Git Self-Test', 'GitSelfTestCommand', SelfTest, nil);
+    A := NewAction('Git Self-Test', 'GitSelfTestCommand', -1, SelfTest, nil);
     Tools := KitFindMenuItem(NTA.MainMenu.Items, 'ToolsMenu');
     AddMenuItem(A, 'GitSelfTestItem', Tools, nil);
   end;
   N := TGitIdeNotifier.Create;
   N.Expert := Self;
   FNotifier := (BorlandIDEServices as IOTAServices).AddNotifier(N);
-  InstallEditorMenus;
-  FWindowTimer := TTimer.Create(nil);
-  FWindowTimer.Interval := WindowCheck;
-  FWindowTimer.OnTimer := WindowTimerTick;
+  FEditorMenu := TKitLocalMenu.Create(['EditorLocalMenu'], 'GitEditorMenu', '&Git', IdeImage(giBranch));
+  FEditorMenu.Add(FEdDiff);
+  FEditorMenu.Add(FEdBlame);
+  FEditorMenu.Add(FEdHistory);
+  FEditorMenu.Install;
 end;
 
 destructor TGitExpert.Destroy;
 var
   I: Integer;
 begin
-  FreeAndNil(FWindowTimer);
   StopGitSelfTest;
   if FNotifier >= 0 then (BorlandIDEServices as IOTAServices).RemoveNotifier(FNotifier);
-  RemoveEditorMenus;
+  FreeAndNil(FToolButtons);
+  FreeAndNil(FEditorMenu);
   for I := FItems.Count - 1 downto 0 do TObject(FItems[I]).Free;
   FItems.Free;
   for I := FActions.Count - 1 downto 0 do TObject(FActions[I]).Free;
@@ -162,15 +166,9 @@ begin
   inherited;
 end;
 
-function TGitExpert.NewAction(const ACaption, AName: string; Handler, Update: TNotifyEvent): TAction;
+function TGitExpert.NewAction(const ACaption, AName: string; Cell: Integer; Handler, Update: TNotifyEvent): TAction;
 begin
-  Result := TAction.Create(nil);
-  Result.Name := AName;
-  Result.Caption := ACaption;
-  Result.Category := ActionCategory;
-  Result.OnExecute := Handler;
-  Result.OnUpdate := Update;
-  Result.ActionList := (BorlandIDEServices as INTAServices).ActionList;
+  Result := KitNewAction(ACaption, AName, ActionCategory, IdeImage(Cell), Handler, Update);
   FActions.Add(Result);
 end;
 
@@ -186,66 +184,6 @@ begin
   else if Parent <> nil then Parent.Add(Item)
   else (BorlandIDEServices as INTAServices).MainMenu.Items.Add(Item);
   FItems.Add(Item);
-end;
-
-procedure TGitExpert.InstallEditorMenus;
-var
-  I: Integer;
-  M: TComponent;
-  Menu: TPopupMenu;
-  Sep, Sub, Item: TMenuItem;
-
-  procedure AddItem(A: TAction);
-  begin
-    Item := TMenuItem.Create(Sub);
-    Item.Action := A;
-    Sub.Add(Item);
-  end;
-
-begin
-  FFormCount := Screen.FormCount;
-  for I := 0 to Screen.FormCount - 1 do
-  begin
-    { not a form being designed that has a menu of that name (the IDE's own main form opened in its
-      designer): the submenu would be saved into its form file }
-    if csDesigning in Screen.Forms[I].ComponentState then Continue;
-    M := Screen.Forms[I].FindComponent('EditorLocalMenu');
-    if not (M is TPopupMenu) then Continue;
-    Menu := TPopupMenu(M);
-    if Menu.FindComponent(EditorMenuName) <> nil then Continue;
-    { owned by the menu: they go with it when the edit window goes first }
-    Sep := TMenuItem.Create(Menu);
-    Sep.Name := EditorSepName;
-    Sep.Caption := '-';
-    Menu.Items.Add(Sep);
-    Sub := TMenuItem.Create(Menu);
-    Sub.Name := EditorMenuName;
-    Sub.Caption := '&Git';
-    Menu.Items.Add(Sub);
-    AddItem(FEdDiff);
-    AddItem(FEdBlame);
-    AddItem(FEdHistory);
-  end;
-end;
-
-{ a window came or went (Delphi 7's View | New Edit Window opens a window and no file) }
-procedure TGitExpert.WindowTimerTick(Sender: TObject);
-begin
-  if Screen.FormCount <> FFormCount then InstallEditorMenus;
-end;
-
-procedure TGitExpert.RemoveEditorMenus;
-var
-  I: Integer;
-  M: TComponent;
-begin
-  for I := 0 to Screen.FormCount - 1 do
-  begin
-    M := Screen.Forms[I].FindComponent('EditorLocalMenu');
-    if not (M is TPopupMenu) then Continue;
-    TPopupMenu(M).FindComponent(EditorMenuName).Free;
-    TPopupMenu(M).FindComponent(EditorSepName).Free;
-  end;
 end;
 
 procedure TGitExpert.ShowView(Sender: TObject);

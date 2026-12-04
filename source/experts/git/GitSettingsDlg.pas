@@ -48,7 +48,7 @@ implementation
 {$R *.dfm}
 
 uses
-  GitText, GitUI, GitCore, GitHost;
+  GitText, GitUI, GitCore, GitHost, GitProcess;
 
 class function TGitSettingsDialog.Execute: Boolean;
 var
@@ -81,7 +81,7 @@ begin
     FoundLabel.Caption := Format('There is no file %s.', [Trim(PathEdit.Text)]);
     Exit;
   end;
-  Exe := FindGitExe(Typed);
+  Exe := KitFindGitExe(Typed);
   if Exe = '' then
   begin
     FoundLabel.Caption := 'git.exe was not found: install Git for Windows, or name git.exe above.';

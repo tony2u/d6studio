@@ -16,7 +16,8 @@ unit AiSettingsDlg;
   the backend's own when it is left as it is), the wire protocol (backends that let it be
   chosen; the others show theirs), the API key (kept encrypted for the Windows user; empty: the
   backend's environment variable) - and how many tool rounds a message may take before the
-  assistant pauses - and which list of providers and models applies: the one the harness came
+  assistant pauses, what a chat may cost before it stops (CostLimit, US dollars; 0: no limit), whether a
+  turn that changed code ends with a compile (CheckAfterChanges) - and which list of providers and models applies: the one the harness came
   with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after the values are
   saved. In four group boxes - Model, Limits, Connection, Providers - on clWindow; the buttons in
   a footer below a flat line; the IDE's font (AiUI). }
@@ -47,6 +48,10 @@ type
     CompactLabel: TLabel;
     CompactEdit: TEdit;
     CompactNote: TLabel;
+    CostLabel: TLabel;
+    CostEdit: TEdit;
+    CostNote: TLabel;
+    CheckBuildCheck: TCheckBox;
     UrlLabel: TLabel;
     UrlEdit: TEdit;
     ProtocolLabel: TLabel;
@@ -95,11 +100,15 @@ begin
     KitPrepareDialog(D);
     D.FillProviders(SelectedProvider.Id);
     D.RoundsEdit.Text := IntToStr(Settings.ReadInteger('MaxRounds', 60));
-    if ProviderFileApplies then D.ProvidersNote.Caption := 'Your own list applies: ' + ProviderFile
+    D.CostEdit.Text := DollarText(CostLimitSetting);
+    D.CheckBuildCheck.Checked := CheckAfterChangesSetting;
+    { the file's name only; its path in the hint }
+    if ProviderFileApplies then D.ProvidersNote.Caption := 'Your own list applies: ' + ExtractFileName(ProviderFile)
     else if FileExists(ProviderFile) then
       D.ProvidersNote.Caption := 'Your own list cannot be used: the list the assistant came with applies.'
     else D.ProvidersNote.Caption := 'The list the assistant came with applies.';
-    D.ProvidersNote.Hint := D.ProvidersNote.Caption;
+    if FileExists(ProviderFile) then D.ProvidersNote.Hint := ProviderFile
+    else D.ProvidersNote.Hint := D.ProvidersNote.Caption;
     D.LoadBackend;
     Result := D.ShowModal = mrOk;
     EditList := Result and D.FEditList;
@@ -164,10 +173,10 @@ begin
   L := TStringList.Create;
   try
     Prov.ListModels(L);
-    FillCombo(ModelCombo, L, FSettings.ReadString(P + 'Model', Prov.DefaultModel));
+    FillCombo(ModelCombo, L, Prov.ModelSetting(FSettings));
     L.Clear;
     B.ListEfforts(L);
-    FillCombo(EffortCombo, L, FSettings.ReadString(P + 'Effort', B.DefaultEffort));
+    FillCombo(EffortCombo, L, Prov.EffortSetting(FSettings));
     L.Clear;
     B.ListReasoning(L);
     FillCombo(ReasoningCombo, L, FSettings.ReadString(P + 'Reasoning', B.DefaultReasoning));
@@ -240,6 +249,7 @@ var
   B: TAiBackendClass;
   P, Url: string;
   MaxTokens, Rounds, CompactAt: Integer;
+  Cost: Double;
 begin
   Prov := Provider;
   if Prov = nil then Exit;
@@ -248,6 +258,8 @@ begin
   if MaxTokens < 1024 then Fail(MaxTokensEdit, 'The output limit must be a number of at least 1024 tokens.');
   Rounds := StrToIntDef(Trim(RoundsEdit.Text), 0);
   if Rounds < 1 then Fail(RoundsEdit, 'The tool rounds must be a number of at least 1.');
+  if not ParseDollars(CostEdit.Text, Cost) then
+    Fail(CostEdit, 'The cost limit must be an amount in US dollars (such as 2.50), or 0 for no limit.');
   CompactAt := 0;
   if B.SupportsCompaction then
   begin
@@ -273,6 +285,8 @@ begin
   if ReasoningCombo.ItemIndex >= 0 then FSettings.WriteString(P + 'Reasoning', ReasoningCombo.Text);
   FSettings.WriteInteger(P + 'MaxTokens', MaxTokens);
   FSettings.WriteInteger('MaxRounds', Rounds);
+  FSettings.WriteString('CostLimit', DollarText(Cost));
+  FSettings.WriteBool('CheckAfterChanges', CheckBuildCheck.Checked);
   if Trim(KeyEdit.Text) <> '' then FSettings.WriteSecret(P + 'ApiKey', Trim(KeyEdit.Text))
   else if ForgetKeyCheck.Checked then FSettings.WriteString(P + 'ApiKey', '');
 end;

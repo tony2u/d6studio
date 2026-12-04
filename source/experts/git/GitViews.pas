@@ -50,9 +50,8 @@ const
   giRepository = 18;
   giPreviousChange = 19;
   giNextChange = 20;
+  giGit = 21;                     // View | Git, in the IDE's image list (GitWizard)
 
-{ ' 路 ' in the IDE's code page: the separator of a status line's parts }
-function GitDot: string;
 { the branch with its distance to its upstream - arrows where the IDE shows Unicode, else + and - -
   or '(detached abc1234)'; '' before the first commit (an IDE string) }
 function BranchText(S: TGitStatus): string;
@@ -172,11 +171,6 @@ begin
     Bytes := ReadFileBytes(FileName);
     Result := True;
   end;
-end;
-
-function GitDot: string;
-begin
-  Result := '  ' + Utf8ToIde(#$C2#$B7) + '  ';
 end;
 
 function BranchText(S: TGitStatus): string;

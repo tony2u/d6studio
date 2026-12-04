@@ -3488,12 +3488,7 @@ begin
   I := 1;
   while (I <= Length(Line)) and (Line[I] in [' ', #9]) do Inc(I);
   Indent := Copy(Line, 1, I - 1);
-  case Ed.Sci(SCI_GETEOLMODE) of
-    SC_EOL_LF: Eol := #10;
-    SC_EOL_CR: Eol := #13;
-  else
-    Eol := #13#10;
-  end;
+  Eol := Ed.EolText;
   L := TStringList.Create;
   try
     L.Text := AnsiToEditor(Code, Ed.Encoding);

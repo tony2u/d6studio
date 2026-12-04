@@ -24,7 +24,7 @@ uses
 implementation
 
 uses
-  AiText;
+  Registry, AiText;
 
 {$I ..\kit\KitProcess.inc}
 

@@ -13,8 +13,8 @@ describes what it changes and what uninstalling gives back.
 .\tools\release\Make-Installer.ps1 -Compile
 ```
 
-It takes the IDE from `C:\build\ide-161` (or `-IdeDir`), `bugreport.exe` from
-`C:\build\bugreport` (or `-BugReportExe`) and the Windows 11 units from `C:\build\w11` (or
+It takes the IDE from `C:\build\ide-163` (or `-IdeDir`), `bugreport.exe` from
+`C:\build\bugreport` (or `-BugReportExe`) and the Windows 11 units from `C:\build\w11-163` (or
 `-W11DcuDir`) - builds of `tools\port\Build-Ide.ps1`, `source\bugreport.dpr` and
 `components\W11\W11Components.dpk` - and the experts, packages, demos, documents and patch from
 this repository. The resulting Setup is `dist\D6Studio-<version>-setup.exe`.
@@ -31,8 +31,8 @@ Setup finds Delphi 6 through `RootDir` of its registry key. For a test, it also 
 For example:
 
 ```powershell
-.\dist\D6Studio-1.6.2.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
-  /Delphi=C:\build\sandbox-161\D6 /SystemFolder=C:\build\sandbox-161\System /WinHelp=no
+.\dist\D6Studio-1.6.3.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+  /Delphi=C:\build\sandbox-163\D6 /SystemFolder=C:\build\sandbox-163\System /WinHelp=no
 ```
 
 The uninstaller is `<Delphi 6>\D6Studio\unins000.exe`.

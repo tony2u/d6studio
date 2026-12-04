@@ -1,0 +1,284 @@
+{**********************************************************}
+{                                                          }
+{     D6 Studio                                            }
+{                                                          }
+{     Copyright (c) 2026 iznoguuud                         }
+{     Licensed under the MIT License: see LICENSE.txt      }
+{                                                          }
+{**********************************************************}
+
+unit AiImages;
+
+{ Pictures for the models that see them: a control painted into a bitmap (the designed form), a bitmap
+  (the clipboard's) or a picture file, as Base64 of a PNG - a PNG, JPEG or GIF file as it is - no larger
+  than the models take (MaxSide on the long side, made smaller with halftone when larger). PNG through
+  GDI+'s flat API, which Windows has: Delphi 7 has no PNG. }
+
+interface
+
+uses
+  Windows, SysUtils, Classes, Graphics, Controls;
+
+type
+  TAiImage = record
+    Mime: string;          // image/png, image/jpeg, image/gif
+    Data: string;          // Base64
+    Width, Height: Integer;
+  end;
+
+const
+  { the longest side the models take without making it smaller themselves }
+  MaxSide = 1568;
+  { the largest picture file sent as it is (Base64 makes it a third larger; the APIs take 5 MB) }
+  MaxFileBytes = 3 * 1024 * 1024;
+
+{ C painted as it is shown (its client area, with its controls) }
+function ControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
+function BitmapImage(B: TBitmap; out Image: TAiImage; out Problem: string): Boolean;
+{ a picture file: PNG, JPEG, GIF, BMP (an IDE string) }
+function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
+function IsImageFile(const FileName: string): Boolean;
+{ 'a picture, 800 x 600' }
+function ImageText(const Image: TAiImage): string;
+
+implementation
+
+uses
+  ActiveX, ComObj, AiText;
+
+type
+  TGdiplusStartupInput = record
+    GdiplusVersion: UINT;
+    DebugEventCallback: Pointer;
+    SuppressBackgroundThread: BOOL;
+    SuppressExternalCodecs: BOOL;
+  end;
+
+const
+  GdiPlusDll = 'gdiplus.dll';
+  PngEncoder: TGUID = '{557CF406-1A04-11D3-9A73-0000F81EF32E}';
+
+function GdiplusStartup(out Token: ULONG; const Input: TGdiplusStartupInput; Output: Pointer): Integer; stdcall;
+  external GdiPlusDll;
+procedure GdiplusShutdown(Token: ULONG); stdcall; external GdiPlusDll;
+function GdipCreateBitmapFromHBITMAP(Hbm: HBITMAP; Hpal: HPALETTE; out Bitmap: Pointer): Integer; stdcall;
+  external GdiPlusDll;
+function GdipSaveImageToStream(Image: Pointer; Stream: IStream; ClsidEncoder: PGUID; Params: Pointer): Integer;
+  stdcall; external GdiPlusDll;
+function GdipLoadImageFromFile(FileName: PWideChar; out Image: Pointer): Integer; stdcall; external GdiPlusDll;
+function GdipGetImageWidth(Image: Pointer; out Width: UINT): Integer; stdcall; external GdiPlusDll;
+function GdipGetImageHeight(Image: Pointer; out Height: UINT): Integer; stdcall; external GdiPlusDll;
+function GdipCreateHBITMAPFromBitmap(Bitmap: Pointer; out Hbm: HBITMAP; Background: DWORD): Integer; stdcall;
+  external GdiPlusDll;
+function GdipDisposeImage(Image: Pointer): Integer; stdcall; external GdiPlusDll;
+
+var
+  GdiToken: ULONG;
+  GdiStarted: Boolean;
+
+function StartGdiPlus: Boolean;
+var
+  Input: TGdiplusStartupInput;
+begin
+  if not GdiStarted then
+  begin
+    FillChar(Input, SizeOf(Input), 0);
+    Input.GdiplusVersion := 1;
+    GdiStarted := GdiplusStartup(GdiToken, Input, nil) = 0;
+  end;
+  Result := GdiStarted;
+end;
+
+function ImageText(const Image: TAiImage): string;
+begin
+  Result := Format('a picture, %d x %d', [Image.Width, Image.Height]);
+end;
+
+const
+  { the files the input box takes as pictures }
+  ImageExtensions: array[0..4] of string = ('.png', '.jpg', '.jpeg', '.gif', '.bmp');
+
+function IsImageFile(const FileName: string): Boolean;
+var
+  E: string;
+  I: Integer;
+begin
+  E := LowerCase(ExtractFileExt(FileName));
+  Result := True;
+  for I := 0 to High(ImageExtensions) do
+    if E = ImageExtensions[I] then Exit;
+  Result := False;
+end;
+
+{ the media type of a picture the models take as it is - PNG, JPEG or GIF -, by the signature its bytes begin with
+  (a file's extension may say otherwise); '' for another }
+function MimeOfBytes(const Bytes: string): string;
+begin
+  if Copy(Bytes, 1, 8) = #$89'PNG'#13#10#$1A#10 then Result := 'image/png'
+  else if Copy(Bytes, 1, 3) = #$FF#$D8#$FF then Result := 'image/jpeg'
+  else if (Copy(Bytes, 1, 6) = 'GIF87a') or (Copy(Bytes, 1, 6) = 'GIF89a') then Result := 'image/gif'
+  else Result := '';
+end;
+
+{ B no larger than MaxSide on its long side: itself, or a new bitmap made smaller (the caller frees it) }
+function Fitted(B: TBitmap): TBitmap;
+var
+  W, H: Integer;
+begin
+  Result := B;
+  if (B.Width <= MaxSide) and (B.Height <= MaxSide) then Exit;
+  if B.Width >= B.Height then
+  begin
+    W := MaxSide;
+    H := MulDiv(B.Height, MaxSide, B.Width);
+  end
+  else
+  begin
+    H := MaxSide;
+    W := MulDiv(B.Width, MaxSide, B.Height);
+  end;
+  if W < 1 then W := 1;
+  if H < 1 then H := 1;
+  Result := TBitmap.Create;
+  Result.PixelFormat := pf24bit;
+  Result.Width := W;
+  Result.Height := H;
+  SetStretchBltMode(Result.Canvas.Handle, HALFTONE);
+  SetBrushOrgEx(Result.Canvas.Handle, 0, 0, nil);
+  StretchBlt(Result.Canvas.Handle, 0, 0, W, H, B.Canvas.Handle, 0, 0, B.Width, B.Height, SRCCOPY);
+end;
+
+{ the bytes of B as PNG }
+function PngBytes(B: TBitmap): string;
+var
+  Bmp: Pointer;
+  S: IStream;
+  H: HGLOBAL;
+  Size: Largeint;
+  P: Pointer;
+begin
+  Result := '';
+  if not StartGdiPlus then raise Exception.Create('GDI+ could not be started.');
+  if GdipCreateBitmapFromHBITMAP(B.Handle, B.Palette, Bmp) <> 0 then
+    raise Exception.Create('GDI+ could not take the bitmap.');
+  try
+    OleCheck(CreateStreamOnHGlobal(0, True, S));
+    if GdipSaveImageToStream(Bmp, S, @PngEncoder, nil) <> 0 then raise Exception.Create('GDI+ could not write PNG.');
+    OleCheck(S.Seek(0, STREAM_SEEK_END, Size));
+    OleCheck(GetHGlobalFromStream(S, H));
+    P := GlobalLock(H);
+    try
+      SetString(Result, PChar(P), Integer(Size));
+    finally
+      GlobalUnlock(H);
+    end;
+  finally
+    GdipDisposeImage(Bmp);
+  end;
+end;
+
+function BitmapImage(B: TBitmap; out Image: TAiImage; out Problem: string): Boolean;
+var
+  F: TBitmap;
+begin
+  Result := False;
+  Problem := '';
+  if (B = nil) or (B.Width < 1) or (B.Height < 1) then
+  begin
+    Problem := 'The picture is empty.';
+    Exit;
+  end;
+  F := Fitted(B);
+  try
+    try
+      Image.Mime := 'image/png';
+      Image.Data := Base64Encode(PngBytes(F));
+      Image.Width := F.Width;
+      Image.Height := F.Height;
+      Result := True;
+    except
+      on E: Exception do Problem := E.Message;
+    end;
+  finally
+    if F <> B then F.Free;
+  end;
+end;
+
+function ControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
+var
+  B: TBitmap;
+begin
+  B := TBitmap.Create;
+  try
+    B.PixelFormat := pf24bit;
+    B.Width := C.ClientWidth;
+    B.Height := C.ClientHeight;
+    B.Canvas.Brush.Color := clBtnFace;
+    B.Canvas.FillRect(Rect(0, 0, B.Width, B.Height));
+    C.PaintTo(B.Canvas.Handle, 0, 0);
+    Result := BitmapImage(B, Image, Problem);
+  finally
+    B.Free;
+  end;
+end;
+
+function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
+var
+  Img: Pointer;
+  W, H: UINT;
+  Hbm: HBITMAP;
+  B: TBitmap;
+  Mime, Bytes: string;
+begin
+  Result := False;
+  Problem := '';
+  if not StartGdiPlus then
+  begin
+    Problem := 'GDI+ could not be started.';
+    Exit;
+  end;
+  if GdipLoadImageFromFile(PWideChar(CodePageToWide(FileName, CP_ACP)), Img) <> 0 then
+  begin
+    Problem := ExtractFileName(FileName) + ' is no picture that can be read.';
+    Exit;
+  end;
+  try
+    GdipGetImageWidth(Img, W);
+    GdipGetImageHeight(Img, H);
+    { a PNG, JPEG or GIF the models take as it is - its media type its bytes' }
+    if (Integer(W) <= MaxSide) and (Integer(H) <= MaxSide) then
+    begin
+      Bytes := ReadFileBytes(FileName);
+      Mime := MimeOfBytes(Bytes);
+      if (Mime <> '') and (Length(Bytes) <= MaxFileBytes) then
+      begin
+        Image.Mime := Mime;
+        Image.Data := Base64Encode(Bytes);
+        Image.Width := W;
+        Image.Height := H;
+        Result := True;
+        Exit;
+      end;
+    end;
+    { any other: drawn into a bitmap, made smaller, written as PNG }
+    if GdipCreateHBITMAPFromBitmap(Img, Hbm, $FFFFFFFF) <> 0 then
+    begin
+      Problem := ExtractFileName(FileName) + ' could not be drawn.';
+      Exit;
+    end;
+    B := TBitmap.Create;
+    try
+      B.Handle := Hbm;
+      Result := BitmapImage(B, Image, Problem);
+    finally
+      B.Free;
+    end;
+  finally
+    GdipDisposeImage(Img);
+  end;
+end;
+
+initialization
+finalization
+  if GdiStarted then GdiplusShutdown(GdiToken);
+end.

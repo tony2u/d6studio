@@ -28,6 +28,8 @@
   - KitViewStatus: a line in the status line of D6 Studio's view;
   - KitDrawDiffLine: a line of a diff, on the ground of its kind;
   - KitFindMenuItem: a menu's item by its name, in any submenu;
+  - KitNewAction: an expert's action in the IDE's action list; TKitLocalMenu: an expert's items in
+    the IDE's local menus (the code editor's of every edit window, the Messages view's);
   - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats.
   The unit (interface: uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
   StdCtrls, ComCtrls, ImgList, CommCtrl, RichEdit, Menus, ActnList; implementation: uses ExtCtrls,
@@ -288,6 +290,14 @@ function KitBitmapImages(Images: TCustomImageList; const ResName: string; const 
 procedure KitBitmapIcons(Actions: TCustomActionList; const Bars: array of TToolBar;
   const Menus: array of TMenu; const ResName: string; const Cells: array of Integer;
   Images, DisabledImages: TCustomImageList);
+{ the cell Cell of the expert's bitmap resource ResName (as KitBitmapImages reads it) added to the
+  IDE's image list, which its main menu, tool bars and action list show: its index there for an
+  action's ImageIndex, -1 without the list, the resource or the cell. Through
+  INTAServices.AddMasked under Ident, so that the expert loaded again gets the index it had (an
+  image list keeps what was added to it). Where comctl32 6 blends alpha (D6 Studio) a 32-bit bitmap
+  with the image's straight alpha, which D6 Studio's list keeps; else (Delphi 6's IDE) its colours
+  blended onto clBtnFace, the pixels the image hardly covers clFuchsia, the mask colour }
+function KitIdeImage(const ResName: string; Cell: Integer; const Ident: string): Integer;
 
 { S in the status line of D6 Studio's view that holds Form, whose parent answers the registered
   message D6Studio.ExpertViewStatus (SdOtaViews); '' takes the line away. False where the parent
@@ -315,6 +325,57 @@ procedure KitDrawDiffLine(C: TCanvas; const R: TRect; Kind: Integer; const Text:
 { the item of Items called Name, in any submenu (the IDE's main menu: experts find their places by
   Delphi's names); nil when there is none }
 function KitFindMenuItem(Items: TMenuItem; const Name: string): TMenuItem;
+
+{ an expert's action in the IDE's action list (INTAServices.ActionList), which its menus and the IDE's
+  key and tool bar customizing show: AName its component name, ImageIndex in the IDE's image list
+  (KitIdeImage; -1: none); the caller frees it }
+function KitNewAction(const ACaption, AName, Category: string; ImageIndex: Integer;
+  Handler, Update: TNotifyEvent): TAction;
+
+type
+  { An expert's items at the end of the IDE's local menus of a name: the TPopupMenu components called
+    so in any form (the code editor's EditorLocalMenu of every edit window, the Messages view's
+    MsgViewPopupMenu ...). With a caption they are a submenu of it, else items of their own after a
+    separator. Put there at once, when a file is opened (an IDE notifier: it may bring an edit window)
+    and when a window comes (a timer counts the forms: Delphi 7's View | New Edit Window opens one and
+    no file), taken away when the object goes. Each item is owned
+    by its menu, so it goes with a window that goes first; forms being designed are left alone (the
+    items would be saved into their form file). }
+  TKitLocalMenu = class
+  private
+    FMenuNames: TStringList;
+    FName: string;
+    FCaption: string;
+    FImage: Integer;
+    FActions: TList;
+    FTimer: TComponent;
+    FFormCount: Integer;
+    FNotifier: Integer;
+    procedure TimerTick(Sender: TObject);
+    procedure Remove;
+  public
+    { MenuNames: the popup menus' component names; AName: the components' names (AName, AName + 'Sep',
+      AName + 'N'); ACaption '': no submenu; AImage: the submenu's image in the IDE's image list }
+    constructor Create(const MenuNames: array of string; const AName, ACaption: string; AImage: Integer);
+    destructor Destroy; override;
+    { an item of A (nil: a separator), in this order; then Install }
+    procedure Add(A: TAction);
+    { the items in every such menu that has none yet }
+    procedure Install;
+  end;
+
+  { An expert's buttons at the end of the IDE's standard tool bar (INTAServices.ToolBar[sStandardToolBar]),
+    after a separator of their own, owned by the object and freed with it. A button the IDE frees first -
+    its Customize drags it off or moves it, it fills the bar again - takes itself out of its owner. An
+    action without a hint gets its caption as one, the tool tip of its button. In D6 Studio only: Delphi 6's
+    IDE streams every button of its tool bars into its registry key when it closes and makes them again at
+    its start, before the packages load - an expert's button came back blank (its action has no owner to
+    name it by), the expert added its own again, and unloading the package hit the IDE's own handling of the
+    bar; there the commands stay in the menus. }
+  TKitToolButtons = class(TComponent)
+  public
+    constructor Create(const Actions: array of TCustomAction); reintroduce;
+  end;
 
 {$ELSE}
 
@@ -395,8 +456,9 @@ end;
 
 const
   TBSTYLE_EX_DOUBLEBUFFER = $00000080;
-  TBCDRF_NOEDGES = $00010000;
-  TBCDRF_NOOFFSET = $00020000;
+  { comctl32 6: no button background (not in Delphi 7's CommCtrl, which has TBCDRF_NOEDGES and
+    TBCDRF_NOOFFSET; $00020000 is TBCDRF_HILITEHOTTRACK, with which comctl32 5 fills a hot button
+    black) }
   TBCDRF_NOBACKGROUND = $00400000;
 
 type
@@ -1230,6 +1292,49 @@ begin
     AddIconBitmap(List, Bmp, Alpha);
   end;
   Images.Handle := List;
+end;
+
+function KitIdeImage(const ResName: string; Cell: Integer; const Ident: string): Integer;
+var
+  S: INTAServices;
+  Pixels: TKitCellPixels;
+  Bmp: TBitmap;
+  Alpha: Boolean;
+  Ground, P, A: Cardinal;
+  Row: PCardinal;
+  X, Y: Integer;
+begin
+  Result := -1;
+  if (Cell < 0) or (Cell >= ResourceCells(ResName, Pixels)) then Exit;
+  try
+    if not Supports(BorlandIDEServices, INTAServices, S) or (S.ImageList = nil) then Exit;
+    Alpha := ListAlpha;
+    Ground := ColorToRGB(clBtnFace);
+    Bmp := TBitmap.Create;
+    try
+      Bmp.PixelFormat := pf32bit;
+      Bmp.Width := 16;
+      Bmp.Height := 16;
+      for Y := 0 to 15 do
+      begin
+        Row := Bmp.ScanLine[Y];
+        for X := 0 to 15 do
+        begin
+          P := Pixels[Cell * 256 + Y * 16 + X];
+          A := P shr 24;
+          if A = 0 then Row^ := GlyphKey
+          else if Alpha then Row^ := P
+          else Row^ := ListPixel(A, A, (P shr 16) and $FF, (P shr 8) and $FF, P and $FF, Ground, False);
+          Inc(Row);
+        end;
+      end;
+      Result := S.AddMasked(Bmp, clFuchsia, Ident);
+    finally
+      Bmp.Free;
+    end;
+  except
+    Result := -1;
+  end;
 end;
 
 { ---------------------------------------------------------------- cue text }
@@ -2301,6 +2406,203 @@ begin
     if SameText(Items[I].Name, Name) then Result := Items[I]
     else Result := KitFindMenuItem(Items[I], Name);
     if Result <> nil then Exit;
+  end;
+end;
+
+function KitNewAction(const ACaption, AName, Category: string; ImageIndex: Integer;
+  Handler, Update: TNotifyEvent): TAction;
+begin
+  Result := TAction.Create(nil);
+  Result.Name := AName;
+  Result.Caption := ACaption;
+  Result.ImageIndex := ImageIndex;
+  Result.Category := Category;
+  Result.OnExecute := Handler;
+  Result.OnUpdate := Update;
+  Result.ActionList := (BorlandIDEServices as INTAServices).ActionList;
+end;
+
+const
+  { ms between the looks for new windows of a TKitLocalMenu }
+  KitLocalMenuCheck = 1000;
+
+type
+  { a file opened: a TKitLocalMenu installed at once }
+  TKitLocalMenuNotifier = class(TNotifierObject, IOTAIDENotifier)
+  private
+    FMenu: TKitLocalMenu;
+  public
+    procedure FileNotification(NotifyCode: TOTAFileNotification; const FileName: string; var Cancel: Boolean);
+    procedure BeforeCompile(const Project: IOTAProject; var Cancel: Boolean); overload;
+    procedure AfterCompile(Succeeded: Boolean); overload;
+  end;
+
+procedure TKitLocalMenuNotifier.FileNotification(NotifyCode: TOTAFileNotification; const FileName: string;
+  var Cancel: Boolean);
+begin
+  if (NotifyCode = ofnFileOpened) and (FMenu <> nil) then FMenu.Install;
+end;
+
+procedure TKitLocalMenuNotifier.BeforeCompile(const Project: IOTAProject; var Cancel: Boolean);
+begin
+end;
+
+procedure TKitLocalMenuNotifier.AfterCompile(Succeeded: Boolean);
+begin
+end;
+
+constructor TKitLocalMenu.Create(const MenuNames: array of string; const AName, ACaption: string; AImage: Integer);
+var
+  I: Integer;
+  T: TTimer;
+  N: TKitLocalMenuNotifier;
+begin
+  inherited Create;
+  FNotifier := -1;
+  FMenuNames := TStringList.Create;
+  for I := Low(MenuNames) to High(MenuNames) do FMenuNames.Add(MenuNames[I]);
+  FName := AName;
+  FCaption := ACaption;
+  FImage := AImage;
+  FActions := TList.Create;
+  T := TTimer.Create(nil);
+  T.Interval := KitLocalMenuCheck;
+  T.OnTimer := TimerTick;
+  FTimer := T;
+  N := TKitLocalMenuNotifier.Create;
+  N.FMenu := Self;
+  FNotifier := (BorlandIDEServices as IOTAServices).AddNotifier(N);
+end;
+
+destructor TKitLocalMenu.Destroy;
+begin
+  if FNotifier >= 0 then (BorlandIDEServices as IOTAServices).RemoveNotifier(FNotifier);
+  FreeAndNil(FTimer);
+  Remove;
+  FActions.Free;
+  FMenuNames.Free;
+  inherited;
+end;
+
+procedure TKitLocalMenu.Add(A: TAction);
+begin
+  FActions.Add(A);
+end;
+
+procedure TKitLocalMenu.Install;
+var
+  I, K, N: Integer;
+  M: TComponent;
+  Menu: TPopupMenu;
+  Parent, Item: TMenuItem;
+begin
+  FFormCount := Screen.FormCount;
+  for I := 0 to Screen.FormCount - 1 do
+  begin
+    if csDesigning in Screen.Forms[I].ComponentState then Continue;
+    for K := 0 to FMenuNames.Count - 1 do
+    begin
+      M := Screen.Forms[I].FindComponent(FMenuNames[K]);
+      if not (M is TPopupMenu) then Continue;
+      Menu := TPopupMenu(M);
+      if Menu.FindComponent(FName + 'Sep') <> nil then Continue;
+      Item := TMenuItem.Create(Menu);
+      Item.Name := FName + 'Sep';
+      Item.Caption := '-';
+      Menu.Items.Add(Item);
+      Parent := Menu.Items;
+      if FCaption <> '' then
+      begin
+        Parent := TMenuItem.Create(Menu);
+        Parent.Name := FName;
+        Parent.Caption := FCaption;
+        Parent.ImageIndex := FImage;
+        Menu.Items.Add(Parent);
+      end;
+      for N := 0 to FActions.Count - 1 do
+      begin
+        Item := TMenuItem.Create(Menu);
+        Item.Name := FName + IntToStr(N);
+        if FActions[N] = nil then Item.Caption := '-' else Item.Action := TAction(FActions[N]);
+        Parent.Add(Item);
+      end;
+    end;
+  end;
+end;
+
+{ a window came or went (Delphi 7's View | New Edit Window opens a window and no file) }
+procedure TKitLocalMenu.TimerTick(Sender: TObject);
+begin
+  if Screen.FormCount <> FFormCount then Install;
+end;
+
+procedure TKitLocalMenu.Remove;
+var
+  I, K, N: Integer;
+  M: TComponent;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    for K := 0 to FMenuNames.Count - 1 do
+    begin
+      M := Screen.Forms[I].FindComponent(FMenuNames[K]);
+      if not (M is TPopupMenu) then Continue;
+      for N := FActions.Count - 1 downto 0 do M.FindComponent(FName + IntToStr(N)).Free;
+      M.FindComponent(FName).Free;
+      M.FindComponent(FName + 'Sep').Free;
+    end;
+end;
+
+{ ---------------------------------------------------------------- tool bar }
+
+{ C on Bar after its last control: a tool bar orders a new button by its position, so C goes to the
+  last row's top, right of that row's last control }
+procedure KitAddAtEnd(Bar: TToolBar; C: TControl);
+var
+  I, X, Y: Integer;
+  B: TControl;
+begin
+  X := 0;
+  Y := 0;
+  for I := 0 to Bar.ControlCount - 1 do
+  begin
+    B := Bar.Controls[I];
+    if B.Top > Y then
+    begin
+      Y := B.Top;
+      X := 0;
+    end;
+    if (B.Top = Y) and (B.Left + B.Width > X) then X := B.Left + B.Width;
+  end;
+  C.SetBounds(X, Y, C.Width, C.Height);
+  C.Parent := Bar;
+end;
+
+constructor TKitToolButtons.Create(const Actions: array of TCustomAction);
+var
+  Bar: TToolBar;
+  B: TToolButton;
+  I: Integer;
+begin
+  inherited Create(nil);
+  { D6 Studio's title, with the project's name after it once one is open ('D6 Studio - Project1':
+    a package loaded later, rebuilt or installed, sees that) }
+  if Pos('D6 Studio', Application.Title) <> 1 then Exit;
+  Bar := (BorlandIDEServices as INTAServices).ToolBar[sStandardToolBar];
+  if Bar = nil then Exit;
+  for I := -1 to High(Actions) do
+  begin
+    B := TToolButton.Create(Self);
+    if I < 0 then
+    begin
+      B.Style := tbsSeparator;
+      B.Width := 8;
+    end;
+    KitAddAtEnd(Bar, B);
+    if I >= 0 then
+    begin
+      if Actions[I].Hint = '' then Actions[I].Hint := StripHotkey(Actions[I].Caption);
+      B.Action := Actions[I];
+    end;
   end;
 end;
 

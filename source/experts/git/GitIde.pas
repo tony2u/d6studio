@@ -15,7 +15,7 @@ unit GitIde;
 interface
 
 uses
-  Windows, SysUtils, Classes, Forms, ExtCtrls, ToolsAPI, GitText;
+  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, ToolsAPI, GitText;
 
 {$DEFINE KIT_INTERFACE}
 {$I ..\kit\KitIde.inc}

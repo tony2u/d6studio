@@ -40,13 +40,47 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
 
 ## What you get
 
-- **The IDE**: one main window with docked, tabbed views; Delphi 6's form designer with
-  Borland's design-time packages; the Object Inspector and Code Explorer in Delphi 6's layout; a
-  File Explorer of the project's folders; IDE Insight (Ctrl+.), which finds any command, file,
-  option page, component or desktop by name; a Markdown preview; a
-  Scintilla code editor with code insight (completion that adds the unit to the uses clause), names coloured by kind, Error Insight with code inspections, quick fixes and unused code faded, Code Lens reference counts, a call hierarchy, a type hierarchy with override markers in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky scroll, a bookmarks view,
-  refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a unit dependency graph with its circular references and a source formatter; the debugger, with the values of a stop at the lines' ends and visualizers for dates, colours, string lists, Variants and sets; light and dark themes. It loads Delphi 6's experts and design packages.
-- **Two experts of its own**: an AI assistant and Git, as docked views of the IDE.
+- **The IDE**: one main window with docked, tabbed views, in light and dark themes. It loads
+  Delphi 6's experts and design packages.
+  - **Designing**: Delphi 6's form designer with Borland's design-time packages; the Object
+    Inspector and Code Explorer in Delphi 6's layout.
+  - **Finding your way**: a File Explorer of the project's folders; IDE Insight (Ctrl+.), which
+    finds any command, file, option page, component or desktop by name; a Markdown preview.
+  - **Code editor**: Scintilla, with code insight (completion that adds the unit to the uses
+    clause), names coloured by kind, Error Insight with code inspections, quick fixes and unused
+    code faded, spell checking of comments, strings and captions, Code Lens reference counts, a call hierarchy, a type hierarchy with override markers
+    in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky
+    scroll and a bookmarks view.
+  - **Code tools**: refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a
+    unit dependency graph with its circular references and a source formatter.
+  - **Building**: build configurations - Debug, Release or your own - for each project, switched in
+    the Project Manager.
+  - **Exception reports**: the unhandled exceptions of the programs it builds reported with every
+    thread's stack down to the routine and source line, the modules and the system, linked in at the
+    compile without touching the sources.
+  - **Debugger**: remote debugging of programs on other computers down to Windows XP; the values of
+    a stop at the lines' ends; visualizers for dates, colours, string lists, Variants, sets, lists
+    and collections, streams and files, components and controls, event handlers, exceptions,
+    interfaces, fonts and pictures, threads, window handles and messages, tree and list items,
+    registry keys and ini files, byte arrays, datasets, rectangles, GUIDs and HRESULTs; the
+    program's memory leaks in a view, with the stacks that allocated them.
+  - **Diagnostic Tools**: graphs of the CPU and memory of the program it runs, with its stops,
+    exceptions and counters.
+  - **Profiler**: a sampling profiler with a call tree, a flame graph and the hot lines marked in
+    the editor.
+  - **Test Explorer**: runs the DUnit tests of your projects, debugs them and shows their code
+    coverage beside the code.
+- **Help in Delphi 6's style**: a WinHelp file about the whole IDE, with F1 in every dialog, Options page and
+  view; Delphi 6's own help stays for the language.
+- **An AI assistant** (*View | AI Assistant*): a chat that works with your projects inside the IDE. It
+  reads and searches the code, edits it in the editor, compiles it, changes forms, and builds, runs and
+  debugs the program - and shows you every change before it makes it, so nothing happens behind your back;
+  its changes to code, forms and options can be put back afterwards. It sets event handlers, looks at the
+  designed form and at pictures you paste, and reads the project's Git history.
+  It talks to Claude, OpenAI, OpenRouter or a model on your own computer (Ollama, LM Studio); it has slash
+  commands, `@` to hand it a file, an Ask mode that only explains and plans, and its commands in the code
+  editor's menu. It follows the project's `AGENTS.md` / `CLAUDE.md` and works in Delphi 6's own IDE too.
+- **Git**: the changes, history, diffs and blame of the project's repository, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task
   dialogs and Windows' current look, and call the Windows API up to Windows 11. Its string and
@@ -106,6 +140,24 @@ project's `AGENTS.md` and `CLAUDE.md` and shows the effort the next message goes
 
 The modernized RTL/VCL did not change in 1.6.2, so only the IDE, the two experts and the Windows 11
 components were rebuilt.
+
+### What 1.6.3 adds
+
+D6 Studio now carries **d7studio 1.6.3.0**'s IDE changes as well: the Diagram tab's mouse pointer
+zooms with the diagram, a view that floats for the first time opens centred on the main window, an
+expert's key binding that hands a key on lets the IDE's own command run, and a data module, frame or
+form a creator makes without a name is named after its unit. The AI assistant saves every chat and
+reopens one where it was, reviews the changes it made and puts them back, changes a proposed text
+with *Edit Text* before you allow it, searches with regular expressions, takes slash commands and
+`@file`, has an Ask mode that only reads and plans, adds its commands to the code editor's and the
+Messages view's menus, compiles after a change and reads the errors, sends and receives pictures, and
+reads the project's Git repository; in D6 Studio it also finds declarations and references and shows
+the diagnostics through code insight, Rename in the Refactorings view, and the DUnit tests in the Test
+Explorer. The experts' tool buttons show the highlight under the mouse in Delphi 6's IDE, not a black
+frame. The fixed OTA demo self-test checks key bindings and new data modules as Delphi 6 has them.
+
+The modernized RTL/VCL and the Windows 11 components did not change in 1.6.3, so only the IDE and the
+two experts were rebuilt.
 
 C++Builder 6 users should read [RAD6 Studio](https://github.com/tony2u/rad6studio), which rebases
 this code onto C++Builder 6 and adds the C++ project model.

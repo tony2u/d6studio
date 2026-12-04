@@ -493,7 +493,7 @@ Drag a group by its caption, or one view by its tab. While you drag, dock guides
 Note: With **Auto drag docking** unchecked on the [[env_preferences|Preferences]] page, the guides show only while you hold Ctrl; a drag without Ctrl always floats.
 
 # Floating groups
-A floating group stays above the main window, has no task bar button and is minimized with it. Drag its caption to move it; drop it on a guide's button to dock it. Double-click its caption to dock it back where it was. Floating windows, the packages' design windows among them, are listed in the Tabs menu.
+A floating group stays above the main window, has no task bar button and is minimized with it. The first time a view floats - one that floats by default, a package's editor, an expert's window, or a docked view you choose Floating for - its window opens centred on the main window; after that it opens where you left it. Drag its caption to move it; drop it on a guide's button to dock it. Double-click its caption to dock it back where it was. Floating windows, the packages' design windows among them, are listed in the Tabs menu.
 
 # Auto hide
 Click the pin on a group's caption to hide the group at the edge of its area: its views become tabs on a strip there. Click a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag its inner edge to make it wider or taller. Click the pin again to dock it. A compile that fails slides Messages out; a stop of the debugger slides its view out.

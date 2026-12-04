@@ -25,16 +25,22 @@ uses
 
 { the code tools, added to List }
 procedure AddCodeTools(List: TAiToolList);
+{ the lines Offset .. Offset + Limit - 1 of the text file F (an IDE string; an open file from its editor buffer)
+  as read_file gives them: a line that names the file, where it was read and which lines, the lines numbered,
+  and how to read on. Text: that (UTF-8), Summary: its short line; False with Text the problem when F is no text
+  file. Main thread }
+function ReadFileExcerpt(const F: string; Offset, Limit: Integer; out Text, Summary: string): Boolean;
 
 implementation
 
 uses
-  Windows, SysUtils, Classes, ToolsAPI, AiJson, AiText, AiIde;
+  Windows, SysUtils, Classes, Masks, ToolsAPI, AiJson, AiText, AiIde, AiRegex;
 
 const
   DefaultReadLines = 2000;
   MaxReadLines = 5000;
   MaxSearchFiles = 5000;
+  SFormFileProblem = 'Form files are changed with form_set_property, form_add_component and form_delete_component.';
 
 type
   TIdeStateTool = class(TAiTool)
@@ -94,6 +100,7 @@ type
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -103,6 +110,7 @@ type
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -112,6 +120,7 @@ type
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -124,6 +133,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
+    function ListsChange(Input: TJson): Boolean; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -158,11 +168,6 @@ begin
   else Result := SourceText(Utf8);
 end;
 
-
-function IsBinary(const Text: string): Boolean;
-begin
-  Result := (Pos(#0, Text) > 0) or (Copy(Text, 1, 4) = 'TPF0');
-end;
 
 
 { ---------------------------------------------------------------- get_ide_state }
@@ -325,36 +330,35 @@ begin
   if Input.Has('offset') then Result := Result + Format(', from line %d', [Input.Int('offset', 1)]);
 end;
 
-procedure TReadFileTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+function ReadFileExcerpt(const F: string; Offset, Limit: Integer; out Text, Summary: string): Boolean;
 var
-  F, Text, Body, Where, Tail: string;
+  Body, Where, Tail: string;
   FromEditor, Modified: Boolean;
-  Offset, Limit, Shown, Total: Integer;
+  Shown, Total: Integer;
 begin
-  F := ArgPath(Input, 'path');
+  Result := False;
+  Summary := '';
   if F = '' then
   begin
-    Res.Fail('The path is empty.');
+    Text := 'The path is empty.';
     Exit;
   end;
   if (FindSourceEditor(F) = nil) and not FileExists(F) then
   begin
-    if DirectoryExists(F) then Res.Fail(IdeToUtf8(F) + ' is a folder: use list_folder.')
-    else Res.Fail('There is no file ' + IdeToUtf8(F) + '.');
+    if DirectoryExists(F) then Text := IdeToUtf8(F) + ' is a folder: use list_folder.'
+    else Text := 'There is no file ' + IdeToUtf8(F) + '.';
     Exit;
   end;
   Text := ReadFileUtf8(F, FromEditor, Modified);
   if IsBinary(Text) then
   begin
     if SameText(ExtractFileExt(F), '.dfm') then
-      Res.Fail(IdeToUtf8(F) + ' is a binary form file: use form_list_components and form_get_properties.')
+      Text := IdeToUtf8(F) + ' is a binary form file: use form_list_components and form_get_properties.'
     else
-      Res.Fail(IdeToUtf8(F) + ' is not a text file.');
+      Text := IdeToUtf8(F) + ' is not a text file.';
     Exit;
   end;
-  Offset := Input.Int('offset', 1);
   if Offset < 1 then Offset := 1;
-  Limit := Input.Int('limit', DefaultReadLines);
   if Limit < 1 then Limit := 1;
   if Limit > MaxReadLines then Limit := MaxReadLines;
   Body := NumberedLines(Text, Offset, Limit, Shown, Total);
@@ -367,10 +371,26 @@ begin
   else if Offset + Shown - 1 < Total then
     Tail := Format('(%d more lines: call read_file with offset %d)', [Total - (Offset + Shown - 1), Offset + Shown]);
   if Shown > 0 then
-    Res.Ok(Format('%s (%s): lines %d-%d of %d', [IdeToUtf8(F), Where, Offset, Offset + Shown - 1, Total]) + #10 + Body + Tail,
-      Format('lines %d-%d of %d', [Offset, Offset + Shown - 1, Total]))
+  begin
+    Text := Format('%s (%s): lines %d-%d of %d', [IdeToUtf8(F), Where, Offset, Offset + Shown - 1, Total]) + #10 + Body +
+      Tail;
+    Summary := Format('lines %d-%d of %d', [Offset, Offset + Shown - 1, Total]);
+  end
   else
-    Res.Ok(Format('%s (%s)', [IdeToUtf8(F), Where]) + #10 + Body, Format('%d lines', [Total]));
+  begin
+    Text := Format('%s (%s)', [IdeToUtf8(F), Where]) + #10 + Body;
+    Summary := Format('%d lines', [Total]);
+  end;
+  Result := True;
+end;
+
+procedure TReadFileTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  Text, Summary: string;
+begin
+  if ReadFileExcerpt(ArgPath(Input, 'path'), Input.Int('offset', 1), Input.Int('limit', DefaultReadLines), Text,
+    Summary) then Res.Ok(Text, Summary)
+  else Res.Fail(Text);
 end;
 
 { ---------------------------------------------------------------- search_code }
@@ -382,8 +402,8 @@ end;
 
 function TSearchTool.Description: string;
 begin
-  Result := 'Searches files for a text (plain text, not a regular expression) and returns the matching lines as ' +
-    'file(line): text. By default it searches the active project''s files; files open in the IDE are searched ' +
+  Result := 'Searches files for a text - plain text, or with regex a regular expression matched line by line - and ' +
+    'returns the matching lines as file(line): text. By default it searches the active project''s files; files open in the IDE are searched ' +
     'in their editor buffers. Use it to find declarations, the uses of an identifier, or where something is ' +
     'implemented. With scope "folder" it searches the Pascal files below a folder (e.g. Delphi''s Source or a ' +
     'library on the search path).';
@@ -391,7 +411,9 @@ end;
 
 procedure TSearchTool.DefineInput(Schema: TJson);
 begin
-  SchemaProp(Schema, 'text', 'string', 'The text to find.', True);
+  SchemaProp(Schema, 'text', 'string', 'The text to find, or the regular expression with regex.', True);
+  SchemaProp(Schema, 'regex', 'boolean', 'The text is a regular expression, matched against each line (default ' +
+    'false): . [a-z] [^...] \d \w \s \b ^ $ ( ) (?: ) | * + ? {n,m}; no backreferences or lookarounds.', False);
   SchemaProp(Schema, 'case_sensitive', 'boolean', 'Match the case (default false).', False);
   SchemaProp(Schema, 'whole_word', 'boolean', 'Match whole identifiers only (default false).', False);
   SchemaEnum(Schema, 'scope', 'project|group|open_files|folder',
@@ -406,26 +428,34 @@ end;
 function TSearchTool.Summarize(Input: TJson): string;
 begin
   Result := '"' + Input.Str('text') + '"';
+  if Input.Bool('regex', False) then Result := 'regex ' + Result;
   if Input.Str('scope') <> '' then Result := Result + ' in ' + Input.Str('scope');
 end;
 
-{ FileName matches one of the masks ('*.pas;*.inc', a whole name, '*' or '*.*') }
-function MatchesMask(const FileName, Masks: string): Boolean;
+{ FileName's name matches one of the masks ('*.pas;Sd*.inc', a whole name, '*' or '*.*'; the wildcards * and ?
+  and [ ] sets, case-insensitive) }
+function NameMatches(const FileName, MaskList: string): Boolean;
 var
-  Ext, Name, M: string;
-  P, Q: Integer;
+  L: TStringList;
+  I: Integer;
+  Name: string;
 begin
   Result := True;
-  Ext := LowerCase(ExtractFileExt(FileName));
-  Name := LowerCase(ExtractFileName(FileName));
-  P := 1;
-  while P <= Length(Masks) do
-  begin
-    Q := P;
-    while (Q <= Length(Masks)) and (Masks[Q] <> ';') do Inc(Q);
-    M := LowerCase(Trim(Copy(Masks, P, Q - P)));
-    if (M = '*.*') or (M = '*') or ((Copy(M, 1, 2) = '*.') and (Copy(M, 2, MaxInt) = Ext)) or (M = Name) then Exit;
-    P := Q + 1;
+  Name := ExtractFileName(FileName);
+  L := TStringList.Create;
+  try
+    KitSplitList(MaskList, L);
+    for I := 0 to L.Count - 1 do
+    begin
+      if (L[I] = '*') or (L[I] = '*.*') or SameText(L[I], Name) then Exit;
+      try
+        if MatchesMask(Name, L[I]) then Exit;
+      except
+        on EMaskException do ;    // a mask that is no mask matches only its own name
+      end;
+    end;
+  finally
+    L.Free;
   end;
   Result := False;
 end;
@@ -445,7 +475,7 @@ begin
         begin
           if (SR.Name <> '__history') and (SR.Name[1] <> '.') then FindFiles(D + SR.Name, Masks, L);
         end
-        else if MatchesMask(SR.Name, Masks) then L.Add(D + SR.Name);
+        else if NameMatches(SR.Name, Masks) then L.Add(D + SR.Name);
       until (FindNext(SR) <> 0) or (L.Count >= MaxSearchFiles);
     finally
       FindClose(SR);
@@ -459,10 +489,20 @@ var
   Files, Open, Out: TStringList;
   Needle, Scope, Masks, Text, Hay, F: string;
   CaseSensitive, WholeWord, FromEditor, Modified, Hit: Boolean;
-  MaxResults, I, P, LineNo, Counted, LS, LE, Matches, FilesHit: Integer;
+  MaxResults, I, P, LineNo, Counted, LS, LE, NextLine, Matches, FilesHit: Integer;
   G: IOTAProjectGroup;
   Active: IOTAProject;
   Enc: TKitFileEncoding;
+  Re: TAiRegex;
+
+  { the line LS..LE - 1 of Text reported }
+  procedure Report;
+  begin
+    Out.Add(Format('%s(%d): %s', [IdeToUtf8(DisplayPath(F)), LineNo, TruncateUtf8(Trim(Copy(Text, LS, LE - LS)), 300)]));
+    Inc(Matches);
+    Hit := True;
+  end;
+
 begin
   Needle := Input.Str('text');
   if Needle = '' then
@@ -472,6 +512,18 @@ begin
   end;
   CaseSensitive := Input.Bool('case_sensitive', False);
   WholeWord := Input.Bool('whole_word', False);
+  Re := nil;
+  if Input.Bool('regex', False) then
+    try
+      if WholeWord then Re := TAiRegex.Create('\b(?:' + Needle + ')\b', not CaseSensitive)
+      else Re := TAiRegex.Create(Needle, not CaseSensitive);
+    except
+      on Ex: EAiRegexError do
+      begin
+        Res.Fail(Ex.Message);
+        Exit;
+      end;
+    end;
   Scope := Input.Str('scope', 'project');
   Masks := ArgIde(Input, 'file_mask');
   if Masks = '' then Masks := '*.pas;*.dpr;*.dpk;*.inc;*.dfm';
@@ -524,7 +576,7 @@ begin
     begin
       if Matches >= MaxResults then Break;
       F := Files[I];
-      if (Scope <> 'folder') and not MatchesMask(F, Masks) then Continue;
+      if (Scope <> 'folder') and not NameMatches(F, Masks) then Continue;
       try
         if Open.IndexOf(F) >= 0 then Text := ReadFileUtf8(F, FromEditor, Modified)
         else if FileExists(F) then Text := ReadTextFile(F, Enc)
@@ -533,9 +585,33 @@ begin
         Continue;
       end;
       if IsBinary(Text) then Continue;
+      Hit := False;
+      if Re <> nil then
+      begin
+        { line by line: ^ and $ are each line's ends }
+        LineNo := 1;
+        LS := 1;
+        while LS <= Length(Text) do
+        begin
+          { lines end at LF, as the search without a regular expression counts them; the CR of a CR LF
+            is no part of the line }
+          LE := LS;
+          while (LE <= Length(Text)) and (Text[LE] <> #10) do Inc(LE);
+          NextLine := LE + 1;
+          if (LE > LS) and (Text[LE - 1] = #13) then Dec(LE);
+          if Re.Matches(PChar(Text) + LS - 1, LE - LS) then
+          begin
+            Report;
+            if Matches >= MaxResults then Break;
+          end;
+          LS := NextLine;
+          Inc(LineNo);
+        end;
+        if Hit then Inc(FilesHit);
+        Continue;
+      end;
       if CaseSensitive then Hay := Text else Hay := LowerCase(Text);
       { the whole text at once; each line is reported once }
-      Hit := False;
       LineNo := 1;
       Counted := 1;
       P := PosFrom(Needle, Hay, 1);
@@ -556,9 +632,7 @@ begin
         while (LS > 1) and (Text[LS - 1] <> #10) do Dec(LS);
         LE := P;
         while (LE <= Length(Text)) and not (Text[LE] in [#13, #10]) do Inc(LE);
-        Out.Add(Format('%s(%d): %s', [IdeToUtf8(DisplayPath(F)), LineNo, TruncateUtf8(Trim(Copy(Text, LS, LE - LS)), 300)]));
-        Inc(Matches);
-        Hit := True;
+        Report;
         if Matches >= MaxResults then Break;
         P := PosFrom(Needle, Hay, LE);
       end;
@@ -575,6 +649,7 @@ begin
       Res.Ok(Out.Text, Format('%d matches', [Matches]));
     end;
   finally
+    Re.Free;
     Out.Free;
     Open.Free;
     Files.Free;
@@ -624,7 +699,7 @@ begin
         repeat
           if (SR.Name = '.') or (SR.Name = '..') then Continue;
           if (SR.Attr and faDirectory) <> 0 then Dirs.Add(SR.Name + '\')
-          else if MatchesMask(SR.Name, Masks) then Files.Add(Format('%s  (%d bytes)', [SR.Name, SR.Size]));
+          else if NameMatches(SR.Name, Masks) then Files.Add(Format('%s  (%d bytes)', [SR.Name, SR.Size]));
         until (FindNext(SR) <> 0) or (Files.Count + Dirs.Count >= 2000);
       finally
         FindClose(SR);
@@ -750,7 +825,7 @@ begin
   end;
   if SameText(ExtractFileExt(F), '.dfm') then
   begin
-    Problem := 'Form files are changed with form_set_property, form_add_component and form_delete_component.';
+    Problem := SFormFileProblem;
     Exit;
   end;
   E := FindSourceEditor(F);
@@ -783,11 +858,18 @@ begin
     Change.Title := Format('Edit %s, line %d', [DisplayPath(F), LineOfPos(Text, Integer(Starts[0]))]);
     Change.Before := Old;
     Change.After := New;
+    Change.EditName := 'new_text';
+    Change.EditText := Input.Str('new_text');
     if Starts.Count > 1 then Change.Notes := Format('All %d occurrences are replaced.', [Starts.Count]);
     Result := True;
   finally
     Starts.Free;
   end;
+end;
+
+procedure TEditFileTool.ChangedFiles(Input: TJson; Files: TStrings);
+begin
+  Files.Add(ArgPath(Input, 'path'));
 end;
 
 procedure TEditFileTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
@@ -913,6 +995,11 @@ begin
   end
   else
     F := ResolvePath(F);
+  if SameText(ExtractFileExt(F), '.dfm') then
+  begin
+    Problem := SFormFileProblem;
+    Exit;
+  end;
   if Open then E := OpenSourceEditor(F) else E := FindSourceEditor(F);
   if (E = nil) and not Open then
   begin
@@ -930,6 +1017,11 @@ begin
   end
   else
     Text := EditorText(E);
+  if IsBinary(Text) then
+  begin
+    Problem := IdeToUtf8(F) + ' is not a text file.';
+    Exit;
+  end;
   Lines := CountLines(Text);
   Line := Input.Int('line', Lines + 1);
   Col := Input.Int('column', 1);
@@ -974,6 +1066,23 @@ begin
   end;
   if E <> nil then Change.FileName := E.FileName;
   Change.After := SourceText(Input.Str('text'));
+  Change.EditName := 'text';
+  Change.EditText := Input.Str('text');
+end;
+
+{ the file the text goes into: the code editor's for the cursor and the selection }
+procedure TInsertTextTool.ChangedFiles(Input: TJson; Files: TStrings);
+var
+  V: IOTAEditView;
+  E: IOTASourceEditor;
+begin
+  if (ArgIde(Input, 'path') <> '') and not Input.Bool('replace_selection', False) then
+    Files.Add(ArgPath(Input, 'path'))
+  else
+  begin
+    V := TopView;
+    if (V <> nil) and Supports(V.Buffer, IOTASourceEditor, E) then Files.Add(E.FileName);
+  end;
 end;
 
 procedure TInsertTextTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
@@ -1058,6 +1167,8 @@ begin
   Change.FileName := F;
   Change.Title := 'Create ' + DisplayPath(F);
   Change.After := SourceText(Input.Str('content'));
+  Change.EditName := 'content';
+  Change.EditText := Input.Str('content');
   if Input.Bool('add_to_project', False) then
   begin
     if ActiveProject = nil then
@@ -1068,6 +1179,11 @@ begin
     Change.Notes := 'The file is added to ' + ExtractFileName(ActiveProject.FileName) + '.';
   end;
   Result := True;
+end;
+
+procedure TCreateFileTool.ChangedFiles(Input: TJson; Files: TStrings);
+begin
+  Files.Add(ArgPath(Input, 'path'));
 end;
 
 procedure TCreateFileTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
@@ -1140,30 +1256,25 @@ var
   A: TJson;
   I: Integer;
   F: string;
-  All: TStringList;
 begin
   A := Input.Arr('paths');
   if (A <> nil) and (A.Count > 0) then
   begin
     for I := 0 to A.Count - 1 do
     begin
-      F := ResolvePath(Utf8ToIde(A.Item(I).AsString));
       { a form is saved with its unit }
-      if SameText(ExtractFileExt(F), '.dfm') then F := ChangeFileExt(F, '.pas');
+      F := UnitFileOf(ResolvePath(Utf8ToIde(A.Item(I).AsString)));
       if (FindSourceEditor(F) <> nil) and ModuleModified(FindModuleOf(F)) and (L.IndexOf(F) < 0) then L.Add(F);
     end;
   end
   else
-  begin
-    All := TStringList.Create;
-    try
-      OpenFiles(All);
-      for I := 0 to All.Count - 1 do
-        if All.Objects[I] <> nil then L.Add(All[I]);
-    finally
-      All.Free;
-    end;
-  end;
+    ModifiedFiles(L);
+end;
+
+{ a save is no change of the text: the review of the chat's changes does not list it }
+function TSaveFilesTool.ListsChange(Input: TJson): Boolean;
+begin
+  Result := False;
 end;
 
 function TSaveFilesTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
@@ -1179,6 +1290,7 @@ begin
       Res.Fail('None of these files has unsaved changes.');
       Exit;
     end;
+    Change.IsAction := True;
     Change.Title := Format('Save %d file(s) to disk', [L.Count]);
     Change.After := L.Text;
   finally

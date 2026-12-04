@@ -15,7 +15,9 @@ IDE.
    `brcc32 GitIcons.rc` in the package's folder first.
 3. D6 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 6's `Projects\Bpl` and lists
    it in `D6Studio.ini`, where D6 Studio loads it.
-4. **View | Git** opens the Git view, **View | Git History** the history.
+4. **View | Git** opens the Git view, **View | Git History** the history. In D6 Studio both have buttons at the
+   end of the tool bar, after a separator (not in Delphi 6's IDE, which saves its tool bars' buttons and would
+   show them blank at its next start).
 
 The expert finds `git.exe` on the PATH, else in Git for Windows' folder (its registry key, the
 Program Files folders). **Settings...** in the Git view's menu names another one. The settings are

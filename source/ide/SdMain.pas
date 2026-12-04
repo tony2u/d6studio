@@ -1535,6 +1535,9 @@ type
     FTestKnown: TStringList;         // ... the group's units: where a failure's source is looked for
     FTestsOnSave: TStringList;       // ... the test projects whose tests run after the tests are found again (a save)
     FTestStarting: Boolean;          // ... a run's test host compiles: its nodes must stay (no discovery)
+    FTestQuiet: Boolean;             // ... started for an expert: no boxes, why it cannot start in FTestProblem
+    FTestProblem: string;
+    FTestSummary: string;            // ... the last run's own summary (TSdTestRun.Summary: what did not run too)
     FTestAsked: TStringList;         // ... the files of pages that asked for a discovery (once until they are saved)
     FProfDirProject: string;         // the project the view's ProfileDir is of
     FRefFiles: TStringList;          // while a refactoring is planned: the files it reaches (RefactorFiles) ...
@@ -1600,7 +1603,10 @@ type
     procedure DisableUnbuilt;
     function WithoutDesktopsButton(const Buttons: string): string;
     procedure LoadBands;
+    function FillMainBar: Boolean;
     procedure FreezeToolRow(Freeze: Boolean);
+    function ToolbarAction(const Name: string): TAction;
+    function AvailableButtons(const Buttons: string; out Missing: Boolean): string;
     function NewToolButton(Bar: TToolBar; const Item: string; X: Integer): TToolButton;
     procedure FillToolbar(Bar: TToolBar; const Buttons: string);
     function ToolbarButtons(Bar: TToolBar): TList;
@@ -1784,6 +1790,15 @@ type
     procedure RefBegin;
     procedure RefEnd;
     function RefRename(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
+    { Rename planned for the name at Pos of FileName's Source (editor text) - to NewName, or to the name the Rename box
+      asks for when NewName is '' -; False with Error ('' when the user cancelled) }
+    function RefRenameAt(R: TRefactoring; const FileName, Source: string; Pos: Integer; const NewName: string;
+      out Error: string): Boolean;
+    { a refactoring of FileName's text Source (editor text); RefBegin first }
+    function RefNew(const FileName, Source: string): TRefactoring;
+    { a planned refactoring finished - its forms' renames, its changes ordered - and shown in the Refactorings view,
+      which takes it (R nil then); False with Error when it changes nothing }
+    function RefFinishAndShow(var R: TRefactoring; out Error: string): Boolean;
     function RefChangeParams(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
     function RefImplementMethods(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
     function RefEncapsulateField(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
@@ -1862,6 +1877,13 @@ type
     function RefreshTests: Boolean;
     procedure TestRefresh(Sender: TObject);
     procedure TestViewRun(Sender: TObject; Kind: TSdTestRunKind; Nodes: TList);
+    function DefaultTestProject: string;
+    { a test run goes on or waits }
+    function TestsRunning: Boolean;
+    { the runs queued (TestQueue) started, Messages' test failures cleared first; False when none is queued }
+    function TestRunQueued: Boolean;
+    { why a test run cannot start: a box, or for an expert's run (FTestQuiet) FTestProblem }
+    procedure TestTell(const Text: string; Icon: Cardinal);
     procedure TestQueue(Kind: TSdTestRunKind; Nodes: TList; const ProjectFile: string);
     procedure TestStartNext;
     function TestStart(Prj: TSdProject; Kind: TSdTestRunKind; Nodes: TList): Boolean;
@@ -2414,6 +2436,8 @@ var
 
 const
   AppTitle = 'D6 Studio';
+  { Run Tests without a test project }
+  STestsNone = 'The project group has no DUnit tests: no program of it uses TestFramework';
   BT_MESSAGES = 0;
   BT_SEARCH = 1;
   BT_BREAKS = 2;
@@ -2459,6 +2483,8 @@ type
   TOtaMainHost = class(TSdOtaHost)
   private
     FMain: TAppBuilder;
+    FStudioTestProject: string;    // the test project of the experts' last run (StudioStartTests)
+    FStudioTests: string;          // the full names of the tests it runs, each between two #10
   public
     function MainForm: TCustomForm; override;
     function MainMenu: TMainMenu; override;
@@ -2537,6 +2563,13 @@ type
     function CloseTypeLibrary: Boolean; override;
     function OpenVirtualFile(const FileName, FileSystem, Source: string; New, Activate: Boolean): TEditorPage; override;
     function OpenWithText(const FileName, FileSystem, Text: string; Activate: Boolean): TEditorPage; override;
+    procedure StudioFiles(Files: TStrings); override;
+    function StudioProposeRename(const FileName, Source: string; Pos: Integer; const NewName: string;
+      out Summary, Problem: string): Boolean; override;
+    function StudioStartTests(const ProjectFile, Test: string; out Problem: string): Boolean; override;
+    function StudioTestsDone: Boolean; override;
+    procedure StudioTestResults(Results: TStrings; out Summary: string); override;
+    function StudioFromEditor(const FileName, S: string): string; override;
     function OpenPage(const FileName, FileSystem, Source: string; Load: TPageLoad; Activate: Boolean): TEditorPage;
   end;
 
@@ -2915,6 +2948,195 @@ end;
 function TOtaMainHost.SourceOf(const FileName: string): string;
 begin
   Result := FMain.SourceOf(FileName);
+end;
+
+procedure TOtaMainHost.StudioFiles(Files: TStrings);
+begin
+  FMain.RefactorFiles(Files);
+end;
+
+{ Rename as Refactor | Rename plans it, for a place and a name given: shown in the Refactorings view }
+function TOtaMainHost.StudioProposeRename(const FileName, Source: string; Pos: Integer; const NewName: string;
+  out Summary, Problem: string): Boolean;
+var
+  R: TRefactoring;
+begin
+  Result := False;
+  Summary := '';
+  R := nil;
+  FMain.RefBegin;
+  try
+    R := FMain.RefNew(FileName, Source);
+    if not FMain.RefRenameAt(R, FileName, Source, Pos, NewName, Problem) then
+    begin
+      if Problem = '' then Problem := 'The rename could not be planned.';
+      Exit;
+    end;
+    if not FMain.RefFinishAndShow(R, Problem) then Exit;
+    Summary := FMain.FRefView.Summary;
+    Result := True;
+  finally
+    FMain.RefEnd;
+    R.Free;
+  end;
+end;
+
+{ the test of Prj that Test names: Class or Class.Method, either after its unit's name (Unit.TClass.Test, as the
+  results name them); nil none }
+function FindNamedTest(Model: TSdTestModel; Prj: TSdTestNode; const Test: string): TSdTestNode;
+var
+  Parts: TStringList;
+  N: Integer;
+begin
+  Result := nil;
+  Parts := TStringList.Create;
+  try
+    Parts.Text := StringReplace(Test, '.', #13#10, [rfReplaceAll]);
+    N := Parts.Count;
+    if N >= 2 then Result := Model.FindTest(Prj, Parts[N - 2], Parts[N - 1]);
+    if (Result = nil) and (N >= 1) then Result := Model.FindTest(Prj, Parts[N - 1], '');
+  finally
+    Parts.Free;
+  end;
+end;
+
+{ Run Tests for an expert: ProjectFile's tests, or Test of them; no boxes - why it cannot start in Problem }
+function TOtaMainHost.StudioStartTests(const ProjectFile, Test: string; out Problem: string): Boolean;
+var
+  F: string;
+  Prj, Node: TSdTestNode;
+  Nodes, L: TList;
+  I: Integer;
+begin
+  Result := False;
+  Problem := '';
+  with FMain do
+  begin
+    if TestsRunning then
+    begin
+      Problem := 'Tests are running already.';
+      Exit;
+    end;
+    if FDebug.Active or (FSampler <> nil) or FCompiler.Running then
+    begin
+      Problem := 'The tests cannot run now: the debugger, the profiler or a compile is busy.';
+      Exit;
+    end;
+    RefreshTests;
+    if ProjectFile = '' then F := DefaultTestProject else F := ProjectFile;
+    Prj := nil;
+    if F <> '' then Prj := FTestModel.FindProject(F);
+    if Prj = nil then
+    begin
+      if ProjectFile = '' then Problem := STestsNone + '.'
+      else Problem := ExtractFileName(ProjectFile) + ' has no DUnit tests that the Test Explorer found.';
+      Exit;
+    end;
+    Node := nil;
+    if Test <> '' then
+    begin
+      Node := FindNamedTest(FTestModel, Prj, Test);
+      if Node = nil then
+      begin
+        Problem := 'The Test Explorer knows no test ' + Test + ' in ' + ExtractFileName(Prj.FileName) + '.';
+        Exit;
+      end;
+    end;
+    Nodes := nil;
+    L := TList.Create;
+    try
+      { the tests the results report: those of this run, by their full names (the nodes may be made again) }
+      if Node <> nil then Node.Tests(L) else Prj.Tests(L);
+      FStudioTests := #10;
+      for I := 0 to L.Count - 1 do FStudioTests := FStudioTests + TSdTestNode(L[I]).FullName + #10;
+      FStudioTestProject := Prj.FileName;
+      FTestSummary := '';
+      if Node <> nil then
+      begin
+        Nodes := TList.Create;
+        Nodes.Add(Node);
+      end;
+      TestQueue(trRun, Nodes, Prj.FileName);
+      FTestQuiet := True;
+      FTestProblem := '';
+      try
+        if not TestRunQueued then
+        begin
+          Problem := 'There is no test to run.';
+          Exit;
+        end;
+      finally
+        FTestQuiet := False;
+      end;
+    finally
+      Nodes.Free;
+      L.Free;
+    end;
+    if FTestRun = nil then
+    begin
+      Problem := FTestProblem;
+      if Problem = '' then Problem := 'The test project could not be built or started: the Messages view says why.';
+      Exit;
+    end;
+  end;
+  Result := True;
+end;
+
+function TOtaMainHost.StudioTestsDone: Boolean;
+begin
+  Result := not FMain.TestsRunning;
+end;
+
+{ the tests the last run was started for, each with its state - those that did not run too -, and the counts; the
+  run's own summary when not all ran }
+procedure TOtaMainHost.StudioTestResults(Results: TStrings; out Summary: string);
+const
+  States: array[TSdTestState] of string = ('not run', 'missing', 'passed', 'not run', 'not run', 'failed', 'error');
+var
+  Prj: TSdTestNode;
+  T: TSdTestNode;
+  L: TList;
+  I, Total, Passed, Failed, NotRun: Integer;
+  S: string;
+begin
+  Results.Clear;
+  Summary := 'No results.';
+  Prj := FMain.FTestModel.FindProject(FStudioTestProject);
+  if Prj = nil then Exit;
+  Total := 0;
+  Passed := 0;
+  Failed := 0;
+  NotRun := 0;
+  L := TList.Create;
+  try
+    Prj.Tests(L);
+    for I := 0 to L.Count - 1 do
+    begin
+      T := TSdTestNode(L[I]);
+      if Pos(#10 + T.FullName + #10, FStudioTests) = 0 then Continue;
+      Inc(Total);
+      case T.State of
+        tsPassed: Inc(Passed);
+        tsFailed, tsError: Inc(Failed);
+      else
+        Inc(NotRun);
+      end;
+      S := States[T.State] + #9 + T.FullName + #9 + IntToStr(T.Ms) + #9 + T.FailFile + #9 + IntToStr(T.FailLine) + #9;
+      if T.ErrorClass <> '' then S := S + T.ErrorClass + ': ';
+      Results.Add(S + StringReplace(T.Message, #13#10, ' ', [rfReplaceAll]));
+    end;
+  finally
+    L.Free;
+  end;
+  Summary := Format('%d tests: %d passed, %d failed', [Total, Passed, Failed]);
+  if NotRun > 0 then Summary := Summary + Format(', %d not run', [NotRun]);
+  if ((NotRun > 0) or (Total = 0)) and (FMain.FTestSummary <> '') then
+    Summary := Summary + ' (the Test Explorer: ' + FMain.FTestSummary + ')';
+end;
+
+function TOtaMainHost.StudioFromEditor(const FileName, S: string): string;
+begin
+  Result := EditorToAnsi(S, FMain.SourceEncoding(FileName));
 end;
 
 procedure TOtaMainHost.ShowMessages;
@@ -4619,11 +4841,13 @@ end;
 { The experts loaded while D6 Studio starts (D6Studio.dpr, after LoadDeferredPackages) made their
   windows after the arrangement was applied (FormCreate): it is applied again for their views, and
   the ones it names keep their places; the others float when they are first shown. The windows it
-  shows that their experts have not made are made now }
+  shows that their experts have not made are made now. The tool bar gets the buttons of their
+  actions (FillMainBar) }
 procedure TAppBuilder.ExpertsLoaded;
 begin
   FExpertsLoaded := True;
   if FExpertViews.Count > 0 then LoadArrangement(StartArrangement);
+  FillMainBar;
 end;
 
 { The names the main form's actions had before they took Delphi 7's (experts find the IDE's
@@ -4742,34 +4966,47 @@ begin
 end;
 
 procedure TAppBuilder.LoadBands;
-var
-  S: string;
 begin
   { Customize | Reset: the bar as the .dfm has it }
   if FDefaultButtons = '' then FDefaultButtons := ToolbarButtonsText(MainBar);
-  S := Settings.ReadString('ToolbarButtons', MainBar.Name, '');
-  S := WithoutDesktopsButton(CurrentActionNames(S));
+  { stored again as the bar shows it (the desktop combo box was once stored as a '-'): a list
+    that is the .dfm's after all goes. Not while it names an action that is not there: an
+    expert's comes when the expert loads, after this (ExpertsLoaded) }
+  if FillMainBar then StoreToolbarButtons(MainBar);
+  FBarTooltips := Settings.ReadBool(ToolbarSection, 'ShowTooltips', True);
+  FBarShortcuts := Settings.ReadBool(ToolbarSection, 'ShowShortcuts', True);
+  ApplyBarHints;
+end;
+
+{ MainBar's buttons as [ToolbarButtons] keeps them (without the key: the .dfm's). Kept with names
+  of actions that are not there - an expert's before it loads, or after its package is removed -,
+  the bar is filled without them and the key keeps them: the buttons come back when the actions
+  do (ExpertsLoaded, HostPaletteChanged, HostPackageUnloaded fill the bar again). The bar is
+  filled only while the main form's own buttons differ from what the key can have now; the buttons
+  an expert put on the bar itself stay (FillToolbar). False: a name was not found }
+function TAppBuilder.FillMainBar: Boolean;
+var
+  S: string;
+  Missing: Boolean;
+begin
+  Result := True;
+  S := WithoutDesktopsButton(CurrentActionNames(Settings.ReadString('ToolbarButtons', MainBar.Name, '')));
   { a list as the .dfm has it is no customization: the bar follows the .dfm, also its changes }
   if (S <> '') and (S = FDefaultButtons) then
   begin
     Settings.DeleteKey('ToolbarButtons', MainBar.Name);
     S := '';
   end;
-  if S <> '' then
-  begin
-    FreezeToolRow(True);
-    try
-      FillToolbar(MainBar, S);
-    finally
-      FreezeToolRow(False);
-    end;
-    { stored again as the bar shows it (the desktop combo box was once stored as a '-'): a list
-      that is the .dfm's after all goes }
-    StoreToolbarButtons(MainBar);
+  if S = '' then Exit;
+  S := AvailableButtons(S, Missing);
+  Result := not Missing;
+  if S = ToolbarButtonsText(MainBar) then Exit;
+  FreezeToolRow(True);
+  try
+    FillToolbar(MainBar, S);
+  finally
+    FreezeToolRow(False);
   end;
-  FBarTooltips := Settings.ReadBool(ToolbarSection, 'ShowTooltips', True);
-  FBarShortcuts := Settings.ReadBool(ToolbarSection, 'ShowShortcuts', True);
-  ApplyBarHints;
 end;
 
 { The tool row while its bars change (Freeze True ... False): nothing is drawn meanwhile - the
@@ -4790,18 +5027,78 @@ begin
     if Bar.Controls[I].BoundsRect.Right > Result then Result := Bar.Controls[I].BoundsRect.Right;
 end;
 
+{ a tool bar's items (action names, '-' a separator) without the separators that separate nothing:
+  at the start, at the end, after another - the ones items left out left alone }
+procedure DropLoneSeparators(L: TStrings);
+var
+  I: Integer;
+begin
+  for I := L.Count - 1 downto 0 do
+    if (L[I] = '-') and ((I = 0) or (I = L.Count - 1) or (L[I + 1] = '-')) then L.Delete(I);
+end;
+
+{ a command of the tool bar by its name: the main form's own, else one of ActionList - the
+  experts put theirs there (INTAServices.ActionList) without the main form as their owner }
+function TAppBuilder.ToolbarAction(const Name: string): TAction;
+var
+  C: TComponent;
+  I: Integer;
+begin
+  C := FindComponent(Name);
+  if C is TAction then
+  begin
+    Result := TAction(C);
+    Exit;
+  end;
+  for I := 0 to ActionList.ActionCount - 1 do
+  begin
+    C := ActionList.Actions[I];
+    if (C is TAction) and SameText(C.Name, Name) then
+    begin
+      Result := TAction(C);
+      Exit;
+    end;
+  end;
+  Result := nil;
+end;
+
+{ the buttons of a list of action names that can be made now: without the names of actions that
+  are not there (Missing) - an expert's before it loads, or after its package is removed - and the
+  separators they leave alone }
+function TAppBuilder.AvailableButtons(const Buttons: string; out Missing: Boolean): string;
+var
+  L: TStringList;
+  I: Integer;
+begin
+  Missing := False;
+  L := TStringList.Create;
+  try
+    L.CommaText := Buttons;
+    for I := L.Count - 1 downto 0 do
+      if (L[I] <> '-') and (ToolbarAction(L[I]) = nil) then
+      begin
+        L.Delete(I);
+        Missing := True;
+      end;
+    DropLoneSeparators(L);
+    Result := L.CommaText;
+  finally
+    L.Free;
+  end;
+end;
+
 { one button of a bar before the button at X (at BarEnd: the last): Item an action's name or '-'
   (a separator); Open and Run get their drop-down menus as in Delphi. nil: no such action }
 function TAppBuilder.NewToolButton(Bar: TToolBar; const Item: string; X: Integer): TToolButton;
 var
-  A: TComponent;
+  A: TAction;
 begin
   Result := nil;
   A := nil;
   if Item <> '-' then
   begin
-    A := FindComponent(Item);
-    if not (A is TAction) then Exit;
+    A := ToolbarAction(Item);
+    if A = nil then Exit;
   end;
   Result := TToolButton.Create(Self);
   if A = nil then
@@ -4811,7 +5108,7 @@ begin
   end
   else
   begin
-    Result.Action := TAction(A);
+    Result.Action := A;
     if A = FileOpenCommand then Result.DropdownMenu := ClosedFilesPopup
     else if A = RunRunCommand then Result.DropdownMenu := ProcessMenu;
     if Result.DropdownMenu <> nil then Result.Style := tbsDropDown;
@@ -4820,26 +5117,69 @@ begin
   Result.Parent := Bar;
 end;
 
-{ the buttons of a tool bar from a list of action names ('-' a separator) }
+{ a tool bar's own buttons from a list of action names ('-' a separator: AvailableButtons). The
+  buttons an expert put on the bar itself (TKitToolButtons, the OTA demo's: not the main form's -
+  its own, which frees them) are never freed: they follow the list's in their order, hidden while
+  the list has their action (they would be there twice) and a separator of theirs while it
+  separates nothing, shown again when the list no longer has it (a Reset); one whose action is
+  gone (its package removed) goes }
 procedure TAppBuilder.FillToolbar(Bar: TToolBar; const Buttons: string);
 var
-  L: TStringList;
-  I: Integer;
+  L, Shown: TStringList;
+  Theirs: TList;
+  I, Listed: Integer;
+  B: TToolButton;
 begin
   L := TStringList.Create;
+  Shown := TStringList.Create;
+  Theirs := TList.Create;
   try
     L.CommaText := Buttons;
-    for I := Bar.ControlCount - 1 downto 0 do
-      if Bar.Controls[I] is TToolButton then Bar.Controls[I].Free;
-    for I := 0 to L.Count - 1 do NewToolButton(Bar, L[I], BarEnd(Bar));
+    Listed := L.Count;
+    { every button in the bar's order, the hidden ones too (ToolbarButtons has those shown); Buttons
+      lists every control: TObject, not to make "is" a test for nil (ToolbarButtons) }
+    for I := 0 to Bar.ButtonCount - 1 do
+      if TObject(Bar.Buttons[I]) is TToolButton then Theirs.Add(Bar.Buttons[I]);
+    for I := Theirs.Count - 1 downto 0 do
+    begin
+      B := TToolButton(Theirs[I]);
+      if (B.Owner = Self) or ((B.Style <> tbsSeparator) and (B.Action = nil)) then
+      begin
+        Theirs.Delete(I);
+        B.Free;
+      end
+      else
+        B.Parent := nil;
+    end;
+    for I := 0 to Theirs.Count - 1 do
+    begin
+      B := TToolButton(Theirs[I]);
+      if B.Style = tbsSeparator then L.AddObject('-', B)
+      else if (B.Action.Name = '') or (L.IndexOf(B.Action.Name) < 0) or (L.IndexOf(B.Action.Name) >= Listed) then
+        L.AddObject(B.Action.Name, B);
+    end;
+    DropLoneSeparators(L);
+    for I := 0 to L.Count - 1 do
+      if L.Objects[I] = nil then NewToolButton(Bar, L[I], BarEnd(Bar))
+      else Shown.AddObject('', L.Objects[I]);
+    for I := 0 to Theirs.Count - 1 do
+    begin
+      B := TToolButton(Theirs[I]);
+      B.Visible := Shown.IndexOfObject(B) >= 0;
+      B.Left := BarEnd(Bar);
+      B.Parent := Bar;
+    end;
   finally
+    Theirs.Free;
+    Shown.Free;
     L.Free;
   end;
 end;
 
 { --- Customize (the tool bars' menu) --- }
 
-{ the buttons of a bar from left to right (separators too; not other controls on it). From
+{ the buttons of a bar shown, from left to right (separators too; not other controls on it, nor an
+  expert's button FillToolbar hides). From
   Controls: Buttons lists every control, and as Buttons[I] is declared a TToolButton, the
   compiler makes "Buttons[I] is TToolButton" a test for nil - the Desktop bar's combo box passed,
   counted as a button by the drops and stored as a separator }
@@ -4852,14 +5192,16 @@ begin
   for I := 0 to Bar.ControlCount - 1 do
   begin
     C := Bar.Controls[I];
-    if not (C is TToolButton) then Continue;
+    if not (C is TToolButton) or not C.Visible then Continue;
     K := 0;
     while (K < Result.Count) and (TToolButton(Result[K]).Left <= C.Left) do Inc(K);
     Result.Insert(K, C);
   end;
 end;
 
-{ ... as [ToolbarButtons] keeps them: the actions' names, '-' a separator }
+{ ... as [ToolbarButtons] keeps them: the actions' names, '-' a separator - the buttons the main
+  form made, not those an expert put on the bar itself (TKitToolButtons, the OTA demo's), which it
+  puts there again at every start; one moved by Customize becomes the main form's }
 function TAppBuilder.ToolbarButtonsText(Bar: TToolBar): string;
 var
   L: TList;
@@ -4873,6 +5215,7 @@ begin
     for I := 0 to L.Count - 1 do
     begin
       B := TToolButton(L[I]);
+      if B.Owner <> Self then Continue;
       if (B.Style = tbsSeparator) or (B.Action = nil) then S.Add('-') else S.Add(B.Action.Name);
     end;
     Result := S.CommaText;
@@ -8606,29 +8949,67 @@ begin
 end;
 
 function TAppBuilder.RefRename(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
+begin
+  Result := RefRenameAt(R, P.FileName, P.GetSource, P.Editor.CaretPos, '', Error);
+end;
+
+function TAppBuilder.RefRenameAt(R: TRefactoring; const FileName, Source: string; Pos: Integer;
+  const NewName: string; out Error: string): Boolean;
 var
   Info: TCISymbolInfo;
   Places: TList;
-  NewName: string;
+  Name: string;
 begin
   Result := False;
   Error := '';
+  if NewName <> '' then
+  begin
+    Error := CheckNewName(Trim(NewName));
+    if Error <> '' then Exit;
+  end;
   Places := TList.Create;
   try
-    if not FCodeInsight.SymbolPlaces(P.FileName, P.GetSource, P.Editor.CaretPos, FRefFiles, Info, Places) then
+    if not FCodeInsight.SymbolPlaces(FileName, Source, Pos, FRefFiles, Info, Places) then
     begin
-      Error := 'Put the caret on a name that code insight knows';
+      if NewName = '' then Error := 'Put the caret on a name that code insight knows'
+      else Error := 'Code insight knows no name at that place.';
       Exit;
     end;
     Error := CanRename(Info, FRefFiles);
     if Error <> '' then Exit;
-    NewName := Info.Name;
-    if not InputDialog(Self, 'Rename', Format('&New name for %s:', [SymbolTitle(Info)]), NewName, CheckNewName) then Exit;
-    Result := PlanRename(R, FCodeInsight, Info, Places, FRefFiles, Trim(NewName), Error);
+    Name := Trim(NewName);
+    if Name = '' then
+    begin
+      Name := Info.Name;
+      if not InputDialog(Self, 'Rename', Format('&New name for %s:', [SymbolTitle(Info)]), Name, CheckNewName) then Exit;
+      Name := Trim(Name);
+    end;
+    Result := PlanRename(R, FCodeInsight, Info, Places, FRefFiles, Name, Error);
   finally
     FreeObjects(Places);
     Places.Free;
   end;
+end;
+
+function TAppBuilder.RefNew(const FileName, Source: string): TRefactoring;
+begin
+  Result := TRefactoring.Create(RefGetSource);
+  Result.SetSource(FileName, Source);
+end;
+
+function TAppBuilder.RefFinishAndShow(var R: TRefactoring; out Error: string): Boolean;
+begin
+  Error := '';
+  RefFormRenames(R);
+  R.Finish;
+  Result := R.EditCount > 0;
+  if not Result then
+  begin
+    Error := 'There is nothing to change.';
+    Exit;
+  end;
+  RefShow(R);
+  R := nil;
 end;
 
 function TAppBuilder.RefChangeParams(R: TRefactoring; P: TEditorPage; out Error: string): Boolean;
@@ -9192,8 +9573,7 @@ begin
   Screen.Cursor := crHourGlass;
   RefBegin;
   try
-    R := TRefactoring.Create(RefGetSource);
-    R.SetSource(FN, Src);
+    R := RefNew(FN, Src);
     if Sender = aRefRename then
     begin
       Screen.Cursor := crDefault;
@@ -9321,15 +9701,7 @@ begin
     if Ok then
     begin
       Screen.Cursor := crHourGlass;
-      RefFormRenames(R);
-      R.Finish;
-      if R.EditCount = 0 then
-        Err := 'There is nothing to change.'
-      else
-      begin
-        RefShow(R);
-        R := nil;
-      end;
+      RefFinishAndShow(R, Err);
     end;
   finally
     Screen.Cursor := crDefault;
@@ -11936,8 +12308,11 @@ end;
 
 procedure TAppBuilder.HostPackageUnloaded(Sender: TObject);
 begin
+  if FClosing then Exit;
   { as PageViewChanged: the active page's designer }
-  if not FClosing and (FInspector <> nil) and (ActivePage <> nil) then FInspector.SetDesigner(ActivePage.Designer);
+  if (FInspector <> nil) and (ActivePage <> nil) then FInspector.SetDesigner(ActivePage.Designer);
+  { the buttons of its experts' actions, freed with its wizards, go; the bar's settings keep them }
+  FillMainBar;
 end;
 
 { a package was installed or removed, or the palette arranged again (Environment Options) }
@@ -11947,6 +12322,8 @@ begin
   { the Components view keeps items, no pages: packages loaded in a batch reach it once, at its end }
   if not DesignHost.PaletteUpdating then FCompBar.Reload;
   if FIdePalette <> nil then FIdePalette.Reload;
+  { a package installed after the start: the tool bar's buttons of its experts' actions }
+  if FExpertsLoaded and not DesignHost.PaletteUpdating then FillMainBar;
 end;
 
 { A design-time window of a package (action list editor, menu designer, collection editor ...)
@@ -14443,11 +14820,11 @@ begin
   MessageList.TopIndex := MessageList.Items.Count - 1;
 end;
 
-{ P a floating window of its own in the middle of the screen, its content AWidth x AHeight, hidden until it is shown;
-  docked back it goes to the group it was made in, and a saved arrangement has its own place }
+{ P a floating window of its own, its content AWidth x AHeight, hidden until it is shown - then centred on the main
+  window; docked back it goes to the group it was made in, and a saved arrangement has its own place }
 procedure TAppBuilder.FloatHidden(P: TSdDockPanel; AWidth, AHeight: Integer);
 begin
-  FDock.FloatPanel(P, FDock.FloatRectFor(AWidth, AHeight));
+  FDock.FloatPanel(P, FDock.FloatRectFor(AWidth, AHeight), True);
   FDock.HidePanel(P);
 end;
 
@@ -17665,35 +18042,60 @@ end;
 procedure TAppBuilder.TestViewRun(Sender: TObject; Kind: TSdTestRunKind; Nodes: TList);
 var
   I: Integer;
-  Prj: TSdTestNode;
   F: string;
 begin
-  if (FTestRun <> nil) or (FTestJobs.Count > 0) then Exit;
+  if TestsRunning then Exit;
   if Nodes = nil then
   begin
     RefreshTests;
-    F := '';
-    if FProject <> nil then
-    begin
-      Prj := FTestModel.FindProject(FProject.FileName);
-      if (Prj = nil) and not FProject.IsPackage and not FProject.IsLibrary and
-        (FProject.FirstUsedUnitBy(['TestFramework'], FirstNameOf) >= 0) then Prj := FTestModel.AddProject(FProject.FileName);
-      if Prj <> nil then F := Prj.FileName;
-    end;
-    if (F = '') and (FTestModel.ProjectCount > 0) then F := FTestModel.Projects[0].FileName;
+    F := DefaultTestProject;
     if F = '' then
     begin
-      MessageBox(Handle, 'The project group has no DUnit tests: no program of it uses TestFramework (File | New | ' +
-        'Other | Test Project makes one).', AppTitle, MB_OK or MB_ICONINFORMATION);
+      MessageBox(Handle, PChar(STestsNone + ' (File | New | Other | Test Project makes one).'), AppTitle,
+        MB_OK or MB_ICONINFORMATION);
       Exit;
     end;
     TestQueue(Kind, nil, F);
   end
   else
     for I := 0 to FTestModel.ProjectCount - 1 do TestQueue(Kind, Nodes, FTestModel.Projects[I].FileName);
-  if FTestJobs.Count = 0 then Exit;
+  TestRunQueued;
+end;
+
+function TAppBuilder.TestsRunning: Boolean;
+begin
+  Result := (FTestRun <> nil) or (FTestJobs.Count > 0);
+end;
+
+function TAppBuilder.TestRunQueued: Boolean;
+begin
+  Result := FTestJobs.Count > 0;
+  if not Result then Exit;
   TestClearMessages;
   TestStartNext;
+end;
+
+procedure TAppBuilder.TestTell(const Text: string; Icon: Cardinal);
+begin
+  if FTestQuiet then FTestProblem := Text
+  else MessageBox(Handle, PChar(Text), AppTitle, MB_OK or Icon);
+end;
+
+{ the test project Run Tests runs: the active project's - a program that uses TestFramework becomes one -, else the
+  group's first; '' none }
+function TAppBuilder.DefaultTestProject: string;
+var
+  Prj: TSdTestNode;
+begin
+  Result := '';
+  if FProject <> nil then
+  begin
+    Prj := FTestModel.FindProject(FProject.FileName);
+    if (Prj = nil) and not FProject.IsPackage and not FProject.IsLibrary and
+      (FProject.FirstUsedUnitBy(['TestFramework'], FirstNameOf) >= 0) then Prj := FTestModel.AddProject(FProject.FileName);
+    if Prj <> nil then Result := Prj.FileName;
+  end;
+  if (Result = '') and (FTestModel.ProjectCount > 0) then Result := FTestModel.Projects[0].FileName;
 end;
 
 { Messages' Tests group emptied: the failures of the runs that start now, not of the ones before }
@@ -17764,11 +18166,15 @@ var
   I: Integer;
 begin
   Result := False;
-  if FDebug.Active or (FSampler <> nil) or FCompiler.Running then Exit;
+  if FDebug.Active or (FSampler <> nil) or FCompiler.Running then
+  begin
+    FTestProblem := 'The tests cannot run now: the debugger, the profiler or a compile is busy.';
+    Exit;
+  end;
   if Prj.IsPackage or Prj.IsLibrary or (Prj.Platform = spWin64) then
   begin
-    MessageBox(Handle, PChar(Format('%s is no 32-bit program: its tests run in a Win32 program (Project | Options).',
-      [ExtractFileName(Prj.FileName)])), AppTitle, MB_OK or MB_ICONINFORMATION);
+    TestTell(Format('%s is no 32-bit program: its tests run in a Win32 program (Project | Options).',
+      [ExtractFileName(Prj.FileName)]), MB_ICONINFORMATION);
     Exit;
   end;
   if (Kind = trDebug) and not DebuggerOptions.Integrated then Kind := trRun;
@@ -17791,9 +18197,9 @@ begin
     for I := 0 to MessageList.Items.Count - 1 do
       if Pos('TESTFRAMEWORK.DCU', UpperCase(MessageList.Items[I])) > 0 then
       begin
-        MessageBox(Handle, 'The test project needs DUnit: its unit TestFramework is on neither the library path nor ' +
+        TestTell('The test project needs DUnit: its unit TestFramework is on neither the library path nor ' +
           'the project''s search path. Add the folder of DUnit''s units on the Library page of Tools | Environment ' +
-          'Options (DUnit: sourceforge.net/projects/dunit).', AppTitle, MB_OK or MB_ICONINFORMATION);
+          'Options (DUnit: sourceforge.net/projects/dunit).', MB_ICONINFORMATION);
         Break;
       end;
     Exit;
@@ -17836,8 +18242,7 @@ begin
           FTestCover.OnEnded := TestCoverEnded;
           Result := FTestCover.Start(Err);
           if not Result then
-            MessageBox(Handle, PChar('Cannot run ' + Host + BlockedExeHint(Host, SysErrorMessage(Err))), AppTitle,
-              MB_OK or MB_ICONERROR)
+            TestTell('Cannot run ' + Host + BlockedExeHint(Host, SysErrorMessage(Err)), MB_ICONERROR)
           else
             DiagStart(FTestCover.ProcessId, ExtractFileName(Host));
         end;
@@ -17919,6 +18324,7 @@ begin
     FMsgView.Lists[FTestMsgGroup].Items.AddObject(S, M);
   end;
   FTestPanel.StatusText := FTestRun.Summary;
+  FTestSummary := FTestRun.Summary;
   if Failed then FTestPanel.TabTextColor := UIErrorTabText else FTestPanel.TabTextColor := clNone;
   if Failed and (FTestMsgGroup >= 0) then
   begin
@@ -21192,8 +21598,6 @@ end;
 function TAppBuilder.NewPackageView(const AName: string): TSdPackageView;
 var
   Panel: TSdDockPanel;
-  R: TRect;
-  Offset: Integer;
 begin
   Result := TSdPackageView.Create(Self);
   WireViewMenu(Result.PkgPopup, Result.MenuActions, ActPackage);
@@ -21217,12 +21621,10 @@ begin
   Panel.PopupMenu := Result.PkgPopup;
   Panel.FocusControl := Result.Tree;
   Panel.ShowStatus := FPkgStatus;
-  { Delphi's window is 368 x 244 in its font: a little larger, in the middle of the screen - each
-    further one lower and to the right -, until the user moves it (a saved arrangement has its
-    place) }
-  R := Screen.WorkAreaRect;
-  Offset := 24 * FPkgViews.Count;
-  FDock.FloatPanel(Panel, Bounds((R.Left + R.Right - 380) div 2 + Offset, (R.Top + R.Bottom - 280) div 2 + Offset, 380, 280));
+  { Delphi's window is 368 x 244 in its font: a little larger, centred on the main window when it
+    is first shown - each further one lower and to the right -, until the user moves it (a saved
+    arrangement has its place) }
+  FDock.FloatPanel(Panel, Rect(0, 0, 380, 280), True, 24 * FPkgViews.Count);
   FDock.HidePanel(Panel);
   FPkgViews.Add(Result);
 end;

@@ -35,7 +35,7 @@ procedure AddDebugTools(List: TAiToolList);
 implementation
 
 uses
-  Windows, SysUtils, Classes, ActnList, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess;
+  Windows, SysUtils, Classes, ActnList, Forms, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess;
 
 const
   NoticeCaption = 'Debugger Exception Notification';
@@ -64,6 +64,8 @@ type
     function Wait(Context: TAiToolContext; Seconds: Integer): TDbgOutcome;
   public
     function IsChange: Boolean; override;
+    { the debugger's commands; a run of the program: akRun }
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
     function RunsInMainThread: Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -73,6 +75,7 @@ type
     FExe: string;            // IDE strings
     FParams: string;
     FDir: string;
+    FOther: Boolean;         // its project is not the active one (IsOtherProject)
     procedure Prepare;
     procedure StartDebug;
   protected
@@ -82,6 +85,8 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
+    function ChecksCode: Boolean; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
@@ -94,6 +99,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function AsksFirst(Input: TJson): Boolean; override;
+    function ReadsOnly(Input: TJson): Boolean; override;
     function Summarize(Input: TJson): string; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
   end;
@@ -111,6 +117,7 @@ type
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
+    function ReadsOnly(Input: TJson): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
@@ -120,6 +127,7 @@ type
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function AsksFirst(Input: TJson): Boolean; override;
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
     function Summarize(Input: TJson): string; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
@@ -435,6 +443,13 @@ begin
     Context.Status('Waiting for the program ...');
     Outcome := Wait(Context, Seconds);
   end;
+  if Outcome = doCancelled then
+  begin
+    { the IDE is not asked for its state now: a stopped session runs nothing in the main thread }
+    Res.Ok(FText + 'The user stopped the assistant while it waited; the program may still run under the debugger.',
+      Says[Outcome]);
+    Exit;
+  end;
   Context.RunInMainThread(Report);
   Text := FText;
   case Outcome of
@@ -442,7 +457,6 @@ begin
     doRunning: Text := Text + Format('It did not stop within %d seconds. ', [Seconds]);
     doNotStarted: Text := Text + Format('No program was seen under the debugger within %d seconds: it may have ' +
       'ended at once, or the IDE shows why it did not start (a message box, the Messages view).', [Seconds]);
-    doCancelled: Text := Text + 'The user stopped the assistant while it waited. ';
   end;
   if Outcome <> doEnded then Text := Text + #10 + FState;
   if Outcome = doRunning then
@@ -508,18 +522,11 @@ end;
 procedure TRunProgramTool.Prepare;
 var
   P: IOTAProject;
-  Problem, Output, Note, Host: string;
+  Output, Note, Host: string;
 begin
-  if not ProjectArg(FInput, 'project', P, Problem) then
-  begin
-    FProblem := IdeToUtf8(Problem);
-    Exit;
-  end;
-  if DebugProcess <> nil then
-  begin
-    FProblem := 'The program runs under the debugger already: use debug_control (continue, or reset to end it).';
-    Exit;
-  end;
+  if not BuildableProject(FInput, 'The program runs under the debugger already: use debug_control (continue, or ' +
+    'reset to end it).', P, FProblem) then Exit;
+  FOther := IsOtherProject(P.FileName);
   if not BuildInIde(P, False, Output, Note) then
   begin
     FProblem := 'The build of ' + IdeToUtf8(ExtractFileName(P.FileName)) + ' failed: build_project gives its messages.';
@@ -602,11 +609,14 @@ var
   Seconds, Code: Integer;
   Pid, ExitCode: Cardinal;
   Ended: Boolean;
+  RunEnd: TKitRunEnd;
   Output, Errors, Problem: string;
 begin
+  FOther := False;
   if Input.Bool('debug', False) then
   begin
     inherited Execute(Context, Input, Res);
+    Res.OtherProject := FOther;
     Exit;
   end;
   FInput := Input;
@@ -614,6 +624,7 @@ begin
   FText := '';
   Context.Status('Building the project ...');
   Context.RunInMainThread(Prepare);
+  Res.OtherProject := FOther;
   if FProblem <> '' then
   begin
     Res.Fail(FProblem);
@@ -624,8 +635,8 @@ begin
     Seconds := TimeoutOf(Input);
     Context.Status('Running ' + IdeToUtf8(ExtractFileName(FExe)) + ' ...');
     try
-      Code := RunProcess(CodePageToWide('"' + FExe + '" ' + FParams, CP_ACP), CodePageToWide(FDir, CP_ACP), nil, True,
-        Output, Errors, Cardinal(Seconds) * 1000, Context.Cancelled);
+      Code := RunProcessEx(CodePageToWide('"' + FExe + '" ' + FParams, CP_ACP), CodePageToWide(FDir, CP_ACP), nil, True,
+        Output, Errors, Cardinal(Seconds) * 1000, Context.Cancelled, RunEnd);
     except
       on E: Exception do
       begin
@@ -634,7 +645,10 @@ begin
       end;
     end;
     Output := TruncateUtf8(IdeToUtf8(SystemToIde(Output)), 20000);
-    if Code = -1 then
+    if RunEnd = reCancelled then
+      Res.Ok(FText + Format('The user stopped the assistant, and %s was ended. Its output:', [IdeToUtf8(FExe)]) +
+        #10 + Output, 'stopped')
+    else if RunEnd = reTimedOut then
       Res.Ok(FText + Format('%s did not end within %d seconds and was ended. Its output:', [IdeToUtf8(FExe), Seconds]) +
         #10 + Output, 'ended after the time limit')
     else
@@ -674,6 +688,39 @@ begin
   SchemaProp(Schema, 'line', 'integer', 'run_to_line: the line (1-based).', False);
   SchemaProp(Schema, 'timeout_seconds', 'integer', 'How long to wait for the program to stop (default 10, at most ' +
     '600).', False);
+end;
+
+function TDebugRunTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akDebug;
+end;
+
+function TRunProgramTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akRun;
+end;
+
+{ a run builds the program first: a run that starts has compiled it }
+function TRunProgramTool.ChecksCode: Boolean;
+begin
+  Result := True;
+end;
+
+{ pausing the program only stops it where it is, for its state to be read }
+function TDebugControlTool.ReadsOnly(Input: TJson): Boolean;
+begin
+  Result := Input.Str('action') = 'pause';
+end;
+
+{ adding or removing a breakpoint changes the IDE's state }
+function TBreakpointTool.ReadsOnly(Input: TJson): Boolean;
+begin
+  Result := Input.Str('action') = 'list';
+end;
+
+function TEvaluateTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akDebug;
 end;
 
 function TDebugControlTool.AsksFirst(Input: TJson): Boolean;
@@ -793,6 +840,55 @@ begin
     ((ExtractFilePath(B.FileName) = '') and SameText(B.FileName, ExtractFileName(F))));
 end;
 
+{ Delphi 7's editor command Toggle Breakpoint: ecToggleBreakpoint of its EditorActionLists; nil in
+  an IDE without it (D6 Studio) }
+function EditorToggleBreakpoint: TBasicAction;
+var
+  M, A: TComponent;
+  I: Integer;
+begin
+  Result := nil;
+  M := nil;
+  for I := 0 to Screen.DataModuleCount - 1 do
+    if SameText(Screen.DataModules[I].Name, 'EditorActionLists') then M := Screen.DataModules[I];
+  if M = nil then M := Application.FindComponent('EditorActionLists');
+  if M = nil then Exit;
+  A := M.FindComponent('ecToggleBreakpoint');
+  if A is TBasicAction then Result := TBasicAction(A);
+end;
+
+{ the source breakpoint at F(Line) set or taken out by Delphi 7's editor command, the file shown at
+  the line first: there NewSourceBreakpoint raises EListError while no process runs, and a breakpoint
+  taken out by Destruct raises "dangling reference count" once the expert lets it go. False in an IDE
+  without the command }
+function ToggleBreakpointInEditor(const F: string; Line: Integer): Boolean;
+var
+  A: TBasicAction;
+begin
+  A := EditorToggleBreakpoint;
+  Result := A <> nil;
+  if not Result then Exit;
+  ShowFileAt(F, Line, 1);
+  Result := A.Execute;
+end;
+
+{ the source breakpoint at F(Line); nil: none }
+function BreakpointOf(D: IOTADebuggerServices; const F: string; Line: Integer): IOTABreakpoint;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to D.SourceBkptCount - 1 do
+    if BreakpointAt(D.SourceBkpts[I], F, Line) then Result := D.SourceBkpts[I];
+end;
+
+{ a source breakpoint at F(Line): asked so that no reference to it is left held - Delphi 7's editor
+  command may take it out next }
+function HasBreakpoint(D: IOTADebuggerServices; const F: string; Line: Integer): Boolean;
+begin
+  Result := BreakpointOf(D, F, Line) <> nil;
+end;
+
 procedure TBreakpointTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
 var
   D: IOTADebuggerServices;
@@ -833,13 +929,25 @@ begin
   if Action = 'remove' then
   begin
     N := 0;
-    for I := D.SourceBkptCount - 1 downto 0 do
-      if BreakpointAt(D.SourceBkpts[I], F, Line) then
+    if EditorToggleBreakpoint <> nil then
+    begin
+      { Delphi 7's: the editor's command takes it out }
+      if HasBreakpoint(D, F, Line) then
       begin
-        D.SourceBkpts[I].Destruct;
-        Inc(N);
+        ToggleBreakpointInEditor(F, Line);
+        N := 1;
       end;
-    if N = 0 then Res.Fail(Format('There is no breakpoint at %s(%d).', [IdeToUtf8(F), Line]))
+    end
+    else
+      for I := D.SourceBkptCount - 1 downto 0 do
+        if BreakpointAt(D.SourceBkpts[I], F, Line) then
+        begin
+          D.SourceBkpts[I].Destruct;
+          Inc(N);
+        end;
+    if (N > 0) and HasBreakpoint(D, F, Line) then
+      Res.Fail(Format('The IDE did not take out the breakpoint at %s(%d).', [IdeToUtf8(F), Line]))
+    else if N = 0 then Res.Fail(Format('There is no breakpoint at %s(%d).', [IdeToUtf8(F), Line]))
     else Res.Ok(Format('Removed the breakpoint at %s(%d).', [IdeToUtf8(F), Line]), 'removed');
     Exit;
   end;
@@ -854,7 +962,16 @@ begin
       Res.Ok(Format('There is a breakpoint at %s(%d) already.', [IdeToUtf8(F), Line]), 'there already');
       Exit;
     end;
-  B := D.NewSourceBreakpoint(F, Line, nil);
+  try
+    B := D.NewSourceBreakpoint(F, Line, nil);
+  except
+    on EListError do
+    begin
+      { Delphi 7's while no process runs: the editor's command sets it }
+      B := nil;
+      if ToggleBreakpointInEditor(F, Line) then B := BreakpointOf(D, F, Line);
+    end;
+  end;
   if B = nil then
   begin
     Res.Fail(Format('The IDE set no breakpoint at %s(%d).', [IdeToUtf8(F), Line]));

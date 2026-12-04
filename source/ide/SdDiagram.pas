@@ -51,6 +51,8 @@ type
     FKeepBox, FKeepMember: string;   // ... the selection's
     FZoom: Integer;           // percent
     FWheelZoom: Integer;      // parts of wheel notches with the zoom key (UIWheelSteps)
+    FCursors: TSdZoomCursors; // the pointer at the zoom
+    FFitting: Boolean;        // ZoomFit tries zooms: the pointer is chosen once, at its end
     FFont, FBoldFont: TFont;  // Font at the zoom
     FIcon: Integer;           // the icons' size at the zoom
     FRowH, FHeadH: Integer;
@@ -94,7 +96,9 @@ type
     procedure WMLButtonDblClk(var Message: TWMLButtonDblClk); message WM_LBUTTONDBLCLK;
     procedure WMSetFocus(var Message: TWMSetFocus); message WM_SETFOCUS;
     procedure WMKillFocus(var Message: TWMKillFocus); message WM_KILLFOCUS;
+    procedure WMSetCursor(var Message: TWMSetCursor); message WM_SETCURSOR;
     procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
+    procedure PointerAgain;
   protected
     function ContentSize: TPoint; override;      // FSize
     function LineSize: Integer; override;        // a row
@@ -356,6 +360,7 @@ begin
   FBoldFont := TFont.Create;
   FZoom := 100;
   FSelMember := -1;
+  FCursors := TSdZoomCursors.Create;
 end;
 
 destructor TSdDiagramView.Destroy;
@@ -368,6 +373,7 @@ begin
   FreeAndNil(FKeepOpen);
   FreeAndNil(FBoldFont);
   FreeAndNil(FFont);
+  FreeAndNil(FCursors);
   inherited;
 end;
 
@@ -466,7 +472,10 @@ begin
     end;
   end
   else
+  begin
     FZoom := 100;
+    PointerAgain;
+  end;
   ClearBoxes;
   FArrow := Arrow;
   FLanes := Lanes;
@@ -1171,7 +1180,27 @@ begin
   Old := FZoom;
   FZoom := Value;
   LayoutKeeping(Keep, Anchor, Old);
+  if not FFitting then PointerAgain;
   ZoomChanged(Self);
+end;
+
+{ the pointer for the new zoom at once (SdZoom: Windows asks only when the mouse moves) }
+procedure TSdDiagramView.PointerAgain;
+begin
+  if HandleAllocated then ChooseCursorAgain(Handle);
+end;
+
+{ the arrow at the zoom over all of the view (SdZoom's TSdZoomCursors); the scroll bars' and the
+  controls' on it their own }
+procedure TSdDiagramView.WMSetCursor(var Message: TWMSetCursor);
+begin
+  if (Message.CursorWnd = Handle) and (Message.HitTest = HTCLIENT) and (FZoom <> 100) then
+  begin
+    FCursors.Show(LoadCursor(0, IDC_ARROW), FZoom);
+    Message.Result := 1;
+  end
+  else
+    inherited;
 end;
 
 { Delta steps of SdZoom's 5 % up (> 0) or down }
@@ -1239,14 +1268,20 @@ begin
   CH := Height;                 // FSize.Y counts FTopSpace
   Lo := MinZoom;
   Hi := MaxZoom;
-  while Lo < Hi do
-  begin
-    Mid := (Lo + Hi + 1) div 2;
-    SetZoom(Mid, Point(0, 0));
-    if (FSize.X <= CW) and (FSize.Y <= CH) then Lo := Mid else Hi := Mid - 1;
+  FFitting := True;
+  try
+    while Lo < Hi do
+    begin
+      Mid := (Lo + Hi + 1) div 2;
+      SetZoom(Mid, Point(0, 0));
+      if (FSize.X <= CW) and (FSize.Y <= CH) then Lo := Mid else Hi := Mid - 1;
+    end;
+    SetZoom(Lo, Point(0, 0));
+  finally
+    FFitting := False;
   end;
-  SetZoom(Lo, Point(0, 0));
   ScrollTo(0, 0);
+  PointerAgain;
 end;
 
 procedure TSdDiagramView.ResetView;
@@ -1261,6 +1296,7 @@ begin
   Layout;
   UpdateScrollBars;
   Invalidate;
+  PointerAgain;
   ZoomChanged(Self);
 end;
 

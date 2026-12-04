@@ -11,7 +11,8 @@ unit AiPrompt;
 
 { What the harness tells the model: the system prompt (the same for the whole conversation, so
   the prompt cache keeps it, until the project's instruction files change) and the IDE's state
-  that goes before each message of the user.
+  that goes before each message of the user, with what the message brings: the prompt of the slash
+  command it begins with, and the files it names with @.
 
   The project's instructions are the files AGENTS.md (the vendor-neutral name) and CLAUDE.md
   (Claude Code's) in the active project's folder and in every folder above it, read by the
@@ -20,7 +21,7 @@ unit AiPrompt;
 interface
 
 uses
-  Classes;
+  Classes, Contnrs;
 
 { the system prompt (UTF-8) for the IDE called IdeTitle, with the project's instruction files
   (ProjectInstructions' block, UTF-8) at its end }
@@ -33,10 +34,33 @@ function ProjectInstructions(const ProjectFile: string; Files: TStrings): string
 { the IDE's state now, as the <ide_context> block of the next user message (UTF-8; main thread) }
 function IdeContext: string;
 
+{ the prompt of the slash command the message Utf8 begins with (a command of Commands, AiCommands), as
+  a <command> block that goes with it (UTF-8); Note: the line the transcript shows of it. '' when the
+  message begins with none }
+function CommandContext(Commands: TObjectList; const Utf8: string; out Note: string): string;
+{ the files @ may name in a message: the active project's and those open in the editor (main thread) }
+procedure MentionFiles(L: TStrings);
+{ the file Word (what follows an @, an IDE string) names: one of Files by its name or path, else a file
+  there is by its path (relative: against the active project's folder); punctuation after it is no part
+  of it. '' for none }
+function MentionedFile(Files: TStrings; Word: string): string;
+{ what follows the @ that names the file Path in a message: Path, in double quotes when it holds white space (an IDE
+  string) }
+function MentionWord(const Path: string): string;
+{ the files the message Text (an IDE string) names with @ - at a line's start or after white space; a name with
+  white space in double quotes, @"My Files\a.txt" -,
+  read as read_file reads them (at most MentionLines lines each, MaxMentionBytes in all), as <file>
+  blocks that go with it (UTF-8); Notes gets a line for each (UTF-8: attached, or why not). Main thread }
+function MentionContext(const Text: string; Notes: TStrings): string;
+
+const
+  MaxMentionBytes = 262144;
+  MentionLines = 2000;
+
 implementation
 
 uses
-  SysUtils, ToolsAPI, AiText, AiIde;
+  SysUtils, ToolsAPI, AiText, AiIde, AiCommands, AiCodeTools;
 
 const
   { the names looked for in each folder, in this order }
@@ -47,7 +71,7 @@ const
 function ProjectInstructions(const ProjectFile: string; Files: TStrings): string;
 var
   Dirs: TStringList;
-  Dir, Parent, F, Text: string;
+  F, Text: string;
   I, J, Room: Integer;
   Enc: TKitFileEncoding;
 begin
@@ -55,15 +79,7 @@ begin
   if ProjectFile = '' then Exit;
   Dirs := TStringList.Create;
   try
-    { the project's folder and those above it, the outermost first }
-    Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(ExpandFileName(ProjectFile)));
-    while Dir <> '' do
-    begin
-      Dirs.Insert(0, Dir);
-      Parent := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
-      if SameText(Parent, Dir) then Break;
-      Dir := Parent;
-    end;
+    KitFolderChain(ProjectFile, Dirs);
     for I := 0 to Dirs.Count - 1 do
       for J := Low(InstructionNames) to High(InstructionNames) do
       begin
@@ -193,6 +209,130 @@ begin
     Result := IdeToUtf8(TrimRightText(L.Text));
   finally
     L.Free;
+  end;
+end;
+
+function CommandContext(Commands: TObjectList; const Utf8: string; out Note: string): string;
+var
+  Cmd: TAiCommand;
+  Args, Source: string;
+begin
+  Result := '';
+  Note := '';
+  if not ParseCommand(Commands, Utf8, Cmd, Args) then Exit;
+  if Cmd.FileName <> '' then Source := IdeToUtf8(Cmd.FileName) else Source := 'built in';
+  Result := #10'<command name="' + Cmd.Name + '" source="' + Source + '">'#10 + ExpandCommand(Cmd, Args) +
+    #10'</command>';
+  Note := 'Command /' + Cmd.Name + ': ' + Cmd.Description;
+end;
+
+procedure MentionFiles(L: TStrings);
+var
+  Open: TStringList;
+  I: Integer;
+begin
+  ProjectFiles(ActiveProject, L);
+  Open := TStringList.Create;
+  try
+    OpenFiles(Open);
+    for I := 0 to Open.Count - 1 do
+      if L.IndexOf(Open[I]) < 0 then L.Add(Open[I]);
+  finally
+    Open.Free;
+  end;
+end;
+
+function MentionedFile(Files: TStrings; Word: string): string;
+var
+  I: Integer;
+  F: string;
+begin
+  Result := '';
+  while Word <> '' do
+  begin
+    F := ResolvePath(Word);
+    for I := 0 to Files.Count - 1 do
+      if SameText(ExtractFileName(Files[I]), Word) or SameText(Files[I], F) then
+      begin
+        Result := Files[I];
+        Exit;
+      end;
+    if FileExists(F) or (FindSourceEditor(F) <> nil) then
+    begin
+      Result := F;
+      Exit;
+    end;
+    if not (Word[Length(Word)] in ['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '''']) then Exit;
+    SetLength(Word, Length(Word) - 1);
+  end;
+end;
+
+function MentionWord(const Path: string): string;
+var
+  I: Integer;
+begin
+  Result := Path;
+  for I := 1 to Length(Path) do
+    if Path[I] in [#0..' '] then
+    begin
+      Result := '"' + Path + '"';
+      Exit;
+    end;
+end;
+
+function MentionContext(const Text: string; Notes: TStrings): string;
+var
+  Files, Done: TStringList;
+  P, Q, Total: Integer;
+  Word, F, Body, Summary: string;
+begin
+  Result := '';
+  if Pos('@', Text) = 0 then Exit;
+  Files := TStringList.Create;
+  Done := TStringList.Create;
+  try
+    MentionFiles(Files);
+    Total := 0;
+    P := 1;
+    while P <= Length(Text) do
+    begin
+      if (Text[P] <> '@') or ((P > 1) and not (Text[P - 1] in [#0..' '])) then
+      begin
+        Inc(P);
+        Continue;
+      end;
+      Q := P + 1;
+      if (Q <= Length(Text)) and (Text[Q] = '"') and (Pos('"', Copy(Text, Q + 1, MaxInt)) > 0) then
+      begin
+        { a quoted name: up to the closing quote }
+        Q := Q + Pos('"', Copy(Text, Q + 1, MaxInt));
+        Word := Copy(Text, P + 2, Q - P - 2);
+        Inc(Q);
+      end
+      else
+      begin
+        while (Q <= Length(Text)) and not (Text[Q] in [#0..' ']) do Inc(Q);
+        Word := Copy(Text, P + 1, Q - P - 1);
+      end;
+      P := Q;
+      F := MentionedFile(Files, Word);
+      if (F = '') or (Done.IndexOf(F) >= 0) then Continue;
+      Done.Add(F);
+      if not ReadFileExcerpt(F, 1, MentionLines, Body, Summary) then
+        Notes.Add('Not attached: ' + Body)
+      else if Total + Length(Body) > MaxMentionBytes then
+        Notes.Add('Not attached: ' + IdeToUtf8(DisplayPath(F)) + ' - the files named take too much already; the ' +
+          'assistant reads it with read_file.')
+      else
+      begin
+        Inc(Total, Length(Body));
+        Result := Result + #10'<file mentioned="@' + IdeToUtf8(Word) + '">'#10 + Body + #10'</file>';
+        Notes.Add('Attached: ' + IdeToUtf8(DisplayPath(F)) + ' (' + Summary + ')');
+      end;
+    end;
+  finally
+    Done.Free;
+    Files.Free;
   end;
 end;
 

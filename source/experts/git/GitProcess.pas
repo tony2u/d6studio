@@ -24,7 +24,7 @@ uses
 implementation
 
 uses
-  GitText;
+  Registry, GitText;
 
 {$I ..\kit\KitProcess.inc}
 

@@ -118,13 +118,20 @@ type
     FData: string;
     FHasData: Boolean;
     FOnEvent: TAiSseEvent;
+    FSawField: Boolean;         // a line of the protocol came (a field it knows, a comment)
+    FPlain: string;             // the body until then
+    FPlainBody: Boolean;
     procedure Line(const S: string);
   public
     procedure Feed(const Bytes: string);
-    { the event that a missing final blank line left open }
+    { the event that a missing final blank line left open; a body that held no line of the protocol
+      (a JSON answer of a server that does not stream) is handed over whole as one event of no name }
     procedure Finish;
     procedure Reset;
     property OnEvent: TAiSseEvent read FOnEvent write FOnEvent;
+    { after Finish: the body was no stream, and what it was (trimmed) }
+    property PlainBody: Boolean read FPlainBody;
+    property Plain: string read FPlain;
   end;
 
 { the parts of an http(s) URL; False when it is not one }
@@ -266,14 +273,26 @@ begin
     Path := Copy(Rest, P, MaxInt);
     Rest := Copy(Rest, 1, P - 1);
   end;
-  P := Pos(':', Rest);
+  { an IPv6 address is in brackets - kept: WinHTTP takes it so -, its port after them }
+  if (Rest <> '') and (Rest[1] = '[') then
+  begin
+    P := Pos(']', Rest);
+    if P = 0 then Exit;
+    Host := Copy(Rest, 1, P);
+    Rest := Copy(Rest, P + 1, MaxInt);
+    if (Rest <> '') and (Rest[1] <> ':') then Exit;
+    P := Pos(':', Rest);
+  end
+  else
+  begin
+    P := Pos(':', Rest);
+    if P > 0 then Host := Copy(Rest, 1, P - 1) else Host := Rest;
+  end;
   if P > 0 then
   begin
     Port := StrToIntDef(Copy(Rest, P + 1, MaxInt), 0);
-    Rest := Copy(Rest, 1, P - 1);
     if (Port <= 0) or (Port > 65535) then Exit;
   end;
-  Host := Rest;
   Result := Host <> '';
 end;
 
@@ -904,6 +923,9 @@ begin
   FEventName := '';
   FData := '';
   FHasData := False;
+  FSawField := False;
+  FPlain := '';
+  FPlainBody := False;
 end;
 
 procedure TAiSseParser.Line(const S: string);
@@ -920,7 +942,11 @@ begin
     FHasData := False;
     Exit;
   end;
-  if S[1] = ':' then Exit;    // a comment
+  if S[1] = ':' then
+  begin
+    FSawField := True;        // a comment
+    Exit;
+  end;
   P := Pos(':', S);
   if P > 0 then
   begin
@@ -933,6 +959,7 @@ begin
     Field := S;
     Value := '';
   end;
+  if (Field = 'event') or (Field = 'data') or (Field = 'id') or (Field = 'retry') then FSawField := True;
   if Field = 'event' then FEventName := Value
   else if Field = 'data' then
   begin
@@ -945,6 +972,7 @@ procedure TAiSseParser.Feed(const Bytes: string);
 var
   I, Start, L, N: Integer;
 begin
+  if not FSawField and (Length(FPlain) < 4 * 1024 * 1024) then FPlain := FPlain + Bytes;
   FBuffer := FBuffer + Bytes;
   { every complete line, then the rest kept for the next part (one deletion per part) }
   Start := 1;
@@ -968,6 +996,13 @@ begin
     FBuffer := '';
   end;
   Line('');
+  if FSawField then FPlain := ''
+  else
+  begin
+    FPlain := Trim(FPlain);
+    FPlainBody := FPlain <> '';
+    if FPlainBody and Assigned(FOnEvent) then FOnEvent('', FPlain);
+  end;
 end;
 
 end.

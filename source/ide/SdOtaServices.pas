@@ -140,7 +140,7 @@ uses
   SdEditorThemes, SdEditorOptions, SdIcons,
   SdFileNames, SdOtaDesktop, SdFormDesigner, SdOtaToDo, SdOtaCodeInsight, SdOtaSpeedSettings,
   SdOtaToolsFilter, SdOtaRecord, SdOtaFileSystems, SdPageFileSystem, SdUI, SdOtaLegacy, SdOtaEditWindow,
-  SdTypeLib, Utf8Mode;
+  SdTypeLib, Utf8Mode, SdOtaStudio;
 
 type
   TSdIDEServices = class;
@@ -573,6 +573,8 @@ begin
   FServices.Add(FToDo);
   FCodeInsight := TSdOtaCodeInsightServices.Create(Self);
   FServices.Add(FCodeInsight);
+  { D6 Studio's own services for its experts (IKitStudioServices), beside Delphi 7's }
+  FServices.Add(TSdOtaStudio.Create(Self));
   { kept, not offered: Delphi 7's BorlandIDEServices has no IOTAToolsFilter }
   FToolsFilter := TSdOtaToolsFilter.Create(Self);
   FOldActiveFormChange := Screen.OnActiveFormChange;
@@ -1856,7 +1858,7 @@ var
   FE: IOTAFormEditor;
   M: TSdOtaModule;
   AC: IOTAAdditionalFilesModuleCreator;
-  Given, IsDataModule, IsFrame: Boolean;
+  Given, Named, IsDataModule, IsFrame: Boolean;
 begin
   Result := nil;
   if OtaHost = nil then Exit;
@@ -1894,18 +1896,24 @@ begin
   end;
   Kind := C.GetCreatorType;
   FileName := C.GetImplFileName;
+  Named := FileName <> '';
   if FileName = '' then
     if SameText(Kind, sText) then FileName := OtaHost.DefaultDir + OtaHost.UniqueUnitName('File') + '.txt'
     else FileName := OtaHost.DefaultDir + OtaHost.UniqueUnitName('Unit') + '.pas';
   UnitIdent := ChangeFileExt(ExtractFileName(FileName), '');
-  { a data module's or a frame's creator gets their text and their name (DataModule2, Frame2), as
-    Delphi 7 makes them; any other ancestor a form's }
+  { a data module's or a frame's creator gets their text, any other ancestor a form's. Without a form
+    name, a creator that names its file gets the unit's name and the ancestor's (MyUnit.pas: MyUnitForm,
+    MyUnitDataModule, MyUnitFrame), as Delphi 7 names it; one without a file a new name (DataModule2) }
   Ancestor := C.GetAncestorName;
   IsDataModule := SameText(Ancestor, 'DataModule');
   IsFrame := SameText(Ancestor, 'Frame');
   FormName := C.GetFormName;
   if (FormName = '') and SameText(Kind, sForm) then
-    if IsDataModule or IsFrame then FormName := OtaHost.UniqueRootName(Ancestor)
+    if Named then
+    begin
+      if Ancestor = '' then FormName := UnitIdent + 'Form' else FormName := UnitIdent + Ancestor;
+    end
+    else if IsDataModule or IsFrame then FormName := OtaHost.UniqueRootName(Ancestor)
     else FormName := OtaHost.UniqueRootName('Form');
   if (Ancestor = '') and (FormName <> '') then Ancestor := 'Form';
   F := C.NewImplSource(UnitIdent, FormName, Ancestor);
@@ -3480,9 +3488,8 @@ begin
   for I := 0 to High(Chain) do
     if Chain[I] = B.Id then
     begin
-      { the IDE's key mapping is not after it: an expert's binding takes its key from it (Delphi 7's,
-        measured) }
-      if I < High(Chain) then Rec.Next := Chain[I + 1];
+      { after the last expert's binding the IDE's key mapping (Delphi 7's, measured 2026-12-03) }
+      if I < High(Chain) then Rec.Next := Chain[I + 1] else Rec.Next := IdeNext;
       Break;
     end;
 end;
@@ -3564,10 +3571,11 @@ begin
   Result := (Shift * [ssCtrl, ssAlt] = []) and (MapVirtualKey(Key, 2) <> 0);
 end;
 
-{ SdSciEdit's key hook, as Delphi 7's editor takes a key (measured): the experts' bindings first, in
-  Delphi's order (KeyChain), krUnhandled and krNextProc handing it on to the next one, krHandled
-  ending it - and the IDE's key mapping does not run for a key an expert binds, whatever the last one
-  answered; after a last krUnhandled a menu's shortcut may take the key (khMenu), else none. Sequences of any
+{ SdSciEdit's key hook, as Delphi 7's editor takes a key (measured 2026-12-03): the experts' bindings
+  first, in Delphi's order (KeyChain), krUnhandled and krNextProc handing it on to the next one,
+  krHandled ending it; after the last one's krNextProc the IDE's key mapping runs the key (khPassOn),
+  after its krUnhandled the key goes on as if no expert bound it (khNone: the key mapping, then a
+  menu's shortcut). Sequences of any
   length; a first key the key mapping begins a chord with goes on to it as well, so that the IDE's
   own sequences keep working; inside the IDE's chord only an expert's sequence of the same first key
   goes on. A key no binding has goes to the keyboard's default procedure - not a typed character, a
@@ -3612,7 +3620,12 @@ begin
   end;
   if Length(Ids) > 0 then
   begin
-    if Last = krUnhandled then Result := khMenu else Result := khHandled;
+    case Last of
+      krHandled: Result := khHandled;
+      krNextProc: Result := khPassOn;
+    else
+      Result := khNone;
+    end;
     Exit;
   end;
   Map := Keymap(EditorOptions.Keymapping);

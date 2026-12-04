@@ -50,11 +50,17 @@ type
   'Kind: text' }
 procedure ParseCompilerOutput(const Output: string; Messages: TAiCompilerMessages);
 
-{ the project file's text with every "in '<path>'" made absolute (relative paths against
-  ProjectDir) and the paths of Map ('original=replacement' lines) replaced; comments and other
-  text stay as they are, and so does every line break. Found (when given) gets the absolute
-  paths of the project file's units. }
-function RewriteUnitPaths(const Source, ProjectDir, Map: string; Found: TStrings = nil): string;
+type
+  { a path in one form of several (its short and long names ...) as the one its callers compare }
+  TAiPathFunc = function(const Path: string): string;
+
+{ the project file's text (in the system code page, as ProjectDir) with every "in '<path>'" made
+  absolute (relative paths against ProjectDir) and the paths of Map ('original=replacement' lines)
+  replaced; comments and other text stay as they are, and so does every line break. Found (when
+  given) gets the absolute paths of the project file's units. Normalize (when given) makes a path
+  the form Map's originals and Found's paths are in. }
+function RewriteUnitPaths(const Source, ProjectDir, Map: string; Found: TStrings = nil;
+  Normalize: TAiPathFunc = nil): string;
 
 { the position after the comment that starts at I of S - in braces (a compiler directive too), in
   round brackets with stars, or from // up to the line's end -; I when none starts there }
@@ -316,23 +322,23 @@ end;
 
 { ---------------------------------------------------------------- in-paths }
 
-function RewriteUnitPaths(const Source, ProjectDir, Map: string; Found: TStrings): string;
+function RewriteUnitPaths(const Source, ProjectDir, Map: string; Found: TStrings; Normalize: TAiPathFunc): string;
 var
   Maps: TStringList;
-  I, L, Start, Run, Q: Integer;
+  I, K, L, Start, Q: Integer;
   B: TKitStringBuilder;
-  Path, Full, Repl: string;
-  AfterIn: Boolean;
+  Path, Full, Key, Repl: string;
+  AfterIn, Done: Boolean;
 
   function MapIndex(const F: string): Integer;
   var
-    K: Integer;
+    M: Integer;
   begin
     Result := -1;
-    for K := 0 to Maps.Count - 1 do
-      if SameText(Maps.Names[K], F) then
+    for M := 0 to Maps.Count - 1 do
+      if SameText(Maps.Names[M], F) then
       begin
-        Result := K;
+        Result := M;
         Exit;
       end;
   end;
@@ -347,66 +353,56 @@ begin
   B := TKitStringBuilder.Create;
   try
     Maps.Text := Map;
-    I := 1;
     L := Length(Source);
+    I := 1;
     AfterIn := False;
-    while I <= L do
+    Done := False;
+    while not Done do
     begin
       Start := I;
-      Q := CommentEnd(Source, I);
-      if Q > I then I := Q
-      else
-      case Source[I] of
-        '''':
+      case NextPasToken(Source, I) of
+        ptEnd: Done := True;
+        ptWord: AfterIn := (I - Start = 2) and SameText(Copy(Source, Start, 2), 'in');
+        ptSpace, ptComment: ;
+        ptString:
           begin
-            { a string literal: 'it''s' - its text taken in runs }
-            Path := '';
-            Inc(I);
-            Run := I;
-            while I <= L do
+            { 'it''s' is string tokens in a row: the literal is all of them }
+            while (I <= L) and (Source[I] = '''') do NextPasToken(Source, I);
+            if AfterIn then
             begin
-              if Source[I] = '''' then
-              begin
-                Path := Path + Copy(Source, Run, I - Run);
-                if (I < L) and (Source[I + 1] = '''') then
+              Path := '';
+              K := Start + 1;
+              while K < I do
+                if Source[K] <> '''' then
+                begin
+                  Path := Path + Source[K];
+                  Inc(K);
+                end
+                else if (K + 1 < I) and (Source[K + 1] = '''') then
                 begin
                   Path := Path + '''';
-                  Inc(I, 2);
-                  Run := I;
-                  Continue;
-                end;
-                Inc(I);
-                Run := I;
-                Break;
+                  Inc(K, 2);
+                end
+                else
+                  Inc(K);
+              if Path <> '' then
+              begin
+                { the path's arithmetic on IDE strings: ExpandFileName reads them in the process code page }
+                Full := IdeToSystem(KitPathAgainst(SystemToIde(ProjectDir), SystemToIde(Path)));
+                if Assigned(Normalize) then Key := Normalize(Full) else Key := Full;
+                if (Found <> nil) and (Found.IndexOf(Key) < 0) then Found.Add(Key);
+                Q := MapIndex(Key);
+                if Q >= 0 then Repl := Copy(Maps[Q], Length(Maps.Names[Q]) + 2, MaxInt) else Repl := Full;
+                B.Append(Quote(Repl));
+                Start := I;    // the literal is written already
               end;
-              Inc(I);
-            end;
-            if Run < I then Path := Path + Copy(Source, Run, I - Run);   // unterminated
-            if AfterIn and (Path <> '') then
-            begin
-              if (Length(Path) > 1) and ((Path[2] = ':') or (Copy(Path, 1, 2) = '\\')) then Full := Path
-              else Full := ExpandFileName(IncludeTrailingPathDelimiter(ProjectDir) + Path);
-              if (Found <> nil) and (Found.IndexOf(Full) < 0) then Found.Add(Full);
-              Q := MapIndex(Full);
-              if Q >= 0 then Repl := Copy(Maps[Q], Length(Maps.Names[Q]) + 2, MaxInt) else Repl := Full;
-              B.Append(Quote(Repl));
-              Start := I;    // the literal is written already
             end;
             AfterIn := False;
           end;
-        'A'..'Z', 'a'..'z', '_':
-          begin
-            while (I <= L) and (Source[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) do Inc(I);
-            AfterIn := (I - Start = 2) and SameText(Copy(Source, Start, 2), 'in');
-          end;
-        ' ', #9, #13, #10:
-          Inc(I);
       else
-        Inc(I);
         AfterIn := False;
       end;
-      { the text from Start up to I as it is (comments, words, white space ...) }
-      if I > L + 1 then I := L + 1;
+      { the token as it is (comments, words, white space ...) }
       if I > Start then B.Append(@Source[Start], I - Start);
     end;
     Result := B.Text;

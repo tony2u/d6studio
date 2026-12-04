@@ -27,16 +27,26 @@ unit AiProjectTools;
 interface
 
 uses
-  AiCore;
+  Classes, AiCore;
 
 procedure AddProjectTools(List: TAiToolList);
+{ Files (IDE strings) deleted - to the Recycle Bin, else for good; Failed gets those still there }
+procedure DeleteFiles(Files: TStrings; Recycle: Boolean; Failed: TStrings);
+{ the module of F closed - its unsaved changes lost -; True when F has none open }
+function CloseModuleOf(const F: string): Boolean;
 
 implementation
 
 uses
-  Windows, SysUtils, Classes, ShellAPI, ToolsAPI, AiJson, AiText, AiIde, AiCompileCore;
+  Windows, SysUtils, ShellAPI, ToolsAPI, AiJson, AiText, AiIde, AiCompileCore;
 
 type
+  { a tool that makes, closes, removes, deletes or renames files and projects: allowed by its kind }
+  TAiFileChangeTool = class(TAiChangeTool)
+  public
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
+  end;
+
   TOpenProjectTool = class(TAiPathTool)
   public
     function Name: string; override;
@@ -45,17 +55,18 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TCloseProjectTool = class(TAiChangeTool)
+  TCloseProjectTool = class(TAiFileChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
+    function ChangesCode(Input: TJson): Boolean; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
   { the files a new project or module makes, from its input }
-  TNewTool = class(TAiChangeTool)
+  TNewTool = class(TAiFileChangeTool)
   protected
     { the files (IDE strings) the call makes, its first the one the creator names; False with Problem }
     function Plan(Input: TJson; Files: TStrings; out Problem: string): Boolean; virtual; abstract;
@@ -89,7 +100,7 @@ type
     procedure DefineInput(Schema: TJson); override;
   end;
 
-  TProjectResTool = class(TAiChangeTool)
+  TProjectResTool = class(TAiFileChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -99,7 +110,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TRemoveFromProjectTool = class(TAiChangeTool)
+  TRemoveFromProjectTool = class(TAiFileChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -108,7 +119,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TDeleteFileTool = class(TAiChangeTool)
+  TDeleteFileTool = class(TAiFileChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -117,7 +128,7 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  TRenameFileTool = class(TAiChangeTool)
+  TRenameFileTool = class(TAiFileChangeTool)
   public
     function Name: string; override;
     function Description: string; override;
@@ -191,14 +202,6 @@ end;
 
 { ---------------------------------------------------------------- helpers }
 
-function IsProjectFile(const F: string): Boolean;
-var
-  Ext: string;
-begin
-  Ext := LowerCase(ExtractFileExt(F));
-  Result := (Ext = '.dpr') or (Ext = '.dpk') or (Ext = '.bpg');
-end;
-
 function IsUnitFile(const F: string): Boolean;
 begin
   Result := SameText(ExtractFileExt(F), '.pas');
@@ -209,33 +212,31 @@ end;
 function ProjectHolding(const F: string): IOTAProject;
 var
   G: IOTAProjectGroup;
-  L: TStringList;
   I: Integer;
-
-  function Holds(P: IOTAProject): Boolean;
-  begin
-    L.Clear;
-    ProjectFiles(P, L);
-    Result := (L.Count > 1) and (L.IndexOf(F) > 0);
-  end;
-
 begin
   Result := nil;
-  L := TStringList.Create;
-  try
-    L.CaseSensitive := False;
-    G := ProjectGroup;
-    if G <> nil then
-      for I := 0 to G.ProjectCount - 1 do
-        if Holds(G.Projects[I]) then
-        begin
-          Result := G.Projects[I];
-          Exit;
-        end;
-    if (ActiveProject <> nil) and Holds(ActiveProject) then Result := ActiveProject;
-  finally
-    L.Free;
-  end;
+  G := ProjectGroup;
+  if G <> nil then
+    for I := 0 to G.ProjectCount - 1 do
+      if ProjectHasFile(G.Projects[I], F) then
+      begin
+        Result := G.Projects[I];
+        Exit;
+      end;
+  if (ActiveProject <> nil) and ProjectHasFile(ActiveProject, F) then Result := ActiveProject;
+end;
+
+{ F is the form file of a unit that is there (on disk or open): it goes with its unit, never alone; the problem
+  (UTF-8) or '' }
+function FormOfUnit(const F, Action: string): string;
+var
+  U: string;
+begin
+  Result := '';
+  U := UnitFileOf(F);
+  if (U <> F) and (FileExists(U) or (FindModuleOf(U) <> nil)) then
+    Result := Format('%s is the form of the unit %s: %s the unit, and its form goes with it.', [IdeToUtf8(F),
+      IdeToUtf8(U), Action]);
 end;
 
 { a unit's files: the unit, and its form file when there is one; any other file alone }
@@ -254,7 +255,11 @@ begin
   for I := 0 to L.Count - 1 do Result := Result + '  ' + IdeToUtf8(L[I]) + #10;
 end;
 
-{ Files (IDE strings) deleted - to the Recycle Bin, else for good; Failed gets those still there }
+function TAiFileChangeTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akFiles;
+end;
+
 procedure DeleteFiles(Files: TStrings; Recycle: Boolean; Failed: TStrings);
 var
   I: Integer;
@@ -280,7 +285,6 @@ begin
   end;
 end;
 
-{ the module of F closed - its unsaved changes lost -; True when F has none open }
 function CloseModuleOf(const F: string): Boolean;
 var
   M: IOTAModule;
@@ -396,7 +400,7 @@ var
   NewGroup: Boolean;
 begin
   F := ArgPath(Input, 'path');
-  if not IsProjectFile(F) then
+  if not KitIsProjectFile(F) then
   begin
     Res.Fail(IdeToUtf8(F) + ' is no project file (.dpr, .dpk, .bpg): open other files with open_file.');
     Exit;
@@ -436,6 +440,12 @@ end;
 
 { ---------------------------------------------------------------- close_project }
 
+{ closing changes no code: nothing is left to compile }
+function TCloseProjectTool.ChangesCode(Input: TJson): Boolean;
+begin
+  Result := False;
+end;
+
 function TCloseProjectTool.Name: string;
 begin
   Result := 'close_project';
@@ -456,8 +466,7 @@ end;
 
 function TCloseProjectTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
 var
-  L, Changed: TStringList;
-  I: Integer;
+  Changed: TStringList;
 begin
   Result := ActiveProject <> nil;
   if not Result then
@@ -469,19 +478,15 @@ begin
   if (ProjectGroup <> nil) and (ProjectGroup.FileName <> '') then
     Change.Title := 'Close the project group ' + ExtractFileName(ProjectGroup.FileName)
   else Change.Title := 'Close ' + ExtractFileName(ActiveProject.FileName);
-  L := TStringList.Create;
   Changed := TStringList.Create;
   try
-    OpenFiles(L);
-    for I := 0 to L.Count - 1 do
-      if L.Objects[I] <> nil then Changed.Add(L[I]);
+    ModifiedFiles(Changed);
     if Changed.Count = 0 then Change.Notes := 'No file has unsaved changes.'
     else if Input.Bool('discard_changes', False) then Change.Notes := 'The unsaved changes of these files are lost.'
     else Change.Notes := 'The IDE asks whether to save these files.';
     Change.After := Changed.Text;
   finally
     Changed.Free;
-    L.Free;
   end;
 end;
 
@@ -869,27 +874,17 @@ end;
 
 { the project and the file of the input, the file one of the project's; False with Problem (UTF-8) }
 function RemovePlan(Input: TJson; out P: IOTAProject; out F, Problem: string): Boolean;
-var
-  L: TStringList;
 begin
   Result := False;
-  F := ArgPath(Input, 'path');
-  if SameText(ExtractFileExt(F), '.dfm') then F := ChangeFileExt(F, '.pas');
+  F := UnitFileOf(ArgPath(Input, 'path'));
   if not ProjectArg(Input, 'project', P, Problem) then
   begin
     Problem := IdeToUtf8(Problem);
     Exit;
   end;
-  L := TStringList.Create;
-  try
-    L.CaseSensitive := False;
-    ProjectFiles(P, L);
-    if L.IndexOf(F) <= 0 then
-      Problem := Format('%s is not one of the files of %s.', [IdeToUtf8(F), IdeToUtf8(ExtractFileName(P.FileName))])
-    else Result := True;
-  finally
-    L.Free;
-  end;
+  if not ProjectHasFile(P, F) then
+    Problem := Format('%s is not one of the files of %s.', [IdeToUtf8(F), IdeToUtf8(ExtractFileName(P.FileName))])
+  else Result := True;
 end;
 
 function TRemoveFromProjectTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
@@ -959,6 +954,7 @@ begin
   Result := False;
   F := ArgPath(Input, 'path');
   if not FileExists(F) then Problem := 'There is no file ' + IdeToUtf8(F) + '.'
+  else if FormOfUnit(F, 'delete') <> '' then Problem := FormOfUnit(F, 'delete')
   else if Supports(FindModuleOf(F), IOTAProject) or Supports(FindModuleOf(F), IOTAProjectGroup) then
     Problem := IdeToUtf8(F) + ' is an open project: close it first (close_project).'
   else
@@ -993,7 +989,10 @@ begin
     if Input.Bool('to_recycle_bin', True) then Change.Title := 'Delete ' + DisplayPath(Files[0]) + ' (to the Recycle Bin)'
     else Change.Title := 'Delete ' + DisplayPath(Files[0]) + ' for good';
     Text := ReadFileUtf8(Files[0], FromEditor, Modified);
-    Change.Before := Utf8ToIde(Text);
+    { what is lost, shown when it is text and not too much to compare }
+    if not IsBinary(Text) and (Length(Text) <= 1000000) then Change.Before := Utf8ToIde(Text)
+    else Change.IsAction := True;
+    Modified := ModuleModified(FindModuleOf(Files[0]));
     Change.Notes := 'Deletes ' + Trim(StringReplace(Files.Text, #13#10, ', ', [rfReplaceAll]));
     if Modified then Change.Notes := Change.Notes + ' Its unsaved changes in the editor are lost.';
   finally
@@ -1058,11 +1057,14 @@ begin
   F := ArgPath(Input, 'path');
   NewF := ArgPath(Input, 'new_path');
   if (FindModuleOf(F) = nil) and not FileExists(F) then Problem := 'There is no file ' + IdeToUtf8(F) + '.'
-  else if IsProjectFile(F) then Problem := 'A project file is not renamed by rename_file.'
+  else if KitIsProjectFile(F) then Problem := 'A project file is not renamed by rename_file.'
+  else if FormOfUnit(F, 'rename') <> '' then Problem := FormOfUnit(F, 'rename')
   else if SameText(F, NewF) then Problem := 'The new name is the old one.'
   else if FileExists(NewF) or (FindModuleOf(NewF) <> nil) then Problem := IdeToUtf8(NewF) + ' exists already.'
   else if IsUnitFile(F) and not (IsUnitFile(NewF) and IsValidIdent(ChangeFileExt(ExtractFileName(NewF), ''))) then
     Problem := 'A unit''s new name must be a Pascal identifier with .pas.'
+  else if IsUnitFile(F) and FileExists(ChangeFileExt(F, '.dfm')) and FileExists(ChangeFileExt(NewF, '.dfm')) then
+    Problem := IdeToUtf8(ChangeFileExt(NewF, '.dfm')) + ' exists already: the unit''s form would take its name.'
   else Result := True;
 end;
 

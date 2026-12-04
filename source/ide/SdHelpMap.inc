@@ -3,7 +3,7 @@
   D6Studio.hlp's context number, or 0 with Keyword '-': F1 there is the IDE's own command }
 
 const
-  HelpMapCount = 158;
+  HelpMapCount = 159;
   HelpMap: array[0..HelpMapCount - 1] of THelpMapEntry = (
     (Key: 'TAboutDlg'; Context: 9211082; Keyword: ''),
     (Key: 'TAddCodeTemplateDlg'; Context: 8772405; Keyword: ''),
@@ -11,6 +11,7 @@ const
     (Key: 'TAddRepositoryDlg'; Context: 7387479; Keyword: ''),
     (Key: 'TAddTodoDlg'; Context: 1179426; Keyword: ''),
     (Key: 'TAiApproveDialog'; Context: 7934757; Keyword: ''),
+    (Key: 'TAiChangesDialog'; Context: 4142267; Keyword: ''),
     (Key: 'TAiChatWindow'; Context: 5082132; Keyword: ''),
     (Key: 'TAiSettingsDialog'; Context: 14082145; Keyword: ''),
     (Key: 'TAlignDlg'; Context: 6099903; Keyword: ''),

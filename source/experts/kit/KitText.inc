@@ -83,6 +83,26 @@ function EncodeText(const Utf8: string; Encoding: TKitFileEncoding): string;
 function ReadTextFile(const FileName: string; out Encoding: TKitFileEncoding): string;
 { the name after the last \ or / of a path (also of a UTF-8 path) }
 function FileNamePart(const Path: string): string;
+{ the encoding a file's first bytes announce by a byte order mark; False: none }
+function KitBomEncoding(const Head: string; out Encoding: TKitFileEncoding): Boolean;
+{ a file's last write time and size as a text that changes with them; '' when the file is missing }
+function KitFileStamp(const FileName: string): string;
+{ P names its drive and folder from the root ('C:\...', '\\server\share\...') }
+function KitIsAbsolutePath(const P: string): Boolean;
+{ P expanded against the folder Base: an absolute or drive-relative path ('C:x') as it is, a path from
+  the root ('\x') on Base's drive, any other inside Base (without Base: the current folder) }
+function KitPathAgainst(const Base, P: string): string;
+{ the folder of the file FileName and every folder above it up to its drive or share (\\server\share), the
+  outermost first, without a trailing backslash, added to Dirs; none for '' }
+procedure KitFolderChain(const FileName: string; Dirs: TStrings);
+{ the items of a ';' list in L (added): trimmed, the empty ones left out }
+procedure KitSplitList(const S: string; L: TStrings);
+{ the fields of S between the separators Sep in L (cleared first): every one as it is, an empty one too, the last
+  one included }
+procedure KitSplitFields(const S: string; Sep: Char; L: TStrings);
+{ a middle dot in the IDE's code page, and the separator of a status line's parts made of it }
+function KitMiddleDot: string;
+function KitDot: string;
 
 { ---- lines (1-based lines and character positions) }
 { CR LF, LF and CR as NewLine }
@@ -513,23 +533,28 @@ begin
   Result := WideToUtf8(W);
 end;
 
+function KitBomEncoding(const Head: string; out Encoding: TKitFileEncoding): Boolean;
+begin
+  Result := True;
+  if Copy(Head, 1, 3) = #$EF#$BB#$BF then Encoding := feUtf8Bom
+  else if Copy(Head, 1, 2) = #$FF#$FE then Encoding := feUtf16LE
+  else if Copy(Head, 1, 2) = #$FE#$FF then Encoding := feUtf16BE
+  else
+  begin
+    Encoding := feAnsi;
+    Result := False;
+  end;
+end;
+
 function DecodeText(const Bytes: string; out Encoding: TKitFileEncoding): string;
 begin
-  if Copy(Bytes, 1, 3) = #$EF#$BB#$BF then
-  begin
-    Encoding := feUtf8Bom;
-    Result := SanitizeUtf8(Copy(Bytes, 4, MaxInt));
-  end
-  else if Copy(Bytes, 1, 2) = #$FF#$FE then
-  begin
-    Encoding := feUtf16LE;
-    Result := Utf16BytesToUtf8(Copy(Bytes, 3, MaxInt));
-  end
-  else if Copy(Bytes, 1, 2) = #$FE#$FF then
-  begin
-    Encoding := feUtf16BE;
-    Result := Utf16BytesToUtf8(SwapBytes16(Copy(Bytes, 3, MaxInt)));
-  end
+  if KitBomEncoding(Bytes, Encoding) then
+    case Encoding of
+      feUtf8Bom: Result := SanitizeUtf8(Copy(Bytes, 4, MaxInt));
+      feUtf16LE: Result := Utf16BytesToUtf8(Copy(Bytes, 3, MaxInt));
+    else
+      Result := Utf16BytesToUtf8(SwapBytes16(Copy(Bytes, 3, MaxInt)));
+    end
   else if not HasHighBytes(Bytes) then
   begin
     { plain ASCII is ANSI too: such a file is written back in the system code page }
@@ -573,6 +598,88 @@ end;
 function ReadTextFile(const FileName: string; out Encoding: TKitFileEncoding): string;
 begin
   Result := DecodeText(ReadFileBytes(FileName), Encoding);
+end;
+
+function KitFileStamp(const FileName: string): string;
+var
+  D: TWin32FileAttributeData;
+begin
+  if GetFileAttributesExW(PWideChar(CodePageToWide(FileName, CP_ACP)), GetFileExInfoStandard, @D) then
+    Result := Format('%x.%x.%d.%d', [D.ftLastWriteTime.dwHighDateTime, D.ftLastWriteTime.dwLowDateTime,
+      D.nFileSizeHigh, D.nFileSizeLow])
+  else
+    Result := '';
+end;
+
+function KitIsAbsolutePath(const P: string): Boolean;
+begin
+  Result := ((Length(P) >= 3) and (P[2] = ':') and (P[3] in ['\', '/'])) or
+    ((Length(P) >= 2) and (P[1] in ['\', '/']) and (P[2] in ['\', '/']));
+end;
+
+function KitPathAgainst(const Base, P: string): string;
+begin
+  if (Base = '') or KitIsAbsolutePath(P) or ((Length(P) >= 2) and (P[2] = ':')) then Result := ExpandFileName(P)
+  else if (P <> '') and (P[1] in ['\', '/']) then Result := ExpandFileName(ExtractFileDrive(Base) + P)
+  else Result := ExpandFileName(IncludeTrailingPathDelimiter(Base) + P);
+end;
+
+procedure KitFolderChain(const FileName: string; Dirs: TStrings);
+var
+  Dir, Parent: string;
+  At: Integer;
+begin
+  if FileName = '' then Exit;
+  At := Dirs.Count;
+  Dir := ExcludeTrailingPathDelimiter(ExtractFilePath(ExpandFileName(FileName)));
+  while Dir <> '' do
+  begin
+    Dirs.Insert(At, Dir);
+    if SameText(Dir, ExcludeTrailingPathDelimiter(ExtractFileDrive(Dir))) then Break;
+    Parent := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
+    if SameText(Parent, Dir) then Break;
+    Dir := Parent;
+  end;
+end;
+
+procedure KitSplitList(const S: string; L: TStrings);
+var
+  P, Q: Integer;
+  Item: string;
+begin
+  P := 1;
+  while P <= Length(S) do
+  begin
+    Q := P;
+    while (Q <= Length(S)) and (S[Q] <> ';') do Inc(Q);
+    Item := Trim(Copy(S, P, Q - P));
+    if Item <> '' then L.Add(Item);
+    P := Q + 1;
+  end;
+end;
+
+procedure KitSplitFields(const S: string; Sep: Char; L: TStrings);
+var
+  P, Q: Integer;
+begin
+  L.Clear;
+  P := 1;
+  repeat
+    Q := P;
+    while (Q <= Length(S)) and (S[Q] <> Sep) do Inc(Q);
+    L.Add(Copy(S, P, Q - P));
+    P := Q + 1;
+  until Q > Length(S);
+end;
+
+function KitMiddleDot: string;
+begin
+  Result := Utf8ToIde(#$C2#$B7);
+end;
+
+function KitDot: string;
+begin
+  Result := '  ' + KitMiddleDot + '  ';
 end;
 
 function FileNamePart(const Path: string): string;

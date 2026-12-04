@@ -131,6 +131,18 @@ begin
   end;
 end;
 
+{ V as the value set_project_option takes back: the text itself, True / False, the number - '' for none (ValueText
+  shows those as '(empty)' and '(none)', which would be taken as the text) }
+function RawValue(const V: Variant): string;
+begin
+  case VarType(V) of
+    varEmpty, varNull: Result := '';
+    varBoolean: Result := BoolText(V);
+  else
+    Result := VarToStr(V);
+  end;
+end;
+
 { what a number of an option means }
 function NoteOf(const Name, Text: string): string;
 var
@@ -625,6 +637,7 @@ var
   N, Problem, Was, Now: string;
   Kind: TTypeKind;
   Old, V: Variant;
+  U: TJson;
 begin
   if not ProjectOptionOf(Input, P, O, N, Kind, Old, Problem) or
     not NewValue(N, ArgIde(Input, 'value'), Kind, Old, V, Problem) then
@@ -648,6 +661,16 @@ begin
   begin
     Res.Fail(IdeToUtf8(Format('The IDE kept %s = %s.', [N, Now])));
     Exit;
+  end;
+  { the call that puts the value back, for Changes }
+  U := TJson.NewObject;
+  try
+    U.PutStr('project', IdeToUtf8(P.FileName));
+    U.PutStr('name', IdeToUtf8(N));
+    U.PutStr('value', IdeToUtf8(RawValue(Old)));
+    Context.AddUndo(Name, U);
+  finally
+    U.Free;
   end;
   Res.Ok(IdeToUtf8(Format('%s of %s is now %s (it was %s). D6 Studio writes the project''s options at once; ' +
     'Delphi 6 when the project is saved (File | Save All).', [N, ExtractFileName(P.FileName), Now, Was])), 'set');

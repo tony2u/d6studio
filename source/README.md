@@ -341,9 +341,12 @@ IDE, area by area: what is new and what works better.
   debugs their programs with the IDE's debugger. It asks you before every change, build and run. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
   OpenAI-compatible endpoint, with your API key where the service needs one (Settings in its
-  window). Its list of providers and models - with their context windows and prices - is a file
-  you can edit (Settings, *Edit the list...*), to add models or OpenAI-compatible services.
-- **Git** (View 鈻?Git, View 鈻?Git History): the changes of the active project's repository in a
+  window); with Ollama or LM Studio the model runs on your own computer, and your code stays there. Its list of providers and models - with their context windows and prices - is a file
+  you can edit (Settings, *Edit the list...*), to add models or OpenAI-compatible services. Type `/` for its
+  commands - built in, or Markdown files of your own in the project's `.d7ai\commands` -, `@` to send a file
+  with the message; its Ask mode only reads and plans; the code editor's menu has an *AI Assistant* submenu
+  and the Messages view's *Fix with AI Assistant*.
+- **Git** (View ▸ Git, View ▸ Git History): the changes of the active project's repository in a
   dockable view - stage, commit, discard, branches, fetch, pull, push, stashes -, the history,
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It
   runs Git for Windows' `git.exe`.
