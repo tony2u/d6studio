@@ -33,6 +33,7 @@ type
     btnEvaluate: TButton;
     btnModify: TButton;
     btnClose: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aEvaluateExecute(Sender: TObject);
     procedure aModifyExecute(Sender: TObject);

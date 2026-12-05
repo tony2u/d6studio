@@ -144,8 +144,8 @@ object AttachDlg: TAttachDlg
       Width = 700
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object RefreshButton: TButton
       Left = 12
@@ -181,8 +181,8 @@ object AttachDlg: TAttachDlg
       Top = 13
       Width = 88
       Height = 26
-      Action = aHelp
       Anchors = [akTop, akRight]
+      Caption = '&Help'
       TabOrder = 3
     end
   end
@@ -204,10 +204,6 @@ object AttachDlg: TAttachDlg
         'Finds the computers of the network that run D6 Studio Remote Deb' +
         'ugger'
       OnExecute = aFindExecute
-    end
-    object aHelp: TAction
-      Caption = '&Help'
-      OnExecute = aHelpExecute
     end
   end
   object ProcessIcons: TImageList

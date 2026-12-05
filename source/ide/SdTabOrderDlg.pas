@@ -33,6 +33,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aMoveExecute(Sender: TObject);
     procedure aMoveUpdate(Sender: TObject);

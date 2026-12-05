@@ -234,11 +234,11 @@ object CompileDlg: TCompileDlg
       Top = 0
       Width = 392
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnAction: TButton
-      Left = 292
+      Left = 196
       Top = 13
       Width = 88
       Height = 26
@@ -248,6 +248,14 @@ object CompileDlg: TCompileDlg
       Default = True
       TabOrder = 0
       OnClick = btnActionClick
+    end
+    object btnHelp: TButton
+      Left = 292
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 1
     end
   end
 end

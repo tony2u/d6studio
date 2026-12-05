@@ -169,7 +169,6 @@ type
     procedure aStashPopUpdate(Sender: TObject);
     procedure TopBarResize(Sender: TObject);
     procedure EmptyPanelResize(Sender: TObject);
-    procedure MessageMemoChange(Sender: TObject);
     procedure MessageMemoKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure AmendBoxClick(Sender: TObject);
     procedure ChangesListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
@@ -956,12 +955,6 @@ begin
   if (Task.Error <> '') or not AmendBox.Checked or (Trim(MessageMemo.Text) <> '') then Exit;
   FAmendText := Utf8ToIde(NormalizeNewLines(Task.Info, #13#10));
   MessageMemo.Text := FAmendText;
-end;
-
-procedure TGitChangesView.MessageMemoChange(Sender: TObject);
-begin
-  { the hint text of an empty box comes and goes }
-  MessageMemo.Invalidate;
 end;
 
 procedure TGitChangesView.MessageMemoKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);

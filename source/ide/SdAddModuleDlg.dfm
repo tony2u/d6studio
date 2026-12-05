@@ -55,11 +55,11 @@ object AddModuleDlg: TAddModuleDlg
       Top = 0
       Width = 408
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 212
+      Left = 116
       Top = 13
       Width = 88
       Height = 26
@@ -69,7 +69,7 @@ object AddModuleDlg: TAddModuleDlg
       TabOrder = 0
     end
     object CancelButton: TButton
-      Left = 308
+      Left = 212
       Top = 13
       Width = 88
       Height = 26
@@ -77,6 +77,14 @@ object AddModuleDlg: TAddModuleDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 308
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

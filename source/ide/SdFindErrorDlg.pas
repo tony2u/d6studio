@@ -27,6 +27,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
   public
     class function Execute(AOwner: TComponent; var Address: string): Boolean;

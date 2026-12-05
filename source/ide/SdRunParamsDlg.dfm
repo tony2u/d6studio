@@ -336,11 +336,11 @@ object RunParamsDlg: TRunParamsDlg
       Top = 0
       Width = 539
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object LoadProcButton: TButton
-      Left = 247
+      Left = 151
       Top = 13
       Width = 88
       Height = 26
@@ -348,7 +348,7 @@ object RunParamsDlg: TRunParamsDlg
       TabOrder = 0
     end
     object OKButton: TButton
-      Left = 343
+      Left = 247
       Top = 13
       Width = 88
       Height = 26
@@ -358,7 +358,7 @@ object RunParamsDlg: TRunParamsDlg
       TabOrder = 1
     end
     object CancelButton: TButton
-      Left = 439
+      Left = 343
       Top = 13
       Width = 88
       Height = 26
@@ -366,6 +366,14 @@ object RunParamsDlg: TRunParamsDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 2
+    end
+    object HelpButton: TButton
+      Left = 439
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 3
     end
   end
   object Actions: TActionList

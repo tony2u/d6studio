@@ -25,7 +25,7 @@ unit SdTests;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, SdCodeInsight, SdDbgTD32, SdDbgModules;
+  Windows, Messages, SysUtils, Classes, SdCodeInsight, SdDbgTD32, SdDbgModules, SdProject;
 
 type
   TSdTestKind = (tkProject, tkUnit, tkClass, tkTest);
@@ -219,6 +219,9 @@ const
   TestFailureClasses = 'ETestFailure'#13#10'EStopTestsFailure';
   { the unit node of the tests the host registers that the sources do not show }
   RegisteredUnitName = '(registered)';
+  { a test host's compile that did not find DUnit's unit }
+  STestNeedsDUnit = 'The test project needs DUnit: its unit TestFramework is on neither the library path nor the ' +
+    'project''s search path';
 
 { the class Sym (a class of the browse model) derives from TestFramework's TTestCase }
 function IsTestCaseClass(Sym: TCIBrowseSym): Boolean;
@@ -228,11 +231,19 @@ function TestMethodLine(Nav: TCINavigation; const AClass, Method: string): Integ
 function TestStateText(S: TSdTestState): string;
 { the text of the test host's runner unit (the resource TestRunnerResource) }
 function TestRunnerSource: string;
-
+{ P is a DUnit test project: a program (no package or library) whose sources name TestFramework (FirstName: the
+  compiles' cache of the files' first names) }
+function IsTestProject(P: TSdProject; FirstName: TSdFirstNameFunc): Boolean;
+{ a failed test (tsFailed, tsError) in one line: 'Unit.TClass.Test: [EClass: ]message' }
+function TestFailureText(T: TSdTestNode): string;
+{ where a failed test failed - else where it is declared }
+procedure TestFailurePlace(T: TSdTestNode; out FileName: string; out Line: Integer);
+{ the compile of a test host failed because the compiler found no DUnit (STestNeedsDUnit) }
+function MissingDUnit(C: TSdCompiler): Boolean;
 implementation
 
 uses
-  Utf8Mode, SdEncoding, SdProject;
+  Utf8Mode, SdEncoding;
 
 const
   WM_TESTLINES = WM_USER + 1;
@@ -271,6 +282,44 @@ begin
   Result := RcDataText(TestRunnerResource);
 end;
 
+function IsTestProject(P: TSdProject; FirstName: TSdFirstNameFunc): Boolean;
+begin
+  Result := (P <> nil) and not P.IsPackage and not P.IsLibrary and (P.FirstUsedUnitBy(['TestFramework'], FirstName) >= 0);
+end;
+
+function TestFailureText(T: TSdTestNode): string;
+begin
+  Result := T.FullName + ': ';
+  if (T.State = tsError) and (T.ErrorClass <> '') then Result := Result + T.ErrorClass + ': ';
+  Result := Result + StringReplace(T.Message, #13#10, ' ', [rfReplaceAll]);
+end;
+
+procedure TestFailurePlace(T: TSdTestNode; out FileName: string; out Line: Integer);
+begin
+  if T.FailFile <> '' then
+  begin
+    FileName := T.FailFile;
+    Line := T.FailLine;
+  end
+  else
+  begin
+    FileName := T.FileName;
+    Line := T.Line;
+  end;
+end;
+
+function MissingDUnit(C: TSdCompiler): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to C.MessageCount - 1 do
+    if Pos('TESTFRAMEWORK.DCU', UpperCase(C.Messages[I].Text)) > 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
 function IsTestCaseClass(Sym: TCIBrowseSym): Boolean;
 begin
   Result := (Sym <> nil) and (Sym.Kind = ckClass) and not SameText(Sym.Name, 'TTestCase') and

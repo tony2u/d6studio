@@ -14,7 +14,8 @@ unit AiSelfTest;
   with Unit1 and its form) and runs every tool on it through the Open Tools API, the changes
   previewed and executed as an approved call would be - the project's build, its program run on its own
   and under the debugger, new units and a new project among them; then a whole turn of the agent loop
-  with a scripted backend (no network): a tool call, its result, the answer. Each check writes
+  with a scripted backend (no network): a tool call, its result, the answer; at the end the links to files in a chat
+  opened in the assistant's window, one clicked. Each check writes
   PASS or FAIL to the log, the last line is DONE. It starts from a timer, so that the menu
   command returns at once. A tool that raises is reported with the exception's class, message
   and code address (module and offset: the package's map, built with -Map, names the routine),
@@ -32,7 +33,7 @@ implementation
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, StdCtrls, ToolsAPI, AiJson, AiText, AiCore, AiAgent, AiClaude,
   AiOpenAI, AiIde, AiHost, AiPrompt, AiApproveDlg, AiSettingsDlg, AiChatWin, AiChats, AiRegex, AiChangesDlg, Menus,
-  Contnrs, AiCommands, AiProcess, AiStudioTools, AiImages;
+  Contnrs, AiCommands, AiProcess, AiStudioTools, AiImages, AiUI;
 
 type
   TSelfTest = class(TKitSelfTest)
@@ -58,6 +59,7 @@ type
     procedure TestFormChanges;
     procedure TestGitTools;
     procedure TestStudioTools;
+    procedure TestTranscriptLinks;
     { a tool called as Tool does, the call that undoes it in UndoTool / UndoInput ('' none) }
     function UndoableTool(const Name, InputJson: string; out UndoTool, UndoInput: string): Boolean;
     { the undoing call made, as Changes makes it }
@@ -373,6 +375,90 @@ begin
   TestFormChanges;
   TestGitTools;
   TestStudioTools;
+  TestTranscriptLinks;
+end;
+
+{ The transcript's links to files, in a chat opened in the assistant's window (written beside the scratch project,
+  not listed among the user's chats): a tool call's file at its line, the places its result lists - each once, a file
+  that is not there left out -, a file the answer names - one that is not there no link; then a click on the answer's
+  link, as the mouse makes it, shows the file at its line }
+procedure TSelfTest.TestTranscriptLinks;
+var
+  C: TAiConversation;
+  B: TAiBlock;
+  P: TAiCheckpoints;
+  H: TAiChatHeader;
+  F, Unit1, Lines, Detail: string;
+  V: TKitRichView;
+  I: Integer;
+  Pt: TPoint;
+  View: IOTAEditView;
+  Parts: TStringList;
+  Ok: Boolean;
+begin
+  Unit1 := FDir + 'Unit1.pas';
+  F := FDir + 'links-chat.json';
+  C := TAiConversation.Create;
+  P := TAiCheckpoints.Create;
+  try
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddText('Where is the form made?');
+    C.Add(TAiMessage.Create(arAssistant));
+    C.Last.AddText('Reading the unit.');
+    B := TAiBlock.Create(abToolCall);
+    B.Id := 'l1';
+    B.Name := 'read_file';
+    B.InputText := '{"path":"Unit1.pas","offset":2}';
+    B.Input := TJson.Parse(B.InputText);
+    C.Last.Add(B);
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddToolResult('l1', 'Unit1.pas(1): unit Unit1;'#10'Unit1.pas(3): interface'#10'Unit1.pas(1): again'#10 +
+      'NoSuch.pas(4): x', False).Summary := '4 lines';
+    C.Add(TAiMessage.Create(arAssistant));
+    C.Last.AddText('It is in `Unit1.pas(3)`, not in NoSuch.pas.');
+    H.Title := 'Links';
+    H.Project := '';
+    H.Provider := '';
+    H.Model := '';
+    H.Created := Now;
+    H.AskMode := False;
+    WriteChat(F, H, C, P, Now);
+  finally
+    P.Free;
+    C.Free;
+  end;
+  ShowChatWindow;
+  AiChatWindow.OpenChat(F);
+  DeleteFile(F);
+  V := AiChatWindow.Transcript;
+  { each link's file and line: Unit1.pas at 2 (the call), 1 and 3 (the result), 3 (the answer) }
+  Lines := '';
+  Detail := '';
+  Ok := V.LinkCount = 4;
+  Parts := TStringList.Create;
+  try
+    for I := 0 to V.LinkCount - 1 do
+    begin
+      KitSplitFields(V.Links[I].Target, #9, Parts);
+      Detail := Detail + V.Links[I].Target + ' | ';
+      if (Parts.Count <> 3) or not SameText(Parts[0], Unit1) then Ok := False
+      else Lines := Lines + Parts[1] + ' ';
+    end;
+  finally
+    Parts.Free;
+  end;
+  CheckD(Ok and (Lines = '2 1 3 3 '), 'transcript: the links to files', Detail);
+  if V.LinkCount = 0 then Exit;
+  { a click in the middle of the answer's link, its first character's line }
+  I := V.LinkCount - 1;
+  Pt := Point(0, 0);
+  V.Perform(EM_POSFROMCHAR, Integer(@Pt), V.Links[I].Start + 1);
+  V.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(Pt.X + 2, Pt.Y + 3));
+  V.Perform(WM_LBUTTONUP, 0, MakeLParam(Pt.X + 2, Pt.Y + 3));
+  View := TopView;
+  CheckD((View <> nil) and SameText(View.Buffer.FileName, Unit1) and (View.CursorPos.Line = 3),
+    'transcript: a link clicked shows its file at its line',
+    Format('(%d,%d) ', [Pt.X, Pt.Y]) + Detail);
 end;
 
 { the assistant's window, whose picture the test takes with the dialogs' }

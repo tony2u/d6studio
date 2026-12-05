@@ -115,6 +115,9 @@ function NewChatFile: string;
 { the chat written to FileName, and its line in the list }
 procedure SaveChat(const FileName: string; const Header: TAiChatHeader; Conversation: TAiConversation;
   Checkpoints: TAiCheckpoints);
+{ the chat's file alone, as SaveChat writes it, written Updated: not in the list }
+procedure WriteChat(const FileName: string; const Header: TAiChatHeader; Conversation: TAiConversation;
+  Checkpoints: TAiCheckpoints; Updated: TDateTime);
 { the chat of FileName read into Conversation and Checkpoints (both emptied first) }
 procedure LoadChat(const FileName: string; out Header: TAiChatHeader; Conversation: TAiConversation;
   Checkpoints: TAiCheckpoints);
@@ -651,29 +654,13 @@ end;
 procedure SaveChat(const FileName: string; const Header: TAiChatHeader; Conversation: TAiConversation;
   Checkpoints: TAiCheckpoints);
 var
-  J, Chats, E: TJson;
+  Chats, E: TJson;
   Updated: TDateTime;
   I: Integer;
   Name: string;
 begin
   Updated := Now;
-  J := TJson.NewObject;
-  try
-    J.PutInt('format', ChatFormat);
-    J.PutStr('title', Header.Title);
-    J.PutStr('project', IdeToUtf8(Header.Project));
-    J.PutStr('provider', Header.Provider);
-    J.PutStr('model', Header.Model);
-    J.PutStr('created', DateText(Header.Created));
-    if Header.AskMode then J.PutBool('askMode', True);
-    J.PutStr('updated', DateText(Updated));
-    J.Put('messages', ConversationToJson(Conversation));
-    Checkpoints.WriteTo(J);
-    ForceDirectories(ExtractFilePath(FileName));
-    WriteFileBytes(FileName, J.ToJson);
-  finally
-    J.Free;
-  end;
+  WriteChat(FileName, Header, Conversation, Checkpoints, Updated);
   { its line in the list, the newest first }
   Name := ExtractFileName(FileName);
   Chats := ReadIndex;
@@ -697,6 +684,30 @@ begin
     WriteIndex(Chats);
   finally
     Chats.Free;
+  end;
+end;
+
+procedure WriteChat(const FileName: string; const Header: TAiChatHeader; Conversation: TAiConversation;
+  Checkpoints: TAiCheckpoints; Updated: TDateTime);
+var
+  J: TJson;
+begin
+  J := TJson.NewObject;
+  try
+    J.PutInt('format', ChatFormat);
+    J.PutStr('title', Header.Title);
+    J.PutStr('project', IdeToUtf8(Header.Project));
+    J.PutStr('provider', Header.Provider);
+    J.PutStr('model', Header.Model);
+    J.PutStr('created', DateText(Header.Created));
+    if Header.AskMode then J.PutBool('askMode', True);
+    J.PutStr('updated', DateText(Updated));
+    J.Put('messages', ConversationToJson(Conversation));
+    Checkpoints.WriteTo(J);
+    ForceDirectories(ExtractFilePath(FileName));
+    WriteFileBytes(FileName, J.ToJson);
+  finally
+    J.Free;
   end;
 end;
 

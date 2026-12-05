@@ -81,11 +81,11 @@ object RefactorListDlg: TRefactorListDlg
       Top = 0
       Width = 560
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
-      Left = 364
+      Left = 268
       Top = 13
       Width = 88
       Height = 26
@@ -95,7 +95,7 @@ object RefactorListDlg: TRefactorListDlg
       OnClick = btnOKClick
     end
     object btnCancel: TButton
-      Left = 460
+      Left = 364
       Top = 13
       Width = 88
       Height = 26
@@ -103,6 +103,14 @@ object RefactorListDlg: TRefactorListDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object btnHelp: TButton
+      Left = 460
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

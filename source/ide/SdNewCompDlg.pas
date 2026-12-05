@@ -49,6 +49,7 @@ type
     btnInstall: TButton;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aBrowseUnitExecute(Sender: TObject);
     procedure aSearchPathExecute(Sender: TObject);

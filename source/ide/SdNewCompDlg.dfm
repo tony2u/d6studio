@@ -151,11 +151,11 @@ object NewCompDlg: TNewCompDlg
       Top = 0
       Width = 414
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnInstall: TButton
-      Left = 122
+      Left = 26
       Top = 13
       Width = 88
       Height = 26
@@ -163,7 +163,7 @@ object NewCompDlg: TNewCompDlg
       TabOrder = 0
     end
     object btnOK: TButton
-      Left = 218
+      Left = 122
       Top = 13
       Width = 88
       Height = 26
@@ -172,7 +172,7 @@ object NewCompDlg: TNewCompDlg
       TabOrder = 1
     end
     object btnCancel: TButton
-      Left = 314
+      Left = 218
       Top = 13
       Width = 88
       Height = 26
@@ -180,6 +180,14 @@ object NewCompDlg: TNewCompDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 2
+    end
+    object btnHelp: TButton
+      Left = 314
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 3
     end
   end
 end

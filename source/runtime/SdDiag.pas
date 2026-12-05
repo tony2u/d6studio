@@ -29,6 +29,8 @@ unit SdDiag;
   - The symbol table of a program (SymSectionName): its routines and lines, which D6 Studio makes
     from the build's detailed map (TTD32Info.SymbolTable) and adds to the program as a section of its
     own (AddProgramSection); ModuleSymbol names an address with it.
+  - A loaded module's imports: RedirectImport points its calls of a routine of another module
+    elsewhere.
   - The system: WindowsDescription, FileVersionOf, MonitorsDescription. }
 
 interface
@@ -213,6 +215,10 @@ function SymbolProcStart(Module: HMODULE; Addr: Cardinal; out Start: Cardinal): 
   line "Controls.TControl.Click + $6A"; '' when the module has no table or Addr no routine. AfterCall: Addr is
   a return address - the call before it is named }
 function ModuleSymbol(Module: HMODULE; Addr: Cardinal; AfterCall: Boolean): string;
+
+{ Module's imports of Target made calls of Replacement: the number of its import slots changed (0 when
+  Module is 0, Target nil or Module does not import it) }
+function RedirectImport(Module: HMODULE; Target, Replacement: Pointer): Integer;
 
 { "Windows 11 25H2 (build 26200.7171), x64": the real version (no manifest's compatibility
   answer), Windows 11 being 10.0 from build 22000 on, and the machine Windows runs on }
@@ -850,6 +856,53 @@ var
 begin
   Start := 0;
   Result := OwnCodeRegion(Addr, Base, Region) and SymbolProcStart(Base, Addr, Start);
+end;
+
+{ ---------------------------------------------------------------- a module's imports }
+
+type
+  PImportDescriptor = ^TImportDescriptor;
+  TImportDescriptor = packed record
+    OriginalFirstThunk: DWORD;
+    TimeDateStamp: DWORD;
+    ForwarderChain: DWORD;
+    Name: DWORD;
+    FirstThunk: DWORD;
+  end;
+
+function RedirectImport(Module: HMODULE; Target, Replacement: Pointer): Integer;
+var
+  Nt: PImageNtHeaders;
+  Dir: TImageDataDirectory;
+  Desc: PImportDescriptor;
+  Slot: ^Pointer;
+  Old: DWORD;
+begin
+  Result := 0;
+  if (Module = 0) or (Target = nil) or (PImageDosHeader(Module).e_magic <> IMAGE_DOS_SIGNATURE) then Exit;
+  Nt := PImageNtHeaders(ModuleNtHeaders(Module));
+  if Nt.Signature <> IMAGE_NT_SIGNATURE then Exit;
+  Dir := Nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+  if Dir.VirtualAddress = 0 then Exit;
+  Desc := PImportDescriptor(Cardinal(Module) + Dir.VirtualAddress);
+  while Desc.Name <> 0 do
+  begin
+    if Desc.FirstThunk <> 0 then
+    begin
+      Slot := Pointer(Cardinal(Module) + Desc.FirstThunk);
+      while Slot^ <> nil do
+      begin
+        if (Slot^ = Target) and VirtualProtect(Slot, SizeOf(Pointer), PAGE_READWRITE, Old) then
+        begin
+          Slot^ := Replacement;
+          VirtualProtect(Slot, SizeOf(Pointer), Old, Old);
+          Inc(Result);
+        end;
+        Inc(Slot);
+      end;
+    end;
+    Inc(Desc);
+  end;
 end;
 
 { ---------------------------------------------------------------- the symbol table }

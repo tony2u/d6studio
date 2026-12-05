@@ -4,7 +4,7 @@ object TodoFilterDlg: TTodoFilterDlg
   BorderStyle = bsDialog
   Caption = 'Filter To-Do List'
   ClientHeight = 361
-  ClientWidth = 320
+  ClientWidth = 404
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -27,7 +27,7 @@ object TodoFilterDlg: TTodoFilterDlg
   object CheckList: TCheckListBox
     Left = 12
     Top = 30
-    Width = 296
+    Width = 380
     Height = 268
     ItemHeight = 13
     Sorted = True
@@ -45,7 +45,7 @@ object TodoFilterDlg: TTodoFilterDlg
   object pnlFooter: TPanel
     Left = 0
     Top = 310
-    Width = 320
+    Width = 404
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
@@ -53,10 +53,10 @@ object TodoFilterDlg: TTodoFilterDlg
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 320
+      Width = 404
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnShowAll: TButton
       Left = 12
@@ -67,7 +67,7 @@ object TodoFilterDlg: TTodoFilterDlg
       TabOrder = 0
     end
     object btnOK: TButton
-      Left = 124
+      Left = 112
       Top = 13
       Width = 88
       Height = 26
@@ -77,7 +77,7 @@ object TodoFilterDlg: TTodoFilterDlg
       TabOrder = 1
     end
     object btnCancel: TButton
-      Left = 220
+      Left = 208
       Top = 13
       Width = 88
       Height = 26
@@ -85,6 +85,14 @@ object TodoFilterDlg: TTodoFilterDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 2
+    end
+    object btnHelp: TButton
+      Left = 304
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 3
     end
   end
 end

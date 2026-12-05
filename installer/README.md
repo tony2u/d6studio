@@ -31,7 +31,7 @@ Setup finds Delphi 6 through `RootDir` of its registry key. For a test, it also 
 For example:
 
 ```powershell
-.\dist\D6Studio-1.6.5.1-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
+.\dist\D6Studio-1.6.6.1-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART `
   /Delphi=C:\build\sandbox-164\D6 /SystemFolder=C:\build\sandbox-164\System /WinHelp=no
 ```
 

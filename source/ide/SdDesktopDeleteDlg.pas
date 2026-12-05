@@ -28,6 +28,7 @@ type
     lnFooter: TShape;
     btnDelete: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aDeleteExecute(Sender: TObject);
     procedure aDeleteUpdate(Sender: TObject);

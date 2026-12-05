@@ -50,6 +50,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelBtn: TButton;
+    HelpBtn: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aAddPageExecute(Sender: TObject);
     procedure aDeletePageExecute(Sender: TObject);

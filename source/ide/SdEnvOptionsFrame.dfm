@@ -52,7 +52,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object Repository: TGroupBox
         Left = 9
-        Top = 350
+        Top = 319
         Width = 620
         Height = 54
         Caption = ' Shared repository '
@@ -84,7 +84,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object gbUpdates: TGroupBox
         Left = 9
-        Top = 260
+        Top = 243
         Width = 220
         Height = 70
         Caption = ' Updates '
@@ -112,14 +112,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 173
         Width = 220
-        Height = 81
+        Height = 64
         Caption = ' Docking '
         TabOrder = 2
         object DockHint: TLabel
           Left = 9
           Top = 40
           Width = 202
-          Height = 31
+          Height = 16
           AutoSize = False
           Transparent = True
           WordWrap = True
@@ -158,7 +158,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Height = 22
           Caption = 'Show &compiler progress'
           TabOrder = 0
-          OnClick = ShowProgressClick
+          OnClick = SubOptionsClick
         end
         object cbAutoCloseProgress: TCheckBox
           Left = 28
@@ -212,7 +212,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 243
         Top = 173
         Width = 386
-        Height = 171
+        Height = 140
         Caption = ' User interface '
         TabOrder = 5
         object lblUIFont: TLabel
@@ -238,14 +238,6 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Height = 15
           Caption = 'Zoom ke&y:'
           FocusControl = cbZoomKey
-        end
-        object lblDialogBackground: TLabel
-          Left = 9
-          Top = 116
-          Width = 45
-          Height = 15
-          Caption = 'Dialo&gs:'
-          FocusControl = cbDialogBackground
         end
         object cbUIFont: TComboBox
           Left = 92
@@ -297,28 +289,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
           ItemHeight = 0
           TabOrder = 4
         end
-        object cbDialogBackground: TComboBox
-          Left = 92
-          Top = 113
-          Width = 285
-          Height = 23
-          Hint = 'The background of the dialogs; the band of their buttons stays gray'
-          Style = csDropDownList
-          ItemHeight = 0
-          TabOrder = 5
-          OnDropDown = WideListDropDown
-          Items.Strings = (
-            'White (the system'#39's window color)'
-            'Gray (the system'#39's button face)')
-        end
         object cbTitleBarDesktops: TCheckBox
           Left = 9
-          Top = 141
+          Top = 110
           Width = 368
           Height = 22
           Hint = 'The box of the current desktop on the main window'#39's title bar, left of the minimize button; off: the Desktops button at the tool bar row'#39's right end (View | Desktops has the same commands)'
           Caption = 'Show desktops on the &title bar'
-          TabOrder = 6
+          TabOrder = 5
         end
       end
     end
@@ -348,6 +326,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           TabStop = False
           Caption = 'Show designer h&ints'
           TabOrder = 1
+          OnClick = SubOptionsClick
         end
         object cbShowExtendedControlHints: TCheckBox
           Left = 28
@@ -366,6 +345,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           TabStop = False
           Caption = 'Show form p&ositioner'
           TabOrder = 3
+          OnClick = SubOptionsClick
         end
         object cbPositionerSnap: TCheckBox
           Left = 28
@@ -547,6 +527,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Height = 22
           Caption = 'Use snap &lines'
           TabOrder = 0
+          OnClick = SubOptionsClick
         end
         object cbSnapText: TCheckBox
           Left = 28

@@ -28,6 +28,7 @@ type
     lnFooter: TShape;
     bOk: TButton;
     bCancel: TButton;
+    bHelp: TButton;
     procedure FormCreate(Sender: TObject);
   public
     class function Execute(AOwner: TComponent; const ACaption: string; var Name, Value: string): Boolean;

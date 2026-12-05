@@ -83,11 +83,11 @@ object CompTemplateDlg: TCompTemplateDlg
       Top = 0
       Width = 335
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 139
+      Left = 43
       Top = 13
       Width = 88
       Height = 26
@@ -97,7 +97,7 @@ object CompTemplateDlg: TCompTemplateDlg
       OnClick = OKButtonClick
     end
     object CancelButton: TButton
-      Left = 235
+      Left = 139
       Top = 13
       Width = 88
       Height = 26
@@ -105,6 +105,14 @@ object CompTemplateDlg: TCompTemplateDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 235
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

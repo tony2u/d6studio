@@ -44,6 +44,7 @@ type
     SetupBtn: TButton;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure SetupBtnClick(Sender: TObject);
   public

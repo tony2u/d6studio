@@ -1,0 +1,985 @@
+{**********************************************************}
+{                                                          }
+{     D6 Studio                                            }
+{                                                          }
+{     Copyright (c) 2026 iznoguuud                         }
+{     Licensed under the MIT License: see LICENSE.txt      }
+{                                                          }
+{**********************************************************}
+
+unit SdBuildRun;
+
+{ A compile of a project as D6 Studio makes it - the IDE's and d6build.exe's, one code for both.
+
+  TSdBuilder lives as long as the program that compiles: the compiler driver, the scratch build (the
+  copies a compile gives the compiler) and what the compiles learnt of the source files. TSdBuildJob is
+  one compile of one project: the compiler and the build configuration (Start), the program's manifest,
+  .res and .cfg (PrepareFiles), the compile itself - the resource scripts, the sources as the compiler
+  must read them, the program's header and symbol table after the linker (Compile) - and its end
+  (Finish). What lies between these steps is the caller's: the IDE takes an installed package out,
+  saves, tells the experts, raises the build number.
+
+  TSdBuildHost is what a compile takes from the program that runs it. The base class holds nothing:
+  every source is its file, the compiler runs as it is (d6build.exe). The IDE's gives the texts of its
+  editor, the forms of its designer and its unsaved resources, and runs the compiler with its
+  progress. }
+
+interface
+
+uses
+  Classes, SdEncoding, SdCodeInsight, SdProject;
+
+type
+  TSdBuildJob = class;
+
+  TSdBuildHost = class
+  public
+    { the files the host holds a text of (its editor's), in its order }
+    procedure HeldFiles(Files: TStrings); virtual;
+    { the host holds FileName's text: the methods below give it }
+    function Holds(const FileName: string): Boolean; virtual;
+    { a held file's text, in its encoding E }
+    function HeldText(const FileName: string; out E: TSdEncoding): string; virtual;
+    function HeldEncoding(const FileName: string): TSdEncoding; virtual;
+    { a held file has changes that are not saved }
+    function HeldModified(const FileName: string): Boolean; virtual;
+    { a held file's bytes as a save writes them }
+    function HeldBytes(const FileName: string): string; virtual;
+    { a held unit's form as the designer has it ('' the file's) }
+    function HeldForm(const FileName: string): string; virtual;
+    { the .res of ProjectFile with the host's unsaved resources ('' none; what could not be taken: a
+      line of Warnings) }
+    function UnsavedRes(const ProjectFile: string; Warnings: TStrings): string; virtual;
+    { runs the compiler of Job (TSdCompiler.Run's arguments); True: it succeeded }
+    function RunCompiler(Job: TSdBuildJob; const Dcc, Args, WorkDir: string): Boolean; virtual;
+    { work that takes a while begins (On) or ends }
+    procedure Busy(On: Boolean); virtual;
+    { a line about the compile that arises while it is under way, before the compiler's messages }
+    procedure Note(const Line: string); virtual;
+  end;
+
+  TSdBuilder = class
+  private
+    FHost: TSdBuildHost;
+    FCompiler: TSdCompiler;
+    FScratch: TSdScratchBuild;
+    FCache: TSdCompileCache;
+  public
+    { Host: what the compiles take from the program (the builder does not own it) }
+    constructor Create(Host: TSdBuildHost);
+    destructor Destroy; override;
+    { the text of a file as the host has it, in its encoding E: the held one, else the file's as the
+      editor would open it }
+    function SourceAndEncoding(const FileName: string; out E: TSdEncoding): string;
+    function SourceOf(const FileName: string): string;
+    function SourceEncoding(const FileName: string): TSdEncoding;
+    { TSdFirstNameFunc: the first of Names the file's text names (a held text's, else the file's -
+      remembered while the file does not change) }
+    function FirstNameOf(const FileName: string; const Names: array of string): Integer;
+    { TSdUnsavedFunc: a held file's bytes when it has unsaved changes }
+    function UnsavedFileBytes(const FileName: string; out Bytes: string): Boolean;
+    { a file that dcc32 reads when it compiles P: the project source, its units and the units in the
+      folders where it looks for them }
+    function CompilerReads(P: TSdProject; const FileName: string): Boolean;
+    property Host: TSdBuildHost read FHost;
+    property Compiler: TSdCompiler read FCompiler;
+    property Scratch: TSdScratchBuild read FScratch;
+    property Cache: TSdCompileCache read FCache;
+  end;
+
+  TSdBuildJob = class
+  private
+    FBuilder: TSdBuilder;
+    FProject: TSdProject;
+    FNotes: TStringList;
+    FDcc: string;
+    FWin64, FUtf8, FUtf8Dcc: Boolean;
+    FConfigText: string;
+    FQuietLines: Integer;
+    FUnitDir: string;
+    FStarted: Boolean;
+    function CompileTarget(Warnings: TStrings; const Options: string; out HighText: Boolean): string;
+  public
+    Build: Boolean;            // every unit compiled (-B); Start may set it
+    ForDebug: Boolean;         // with the debug information Run needs
+    SyntaxOnly: Boolean;       // Syntax Check: no program
+    ForRun: Boolean;           // before Run
+    Quiet: Boolean;            // no position reports from the compiler (-Q)
+    { a test host: the project's program with the Test Explorer's runner as its main block, into the folder
+      HostDir as HostExe ('' the program itself) }
+    HostDir, HostExe: string;
+    constructor Create(Builder: TSdBuilder; P: TSdProject);
+    destructor Destroy; override;
+    { the compiler and the build configuration - a configuration whose unit folder holds another one's
+      units makes the compile a build. False when it cannot start: Error says why (a message line, no
+      kind), Status in a few words }
+    function Start(out Error, Status: string): Boolean;
+    { the program's manifest and .res, the .cfg - each problem a line of Notes }
+    procedure PrepareFiles;
+    { the compile: its messages are the compiler's (TSdCompiler.Messages), with the real file names }
+    function Compile: Boolean;
+    { the compile ended (also when it raised): the scratch build's folder put away; the units are the
+      build configuration's when it Succeeded }
+    procedure Finish(Succeeded: Boolean);
+    property Builder: TSdBuilder read FBuilder;
+    property Project: TSdProject read FProject;
+    { the lines that go before the compiler's messages, in order: the configuration, the .cfg, the
+      .res, the manifest, Target Windows (the caller may add its own) }
+    property Notes: TStringList read FNotes;
+    { how many of Notes alone do not bring the messages forward (the configuration's line) }
+    property QuietLines: Integer read FQuietLines;
+    property Dcc: string read FDcc;
+    property Win64: Boolean read FWin64;
+    { ' (<configuration>)' for the texts of the compile, '' without configurations of its own }
+    property ConfigText: string read FConfigText;
+    property UnitDir: string read FUnitDir;
+  end;
+
+{ the folder of P and the folders of its search path }
+procedure ProjectDirs(P: TSdProject; Dirs: TStrings);
+{ the program a test host of P is built as: a folder of its own under D6 Studio's local data }
+function TestHostExe(P: TSdProject): string;
+{ where the sources of P's units are looked for (code insight, the debugger): P's folders (nil: none), Delphi's
+  sources, Environment Options | Library's browsing path (sources) and library path }
+procedure SourceSearchDirs(P: TSdProject; Dirs: TStrings);
+{ code insight set for P (nil: no project): its conditional defines - the code they make active is the code read -,
+  SourceSearchDirs and its units' files; each set only when it differs (a change makes code insight resolve the
+  units' names again) }
+procedure ConfigureCodeInsight(CI: TCodeInsight; P: TSdProject);
+{ where the debugger looks for the sources of P's program (Dirs cleared first): SourceSearchDirs, the folders of P's
+  units, its Debug source path, Library | Browsing path, Debugger Options | Debug Symbols Search Path (P nil: the
+  last two) }
+procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);
+{ starts Exe with Params in WorkDir and the environment block Env, without a console window when Hidden; False when
+  it cannot start (GetLastError says why); Process: its handle, the caller's to close }
+function StartProgramWith(const Exe, Params, WorkDir, Env: string; Hidden: Boolean; out Process: THandle): Boolean;
+
+implementation
+
+uses
+  Windows, SysUtils, SdHash, SdFileNames, SdSettings, SdDelphiDir, SdEnvOptions, SdDebuggerOptions, SdFormSrc, SdDfmConvert,
+  SdBuildConfigs, SdTests;
+
+const
+  { the units that link a manifest of their own (the first one found counts), and what it declares
+    besides as invoker }
+  ManifestUnits: array[0..2] of string = ('ModernManUtf8', 'ModernMan', 'XPMan');
+  ManifestUnitDpi: array[0..2] of TSdDpiAwareness = (daPerMonitorV2, daPerMonitorV2, daUnaware);
+  ManifestUnitUtf8: array[0..2] of Boolean = (True, False, False);
+
+procedure ProjectDirs(P: TSdProject; Dirs: TStrings);
+begin
+  Dirs.Add(ExcludeTrailingPathDelimiter(P.Dir));
+  AddPathList(Dirs, P.SearchPathList, P.Dir);
+end;
+
+function TestHostExe(P: TSdProject): string;
+begin
+  Result := LocalDataDir('TestHosts') + DataFolderName(P.FileName) + '\' + ExtractFileName(P.ExeName);
+end;
+
+procedure SourceSearchDirs(P: TSdProject; Dirs: TStrings);
+var
+  Src: string;
+begin
+  if P <> nil then ProjectDirs(P, Dirs);
+  Src := DelphiRoot + 'Source\';
+  Dirs.Add(Src + 'Rtl\Sys');
+  Dirs.Add(Src + 'Rtl\Win');
+  Dirs.Add(Src + 'Rtl\Common');
+  Dirs.Add(Src + 'Vcl');
+  Dirs.Add(Src + 'Internet');
+  Dirs.Add(Src + 'Xml');
+  Dirs.Add(Src + 'Samples');
+  Dirs.Add(Src + 'ToolsAPI');
+  Dirs.Add(Src + 'Property Editors');
+  Dirs.Add(Src + 'Extras\Jpeg');
+  Dirs.Add(Src + 'Extras\ShellControls');
+  AddPathList(Dirs, EnvOptions.BrowsingPath);
+  AddPathList(Dirs, EnvOptions.LibraryPath);
+end;
+
+procedure ConfigureCodeInsight(CI: TCodeInsight; P: TSdProject);
+var
+  I: Integer;
+  Defines: string;
+  Dirs, Files: TStringList;
+begin
+  if P <> nil then Defines := P.Conditionals else Defines := '';
+  if CI.Defines.Text <> Defines then CI.Defines.Text := Defines;
+  Dirs := TStringList.Create;
+  Files := TStringList.Create;
+  try
+    SourceSearchDirs(P, Dirs);
+    if P <> nil then
+      for I := 0 to P.UnitCount - 1 do Files.Add(P.Units[I].Name + '=' + P.Units[I].FileName);
+    if not CI.SearchPath.Equals(Dirs) then CI.SearchPath.Assign(Dirs);
+    if not CI.UnitFiles.Equals(Files) then CI.UnitFiles.Assign(Files);
+  finally
+    Files.Free;
+    Dirs.Free;
+  end;
+end;
+
+procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);
+var
+  I: Integer;
+begin
+  Dirs.Clear;
+  if P <> nil then
+  begin
+    SourceSearchDirs(P, Dirs);             // the project's folder first
+    { units compiled from unsaved text name scratch files that are gone: the debugger finds them by name
+      (TSdScratchBuild) }
+    for I := 0 to P.UnitCount - 1 do
+      if Dirs.IndexOf(ExcludeTrailingPathDelimiter(ExtractFilePath(P.Units[I].FileName))) < 0 then
+        Dirs.Add(ExcludeTrailingPathDelimiter(ExtractFilePath(P.Units[I].FileName)));
+    AddPathList(Dirs, P.OptStr('Directories', 'DebugSourceDirs', ''));
+  end;
+  AddPathList(Dirs, EnvOptions.BrowsingPath);
+  AddPathList(Dirs, DebuggerOptions.SymbolPath);
+end;
+
+function StartProgramWith(const Exe, Params, WorkDir, Env: string; Hidden: Boolean; out Process: THandle): Boolean;
+var
+  SI: TStartupInfo;
+  PI: TProcessInformation;
+  Cmd: string;
+  Flags: DWORD;
+begin
+  Process := 0;
+  FillChar(SI, SizeOf(SI), 0);
+  SI.cb := SizeOf(SI);
+  Cmd := '"' + Exe + '" ' + Params;
+  UniqueString(Cmd);
+  if Hidden then Flags := CREATE_NO_WINDOW else Flags := 0;
+  Result := CreateProcess(nil, PChar(Cmd), nil, nil, False, Flags, PChar(Env), PChar(WorkDir), SI, PI);
+  if Result then
+  begin
+    CloseHandle(PI.hThread);
+    Process := PI.hProcess;
+  end;
+end;
+{ ---------------------------------------------------------------- TSdBuildHost }
+
+procedure TSdBuildHost.HeldFiles(Files: TStrings);
+begin
+end;
+
+function TSdBuildHost.Holds(const FileName: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSdBuildHost.HeldText(const FileName: string; out E: TSdEncoding): string;
+begin
+  E := SystemEncoding;
+  Result := '';
+end;
+
+function TSdBuildHost.HeldEncoding(const FileName: string): TSdEncoding;
+begin
+  Result := SystemEncoding;
+end;
+
+function TSdBuildHost.HeldModified(const FileName: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSdBuildHost.HeldBytes(const FileName: string): string;
+begin
+  Result := '';
+end;
+
+function TSdBuildHost.HeldForm(const FileName: string): string;
+begin
+  Result := '';
+end;
+
+function TSdBuildHost.UnsavedRes(const ProjectFile: string; Warnings: TStrings): string;
+begin
+  Result := '';
+end;
+
+function TSdBuildHost.RunCompiler(Job: TSdBuildJob; const Dcc, Args, WorkDir: string): Boolean;
+begin
+  Result := Job.Builder.Compiler.Run(Dcc, Args, WorkDir, Job.Project.SearchPathList);
+end;
+
+procedure TSdBuildHost.Busy(On: Boolean);
+begin
+end;
+
+procedure TSdBuildHost.Note(const Line: string);
+begin
+end;
+
+{ ---------------------------------------------------------------- TSdBuilder }
+
+constructor TSdBuilder.Create(Host: TSdBuildHost);
+begin
+  inherited Create;
+  FHost := Host;
+  FCompiler := TSdCompiler.Create;
+  FScratch := TSdScratchBuild.Create;
+  FCache := TSdCompileCache.Create;
+end;
+
+destructor TSdBuilder.Destroy;
+begin
+  FCompiler.Free;
+  FScratch.Free;
+  FCache.Free;
+  inherited Destroy;
+end;
+
+function TSdBuilder.SourceAndEncoding(const FileName: string; out E: TSdEncoding): string;
+var
+  Bytes: string;
+begin
+  if FHost.Holds(FileName) then Result := FHost.HeldText(FileName, E)
+  else Result := ReadSourceBytes(FileName, E, Bytes);
+end;
+
+function TSdBuilder.SourceOf(const FileName: string): string;
+var
+  E: TSdEncoding;
+begin
+  Result := SourceAndEncoding(FileName, E);
+end;
+
+function TSdBuilder.SourceEncoding(const FileName: string): TSdEncoding;
+begin
+  if FHost.Holds(FileName) then Result := FHost.HeldEncoding(FileName)
+  else if not RememberedEncoding(FileName, Result) then
+    if FileExistsU(FileName) then Result := DetectEncoding(ReadFileU(FileName))
+    else Result := SystemEncoding;
+end;
+
+function TSdBuilder.FirstNameOf(const FileName: string; const Names: array of string): Integer;
+var
+  U: TSdCompiledUnit;
+  E: TSdEncoding;
+  Key: string;
+  I: Integer;
+begin
+  if FHost.Holds(FileName) then
+  begin
+    Result := FirstNamedWord(FHost.HeldText(FileName, E), Names);
+    Exit;
+  end;
+  Key := '';
+  for I := 0 to High(Names) do Key := Key + Names[I] + ';';
+  U := FCache.Entry(FileName, SourceTextKey(FileName));
+  I := U.FirstNames.IndexOf(Key);
+  if I < 0 then I := U.FirstNames.AddObject(Key, TObject(TextFirstName(FileName, Names) + 1));
+  Result := Integer(U.FirstNames.Objects[I]) - 1;
+end;
+
+function TSdBuilder.UnsavedFileBytes(const FileName: string; out Bytes: string): Boolean;
+begin
+  Result := FHost.Holds(FileName) and FHost.HeldModified(FileName);
+  if Result then Bytes := FHost.HeldBytes(FileName) else Bytes := '';
+end;
+
+function TSdBuilder.CompilerReads(P: TSdProject; const FileName: string): Boolean;
+var
+  Dirs: TStringList;
+begin
+  Result := False;
+  if not IsAbsolutePath(FileName) then Exit;      // untitled, marked name (SdFileNames)
+  if SameText(FileName, P.FileName) or (P.FindUnit(FileName) <> nil) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if not SameText(ExtractFileExt(FileName), '.pas') then Exit;
+  Dirs := TStringList.Create;
+  try
+    ProjectDirs(P, Dirs);
+    Result := Dirs.IndexOf(ExcludeTrailingPathDelimiter(ExtractFilePath(FileName))) >= 0;
+  finally
+    Dirs.Free;
+  end;
+end;
+
+{ ---------------------------------------------------------------- the sources of a compile }
+
+{ the form the UTF-8 compiler is given for a unit (Dfm: its text from the designer, '' = the .dfm
+  file beside the unit): a text form with text beyond ASCII as a binary one whose strings beyond
+  ASCII are WideStrings (DfmTextToBinary) - the UTF-8 compiler would make a byte of a code page
+  U+FFFD, and write the strings as UTF-8 bytes, which only a program in UTF-8 reads right. A form
+  text that is not UTF-8 is in the system code page (SystemFileToIde). '' = nothing to give: no
+  form, a binary one, one of ASCII only, or one that cannot be read (the compiler reports it) }
+function Utf8CompilerForm(const UnitFile, Dfm: string): string;
+var
+  S, F: string;
+begin
+  Result := '';
+  try
+    S := Dfm;
+    if S = '' then
+    begin
+      F := ChangeFileExt(UnitFile, '.dfm');
+      if not FileExistsU(F) then Exit;
+      S := ReadFileU(F);
+    end;
+    if not DfmIsBinary(S) and DfmBeyondAscii(S) then Result := DfmTextToBinary(SystemFileToIde(S));
+  except
+    Result := '';
+  end;
+end;
+
+type
+  { the sources of one compile (TSdBuildJob.CompileTarget): what goes to the scratch build, the warnings about
+    them, a string literal beyond ASCII among them. A file the host does not hold is read, decoded and lexed only
+    when it changed since a compile learnt what it needs (TSdCompileCache, TSdScratchBuild.KeepUnit) }
+  TCompileSources = class
+  private
+    FBuilder: TSdBuilder;
+    FProject: TSdProject;
+    FWarnings: TStrings;
+    FIncludes: TSdIncludeCheck;
+    FUtf8, FUtf8Compiler: Boolean;
+    FModeKey: string;                // the compile's switches and what the include files depend on
+    FAdded: TTextMap;                // the files given -> their TSdCompiledUnit (a held file's: nil)
+    function ModeKeyOf(const FileName: string): string;
+    procedure Give(const FileName, Code: string; const E: TSdEncoding; const Dfm: string; Held: Boolean;
+      const FileBytes, Mode: string; U: TSdCompiledUnit);
+  public
+    Check: Boolean;                  // HighText asked: a Win32 program in UTF-8 that dcc32 compiles
+    Copied, HighText: Boolean;
+    constructor Create(Builder: TSdBuilder; P: TSdProject; Warnings: TStrings; Utf8, Utf8Compiler: Boolean);
+    destructor Destroy; override;
+    { a unit the host holds: its text, and its form as the designer has it when it is modified }
+    procedure AddHeld(const FileName: string);
+    { a unit's file; nil when it is not there }
+    function AddFile(const FileName: string): TSdCompiledUnit;
+    function Added(const FileName: string): Boolean;
+    { TSdProject.OtherSourceUnitsBy's units of a file: a file it finds is given to the compile here }
+    procedure UsesOf(const FileName: string; Names: TStrings);
+    property Includes: TSdIncludeCheck read FIncludes;
+  end;
+
+constructor TCompileSources.Create(Builder: TSdBuilder; P: TSdProject; Warnings: TStrings; Utf8,
+  Utf8Compiler: Boolean);
+var
+  K: string;
+begin
+  inherited Create;
+  FBuilder := Builder;
+  FProject := P;
+  FWarnings := Warnings;
+  FUtf8 := Utf8;
+  FUtf8Compiler := Utf8Compiler;
+  Check := Utf8 and not Utf8Compiler and (P.Platform = spWin32);
+  FIncludes := TSdIncludeCheck.Create(P, Utf8, Warnings);
+  FIncludes.FindHighLiterals := Check;
+  FAdded := TTextMap.Create(256);
+  K := FIncludes.Key;
+  FModeKey := Format('%d%d%d|%d|%s.%d', [Ord(Utf8), Ord(Utf8Compiler), Ord(Check), SystemEncoding.CodePage,
+    IntToHex(TextHash(K), 8), Length(K)]);
+end;
+
+destructor TCompileSources.Destroy;
+begin
+  FAdded.Free;
+  FIncludes.Free;
+  inherited Destroy;
+end;
+
+{ the key of the facts of how FileName goes to the compiler: the compile's, and the stamp of the form the UTF-8
+  compiler may get as a copy }
+function TCompileSources.ModeKeyOf(const FileName: string): string;
+begin
+  Result := FModeKey;
+  if FUtf8Compiler then Result := Result + '|' + FileStampKey(ChangeFileExt(FileName, '.dfm'));
+end;
+
+function TCompileSources.Added(const FileName: string): Boolean;
+begin
+  Result := FAdded.Has(FileName);
+end;
+
+{ the source FileName given to the compile - Code its text in E, Dfm the form the designer has ('' the file's), Held:
+  the host holds it (else FileBytes are the file's bytes): into the scratch build when its text is not as the
+  compiler must read it (CodePageSource), when the host has unsaved changes of it, or when it has a form the UTF-8
+  compiler must get as a copy. U (nil for a held file): what the next compile may take as it is - the facts of how
+  it goes to the compiler under Mode (ModeKeyOf, taken before the file was read) }
+procedure TCompileSources.Give(const FileName, Code: string; const E: TSdEncoding; const Dfm: string;
+  Held: Boolean; const FileBytes, Mode: string; U: TSdCompiledUnit);
+var
+  Form, Bytes, Key: string;
+  Unsaved, High, Whole, Conv: Boolean;
+  Found, Warn: TStringList;
+begin
+  Unsaved := Held and FBuilder.Host.HeldModified(FileName);
+  Found := TStringList.Create;
+  Warn := TStringList.Create;
+  try
+    High := Check and ((U <> nil) or not HighText) and HasHighLiteral(Code);
+    if High then HighText := True;
+    Whole := FIncludes.Check(FileName, Code, E, Found);
+    Form := '';
+    if FUtf8Compiler then Form := Utf8CompilerForm(FileName, Dfm);
+    Conv := CodePageSource(FileName, Code, E, Warn, Bytes, FUtf8);
+    { a copy of the file's own text (an unmodified held file's too) keeps its unit while it does not change; a
+      held file's key is one no copy of a file has (KeepUnit) }
+    Key := '';
+    if Conv or Unsaved or (Form <> '') then
+    begin
+      if not Conv then
+        if Held then Bytes := FBuilder.Host.HeldBytes(FileName) else Bytes := FileBytes;
+      if Form = '' then Form := Dfm;
+      if U <> nil then Key := U.TextKey + '|' + Mode
+      else if not Unsaved then Key := '*';
+      FBuilder.Scratch.AddUnit(FileName, Bytes, Form, Key);
+      Copied := True;
+    end;
+    FWarnings.AddStrings(Warn);
+    if U = nil then Exit;
+    U.HighLiteral := High;
+    U.SetIncludes(Found);
+    U.CopyKey := Key;
+    U.Warnings.Assign(Warn);
+    { the units it uses, for OtherSourceUnitsBy (a compile of the UTF-8 compiler only) }
+    U.UsesKnown := FUtf8Compiler;
+    U.UsesNames.Clear;
+    if FUtf8Compiler then UsesClauseNames(Code, U.UsesNames);
+    if Whole then U.ModeKey := Mode;
+  finally
+    Warn.Free;
+    Found.Free;
+  end;
+end;
+
+procedure TCompileSources.AddHeld(const FileName: string);
+var
+  Dfm, Code: string;
+  E: TSdEncoding;
+begin
+  FAdded.Add(FileName, nil);
+  if FBuilder.Host.HeldModified(FileName) then Dfm := FBuilder.Host.HeldForm(FileName)
+  else Dfm := '';     // '': the form on the disk
+  Code := FBuilder.Host.HeldText(FileName, E);
+  Give(FileName, Code, E, Dfm, True, '', '', nil);
+end;
+
+function TCompileSources.AddFile(const FileName: string): TSdCompiledUnit;
+var
+  Key, Mode, Raw, Code: string;
+  E: TSdEncoding;
+begin
+  Result := nil;
+  Key := SourceTextKey(FileName);
+  if Key = '' then Exit;
+  Result := FBuilder.Cache.Entry(FileName, Key);
+  Mode := ModeKeyOf(FileName);
+  if not Result.ModeHolds(Mode) or
+    ((Result.CopyKey <> '') and not FBuilder.Scratch.KeepUnit(FileName, Result.CopyKey)) then
+  begin
+    { read: its facts again, its copy written - the stamps taken first, a change while it is read is the next
+      compile's }
+    Result.ModeKey := '';
+    Code := ReadSourceBytes(FileName, E, Raw);
+    Give(FileName, Code, E, '', False, Raw, Mode, Result);
+  end
+  else
+  begin
+    { as the compile before learnt it: the include files checked, its warnings, its copy as it is }
+    if Check and Result.HighLiteral then HighText := True;
+    FIncludes.CheckFiles(Result.Includes);
+    FWarnings.AddStrings(Result.Warnings);
+    if Result.CopyKey <> '' then Copied := True;
+  end;
+  FAdded.Add(FileName, Result);
+end;
+
+procedure TCompileSources.UsesOf(const FileName: string; Names: TStrings);
+var
+  Obj: TObject;
+  U: TSdCompiledUnit;
+begin
+  { the project source, a held text: as the host has it }
+  if SameText(FileName, FProject.FileName) or FBuilder.Host.Holds(FileName) then
+  begin
+    UsesClauseNames(FBuilder.SourceOf(FileName), Names);
+    Exit;
+  end;
+  if FAdded.Find(FileName, Obj) then U := TSdCompiledUnit(Obj) else U := AddFile(FileName);
+  if (U <> nil) and U.UsesKnown then Names.AddStrings(U.UsesNames)
+  else UsesClauseNames(FBuilder.SourceOf(FileName), Names);      // not there: raises
+end;
+
+{ ---------------------------------------------------------------- TSdBuildJob }
+
+constructor TSdBuildJob.Create(Builder: TSdBuilder; P: TSdProject);
+begin
+  inherited Create;
+  FBuilder := Builder;
+  FProject := P;
+  FNotes := TStringList.Create;
+end;
+
+destructor TSdBuildJob.Destroy;
+begin
+  FNotes.Free;
+  inherited Destroy;
+end;
+
+function TSdBuildJob.Start(out Error, Status: string): Boolean;
+var
+  ConfigNote: string;
+begin
+  Result := False;
+  Error := '';
+  Status := '';
+  { Win64: the dcc64 of RAD Studio }
+  FWin64 := FProject.Platform = spWin64;
+  if FWin64 then FDcc := Dcc64Exe else FDcc := DelphiBin + 'dcc32.exe';
+  if FDcc = '' then
+  begin
+    Error := 'The target platform is Win64, and no RAD Studio with dcc64.exe (Delphi XE2 or later) is ' +
+      'installed (Project | Options | Compiler | Target platform).';
+    Status := 'no 64-bit compiler.';
+    Exit;
+  end;
+  { the build configuration of a project that has configurations of its own: in the texts of the compile and
+    as the first note, which does not bring the messages forward by itself (QuietLines). When the unit output
+    folder holds another configuration's units - dcc32's make, which compares only times, would link them as
+    they are - every unit is compiled again, and the line, a hint then, says so }
+  FConfigText := BuildConfigSuffix(FProject);
+  ConfigNote := '';
+  FQuietLines := 0;
+  if FConfigText <> '' then
+  begin
+    ConfigNote := Format('%s: build configuration %s', [ExtractFileName(FProject.FileName),
+      ActiveBuildConfig(FProject)]);
+    FQuietLines := 1;
+  end;
+  if not SyntaxOnly and not Build and BuildConfigStale(FProject) then
+  begin
+    Build := True;
+    ConfigNote := '[Hint] ' + ConfigNote + ' - every unit is compiled again: the units were compiled last ' +
+      'under another one';
+    FQuietLines := 0;
+  end;
+  if ConfigNote <> '' then FNotes.Add(ConfigNote);
+  FStarted := True;
+  Result := True;
+end;
+
+{ the icon and the manifest: the visual styles, the DPI awareness, the UTF-8 code page and the execution level of
+  a program. A program has one manifest: its own - the manifest of the ModernManUtf8, ModernMan or XPMan it uses
+  (in the host's text, saved or not), else one D6 Studio did not write in a .res its source links - or D6 Studio's,
+  in the .res of $R *.res. With its own, D6 Studio writes none (it takes its own out): what the options ask for
+  that the own one does not declare is said. Utf8: the program runs in UTF-8 - its manifest says so -, and its
+  sources go to dcc32 in UTF-8 (CompileTarget); else in the system code page it runs in }
+procedure TSdBuildJob.PrepareFiles;
+var
+  P: TSdProject;
+  I: Integer;
+  Themes, OwnUtf8, HasOwn: Boolean;
+  Dpi, OwnDpi: TSdDpiAwareness;
+  Level, OwnLevel: TSdExecutionLevel;
+  ProjSrc, Data, Whose, Missing, ResNote, DpiNote, TargetNote, CfgNote, Utf8Exe: string;
+begin
+  P := FProject;
+  P.MakeOutputDirs;
+  P.ManifestOptions(Themes, Dpi, FUtf8, Level);
+  ProjSrc := FBuilder.SourceOf(P.FileName);
+  HasOwn := False;
+  OwnDpi := daUnaware;
+  OwnUtf8 := False;
+  OwnLevel := elAsInvoker;
+  if not P.IsLibrary and not P.IsPackage then
+  begin
+    I := P.FirstUsedUnitBy(ManifestUnits, FBuilder.FirstNameOf);
+    if I >= 0 then
+    begin
+      HasOwn := True;
+      OwnDpi := ManifestUnitDpi[I];
+      OwnUtf8 := ManifestUnitUtf8[I];
+      OwnLevel := elAsInvoker;
+      Whose := Format('the program uses %s, whose manifest', [ManifestUnits[I]]);
+    end
+    else if P.LinkedManifest(ProjSrc, FBuilder.SourceEncoding(P.FileName), Data) then
+    begin
+      HasOwn := True;
+      ManifestDeclares(Data, OwnDpi, OwnUtf8, OwnLevel);
+      Whose := 'the program''s own manifest';
+    end;
+  end;
+  DpiNote := '';
+  TargetNote := '';
+  if HasOwn then
+  begin
+    Missing := ManifestMisses(Dpi, FUtf8, Level, OwnDpi, OwnUtf8, OwnLevel);
+    if Missing <> '' then
+      DpiNote := Format('[Warning] %s: %s is linked - %s is not applied', [ExtractFileName(P.FileName), Whose,
+        Missing]);
+    { a manifest of UTF-8 whatever Target Windows says: the sources go to dcc32 in UTF-8, and Windows before 10
+      1903 ignores the manifest's code page and shows the program's literals beyond ASCII garbled }
+    if OwnUtf8 and (P.Platform = spWin32) and (P.TargetWindows <> twWindows10Utf8) then
+      TargetNote := Format('[Warning] %s: %s asks for UTF-8 whatever Target Windows (%s) says - on Windows ' +
+        'before 10 1903 its text beyond ASCII in code shows garbled', [ExtractFileName(P.FileName), Whose,
+        TargetWindowsTexts[P.TargetWindows]]);
+    FUtf8 := OwnUtf8;
+    Dpi := daUnaware;
+    Level := elAsInvoker;
+  end
+  else if not LinksProjectRes(ProjSrc) then
+  begin
+    { no $R *.res, no manifest of its own: the program has none, and runs in the system code page }
+    if ManifestAsked(Themes, Dpi, FUtf8, Level) then
+    begin
+      if FUtf8 then Missing := ManifestUnits[0] else Missing := ManifestUnits[1];
+      DpiNote := Format('[Warning] %s: the project source does not link its resource file with {$R *.res}, ' +
+        'so the program gets no manifest - %s is not applied: add {$R *.res} to the project source, or %s ' +
+        'to its uses clause', [ExtractFileName(P.FileName), ManifestSummary(Themes, Dpi, FUtf8, Level), Missing]);
+    end;
+    FUtf8 := False;
+  end;
+  EnsureProjectRes(P.FileName, ProjSrc, Themes and not HasOwn, Dpi, FUtf8 and not HasOwn, Level, ResNote);
+  { a Win32 program in UTF-8 goes to the UTF-8 compiler when Delphi 6's Bin has it: dcc32 would turn its UTF-8
+    text into UTF-16 (resource strings, WideString literals) with the system code page }
+  if FUtf8 and not FWin64 then Utf8Exe := Dcc32Utf8Exe else Utf8Exe := '';
+  FUtf8Dcc := Utf8Exe <> '';
+  if FUtf8Dcc then FDcc := Utf8Exe;
+  { a .cfg that cannot be written (read-only, locked): the compile goes on with the one there, and the notes say
+    so. It is in the code page of the compiler that reads it }
+  CfgNote := '';
+  try
+    P.WriteCfg('', '', FUtf8Dcc);
+  except
+    on E: Exception do
+      CfgNote := Format('[Warning] %s: the compiler reads the options it had before (%s)',
+        [ExtractFileName(ChangeFileExt(P.FileName, '.cfg')), E.Message]);
+  end;
+  if CfgNote <> '' then FNotes.Add(CfgNote);
+  if ResNote <> '' then FNotes.Add(ResNote);
+  if DpiNote <> '' then FNotes.Add(DpiNote);
+  if TargetNote <> '' then FNotes.Add(TargetNote);
+end;
+
+{ The compiler compiles the text the host has and nothing is saved: unsaved files go to the scratch build
+  (TSdScratchBuild) - of any project, or a package Install Component fills (a held unit of two projects goes
+  into each one's compile); the project's .res with its unsaved resources; so do the sources of the project in a
+  Unicode encoding, in the system code page (CodePageSource: Delphi 6 compiles code-page text only; a file with a
+  character the code page lacks stays UTF-8, and its line is a line of Warnings). Linker | EXE Description is a
+  directive of the compiled copy of the project source, too. FUtf8: the program runs with UTF-8 as its code page -
+  every source goes to dcc32 in UTF-8. FUtf8Dcc: the UTF-8 compiler compiles it (Dcc32Utf8Exe) - a unit whose
+  text form has text beyond ASCII goes to the scratch build with its form as a binary copy (Utf8CompilerForm),
+  and so do the units of the search path in a code page, as UTF-8 copies (OtherSourceUnitsBy). The include files
+  of these sources go as they are: one in another encoding is a line of Warnings (TSdIncludeCheck). HighText: a
+  Win32 program in UTF-8 that dcc32 compiles has a string literal beyond ASCII, in a source or an include file
+  (dcc32 turns such text into UTF-16 wrong). Options: what the code dcc32 makes depends on - a unit compiled from
+  a copy under others, or that changed or goes, loses its .dcu (TSdScratchBuild). The files the host does not
+  hold are read only when they changed since the compile before (TCompileSources). The result is the project
+  file to compile. }
+function TSdBuildJob.CompileTarget(Warnings: TStrings; const Options: string; out HighText: Boolean): string;
+var
+  I: Integer;
+  Copied: Boolean;
+  Src, Desc, Bytes, Res: string;
+  E: TSdEncoding;
+  Held, Others: TStringList;
+  Sources: TCompileSources;
+  P: TSdProject;
+  Scratch: TSdScratchBuild;
+begin
+  P := FProject;
+  Scratch := FBuilder.Scratch;
+  Scratch.Start(P, FUnitDir, Options);
+  Scratch.Utf8Compiler := FUtf8Dcc;
+  { a name dcc32 takes (it reads the system code page): the short name when needed }
+  Result := ExtractFileName(CompilerPath(P.FileName));
+  Copied := False;
+  Sources := TCompileSources.Create(FBuilder, P, Warnings, FUtf8, FUtf8Dcc);
+  Held := TStringList.Create;
+  try
+    FBuilder.Host.HeldFiles(Held);
+    for I := 0 to Held.Count - 1 do
+    begin
+      if not FBuilder.CompilerReads(P, Held[I]) then Continue;
+      if SameText(Held[I], P.FileName) then
+        Copied := Copied or FBuilder.Host.HeldModified(Held[I])
+      else if not Sources.Added(Held[I]) then
+        Sources.AddHeld(Held[I]);
+    end;
+    for I := 0 to P.UnitCount - 1 do
+      if not Sources.Added(P.Units[I].FileName) then Sources.AddFile(P.Units[I].FileName);
+    { the UTF-8 compiler reads every source as UTF-8: the units the program takes from its folder and the search
+      path go to it as UTF-8 copies too, when they are in a code page (dcc32 read their text in the system code
+      page) - each given as it is found }
+    if FUtf8Dcc then
+    begin
+      Others := TStringList.Create;
+      try
+        P.OtherSourceUnitsBy(Sources.UsesOf, Others);
+        for I := 0 to Others.Count - 1 do
+          if not Sources.Added(Others[I]) then Sources.AddFile(Others[I]);
+      finally
+        Others.Free;
+      end;
+    end;
+    Src := FBuilder.SourceAndEncoding(P.FileName, E);
+    if Sources.Check and not Sources.HighText then Sources.HighText := HasHighLiteral(Src);
+    Sources.Includes.Check(P.FileName, Src, E);
+    HighText := Sources.HighText or Sources.Includes.HighLiterals;
+    Copied := Copied or Sources.Copied;
+  finally
+    Held.Free;
+    Sources.Free;
+  end;
+  if CodePageSource(P.FileName, Src, E, Warnings, Bytes, FUtf8) then
+  begin
+    Src := Bytes;
+    Copied := True;
+  end;
+  Desc := P.OptStr('Linker', 'ExeDescription', '');
+  if (Desc <> '') and not P.IsPackage then
+  begin
+    DprAddDirective(Src, '{$DESCRIPTION ''' + StringReplace(Desc, '''', '''''', [rfReplaceAll]) + '''}');
+    Copied := True;
+  end;
+  { the project's resources with the host's unsaved ones: its .res beside the copy of the project source, where
+    dcc32 looks for its $R *.res first }
+  Res := FBuilder.Host.UnsavedRes(P.FileName, Warnings);
+  if Res <> '' then
+  begin
+    Scratch.AddFile(ChangeFileExt(P.FileName, '.res'), Res);
+    Copied := True;
+  end;
+  { a test host: the project's program with the Test Explorer's runner unit, from D6 Studio's resources, in the
+    scratch build and in its uses clause, its main block the runner's call }
+  if HostDir <> '' then
+  begin
+    Scratch.LinkUnit(Src, HostDir, TestRunnerUnit, TestRunnerSource);
+    DprSetMainBlock(Src, TestRunnerCall);
+    Copied := True;
+  end
+  { the exception reports' units, from D6 Studio's resources, linked into the program }
+  else if P.ExceptionReports then
+  begin
+    Scratch.LinkExceptionReports(P, Src);
+    Copied := True;
+  end;
+  { the files of the compile before that this one does not give go, with their units (Prepare's end) }
+  if Copied then Result := CompilerPath(Scratch.Prepare(P, Src))
+  else Scratch.DropUnused;
+end;
+
+function TSdBuildJob.Compile: Boolean;
+var
+  P: TSdProject;
+  Compiler: TSdCompiler;
+  Args, Switches, Dir, Exe, Map: string;
+  Notes: TStringList;
+  ResOk, HighText: Boolean;
+  Major, Minor: Word;
+  I: Integer;
+  M: TCompilerMessage;
+  U: TProjectUnit;
+begin
+  P := FProject;
+  Compiler := FBuilder.Compiler;
+  { Switches: what the code the compiler makes depends on, beside the .cfg's options (a unit compiled from a
+    scratch copy under other ones is compiled again: CompileTarget) }
+  Switches := '';
+  if ForDebug then Switches := Switches + ' -V -$D+ -$L+';
+  { a test host goes to a folder of its own: the project's program stays as it is }
+  if HostDir <> '' then
+    Switches := Switches + ' -E"' + CompilerPath(ExcludeTrailingPathDelimiter(HostDir)) + '"';
+  if SyntaxOnly then
+  begin
+    { no program: the units become C++ objects in the settings folder (no backslash before the closing quote:
+      dcc64 reads \" as a quote that belongs to the argument) }
+    FUnitDir := SettingsDir;
+    if FWin64 then
+    begin
+      FUnitDir := FUnitDir + PlatformNames[spWin64] + '\';     // the units of the two compilers apart
+      ForceDirectories(FUnitDir);
+    end;
+    Dir := '"' + CompilerPath(ExcludeTrailingPathDelimiter(FUnitDir)) + '"';
+    if FWin64 then
+      Switches := Switches + ' -JPHNE -NU' + Dir + ' -NO' + Dir + ' -NH' + Dir
+    else
+      Switches := Switches + ' -JPHNE -N' + Dir;
+  end
+  else
+    FUnitDir := P.UnitOutputDir;
+  if Quiet then Args := '-Q' else Args := '';
+  if Build then Args := Args + ' -B';
+  Args := Args + Switches;
+  Notes := TStringList.Create;
+  try
+    { the project's resource scripts ($R 'x.res' 'x.rc'): Delphi 6's brcc32 compiles the ones whose .res is out
+      of date - every one for a Build - before the compiler links them. Their messages come first; an error
+      stops the compile, with them in the messages }
+    ResOk := True;
+    if not SyntaxOnly and (P.ResScriptCount > 0) then
+    begin
+      FBuilder.Host.Busy(True);
+      try
+        ResOk := CompileResScripts(P, DelphiBin + 'brcc32.exe', Build, Notes, FBuilder.UnsavedFileBytes);
+      finally
+        FBuilder.Host.Busy(False);
+      end;
+    end;
+    if not ResOk then
+      Result := Compiler.Fail(Notes, FolderArg(P.Dir))
+    else
+    begin
+      Args := Trim(Args + ' "' + CompileTarget(Notes, Switches + '|' + P.CfgText(True, '', FUtf8Dcc),
+        HighText) + '"');
+      if HighText then
+        FBuilder.Host.Note(Format('[Warning] %s: Delphi 6''s Bin has no dcc32u8.exe, the UTF-8 compiler D6 ' +
+          'Studio''s Setup puts there - text beyond ASCII in resource strings and WideString literals comes out ' +
+          'garbled', [ExtractFileName(P.FileName)]));
+      { what the sources dcc32 is given hold that it cannot take: its first messages }
+      Compiler.Note(Notes);
+      { after the linker, as part of the compile: the program's header as for Windows Vista and later (Project |
+        Options | Linker | Modern program header), or with version 5.1 for one whose Target Windows is Windows XP
+        (Project | Options | Application); Run's TD32 information into D6 Studio's Debug folder, not into the
+        program, unless the project asks for it there (Linker | Include TD32 debug info) }
+      if not SyntaxOnly then
+      begin
+        if HostDir <> '' then Exe := HostExe else Exe := P.ExeName;
+        P.HeaderVersion(Major, Minor);
+        { exception reports: the symbol table of the detailed map the linker wrote beside the program }
+        if (HostDir = '') and P.ExceptionReports then Map := ChangeFileExt(Exe, '.map') else Map := '';
+        Compiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0), Map);
+      end;
+      Result := FBuilder.Host.RunCompiler(Self, FDcc, Args, FolderArg(P.Dir));
+    end;
+  finally
+    Notes.Free;
+  end;
+  for I := 0 to Compiler.MessageCount - 1 do
+  begin
+    M := Compiler.Messages[I];
+    M.FileName := FBuilder.Scratch.RealNames(M.FileName);
+    M.Text := FBuilder.Scratch.RealNames(M.Text);
+    { a path beyond ASCII comes back in another code page - dcc32 writes the OEM one, the UTF-8 compiler a
+      best-fit ASCII one: the project's unit of that file name }
+    if (M.FileName <> '') and not FileExistsU(M.FileName) then
+    begin
+      U := P.FindUnitByName(ChangeFileExt(ExtractFileName(M.FileName), ''));
+      if (U <> nil) and SameText(ExtractFileName(U.FileName), ExtractFileName(M.FileName)) then
+        M.FileName := U.FileName;
+    end;
+  end;
+end;
+
+procedure TSdBuildJob.Finish(Succeeded: Boolean);
+begin
+  if not FStarted then Exit;
+  FStarted := False;
+  FBuilder.Scratch.Finish(FUnitDir);
+  { the units are the active build configuration's now }
+  if Succeeded and not SyntaxOnly then BuildConfigBuilt(FProject);
+end;
+
+end.

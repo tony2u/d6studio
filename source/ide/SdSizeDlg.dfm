@@ -133,11 +133,11 @@ object SizeDlg: TSizeDlg
       Top = 0
       Width = 386
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 190
+      Left = 94
       Top = 13
       Width = 88
       Height = 26
@@ -147,7 +147,7 @@ object SizeDlg: TSizeDlg
       OnClick = OKButtonClick
     end
     object CancelButton: TButton
-      Left = 286
+      Left = 190
       Top = 13
       Width = 88
       Height = 26
@@ -155,6 +155,14 @@ object SizeDlg: TSizeDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 286
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

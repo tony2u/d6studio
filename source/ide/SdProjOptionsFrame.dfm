@@ -353,6 +353,7 @@ object ProjOptionsFrame: TProjOptionsFrame
           TabStop = False
           Caption = 'Re&ference info'
           TabOrder = 2
+          OnClick = SymbolInfoClick
         end
         object cbAssertions: TCheckBox
           Left = 9

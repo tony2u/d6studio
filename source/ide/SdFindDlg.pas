@@ -37,6 +37,7 @@ type
     lnFooter: TShape;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
   public
     class function Execute(AOwner: TComponent; var Opts: TFindOptionsRec): Boolean;

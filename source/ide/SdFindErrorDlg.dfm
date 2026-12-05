@@ -6,7 +6,7 @@ object FindErrorDlg: TFindErrorDlg
   BorderStyle = bsDialog
   Caption = 'Find Error'
   ClientHeight = 98
-  ClientWidth = 292
+  ClientWidth = 304
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -30,7 +30,7 @@ object FindErrorDlg: TFindErrorDlg
   object ErrorAddress: TComboBox
     Left = 124
     Top = 12
-    Width = 156
+    Width = 168
     Height = 23
     ItemHeight = 0
     TabOrder = 0
@@ -38,7 +38,7 @@ object FindErrorDlg: TFindErrorDlg
   object pnlFooter: TPanel
     Left = 0
     Top = 47
-    Width = 292
+    Width = 304
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
@@ -46,13 +46,13 @@ object FindErrorDlg: TFindErrorDlg
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 292
+      Width = 304
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 96
+      Left = 12
       Top = 13
       Width = 88
       Height = 26
@@ -62,7 +62,7 @@ object FindErrorDlg: TFindErrorDlg
       TabOrder = 0
     end
     object CancelButton: TButton
-      Left = 192
+      Left = 108
       Top = 13
       Width = 88
       Height = 26
@@ -70,6 +70,14 @@ object FindErrorDlg: TFindErrorDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 204
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

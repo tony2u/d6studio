@@ -7,14 +7,15 @@
   experts and the Windows 11 packages from their folders in this repository, the Windows 11
   units from that package's build.
 
-  Usage:  .\Make-Installer.ps1 [-IdeDir <folder>] [-BugReportExe <file>] [-W11DcuDir <folder>]
-                               [-Compile] [-Iscc <ISCC.exe>]
+  Usage:  .\Make-Installer.ps1 [-IdeDir <folder>] [-D6BuildExe <file>] [-BugReportExe <file>]
+                               [-W11DcuDir <folder>] [-Compile] [-Iscc <ISCC.exe>]
 
   Without -Compile the payload is assembled only. The patch (patch\) and Microsoft's WinHelp
   viewer (installer\redist\winhelp) are copied as they are.
 #>
 param(
   [string]$IdeDir = 'C:\build\ide-164',
+  [string]$D6BuildExe = 'C:\build\d6build\d6build.exe',
   [string]$BugReportExe = 'C:\build\bugreport\bugreport.exe',
   [string]$W11DcuDir = 'C:\build\w11-163',
   [switch]$Compile,
@@ -59,6 +60,10 @@ CopyTo (Join-Path $repo 'scintilla\Scintilla.dll') $bin
 CopyTo (Join-Path $repo 'scintilla\Lexilla.dll') $bin
 CopyTo (Join-Path $repo 'scintilla\License.txt') $bin 'Scintilla-License.txt'
 
+# the command-line build
+$d6b = Need $D6BuildExe 'd6build.exe'
+CopyTo $d6b.FullName $bin
+
 # the bug report, the UTF-8 compiler's manifest, the default settings
 $bug = Need $BugReportExe 'bugreport.exe'
 CopyTo $bug.FullName $bin
@@ -68,6 +73,7 @@ CopyTo (Join-Path $repo 'source\D6Studio.default.ini') $bin 'D6Studio.ini'
 # the documents Setup installs into Bin
 CopyTo (Join-Path $repo 'source\README.md') $bin 'README.md'
 CopyTo (Join-Path $repo 'source\FEATURES.md') $bin 'FEATURES.md'
+CopyTo (Join-Path $repo 'source\D6BUILD.md') $bin 'D6BUILD.md'
 CopyTo (Join-Path $repo 'source\THIRD-PARTY-NOTICES.md') $bin 'THIRD-PARTY-NOTICES.md'
 CopyTo (Join-Path $repo 'RELEASE-NOTES.md') $bin 'RELEASE-NOTES.md'
 CopyTo (Join-Path $repo 'patch\MODERNIZATION.md') $bin 'MODERNIZATION.md'

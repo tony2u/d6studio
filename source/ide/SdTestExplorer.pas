@@ -125,7 +125,7 @@ implementation
 
 uses
   SysUtils, Graphics, SdMain, SdUI, SdIcons, SdFileNames, SdCodeInsight, SdRefactor, SdEnvOptions,
-  SdDebuggerOptions, SdDebugUI, SdRunParamsDlg, SdNewTestDlg;
+  SdDebuggerOptions, SdDebugUI, SdNewTestDlg, SdBuildRun;
 
 type
   { a run waiting for the test host before it: its project, its kind, its tests (none: all) }
@@ -304,7 +304,7 @@ begin
           Units.Add(P.Units[J].FileName);
           FKnown.Add(P.Units[J].FileName);
         end;
-      if (P = nil) or P.IsPackage or P.IsLibrary or (P.FirstUsedUnitBy(['TestFramework'], App.FirstNameOf) < 0) then
+      if not IsTestProject(P, App.FirstNameOf) then
         Units.Clear
       else if Model = nil then
         Model := App.TypeModel(P.FileName);
@@ -405,8 +405,7 @@ begin
   if P <> nil then
   begin
     Prj := FModel.FindProject(P.FileName);
-    if (Prj = nil) and not P.IsPackage and not P.IsLibrary and
-      (P.FirstUsedUnitBy(['TestFramework'], App.FirstNameOf) >= 0) then Prj := FModel.AddProject(P.FileName);
+    if (Prj = nil) and IsTestProject(P, App.FirstNameOf) then Prj := FModel.AddProject(P.FileName);
     if Prj <> nil then Result := Prj.FileName;
   end;
   if (Result = '') and (FModel.ProjectCount > 0) then Result := FModel.Projects[0].FileName;
@@ -414,7 +413,7 @@ end;
 
 function TSdTestExplorer.HostExe(P: TSdProject): string;
 begin
-  Result := LocalDataDir('TestHosts') + DataFolderName(P.FileName) + '\' + ExtractFileName(P.ExeName);
+  Result := TestHostExe(P);
 end;
 
 { a run of project ProjectFile's test host waits: its tests of Nodes (nil: all; none of them: no run) }
@@ -472,7 +471,6 @@ var
   Dirs, Files: TStringList;
   Err: Cardinal;
   Compiled: Boolean;
-  I: Integer;
 begin
   Result := False;
   App := TAppBuilder(FMain);
@@ -504,14 +502,9 @@ begin
   if not Compiled then
   begin
     { DUnit is the user's: without it on the paths, where it comes from }
-    for I := 0 to App.MessageList.Items.Count - 1 do
-      if Pos('TESTFRAMEWORK.DCU', UpperCase(App.MessageList.Items[I])) > 0 then
-      begin
-        Tell('The test project needs DUnit: its unit TestFramework is on neither the library path nor ' +
-          'the project''s search path. Add the folder of DUnit''s units on the Library page of Tools | Environment ' +
-          'Options (DUnit: sourceforge.net/projects/dunit).', MB_ICONINFORMATION);
-        Break;
-      end;
+    if MissingDUnit(App.ProjectCompiler) then
+      Tell(STestNeedsDUnit + '. Add the folder of DUnit''s units on the Library page of Tools | Environment ' +
+        'Options (DUnit: sourceforge.net/projects/dunit).', MB_ICONINFORMATION);
     Exit;
   end;
   Dirs := TStringList.Create;
@@ -619,20 +612,9 @@ begin
     T := TSdTestNode(L[I]);
     if not (T.State in [tsFailed, tsError]) then Continue;
     Failed := True;
-    if T.FailFile <> '' then
-    begin
-      F := T.FailFile;
-      Ln := T.FailLine;
-    end
-    else
-    begin
-      F := T.FileName;
-      Ln := T.Line;
-    end;
+    TestFailurePlace(T, F, Ln);
     if T.State = tsFailed then S := '[Failed] ' else S := '[Error] ';
-    S := S + T.FullName + ': ';
-    if (T.State = tsError) and (T.ErrorClass <> '') then S := S + T.ErrorClass + ': ';
-    S := S + StringReplace(T.Message, #13#10, ' ', [rfReplaceAll]);
+    S := S + TestFailureText(T);
     if T.FailFile <> '' then S := S + Format(' (%s, line %d)', [ExtractFileName(T.FailFile), T.FailLine]);
     FMsgs.Add(S, F, Ln);
   end;
@@ -921,8 +903,7 @@ begin
   for I := -1 to App.OpenGroup.Count - 1 do
   begin
     if I < 0 then P := App.CurrentProject else P := App.OpenGroup.Project(I);
-    if (P <> nil) and not P.IsPackage and not P.IsLibrary and
-      (P.FirstUsedUnitBy(['TestFramework'], App.FirstNameOf) >= 0) then
+    if IsTestProject(P, App.FirstNameOf) then
     begin
       Prj := P;
       Break;

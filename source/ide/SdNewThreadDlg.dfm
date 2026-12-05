@@ -78,11 +78,11 @@ object NewThreadDlg: TNewThreadDlg
       Top = 0
       Width = 334
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 138
+      Left = 42
       Top = 13
       Width = 88
       Height = 26
@@ -92,7 +92,7 @@ object NewThreadDlg: TNewThreadDlg
       OnClick = OKButtonClick
     end
     object CancelButton: TButton
-      Left = 234
+      Left = 138
       Top = 13
       Width = 88
       Height = 26
@@ -100,6 +100,14 @@ object NewThreadDlg: TNewThreadDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 234
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

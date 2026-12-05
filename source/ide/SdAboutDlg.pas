@@ -9,11 +9,11 @@
 
 unit SdAboutDlg;
 
-{ D6 Studio - Help | About, laid out as Delphi 7's About box: a picture on the left - the Tholos of
-  Delphi -; beside it the name and its line, the version, the copyright, the license and the source
-  repository as a link, and at the picture's foot a line, Windows, Delphi's folder and the code
-  pages; under both the licenses of D6 Studio and of the parts made by others in a read-only box; in the
-  band of the buttons Personal Note... at its left, which shows the author's note, and OK. }
+{ D6 Studio - Help | About, laid out as Delphi 7's About box: a picture on the left - the logo and
+  the name on the program icon's blue -; beside it the name and its line, the version, the copyright, the license and the source
+  repository as a link, and under them, down to the picture's foot, the licenses of D6 Studio and of the parts
+  made by others in a read-only box; in the band of the buttons Personal Note..., which shows the author's note,
+  and Close. }
 
 interface
 
@@ -28,17 +28,11 @@ type
     lblCopyright: TLabel;
     lblLicense: TLabel;
     lblRepo: TLabel;
-    shpLine: TShape;
-    lblWindows: TLabel;
-    lblDelphiCaption: TLabel;
-    lblDelphiDir: TLabel;
-    lblCodePageCaption: TLabel;
-    lblCodePage: TLabel;
-    pnlPicture: TPanel;
     mmLicense: TMemo;
+    pnlPicture: TPanel;
     pnlFooter: TPanel;
     lnFooter: TShape;
-    btnOK: TButton;
+    btnClose: TButton;
     btnNote: TButton;
     procedure FormCreate(Sender: TObject);
     procedure btnNoteClick(Sender: TObject);
@@ -55,64 +49,36 @@ var
 implementation
 
 uses
-  SdUI, SdDelphiDir, SdEncoding, SdSysInfo, SdDiag, SdPersonalNoteDlg;
+  SdUI, SdEncoding, SdSysInfo, SdPersonalNoteDlg;
 
 {$R *.dfm}
 
 const
   PhotoName = 'ABOUT';                    // the picture, RCDATA ABOUT (about.jpg)
-  { the rows of the column beside the picture, from the name down; from FootRow on (the line) they
-    end with the picture }
-  ColumnRows = 10;
-  FootRow = 6;
-
-{ the IDE's own code page and, when it differs, Windows' code page of programs - that of files
-  that do not say otherwise, the compiler and the program being debugged }
-function CodePageDescription: string;
-begin
-  Result := EncodingShortName(IdeEncoding);
-  if IdeEncoding.CodePage <> SystemEncoding.CodePage then
-    Result := Format('%s (system code page: %s)', [Result, EncodingShortName(SystemEncoding)]);
-end;
+  { the rows of the column beside the picture, from the name down; the last is the box of the licenses }
+  ColumnRows = 7;
+  BoxRow = 6;
 
 { The texts, then the layout: the picture at its own size whatever the UI font (scaled with the DPI
-  only), the column beside it from the name down to the link with the design's spaces - the name
-  and its line grow with their fonts, a missing version leaves no space -, the rows from the line
-  down ending with the picture (or, where they would come closer to the link than the space under
-  the line, that far under it); the dialog as wide as its widest text (the line, the box of the
-  licenses and the band of the button, anchored to its sides, follow), the box under the picture
-  and the column, the band under the box. The column's spaces are read before UIPrepareForm, which
-  gives the labels with a font of their own the UI font - the name one line of it high, under the
-  design's place of its line -, and are scaled from the design font's line height to the UI font's;
-  the spaces under the picture and the box are read after it, which scaled them. }
+  only), the column beside it from the name down to the box of the licenses with the design's spaces -
+  the name and its line grow with their fonts, a missing version leaves no space -, the box down to the
+  picture's foot (it scrolls); the dialog as wide as designed, or as its widest row needs (the box and
+  the band of the buttons, anchored to its sides, follow), the band under the picture. The column's
+  spaces are read before UIPrepareForm, which gives the labels with a font of their own the UI font -
+  the name one line of it high -, and are scaled from the design font's line height to the UI font's;
+  the space above the band is read after it, which scaled it. }
 procedure TAboutDlg.FormCreate(Sender: TObject);
 var
   Column: array[0..ColumnRows - 1] of TControl;
   Gaps: array[0..ColumnRows - 1] of Integer;
-  LineH, ValueGap, ColumnGap, PhotoW, PhotoH, Margin, BoxGap, BandGap, X, W, Y, FootH, I: Integer;
+  LineH, ColumnGap, PhotoW, PhotoH, Margin, BandGap, X, Y, W, I: Integer;
   Version: string;
-
-  procedure Fit(C: TControl);
-  begin
-    if C.Visible and (C.Left + C.Width + Margin > W) then W := C.Left + C.Width + Margin;
-  end;
-
-  { the right edge of the wider caption of the values }
-  function CaptionsRight: Integer;
-  begin
-    Result := lblDelphiCaption.Left + lblDelphiCaption.Width;
-    if lblCodePageCaption.Left + lblCodePageCaption.Width > Result then
-      Result := lblCodePageCaption.Left + lblCodePageCaption.Width;
-  end;
-
 begin
   Column[0] := lblTitle;     Column[1] := lblEdition;  Column[2] := lblVersion;
   Column[3] := lblCopyright; Column[4] := lblLicense;  Column[5] := lblRepo;
-  Column[6] := shpLine;      Column[7] := lblWindows;  Column[8] := lblDelphiCaption;
-  Column[9] := lblCodePageCaption;
+  Column[6] := mmLicense;
   for I := 1 to ColumnRows - 1 do
     Gaps[I] := Column[I].Top - Column[I - 1].Top - Column[I - 1].Height;
-  ValueGap := lblDelphiDir.Left - CaptionsRight;
   ColumnGap := lblTitle.Left - pnlPicture.Left - pnlPicture.Width;
   PhotoW := pnlPicture.Width;
   PhotoH := pnlPicture.Height;
@@ -120,15 +86,10 @@ begin
   UIPrepareForm(Self);
   for I := 1 to ColumnRows - 1 do Gaps[I] := MulDiv(Gaps[I], lblVersion.Height, LineH);
   Margin := pnlPicture.Left;
-  BoxGap := mmLicense.Top - pnlPicture.Top - pnlPicture.Height;
-  BandGap := pnlFooter.Top - mmLicense.Top - mmLicense.Height;
+  BandGap := pnlFooter.Top - pnlPicture.Top - pnlPicture.Height;
   pnlPicture.SetBounds(pnlPicture.Left, pnlPicture.Top, PhotoW, PhotoH);
   X := pnlPicture.Left + PhotoW + MulDiv(ColumnGap, lblVersion.Height, LineH);
   for I := 0 to ColumnRows - 1 do Column[I].Left := X;
-  shpLine.Width := ClientWidth - Margin - X;
-  { the values right of the wider caption, as far from it as designed }
-  lblDelphiDir.Left := CaptionsRight + MulDiv(ValueGap, lblVersion.Height, LineH);
-  lblCodePage.Left := lblDelphiDir.Left;
   { the name three times the UI font's size, bold as the start-up screen's, and its line a third larger
     than the UI font }
   lblTitle.Font.Height := 3 * Font.Height;
@@ -140,38 +101,24 @@ begin
   { the copyright sign lies beyond ASCII: made in the IDE's encoding }
   lblCopyright.Caption := 'Copyright ' + WideToIde(WideChar($00A9)) + ' 2026 iznoguuud';
   lblRepo.Hint := RepositoryURL;
-  lblWindows.Caption := WindowsDescription;
-  { the Delphi the IDE works with: its compiler, run-time library and design packages }
-  lblDelphiDir.Caption := ExcludeTrailingPathDelimiter(DelphiRoot);
-  lblCodePage.Caption := CodePageDescription;
+  { the .dfm's lines end with a line break, which would leave an empty line under the text }
+  mmLicense.Text := TrimRight(mmLicense.Text);
   Y := lblTitle.Top + lblTitle.Height;
-  for I := 1 to FootRow - 1 do
+  for I := 1 to BoxRow do
     if Column[I].Visible then
     begin
       Column[I].Top := Y + Gaps[I];
       Y := Column[I].Top + Column[I].Height;
     end;
-  FootH := Column[FootRow].Height;
-  for I := FootRow + 1 to ColumnRows - 1 do Inc(FootH, Gaps[I] + Column[I].Height);
-  Inc(Y, Gaps[FootRow + 1]);
-  if Y < pnlPicture.Top + PhotoH - FootH then Y := pnlPicture.Top + PhotoH - FootH;
-  for I := FootRow to ColumnRows - 1 do
-  begin
-    if I > FootRow then Inc(Y, Gaps[I]);
-    Column[I].Top := Y;
-    Inc(Y, Column[I].Height);
-  end;
-  lblDelphiDir.Top := lblDelphiCaption.Top;
-  lblCodePage.Top := lblCodePageCaption.Top;
   W := ClientWidth;
-  for I := 0 to ColumnRows - 1 do
-    if Column[I] is TLabel then Fit(Column[I]);
-  Fit(lblDelphiDir);
-  Fit(lblCodePage);
+  for I := 0 to BoxRow - 1 do
+    if Column[I].Visible and (X + Column[I].Width + Margin > W) then W := X + Column[I].Width + Margin;
   ClientWidth := W;
-  if Y < pnlPicture.Top + PhotoH then Y := pnlPicture.Top + PhotoH;
-  mmLicense.Top := Y + BoxGap;
-  ClientHeight := mmLicense.Top + mmLicense.Height + BandGap + pnlFooter.Height;
+  { the box down to the picture's foot, at least three lines high }
+  Y := pnlPicture.Top + PhotoH;
+  if Y < mmLicense.Top + 3 * lblVersion.Height then Y := mmLicense.Top + 3 * lblVersion.Height;
+  mmLicense.SetBounds(X, mmLicense.Top, ClientWidth - Margin - X, Y - mmLicense.Top);
+  ClientHeight := Y + BandGap + pnlFooter.Height;
   UIEmptyPhoto(pnlPicture, PhotoName);
 end;
 

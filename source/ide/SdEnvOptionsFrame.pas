@@ -57,8 +57,6 @@ type
     cbFixedFontSize: TComboBox;
     lblZoomKey: TLabel;
     cbZoomKey: TComboBox;
-    lblDialogBackground: TLabel;
-    cbDialogBackground: TComboBox;
     cbTitleBarDesktops: TCheckBox;
     tsDesigner: TTabSheet;
     FormDesigner: TGroupBox;
@@ -243,8 +241,7 @@ type
     procedure ColorPickerChange(Sender: TObject);
     procedure SpeedSettingsChange(Sender: TObject);
     procedure OverrideClick(Sender: TObject);
-    procedure ShowProgressClick(Sender: TObject);
-    procedure WideListDropDown(Sender: TObject);
+    procedure SubOptionsClick(Sender: TObject);
     procedure PageListClick(Sender: TObject);
     procedure PaletteListEnter(Sender: TObject);
     procedure PageDragOver(Sender, Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
@@ -422,7 +419,6 @@ begin
   cbAutoDragDocking.Checked := E.AutoDragDocking;
   cbShowProgress.Checked := E.ShowCompilerProgress;
   cbAutoCloseProgress.Checked := E.AutoCloseCompilerProgress;
-  ShowProgressClick(nil);
   cbWarnPackageRebuild.Checked := E.WarnPackageRebuild;
   cbMinimizeOnRun.Checked := E.MinimizeOnRun;
   cbRunTestsOnSave.Checked := E.RunTestsOnSave;
@@ -430,8 +426,6 @@ begin
   LoadFontChoice(cbUIFont, cbUIFontSize, 'FontName', 'FontSize');
   LoadFontChoice(cbFixedFont, cbFixedFontSize, UIFixedFontNameKey, UIFixedFontSizeKey);
   cbZoomKey.ItemIndex := Ord(WheelZoomKeyOf(Settings.ReadString('UI', 'ZoomKey', '')));
-  if Settings.ReadInteger('UI', 'DialogBackground', 0) = 1 then cbDialogBackground.ItemIndex := 1
-  else cbDialogBackground.ItemIndex := 0;
   ecRepositoryDir.Text := E.RepositoryDir;
   cbCheckUpdates.Checked := E.CheckForUpdates;
   cbReleaseNotes.Checked := E.ShowReleaseNotes;
@@ -457,6 +451,7 @@ begin
   cbShowExtendedControlHints.Checked := E.ShowExtendedHints;
   cbShowFormPositioner.Checked := DesignEnv.ShowPositioner;
   cbPositionerSnap.Checked := DesignEnv.PositionerSnap;
+  SubOptionsClick(nil);
   cbNoParentBackground.Checked := DesignEnv.NoParentBackground;
   cbDFMsAsText.Checked := E.NewFormsAsText;
   cbAutoCreateForms.Checked := E.AutoCreateForms;
@@ -561,7 +556,6 @@ begin
   SaveFontChoice(cbFixedFont, cbFixedFontSize, UIFixedFontNameKey, UIFixedFontSizeKey);
   if cbZoomKey.ItemIndex >= 0 then
     Settings.WriteString('UI', 'ZoomKey', WheelZoomKeyKeys[TSdWheelZoomKey(cbZoomKey.ItemIndex)]);
-  if cbDialogBackground.ItemIndex >= 0 then Settings.WriteInteger('UI', 'DialogBackground', cbDialogBackground.ItemIndex);
   E.RepositoryDir := Trim(ecRepositoryDir.Text);
   E.CheckForUpdates := cbCheckUpdates.Checked;
   E.ShowReleaseNotes := cbReleaseNotes.Checked;
@@ -808,17 +802,16 @@ begin
   CanCreateOverride.Enabled := OverrideCheck.Checked;
 end;
 
-{ Auto close belongs to the Compiling dialog: without compiler progress there is none to close }
-procedure TEnvOptionsFrame.ShowProgressClick(Sender: TObject);
+{ a check box indented under another is an option of that one and has no effect while it is off:
+  Auto close closes the Compiling dialog that compiler progress shows, snapping to captions and text
+  is a kind of snap line, extended control hints extend the designer hints, the positioner's snap
+  lines are the positioner's }
+procedure TEnvOptionsFrame.SubOptionsClick(Sender: TObject);
 begin
   cbAutoCloseProgress.Enabled := cbShowProgress.Checked;
-end;
-
-{ User interface: the boxes narrower than their entries (font names, the dialogs' background) open
-  a list that shows them whole }
-procedure TEnvOptionsFrame.WideListDropDown(Sender: TObject);
-begin
-  UIFitDropDown(Sender as TComboBox);
+  cbSnapText.Enabled := cbSnapLines.Checked;
+  cbShowExtendedControlHints.Enabled := cbShowDesignerHints.Checked;
+  cbPositionerSnap.Enabled := cbShowFormPositioner.Checked;
 end;
 
 { ---------------------------------------------------------------- Palette }

@@ -56,6 +56,7 @@ uses
   SdCrashLog in 'ide\SdCrashLog.pas',
   SdDesignHost in 'designer\SdDesignHost.pas',
   SdFormDesigner in 'designer\SdFormDesigner.pas',
+  SdDfmConvert in 'designer\SdDfmConvert.pas',
   SdFormPositioner in 'designer\SdFormPositioner.pas',
   SdDesignMenus in 'designer\SdDesignMenus.pas',
   SdCIEngine in 'codeinsight\SdCIEngine.pas',
@@ -243,6 +244,7 @@ uses
   SdPEHeader in 'ide\SdPEHeader.pas',
   SdProject in 'ide\SdProject.pas',
   SdBuildConfigs in 'ide\SdBuildConfigs.pas',
+  SdBuildRun in 'ide\SdBuildRun.pas',
   SdCodeExplorer in 'ide\SdCodeExplorer.pas' {CodeExplorerView},
   SdObjTreeView in 'ide\SdObjTreeView.pas' {ObjTreeView},
   SdNavBar in 'ide\SdNavBar.pas' {NavigationBar},
@@ -438,7 +440,6 @@ begin
     ShareExpertSettings;
     UIFontOverride := Settings.ReadString('UI', 'FontName', '');
     UIFontSizeOverride := Settings.ReadInteger('UI', 'FontSize', 0);
-    UISetDialogBackground(Settings.ReadInteger('UI', 'DialogBackground', 0));
     InitAppearance;
     { every hint in D6 Studio's look, the VCL's too }
     InstallHintWindow;

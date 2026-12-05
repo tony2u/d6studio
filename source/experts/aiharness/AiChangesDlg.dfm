@@ -95,8 +95,8 @@ object AiChangesDialog: TAiChangesDialog
       Width = 760
       Height = 1
       Align = alTop
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object RevertFileButton: TButton
       Left = 12

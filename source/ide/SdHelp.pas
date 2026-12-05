@@ -61,8 +61,10 @@ var
   { what F1 does in a window of the IDE (the main form sets it): the help of the window's control }
   ContextHelpHandler: function(Wnd: HWND): Boolean of object;
 
-{ a dialog's Help button: the help F1 gives in Control }
+{ a dialog's Help button: the help F1 gives in Control, or at the window Wnd (one the VCL does not know - a combo
+  box's edit - counts as its parent) }
 procedure ShowHelpFor(Control: TWinControl);
+procedure ShowHelpAt(Wnd: HWND);
 
 { WinHelp's macro that shows the index entry Keyword of a file the contents file links (Delphi
   7's help files): KLink, as the topics' links into Delphi 7's help }
@@ -96,7 +98,12 @@ uses
 
 procedure ShowHelpFor(Control: TWinControl);
 begin
-  if Assigned(ContextHelpHandler) and Control.HandleAllocated then ContextHelpHandler(Control.Handle);
+  if Control.HandleAllocated then ShowHelpAt(Control.Handle);
+end;
+
+procedure ShowHelpAt(Wnd: HWND);
+begin
+  if Assigned(ContextHelpHandler) and (Wnd <> 0) then ContextHelpHandler(Wnd);
 end;
 
 const

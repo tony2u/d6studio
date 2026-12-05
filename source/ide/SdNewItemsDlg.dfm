@@ -124,11 +124,11 @@ object NewItemsDlg: TNewItemsDlg
       Width = 521
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 325
+      Left = 229
       Top = 13
       Width = 88
       Height = 26
@@ -138,7 +138,7 @@ object NewItemsDlg: TNewItemsDlg
       TabOrder = 0
     end
     object CancelButton: TButton
-      Left = 421
+      Left = 325
       Top = 13
       Width = 88
       Height = 26
@@ -147,6 +147,15 @@ object NewItemsDlg: TNewItemsDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 421
+      Top = 13
+      Width = 88
+      Height = 26
+      Anchors = [akTop, akRight]
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

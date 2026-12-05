@@ -39,6 +39,7 @@ type
     lnFooter: TShape;
     btnImport: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure btnImportClick(Sender: TObject);

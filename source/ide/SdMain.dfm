@@ -1,6 +1,6 @@
 object AppBuilder: TAppBuilder
-  Left = 285
-  Top = 153
+  Left = 183
+  Top = 14
   Width = 1000
   Height = 740
   Caption = 'D6 Studio'
@@ -12,7 +12,7 @@ object AppBuilder: TAppBuilder
   Font.Style = []
   Menu = MainMenu
   OldCreateOrder = False
-  Position = poDesigned
+  Position = poScreenCenter
   OnCreate = FormCreate
   OnShortCut = FormShortCut
   PixelsPerInch = 96
@@ -212,7 +212,7 @@ object AppBuilder: TAppBuilder
     Left = 0
     Top = 29
     Width = 984
-    Height = 633
+    Height = 624
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 2
@@ -473,7 +473,7 @@ object AppBuilder: TAppBuilder
       Width = 240
       Height = 92
       ItemHeight = 15
-      TabOrder = 12
+      TabOrder = 18
       Visible = False
     end
     object MsgHintsList: TListBox
@@ -815,7 +815,7 @@ object AppBuilder: TAppBuilder
     object SqlBar: TToolBar
       Left = 720
       Top = 36
-      Width = 250
+      Width = 254
       Height = 23
       Align = alNone
       AutoSize = True
@@ -889,7 +889,7 @@ object AppBuilder: TAppBuilder
   end
   object StatusBar: TStatusBar
     Left = 0
-    Top = 662
+    Top = 653
     Width = 984
     Height = 19
     Panels = <
@@ -920,10 +920,10 @@ object AppBuilder: TAppBuilder
     OnDrawPanel = StatusBarDrawPanel
   end
   object Icons: TImageList
-    Left = 760
-    Top = 80
+    Left = 648
+    Top = 216
     Bitmap = {
-      494C010158016801080010001000FFFFFFFF2100FFFFFFFFFFFFFFFF424D3600
+      494C010158016801100010001000FFFFFFFF2110FFFFFFFFFFFFFFFF424D3600
       0000000000003600000028000000400000007005000001002000000000000070
       0500000000000000000000000000000000000000000000000000000000000000
       0000000000000000000000000000000000000000000000000000000000000000
@@ -12411,7 +12411,8 @@ object AppBuilder: TAppBuilder
       EFF7C003C003EDEDEF80BFFDD7EBEDEDEFF7BFFDD7EBADEDEFF7BFFDD7EBAC0D
       EFF7BFFDD00BAFFDEFFFBFFDDFFBAFFDEFF7BFFDDFFBAFFDEFF7BFFDDFFBAC1D
       E1F7BFFDD81BADDBF6F7BF03DBDBADD7FAF7BEFFDBD7B00FFCF7C1FFC00FBFFF
-      FE0FFFFFFFFFC01FFFFFFFFFFFFFFFFF}
+      FE0FFFFFFFFFC01FFFFFFFFFFFFFFFFF00000000000000000000000000000000
+      000000000000}
   end
   object ActionList: TActionList
     Images = Icons
@@ -12870,8 +12871,8 @@ object AppBuilder: TAppBuilder
       Category = 'Search'
       Caption = 'Find in F&orms...'
       Hint = 
-        'Find in Forms: find components of the forms by their class, nam' +
-        'e and properties'
+        'Find in Forms: find components of the forms by their class, name' +
+        ' and properties'
       ImageIndex = 156
       OnExecute = ActSearch
     end
@@ -12879,8 +12880,8 @@ object AppBuilder: TAppBuilder
       Category = 'Search'
       Caption = 'Replace in For&ms...'
       Hint = 
-        'Replace in Forms: set or remove a property, replace the class o' +
-        'r rename components of the forms, the changes previewed'
+        'Replace in Forms: set or remove a property, replace the class or' +
+        ' rename components of the forms, the changes previewed'
       ImageIndex = 14
       OnExecute = ActSearch
     end
@@ -12901,7 +12902,8 @@ object AppBuilder: TAppBuilder
         'nges previewed'
       ImageIndex = 14
       OnExecute = ActSearch
-    end    object SearchReplaceCommand: TAction
+    end
+    object SearchReplaceCommand: TAction
       Caption = '&Replace...'
       Hint = 'Replace'
       ImageIndex = 14

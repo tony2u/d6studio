@@ -76,6 +76,10 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     the editor.
   - **Test Explorer**: runs the DUnit tests of your projects, debugs them and shows their code
     coverage beside the code.
+- **A command-line build** for build servers: `d6build` builds a project or project group as the IDE
+  does - each build configuration, sources in UTF-8 -, runs its DUnit tests with their code coverage and writes
+  JUnit and Cobertura reports, its messages in the formats of MSBuild and GitHub Actions
+  ([source/D6BUILD.md](source/D6BUILD.md)).
 - **Help in Delphi 6's style**: a WinHelp file about the whole IDE, with F1 in every dialog, Options page and
   view; Delphi 6's own help stays for the language.
 - **An AI assistant** (*View | AI Assistant*): a chat that works with your projects inside the IDE. It
@@ -85,7 +89,7 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
   designed form and at pictures you paste, and reads the project's Git history.
   It talks to Claude, OpenAI, OpenRouter or a model on your own computer (Ollama, LM Studio); it has slash
   commands, `@` to hand it a file, an Ask mode that only explains and plans, and its commands in the code
-  editor's menu. It follows the project's `AGENTS.md` / `CLAUDE.md` and works in Delphi 6's own IDE too.
+  editor's menu; the files the conversation names open in the editor with a click. It follows the project's `AGENTS.md` / `CLAUDE.md` and works in Delphi 6's own IDE too.
 - **Git**: the changes, history, diffs and blame of the project's repository, as docked views of the IDE.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task
@@ -198,12 +202,28 @@ of the views and dialogs moved to units of their own; no feature changed with it
 
 The modernized RTL/VCL and the Windows 11 components did not change in 1.6.5, so only the IDE was
 rebuilt.
+### What 1.6.6 adds
+
+D6 Studio now carries **d7studio 1.6.6.1**'s IDE changes as well: `d6build.exe` builds a project or
+project group from the command line as the IDE does - build configurations, sources in UTF-8, manifests,
+resource scripts and exception reports -, runs the DUnit tests with their coverage and writes JUnit and
+Cobertura reports, its messages in Delphi's, MSBuild's or GitHub Actions' format
+([source/D6BUILD.md](source/D6BUILD.md)); the Components view's category list is a drop-down that
+scrolls with the wheel; a dialog's Help button shows the help of the place the keyboard was in, and every
+dialog has a white body (the *Dialog background* option is gone); *Help | About* no longer carries the
+lines of Windows' version, Delphi's folder and the code pages. The AI Assistant opens the files its
+conversation names.
+
+The IDE, the two experts and the Windows 11 components were rebuilt; the modernized RTL/VCL patch is
+that of 1.6.5.1 in this build. The optional experts remain in the shared sources
+but are not installed by this setup.
 ## Documents
 
 | Document | For |
 |---|---|
 | [source/README.md](source/README.md) | Installing D6 Studio, what Setup changes, the modernized RTL/VCL in your programs, the IDE |
 | [source/FEATURES.md](source/FEATURES.md) | What D6 Studio's IDE has that Delphi 6's IDE does not, area by area |
+| [source/D6BUILD.md](source/D6BUILD.md) | d6build, the command-line build for build servers: its options, tests and reports, with pipeline examples |
 | [RELEASE-NOTES.md](RELEASE-NOTES.md) | The release notes: what changed in each version - the IDE, its experts, the modernized RTL/VCL and Setup |
 | [patch/MODERNIZATION.md](patch/MODERNIZATION.md) | The modernized RTL/VCL: its features and what a developer should know |
 | [components/W11/README.md](components/W11/README.md) | The Windows 11 components: building and installing them, using them, each component, themes, and writing controls of your own |
@@ -211,15 +231,18 @@ rebuilt.
 | [source/THIRD-PARTY-NOTICES.md](source/THIRD-PARTY-NOTICES.md) | The icons: made from JetBrains' IntelliJ Platform icons (Apache License 2.0) - the licence, the notice and what was changed |
 | [LICENSE.txt](LICENSE.txt) | D6 Studio's license (MIT), the licenses of the parts made by others, and Delphi 6 |
 
-Setup installs the first four, the notices and the license into Delphi 6's `Bin`, where they link to each other.
+Setup installs the first five, the notices and the license into Delphi 6's `Bin`, where they link to each other.
 
 ## This repository
 
 - `source\` - D6 Studio's sources: the IDE (`ide`, `editor`, `designer`, `codeinsight`,
   `debugger`), `import`, which takes Delphi 6's settings into D6 Studio's (*Tools | Import Delphi 6
   Settings*), `bugreport`, which makes a bug
-  report of D6 Studio's crash log (*Help | Create Bug Report*), and the two
-  experts (`experts\aiharness`, `experts\git`, with the code they share in `experts\kit`);
+  report of D6 Studio's crash log (*Help | Create Bug Report*), `d6build`, the command-line build, `remote`, D7
+  Studio Remote Debugger - the program
+  that debugging on another computer runs there -, and the two
+  experts (`experts\aiharness`, `experts\git`, with the code they share in `experts\kit`), and `help`, the
+  topics of D6 Studio's WinHelp file;
   `README.md` and `FEATURES.md` with a copy of `patch\MODERNIZATION.md` beside them, as Setup
   installs them into Delphi 6's `Bin` with the release notes, `RELEASE-NOTES.md` at the root.
 - `patch\` - the modernized RTL/VCL as Setup installs it, in one variant, `Update2\`, built on an

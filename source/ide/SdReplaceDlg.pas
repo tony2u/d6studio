@@ -42,6 +42,7 @@ type
     btnReplaceAll: TButton;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
   public
     { Opts.ReplaceAll tells which button closed the dialog }

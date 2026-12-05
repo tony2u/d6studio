@@ -17,7 +17,7 @@ interface
 
 uses
   { ActiveX before TypInfo: both declare TTypeKind, the API means TypInfo's }
-  ActiveX, Classes, TypInfo, ToolsAPI, DesignIntf, SdOtaCore, SdEditorPage, SdFormDesigner, SdOtaModules;
+  ActiveX, Classes, TypInfo, ToolsAPI, DesignIntf, SdOtaCore, SdEditorPage, SdFormDesigner, SdDfmConvert, SdOtaModules;
 
 type
   TSdOtaFormEditor = class(TInterfacedObject, IOTAEditor, IOTAFormEditor, INTAFormEditor, ISdOtaFile)

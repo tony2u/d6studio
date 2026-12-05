@@ -62,8 +62,8 @@ object PersonalNoteDlg: TPersonalNoteDlg
       Width = 488
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
       Left = 388

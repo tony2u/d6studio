@@ -51,6 +51,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aReplaceExecute(Sender: TObject);
     procedure aReplaceUpdate(Sender: TObject);

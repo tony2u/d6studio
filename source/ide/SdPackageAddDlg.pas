@@ -57,6 +57,7 @@ type
     lnFooter: TShape;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure aBrowseUnitExecute(Sender: TObject);

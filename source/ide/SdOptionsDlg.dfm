@@ -49,8 +49,8 @@ object OptionsDlg: TOptionsDlg
     Width = 1
     Height = 471
     Anchors = [akLeft, akTop, akBottom]
-    Brush.Color = clBtnShadow
-    Pen.Color = clBtnShadow
+    Brush.Color = cl3DLight
+    Pen.Color = cl3DLight
   end
   object pnlTitle: TPanel
     Left = 215
@@ -95,8 +95,8 @@ object OptionsDlg: TOptionsDlg
       Width = 644
       Height = 1
       Align = alBottom
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
   end
   object PageArea: TPanel
@@ -126,11 +126,11 @@ object OptionsDlg: TOptionsDlg
       Width = 859
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
-      Left = 663
+      Left = 567
       Top = 13
       Width = 88
       Height = 26
@@ -141,7 +141,7 @@ object OptionsDlg: TOptionsDlg
       TabOrder = 0
     end
     object btnCancel: TButton
-      Left = 759
+      Left = 663
       Top = 13
       Width = 88
       Height = 26
@@ -150,6 +150,15 @@ object OptionsDlg: TOptionsDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object btnHelp: TButton
+      Left = 759
+      Top = 13
+      Width = 88
+      Height = 26
+      Anchors = [akTop, akRight]
+      Caption = 'Help'
+      TabOrder = 2
     end
   end
 end

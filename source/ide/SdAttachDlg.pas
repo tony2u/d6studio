@@ -41,7 +41,6 @@ type
     aRefresh: TAction;
     aAttach: TAction;
     aFind: TAction;
-    aHelp: TAction;
     ProcessIcons: TImageList;
     FindMenu: TPopupMenu;
     pnlFooter: TPanel;
@@ -56,7 +55,6 @@ type
     procedure aAttachExecute(Sender: TObject);
     procedure aAttachUpdate(Sender: TObject);
     procedure aFindExecute(Sender: TObject);
-    procedure aHelpExecute(Sender: TObject);
     procedure ProcessListDblClick(Sender: TObject);
     procedure ProcessListColumnClick(Sender: TObject; Column: TListColumn);
     procedure ProcessListCompare(Sender: TObject; Item1, Item2: TListItem; Data: Integer; var Compare: Integer);
@@ -95,7 +93,7 @@ var
 implementation
 
 uses
-  Messages, CommCtrl, ShellAPI, SdEncoding, SdUI, SdIcons, SdSettings, SdHelp;
+  Messages, CommCtrl, ShellAPI, SdEncoding, SdUI, SdIcons, SdSettings;
 
 const
   ThisComputer = 'This computer';     // the box's name of this computer
@@ -327,11 +325,6 @@ procedure TAttachDlg.FoundExecute(Sender: TObject);
 begin
   MachineName.Text := FoundHost(FFound[TAction(Sender).Tag]);
   ReadProcesses;
-end;
-
-procedure TAttachDlg.aHelpExecute(Sender: TObject);
-begin
-  ShowHelpFor(Self);
 end;
 
 procedure TAttachDlg.ProcessListDblClick(Sender: TObject);

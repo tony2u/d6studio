@@ -163,6 +163,7 @@
 2 Type Library view=type_library_view
 2 Import Type Library dialog box=import_typelib
 2 Information dialog box=project_information
+2 Building from the command line=command_line_build
 2 Resources
 3 Resources view=resources
 3 Image editor=res_image_editor

@@ -54,6 +54,7 @@ type
     aBrowse: TAction;
     aInstall: TAction;
     InstallButton: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure aAddExecute(Sender: TObject);

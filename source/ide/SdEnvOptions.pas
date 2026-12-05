@@ -19,7 +19,7 @@ interface
 
 uses
   SdCompat,
-  Windows, SysUtils, Classes, Graphics, SdMetrics;
+  Windows, SysUtils, Classes, Graphics, SdMetrics, SdProject;
 
 type
   { a program of Tools | Configure Tools (Delphi's "Transfer" items) }
@@ -146,6 +146,14 @@ function ExpSortText(const Order: TExpCategories): string;
 function ExpandPathMacros(const S: string): string;
 { the environment of the system (Name=Value), as it was before D6 Studio's overrides }
 procedure GetSystemVariables(List: TStrings);
+const
+  { the .dof's section of the variables of Run | Parameters' Environment Block }
+  RunEnvSection = 'Run Environment';
+
+{ the environment block of the project's program ('' = the IDE's own environment) }
+function ProjectEnvironment(Project: TSdProject): string;
+{ ... with the variable Name = Value: always a block - the IDE's own variables when the project has none of its own }
+function ProjectEnvironmentWith(Project: TSdProject; const Name, Value: string): string;
 { the folders of a ';' separated path list, macros expanded, added to List once each; with a
   BaseDir the relative ones become full paths from it }
 procedure AddPathList(List: TStrings; const Paths: string; const BaseDir: string = '');
@@ -164,7 +172,7 @@ function ImportTransferTools(const FileName: string; var Tools: TTransferTools):
 implementation
 
 uses
-  IniFiles, SdSettings, SdDelphiDir, SdProject;
+  IniFiles, SdSettings, SdDelphiDir;
 
 const
   Sec = 'Environment';
@@ -618,6 +626,95 @@ end;
 
 var
   OriginalVars: TStringList;          // Name=Value before D6 Studio overrode it ('' = not set)
+
+{ the variables of the project's program into L, Name=Value each; False when it has no environment of its own - L is
+  then the IDE's process environment, which a program started without one gets }
+function ProjectVariables(Project: TSdProject; L: TStrings): Boolean;
+var
+  Over: TStringList;
+  I, K: Integer;
+  P, Block: PChar;
+begin
+  Over := TStringList.Create;
+  try
+    if (Project <> nil) and (Project.Dof <> nil) then Project.Dof.ReadSectionValues(RunEnvSection, Over);
+    Result := (Project <> nil) and (Project.Dof <> nil) and
+      ((Over.Count > 0) or (Project.OptInt(ThemeSection, 'IncludeSystemVars', 1) = 0));
+    if not Result then
+    begin
+      Block := GetEnvironmentStrings;
+      try
+        P := Block;
+        while P^ <> #0 do
+        begin
+          L.Add(P);
+          Inc(P, StrLen(P) + 1);
+        end;
+      finally
+        FreeEnvironmentStrings(Block);
+      end;
+      Exit;
+    end;
+    { the IDE's variables (with its own overrides), unless they are left out }
+    if Project.OptInt(ThemeSection, 'IncludeSystemVars', 1) <> 0 then
+      GetSystemVariables(L);
+    for I := 0 to EnvOptions.VarOverrides.Count - 1 do
+      if L.Count > 0 then
+      begin
+        K := L.IndexOfName(EnvOptions.VarOverrides.Names[I]);
+        if K >= 0 then
+          L[K] := EnvOptions.VarOverrides[I]
+        else
+          L.Add(EnvOptions.VarOverrides[I]);
+      end;
+    for I := 0 to Over.Count - 1 do
+    begin
+      K := L.IndexOfName(Over.Names[I]);
+      if K >= 0 then
+        L[K] := Over[I]
+      else
+        L.Add(Over[I]);
+    end;
+  finally
+    Over.Free;
+  end;
+end;
+
+{ L as an environment block }
+function EnvironmentBlock(L: TStrings): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to L.Count - 1 do Result := Result + L[I] + #0;
+  Result := Result + #0;
+end;
+
+function ProjectEnvironment(Project: TSdProject): string;
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    if ProjectVariables(Project, L) then Result := EnvironmentBlock(L) else Result := '';
+  finally
+    L.Free;
+  end;
+end;
+
+function ProjectEnvironmentWith(Project: TSdProject; const Name, Value: string): string;
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    ProjectVariables(Project, L);
+    L.Values[Name] := Value;
+    Result := EnvironmentBlock(L);
+  finally
+    L.Free;
+  end;
+end;
 
 procedure GetSystemVariables(List: TStrings);
 var

@@ -44,6 +44,7 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     OKButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
   public
     class procedure Execute(AOwner: TComponent; const ACaption: string; const Info: TCompileInfo);

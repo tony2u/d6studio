@@ -53,7 +53,7 @@ The tab turns red while tests have failed. The failures also go to the Tests tab
 @title Running tests
 @where Run|Run Tests
 @keywords Run Tests command (Run menu); Debug Tests command (Run menu); Run Tests with Coverage command (Run menu); test host; tests, debugging; Run Test command (Code editor); Debug Test command (Code editor); Run tests after a save
-@see test_explorer; test_coverage; test_marks
+@see test_explorer; test_coverage; test_marks; command_line_build
 @link test_explorer Test Explorer window
 
 Choose Run|Run Tests (Ctrl+Alt+F9) to run the DUnit tests of the active project - or, when the active project has none, of the project group's first test project. D6 Studio builds a *test host* from the test project: the project's own units and a main block of D6 Studio's that runs DUnit's registered tests and reports each result to the IDE. The test host is written into D6 Studio's data folder; your test program, and the window of DUnit it shows when you run it yourself, are not changed. The tests run without a window, in the folder Run|Parameters names (else the project's output folder), with its parameters and environment.

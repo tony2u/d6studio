@@ -136,11 +136,11 @@ object ImageSizeDlg: TImageSizeDlg
       Top = 0
       Width = 308
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
-      Left = 112
+      Left = 16
       Top = 13
       Width = 88
       Height = 26
@@ -150,7 +150,7 @@ object ImageSizeDlg: TImageSizeDlg
       OnClick = btnOKClick
     end
     object btnCancel: TButton
-      Left = 208
+      Left = 112
       Top = 13
       Width = 88
       Height = 26
@@ -158,6 +158,14 @@ object ImageSizeDlg: TImageSizeDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object btnHelp: TButton
+      Left = 208
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = 'Help'
+      TabOrder = 2
     end
   end
 end

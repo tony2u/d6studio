@@ -44,6 +44,7 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     CloseButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aAddExecute(Sender: TObject);
     procedure aDeleteExecute(Sender: TObject);

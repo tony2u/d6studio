@@ -221,11 +221,11 @@ object ListEditDlg: TListEditDlg
       Width = 448
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 252
+      Left = 156
       Top = 13
       Width = 88
       Height = 26
@@ -236,7 +236,7 @@ object ListEditDlg: TListEditDlg
       TabOrder = 0
     end
     object CancelButton: TButton
-      Left = 348
+      Left = 252
       Top = 13
       Width = 88
       Height = 26
@@ -245,6 +245,15 @@ object ListEditDlg: TListEditDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 348
+      Top = 13
+      Width = 88
+      Height = 26
+      Anchors = [akTop, akRight]
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

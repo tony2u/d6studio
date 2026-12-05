@@ -26,6 +26,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aOKExecute(Sender: TObject);
     procedure aOKUpdate(Sender: TObject);

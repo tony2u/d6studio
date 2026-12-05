@@ -77,6 +77,7 @@ type
     LoadProcButton: TButton;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure aBrowseHostExecute(Sender: TObject);
@@ -92,11 +93,6 @@ type
 var
   RunParamsDlg: TRunParamsDlg;
 
-{ the environment block of the project's program ('' = the IDE's own environment) }
-function ProjectEnvironment(Project: TSdProject): string;
-{ ... with the variable Name = Value: always a block - the IDE's own variables when the project has none of its own }
-function ProjectEnvironmentWith(Project: TSdProject; const Name, Value: string): string;
-
 implementation
 
 uses
@@ -105,8 +101,6 @@ uses
 {$R *.dfm}
 
 const
-  EnvSection = 'Run Environment';
-
   { the combo boxes, their .dof keys and Delphi's history lists }
   ComboKeys: array[0 .. 6] of TOptionCombo = (
     (
@@ -158,95 +152,6 @@ const
     (Name: 'RemoteDebug'; Section: 'Parameters'; Key: 'RemoteDebug'; Default: 0),
     (Name: 'cbIncludeSystem'; Section: ThemeSection; Key: 'IncludeSystemVars'; Default: 1)
   );
-
-{ the variables of the project's program into L, Name=Value each; False when it has no environment of its own - L is
-  then the IDE's process environment, which a program started without one gets }
-function ProjectVariables(Project: TSdProject; L: TStrings): Boolean;
-var
-  Over: TStringList;
-  I, K: Integer;
-  P, Block: PChar;
-begin
-  Over := TStringList.Create;
-  try
-    if (Project <> nil) and (Project.Dof <> nil) then Project.Dof.ReadSectionValues(EnvSection, Over);
-    Result := (Project <> nil) and (Project.Dof <> nil) and
-      ((Over.Count > 0) or (Project.OptInt(ThemeSection, 'IncludeSystemVars', 1) = 0));
-    if not Result then
-    begin
-      Block := GetEnvironmentStrings;
-      try
-        P := Block;
-        while P^ <> #0 do
-        begin
-          L.Add(P);
-          Inc(P, StrLen(P) + 1);
-        end;
-      finally
-        FreeEnvironmentStrings(Block);
-      end;
-      Exit;
-    end;
-    { the IDE's variables (with its own overrides), unless they are left out }
-    if Project.OptInt(ThemeSection, 'IncludeSystemVars', 1) <> 0 then
-      GetSystemVariables(L);
-    for I := 0 to EnvOptions.VarOverrides.Count - 1 do
-      if L.Count > 0 then
-      begin
-        K := L.IndexOfName(EnvOptions.VarOverrides.Names[I]);
-        if K >= 0 then
-          L[K] := EnvOptions.VarOverrides[I]
-        else
-          L.Add(EnvOptions.VarOverrides[I]);
-      end;
-    for I := 0 to Over.Count - 1 do
-    begin
-      K := L.IndexOfName(Over.Names[I]);
-      if K >= 0 then
-        L[K] := Over[I]
-      else
-        L.Add(Over[I]);
-    end;
-  finally
-    Over.Free;
-  end;
-end;
-
-{ L as an environment block }
-function EnvironmentBlock(L: TStrings): string;
-var
-  I: Integer;
-begin
-  Result := '';
-  for I := 0 to L.Count - 1 do Result := Result + L[I] + #0;
-  Result := Result + #0;
-end;
-
-function ProjectEnvironment(Project: TSdProject): string;
-var
-  L: TStringList;
-begin
-  L := TStringList.Create;
-  try
-    if ProjectVariables(Project, L) then Result := EnvironmentBlock(L) else Result := '';
-  finally
-    L.Free;
-  end;
-end;
-
-function ProjectEnvironmentWith(Project: TSdProject; const Name, Value: string): string;
-var
-  L: TStringList;
-begin
-  L := TStringList.Create;
-  try
-    ProjectVariables(Project, L);
-    L.Values[Name] := Value;
-    Result := EnvironmentBlock(L);
-  finally
-    L.Free;
-  end;
-end;
 
 procedure TRunParamsDlg.FormCreate(Sender: TObject);
 begin
@@ -306,7 +211,7 @@ begin
     LoadComboTable(D, Project, ComboKeys);
     LoadCheckTable(D, Project, CheckKeys);
     if Project.Dof <> nil then
-      Project.Dof.ReadSectionValues(EnvSection, L);
+      Project.Dof.ReadSectionValues(RunEnvSection, L);
     D.FVars.Fill(L);
     D.PageControl1.ActivePage := D.LocalPage;
     R := D.ShowModal;
@@ -317,9 +222,9 @@ begin
       D.FVars.GetOverrides(L);
       if Project.Dof <> nil then
       begin
-        Project.Dof.EraseSection(EnvSection);
+        Project.Dof.EraseSection(RunEnvSection);
         for I := 0 to L.Count - 1 do
-          Project.Dof.WriteString(EnvSection, L.Names[I], ValueFromIndex(L, I));
+          Project.Dof.WriteString(RunEnvSection, L.Names[I], ValueFromIndex(L, I));
       end;
       Project.SaveOptions;
       if R = mrYes then

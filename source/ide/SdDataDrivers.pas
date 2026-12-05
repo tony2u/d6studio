@@ -289,7 +289,7 @@ function UnprotectSecret(const Data: string): string;
 implementation
 
 uses
-  TypInfo, Utf8Mode, SdHash, SdEncoding, SdCompat;
+  TypInfo, Utf8Mode, SdHash, SdEncoding, SdCompat, SdDiag;
 
 const
   ConnSection = 'Data Explorer';
@@ -1042,52 +1042,6 @@ begin
 end;
 
 { ---------------------------------------------------------------- the BDE in UTF-8 mode }
-
-type
-  PImportDescriptor = ^TImportDescriptor;
-  TImportDescriptor = packed record
-    OriginalFirstThunk: DWORD;
-    TimeDateStamp: DWORD;
-    ForwarderChain: DWORD;
-    Name: DWORD;
-    FirstThunk: DWORD;
-  end;
-
-{ Module's imports of Target made calls of Replacement: the number of its slots changed }
-function RedirectImport(Module: HMODULE; Target, Replacement: Pointer): Integer;
-var
-  Nt: PImageNtHeaders;
-  Dir: TImageDataDirectory;
-  Desc: PImportDescriptor;
-  Slot: ^Pointer;
-  Old: DWORD;
-begin
-  Result := 0;
-  if (Module = 0) or (Target = nil) or (PImageDosHeader(Module).e_magic <> IMAGE_DOS_SIGNATURE) then Exit;
-  Nt := PImageNtHeaders(Cardinal(Module) + Cardinal(PImageDosHeader(Module)._lfanew));
-  if Nt.Signature <> IMAGE_NT_SIGNATURE then Exit;
-  Dir := Nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-  if Dir.VirtualAddress = 0 then Exit;
-  Desc := PImportDescriptor(Cardinal(Module) + Dir.VirtualAddress);
-  while Desc.Name <> 0 do
-  begin
-    if Desc.FirstThunk <> 0 then
-    begin
-      Slot := Pointer(Cardinal(Module) + Desc.FirstThunk);
-      while Slot^ <> nil do
-      begin
-        if (Slot^ = Target) and VirtualProtect(Slot, SizeOf(Pointer), PAGE_READWRITE, Old) then
-        begin
-          Slot^ := Replacement;
-          VirtualProtect(Slot, SizeOf(Pointer), Old, Old);
-          Inc(Result);
-        end;
-        Inc(Slot);
-      end;
-    end;
-    Inc(Desc);
-  end;
-end;
 
 function LegacyACP: UINT; stdcall;
 begin

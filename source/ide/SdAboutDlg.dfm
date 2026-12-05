@@ -1,12 +1,12 @@
 object AboutDlg: TAboutDlg
   Left = 200
   Top = 120
-  ActiveControl = btnOK
+  ActiveControl = btnClose
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'About D6 Studio'
-  ClientHeight = 470
-  ClientWidth = 520
+  ClientHeight = 375
+  ClientWidth = 640
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -86,77 +86,17 @@ object AboutDlg: TAboutDlg
     OnMouseEnter = lblRepoMouseEnter
     OnMouseLeave = lblRepoMouseLeave
   end
-  object shpLine: TShape
-    Left = 202
-    Top = 245
-    Width = 306
-    Height = 1
-    Anchors = [akLeft, akTop, akRight]
-    Brush.Color = clBtnShadow
-    Pen.Color = clBtnShadow
-  end
-  object lblWindows: TLabel
-    Left = 202
-    Top = 261
-    Width = 223
-    Height = 15
-    Caption = 'Windows 11 25H2 (build 26200.1), x64'
-  end
-  object lblDelphiCaption: TLabel
-    Left = 202
-    Top = 279
-    Width = 44
-    Height = 15
-    Caption = 'Delphi 6'
-    Font.Charset = DEFAULT_CHARSET
-    Font.Color = clGrayText
-    Font.Height = -12
-    Font.Name = 'Segoe UI'
-    Font.Style = []
-    ParentFont = False
-  end
-  object lblDelphiDir: TLabel
-    Left = 266
-    Top = 279
-    Width = 207
-    Height = 15
-    Caption = 'C:\Program Files\Borland\Delphi7'
-  end
-  object lblCodePageCaption: TLabel
-    Left = 202
-    Top = 297
-    Width = 57
-    Height = 15
-    Caption = 'Code page'
-    Font.Charset = DEFAULT_CHARSET
-    Font.Color = clGrayText
-    Font.Height = -12
-    Font.Name = 'Segoe UI'
-    Font.Style = []
-    ParentFont = False
-  end
-  object lblCodePage: TLabel
-    Left = 266
-    Top = 297
-    Width = 223
-    Height = 15
-    Caption = 'UTF-8 (system code page: Windows-1252)'
-  end
-  object pnlPicture: TPanel
-    Left = 12
-    Top = 12
-    Width = 174
-    Height = 300
-    BevelOuter = bvNone
-    Color = clWindow
-    TabOrder = 0
-  end
   object mmLicense: TMemo
-    Left = 12
-    Top = 324
-    Width = 496
-    Height = 83
+    Left = 202
+    Top = 182
+    Width = 426
+    Height = 130
     Anchors = [akLeft, akTop, akRight]
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clGrayText
+    Font.Height = -12
+    Font.Name = 'Segoe UI'
+    Font.Style = []
     Lines.Strings = (
       'D6 Studio, an integrated development environment for Borland Del' +
         'phi 6, is released under the MIT License (LICENSE.txt). Parts ma' +
@@ -177,49 +117,60 @@ object AboutDlg: TAboutDlg
         'ated with, endorsed or sponsored by them, and contains none of B' +
         'orland'#39's files.')
     ParentColor = True
+    ParentFont = False
     ReadOnly = True
     ScrollBars = ssVertical
     TabOrder = 1
     WantReturns = False
   end
+  object pnlPicture: TPanel
+    Left = 12
+    Top = 12
+    Width = 174
+    Height = 300
+    BevelOuter = bvNone
+    Color = clWindow
+    TabOrder = 0
+  end
   object pnlFooter: TPanel
     Left = 0
-    Top = 419
-    Width = 520
+    Top = 324
+    Width = 640
     Height = 51
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
     Color = clBtnFace
     TabOrder = 2
     DesignSize = (
-      520
+      640
       51)
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 520
+      Width = 640
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnNote: TButton
-      Left = 12
+      Left = 420
       Top = 13
       Width = 112
       Height = 26
+      Anchors = [akTop, akRight]
       Caption = 'Personal &Note...'
       TabOrder = 0
       OnClick = btnNoteClick
     end
-    object btnOK: TButton
-      Left = 420
+    object btnClose: TButton
+      Left = 540
       Top = 13
       Width = 88
       Height = 26
       Anchors = [akTop, akRight]
       Cancel = True
-      Caption = 'OK'
+      Caption = 'Close'
       Default = True
       ModalResult = 1
       TabOrder = 1

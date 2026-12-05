@@ -266,7 +266,7 @@ procedure InstallIdeHooks;
 implementation
 
 uses
-  SysConst, ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop;
+  SysConst, ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop, SdDiag;
 
 const
   { units whose Register procedure needs Borland IDE services }
@@ -692,6 +692,26 @@ begin
   ActivateClassGroup(Controls.TControl);
 end;
 
+{ TApplication.GetExeName for Delphi 7's IDE core and the Translation Environment, which take the EXE's
+  folder for Delphi's Bin (Appstrs.fnBinDir, ITE's translators): D6 Studio's EXE in Delphi's Bin, where
+  an installation puts it - from another folder ITE found no translator }
+function ExeNameInDelphiBin(Self: TApplication): string;
+begin
+  Result := DelphiBin + ExtractFileName(ParamStr(0));
+end;
+
+{ coreide70 and itecore70, once loaded, call ExeNameInDelphiBin while the EXE is not in Delphi's Bin:
+  set before their initialization, as both keep the folder they find }
+procedure RedirectExeName;
+var
+  Target: Pointer;
+begin
+  if SameText(ExtractFilePath(ParamStr(0)), DelphiBin) then Exit;
+  Target := GetProcAddress(GetModuleHandle('vcl70.bpl'), '@Forms@TApplication@GetExeName$qqrv');
+  RedirectImport(GetModuleHandle('coreide70.bpl'), Target, @ExeNameInDelphiBin);
+  RedirectImport(GetModuleHandle('itecore70.bpl'), Target, @ExeNameInDelphiBin);
+end;
+
 procedure TDesignHost.Initialize;
 var
   Path, Base: string;
@@ -982,7 +1002,9 @@ begin
 end;
 
 { Delphi 7's palette arrangement as a layout (".Order=pages;", "page=classes;", "page.Hidden=..."):
-  its pages in its order; a page without components is left out }
+  its pages in its order. A page whose value names no components - as Delphi 7 keeps its own pages
+  until they are rearranged - still has its place in the order, its components as their packages
+  register them; it has no line of its own }
 procedure TDesignHost.ReadPaletteSettings(Cfg: TStrings);
 var
   Vals, Items: TStringList;
@@ -1003,11 +1025,10 @@ begin
       finally
         Items.Free;
       end;
-      if Classes = '' then Continue;
       if LayoutHiddenPage(Vals.Names[I]) = '' then Order := Order + Vals.Names[I] + ';';
-      Cfg.Add(Vals.Names[I] + '=' + Classes);
+      if Classes <> '' then Cfg.Add(Vals.Names[I] + '=' + Classes);
     end;
-    if Cfg.Count > 0 then Cfg.Insert(0, '.Order=' + Order);
+    if Order <> '' then Cfg.Insert(0, '.Order=' + Order);
   finally
     Vals.Free;
   end;
@@ -1288,11 +1309,13 @@ begin
       FPages.Remove(Order[I]);
       FPages.Insert(0, Order[I]);
     end;
-    { pages left empty that the layout does not keep go away - not one that has hidden components }
+    { pages left empty that the layout does not keep go away - not one that has hidden components; a
+      page the layout names only in its order (no components of its own) keeps no empty page }
     for I := FPages.Count - 1 downto 0 do
     begin
       P := TPalettePage(FPages[I]);
-      if (P.Items.Count = 0) and (Order.IndexOf(P) < 0) and (HiddenOn(P.Name) = '') then
+      if (P.Items.Count = 0) and ((Order.IndexOf(P) < 0) or (Cfg.IndexOfName(P.Name) < 0)) and
+        (HiddenOn(P.Name) = '') then
       begin
         FPages.Delete(I);
         P.Free;
@@ -1441,6 +1464,7 @@ begin
         { UTF-8 mode: the package and the ones it brought along draw their text through the
           RTL's UTF-8 shims, as SysUtils.LoadPackage would set them (Utf8Mode) }
         InstallUtf8ShimsForModules;
+        RedirectExeName;
         try
           InitializePackage(E.Module);
         finally

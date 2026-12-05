@@ -154,7 +154,7 @@ The format (`"format": 1`; a list of another format is not read):
   Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
   shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider's text at the
   row's right end. One flat 1 px frame runs from the tool bar round the conversation and the input box below it; the two have no frames of their own and lie on either side of a grey strip between two lines, which
-  moves them. The dialogs' boxes are flat too. The conversation and the
+  moves them. The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
   input box are in the code editor's font and size, the rest in the IDE's font (its Editor Options; in D6 Studio a
   change there shows at once, also in the text already in the transcript).
 - **The provider's text** at the right end of the tool bar shows the provider and model of the next
@@ -182,6 +182,21 @@ The format (`"format": 1`; a list of another format is not read):
   after the name is no part of it. A path with white space goes in double quotes, `@"My Notes\todo.txt"` -
   the list and a file dropped on the box write it so (`MentionWord`). The transcript says which files went with
   the message.
+- **Files in the transcript are links.** Underlined in the accent colour, the hand over them; a click (no text
+  selected by it) shows the file in the code editor at the line it gives (`ShowFileAt`; a file the editor does not
+  show, a form, opened as the IDE opens it). They are:
+  - a tool call's file: the name its line shows, the path of its input `path` - found as the answer's names are,
+    else resolved as the tool resolves it (a file the call makes) - at its `line` (read_file's `offset`);
+  - the places a tool's result begins its lines with, `Name(12): ...` / `Name(12,5) ...` (search hits, references,
+    diagnostics, compiler messages; `AiMarkdown.LineStartPlace`): one line under the outcome, each file and line
+    once, the first ten that are there and `... and N more`;
+  - the files the answer names that are there (`AiMarkdown.NextTextPlace`): a word ending in a source or text
+    file's extension (`.pas`, `.dpr`, `.dpk`, `.inc`, `.dfm`, `.md`, `.txt` ...), with `(12)`, `(12,5)`, `:12` or
+    `:12:5` after it; not a URL's path or a network path. A path is taken against the active project's folder, a
+    name alone is looked for among the active project's files and the open ones. The answer is linked a line at a
+    time as it streams in, a name coming in pieces.
+  A reopened chat's transcript gets its links too. The kit's `TKitRichView.AddLink` / `OnLinkClick`; the agent's
+  `aeToolStarted` / `aeToolFinished` events carry the call's input and the whole result (`TAiEvent.Data`).
 - **Ask mode** (the eye on the tool bar; the status line says `Ask mode`): only the tools that read run - a
   call of another goes back to the model unrun, and each message tells it so - and the assistant explains,
   answers and plans. **Go Ahead** leaves Ask mode and sends "Go ahead: carry out what you proposed." A saved
@@ -428,9 +443,9 @@ projects.
 | `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded |
 | `AiCompletion` | The input box's list of commands and files while `/` or `@` is typed |
 | `AiHost` | The settings (registry) and the sessions made from them |
-| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`) |
+| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`), the transcript's links to files |
 | `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
-| `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in |
+| `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in; the files a line names (`NextTextPlace`, `LineStartPlace`) |
 | `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop, the AI Assistant submenu of the code editor's local menu and Fix with AI Assistant in the Messages view's (the kit's `TKitLocalMenu`) |
 | `AiSelfTest` | The self-test in the IDE (on the kit's `TKitSelfTest`) |
 | `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D6 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |

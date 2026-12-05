@@ -77,6 +77,7 @@ type
     lnFooter: TShape;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure ColListClick(Sender: TObject);
     procedure btnColorClick(Sender: TObject);

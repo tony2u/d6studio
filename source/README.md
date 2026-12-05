@@ -67,7 +67,7 @@ Setup changes Delphi 6's own folder:
 - **D6 Studio** goes into `Bin`: `D6Studio.exe` with its map, Scintilla (`Scintilla.dll` - built from
   Scintilla's source with D6 Studio's changes, the texts shown inside a line for the parameter names -,
   `Lexilla.dll`, and Scintilla's license as `Scintilla-License.txt`), `bugreport.exe` (*Help | Create
-  Bug Report*), `D6RemoteDebugger.exe` (D6 Studio Remote Debugger, to copy to a computer a program is debugged
+  Bug Report*), `d6build.exe` (the command-line build, below), `D6RemoteDebugger.exe` (D6 Studio Remote Debugger, to copy to a computer a program is debugged
   on), this file,
   [FEATURES.md](FEATURES.md), [RELEASE-NOTES.md](../RELEASE-NOTES.md) (what changed in each version),
   [MODERNIZATION.md](MODERNIZATION.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (the
@@ -104,7 +104,7 @@ Setup changes Delphi 6's own folder:
 
 **Help.** Setup installs D6 Studio's own help, `D6Studio.hlp` with its contents file, into Delphi 6's
 `Help` folder: it describes the IDE, Help | D6 Studio Help opens it, and F1 in a dialog, an Options
-page or a view opens its topic. For the language D6 Studio opens Delphi 6's own WinHelp files, from
+page or a view opens its topic, as a dialog's Help button does. For the language D6 Studio opens Delphi 6's own WinHelp files, from
 the installed Delphi 6: the Help menu has the Delphi Language Reference, the compiler's messages and
 its options and directives, the VCL and object references and the developer's guides, and F1 in the
 code editor looks the word at the cursor up in them. Help | Windows SDK opens `win32.hlp` of
@@ -264,6 +264,14 @@ Project options that D6 Studio applies when it builds a program (each per projec
 A program built with runtime packages needs the modernized `.bpl` files of this version at run
 time: ship them next to its EXE.
 
+## Building on a build server
+
+`d6build.exe`, which Setup installs into Delphi 6's `Bin` beside `dcc32.exe`, builds a project or a
+project group from the command line exactly as D6 Studio's IDE builds it - sources in UTF-8, the
+manifest, the build configurations, resource scripts, exception reports -, runs its DUnit tests with
+their code coverage, and writes JUnit and Cobertura reports and messages in the formats of MSBuild and
+GitHub Actions. Its options, exit codes, reports and examples for GitHub Actions, Azure Pipelines and
+Jenkins: [D6BUILD.md](D6BUILD.md), beside this file.
 ## The IDE
 
 [FEATURES.md](FEATURES.md), beside this file, compares it with Delphi 6's
@@ -345,7 +353,8 @@ IDE, area by area: what is new and what works better.
   you can edit (Settings, *Edit the list...*), to add models or OpenAI-compatible services. Type `/` for its
   commands - built in, or Markdown files of your own in the project's `.d7ai\commands` -, `@` to send a file
   with the message; its Ask mode only reads and plans; the code editor's menu has an *AI Assistant* submenu
-  and the Messages view's *Fix with AI Assistant*.
+  and the Messages view's *Fix with AI Assistant*. The files its conversation names - a tool's file, search
+  hits and errors, the files of its answers - open in the code editor at their line with a click.
 - **Git** (View ▸ Git, View ▸ Git History): the changes of the active project's repository in a
   dockable view - stage, commit, discard, branches, fetch, pull, push, stashes -, the history,
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It

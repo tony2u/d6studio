@@ -41,6 +41,7 @@ type
     lnFooter: TShape;
     btnOk: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aAddExecute(Sender: TObject);
     procedure aEditExecute(Sender: TObject);

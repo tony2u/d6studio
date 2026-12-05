@@ -52,6 +52,7 @@ type
     Index: Integer;
     Text: string;            // UTF-8
     Detail: string;          // UTF-8; aeBlockFinished of an abSummary block: the summary
+    Data: string;            // UTF-8; aeToolStarted: the call's input (JSON); aeToolFinished: the result's text
     IsError: Boolean;        // aeBlockFinished of an abSummary block: no summary was written
     Usage: TAiUsage;
     ContextTokens: Int64;    // aeUsage: how full the context window is now
@@ -925,6 +926,7 @@ begin
     except
       E.Detail := '';
     end;
+  if Call.Input <> nil then E.Data := Call.Input.ToJson;
   Post(E);
   try
     if Tool = nil then
@@ -1011,6 +1013,7 @@ begin
   E := NewEvent(aeToolFinished);
   E.Text := Res.Summary;
   E.Detail := Call.Name;
+  E.Data := Res.Text;
   E.IsError := Res.IsError;
   Post(E);
 end;

@@ -45,6 +45,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     CheckedBox: TCheckBox;
     procedure FormCreate(Sender: TObject);
     procedure OKButtonClick(Sender: TObject);

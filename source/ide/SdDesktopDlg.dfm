@@ -55,11 +55,11 @@ object DesktopDlg: TDesktopDlg
       Top = 0
       Width = 305
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
-      Left = 109
+      Left = 13
       Top = 13
       Width = 88
       Height = 26
@@ -68,7 +68,7 @@ object DesktopDlg: TDesktopDlg
       TabOrder = 0
     end
     object btnCancel: TButton
-      Left = 205
+      Left = 109
       Top = 13
       Width = 88
       Height = 26
@@ -76,6 +76,14 @@ object DesktopDlg: TDesktopDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object btnHelp: TButton
+      Left = 205
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

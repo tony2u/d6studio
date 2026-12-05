@@ -265,7 +265,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   the component's properties, a string written as Delphi writes it -, a property removed, the components' class
   replaced - the unit's field and uses clause follow, and what the new class does not have is left out of the form -,
   or the components renamed by a pattern (`Edit*` to `ed*`), with the code and the forms that name them. The changes
-  show first in the _Refactorings_ view, and nothing changes before _Apply_. Delphi 7 has neither.
+  show first in the _Refactorings_ view, and nothing changes before _Apply_. Delphi 6 has neither.
 - **Structural Search** (_Search ▸ Structural Search_): code found by its structure, not its text. A pattern is Pascal
   with placeholders - `$X$` an expression, `$X:ident$` a name, `$X:stmt$` a statement, `$X:stmts$` statements - and
   matches whatever the code's spacing, line breaks, comments and case; a placeholder used twice stands for the same
@@ -291,7 +291,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Dialogs open centred on the main window**, whatever window opened them, and kept inside one monitor's work
   area, also on monitors left of or above the primary one.
 - **A clean dialog layout.** Dialogs have a white body and their command buttons in a gray band at
-  the foot, below a thin line, all buttons of one size. _Tools ▸Environment Options ▸Preferences ▸  User interface ▸Dialogs_ makes the body gray instead; the dialogs opened afterwards follow it.
+  the foot, below a thin line, all buttons of one size.
 - **Open and Save dialogs** take file names with characters the system code page lacks.
 - **Boxes of file and folder names** - in Tool Properties, Run Parameters, Install Component, New
   Component, Import Type Library, the directories of Project and Environment Options - complete the
@@ -869,9 +869,12 @@ Delphi 6 has none of them.
   do (`HTTPS_PROXY` with its login, `NO_PROXY`), else Windows' proxy settings or netsh's, and a download that breaks off
   goes on from where it stopped. At the first start of the new
   version the release notes open in a tab at what changed (_Show release notes after an update_, on the same
-  page); _Help ▸Release Notes_ opens them there at any time.
-- **Its own help, in the style of Delphi 6's**: _Help ▸D6 Studio Help_ opens a WinHelp file about the whole IDE, and F1
-  in every dialog, Options page and view opens its topic. _Help ▸D6 Studio in a Nutshell_ opens this file. Delphi 6's own help stays for the language: the Help menu
+  page); _Help ▸ Release Notes_ opens them there at any time.
+- **A command-line build** for build servers: `d6build` builds a project or project group as the IDE
+  does - each build configuration, sources in UTF-8, the manifest, resource scripts and exception reports -,
+  runs its DUnit tests with their code coverage and writes JUnit and Cobertura reports, its messages in
+  the formats of MSBuild and GitHub Actions (D6BUILD.md, in Delphi 6's `Bin`).- **Its own help, in the style of Delphi 6's**: _Help ▸ D6 Studio Help_ opens a WinHelp file about the whole IDE, and F1
+  in every dialog, Options page and view opens its topic - so does a dialog's Help button, at the page shown. _Help ▸ D6 Studio in a Nutshell_ opens this file. Delphi 6's own help stays for the language: the Help menu
   opens its language reference, compiler messages and directives, VCL and object references and developer's guides,
   and F1 in the code editor finds the word at the cursor in them.
 
@@ -905,8 +908,9 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
   Refactorings view, runs your DUnit tests in the Test Explorer, sets event handlers, sees the designed form
   and pictures you paste, reads the project's Git history. Its chats are saved and reopened - a message edited and
   sent again, or the chat forked, in a new one -, the files, forms and options it changed reviewed and put back
-  (Changes), its cost kept under a limit you set. It follows the project's
-  `AGENTS.md` and `CLAUDE.md`.
+  (Changes), its cost kept under a limit you set. The files its conversation names - a tool's file, search hits,
+  errors, the files of its answers - are links that open the file in the editor at their line. It follows the
+  project's `AGENTS.md` and `CLAUDE.md`.
 - **Git** (View ▸ Git, View ▸ Git History): the changes, history, diffs and blame of the project's repository.
 - Both are packages that Setup installs and D6 Studio loads (Component ▸ Install Packages turns them off); they
   use only Delphi 6's Tools API, so they load in Delphi 6's IDE too.

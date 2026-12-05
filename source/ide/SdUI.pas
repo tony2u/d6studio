@@ -36,10 +36,6 @@ var
     InitAppearance. '' and 0 mean the message font of the system (Segoe UI 9). }
   UIFontOverride: string;
   UIFontSizeOverride: Integer;
-  { The body of the dialogs (Environment Options | Preferences | Dialog background, [UI]
-    DialogBackground): the system's window colour by default, else its button face. UIPrepareForm
-    gives it to a dialog whose .dfm says Color = clWindow; the band of its buttons stays clBtnFace. }
-  UIDialogColor: TColor = clWindow;
 
 { --- start-up ------------------------------------------------------------------------------- }
 
@@ -47,8 +43,6 @@ var
   XP), or visual styles that are turned off. Reason says which; the program must not start. }
 function UIThemesAvailable(var Reason: string): Boolean;
 procedure InitAppearance;                   // call once, before the first window is created
-{ the body of the dialogs from the value of [UI] DialogBackground: 0 the window colour, 1 the button face }
-procedure UISetDialogBackground(Choice: Integer);
 procedure UIApplyFont(AFont: TFont); overload;
 procedure UIApplyFont(AForm: TCustomForm); overload;
 { Environment Options | Preferences | User interface | Fixed-size font ([UI] DebugFontName /
@@ -62,13 +56,22 @@ const
   UI 9, the UI font. UIPrepareForm gives a dialog the UI font and - when that has other metrics
   (a font the user chose, a system with another message font) - lays its controls out for it.
   A dialog whose .dfm says Position = poOwnerFormCenter or poMainFormCenter is centred on the main window when
-  it is first shown, whatever window opened it (TOwnerCenter). Call it first thing in OnCreate. }
+  it is first shown, whatever window opened it (TOwnerCenter). Its Help button - btnHelp, HelpButton, HelpBtn or
+  bHelp of its band, as the dialog names its buttons, with no handler or action of its own - shows the help F1 gives
+  where the keyboard was before the button took it, else the dialog's; a dialog SdHelp's help map has no help for
+  hides it (THelpButton). Call it first thing in OnCreate. }
 { test support (test command writedlg): a dialog is created only to be laid out for the
   UI font and written back as its .dfm - its OnCreate stops after UIPrepareForm }
 var
   UILayoutPass: Boolean = False;
 
 procedure UIPrepareForm(AForm: TCustomForm);
+{ Windows' high-contrast mode is on }
+function UIHighContrast: Boolean;
+{ Root's flat lines in cl3DLight (TShape: the line above the band of the buttons, the Options dialog's
+  dividers) in clBtnShadow while high contrast is on: there cl3DLight may be the face's own colour and
+  the line would vanish. UIPrepareForm calls it }
+procedure UIContrastLines(Root: TComponent);
 { ... for a frame (the sections of the Options dialog): the UI font and, when that has other
   metrics, a layout for it, and its menus in D6 Studio's look (a popup of the frame is not the
   dialog's) - frames have no OnCreate: their constructor calls it. Not the flicker
@@ -741,7 +744,7 @@ var
 implementation
 
 uses
-  MultiMon, ExtCtrls, CheckLst, ShellAPI, ActnList, SdEncoding, SdResImage, SdSettings;
+  MultiMon, ExtCtrls, CheckLst, ShellAPI, ActnList, SdEncoding, SdResImage, SdSettings, SdHelp;
 
 procedure InstallTestGuard; forward;
 
@@ -2899,15 +2902,65 @@ begin
     LayoutRoot(Root, BX0, BY0, MulDiv(Root.ClientWidth, BaseX, BX0), -1, True);
 end;
 
-procedure UISetDialogBackground(Choice: Integer);
+{ A dialog's Help button: the help F1 gives at the window that had the keyboard before the button took it - a box,
+  a page shown, which the help map may know better than the dialog -, or at the button, whose walk up reaches the
+  dialog. That window is the one WM_SETFOCUS names; one of another form, or gone, counts as none. }
+type
+  THelpButton = class(TUIWindowHook)
+  protected
+    FBefore: HWND;               // the window that had the keyboard before the button
+    procedure Hook(var Message: TMessage); override;
+  public
+    procedure Click(Sender: TObject);
+  end;
+
+procedure THelpButton.Hook(var Message: TMessage);
 begin
-  if Choice = 1 then UIDialogColor := clBtnFace else UIDialogColor := clWindow;
+  if Message.Msg = WM_SETFOCUS then FBefore := HWND(Message.WParam);
+  FOldProc(Message);
+end;
+
+procedure THelpButton.Click(Sender: TObject);
+var
+  F: TCustomForm;
+  Wnd: HWND;
+begin
+  F := GetParentForm(FControl);
+  if F = nil then Exit;
+  Wnd := FBefore;
+  if (Wnd = 0) or not IsChild(F.Handle, Wnd) then Wnd := FControl.Handle;
+  ShowHelpAt(Wnd);
+end;
+
+const
+  { a Help button's names, after the dialog's own names of its buttons: btnCancel, CancelButton, CancelBtn, bCancel }
+  HelpButtonNames: array[0..3] of string = ('btnHelp', 'HelpButton', 'HelpBtn', 'bHelp');
+
+procedure PrepareHelpButton(AForm: TCustomForm);
+var
+  I, Context: Integer;
+  C: TComponent;
+  Keyword: string;
+begin
+  for I := Low(HelpButtonNames) to High(HelpButtonNames) do
+  begin
+    C := AForm.FindComponent(HelpButtonNames[I]);
+    if C is TButton then
+    begin
+      if Assigned(TButton(C).OnClick) or (TButton(C).Action <> nil) or (UIFindHook(TButton(C), THelpButton) <> nil) then
+        Exit;
+      if HelpTargetFor(AForm, Context, Keyword) in [htTopic, htDelphiKeyword] then
+        TButton(C).OnClick := THelpButton.Create(TButton(C), True).Click
+      else
+        TButton(C).Visible := False;
+      Exit;
+    end;
+  end;
 end;
 
 procedure UIPrepareForm(AForm: TCustomForm);
 begin
   NeedMetrics;
-  if not UILayoutPass and (TForm(AForm).Color = clWindow) then TForm(AForm).Color := UIDialogColor;
   UIReduceFlicker(AForm);
   { not for a layout pass: OwnerDraw would be written into the .dfm }
   if not UILayoutPass then UIOwnerDrawMenus(AForm);
@@ -2915,7 +2968,36 @@ begin
     components are written) }
   if not UILayoutPass and (TForm(AForm).Position in [poOwnerFormCenter, poMainFormCenter]) and
     (UIFindHook(AForm, TOwnerCenter) = nil) then TOwnerCenter.Create(AForm, True);
+  { not for a layout pass: the colours would be written into the .dfm }
+  if not UILayoutPass then UIContrastLines(AForm);
+  { not for a layout pass: an OnClick of another object than the form cannot be written }
+  if not UILayoutPass then PrepareHelpButton(AForm);
   PrepareRoot(AForm);
+end;
+
+function UIHighContrast: Boolean;
+var
+  HC: THighContrast;
+begin
+  FillChar(HC, SizeOf(HC), 0);
+  HC.cbSize := SizeOf(HC);
+  Result := SystemParametersInfo(SPI_GETHIGHCONTRAST, SizeOf(HC), @HC, 0) and
+    (HC.dwFlags and HCF_HIGHCONTRASTON <> 0);
+end;
+
+procedure UIContrastLines(Root: TComponent);
+var
+  I: Integer;
+  S: TShape;
+begin
+  if not UIHighContrast then Exit;
+  for I := 0 to Root.ComponentCount - 1 do
+    if Root.Components[I] is TShape then
+    begin
+      S := TShape(Root.Components[I]);
+      if S.Pen.Color = cl3DLight then S.Pen.Color := clBtnShadow;
+      if S.Brush.Color = cl3DLight then S.Brush.Color := clBtnShadow;
+    end;
 end;
 
 procedure UIPrepareFrame(AFrame: TCustomFrame);

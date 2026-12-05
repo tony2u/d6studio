@@ -59,11 +59,11 @@ object VarEntryDlg: TVarEntryDlg
       Top = 0
       Width = 379
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object bOk: TButton
-      Left = 183
+      Left = 87
       Top = 13
       Width = 88
       Height = 26
@@ -73,7 +73,7 @@ object VarEntryDlg: TVarEntryDlg
       TabOrder = 0
     end
     object bCancel: TButton
-      Left = 279
+      Left = 183
       Top = 13
       Width = 88
       Height = 26
@@ -81,6 +81,14 @@ object VarEntryDlg: TVarEntryDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object bHelp: TButton
+      Left = 279
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

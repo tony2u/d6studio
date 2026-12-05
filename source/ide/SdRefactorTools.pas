@@ -18,7 +18,7 @@ unit SdRefactorTools;
 interface
 
 uses
-  Classes, Forms, SdDock, SdEditorPage, SdCodeInsight, SdRefactor, SdRefactorView, SdFormDesigner, SdHash;
+  Classes, Forms, SdDock, SdEditorPage, SdCodeInsight, SdRefactor, SdRefactorView, SdFormDesigner, SdDfmConvert, SdHash;
 
 type
   TSdRefactorTools = class

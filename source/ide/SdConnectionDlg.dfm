@@ -221,8 +221,8 @@ object ConnectionDlg: TConnectionDlg
       Top = 0
       Width = 480
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnTest: TButton
       Left = 12
@@ -234,7 +234,7 @@ object ConnectionDlg: TConnectionDlg
       OnClick = btnTestClick
     end
     object btnOK: TButton
-      Left = 284
+      Left = 188
       Top = 13
       Width = 88
       Height = 26
@@ -244,7 +244,7 @@ object ConnectionDlg: TConnectionDlg
       OnClick = btnOKClick
     end
     object btnCancel: TButton
-      Left = 380
+      Left = 284
       Top = 13
       Width = 88
       Height = 26
@@ -252,6 +252,14 @@ object ConnectionDlg: TConnectionDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 2
+    end
+    object btnHelp: TButton
+      Left = 380
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 3
     end
   end
 end

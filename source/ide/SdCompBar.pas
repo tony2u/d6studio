@@ -18,7 +18,8 @@ unit SdCompBar;
     modes (by name, last used, most used, the palette's), Match Anywhere (its Extended filter mode), Letter Bar,
     Reset Usage Statistics, Properties -; Component Bar's header: what the list shows - All
     Components, a page of the palette (Delphi's order; Environment Options | Palette arranges and hides them) or
-    the filter - in bold; a click on it drops the menu of the categories (CategoryPopup), the buttons at its right
+    the filter - in bold, a drop-down list of the categories drawn as that text (CategoryBox, TCategoryBoxHook: its
+    list scrolls with the wheel, which a menu taller than the screen does not), the buttons at its right
     show the previous / next category, and while a category or a filter is shown a clear button left of
     them goes back to All Components (as Esc);
   * the letter bar beside the list, at its right by default (Component Bar's letter box): the letters the
@@ -100,7 +101,7 @@ type
     tbSep4: TToolButton;
     tbProperties: TToolButton;
     Header: TPanel;
-    CategoryLabel: TLabel;
+    CategoryBox: TComboBox;
     CategoryBar: TToolBar;
     tbShowAll: TToolButton;
     tbPrevCategory: TToolButton;
@@ -150,16 +151,11 @@ type
     LetterPopup: TPopupMenu;
     pmLettersLeft: TMenuItem;
     pmLettersRight: TMenuItem;
-    CategoryPopup: TPopupMenu;
-    pmCatAll: TMenuItem;
-    pmCatSep1: TMenuItem;
-    pmCatSep2: TMenuItem;
-    pmCatPalette: TMenuItem;
     LetterTimer: TTimer;
-    procedure CategoryLabelMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-    procedure CategoryLabelMouseEnter(Sender: TObject);
-    procedure CategoryLabelMouseLeave(Sender: TObject);
-    procedure CategoryPopupPopup(Sender: TObject);
+    procedure CategoryBoxCloseUp(Sender: TObject);
+    procedure CategoryBoxDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+    procedure CategoryBoxDropDown(Sender: TObject);
+    procedure CategoryBoxSelect(Sender: TObject);
     procedure MenuActionsUpdate(Action: TBasicAction; var Handled: Boolean);
     procedure LetterTimerTimer(Sender: TObject);
     procedure ListClick(Sender: TObject);
@@ -221,6 +217,9 @@ type
     FChosenClass: TComponentClass;  // the item chosen (NoteChoice): its class ...
     FChosenCaption: string;         // ... and its caption ('' for a component)
     FAutoChoice: Boolean;           // the list chose its first item itself, not the user (NoteUserChoice)
+    FHeaderText: string;            // the header: the category, All Components or the filter (UpdateHeader)
+    FHeaderColor: TColor;           // ... its text's colour, the look's (UpdateRowHeight)
+    FHeaderHot: Boolean;            // ... the pointer is over it: underlined
     procedure SetClassic(Value: Boolean);
     procedure SetHideCategory(Value: Boolean);
     procedure UpdateRowHeight;
@@ -256,8 +255,10 @@ type
     procedure Refill;
     procedure ReadCategories;
     procedure RefillFromTop;
-    procedure FillCategoryMenu;
+    procedure FillCategoryBox;
     procedure CategoryClick(Sender: TObject);
+    procedure PaintHeaderBox(DC: HDC);
+    procedure SetHeaderHot(Value: Boolean);
     procedure UpdateHeader;
     procedure LayoutHeader;
     procedure NoteChoice;
@@ -341,8 +342,10 @@ type
     property AddingAfter: Boolean read FAddingAfter;
     property OnDrop: TSdCompDropEvent read FOnDrop write FOnDrop;
     property OnCanDrop: TSdCompCanDropEvent read FOnCanDrop write FOnCanDrop;
+    { the header's text colour, the look's: the status line's text takes it too }
+    property HeaderColor: TColor read FHeaderColor;
     { the list or the filter changed - StatusText says something new -, or the list's colour, the
-      status line's ground (List.Color, the text CategoryLabel.Font.Color) }
+      status line's ground (List.Color, the text HeaderColor) }
     property OnStatusChange: TNotifyEvent read FOnStatusChange write FOnStatusChange;
     { ToolBar changed: Bar is to be laid out above the view's header, or no longer (the dock's panel's ToolBar) }
     property OnToolBarChange: TNotifyEvent read FOnToolBarChange write FOnToolBarChange;
@@ -630,6 +633,55 @@ type
     procedure Hook(var Message: TMessage); override;
   end;
 
+  { The header's drop-down list of the categories: the closed box is painted here as the header's
+    text - bold on the header's ground, underlined under the pointer, the open tree item's chevron
+    after it -, without the combo box's frame and button; its list is the combo box's own. }
+  TCategoryBoxHook = class(TUIWindowHook)
+  private
+    FBar: TSdComponentBar;
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TCategoryBoxHook.Hook(var Message: TMessage);
+var
+  PS: TPaintStruct;
+  DC: HDC;
+begin
+  case Message.Msg of
+    WM_ERASEBKGND:
+      begin
+        Message.Result := 1;
+        Exit;
+      end;
+    WM_PAINT:
+      begin
+        if Message.WParam <> 0 then
+          FBar.PaintHeaderBox(HDC(Message.WParam))
+        else
+        begin
+          DC := BeginPaint(FControl.Handle, PS);
+          try
+            FBar.PaintHeaderBox(DC);
+          finally
+            EndPaint(FControl.Handle, PS);
+          end;
+        end;
+        Message.Result := 0;
+        Exit;
+      end;
+    WM_PRINTCLIENT:
+      begin
+        FBar.PaintHeaderBox(HDC(Message.WParam));
+        Message.Result := 0;
+        Exit;
+      end;
+    CM_MOUSEENTER, CM_MOUSELEAVE:
+      FBar.SetHeaderHot(Message.Msg = CM_MOUSEENTER);
+  end;
+  FOldProc(Message);
+end;
+
 procedure TCompListHook.Hook(var Message: TMessage);
 var
   L: TListAccess;
@@ -756,16 +808,16 @@ begin
   inherited Create(AOwner);
   { the UI font, as every form of the IDE: a form docked as a child keeps its own font }
   UIApplyFont(Self);
-  { the header in Component Bar's bold, the category names as they are (no accelerators) }
-  CategoryLabel.Font.Style := [fsBold];
-  CategoryLabel.ShowAccelChar := False;
-  { its underline under the pointer repaints the label: the panel paints in one go (no erase first) }
+  { the header's box: painted as its text, its rows padded by 1 px - the box as high as the header }
+  TCategoryBoxHook.Create(CategoryBox, True).FBar := Self;
+  CategoryBox.ItemHeight := UITextHeight + 3;
+  FHeaderText := AllComponents;
+  { the panel paints in one go (no erase first) }
   Header.DoubleBuffered := True;
-  { the IDE's icons: the tool bars and the menus of the categories and of the letter bar }
+  { the IDE's icons: the tool bars and the menu of the letter bar }
   InitIcons;
   Bar.Images := IconList;
   CategoryBar.Images := IconList;
-  CategoryPopup.Images := IconList;
   LetterPopup.Images := IconList;
   UIToolBarOwnGround(CategoryBar);     // on the header's colour: the header is double-buffered
   UIOwnActionStates(Self);             // the categories' actions: their states are set by the view
@@ -834,7 +886,8 @@ begin
   Bar.Color := List.Color;
   Header.Color := List.Color;
   CategoryBar.Color := List.Color;
-  if FClassic then CategoryLabel.Font.Color := clBtnText else CategoryLabel.Font.Color := clWindowText;
+  if FClassic then FHeaderColor := clBtnText else FHeaderColor := clWindowText;
+  CategoryBox.Invalidate;
   StatusChanged;                  // the status line on the list's colour
   if HandleAllocated then Invalidate;      // the letter bar (the tool bar's frame paints itself)
 end;
@@ -1367,33 +1420,35 @@ begin
   Keep := FCategory;
   I := FCategories.IndexOf(Keep);
   if I >= 0 then FCategory := FCategories[I] else FCategory := '';
-  FillCategoryMenu;
+  FillCategoryBox;
 end;
 
-{ the menu of the categories (the header's): All Components, an item for each category - an
-  action each, as every entry of a list that comes from data -, Configure Palette... }
-procedure TSdComponentBar.FillCategoryMenu;
+{ the header's list of the categories: All Components (aCompAll), then an item for each category - an
+  action each, as every entry of a list that comes from data; a choice runs the item's action }
+procedure TSdComponentBar.FillCategoryBox;
 var
   I: Integer;
   A: TAction;
-  M: TMenuItem;
 begin
-  with CategoryPopup.Items do
-    while IndexOf(pmCatSep2) > IndexOf(pmCatSep1) + 1 do Items[IndexOf(pmCatSep1) + 1].Free;
   while CategoryActions.ActionCount > 0 do CategoryActions.Actions[0].Free;
-  for I := 0 to FCategories.Count - 1 do
-  begin
-    A := TAction.Create(Self);
-    A.Caption := UINoAccel(FCategories[I]);
-    A.Hint := 'Show the components of ' + FCategories[I];
-    A.Tag := I;
-    A.OnExecute := CategoryClick;
-    A.ActionList := CategoryActions;
-    M := TMenuItem.Create(Self);
-    M.Action := A;
-    M.RadioItem := True;
-    CategoryPopup.Items.Insert(CategoryPopup.Items.IndexOf(pmCatSep2), M);
+  CategoryBox.Items.BeginUpdate;
+  try
+    CategoryBox.Items.Clear;
+    CategoryBox.Items.Add(AllComponents);
+    for I := 0 to FCategories.Count - 1 do
+    begin
+      A := TAction.Create(Self);
+      A.Caption := UINoAccel(FCategories[I]);
+      A.Hint := 'Show the components of ' + FCategories[I];
+      A.Tag := I;
+      A.OnExecute := CategoryClick;
+      A.ActionList := CategoryActions;
+      CategoryBox.Items.Add(FCategories[I]);
+    end;
+  finally
+    CategoryBox.Items.EndUpdate;
   end;
+  UpdateHeader;
 end;
 
 procedure TSdComponentBar.CategoryClick(Sender: TObject);
@@ -1404,37 +1459,125 @@ begin
   if (I >= 0) and (I < FCategories.Count) then ShowCategory(FCategories[I]);
 end;
 
-{ the category shown is checked }
-procedure TSdComponentBar.CategoryPopupPopup(Sender: TObject);
+{ a category chosen in the header's list: its action (All Components: aCompAll) }
+procedure TSdComponentBar.CategoryBoxSelect(Sender: TObject);
 var
   I: Integer;
 begin
-  for I := 0 to CategoryActions.ActionCount - 1 do
-    with TAction(CategoryActions.Actions[I]) do
-      Checked := (Tag < FCategories.Count) and (FCategory <> '') and SameText(FCategories[Tag], FCategory);
+  I := CategoryBox.ItemIndex;
+  if I = 0 then RunCommand(aCompAll)
+  else if (I > 0) and (I <= CategoryActions.ActionCount) then CategoryActions.Actions[I - 1].Execute;
 end;
 
-{ a press on the header drops the menu of the categories under it }
-procedure TSdComponentBar.CategoryLabelMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState;
-  X, Y: Integer);
+{ the list as wide as its longest name in bold (the category shown is), at least as the box }
+procedure TSdComponentBar.CategoryBoxDropDown(Sender: TObject);
 var
-  P: TPoint;
+  I, W, Widest: Integer;
 begin
-  if Button <> mbLeft then Exit;
-  CategoryLabelMouseLeave(Sender);
-  P := CategoryLabel.ClientToScreen(Point(0, CategoryLabel.Height));
-  CategoryPopup.Popup(P.X, P.Y);
+  SetHeaderHot(False);
+  CategoryBox.Canvas.Font := CategoryBox.Font;
+  CategoryBox.Canvas.Font.Style := [fsBold];
+  Widest := CategoryBox.Width;
+  for I := 0 to CategoryBox.Items.Count - 1 do
+  begin
+    W := CategoryBox.Canvas.TextWidth(CategoryBox.Items[I]) + 2 * 6 + GetSystemMetrics(SM_CXVSCROLL);
+    if W > Widest then Widest := W;
+  end;
+  CategoryBox.Perform(CB_SETDROPPEDWIDTH, Widest, 0);
 end;
 
-{ the header is underlined under the pointer: it is a link to the menu }
-procedure TSdComponentBar.CategoryLabelMouseEnter(Sender: TObject);
+{ the keyboard back to the list: the box is only a way to choose }
+procedure TSdComponentBar.CategoryBoxCloseUp(Sender: TObject);
 begin
-  CategoryLabel.Font.Style := [fsBold, fsUnderline];
+  if CategoryBox.Focused and List.CanFocus then List.SetFocus;
+  CategoryBox.Invalidate;
 end;
 
-procedure TSdComponentBar.CategoryLabelMouseLeave(Sender: TObject);
+{ the list's rows: the name 6 px in, the category shown in bold; the closed box is the hook's (Windows
+  draws its item here when the choice changes: it is painted as the header) }
+procedure TSdComponentBar.CategoryBoxDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
+  State: TOwnerDrawState);
+var
+  C: TCanvas;
+  Shown: Boolean;
 begin
-  CategoryLabel.Font.Style := [fsBold];
+  C := CategoryBox.Canvas;
+  if odComboBoxEdit in State then
+  begin
+    PaintHeaderBox(C.Handle);
+    Exit;
+  end;
+  if (Index < 0) or (Index >= CategoryBox.Items.Count) then Exit;
+  if Index = 0 then Shown := FCategory = '' else Shown := SameText(CategoryBox.Items[Index], FCategory);
+  C.Font := CategoryBox.Font;
+  if Shown then C.Font.Style := [fsBold];
+  if odSelected in State then
+  begin
+    C.Brush.Color := clHighlight;
+    C.Font.Color := clHighlightText;
+  end
+  else
+  begin
+    C.Brush.Color := clWindow;
+    C.Font.Color := clWindowText;
+  end;
+  C.FillRect(Rect);
+  Inc(Rect.Left, 6);
+  DrawText(C.Handle, PChar(CategoryBox.Items[Index]), -1, Rect,
+    DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS);
+end;
+
+{ the closed box as the header's text: bold on the header's ground, underlined under the pointer or
+  while its list is open, the open tree item's chevron after it; through a bitmap, in one piece }
+procedure TSdComponentBar.PaintHeaderBox(DC: HDC);
+var
+  R, T: TRect;
+  B: TUIBuffer;
+  Target: HDC;
+  F: TFont;
+  G, W: Integer;
+begin
+  Windows.GetClientRect(CategoryBox.Handle, R);
+  Target := DC;
+  if UIBufferBegin(Target, R, B) then DC := B.MemDC else Exit;
+  F := TFont.Create;
+  try
+    UIFill(DC, R, Header.Color);
+    F.Assign(CategoryBox.Font);
+    F.Color := FHeaderColor;
+    if FHeaderHot or CategoryBox.DroppedDown then F.Style := [fsBold, fsUnderline] else F.Style := [fsBold];
+    SelectObject(DC, F.Handle);
+    SetBkMode(DC, TRANSPARENT);
+    SetTextColor(DC, ColorToRGB(F.Color));
+    G := UITreeGlyphSize(DC);
+    T := R;
+    Dec(T.Right, G + 4);
+    DrawText(DC, PChar(FHeaderText), -1, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS or
+      DT_CALCRECT);
+    W := T.Right - T.Left;
+    T := R;
+    if W > R.Right - R.Left - G - 4 then W := R.Right - R.Left - G - 4;
+    T.Right := T.Left + W;
+    DrawText(DC, PChar(FHeaderText), -1, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS);
+    T.Left := T.Right + 3;
+    T.Right := T.Left + G;
+    T.Top := (R.Top + R.Bottom - G) div 2;
+    T.Bottom := T.Top + G;
+    UIDrawTreeGlyph(DC, T, True, FHeaderHot);
+    UIBufferCopy(B);
+  finally
+    SelectObject(B.MemDC, GetStockObject(SYSTEM_FONT));
+    UIBufferFree(B);
+    F.Free;
+  end;
+end;
+
+{ the pointer over the header's box, or no longer: it repaints with or without its underline }
+procedure TSdComponentBar.SetHeaderHot(Value: Boolean);
+begin
+  if FHeaderHot = Value then Exit;
+  FHeaderHot := Value;
+  CategoryBox.Invalidate;
 end;
 
 { the header's parts: its clear button (All Components) only while a category or a filter is shown,
@@ -1448,7 +1591,8 @@ begin
   for I := 0 to CategoryBar.ButtonCount - 1 do
     if CategoryBar.Buttons[I].Visible then Inc(W, CategoryBar.Buttons[I].Width);
   CategoryBar.SetBounds(Header.ClientWidth - W, CategoryBar.Top, W, CategoryBar.Height);
-  CategoryLabel.Width := CategoryBar.Left - CategoryLabel.Left - 4;
+  CategoryBox.SetBounds(CategoryBox.Left, (Header.ClientHeight - CategoryBox.Height) div 2,
+    CategoryBar.Left - CategoryBox.Left - 4, CategoryBox.Height);
 end;
 
 { the header: the category, else All Components, or the filter while one is typed }
@@ -1457,9 +1601,15 @@ var
   I, N, Top: Integer;
   Arrows: Boolean;
 begin
-  if FCategory <> '' then CategoryLabel.Caption := FCategory
-  else if FFilter = '' then CategoryLabel.Caption := AllComponents
-  else CategoryLabel.Caption := 'Filter: ' + FFilter;
+  if FCategory <> '' then FHeaderText := FCategory
+  else if FFilter = '' then FHeaderText := AllComponents
+  else FHeaderText := 'Filter: ' + FFilter;
+  { the box's choice: the category shown, All Components, none while a filter is typed }
+  if FCategory <> '' then I := CategoryBox.Items.IndexOf(FCategory)
+  else if FFilter = '' then I := 0
+  else I := -1;
+  if CategoryBox.ItemIndex <> I then CategoryBox.ItemIndex := I;
+  CategoryBox.Invalidate;
   LayoutHeader;
   { the letter the filter is, in view }
   I := LetterFilter;

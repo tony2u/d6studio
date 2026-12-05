@@ -30,7 +30,7 @@
   - KitFindMenuItem: a menu's item by its name, in any submenu;
   - KitNewAction: an expert's action in the IDE's action list; TKitLocalMenu: an expert's items in
     the IDE's local menus (the code editor's of every edit window, the Messages view's);
-  - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats.
+  - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats, links in it.
   The unit (interface: uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
   StdCtrls, ComCtrls, ImgList, CommCtrl, RichEdit, Menus, ActnList; implementation: uses ExtCtrls,
   ToolsAPI and the expert's text unit of KitText.inc) includes this file in its interface with
@@ -92,6 +92,14 @@ type
     SizeDelta: Integer;
   end;
 
+  { text of a TKitRichView that opens something when it is clicked (AddLink): its characters and what it opens }
+  TKitLink = record
+    Start, Stop: Integer;
+    Target: string;
+  end;
+
+  TKitLinkEvent = procedure(Sender: TObject; const Target: string) of object;
+
   TKitRichView = class(TWinControl)
   private
     FPadding: TRect;
@@ -112,6 +120,16 @@ type
     FNewTextCaption: string;
     FNewTextBox: TKitNewTextBox;
     FFramed: Boolean;
+    FLinks: array of TKitLink;  // sorted by Start, none overlapping
+    FLinkCount: Integer;
+    FDownLink: Integer;         // the link the left button went down on, -1: none
+    FOnLinkClick: TKitLinkEvent;
+    function LinkIndex(CharIndex: Integer): Integer;
+    function LinkAt(X, Y: Integer): Integer;
+    function GetLink(Index: Integer): TKitLink;
+    procedure WMSetCursor(var Message: TWMSetCursor); message WM_SETCURSOR;
+    procedure WMLButtonDown(var Message: TWMLButtonDown); message WM_LBUTTONDOWN;
+    procedure WMLButtonUp(var Message: TWMLButtonUp); message WM_LBUTTONUP;
     procedure WMSize(var Message: TWMSize); message WM_SIZE;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
@@ -148,6 +166,12 @@ type
     { Text (UTF-16, line ends #13) at the end, in Fmt; the view stays at the bottom when it was
       there, else where it was, and a selection stays selected }
     procedure AddText(const Text: WideString; const Fmt: TKitTextFormat);
+    { the text from Start up to Stop (character indexes, TextLength's count) made a link to Target: in the accent
+      colour and underlined, the hand pointer over it, a click on it - no text selected by it - gives Target to
+      OnLinkClick. The text is there already; a link over another one is not made }
+    procedure AddLink(Start, Stop: Integer; const Target: string);
+    { the target of the link over the character CharIndex; '' where there is none }
+    function LinkTarget(CharIndex: Integer): string;
     procedure Clear;
     procedure CopyToClipboard;
     procedure SelectAll;
@@ -168,6 +192,10 @@ type
     { the flat 1 px frame of the views round the text (True); False: none, the view a section inside a frame
       that holds it (KitFlatFrame on its parent) }
     property Framed: Boolean read FFramed write SetFramed;
+    property LinkCount: Integer read FLinkCount;
+    { the links in the order of the text }
+    property Links[Index: Integer]: TKitLink read GetLink;
+    property OnLinkClick: TKitLinkEvent read FOnLinkClick write FOnLinkClick;
   published
     property Align;
     property Anchors;
@@ -249,13 +277,10 @@ procedure KitCueText(Memo: TCustomMemo; const Cue: string);
 { the width of W in C's font }
 function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
 
-{ a dialog in the IDE's font (KitUseIdeFont), its edits and combo boxes flat (KitFlatEdit); a body
-  designed in clWindow takes the dialogs' colour of the IDE (KitDialogColor) }
+{ a dialog in the IDE's font (KitUseIdeFont); its edits and combo boxes keep the theme's frame, which
+  shows the focus, as the IDE's own dialogs do (KitFlatEdit is for the views' boxes); its flat lines in
+  cl3DLight in clBtnShadow while Windows' high contrast is on }
 procedure KitPrepareDialog(Form: TCustomForm);
-{ the body of the dialogs: D6 Studio's Dialog background ([UI] DialogBackground of its D6Studio.ini,
-  beside the IDE's program or in D6S_HOME): the window colour, else the button face; the window
-  colour in an IDE without that file (Delphi 6) }
-function KitDialogColor: TColor;
 { a section of a dialog: its heading in the accent colour, its flat rule from 8 px after the heading
   to where the rule ends in the .dfm }
 procedure KitSection(Heading: TLabel; Rule: TControl);
@@ -1343,18 +1368,33 @@ type
   TCueHook = class(TKitWindowHook)
   private
     FCue: string;
+    FEmpty: Boolean;
   protected
     procedure Hook(var Message: TMessage); override;
   end;
 
+{ the cue is drawn over the edit's own painting while the text is empty; the box is repainted only
+  when it becomes empty or stops being empty - a repaint at every change erases the whole edit and
+  flickers while typing. A memo's WM_SETTEXT sends no EN_CHANGE, hence both }
 procedure TCueHook.Hook(var Message: TMessage);
 var
   DC: HDC;
   R: TRect;
   OldFont: HGDIOBJ;
+  Empty: Boolean;
 begin
   CallOld(Message);
-  if (Message.Msg = WM_PAINT) and (GetWindowTextLength(Control.Handle) = 0) then
+  if ((Message.Msg = CN_COMMAND) and (TWMCommand(Message).NotifyCode = EN_CHANGE)) or
+    (Message.Msg = WM_SETTEXT) then
+  begin
+    Empty := GetWindowTextLength(Control.Handle) = 0;
+    if Empty <> FEmpty then
+    begin
+      FEmpty := Empty;
+      Control.Invalidate;
+    end;
+  end
+  else if (Message.Msg = WM_PAINT) and (GetWindowTextLength(Control.Handle) = 0) then
   begin
     Control.Perform(EM_GETRECT, 0, Integer(@R));
     DC := GetDC(Control.Handle);
@@ -1377,6 +1417,7 @@ begin
   H := TCueHook(FindHook(Memo, TCueHook));
   if H = nil then H := TCueHook.Create(Memo);
   H.FCue := Cue;
+  H.FEmpty := Memo.GetTextLen = 0;
   Memo.Invalidate;
 end;
 
@@ -1501,6 +1542,7 @@ begin
   FFramed := True;
   FCodeFontName := DesignCodeFont;
   FCodeFontSize := 10;
+  FDownLink := -1;
 end;
 
 procedure TKitRichView.CreateParams(var Params: TCreateParams);
@@ -2079,10 +2121,12 @@ begin
     Sel.cpMin := N;
     Sel.cpMax := N;
     Perform(EM_EXSETSEL, 0, Integer(@Sel));
-    { the format of the insertion point: the text inserted takes it }
+    { the format of the insertion point: the text inserted takes it - not underlined, which the insertion point
+      after a link (AddLink) would be }
     FillChar(CF, SizeOf(CF), 0);
     CF.cbSize := SizeOf(CF);
-    CF.dwMask := CFM_COLOR or CFM_BACKCOLOR or CFM_BOLD or CFM_ITALIC or CFM_FACE or CFM_SIZE or CFM_CHARSET;
+    CF.dwMask := CFM_COLOR or CFM_BACKCOLOR or CFM_BOLD or CFM_ITALIC or CFM_UNDERLINE or CFM_FACE or CFM_SIZE or
+      CFM_CHARSET;
     if Fmt.Color = clDefault then CF.crTextColor := ColorToRGB(Font.Color)
     else CF.crTextColor := ColorToRGB(Fmt.Color);
     if Fmt.Back = clNone then CF.dwEffects := CF.dwEffects or CFE_AUTOBACKCOLOR
@@ -2133,6 +2177,8 @@ begin
   FSaved := '';
   FCodeRunCount := 0;
   FCodeRunsStale := False;
+  FLinkCount := 0;
+  FDownLink := -1;
   FEndPending := False;
   SetBehind(False);
   if not HandleAllocated then Exit;
@@ -2162,6 +2208,159 @@ begin
   Perform(EM_EXSETSEL, 0, Integer(@Sel));
 end;
 
+{ the link over the character CharIndex (a binary search of the sorted links); -1 where there is none }
+function TKitRichView.LinkIndex(CharIndex: Integer): Integer;
+var
+  Lo, Hi, Mid: Integer;
+begin
+  Lo := 0;
+  Hi := FLinkCount - 1;
+  while Lo <= Hi do
+  begin
+    Mid := (Lo + Hi) div 2;
+    if CharIndex < FLinks[Mid].Start then Hi := Mid - 1
+    else if CharIndex >= FLinks[Mid].Stop then Lo := Mid + 1
+    else
+    begin
+      Result := Mid;
+      Exit;
+    end;
+  end;
+  Result := -1;
+end;
+
+function TKitRichView.GetLink(Index: Integer): TKitLink;
+begin
+  if (Index < 0) or (Index >= FLinkCount) then raise EListError.CreateFmt('There is no link %d.', [Index]);
+  Result := FLinks[Index];
+end;
+
+function TKitRichView.LinkTarget(CharIndex: Integer): string;
+var
+  I: Integer;
+begin
+  I := LinkIndex(CharIndex);
+  if I >= 0 then Result := FLinks[I].Target else Result := '';
+end;
+
+{ The link under the point X, Y of the client area; -1 where there is none. EM_CHARFROMPOS gives the character
+  boundary nearest the point: left of that character's left edge the point is over the character before it, on the
+  same line - else it lies left of the line's text. Above the character's line (a paragraph's space before it) it is
+  over no character; right of a line's text it is over the line's end, which no link takes in. }
+function TKitRichView.LinkAt(X, Y: Integer): Integer;
+var
+  P, Q: TPoint;
+  C, Line: Integer;
+begin
+  Result := -1;
+  if (FLinkCount = 0) or not HandleAllocated then Exit;
+  P := Point(X, Y);
+  C := Perform(EM_CHARFROMPOS, 0, Integer(@P));
+  if C < 0 then Exit;
+  Q := Point(0, 0);
+  Perform(EM_POSFROMCHAR, Integer(@Q), C);
+  if X < Q.X then
+  begin
+    if C = 0 then Exit;
+    Line := Perform(EM_EXLINEFROMCHAR, 0, C);
+    Dec(C);
+    if Perform(EM_EXLINEFROMCHAR, 0, C) <> Line then Exit;
+    Perform(EM_POSFROMCHAR, Integer(@Q), C);
+  end;
+  if Y < Q.Y then Exit;
+  Result := LinkIndex(C);
+end;
+
+{ The text is formatted with the drawing off, the reader's selection and place kept, and drawn again from the link's
+  line down }
+procedure TKitRichView.AddLink(Start, Stop: Integer; const Target: string);
+var
+  I, J: Integer;
+  Frozen: Boolean;
+  OldSel, Sel: TCharRange;
+  Pos, Top: TPoint;
+  CF: TCharFormat2W;
+begin
+  if (Stop <= Start) or (Target = '') or not HandleAllocated then Exit;
+  { its place in the sorted list; not over another link }
+  I := FLinkCount;
+  while (I > 0) and (FLinks[I - 1].Start >= Start) do Dec(I);
+  if (I > 0) and (FLinks[I - 1].Stop > Start) then Exit;
+  if (I < FLinkCount) and (FLinks[I].Start < Stop) then Exit;
+  if FLinkCount = Length(FLinks) then SetLength(FLinks, FLinkCount * 2 + 16);
+  { the records from I on one place up, one by one (Target is a counted string) }
+  for J := FLinkCount downto I + 1 do FLinks[J] := FLinks[J - 1];
+  Inc(FLinkCount);
+  FLinks[I].Start := Start;
+  FLinks[I].Stop := Stop;
+  FLinks[I].Target := Target;
+  Top := Point(0, 0);
+  Perform(EM_POSFROMCHAR, Integer(@Top), Start);
+  Frozen := BeginChange(True);
+  try
+    Perform(EM_GETSCROLLPOS_, 0, Integer(@Pos));
+    Perform(EM_EXGETSEL, 0, Integer(@OldSel));
+    Sel.cpMin := Start;
+    Sel.cpMax := Stop;
+    Perform(EM_EXSETSEL, 0, Integer(@Sel));
+    FillChar(CF, SizeOf(CF), 0);
+    CF.cbSize := SizeOf(CF);
+    CF.dwMask := CFM_COLOR or CFM_UNDERLINE;
+    CF.dwEffects := CFE_UNDERLINE;
+    CF.crTextColor := ColorToRGB(KitAccent);
+    Perform(EM_SETCHARFORMAT, SCF_SELECTION, Integer(@CF));
+    Perform(EM_EXSETSEL, 0, Integer(@OldSel));
+    Perform(EM_SETSCROLLPOS_, 0, Integer(@Pos));
+  finally
+    EndChange(Frozen, Top.Y);
+  end;
+end;
+
+{ the hand over a link; the position is the message's (GetMessagePos) }
+procedure TKitRichView.WMSetCursor(var Message: TWMSetCursor);
+var
+  MP: DWORD;
+  P: TPoint;
+begin
+  if (Message.HitTest = HTCLIENT) and (FLinkCount > 0) then
+  begin
+    MP := GetMessagePos;
+    P := ScreenToClient(Point(SmallInt(LoWord(MP)), SmallInt(HiWord(MP))));
+    if LinkAt(P.X, P.Y) >= 0 then
+    begin
+      Windows.SetCursor(Screen.Cursors[crHandPoint]);
+      Message.Result := 1;
+      Exit;
+    end;
+  end;
+  inherited;
+end;
+
+procedure TKitRichView.WMLButtonDown(var Message: TWMLButtonDown);
+begin
+  FDownLink := -1;
+  if Message.Keys and (MK_SHIFT or MK_CONTROL) = 0 then FDownLink := LinkAt(Message.XPos, Message.YPos);
+  inherited;
+end;
+
+{ a click on a link - up over the link it went down on, no text selected meanwhile - after Rich Edit has taken the
+  button's release (and its capture) }
+procedure TKitRichView.WMLButtonUp(var Message: TWMLButtonUp);
+var
+  Link: Integer;
+  Target: string;
+begin
+  Link := FDownLink;
+  FDownLink := -1;
+  inherited;
+  if (Link >= 0) and (Link < FLinkCount) and (LinkAt(Message.XPos, Message.YPos) = Link) and not HasSelection and
+    Assigned(FOnLinkClick) then
+  begin
+    Target := FLinks[Link].Target;
+    FOnLinkClick(Self, Target);
+  end;
+end;
+
 function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
 var
   Size: TSize;
@@ -2171,34 +2370,26 @@ begin
   if GetTextExtentPoint32W(C.Handle, PWideChar(W), Length(W), Size) then Result := Size.cx;
 end;
 
-function KitDialogColor: TColor;
-var
-  Dir: string;
-  Ini: TIniFile;
-begin
-  Result := clWindow;
-  Dir := GetEnvironmentVariable('D6S_HOME');
-  if Dir = '' then Dir := ExtractFilePath(ParamStr(0));
-  Dir := IncludeTrailingPathDelimiter(Dir);
-  if not FileExists(Dir + 'D6Studio.ini') then Exit;
-  Ini := TIniFile.Create(Dir + 'D6Studio.ini');
-  try
-    if Ini.ReadInteger('UI', 'DialogBackground', 0) = 1 then Result := clBtnFace;
-  finally
-    Ini.Free;
-  end;
-end;
-
 procedure KitPrepareDialog(Form: TCustomForm);
 var
+  HC: THighContrast;
   I: Integer;
+  S: TShape;
 begin
   KitUseIdeFont(Form);
-  if TForm(Form).Color = clWindow then TForm(Form).Color := KitDialogColor;
-  for I := 0 to Form.ComponentCount - 1 do
-    if ((Form.Components[I] is TCustomEdit) and not (Form.Components[I] is TCustomMemo)) or
-      (Form.Components[I] is TCustomComboBox) then
-      KitFlatEdit(TWinControl(Form.Components[I]));
+  { the line above the band of the buttons is cl3DLight; in high contrast cl3DLight may be the
+    face's own colour and the line would vanish: clBtnShadow then, as the IDE's own dialogs }
+  FillChar(HC, SizeOf(HC), 0);
+  HC.cbSize := SizeOf(HC);
+  if SystemParametersInfo(SPI_GETHIGHCONTRAST, SizeOf(HC), @HC, 0) and
+    (HC.dwFlags and HCF_HIGHCONTRASTON <> 0) then
+    for I := 0 to Form.ComponentCount - 1 do
+      if Form.Components[I] is TShape then
+      begin
+        S := TShape(Form.Components[I]);
+        if S.Pen.Color = cl3DLight then S.Pen.Color := clBtnShadow;
+        if S.Brush.Color = cl3DLight then S.Brush.Color := clBtnShadow;
+      end;
 end;
 
 procedure KitSection(Heading: TLabel; Rule: TControl);

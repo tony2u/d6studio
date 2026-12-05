@@ -33,7 +33,11 @@ unit SdOtaDesktop;
     the class the expert gave RegisterDesktopFormClass, into the variable it gave
     RegisterFieldAddress.
   Not set, as Delphi's Desktop unit does not set them either: DeskForm.GetDockable, RegisterMenu,
-  UnregisterMenu (designide checks them). }
+  UnregisterMenu (designide checks them).
+  The IDE core's own variable of the main window, coreide70's Ideintf.BorlandIDE, gets a stand-in once
+  coreide70.bpl is loaded (InstallBorlandIDE): Delphi 7's delphi32.exe sets it to its TBorlandIDE, and
+  the Translation Environment (dclite70) calls it without a check - its Translation Tools Options and
+  the commands that close the files first read nil there. }
 
 interface
 
@@ -59,7 +63,7 @@ function DeskMakeForm(const FormName: string): TCustomForm;
 function DeskDebugText: string;
 { DeskUtil's and DeskForm's procedure variables set to D6 Studio's (above): at start-up, and again
   after a module loaded (SdDesignHost.InstallIdeHooks) - Delphi 7's IDE core, which a package may
-  bring along, sets its own as it initializes }
+  bring along, sets its own as it initializes; and that core's Ideintf.BorlandIDE once it is there }
 procedure InstallDeskHooks;
 
 implementation
@@ -264,6 +268,107 @@ begin
     end;
 end;
 
+{ ---------------------------------------------------------------- Ideintf.BorlandIDE }
+
+type
+  { coreide70's Ideintf.BorlandIDE, the interface delphi32.exe's TBorlandIDE gives the IDE's packages: its
+    methods to +$34, each with the stack arguments of Delphi 7's (+$0C and +$10 one, the others none), so
+    that a call returns as it would there. Delphi 7's has more; no package D7 Studio loads calls them. }
+  IBorlandIDE = interface(IUnknown)
+    ['{94E8CFB7-D95E-11D1-AB02-00C04FB16FB3}']
+    procedure Method0C(A, B: Integer; C: Boolean);
+    procedure Method10(A, B: Integer; C: Boolean);
+    procedure Method14;
+    procedure Method18;
+    { +$1C: File | Close All; True when everything closed (ITE's CloseAll) }
+    function CloseAll: Boolean;
+    function Method20: Integer;
+    { +$24, before the Translation Tools Options dialog: Delphi 7's brings another of its top-level
+      windows forward while the main window or a dock form is active }
+    procedure BeforeDialog;
+    procedure Method28(A, B: Integer);
+    procedure Method2C;
+    procedure Method30;
+    { +$34, after it: empty in Delphi 7 }
+    procedure AfterDialog;
+  end;
+
+  TBorlandIDEStandIn = class(TInterfacedObject, IBorlandIDE)
+  protected
+    procedure Method0C(A, B: Integer; C: Boolean);
+    procedure Method10(A, B: Integer; C: Boolean);
+    procedure Method14;
+    procedure Method18;
+    function CloseAll: Boolean;
+    function Method20: Integer;
+    procedure BeforeDialog;
+    procedure Method28(A, B: Integer);
+    procedure Method2C;
+    procedure Method30;
+    procedure AfterDialog;
+  end;
+
+procedure TBorlandIDEStandIn.Method0C(A, B: Integer; C: Boolean);
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method10(A, B: Integer; C: Boolean);
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method14;
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method18;
+begin
+end;
+
+function TBorlandIDEStandIn.CloseAll: Boolean;
+begin
+  Result := (OtaHost <> nil) and OtaHost.CloseAll;
+end;
+
+function TBorlandIDEStandIn.Method20: Integer;
+begin
+  Result := 0;
+end;
+
+{ nothing: D7 Studio's dialogs come up over the main window }
+procedure TBorlandIDEStandIn.BeforeDialog;
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method28(A, B: Integer);
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method2C;
+begin
+end;
+
+procedure TBorlandIDEStandIn.Method30;
+begin
+end;
+
+procedure TBorlandIDEStandIn.AfterDialog;
+begin
+end;
+
+{ Ideintf.BorlandIDE set to the stand-in while it is nil, once coreide70.bpl is loaded (its
+  initialization leaves the variable alone; its finalization releases the stand-in) }
+procedure InstallBorlandIDE;
+var
+  H: HMODULE;
+  P: Pointer;
+begin
+  H := GetModuleHandle('coreide70.bpl');
+  if H = 0 then Exit;
+  P := GetProcAddress(H, '@Ideintf@BorlandIDE');
+  if (P = nil) or (PPointer(P)^ <> nil) then Exit;
+  IBorlandIDE(P^) := TBorlandIDEStandIn.Create;
+end;
+
 { ---------------------------------------------------------------- the IDE's calls }
 
 procedure DeskMainFormCreated(MainForm: TObject);
@@ -421,6 +526,7 @@ begin
   DeskForm.RegisterMainFormShown := DeskAddShown;
   DeskForm.UnregisterMainFormShown := DeskRemoveShown;
   DeskForm.InitializeForm := DeskInitializeForm;
+  InstallBorlandIDE;
 end;
 
 { No finalization: D6 Studio leaves without running the packages' finalization, and a desktop

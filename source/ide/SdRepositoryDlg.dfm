@@ -198,11 +198,11 @@ object RepositoryDlg: TRepositoryDlg
       Top = 0
       Width = 477
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 281
+      Left = 185
       Top = 13
       Width = 88
       Height = 26
@@ -212,7 +212,7 @@ object RepositoryDlg: TRepositoryDlg
       TabOrder = 0
     end
     object CancelBtn: TButton
-      Left = 377
+      Left = 281
       Top = 13
       Width = 88
       Height = 26
@@ -220,6 +220,14 @@ object RepositoryDlg: TRepositoryDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpBtn: TButton
+      Left = 377
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

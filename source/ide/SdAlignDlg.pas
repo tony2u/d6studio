@@ -37,6 +37,7 @@ type
     lnFooter: TShape;
     OKButton: TButton;
     CancelButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
   public
     { H, V: 0 no change, 1 left sides / tops, 2 centers, 3 right sides / bottoms, 4 space

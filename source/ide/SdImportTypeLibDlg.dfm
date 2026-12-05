@@ -88,20 +88,28 @@ inherited ImportTypeLibDlg: TImportTypeLibDlg
       Width = 400
     end
     inherited btnOK: TButton
-      Left = 204
+      Left = 108
       TabOrder = 1
     end
     inherited btnCancel: TButton
-      Left = 300
+      Left = 204
       TabOrder = 2
     end
     object InstallButton: TButton
-      Left = 108
+      Left = 12
       Top = 13
       Width = 88
       Height = 26
       Action = aInstall
       TabOrder = 0
+    end
+    object btnHelp: TButton
+      Left = 300
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 3
     end
   end
   object AddButton: TButton

@@ -118,7 +118,7 @@ object RemoteDebuggerForm: TRemoteDebuggerForm
       Top = 0
       Width = 480
       Height = 1
-      Pen.Color = clBtnShadow
+      Pen.Color = cl3DLight
     end
     object btnApply: TButton
       Left = 12

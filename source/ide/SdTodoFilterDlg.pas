@@ -31,6 +31,7 @@ type
     btnShowAll: TButton;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aShowAllExecute(Sender: TObject);
     procedure aShowAllUpdate(Sender: TObject);

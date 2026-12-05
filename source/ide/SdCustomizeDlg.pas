@@ -50,6 +50,7 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     CloseButton: TButton;
+    HelpButton: TButton;
     procedure FormCreate(Sender: TObject);
     procedure CloseButtonClick(Sender: TObject);
     procedure CategoryListClick(Sender: TObject);

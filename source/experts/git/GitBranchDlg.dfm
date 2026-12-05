@@ -72,8 +72,8 @@ object GitBranchDialog: TGitBranchDialog
       Width = 400
       Height = 1
       Align = alTop
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
       Left = 204

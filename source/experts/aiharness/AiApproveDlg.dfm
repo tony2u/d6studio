@@ -117,8 +117,8 @@ object AiApproveDialog: TAiApproveDialog
       Width = 680
       Height = 1
       Align = alTop
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object EditButton: TButton
       Left = 12

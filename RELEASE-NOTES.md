@@ -11,7 +11,52 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
-## [1.6.5.1] - 2026-12-04
+## [1.6.6.1] - 2026-12-05
+
+### Changed
+
+- **IDE**
+  - Components view: the header's list of categories is a drop-down list that scrolls with the mouse wheel; the
+    wheel over the header steps through the categories.
+
+### Fixed
+
+- **Debugger**
+  - Remote debugging: the remote debugger agent `D6RemoteDebugger.exe` starts again on a machine without the patched
+    Delphi 6, Windows XP included - it no longer needs Delphi 6's run-time packages ("The procedure entry point ...
+    could not be located in rtl60.bpl").
+- **RTL/VCL**
+  - The modernized RTL/VCL patch is that of 1.6.5.1 in this build; the `DropDownCount` fix for visual styles follows later.
+
+## [1.6.6.0] - 2026-12-05
+
+### Added
+
+- **Command-line build**
+  - `d6build.exe` in Delphi 6's `Bin`: builds a project or project group from the command line as D6 Studio does -
+    sources in UTF-8, build configurations (`-config`, `-all-configs`), manifests, resource scripts, exception reports.
+  - `-tests` runs the DUnit tests of the test projects, `-coverage` measures their line coverage; `-junit` and
+    `-cobertura` write the results for build servers.
+  - Messages in Delphi's, MSBuild's or GitHub Actions' format (`-format`); the exit code tells a failed build from a
+    failed test; the project's options and resources are left as they were.
+  - [D6BUILD.md](source/D6BUILD.md), installed beside it with a Start menu entry: its options, reports and pipeline examples.
+- **Experts**
+  - AI Assistant: the files the conversation names are links that open the file in the Code editor at their line - a
+    tool's file, up to ten places a tool's result lists (search hits, references, errors) and the files the answers
+    name.
+
+### Fixed
+
+- **Experts**
+  - Typing in the AI Assistant's input box and in the Git view's commit message no longer flickers.
+
+### Removed
+
+- **IDE**
+  - *Tools ▸ Environment Options ▸ Preferences ▸ User interface ▸ Dialogs*: dialogs always have a white body.
+  - *Help ▸ About*: the lines of Windows' version, Delphi 6's folder and the code page.
+
+## [1.6.5.1]
 
 ### Fixed
 
@@ -38,7 +83,7 @@ installing in [README.md](source/README.md).
       twice is the same code. In the active project's units, the project group's, the open files or a folder's.
     - *Search ▸ Structural Replace*: what matches replaced (`$X$.Free; $X$ := nil;` to `FreeAndNil($X$);`), previewed
       in the Refactorings view.
-    - Saved patterns: save, delete, import and export as .d7patterns files; a few ready-made ones.
+    - Saved patterns: save, delete, import and export as .d6patterns files; a few ready-made ones.
     - *Editor Options ▸ Your Inspections*: a saved pattern as a code inspection - a warning at each match, its
       replacement the quick fix.
 ### Changed
@@ -439,7 +484,7 @@ installing in [README.md](source/README.md).
 ### Added
 
 - **Debugger**
-  - Remote debugging with D6 Studio Remote Debugger (`D7RemoteDebugger.exe`, Windows XP or later):
+  - Remote debugging with D6 Studio Remote Debugger (`D6RemoteDebugger.exe`, Windows XP or later):
     *Run ▸ Parameters ▸ Remote*, the program and its packages sent when they differ; *Attach to
     Process* on that computer, and *Find* for the computers that run it. For trusted networks.
 - **Experts**
@@ -448,7 +493,7 @@ installing in [README.md](source/README.md).
     files, builds, runs and debugs (breakpoints, stepping, call stack, evaluation) - each step shown
     to you first.
 - **Setup**
-  - Installs `D7RemoteDebugger.exe` into `Bin`; uninstalling removes it and its settings.
+  - Installs `D6RemoteDebugger.exe` into `Bin`; uninstalling removes it and its settings.
 
 ### Changed
 
@@ -1222,53 +1267,53 @@ The first release.
   - Installs into Delphi 6 with Update 1 and patches its RTL/VCL from differences, after checking each
     file, with a backup; uninstalling gives Delphi 6 its files back.
   - Updates in place, keeping the settings.
-  - Installs Microsoft's WinHelp viewer for Delphi 6's help.
+  - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...HEAD
+[1.6.6.1]: https://github.com/tony2u/d6studio/compare/v1.6.6.0...v1.6.6.1
+[1.6.6.0]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...v1.6.6.0
 [1.6.5.1]: https://github.com/tony2u/d6studio/compare/v1.6.5.0...v1.6.5.1
-[1.6.5.0]: https://github.com/tony2u/d6studio/compare/v1.6.4.1...v1.6.5.0
-[1.6.4.1]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...v1.6.4.1
+[1.6.5.0]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...v1.6.5.0
 [1.6.4.0]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...v1.6.4.0
 [1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
-[1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.1...v1.6.2.0
-[1.6.1.1]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.1.1
+[1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.2.0
 [1.6.1.0]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...v1.6.1.0
 [1.6.0.0]: https://github.com/tony2u/d6studio/compare/v1.5.0.0...v1.6.0.0
-[1.5.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.4.0.0...v1.5.0.0
-[1.4.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.3.0.0...v1.4.0.0
-[1.3.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.1.0...v1.3.0.0
-[1.2.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.2.0.0...v1.2.1.0
-[1.2.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.1.1.0...v1.2.0.0
-[1.1.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.5...v1.1.1.0
-[1.1.0.5]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.4...v1.1.0.5
-[1.1.0.4]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.3...v1.1.0.4
-[1.1.0.3]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.2...v1.1.0.3
-[1.1.0.2]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.1...v1.1.0.2
-[1.1.0.1]: https://github.com/iznoguuud/d6studio/compare/v1.1.0.0...v1.1.0.1
-[1.1.0.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.3...v1.1.0.0
-[1.0.9.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.2...v1.0.9.3
-[1.0.9.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.1...v1.0.9.2
-[1.0.9.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.9.0...v1.0.9.1
-[1.0.9.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.8.0...v1.0.9.0
-[1.0.8.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.7.0...v1.0.8.0
-[1.0.7.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.4...v1.0.7.0
-[1.0.6.4]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.3...v1.0.6.4
-[1.0.6.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.2...v1.0.6.3
-[1.0.6.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.1...v1.0.6.2
-[1.0.6.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.6.0...v1.0.6.1
-[1.0.6.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.5.1...v1.0.6.0
-[1.0.5.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.5.0...v1.0.5.1
-[1.0.5.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.4.1...v1.0.5.0
-[1.0.4.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.4.0...v1.0.4.1
-[1.0.4.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.4...v1.0.4.0
-[1.0.3.4]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.3...v1.0.3.4
-[1.0.3.3]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.2...v1.0.3.3
-[1.0.3.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.1...v1.0.3.2
-[1.0.3.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.3.0...v1.0.3.1
-[1.0.3.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.2...v1.0.3.0
-[1.0.2.2]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.1...v1.0.2.2
-[1.0.2.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.2.0...v1.0.2.1
-[1.0.2.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.1.1...v1.0.2.0
-[1.0.1.1]: https://github.com/iznoguuud/d6studio/compare/v1.0.1.0...v1.0.1.1
-[1.0.1.0]: https://github.com/iznoguuud/d6studio/compare/v1.0.0.0...v1.0.1.0
-[1.0.0.0]: https://github.com/iznoguuud/d6studio/releases/tag/v1.0.0.0
+[1.5.0.0]: https://github.com/tony2u/d6studio/compare/v1.4.0.0...v1.5.0.0
+[1.4.0.0]: https://github.com/tony2u/d6studio/compare/v1.3.0.0...v1.4.0.0
+[1.3.0.0]: https://github.com/tony2u/d6studio/compare/v1.2.1.0...v1.3.0.0
+[1.2.1.0]: https://github.com/tony2u/d6studio/compare/v1.2.0.0...v1.2.1.0
+[1.2.0.0]: https://github.com/tony2u/d6studio/compare/v1.1.1.0...v1.2.0.0
+[1.1.1.0]: https://github.com/tony2u/d6studio/compare/v1.1.0.5...v1.1.1.0
+[1.1.0.5]: https://github.com/tony2u/d6studio/compare/v1.1.0.4...v1.1.0.5
+[1.1.0.4]: https://github.com/tony2u/d6studio/compare/v1.1.0.3...v1.1.0.4
+[1.1.0.3]: https://github.com/tony2u/d6studio/compare/v1.1.0.2...v1.1.0.3
+[1.1.0.2]: https://github.com/tony2u/d6studio/compare/v1.1.0.1...v1.1.0.2
+[1.1.0.1]: https://github.com/tony2u/d6studio/compare/v1.1.0.0...v1.1.0.1
+[1.1.0.0]: https://github.com/tony2u/d6studio/compare/v1.0.9.3...v1.1.0.0
+[1.0.9.3]: https://github.com/tony2u/d6studio/compare/v1.0.9.2...v1.0.9.3
+[1.0.9.2]: https://github.com/tony2u/d6studio/compare/v1.0.9.1...v1.0.9.2
+[1.0.9.1]: https://github.com/tony2u/d6studio/compare/v1.0.9.0...v1.0.9.1
+[1.0.9.0]: https://github.com/tony2u/d6studio/compare/v1.0.8.0...v1.0.9.0
+[1.0.8.0]: https://github.com/tony2u/d6studio/compare/v1.0.7.0...v1.0.8.0
+[1.0.7.0]: https://github.com/tony2u/d6studio/compare/v1.0.6.4...v1.0.7.0
+[1.0.6.4]: https://github.com/tony2u/d6studio/compare/v1.0.6.3...v1.0.6.4
+[1.0.6.3]: https://github.com/tony2u/d6studio/compare/v1.0.6.2...v1.0.6.3
+[1.0.6.2]: https://github.com/tony2u/d6studio/compare/v1.0.6.1...v1.0.6.2
+[1.0.6.1]: https://github.com/tony2u/d6studio/compare/v1.0.6.0...v1.0.6.1
+[1.0.6.0]: https://github.com/tony2u/d6studio/compare/v1.0.5.1...v1.0.6.0
+[1.0.5.1]: https://github.com/tony2u/d6studio/compare/v1.0.5.0...v1.0.5.1
+[1.0.5.0]: https://github.com/tony2u/d6studio/compare/v1.0.4.1...v1.0.5.0
+[1.0.4.1]: https://github.com/tony2u/d6studio/compare/v1.0.4.0...v1.0.4.1
+[1.0.4.0]: https://github.com/tony2u/d6studio/compare/v1.0.3.4...v1.0.4.0
+[1.0.3.4]: https://github.com/tony2u/d6studio/compare/v1.0.3.3...v1.0.3.4
+[1.0.3.3]: https://github.com/tony2u/d6studio/compare/v1.0.3.2...v1.0.3.3
+[1.0.3.2]: https://github.com/tony2u/d6studio/compare/v1.0.3.1...v1.0.3.2
+[1.0.3.1]: https://github.com/tony2u/d6studio/compare/v1.0.3.0...v1.0.3.1
+[1.0.3.0]: https://github.com/tony2u/d6studio/compare/v1.0.2.2...v1.0.3.0
+[1.0.2.2]: https://github.com/tony2u/d6studio/compare/v1.0.2.1...v1.0.2.2
+[1.0.2.1]: https://github.com/tony2u/d6studio/compare/v1.0.2.0...v1.0.2.1
+[1.0.2.0]: https://github.com/tony2u/d6studio/compare/v1.0.1.1...v1.0.2.0
+[1.0.1.1]: https://github.com/tony2u/d6studio/compare/v1.0.1.0...v1.0.1.1
+[1.0.1.0]: https://github.com/tony2u/d6studio/compare/v1.0.0.0...v1.0.1.0
+[1.0.0.0]: https://github.com/tony2u/d6studio/releases/tag/v1.0.0.0

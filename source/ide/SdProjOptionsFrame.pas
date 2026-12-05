@@ -252,6 +252,7 @@ type
     procedure PackageClickCheck(Sender: TObject);
     procedure PackageDblClick(Sender: TObject);
     procedure IncludeVerInfoClick(Sender: TObject);
+    procedure SymbolInfoClick(Sender: TObject);
     procedure VersionChange(Sender: TObject);
   private
     FProject: TSdProject;
@@ -540,6 +541,14 @@ begin
   drGroupBox10.Height := drGroupBox10.Height - DY;
   drGroupBox11.Top := drGroupBox11.Top - DY;
   drGroupBox12.Top := drGroupBox12.Top - DY;
+end;
+
+{ ---------------------------------------------------------------- Compiler }
+
+{ Definitions only is a kind of reference info ($Y): without it there is none to limit }
+procedure TProjOptionsFrame.SymbolInfoClick(Sender: TObject);
+begin
+  cbDefinitionsOnly.Enabled := cbSymbolInfo.Checked;
 end;
 
 { ---------------------------------------------------------------- Version Info }
@@ -998,6 +1007,7 @@ begin
     V := P.OptInt('Compiler', 'Y', CompilerSwitchDefault('Y'));     // 0 off, 1 definitions only, 2 full
     cbSymbolInfo.Checked := V <> 0;
     cbDefinitionsOnly.Checked := V = 1;
+    SymbolInfoClick(nil);
     { the check boxes of every page that are an option each }
     LoadCheckTable(Self, P, CheckBoxes);
     cbRecordAlign.ItemIndex := cbRecordAlign.Items.IndexOf(IntToStr(P.OptInt('Compiler', 'A', CompilerSwitchDefault('A'))));

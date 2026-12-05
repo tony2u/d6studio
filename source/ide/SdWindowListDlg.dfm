@@ -8,10 +8,10 @@ object WindowListDlg: TWindowListDlg
   BorderIcons = [biSystemMenu]
   Caption = 'Window List'
   ClientHeight = 216
-  ClientWidth = 300
+  ClientWidth = 304
   Color = clWindow
   Constraints.MinHeight = 100
-  Constraints.MinWidth = 260
+  Constraints.MinWidth = 320
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -28,7 +28,7 @@ object WindowListDlg: TWindowListDlg
   object WindowListBox: TListBox
     Left = 12
     Top = 12
-    Width = 276
+    Width = 280
     Height = 141
     Anchors = [akLeft, akTop, akRight, akBottom]
     ItemHeight = 13
@@ -47,7 +47,7 @@ object WindowListDlg: TWindowListDlg
   object pnlFooter: TPanel
     Left = 0
     Top = 165
-    Width = 300
+    Width = 304
     Height = 51
     Anchors = [akLeft, akRight, akBottom]
     BevelOuter = bvNone
@@ -59,14 +59,14 @@ object WindowListDlg: TWindowListDlg
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 300
+      Width = 304
       Height = 1
       Anchors = [akLeft, akTop, akRight]
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 104
+      Left = 12
       Top = 13
       Width = 88
       Height = 26
@@ -76,7 +76,7 @@ object WindowListDlg: TWindowListDlg
       TabOrder = 0
     end
     object CancelButton: TButton
-      Left = 200
+      Left = 108
       Top = 13
       Width = 88
       Height = 26
@@ -85,6 +85,15 @@ object WindowListDlg: TWindowListDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object HelpButton: TButton
+      Left = 204
+      Top = 13
+      Width = 88
+      Height = 26
+      Anchors = [akTop, akRight]
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end

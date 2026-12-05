@@ -11,7 +11,7 @@ unit GitBranchDlg;
 
 { New Branch: the branch's name, what it starts from - the current HEAD, a commit, another branch -
   and whether to switch to it. In the look of a task dialog, as the AI harness's dialogs: the content
-  on clWindow, the buttons in a footer below a flat line, the IDE's font, flat boxes (GitUI). The
+  on clWindow, the buttons in a footer below a flat line, the IDE's font (GitUI). The
   name is checked as git checks it (git check-ref-format --branch) and against the branches there
   are. }
 

@@ -49,6 +49,7 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     btnClose: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure aApplyExecute(Sender: TObject);
     procedure aChosenUpdate(Sender: TObject);

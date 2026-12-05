@@ -60,6 +60,7 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     btnAction: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure btnActionClick(Sender: TObject);

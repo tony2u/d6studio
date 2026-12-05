@@ -108,21 +108,24 @@ object ComponentBar: TSdComponentBar
     BevelOuter = bvNone
     FullRepaint = False
     TabOrder = 1
-    object CategoryLabel: TLabel
+    object CategoryBox: TComboBox
       Left = 4
       Top = 0
       Width = 153
       Height = 24
       Hint = 'Choose a category'
-      Anchors = [akLeft, akTop, akRight, akBottom]
-      AutoSize = False
-      Caption = 'All Components'
+      Style = csOwnerDrawFixed
+      Anchors = [akLeft, akTop, akRight]
+      DropDownCount = 15
+      ItemHeight = 18
       ParentShowHint = False
       ShowHint = True
-      Layout = tlCenter
-      OnMouseDown = CategoryLabelMouseDown
-      OnMouseEnter = CategoryLabelMouseEnter
-      OnMouseLeave = CategoryLabelMouseLeave
+      TabOrder = 1
+      TabStop = False
+      OnCloseUp = CategoryBoxCloseUp
+      OnDrawItem = CategoryBoxDrawItem
+      OnDropDown = CategoryBoxDropDown
+      OnSelect = CategoryBoxSelect
     end
     object CategoryBar: TToolBar
       Left = 161
@@ -390,22 +393,5 @@ object ComponentBar: TSdComponentBar
     OnTimer = LetterTimerTimer
     Left = 168
     Top = 128
-  end
-  object CategoryPopup: TPopupMenu
-    AutoHotkeys = maManual
-    OnPopup = CategoryPopupPopup
-    Left = 72
-    Top = 128
-    object pmCatAll: TMenuItem
-      Action = aCompAll
-    end
-    object pmCatSep1: TMenuItem
-      Caption = '-'
-    end
-    object pmCatSep2: TMenuItem
-      Caption = '-'
-    end
-    object pmCatPalette: TMenuItem
-    end
   end
 end

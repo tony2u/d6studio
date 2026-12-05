@@ -51,6 +51,7 @@ type
     btnTest: TButton;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure cbKindChange(Sender: TObject);
     procedure cbDbxConnChange(Sender: TObject);

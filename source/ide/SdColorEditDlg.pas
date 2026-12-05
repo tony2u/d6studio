@@ -43,6 +43,7 @@ type
     lnFooter: TShape;
     btnOK: TButton;
     btnCancel: TButton;
+    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure ChannelChange(Sender: TObject);
     procedure edHexChange(Sender: TObject);

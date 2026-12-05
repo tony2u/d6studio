@@ -19,7 +19,7 @@ uses SdOtaD7,
   SdCompat,
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, Menus, SdTabStrip,
   TypInfo, SdSciDefs, SdSciEdit, SdEncoding, SdCodeInsight, SdDocComment, SdUnused, SdInspect, SdCodeLens, SdSciPeek, SdFormSrc, SdCompletion, SdDesignHost, SdKeymaps,
-  SdFormDesigner, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
+  SdFormDesigner, SdDfmConvert, SdDesignUndo, SdDiagram, SdFileNames, SdHints, SdDbgEval, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdRichView, SdUnitGraph, SdProfile, SdCoverage, SdSpell;
 
 const

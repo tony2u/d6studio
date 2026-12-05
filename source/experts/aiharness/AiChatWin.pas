@@ -24,7 +24,9 @@ unit AiChatWin;
   without one, into the window's own status line with a meter; at 80% the transcript says so once
   (until it is less full again). The conversation's events are written into the transcript as
   they stream in, in formats: the turns' headings, the answer's Markdown (AiMarkdown), the
-  reasoning, the tool calls and their outcome, notes and errors. Changes the assistant asks for
+  reasoning, the tool calls and their outcome, notes and errors. The files they name are links that open the file
+  in the IDE, at the line they give: the file a tool call works on, the places a tool's result lists (a line of them
+  under its outcome) and the files the answer names that are there (AiMarkdown's NextTextPlace). Changes the assistant asks for
   are approved in TAiApproveDialog. Every chat is saved after each turn (AiChats); Chats lists the
   saved ones and reopens one - its transcript drawn again from its conversation, which goes on
   where it was. Changes reviews the files the assistant changed (TAiChangesDialog) and puts them
@@ -54,7 +56,7 @@ const
 type
   { the formats of the transcript }
   TChatKind = (ckYou, ckAssistant, ckBody, ckBold, ckInline, ckBlock, ckHeading, ckReasoning,
-    ckTool, ckToolName, ckResult, ckOkMark, ckFailMark, ckFailed, ckNote, ckError);
+    ckTool, ckToolName, ckResult, ckOkMark, ckFailMark, ckFailed, ckNote, ckError, ckPlaces);
 
   TAiChatWindow = class(TDockableForm)
     TopBar: TPanel;
@@ -173,6 +175,8 @@ type
     FAskMode: Boolean;            // the next messages in Ask mode
     FCostRaises: Integer;         // how often Continue let the chat go past its cost limit
     FPictures: TAiMessage;        // the pictures that go with the next message (its abImage blocks)
+    FAnswerLine: WideString;      // the answer's line the Markdown has put so far, whose files are not linked yet
+    FAnswerStart: Integer;        // ... where it begins in the transcript
     procedure AddPicture(const Image: TAiImage);
     procedure FreePictures;
     function PastePicture: Boolean;
@@ -207,13 +211,16 @@ type
     procedure Put(const Text: WideString; Kind: TChatKind);
     procedure PutLine(const Text: WideString; Kind: TChatKind);
     procedure PutUtf8Line(const Utf8: string; Kind: TChatKind);
-    procedure PutToolCall(const Name, Detail: string);
-    procedure PutToolResult(const Text: string; IsError: Boolean);
+    procedure PutToolCall(const Name, Detail: string; const FileName: WideString; const Target: string);
+    procedure PutToolResult(const Text: string; IsError: Boolean; const Output: string);
+    procedure PutResultPlaces(const Output: string);
+    procedure LinkPlaces(Start: Integer; const S: WideString);
+    procedure LinkAnswerLine;
+    procedure TranscriptLinkClick(Sender: TObject; const Target: string);
     procedure EnsureLineStart;
     procedure UpdateInfo;
     procedure ClearChat;
     procedure SaveCurrentChat;
-    procedure OpenChat(const FileName: string);
     procedure ChatItemClick(Sender: TObject);
     procedure RenderConversation;
     function UndoChange(C: TAiCheckpoint; out Problem: string): Boolean;
@@ -228,6 +235,8 @@ type
     function SendText(const Text: string): Boolean;
     { the slash command Name (without the slash) sent as a message, as if typed }
     function RunCommand(const Name: string): Boolean;
+    { the saved chat FileName in place of the one shown, as Chats opens it; not while the assistant works }
+    procedure OpenChat(const FileName: string);
     property Session: TAiSession read FSession;
     property Transcript: TKitRichView read FTranscript;
   end;
@@ -293,6 +302,11 @@ const
 
   { the most chats the Chats menu lists }
   MaxChatsListed = 30;
+  { the places of a tool's result shown as links under it at most, the names looked for at most to find them, the
+    result's lines read at most }
+  MaxPlacesShown = 10;
+  MaxPlacesTried = 50;
+  MaxPlaceLines = 5000;
 
   MarkOk = WideChar($2713);       // check mark
   MarkFail = WideChar($2715);     // multiplication x
@@ -468,6 +482,12 @@ begin
         Result.Color := clGrayText;
       end;
     ckError: Result.Color := KitBlend(clRed, clWindowText, 75);
+    { under a result's text, past its mark }
+    ckPlaces:
+      begin
+        Result.Color := clGrayText;
+        Result.Indent := Nested + 16;
+      end;
   end;
 end;
 
@@ -523,6 +543,7 @@ begin
   FTranscript.CodeFontName := CodeName;
   FTranscript.CodeFontSize := CodeSize;
   FTranscript.NewTextCaption := 'New lines';
+  FTranscript.OnLinkClick := TranscriptLinkClick;
   TWinControlAccess(FTranscript).OnKeyDown := ChatKeyDown;
   FTranscript.Framed := False;
   FTranscript.Parent := Body;
@@ -780,18 +801,113 @@ begin
   PutLine(Wide(Utf8), Kind);
 end;
 
-{ a tool call's line: the mark, the tool's name and what it works on }
-procedure TAiChatWindow.PutToolCall(const Name, Detail: string);
+{ ---------------------------------------------------------------- links to files }
+
+{ what a link of the transcript opens (TranscriptLinkClick): a file, at a line and column (0: none) }
+function PlaceTarget(const FileName: string; Line, Column: Integer): string;
+begin
+  Result := FileName + #9 + IntToStr(Line) + #9 + IntToStr(Column);
+end;
+
+{ the file a name in the transcript means: the path as the tools take it (against the active project's folder), else
+  - a name alone - the active project's or an open file of that name; '' when none is there. No network path is looked
+  at (it could keep the IDE waiting) }
+function PlaceFile(const Name: WideString): string;
+var
+  N: string;
+  L: TStringList;
+  I: Integer;
+begin
+  Result := '';
+  try
+    N := Utf8ToIde(WideToUtf8(Name));
+    if (N = '') or (Copy(StringReplace(N, '/', '\', [rfReplaceAll]), 1, 2) = '\\') then Exit;
+    Result := ResolvePath(N);
+    if (Result <> '') and (FileExists(Result) or (FindModuleOf(Result) <> nil)) then Exit;
+    Result := '';
+    if (Pos('\', N) > 0) or (Pos('/', N) > 0) then Exit;
+    L := TStringList.Create;
+    try
+      if ActiveProject <> nil then ProjectFiles(ActiveProject, L);
+      OpenFiles(L);
+      for I := 0 to L.Count - 1 do
+        if SameText(ExtractFileName(L[I]), N) and (FileExists(L[I]) or (FindModuleOf(L[I]) <> nil)) then
+        begin
+          Result := L[I];
+          Exit;
+        end;
+    finally
+      L.Free;
+    end;
+  except
+    Result := '';
+  end;
+end;
+
+{ a tool call's file: the name its line shows (the path's last part, as the tools' Summarize show it) and the link to
+  it - the file found as PlaceFile finds one (a chat opened again may have another active project), else the path
+  resolved as the tools resolve it (a file the call makes), its line (read_file's offset); '' without a path }
+procedure ToolPlace(Input: TJson; out FileName: WideString; out Target: string);
+var
+  Line: Integer;
+  F: string;
+begin
+  FileName := '';
+  Target := '';
+  if (Input = nil) or (Input.Str('path') = '') then Exit;
+  try
+    FileName := Utf8ToWide(FileNamePart(Input.Str('path')));
+    Line := Input.Int('line', 0);
+    if Line <= 0 then Line := Input.Int('offset', 0);
+    if Line < 0 then Line := 0;
+    F := PlaceFile(Utf8ToWide(Input.Str('path')));
+    if F = '' then F := ArgPath(Input, 'path');
+    Target := PlaceTarget(F, Line, 0);
+  except
+    FileName := '';
+    Target := '';
+  end;
+end;
+
+{ the name of a file without its folders }
+function WideFileName(const Path: WideString): WideString;
+var
+  I: Integer;
+begin
+  for I := Length(Path) downto 1 do
+    if (Path[I] = '\') or (Path[I] = '/') then
+    begin
+      Result := Copy(Path, I + 1, MaxInt);
+      Exit;
+    end;
+  Result := Path;
+end;
+
+{ a tool call's line: the mark, the tool's name and what it works on - the name of its file there (FileName) a link
+  to Target }
+procedure TAiChatWindow.PutToolCall(const Name, Detail: string; const FileName: WideString; const Target: string);
+var
+  Shown: WideString;
+  Start, P: Integer;
 begin
   EnsureLineStart;
   Put(WideString(MarkTool) + ' ', ckTool);
   Put(Wide(Name), ckToolName);
-  if Detail <> '' then Put('  ' + FirstLine(Wide(Detail), 120), ckTool);
+  if Detail <> '' then
+  begin
+    Put('  ', ckTool);
+    Start := FTranscript.TextLength;
+    Shown := FirstLine(Wide(Detail), 120);
+    Put(Shown, ckTool);
+    P := 0;
+    if (FileName <> '') and (Target <> '') then P := Pos(FileName, Shown);
+    if P > 0 then FTranscript.AddLink(Start + P - 1, Start + P - 1 + Length(FileName), Target);
+  end;
   Put(#13, ckTool);
 end;
 
-{ a tool call's outcome under it }
-procedure TAiChatWindow.PutToolResult(const Text: string; IsError: Boolean);
+{ a tool call's outcome under it, and the places its result lists (Output: the result's text) }
+procedure TAiChatWindow.PutToolResult(const Text: string; IsError: Boolean; const Output: string);
 begin
   EnsureLineStart;
   if IsError then
@@ -804,13 +920,149 @@ begin
     Put(WideString(MarkOk) + ' ', ckOkMark);
     Put(FirstLine(Wide(Text), 200) + #13, ckResult);
   end;
+  PutResultPlaces(Output);
 end;
 
+{ One line of links under a tool's outcome: the places the lines of its result begin with (Name(12): ... - search
+  hits, references, diagnostics, compiler messages), each once, as Name(12) - the first MaxPlacesShown files that are
+  there -, then how many more there are }
+procedure TAiChatWindow.PutResultPlaces(const Output: string);
+var
+  Lines, Seen: TStringList;
+  Place: TAiTextPlace;
+  Files, Labels: array[0..MaxPlacesShown - 1] of string;
+  Shown, Tried, More, I, Start: Integer;
+  F, Key: string;
+  Text: WideString;
+begin
+  if Output = '' then Exit;
+  Shown := 0;
+  Tried := 0;
+  More := 0;
+  Lines := TStringList.Create;
+  Seen := TStringList.Create;
+  try
+    Seen.Sorted := True;
+    Lines.Text := Output;
+    for I := 0 to Lines.Count - 1 do
+    begin
+      if I >= MaxPlaceLines then Break;
+      if not LineStartPlace(Utf8ToWide(Lines[I]), Place) or (Pos(WideString(#9), Place.Name) > 0) then Continue;
+      Key := LowerCase(WideToUtf8(Place.Name)) + '(' + IntToStr(Place.Line) + ')';
+      if Seen.IndexOf(Key) >= 0 then Continue;
+      if Shown = MaxPlacesShown then
+      begin
+        Seen.Add(Key);
+        Inc(More);
+        Continue;
+      end;
+      if Tried = MaxPlacesTried then Continue;
+      Inc(Tried);
+      F := PlaceFile(Place.Name);
+      if F = '' then Continue;
+      Seen.Add(Key);
+      Files[Shown] := PlaceTarget(F, Place.Line, Place.Column);
+      Labels[Shown] := WideToUtf8(WideFileName(Place.Name)) + '(' + IntToStr(Place.Line) + ')';
+      Inc(Shown);
+    end;
+  finally
+    Seen.Free;
+    Lines.Free;
+  end;
+  if Shown = 0 then Exit;
+  EnsureLineStart;
+  for I := 0 to Shown - 1 do
+  begin
+    if I > 0 then Put('  ', ckPlaces);
+    Start := FTranscript.TextLength;
+    Text := Utf8ToWide(Labels[I]);
+    Put(Text, ckPlaces);
+    FTranscript.AddLink(Start, Start + Length(Text), Files[I]);
+  end;
+  if More > 0 then Put(WideString(Format(' ... and %d more', [More])), ckPlaces);
+  Put(#13, ckPlaces);
+end;
+
+{ the files S names that are there made links: S lies in the transcript from Start on }
+procedure TAiChatWindow.LinkPlaces(Start: Integer; const S: WideString);
+var
+  From: Integer;
+  Place: TAiTextPlace;
+  F: string;
+begin
+  From := 1;
+  while NextTextPlace(S, From, Place) do
+  begin
+    F := PlaceFile(Place.Name);
+    if F <> '' then
+      FTranscript.AddLink(Start + Place.Start - 1, Start + Place.Start - 1 + Place.Len,
+        PlaceTarget(F, Place.Line, Place.Column));
+  end;
+end;
+
+{ the answer's line put so far: its files linked, the line done }
+procedure TAiChatWindow.LinkAnswerLine;
+begin
+  if FAnswerLine <> '' then LinkPlaces(FAnswerStart, FAnswerLine);
+  FAnswerLine := '';
+end;
+
+{ a link clicked: its file shown in the editor at its line - another file (a form's) opened as the IDE opens it }
+procedure TAiChatWindow.TranscriptLinkClick(Sender: TObject; const Target: string);
+var
+  Parts: TStringList;
+  F: string;
+  Line, Column: Integer;
+begin
+  Parts := TStringList.Create;
+  try
+    KitSplitFields(Target, #9, Parts);
+    if Parts.Count < 3 then Exit;
+    F := Parts[0];
+    Line := StrToIntDef(Parts[1], 0);
+    Column := StrToIntDef(Parts[2], 0);
+  finally
+    Parts.Free;
+  end;
+  if not FileExists(F) and (FindModuleOf(F) = nil) then
+  begin
+    ShowStatus(Format('There is no file %s.', [DisplayPath(F)]));
+    Exit;
+  end;
+  try
+    ShowFileAt(F, Line, Column);
+  except
+    KitOpenFile(F);
+  end;
+end;
+
+{ The answer's text, its files linked a line at a time: a name may come in pieces. The text the transcript has must
+  be the runs' (FAnswerStart + the line's length): text put between them (a note) ends the line there, and a run
+  whose length the transcript does not count alike leaves its line unlinked }
 procedure TAiChatWindow.MarkdownRun(const Text: WideString; Style: TAiMdStyle);
 const
   Kinds: array[TAiMdStyle] of TChatKind = (ckBody, ckBold, ckInline, ckBlock, ckHeading);
+var
+  N, P: Integer;
 begin
+  N := FTranscript.TextLength;
+  if (FAnswerLine <> '') and (FAnswerStart + Length(FAnswerLine) <> N) then LinkAnswerLine;
+  if FAnswerLine = '' then FAnswerStart := N;
   Put(Text, Kinds[Style]);
+  if FTranscript.TextLength - N <> Length(Text) then
+  begin
+    FAnswerLine := '';
+    Exit;
+  end;
+  FAnswerLine := FAnswerLine + Text;
+  P := Pos(WideString(#13), FAnswerLine);
+  while P > 0 do
+  begin
+    LinkPlaces(FAnswerStart, Copy(FAnswerLine, 1, P - 1));
+    Inc(FAnswerStart, P);
+    FAnswerLine := Copy(FAnswerLine, P + 1, MaxInt);
+    P := Pos(WideString(#13), FAnswerLine);
+  end;
 end;
 
 procedure TAiChatWindow.UpdateInfo;
@@ -968,6 +1220,10 @@ begin
 end;
 
 procedure TAiChatWindow.SessionEvent(Sender: TObject; Event: TAiEvent);
+var
+  Input: TJson;
+  FileName: WideString;
+  Target: string;
 begin
   case Event.Kind of
     aeTurnStarted:
@@ -979,6 +1235,7 @@ begin
           begin
             EnsureLineStart;
             FMarkdown.Reset;
+            FAnswerLine := '';
           end;
         abSummary: PutLine('Summarizing the conversation to fit the context window ...', ckNote);
       end;
@@ -989,6 +1246,7 @@ begin
       if Event.BlockKind = abText then
       begin
         FMarkdown.Finish;
+        LinkAnswerLine;
         EnsureLineStart;
       end
       else if Event.BlockKind = abReasoning then EnsureLineStart
@@ -998,9 +1256,23 @@ begin
         else PutLine('The conversation was summarized: the assistant goes on from the summary.', ckNote);
       end;
     aeToolStarted:
-      PutToolCall(Event.Text, Event.Detail);
+      begin
+        Input := nil;
+        if Event.Data <> '' then
+          try
+            Input := TJson.Parse(Event.Data);
+          except
+            Input := nil;
+          end;
+        try
+          ToolPlace(Input, FileName, Target);
+        finally
+          Input.Free;
+        end;
+        PutToolCall(Event.Text, Event.Detail, FileName, Target);
+      end;
     aeToolFinished:
-      PutToolResult(Event.Text, Event.IsError);
+      PutToolResult(Event.Text, Event.IsError, Event.Data);
     aeStatus:
       PutLine(FirstLine(Wide(Event.Text), 300), ckNote);
     aeUsage:
@@ -1046,6 +1318,7 @@ procedure TAiChatWindow.ClearChat;
 begin
   FTranscript.Clear;
   FMarkdown.Reset;
+  FAnswerLine := '';
   FAtLineStart := True;
   FContextWarned := False;
   { the new transcript says again which instruction files the assistant follows }
@@ -1094,7 +1367,8 @@ var
   M: TAiMessage;
   B, R: TAiBlock;
   I, K, J: Integer;
-  Text, Detail: string;
+  Text, Detail, Target: string;
+  FileName: WideString;
   Heading: Boolean;
   Tool: TAiTool;
 begin
@@ -1138,8 +1412,10 @@ begin
           begin
             EnsureLineStart;
             FMarkdown.Reset;
+            FAnswerLine := '';
             FMarkdown.Add(Wide(B.Text));
             FMarkdown.Finish;
+            LinkAnswerLine;
             EnsureLineStart;
           end;
         abSummary:
@@ -1154,13 +1430,14 @@ begin
               except
                 Detail := '';
               end;
-            PutToolCall(B.Name, Detail);
+            ToolPlace(B.Input, FileName, Target);
+            PutToolCall(B.Name, Detail, FileName, Target);
             { its result: in the next user message }
             R := nil;
             if (I + 1 < C.Count) and (C[I + 1].Role = arUser) then
               for J := 0 to C[I + 1].Count - 1 do
                 if (C[I + 1][J].Kind = abToolResult) and (C[I + 1][J].Id = B.Id) then R := C[I + 1][J];
-            if R <> nil then PutToolResult(ResultSummary(R.Summary, R.Text, R.IsError), R.IsError);
+            if R <> nil then PutToolResult(ResultSummary(R.Summary, R.Text, R.IsError), R.IsError, R.Text);
           end;
       end;
     end;
@@ -1990,8 +2267,6 @@ end;
 
 procedure TAiChatWindow.InputChange(Sender: TObject);
 begin
-  { the hint text of an empty box comes and goes }
-  Input.Invalidate;
   FCompletion.Changed;
 end;
 

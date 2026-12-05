@@ -16,16 +16,16 @@
 
 [Setup]
 AppName=D6 Studio
-AppVerName=D6 Studio 1.6.5.1
+AppVerName=D6 Studio 1.6.6.1
 AppId={{A6299721-8ECC-4022-BA1A-92E417AFEE55}
-AppVersion=1.6.5.1
+AppVersion=1.6.6.1
 AppPublisher=iznoguuud
 AppPublisherURL=https://github.com/iznoguuud/d6studio
 AppSupportURL=https://github.com/iznoguuud/d6studio
 AppUpdatesURL=https://github.com/iznoguuud/d6studio/releases/latest
 DefaultDirName={code:DelphiDir}
 DefaultGroupName=D6 Studio
-OutputBaseFilename=D6Studio-1.6.5.1-setup
+OutputBaseFilename=D6Studio-1.6.6.1-setup
 OutputDir=..\dist
 UninstallDisplayIcon={app}\Bin\D6Studio.exe
 UninstallDisplayName=D6 Studio
@@ -143,6 +143,7 @@ Name: "{group}\D6 Studio"; Filename: "{app}\Bin\D6Studio.exe"; WorkingDir: "{app
 Name: "{group}\D6 Studio Read Me"; Filename: "{app}\Bin\README.md"; Tasks: startmenu
 Name: "{group}\D6 Studio Compared with Delphi 6"; Filename: "{app}\Bin\FEATURES.md"; Tasks: startmenu
 Name: "{group}\D6 Studio Release Notes"; Filename: "{app}\Bin\RELEASE-NOTES.md"; Tasks: startmenu
+Name: "{group}\D6 Studio Command-Line Build"; Filename: "{app}\Bin\D6BUILD.md"; Tasks: startmenu
 Name: "{group}\Modernized RTL and VCL"; Filename: "{app}\Bin\MODERNIZATION.md"; Tasks: startmenu
 Name: "{group}\D6 Studio License"; Filename: "{app}\Bin\LICENSE.txt"; Tasks: startmenu
 Name: "{group}\Uninstall D6 Studio"; Filename: "{uninstallexe}"; Tasks: startmenu

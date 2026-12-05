@@ -6,7 +6,7 @@ object MacroPlayDlg: TMacroPlayDlg
   BorderStyle = bsDialog
   Caption = 'Play Macro Repeatedly'
   ClientHeight = 127
-  ClientWidth = 258
+  ClientWidth = 304
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -27,7 +27,7 @@ object MacroPlayDlg: TMacroPlayDlg
     FocusControl = edTimes
   end
   object edTimes: TEdit
-    Left = 145
+    Left = 191
     Top = 12
     Width = 83
     Height = 23
@@ -35,7 +35,7 @@ object MacroPlayDlg: TMacroPlayDlg
     Text = '1'
   end
   object udTimes: TUpDown
-    Left = 228
+    Left = 274
     Top = 12
     Width = 18
     Height = 23
@@ -49,7 +49,7 @@ object MacroPlayDlg: TMacroPlayDlg
   object cbToEnd: TCheckBox
     Left = 12
     Top = 47
-    Width = 234
+    Width = 280
     Height = 17
     Caption = 'Play &until the end of the file'
     TabOrder = 2
@@ -58,7 +58,7 @@ object MacroPlayDlg: TMacroPlayDlg
   object pnlFooter: TPanel
     Left = 0
     Top = 76
-    Width = 258
+    Width = 304
     Height = 51
     BevelOuter = bvNone
     Color = clBtnFace
@@ -66,13 +66,13 @@ object MacroPlayDlg: TMacroPlayDlg
     object lnFooter: TShape
       Left = 0
       Top = 0
-      Width = 258
+      Width = 304
       Height = 1
-      Brush.Color = clBtnShadow
-      Pen.Color = clBtnShadow
+      Brush.Color = cl3DLight
+      Pen.Color = cl3DLight
     end
     object btnOK: TButton
-      Left = 62
+      Left = 12
       Top = 13
       Width = 88
       Height = 26
@@ -82,7 +82,7 @@ object MacroPlayDlg: TMacroPlayDlg
       OnClick = btnOKClick
     end
     object btnCancel: TButton
-      Left = 158
+      Left = 108
       Top = 13
       Width = 88
       Height = 26
@@ -90,6 +90,14 @@ object MacroPlayDlg: TMacroPlayDlg
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1
+    end
+    object btnHelp: TButton
+      Left = 204
+      Top = 13
+      Width = 88
+      Height = 26
+      Caption = '&Help'
+      TabOrder = 2
     end
   end
 end
