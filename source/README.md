@@ -205,7 +205,8 @@ file, describes them in full: every feature, its switches and what to know. In s
 - **Windows API.** Fixed Borland bindings, the Vista to 11 additions in the existing API units,
   and new units: `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2`, `ShLwApi`, `BCrypt`,
   `WtsApi32`, `PowrProf`, `UserEnv`.
-- **FastMM4** is the memory manager, with leak reports (`ReportMemoryLeaksOnShutdown`).
+- **FastMM4** is the memory manager, with leak reports (`ReportMemoryLeaksOnShutdown`) and the heap snapshots of
+  D6 Studio's debugger.
 - **Faster routines.** `Move`, `FillChar`, `Pos` and `SysUtils`' string routines are the Fastcode
   project's, chosen for the processor; message dispatch and record finalization are faster; and
   long-known Delphi 6 bugs are fixed (`Abort`, context menus, grids that flicker, `TDateTimePicker`
@@ -268,7 +269,7 @@ time: ship them next to its EXE.
 
 `d6build.exe`, which Setup installs into Delphi 6's `Bin` beside `dcc32.exe`, builds a project or a
 project group from the command line exactly as D6 Studio's IDE builds it - sources in UTF-8, the
-manifest, the build configurations, resource scripts, exception reports -, runs its DUnit tests with
+manifest, the build configurations, resource scripts, build events, exception reports -, runs its DUnit tests with
 their code coverage, and writes JUnit and Cobertura reports and messages in the formats of MSBuild and
 GitHub Actions. Its options, exit codes, reports and examples for GitHub Actions, Azure Pipelines and
 Jenkins: [D6BUILD.md](D6BUILD.md), beside this file.

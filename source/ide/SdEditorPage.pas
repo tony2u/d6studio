@@ -317,6 +317,11 @@ type
     FPlacedSeq: Integer;
     FEncodingChanged: Boolean;    // converted to another encoding, not saved yet
     FDesignFailed: Boolean;
+    { ReleaseDesigner: the designer is out until RestoreDesigner, which shows the Design tab again
+      when it was shown and selects what was selected }
+    FReleased: Boolean;
+    FReleasedDesign: Boolean;
+    FReleasedSel: string;
     FFormTextPage: TEditorPage;  // View as Text: the page that shows this unit's form as text
     FFormOwner: TEditorPage;     // ... this page is it: the unit whose form it shows
     FSwallowChar: Boolean;
@@ -551,6 +556,12 @@ type
       (TakeFormText) }
     procedure ShowFormText(Owner: TEditorPage);
     procedure DropDesigner;
+    { a design package the form uses leaves the process and comes back (a rebuild of an installed
+      package): ReleaseDesigner frees the designer and keeps the form's text with its unsaved changes,
+      RestoreDesigner makes the designer again from that text, with its selection and the Design tab
+      as they were. The form's undo steps go. }
+    procedure ReleaseDesigner;
+    procedure RestoreDesigner;
     function ApplyFormText: Boolean;
     procedure TakeFormText;
     { the units of the components placed since the last save that are on the form still, into the
@@ -1024,6 +1035,9 @@ type
 const
   PageViewClasses: array[TPageViewKind] of TPageViewClass = (TCodePageView, TDesignPageView,
     TDiagramPageView, TPreviewPageView, THistoryPageView);
+  { the tabs below the page from left to right: the designed form first }
+  PageViewTabOrder: array[0 .. Ord(High(TPageViewKind))] of TPageViewKind = (pvDesign, pvCode, pvDiagram, pvPreview,
+    pvHistory);
 procedure TViewFrame.CreateParams(var Params: TCreateParams);
 begin
   inherited CreateParams(Params);
@@ -2809,6 +2823,28 @@ begin
   FUndo.Clear;
 end;
 
+procedure TEditorPage.ReleaseDesigner;
+begin
+  if FDesigner = nil then Exit;
+  CommitDesignStep;
+  FReleasedSel := FDesigner.SelectionNames;
+  FReleasedDesign := FView = pvDesign;
+  FDfmText := CurrentDfm;
+  FReleased := True;
+  DropDesigner;
+end;
+
+procedure TEditorPage.RestoreDesigner;
+begin
+  if not FReleased then Exit;
+  FReleased := False;
+  FDesignFailed := False;
+  if not EnsureDesigner then Exit;
+  FDesigner.SelectNames(FReleasedSel);
+  if FReleasedDesign then ShowDesign(True, False);
+  if IDE <> nil then IDE.PageChanged(Self);
+end;
+
 procedure TEditorPage.TakeFormText;
 begin
   if FFormTextPage = nil then Exit;
@@ -3449,17 +3485,17 @@ begin
   if IDE <> nil then FViews[FView].ArrangeBar;
 end;
 
-{ the tabs below the page: those of the views the file has (TPageView.Available), in the kinds'
-  order; none for one view alone. The navigation bar follows the file's kind too }
+{ the tabs below the page: those of the views the file has (TPageView.Available), in PageViewTabOrder;
+  none for one view alone. The navigation bar follows the file's kind too }
 procedure TEditorPage.UpdateViewTabs;
 var
   Tabs: TStringList;
-  K: TPageViewKind;
+  I: Integer;
 begin
   Tabs := TStringList.Create;
   try
-    for K := Low(TPageViewKind) to High(TPageViewKind) do
-      if FViews[K].Available then Tabs.Add(FViews[K].Tab);
+    for I := Low(PageViewTabOrder) to High(PageViewTabOrder) do
+      if FViews[PageViewTabOrder[I]].Available then Tabs.Add(FViews[PageViewTabOrder[I]].Tab);
     if not Tabs.Equals(FViewTabs.Tabs) then
     begin
       FViewTabs.Tabs.Assign(Tabs);

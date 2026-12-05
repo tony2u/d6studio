@@ -99,6 +99,9 @@ type
     FUnitDir: string;
     FStarted: Boolean;
     function CompileTarget(Warnings: TStrings; const Options: string; out HighText: Boolean): string;
+    { the commands of the project's build event, their macros expanded; False when it has none, or the compile
+      runs none (Syntax Check, a test host) }
+    function EventCommands(Event: TSdBuildEvent; Commands: TStrings): Boolean;
   public
     Build: Boolean;            // every unit compiled (-B); Start may set it
     ForDebug: Boolean;         // with the debug information Run needs
@@ -153,6 +156,17 @@ procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);
 { starts Exe with Params in WorkDir and the environment block Env, without a console window when Hidden; False when
   it cannot start (GetLastError says why); Process: its handle, the caller's to close }
 function StartProgramWith(const Exe, Params, WorkDir, Env: string; Hidden: Boolean; out Process: THandle): Boolean;
+
+const
+  { the macros of the build events' commands (ExpandBuildMacros), RAD Studio's names, in any case }
+  BuildMacroNames: array[0..11] of string = ('OUTPUTPATH', 'OUTPUTDIR', 'OUTPUTNAME', 'OUTPUTFILENAME', 'OUTPUTEXT',
+    'PROJECTPATH', 'PROJECTDIR', 'PROJECTNAME', 'PROJECTFILENAME', 'PROJECTEXT', 'CONFIG', 'PLATFORM');
+
+{ S with the macros of P's build: $(OUTPUTPATH) the program or package the compile writes, $(OUTPUTDIR) its folder
+  (with its backslash), $(OUTPUTNAME) its name, $(OUTPUTFILENAME) with its extension, $(OUTPUTEXT) the extension
+  (with its dot); the same of the project file ($(PROJECTPATH) ...); $(CONFIG) the active build configuration,
+  $(PLATFORM) Win32 or Win64 - then $(DELPHI), $(BDS) and the environment variables (ExpandPathMacros) }
+function ExpandBuildMacros(P: TSdProject; const S: string): string;
 
 implementation
 
@@ -260,6 +274,33 @@ begin
     Process := PI.hProcess;
   end;
 end;
+
+function ExpandBuildMacros(P: TSdProject; const S: string): string;
+var
+  Exe: string;
+  Values: TStringList;
+begin
+  Exe := P.ExeName;
+  Values := TStringList.Create;
+  try
+    Values.Values[BuildMacroNames[0]] := Exe;
+    Values.Values[BuildMacroNames[1]] := ExtractFilePath(Exe);
+    Values.Values[BuildMacroNames[2]] := ChangeFileExt(ExtractFileName(Exe), '');
+    Values.Values[BuildMacroNames[3]] := ExtractFileName(Exe);
+    Values.Values[BuildMacroNames[4]] := ExtractFileExt(Exe);
+    Values.Values[BuildMacroNames[5]] := P.FileName;
+    Values.Values[BuildMacroNames[6]] := P.Dir;
+    Values.Values[BuildMacroNames[7]] := P.Name;
+    Values.Values[BuildMacroNames[8]] := ExtractFileName(P.FileName);
+    Values.Values[BuildMacroNames[9]] := ExtractFileExt(P.FileName);
+    Values.Values[BuildMacroNames[10]] := ActiveBuildConfig(P);
+    Values.Values[BuildMacroNames[11]] := PlatformNames[P.Platform];
+    Result := ExpandPathMacros(S, Values);
+  finally
+    Values.Free;
+  end;
+end;
+
 { ---------------------------------------------------------------- TSdBuildHost }
 
 procedure TSdBuildHost.HeldFiles(Files: TStrings);
@@ -871,13 +912,29 @@ begin
   else Scratch.DropUnused;
 end;
 
+function TSdBuildJob.EventCommands(Event: TSdBuildEvent; Commands: TStrings): Boolean;
+var
+  I: Integer;
+begin
+  Commands.Clear;
+  if SyntaxOnly or (HostDir <> '') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Commands.Text := FProject.BuildEvents(Event);
+  for I := 0 to Commands.Count - 1 do Commands[I] := ExpandBuildMacros(FProject, Commands[I]);
+  Result := Commands.Count > 0;
+end;
+
 function TSdBuildJob.Compile: Boolean;
 var
   P: TSdProject;
   Compiler: TSdCompiler;
   Args, Switches, Dir, Exe, Map: string;
-  Notes: TStringList;
+  Notes, Commands: TStringList;
   ResOk, HighText: Boolean;
+  Event: TSdBuildEvent;
   Major, Minor: Word;
   I: Integer;
   M: TCompilerMessage;
@@ -914,6 +971,7 @@ begin
   if Build then Args := Args + ' -B';
   Args := Args + Switches;
   Notes := TStringList.Create;
+  Commands := TStringList.Create;
   try
     { the project's resource scripts ($R 'x.res' 'x.rc'): Delphi 6's brcc32 compiles the ones whose .res is out
       of date - every one for a Build - before the compiler links them. Their messages come first; an error
@@ -951,10 +1009,15 @@ begin
         { exception reports: the symbol table of the detailed map the linker wrote beside the program }
         if (HostDir = '') and P.ExceptionReports then Map := ChangeFileExt(Exe, '.map') else Map := '';
         Compiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0), Map);
+        { the build events (Project | Options | Build Events), in the project's folder: the pre-build commands
+          before the compiler, the post-build ones on the finished program - part of the compile, in its dialog }
+        for Event := Low(TSdBuildEvent) to High(TSdBuildEvent) do
+          if EventCommands(Event, Commands) then Compiler.CommandsNextRun(Event, Commands, FolderArg(P.Dir));
       end;
       Result := FBuilder.Host.RunCompiler(Self, FDcc, Args, FolderArg(P.Dir));
     end;
   finally
+    Commands.Free;
     Notes.Free;
   end;
   for I := 0 to Compiler.MessageCount - 1 do

@@ -319,9 +319,11 @@ begin
     for I := 0 to C.MessageCount - 1 do
     begin
       M := C.Messages[I];
-      if M.Kind = mkInfo then Continue;
+      if not M.Listed then Continue;
       if Opt.Quiet and (M.Kind < mkError) then Continue;
-      CiWrite(CiCompilerMessage(Opt.Format, M));
+      { a line of a build event's that is no message stays a line of the log, as a note's }
+      if M.Kind = mkInfo then CiWrite(M.Text)
+      else CiWrite(CiCompilerMessage(Opt.Format, M));
     end;
     if Result then
     begin
@@ -512,6 +514,9 @@ begin
     never written }
   LoadSettings;
   EnvOptions.Load;
+  { the variables Delphi 6's Environment Variables override, as in the IDE: the paths' $(...) and the build events'
+    commands see them }
+  EnvOptions.ApplyVariables;
   LoadDebuggerOptions(Settings);
   if not FileExistsU(DelphiBin + 'dcc32.exe') then
   begin

@@ -1036,6 +1036,61 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
       end
     end
+    object tsBuildEvents: TTabSheet
+      Caption = 'Build Events'
+      TabVisible = False
+      object lblBuildEvents: TLabel
+        Left = 9
+        Top = 288
+        Width = 620
+        Height = 75
+        AutoSize = False
+        Caption =
+          'One command a line, run in the project'#39's folder by the command p' +
+          'rocessor. The pre-build commands run before the compiler, the' +
+          ' post-build commands after the program is built. A command ' +
+          'that ends with an exit code other than 0 fails the compile. Macr' +
+          'os: $(OUTPUTPATH), $(OUTPUTDIR), $(OUTPUTNAME), $(OUTPUTFILENAME' +
+          '), $(OUTPUTEXT), $(PROJECTPATH), $(PROJECTDIR), $(PROJECTNAME), ' +
+          '$(PROJECTFILENAME), $(PROJECTEXT), $(CONFIG), $(PLATFORM), $(DEL' +
+          'PHI) and the environment variables.'
+        WordWrap = True
+      end
+      object beGroupBox1: TGroupBox
+        Left = 9
+        Top = 9
+        Width = 620
+        Height = 132
+        Caption = ' P&re-build commands '
+        TabOrder = 0
+        object mmPreBuild: TMemo
+          Left = 9
+          Top = 20
+          Width = 602
+          Height = 102
+          ScrollBars = ssBoth
+          TabOrder = 0
+          WordWrap = False
+        end
+      end
+      object beGroupBox2: TGroupBox
+        Left = 9
+        Top = 147
+        Width = 620
+        Height = 132
+        Caption = ' P&ost-build commands '
+        TabOrder = 1
+        object mmPostBuild: TMemo
+          Left = 9
+          Top = 20
+          Width = 602
+          Height = 102
+          ScrollBars = ssBoth
+          TabOrder = 0
+          WordWrap = False
+        end
+      end
+    end
     object tsVersionInfo: TTabSheet
       Caption = 'Version Info'
       TabVisible = False

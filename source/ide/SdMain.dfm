@@ -13254,6 +13254,13 @@ object AppBuilder: TAppBuilder
       ImageIndex = 252
       OnExecute = ActView
     end
+    object aViewHeap: TAction
+      Category = 'View'
+      Caption = '&Heap Snapshots'
+      Hint = 'Heap Snapshots'
+      ImageIndex = 290
+      OnExecute = ActView
+    end
     object aViewDiagTools: TAction
       Category = 'View'
       Caption = 'Dia&gnostic Tools'
@@ -15730,6 +15737,9 @@ object AppBuilder: TAppBuilder
         end
         object miViewLeaks: TMenuItem
           Action = aViewLeaks
+        end
+        object miViewHeap: TMenuItem
+          Action = aViewHeap
         end
         object miViewDiagTools: TMenuItem
           Action = aViewDiagTools

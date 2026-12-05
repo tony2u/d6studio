@@ -692,8 +692,15 @@ Delphi 6 has none of them.
 - **Win64.** _Project ▸Options ▸Application ▸Target platform_ Win64 builds the project with the
   dcc64 of the newest RAD Studio installed (XE2 or later), into folders named `Win64`; Run starts
   it, without the debugger.
-- **Build configurations.** A project keeps named sets of its Compiler, Compiler Messages, Linker and
-  Directories/Conditionals options - one for debugging and one for a release, say -, each project its own, also in a
+- **Build events.** _Project ▸ Options ▸ Build Events_ runs commands of your own around a compile: pre-build
+  commands before the compiler, post-build commands after the program is built - to generate a file,
+  copy or pack the program. Macros give the program's and the project's names and folders, the configuration and the
+  platform (`$(OUTPUTPATH)`, `$(PROJECTDIR)`, `$(CONFIG)` ...) and any environment variable. Messages lists each
+  command and what it writes, a tool's `file(line): error ...` as an error you can double-click; a command that fails
+  fails the compile, and the Compiling dialog's _Cancel_ stops it. Each build configuration has its own, and the
+  command-line build runs them too. Delphi 6 has none.
+- **Build configurations.** A project keeps named sets of its Compiler, Compiler Messages, Linker,
+  Directories/Conditionals and Build Events options - one for debugging and one for a release, say -, each project its own, also in a
   project group. Right-click a project in the Project Manager: _Build Configuration_ switches it to another, _Configuration
   Manager_ adds them - as they are, for debugging or for a release -, activates, renames and deletes them, and _Build All
   Configurations_ builds it in each of them; the _Project_ menu has all three for the active project, and the status bar
@@ -795,8 +802,15 @@ Delphi 6 has none of them.
   you: it puts `FastMM4` first in the program's uses clause under the define `FULLDEBUG`, adds the define to the
   project's options and runs the program again (also from _Go to Code_ on a report without stacks and from the
   view's status line). The view's tab is red while it holds
-  leaks. _Project ▸Options ▸Compiler ▸Report memory leaks on exit_ (on by default) asks every
+  leaks. _Project ▸ Options ▸ Compiler ▸ Report memory leaks on exit_ (on by default) asks every
   program for its report while it runs under the debugger, without a line of code. Delphi 6 reports no leaks.
+- **Heap snapshots.** _View ▸ Analysis Windows ▸ Heap Snapshots_: _Take Snapshot_ while the program runs - it stops for
+  an instant, with no stop shown - or stands at a breakpoint, and the view lists what it has allocated at that moment:
+  its objects by class, its strings and its other memory by size, with their blocks and bytes. Each snapshot is
+  compared with the one before it - what grew in red, what shrank in green -, so memory that grows while the program
+  runs shows up long before it would leak; saved snapshots open and compare too. With the `FastMM4` unit in
+  FullDebugMode (_Record Stacks_) _By Place_ shows the lines that allocated the blocks, and _Go to Code_ opens them.
+  Programs with run-time packages too. Delphi 6 has none.
 - **Values in the code.** While the program is stopped, each line of the routine from its `begin` to the line it
   stopped on shows the values of the variables it names at its end - `I = 3, Limit = 5`, also members, elements and
   dereferences such as `R.X`, `Items[I]` or `P^.Next` -, for the frame the Call Stack shows. A line where a value

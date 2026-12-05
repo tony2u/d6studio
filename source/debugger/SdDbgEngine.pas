@@ -53,7 +53,11 @@ unit SdDbgEngine;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval, SdDbgModules, SdDbgLeaks, SdDbgTarget;
+  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval, SdDbgModules, SdDbgLeaks, SdDbgHeap, SdDbgTarget;
+
+const
+  { ms: a call of the program's code (CallCode) is given up after it, its thread held }
+  DefaultCallTimeout = 5000;
 
 type
   TDbgState = (dsNone, dsRunning, dsPaused);
@@ -184,6 +188,9 @@ type
   TDbgErrorEvent = procedure(Sender: TObject; E: Exception) of object;
   { FastMM4's leak report of a module of the program: the handler owns Report from then on }
   TDbgLeaksEvent = procedure(Sender: TObject; Report: TDbgLeakNode) of object;
+  { a snapshot of the program's heap (TakeHeapSnapshot): the handler owns Snapshot from then on; nil, and Error says
+    why, when there is none }
+  TDbgHeapEvent = procedure(Sender: TObject; Snapshot: TDbgHeapSnapshot; const Error: string) of object;
 
   { an exception the debug thread caught to go on, reported in the host's thread (OnError): its
     message names the original's class and message }
@@ -298,6 +305,7 @@ type
     FCallAddr, FCallEAX, FCallEDX: Cardinal;
     FCallRegs, FCallStack: array of Cardinal;
     FCallST0: Extended;
+    FCallTimeout: Cardinal;
     FCallOk: Boolean;
     FCallError: string;
     FStopOnDelphi: Boolean;
@@ -353,6 +361,10 @@ type
     FLeakBox: Cardinal;              // user32's MessageBoxA, where FastMM4's leak box is caught (0: not yet)
     FLeakLogs: TStringList;          // FastMM4's event logs: their sizes when their module was loaded
     FOnLeaks: TDbgLeaksEvent;
+    FHeapPending: Boolean;           // TakeHeapSnapshot while the program runs: its break-in takes the snapshot
+    FHeapTries: Integer;             // ... the break-ins that found a thread inside the memory manager
+    FHeapRetry: Boolean;             // ... another break-in once the last one's thread has ended
+    FOnHeap: TDbgHeapEvent;
     FOnStateChange: TDbgNotifyEvent;
     FOnStop: TDbgStopEvent;
     FOnLog: TDbgLogEvent;
@@ -362,6 +374,11 @@ type
     FOnTrigger: TDbgTriggerEvent;
     FTrigger: TDbgTrigger;
     function AskTrigger(Id: Cardinal; T: TDbgThread): TDbgTrigger;
+    function FindHeapSnapshotProc(out Module: string): Cardinal;
+    function HeapClassName(ClassRef, Obj: Cardinal): string;
+    function CollectHeap(T: TDbgThread; Direct: Boolean; out Snap: TDbgHeapSnapshot; out Error: string): Boolean;
+    procedure HeapAtBreakIn(T: TDbgThread);
+    procedure QueueHeap(Snap: TDbgHeapSnapshot; const Error: string);
     procedure QueueBPsChanged;
     procedure QueueError(const Where: string; E: Exception);
     procedure ReportError(E: Exception);
@@ -469,7 +486,7 @@ type
     procedure HandleChildEvent(var DE: TDebugEvent; var Cont: Cardinal);
     function FindChild(Pid: Cardinal): TDbgChild;
     function DoCall(T: TDbgThread; Addr: Cardinal; const Regs, Stack: array of Cardinal; out EAX, EDX: Cardinal;
-      out ST0: Extended; out Error: string): Boolean;
+      out ST0: Extended; out Error: string; Timeout: Cardinal = DefaultCallTimeout): Boolean;
     procedure ServeCall;
     function DataHit(T: TDbgThread; out BP: TDbgBreakpoint; out Traced: Boolean): Boolean;
     function DataBPStops(BP: TDbgBreakpoint; T: TDbgThread; out Msg: string): Boolean;
@@ -519,6 +536,13 @@ type
     { every module's System.ReportMemoryLeaksOnShutdown is set as it is loaded: FastMM4 reports what the
       program leaked when it ends (OnLeaks) }
     property ReportLeaks: Boolean read FReportLeaks write FReportLeaks;
+    { a snapshot of the program's heap (OnHeapSnapshot): its memory manager - the FastMM4 unit's in FullDebugMode,
+      else System's, in the program or in the RTL's run-time package - writes its blocks through its
+      HeapSnapshotProc, called on a thread of the program while the others are held. Standing, the program is called
+      on the thread of its pause, else the one that stopped; running, it is paused by a break-in thread that nobody
+      sees - the snapshot is taken on it and the program runs on (again when a thread stood inside the memory
+      manager). The handler may come before this returns }
+    procedure TakeHeapSnapshot;
     { the environment block of the next Start ("A=1"#0"B=2"#0#0), '' = the IDE's own }
     property Environment: string read FEnvironment write FEnvironment;
     // control (asynchronous: they return immediately; results arrive through the events)
@@ -537,7 +561,7 @@ type
     { the evaluator's calls of the program's code (TEngineHost): on thread T of the stopped program,
       by the debug thread; FindCode: a method's or routine's code among the packages' exports }
     function CallCode(T: TDbgThread; Addr: Cardinal; const Regs, Stack: array of Cardinal;
-      out EAX, EDX: Cardinal; out ST0: Extended; out Error: string): Boolean;
+      out EAX, EDX: Cardinal; out ST0: Extended; out Error: string; Timeout: Cardinal = DefaultCallTimeout): Boolean;
     function FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal;
     procedure Resume;
     procedure Pause;
@@ -667,6 +691,7 @@ type
     { FastMM4's leak box of a module: caught before it shows (the program goes on as if OK was pressed),
       its report with FullDebugMode's leaked blocks and their stacks resolved }
     property OnLeaks: TDbgLeaksEvent read FOnLeaks write FOnLeaks;
+    property OnHeapSnapshot: TDbgHeapEvent read FOnHeap write FOnHeap;
     { the Valid flag of breakpoints may have changed (process start/exit, module load/unload) }
     property OnBreakpointsChanged: TDbgNotifyEvent read FOnBreakpointsChanged write FOnBreakpointsChanged;
     { an exception the engine caught to go on (the IDE logs it): one of the event handlers above
@@ -695,7 +720,7 @@ const
   MAX_STACK_FRAMES = 256;
 
 type
-  TEventKind = (evState, evStop, evLog, evExit, evBPs, evError, evTrigger, evLeaks);
+  TEventKind = (evState, evStop, evLog, evExit, evBPs, evError, evTrigger, evLeaks, evHeap);
 
   TQueuedEvent = class
   public
@@ -708,6 +733,7 @@ type
     Seq: Integer;
     BreakpointId: Cardinal;    // evTrigger
     Leaks: TDbgLeakNode;       // evLeaks, until a handler takes it
+    Heap: TDbgHeapSnapshot;    // evHeap (Msg: why there is none), until a handler takes it
     destructor Destroy; override;
   end;
 
@@ -966,6 +992,7 @@ end;
 destructor TQueuedEvent.Destroy;
 begin
   Leaks.Free;
+  Heap.Free;
   inherited Destroy;
 end;
 
@@ -1139,6 +1166,7 @@ var
   Decision: TDbgTrigger;
   Current: Boolean;
   R: TDbgLeakNode;
+  H: TDbgHeapSnapshot;
 begin
   Items := TList.Create;
   try
@@ -1204,6 +1232,13 @@ begin
                 R := E.Leaks;
                 E.Leaks := nil;
                 FOnLeaks(Self, R);
+              end;
+            evHeap:
+              if Assigned(FOnHeap) then
+              begin
+                H := E.Heap;
+                E.Heap := nil;
+                FOnHeap(Self, H, E.Msg);
               end;
             evError:
               raise EDbgThreadError.Create(E.Msg);   // reported below, from this thread's stack
@@ -1548,6 +1583,9 @@ begin
   if M = nil then Exit;
   SetDebugHook(M);
   if FReportLeaks then WriteSystemByte(M, 'ReportMemoryLeaksOnShutdown', 1);
+  { FastMM4 takes its locks only when IsMultiThread is set: with it set from the start, a thread that stands inside
+    the memory manager holds one, and a heap snapshot sees that instead of lists it is changing }
+  WriteSystemByte(M, 'IsMultiThread', 1);
   if (M.Path <> '') and (FLeakLogs.IndexOfName(M.Name) < 0) then
     FLeakLogs.Add(M.Name + '=' + IntToStr(FileStampU(LeakLogName(M.Path)).Size));
   if (FLeakBox = 0) and SameText(M.Name, 'user32.dll') then
@@ -1636,6 +1674,193 @@ begin
   SetCtx(T, Ctx);
   T.AtBP := 0;
   Result := True;
+end;
+
+{ ---------------------------------------------------------------- heap snapshots }
+
+const
+  FrozenHeapText = 'The program stands with its threads frozen, where none of its code can run: stop it at a ' +
+    'breakpoint and take the snapshot there.';
+
+{ the routine that writes the heap's blocks (the value of a HeapSnapshotProc): the FastMM4 unit's, which replaces
+  System's memory manager in FullDebugMode, else System's - in a module with debug information, else exported by
+  the RTL's run-time package. Module: the module it is in. 0: none (a program built before the RTL had it) }
+function TDebugger.FindHeapSnapshotProc(out Module: string): Cardinal;
+const
+  Units: array[0..1] of string = ('FastMM4', 'System');
+  VarName = 'HeapSnapshotProc';
+var
+  U, I: Integer;
+  M: TDbgModule;
+  RVA, A, P: Cardinal;
+begin
+  Result := 0;
+  Module := '';
+  Lock;
+  try
+    for U := 0 to High(Units) do
+      for I := 0 to FModules.Count - 1 do
+      begin
+        M := TDbgModule(FModules[I]);
+        A := 0;
+        if (M.Info <> nil) and M.Info.FindGlobalAddr(Units[U], VarName, RVA) then
+          A := M.Base + RVA
+        else if (U = 1) and (M.Info = nil) and SameText(Copy(M.Name, 1, 3), 'rtl') and
+          SameText(ExtractFileExt(M.Name), '.bpl') then
+          A := FindExport(M, '@System@' + VarName);
+        if (A <> 0) and ReadMemRaw(A, P, 4) and (P <> 0) then
+        begin
+          Result := P;
+          Module := M.Name;
+          Exit;
+        end;
+      end;
+  finally
+    Unlock;
+  end;
+end;
+
+function TDebugger.HeapClassName(ClassRef, Obj: Cardinal): string;
+begin
+  Result := ReadClassNameOf(Obj);
+end;
+
+{ the heap's snapshot by a call of the memory manager's routine on T (Direct: the debug thread calls, at a break-in;
+  else through CallCode) - its buffer read, then given back, its classes named and its frames resolved. False with
+  no Error: a thread stands inside the memory manager (or the walk failed), and a later try may get it }
+function TDebugger.CollectHeap(T: TDbgThread; Direct: Boolean; out Snap: TDbgHeapSnapshot;
+  out Error: string): Boolean;
+var
+  Proc, EAX, EDX: Cardinal;
+  ST0: Extended;
+  Module, Buf, E2: string;
+  Ok: Boolean;
+
+  { a walk of millions of blocks takes seconds: a minute before the call is given up }
+  function Call(Release: Cardinal; out Err: string): Boolean;
+  const
+    HeapCallTimeout = 60000;
+  begin
+    if Direct then Result := DoCall(T, Proc, [Release], [], EAX, EDX, ST0, Err, HeapCallTimeout)
+    else Result := CallCode(T, Proc, [Release], [], EAX, EDX, ST0, Err, HeapCallTimeout);
+  end;
+
+begin
+  Result := False;
+  Snap := nil;
+  Error := '';
+  Proc := FindHeapSnapshotProc(Module);
+  if Proc = 0 then
+  begin
+    Error := 'The program''s memory manager takes no heap snapshots: build the program again on the RTL of D7 ' +
+      'Studio''s patch (a program built before it, or a memory manager of another kind, has none).';
+    Exit;
+  end;
+  if not Call(0, Error) then
+  begin
+    if Error = '' then Error := 'the call of the program''s memory manager failed';
+    Error := 'No snapshot: ' + Error + '.';
+    Exit;
+  end;
+  if (EAX = 0) and (EDX = 1) then Exit;
+  if (EAX = 0) or (EDX = 0) then
+  begin
+    Error := 'The program has no memory left for the snapshot.';
+    Exit;
+  end;
+  SetLength(Buf, EDX);
+  Ok := ReadMemRaw(EAX, Buf[1], EDX);
+  Call(1, E2);
+  if not Ok then
+  begin
+    Error := 'The snapshot could not be read from the program''s memory.';
+    Exit;
+  end;
+  Lock;
+  try
+    try
+      Snap := ReadHeapSnapshot(Buf, HeapClassName, LocationOf);
+    except
+      on X: Exception do Error := X.Message;
+    end;
+  finally
+    Unlock;
+  end;
+  if Snap = nil then Exit;
+  Snap.Module := Module;
+  Result := True;
+end;
+
+procedure TDebugger.QueueHeap(Snap: TDbgHeapSnapshot; const Error: string);
+var
+  E: TQueuedEvent;
+begin
+  E := TQueuedEvent.Create;
+  E.Kind := evHeap;
+  E.Heap := Snap;
+  E.Msg := Error;
+  Enqueue(E);
+end;
+
+{ the break-in thread T of a snapshot asked for while the program ran: the snapshot taken on it. A thread inside the
+  memory manager: the program runs on and another break-in tries again, up to 20 times }
+procedure TDebugger.HeapAtBreakIn(T: TDbgThread);
+const
+  MaxTries = 20;
+var
+  Snap: TDbgHeapSnapshot;
+  Err: string;
+begin
+  if CollectHeap(T, True, Snap, Err) or (Err <> '') or (FHeapTries >= MaxTries) then
+  begin
+    FHeapPending := False;
+    if (Snap = nil) and (Err = '') then
+      Err := 'A thread of the program stood inside its memory manager at every try: pause the program and take the ' +
+        'snapshot then.';
+    QueueHeap(Snap, Err);
+  end
+  else
+  begin
+    Inc(FHeapTries);
+    FHeapRetry := True;
+  end;
+end;
+
+procedure TDebugger.TakeHeapSnapshot;
+var
+  Snap: TDbgHeapSnapshot;
+  Err: string;
+  T: TDbgThread;
+begin
+  Snap := nil;
+  Err := '';
+  if FState = dsPaused then
+  begin
+    { a pause's own thread stands in the program's code at an int 3 - the main thread may wait in Windows, where a
+      call would not run }
+    T := FindThread(FBreakInThreadId);
+    if T = nil then T := FCurThread;
+    if (T = nil) or (T.SuspendCount > 0) then Err := FrozenHeapText
+    else if not CollectHeap(T, False, Snap, Err) and (Err = '') then
+      Err := 'The program stands inside its memory manager: step or run on a moment and take the snapshot again.';
+  end
+  else if FState <> dsRunning then
+    Err := 'No program runs under the debugger.'
+  else if FHeapPending then
+    Exit
+  else if FPauseRequested then
+    Err := 'The program is being paused: take the snapshot once it stands.'
+  else if not FPauseByBreakIn then
+    Err := FrozenHeapText
+  else
+  begin
+    FHeapTries := 0;
+    FHeapRetry := False;
+    FHeapPending := True;
+    Pause;
+    Exit;
+  end;
+  if Assigned(FOnHeap) then FOnHeap(Self, Snap, Err) else Snap.Free;
 end;
 
 { While T steps over a lifted breakpoint the other threads must not run past it. A thread that
@@ -2911,6 +3136,15 @@ begin
     FPauseRequested := False;
     FPauseFallback := False;
   end;
+  { a heap snapshot asked for while the program ran, which stopped otherwise (a breakpoint, or a pause by frozen
+    threads): it stands now, and the snapshot can be taken as it is }
+  if FHeapPending then
+  begin
+    FHeapPending := False;
+    FHeapRetry := False;
+    if Reason = srPause then QueueHeap(nil, FrozenHeapText)
+    else QueueHeap(nil, 'The program stopped before the snapshot could be taken: take it again now that it stands.');
+  end;
   FCurThread := T;
   ForgetFrames;
   FStopIsException := Reason = srException;
@@ -3182,6 +3416,8 @@ begin
     FTemps := nil;
     FLeakBox := 0;
     FLeakLogs.Clear;
+    FHeapPending := False;
+    FHeapRetry := False;
     for I := 0 to FBreakpoints.Count - 1 do
       with TDbgBreakpoint(FBreakpoints[I]) do
       begin
@@ -3396,7 +3632,7 @@ end;
   condition or action) it runs at once. Not while the program stands at an exception: its event
   must go back to the program as it is. }
 function TDebugger.CallCode(T: TDbgThread; Addr: Cardinal; const Regs, Stack: array of Cardinal;
-  out EAX, EDX: Cardinal; out ST0: Extended; out Error: string): Boolean;
+  out EAX, EDX: Cardinal; out ST0: Extended; out Error: string; Timeout: Cardinal): Boolean;
 var
   I: Integer;
 begin
@@ -3412,7 +3648,7 @@ begin
   end;
   if (FWorker <> nil) and (GetCurrentThreadId = FWorker.ThreadID) then
   begin
-    Result := DoCall(T, Addr, Regs, Stack, EAX, EDX, ST0, Error);
+    Result := DoCall(T, Addr, Regs, Stack, EAX, EDX, ST0, Error, Timeout);
     Exit;
   end;
   Lock;
@@ -3428,13 +3664,14 @@ begin
     for I := 0 to High(Regs) do FCallRegs[I] := Regs[I];
     SetLength(FCallStack, Length(Stack));
     for I := 0 to High(Stack) do FCallStack[I] := Stack[I];
+    FCallTimeout := Timeout;
     ResetEvent(FCallDone);
     FPendingCmd := dcCall;
   finally
     Unlock;
   end;
   SetEvent(FCmdEvent);
-  if WaitForSingleObject(FCallDone, 15000) <> WAIT_OBJECT_0 then
+  if WaitForSingleObject(FCallDone, Timeout + 10000) <> WAIT_OBJECT_0 then
   begin
     Error := 'the debugger did not answer';
     Exit;
@@ -3449,7 +3686,8 @@ end;
 procedure TDebugger.ServeCall;
 begin
   try
-    FCallOk := DoCall(FCallThread, FCallAddr, FCallRegs, FCallStack, FCallEAX, FCallEDX, FCallST0, FCallError);
+    FCallOk := DoCall(FCallThread, FCallAddr, FCallRegs, FCallStack, FCallEAX, FCallEDX, FCallST0, FCallError,
+      FCallTimeout);
   except
     on E: Exception do
     begin
@@ -3470,7 +3708,7 @@ end;
   outside a module, with STATUS_INVALID_EXCEPTION_HANDLER - the same end). Either way the end is
   a breakpoint event (or that exception), which becomes the pending
   event in place of the one continued for the call, and T's context and fs:[0] come back. A
-  breakpoint of ours or the end of the program ends the call too; after 5 seconds T is held and
+  breakpoint of ours or the end of the program ends the call too; after Timeout ms T is held and
   the call given up.
   Not while T is held (another thread steps over a breakpoint of ours, a call before did not
   return, the threads are frozen) or another thread steps over a lifted breakpoint: its step and
@@ -3479,9 +3717,8 @@ end;
   in CallOtherException. The call runs without the data breakpoints (a getter that writes a
   watched variable trapped in its own single step); they come back with T's context. }
 function TDebugger.DoCall(T: TDbgThread; Addr: Cardinal; const Regs, Stack: array of Cardinal;
-  out EAX, EDX: Cardinal; out ST0: Extended; out Error: string): Boolean;
+  out EAX, EDX: Cardinal; out ST0: Extended; out Error: string; Timeout: Cardinal): Boolean;
 const
-  CallTimeout = 5000;
   Stub: array[0..1] of Byte = ($CC, $CC);
 var
   Save, Ctx: TContext;
@@ -3605,7 +3842,7 @@ begin
           Error := 'the program ended in the call';
           Done := True;
         end
-        else if GetTickCount - Start > CallTimeout then
+        else if GetTickCount - Start > Timeout then
         begin
           // it does not return: T is held where it is until the program goes on, nothing is pending
           if FTarget.SuspendThread(T.ThreadId) then
@@ -3929,7 +4166,17 @@ begin
           if T.ThreadId <> FBreakInThreadId then
             QueueLog(lkThread, Format('Thread Exit: Thread ID: %d. Exit code: %d. Process %s (%d)',
               [T.ThreadId, Integer(DE.ExitThread.dwExitCode), ExeBaseName, FProcessId]));
-          if T.ThreadId = FBreakInThreadId then FBreakInThreadId := 0;
+          if T.ThreadId = FBreakInThreadId then
+          begin
+            FBreakInThreadId := 0;
+            { a heap snapshot that found a thread inside the memory manager: the next break-in, the program having
+              run on a moment }
+            if FHeapRetry then
+            begin
+              FHeapRetry := False;
+              Pause;
+            end;
+          end;
           FThreads.Remove(T);
           if FCurThread = T then FCurThread := nil;
           T.Free;
@@ -4147,6 +4394,12 @@ begin
       FPauseRequested := False;
       FPauseFallback := False;
       FBreakInThreadId := T.ThreadId;
+      { a heap snapshot asked for while the program ran: taken on this thread, and the program runs on }
+      if FHeapPending then
+      begin
+        HeapAtBreakIn(T);
+        Exit;
+      end;
       DispThread := MainThread;
       if DispThread = nil then DispThread := T;
       DoStop(srPause, DispThread, '');

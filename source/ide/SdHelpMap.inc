@@ -3,7 +3,7 @@
   D6Studio.hlp's context number, or 0 with Keyword '-': F1 there is the IDE's own command }
 
 const
-  HelpMapCount = 165;
+  HelpMapCount = 167;
   HelpMap: array[0..HelpMapCount - 1] of THelpMapEntry = (
     (Key: 'TAboutDlg'; Context: 9211082; Keyword: ''),
     (Key: 'TAddCodeTemplateDlg'; Context: 8772405; Keyword: ''),
@@ -97,6 +97,7 @@ const
     (Key: 'TGitHistoryView'; Context: 13427521; Keyword: ''),
     (Key: 'TGitSettingsDialog'; Context: 7209993; Keyword: ''),
     (Key: 'TGitStashDialog'; Context: 12463451; Keyword: ''),
+    (Key: 'THeapView'; Context: 4579705; Keyword: ''),
     (Key: 'THexEditFrame'; Context: 5272216; Keyword: ''),
     (Key: 'TImageEditFrame'; Context: 9858431; Keyword: ''),
     (Key: 'TImageSizeDlg'; Context: 5703689; Keyword: ''),
@@ -122,6 +123,7 @@ const
     (Key: 'TProfilerView'; Context: 15472024; Keyword: ''),
     (Key: 'TProjectManagerView'; Context: 3629062; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsApplication'; Context: 3930586; Keyword: ''),
+    (Key: 'TProjOptionsFrame.tsBuildEvents'; Context: 11937609; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsCompiler'; Context: 9743277; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsDirectories'; Context: 7231717; Keyword: ''),
     (Key: 'TProjOptionsFrame.tsForms'; Context: 5418211; Keyword: ''),

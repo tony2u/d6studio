@@ -567,7 +567,7 @@ The view reads type libraries; it does not edit them. To make a unit of a regist
 @see prj_application; prj_compiler; prj_linker; prj_packages; build_configurations; env_options
 @f1
 
-Choose Project|Options (Shift+Ctrl+F11) to change the options of the active project. The command opens the Options dialog box with one section, Project Options: its pages are in the tree at the left, and the page chosen is shown at the right under its title. The dialog's caption names the program, such as *Project Options for Project1.exe*, and the active build configuration when the project has configurations of its own: the Compiler, Compiler Messages, Linker and Directories/Conditionals pages belong to it ([[build_configurations]]). Component|Install Packages opens it at the Packages page.
+Choose Project|Options (Shift+Ctrl+F11) to change the options of the active project. The command opens the Options dialog box with one section, Project Options: its pages are in the tree at the left, and the page chosen is shown at the right under its title. The dialog's caption names the program, such as *Project Options for Project1.exe*, and the active build configuration when the project has configurations of its own: the Compiler, Compiler Messages, Linker, Directories/Conditionals and Build Events pages belong to it ([[build_configurations]]). Component|Install Packages opens it at the Packages page.
 
 The pages are those of Delphi 6, and D6 Studio's own options sit on the page that holds related ones:
 
@@ -853,6 +853,48 @@ The changes take effect at once: a checked package is loaded, an unchecked one u
 | The box of packages | The runtime packages, separated by semicolons, such as `vcl;rtl`. |
 | Add... | Adds a package to the box. |
 
+@topic prj_build_events
+@title Build Events page (Project Options)
+@keywords Build Events page; pre-build commands; post-build commands; build events; macros, build events; $(OUTPUTPATH)
+@see project_options; build_configurations; command_line_build
+@link project_options Project options
+@f1 TProjOptionsFrame.tsBuildEvents
+
+Use the Build Events page of Project Options to run commands of your own when the project is compiled: to generate a file the program needs before the compiler reads it, or to copy, pack or register the program after it is built.
+
+| Option | Description |
+|---|---|
+| Pre-build commands | Commands that run right before the compiler, after the project's resource scripts are compiled. One that fails stops the compile. |
+| Post-build commands | Commands that run after the program, library or package is built and finished. They run only when the compile succeeded. |
+
+Each line is one command. The commands run one after another in the project's folder, through the command processor (`cmd.exe`), so its own commands (`copy`, `if exist`, `echo`) and redirections work. A command that ends with an exit code other than 0 fails the compile, and the commands after it do not run. They are part of the compile: while they run, the Compiling dialog's Cancel stops them, and what they started.
+
+Messages lists each command and what it writes. A line a tool writes as `file(12): error X1: text` or `file(12): warning X2: text` becomes an error or a warning of that file and line: double-click it to go there. An error line fails the compile too.
+
+The commands are not run by Syntax Check, nor when the Test Explorer builds a test host. Each build configuration has its own commands; the default project options have none.
+
+# Macros
+
+| Macro | Expands to |
+|---|---|
+| `$(OUTPUTPATH)` | The full name of the program, library or package the compile writes. |
+| `$(OUTPUTDIR)` | Its folder, with a backslash at the end. |
+| `$(OUTPUTNAME)` | Its name without the extension. |
+| `$(OUTPUTFILENAME)` | Its name with the extension. |
+| `$(OUTPUTEXT)` | Its extension, with the dot. |
+| `$(PROJECTPATH)` | The full name of the project file. |
+| `$(PROJECTDIR)` | The project's folder, with a backslash at the end. |
+| `$(PROJECTNAME)` | The project's name without the extension. |
+| `$(PROJECTFILENAME)` | The project file's name with the extension. |
+| `$(PROJECTEXT)` | The project file's extension, with the dot. |
+| `$(CONFIG)` | The active build configuration. |
+| `$(PLATFORM)` | `Win32` or `Win64`. |
+| `$(DELPHI)` | Delphi 6's folder. |
+
+Any other `$(NAME)` is the environment variable of that name, with the variables of Environment Options set. Put quotes around a macro whose value may contain spaces: `copy "$(OUTPUTPATH)" "D:\Deploy\"`.
+
+The command-line build, d6build, runs the same commands.
+
 @topic target_windows
 @title Target Windows
 @keywords Target Windows; Windows XP, programs for; UTF-8 code page, programs; code page, programs
@@ -980,7 +1022,7 @@ Delphi 6 has no 64-bit compiler, so a Win64 program is built against RAD Studio'
 @see build_configs_dialog; project_options; prj_compiler; prj_linker; prj_directories; project_manager
 @link build_configs_dialog Configuration Manager
 
-A build configuration is a named set of a project's options: the Compiler, Compiler Messages, Linker and Directories/Conditionals pages of Project Options. A project can have a configuration for debugging and one for a release, say, and you switch between them without changing options by hand. The other pages - Forms, Application, Version Info, Packages - and Run|Parameters are the same in every configuration.
+A build configuration is a named set of a project's options: the Compiler, Compiler Messages, Linker, Directories/Conditionals and Build Events pages of Project Options. A project can have a configuration for debugging and one for a release, say, and you switch between them without changing options by hand. The other pages - Forms, Application, Version Info, Packages - and Run|Parameters are the same in every configuration.
 
 A project has one configuration, *Default*, until you add another in the [[build_configs_dialog]] dialog box.
 
@@ -1132,7 +1174,7 @@ What the project desktop holds, when *Project desktop* is checked:
 |---|---|
 | Show compiler progress | While a project compiles, the Compiling dialog box shows the project, the file being compiled, the current and total lines and the number of hints, warnings and errors; its Cancel stops the compiler. Unchecked, only the mouse pointer shows that the compiler works. |
 | Auto close on successful compile | The Compiling dialog box closes by itself after a compile without errors. Before a run, when an expert such as the AI Assistant builds a project without asking to wait, and in Compile All Projects, Build All Projects and Build All Configurations when they compile more than one project or configuration, it always does. Available only while *Show compiler progress* is on. |
-| Warn on package rebuild | Before an installed package that D6 Studio has loaded is compiled, a message asks whether to go on: the package is unloaded for the compile and loaded again afterwards. |
+| Warn on package rebuild | Before an installed package that D6 Studio has loaded is compiled, a message asks whether to go on: the package is unloaded for the compile and loaded again afterwards, and the forms that use it leave the Form Designer meanwhile and come back with their changes. |
 | Minimize on run | The IDE's window is minimized while your program runs, and comes back when it ends. |
 | Run tests after a save | After a unit of a test project is saved, its tests run in the Test Explorer. |
 | New projects get Debug and Release configurations | A project made with File|New gets the build configurations Debug and Release, each with output folders of its own; Debug is active. See [[build_configurations]]. |
@@ -1826,7 +1868,7 @@ OK puts the variable into the user overrides; an empty name adds nothing.
 @see build_configurations; run_tests; test_coverage; project_options
 @link build_configurations Build configurations
 
-d6build.exe builds a project or a project group from the command line exactly as D6 Studio builds it: sources in UTF-8 or UTF-16, the manifest of Project|Options|Application, the build configurations, resource scripts and exception reports. Setup installs it into Delphi 6's Bin folder beside dcc32.exe. A build server needs a Delphi 7 that D6 Studio's Setup has patched.
+d6build.exe builds a project or a project group from the command line exactly as D6 Studio builds it: sources in UTF-8 or UTF-16, the manifest of Project|Options|Application, the build configurations, resource scripts, build events ([[prj_build_events]]) and exception reports. Setup installs it into Delphi 6's Bin folder beside dcc32.exe. A build server needs a Delphi 6 that D6 Studio's Setup has patched.
 
 ```
 d6build <project.dpr | package.dpk | group.bpg> [options]

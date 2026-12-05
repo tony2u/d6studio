@@ -102,13 +102,14 @@ type
   end;
 
 const
-  { Compiler and Compiler Messages, Linker, Directories/Conditionals - and D6 Studio's options of
-    those pages: Use Debug DCUs, Report memory leaks on exit, Modern program header, Report unhandled
-    exceptions, the C++ object files' namespaces and symbols }
-  ConfigKeys: array[0..8] of TConfigKey = (
+  { Compiler and Compiler Messages, Linker, Directories/Conditionals, Build Events - and D6 Studio's
+    options of those pages: Use Debug DCUs, Report memory leaks on exit, Modern program header, Report
+    unhandled exceptions, the C++ object files' namespaces and symbols }
+  ConfigKeys: array[0..9] of TConfigKey = (
     (Section: 'Compiler'; Key: ''),
     (Section: 'Linker'; Key: ''),
     (Section: 'Directories'; Key: ''),
+    (Section: BuildEventsSection; Key: ''),
     (Section: ThemeSection; Key: 'DebugDCUs'),
     (Section: ThemeSection; Key: ReportLeaksKey),
     (Section: ThemeSection; Key: ModernHeaderKey),

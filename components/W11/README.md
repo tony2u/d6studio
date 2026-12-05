@@ -664,7 +664,9 @@ Own a **TW11Animation** (`TW11Animation.Create(Self)`): `AnimateTo(Target, Milli
 moves its `Value` there, `Loop(Period)` runs it from 0 to 1 again and again (indeterminate
 progress), `Jump` sets it at once. The control repaints at every step; read `Value` in
 `PaintContent`. `OnStep` runs after each step (the navigation view changes its width there). One
-timer serves every animation of the program; animations do not run in the designer.
+timer serves every animation of the program; animations do not run in the designer, and `AnimateTo`
+jumps to its target at once while Windows' animation effects are off (Settings > Accessibility >
+Visual effects; `Loop` still runs).
 
 ### 8.6 Building on the specialized bases
 
@@ -841,7 +843,8 @@ Rules the components keep, and yours should too:
   designer.
 * High-contrast themes are not followed: the controls keep the light or dark palette.
 * Hover and press changes are immediate; checks, toggles, the navigation pane, the expanders, the
-  split view's pane, the selector's pill, scrolling and indeterminate progress animate.
+  split view's pane, the selector's pill, scrolling and indeterminate progress animate - all but the
+  indeterminate progress only while Windows' animation effects are on.
 * A collapsed expander's controls stay in the tab order.
 * On a backdrop the caret of a text field looks faint where its edit is no layered window
   (`ComposeStandardControls` off, or a program whose manifest does not say Windows 8).

@@ -85,6 +85,8 @@ type
   { a design-time window (a form of a package that registered as a design notification) is
     being constructed (Appearing) or destroyed }
   TDesignWindowEvent = procedure(Form: TCustomForm; Appearing: Boolean) of object;
+  { False: the user kept something that uses E (a cancelled question) }
+  TPackageFormsEvent = function(E: TPackageEntry): Boolean of object;
 
   TDesignHost = class
   private
@@ -106,6 +108,7 @@ type
     FOnSyncDesignWindows: TNotifyEvent;
     FOnPackageUnloading: TNotifyEvent;
     FOnPackageUnloaded: TNotifyEvent;
+    FOnClosePackageForms: TPackageFormsEvent;
     FDesigners: TInterfaceList;        // the open form designers
     FIdeReady: Boolean;                // the IDE's main window is there: experts load at once
     FCustomModules: TList;             // TCustomModuleEntry: RegisterCustomModule's classes
@@ -114,6 +117,7 @@ type
     FItemsGone: Boolean;               // OnPaletteChanged for items freed: no listener may wait (PaletteUpdating)
     function LoadEntry(E: TPackageEntry): Boolean;
     function UnloadEntry(E: TPackageEntry; var Error: string): Boolean;
+    function CloseFormsOf(E: TPackageEntry): Boolean;
     procedure SeedPackages(Names: TStrings);
     function GetPage(Index: Integer): TPalettePage;
     function GetPackage(Index: Integer): TPackageEntry;
@@ -160,6 +164,9 @@ type
       package notifications) }
     procedure UnloadAtExit(Modules: TList);
     function PackageInUse(E: TPackageEntry): string;
+    { what of the package D's form holds ('' nothing): a component of one of its classes, or the
+      form is a custom module it registered }
+    function DesignerUses(const D: IDesigner; E: TPackageEntry): string;
     { the components a loaded package registered: "TClass=Page", the objects their classes }
     procedure GetPackageComponents(E: TPackageEntry; List: TStrings);
     { the same list, the package's own: made again only after the palette changed, so that asking
@@ -223,6 +230,10 @@ type
       Inspector lets go of its rows); after it, they may come again }
     property OnPackageUnloading: TNotifyEvent read FOnPackageUnloading write FOnPackageUnloading;
     property OnPackageUnloaded: TNotifyEvent read FOnPackageUnloaded write FOnPackageUnloaded;
+    { a package goes for good (RemovePackage, EnablePackage off) while an open form holds something of
+      it: the IDE closes those forms; one it keeps makes the unload refuse, naming it - a cancel of the
+      user's refuses with no Error }
+    property OnClosePackageForms: TPackageFormsEvent read FOnClosePackageForms write FOnClosePackageForms;
   end;
 
 const
@@ -1608,35 +1619,44 @@ end;
 { '' when nothing that is open was made by the package; otherwise what uses it. }
 function TDesignHost.PackageInUse(E: TPackageEntry): string;
 var
-  I, J: Integer;
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to FDesigners.Count - 1 do
+  begin
+    Result := DesignerUses(IDesigner(FDesigners[I]), E);
+    if Result <> '' then Exit;
+  end;
+end;
+
+function TDesignHost.DesignerUses(const D: IDesigner; E: TPackageEntry): string;
+var
+  J: Integer;
   Root, C: TComponent;
   M: TCustomModuleEntry;
 begin
   Result := '';
-  if not E.Loaded or (E.Module = 0) then Exit;
-  for I := 0 to FDesigners.Count - 1 do
+  if (D = nil) or not E.Loaded or (E.Module = 0) then Exit;
+  Root := D.Root;
+  if Root = nil then Exit;
+  { a custom module the package registered: its designer holds an instance of the class (the
+    root class name is the class's then) }
+  for J := 0 to FCustomModules.Count - 1 do
   begin
-    Root := IDesigner(FDesigners[I]).Root;
-    if Root = nil then Continue;
-    { a custom module the package registered: its designer holds an instance of the class (the
-      root class name is the class's then) }
-    for J := 0 to FCustomModules.Count - 1 do
+    M := TCustomModuleEntry(FCustomModules[J]);
+    if (M.Module = E.Module) and SameText(M.BaseClass.ClassName, D.GetRootClassName) then
     begin
-      M := TCustomModuleEntry(FCustomModules[J]);
-      if (M.Module = E.Module) and SameText(M.BaseClass.ClassName, IDesigner(FDesigners[I]).GetRootClassName) then
-      begin
-        Result := Format('%s is a %s module', [Root.Name, M.BaseClass.ClassName]);
-        Exit;
-      end;
+      Result := Format('%s is a %s module', [Root.Name, M.BaseClass.ClassName]);
+      Exit;
     end;
-    for J := 0 to Root.ComponentCount - 1 do
+  end;
+  for J := 0 to Root.ComponentCount - 1 do
+  begin
+    C := Root.Components[J];
+    if ClassOfModule(C.ClassType, E.Module) then
     begin
-      C := Root.Components[J];
-      if ClassOfModule(C.ClassType, E.Module) then
-      begin
-        Result := Format('%s uses %s (%s)', [Root.Name, C.ClassName, C.Name]);
-        Exit;
-      end;
+      Result := Format('%s uses %s (%s)', [Root.Name, C.ClassName, C.Name]);
+      Exit;
     end;
   end;
 end;
@@ -1889,9 +1909,15 @@ begin
   end;
 end;
 
+function TDesignHost.CloseFormsOf(E: TPackageEntry): Boolean;
+begin
+  Result := not Assigned(FOnClosePackageForms) or not E.Loaded or (PackageInUse(E) = '') or FOnClosePackageForms(E);
+end;
+
 function TDesignHost.RemovePackage(E: TPackageEntry; var Error: string): Boolean;
 begin
-  Result := UnloadEntry(E, Error);
+  Error := '';
+  Result := CloseFormsOf(E) and UnloadEntry(E, Error);
   if Result then
   begin
     FRemovedPackages.Add(E.FileName);
@@ -1911,7 +1937,7 @@ begin
   end
   else
   begin
-    Result := UnloadEntry(E, Error);
+    Result := CloseFormsOf(E) and UnloadEntry(E, Error);
     if Result then E.Enabled := False;
   end;
 end;

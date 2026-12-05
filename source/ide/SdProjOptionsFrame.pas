@@ -11,7 +11,7 @@ unit SdProjOptionsFrame;
 
 { D6 Studio - Project | Options: Delphi 7's dialog:
   Forms, Application, Compiler, Compiler Messages, Linker,
-  Directories/Conditionals, Version Info, Packages, and Default. The options live in the .dof
+  Directories/Conditionals, Build Events, Version Info, Packages, and Default. The options live in the .dof
   with Delphi's keys (D6 Studio's own ones in its section); the Forms page and the title and help
   file of the Application page edit the project source; the icon and the version information go
   into the project's .res. The Packages page is also Component | Install Packages (as in Delphi):
@@ -196,6 +196,12 @@ type
     EditPackages: TEdit;
     ModifyRuntimeButton: TButton;
     RuntimePackages: TCheckBox;
+    tsBuildEvents: TTabSheet;
+    lblBuildEvents: TLabel;
+    beGroupBox1: TGroupBox;
+    mmPreBuild: TMemo;
+    beGroupBox2: TGroupBox;
+    mmPostBuild: TMemo;
     Footer: TPanel;
     chkDefault: TCheckBox;
     Actions: TActionList;
@@ -275,8 +281,8 @@ type
     destructor Destroy; override;
     { the options of Project (nil: none) with DprSource, the project source, once, when the dialog
       opens - its pages: 0 Forms, 1 Application, 2 Compiler, 3 Compiler Messages, 4 Linker,
-      5 Directories/Conditionals, 6 Version Info, 7 Packages; after OK the values into the
-      project and DprSource }
+      5 Directories/Conditionals, 6 Build Events, 7 Version Info, 8 Packages; after OK the values
+      into the project and DprSource }
     procedure LoadOptions(Project: TSdProject; const DprSource: string);
     procedure SaveOptions(var DprSource: string);
     { the dialog's caption: Project Options for <program> (with ' - <name> configuration' when the project
@@ -742,7 +748,9 @@ begin
   if E = nil then Exit;
   Screen.Cursor := crHourGlass;
   try
-    if not DesignHost.EnablePackage(E, DesignPackageList.Checked[DesignPackageList.ItemIndex], Err) then
+    { no Error: the user cancelled closing the forms that use it }
+    if not DesignHost.EnablePackage(E, DesignPackageList.Checked[DesignPackageList.ItemIndex], Err) and
+      (Err <> '') then
     begin
       Screen.Cursor := crDefault;
       MessageBox(GetParentForm(Self).Handle, PChar(Err), PChar(FTitle), MB_OK or MB_ICONERROR);
@@ -816,7 +824,8 @@ begin
     if not DesignHost.RemovePackage(E, Err) then
     begin
       Screen.Cursor := crDefault;
-      MessageBox(GetParentForm(Self).Handle, PChar(Err), PChar(FTitle), MB_OK or MB_ICONERROR);
+      if Err <> '' then
+        MessageBox(GetParentForm(Self).Handle, PChar(Err), PChar(FTitle), MB_OK or MB_ICONERROR);
       FillPackages(E);
       Exit;
     end;
@@ -955,8 +964,8 @@ begin
     HasSource := not P.IsDefaults;
     if HasSource then FTitle := 'Project Options for ' + ExtractFileName(P.ExeName)
     else FTitle := 'Default Project Options';
-    { the Compiler, Compiler Messages, Linker and Directories/Conditionals pages are the active build
-      configuration's }
+    { the Compiler, Compiler Messages, Linker, Directories/Conditionals and Build Events pages are the
+      active build configuration's }
     if HasBuildConfigs(P) then FTitle := FTitle + ' - ' + ActiveBuildConfig(P) + ' configuration';
     { Forms }
     if HasSource then
@@ -1062,6 +1071,13 @@ begin
     { Packages }
     FillPackages(nil);
     EditPackages.Text := P.OptStr('Directories', 'Packages', 'vcl;rtl');
+    { Build Events: a project's own - the default options have none }
+    mmPreBuild.Lines.Text := P.BuildEvents(bePreBuild);
+    mmPostBuild.Lines.Text := P.BuildEvents(bePostBuild);
+    for I := 0 to tsBuildEvents.ControlCount - 1 do
+      tsBuildEvents.Controls[I].Enabled := HasSource;
+    mmPreBuild.Enabled := HasSource;
+    mmPostBuild.Enabled := HasSource;
   finally
     Keys.Free;
     OldClasses.Free;
@@ -1149,6 +1165,12 @@ begin
   end;
   { Packages (the design packages took effect at once) }
   P.SetOptStr('Directories', 'Packages', Trim(EditPackages.Text));
+  { Build Events }
+  if not P.IsDefaults then
+  begin
+    P.SetBuildEvents(bePreBuild, mmPreBuild.Lines.Text);
+    P.SetBuildEvents(bePostBuild, mmPostBuild.Lines.Text);
+  end;
   P.SaveOptions;
   if chkDefault.Checked then P.SaveAsDefaults;
   if P.IsDefaults then Exit;

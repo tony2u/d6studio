@@ -172,8 +172,9 @@ function RoutineKey(const Name, Module: string): string;
 { the folder of the saved profiles of the project ProjectFile in Root (D6 Studio's data folder's
   Profiles): '<project name>~<hash of its full name>\' (DataFolderName) }
 function ProfileFolder(const Root, ProjectFile: string): string;
-{ the name of a new profile's file of the project: '<yyyymmdd-hhnnss>.d7prof' in ProfileFolder }
-function NewProfileFile(const Root, ProjectFile: string; When: TDateTime): string;
+{ the name of a new profile's file of the project: '<yyyymmdd-hhnnss>.d7prof' in ProfileFolder (Ext: another kind's,
+  a heap snapshot's) }
+function NewProfileFile(const Root, ProjectFile: string; When: TDateTime; const Ext: string = ProfileFileExt): string;
 
 implementation
 
@@ -278,17 +279,17 @@ begin
   Result := IncludeTrailingPathDelimiter(Root) + DataFolderName(ProjectFile) + '\';
 end;
 
-function NewProfileFile(const Root, ProjectFile: string; When: TDateTime): string;
+function NewProfileFile(const Root, ProjectFile: string; When: TDateTime; const Ext: string): string;
 var
   Base: string;
   N: Integer;
 begin
   Base := ProfileFolder(Root, ProjectFile) + FormatDateTime('yyyymmdd-hhnnss', When);
-  Result := Base + ProfileFileExt;
+  Result := Base + Ext;
   N := 2;
   while FileExistsU(Result) do
   begin
-    Result := Base + '-' + IntToStr(N) + ProfileFileExt;
+    Result := Base + '-' + IntToStr(N) + Ext;
     Inc(N);
   end;
 end;

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -83,7 +83,9 @@ type
   TW11Easing = (weLinear, weEaseOut, weEaseInOut);
 
   { A value animated for a control. Owned by the control (Create(Self)); the
-    control is repainted at every step. }
+    control is repainted at every step. AnimateTo jumps to its target at once in
+    the designer and when Windows' animation effects are off; Loop runs anyway
+    (indeterminate progress). }
   TW11Animation = class(TComponent)
   private
     FValue, FFrom, FTarget: Single;
@@ -638,6 +640,21 @@ end;
 
 { ---- TW11Animation ---- }
 
+const
+  SPI_GETCLIENTAREAANIMATION = $1042;
+
+{ False when Windows' animation effects are off (Settings > Accessibility > Visual effects); asked at
+  every animation, so a change of the setting applies at once. Windows before Vista does not know it. }
+function AnimationsEnabled: Boolean;
+var
+  Animate: BOOL;
+begin
+  Animate := True;
+  if not SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, @Animate, 0) then
+    Animate := True;
+  Result := Animate;
+end;
+
 destructor TW11Animation.Destroy;
 begin
   SetRunning(False);
@@ -663,7 +680,8 @@ begin
   FLooping := False;
   FTarget := Target;
   { animations are not played in the designer, nor when the system turns them off }
-  if (Duration = 0) or (FValue = Target) or ((Owner <> nil) and (csDesigning in Owner.ComponentState)) then
+  if (Duration = 0) or (FValue = Target) or ((Owner <> nil) and (csDesigning in Owner.ComponentState)) or
+    not AnimationsEnabled then
   begin
     Jump(Target);
     Exit;

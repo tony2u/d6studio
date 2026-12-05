@@ -11,14 +11,14 @@ unit SdRunTools;
 
 { D6 Studio - the program the IDE runs, watched, for the main window: Run | Profile (SdProfSampler's sampling, the
   Profiler view, the profiles' heat in the editor), the Diagnostic Tools (the program's processor and memory, the
-  debugger's events on its lane) and FastMM4's leak reports of the programs debugged (the Memory Leaks view). The main
-  form (SdMain's TAppBuilder) owns one TSdRunTools. }
+  debugger's events on its lane), FastMM4's leak reports of the programs debugged (the Memory Leaks view) and the
+  snapshots of their heap (the Heap Snapshots view). The main form (SdMain's TAppBuilder) owns one TSdRunTools. }
 
 interface
 
 uses
-  Windows, Classes, Forms, SdDock, SdEditorPage, SdDbgEngine, SdDbgLeaks, SdProfSampler, SdProfile, SdProfilerView,
-  SdLeaksView, SdDiagView;
+  Windows, Classes, Forms, SdDock, SdEditorPage, SdDbgEngine, SdDbgLeaks, SdDbgHeap, SdProfSampler, SdProfile,
+  SdProfilerView, SdLeaksView, SdHeapView, SdDiagView;
 
 type
   TSdRunTools = class
@@ -28,6 +28,9 @@ type
     FProfPanel: TSdDockPanel;        // ... its view of the dock
     FLeaksView: TLeaksView;          // FastMM4's leak reports of the programs debugged
     FLeaksPanel: TSdDockPanel;       // ... its view of the dock
+    FHeapView: THeapView;            // the snapshots of the heap of the programs debugged
+    FHeapPanel: TSdDockPanel;        // ... its view of the dock
+    FHeapDirProject: string;         // the project the view's SnapshotDir is of
     FDiagView: TDiagToolsView;       // the processor and memory of the program the IDE runs
     FDiagPanel: TSdDockPanel;        // ... its view of the dock
     FDiagPid: Cardinal;              // ... the process it follows (0: none)
@@ -44,10 +47,13 @@ type
     procedure ProfileShow(P: TSdProfile);
     procedure LeaksChanged(Sender: TObject);
     procedure LeaksRecordStacks(Sender: TObject);
+    procedure HeapTake(Sender: TObject);
+    procedure HeapChanged(Sender: TObject);
     procedure DiagTick(Sender: TObject);
   public
     constructor Create(Main: TForm);
-    { the Profiler and Memory Leaks views as tabs of Bottom's group in Dock, the Diagnostic Tools in RightFull: hidden }
+    { the Profiler, Memory Leaks and Heap Snapshots views as tabs of Bottom's group in Dock, the Diagnostic Tools in
+      RightFull: hidden }
     procedure MakeViews(Dock: TSdDock; Bottom: TSdDockPanel; RightFull: TSdDockArea);
     { the main form closes: the sampling ends, the program runs on }
     procedure EndRuns;
@@ -57,19 +63,24 @@ type
     procedure ApplyProfileHeat(Page: TEditorPage);
     { the debugger's report of FastMM4's leaks (TDebugger.OnLeaks) }
     procedure DebugLeaks(Sender: TObject; Report: TDbgLeakNode);
+    { the debugger's snapshot of the program's heap (TDebugger.OnHeapSnapshot) }
+    procedure DebugHeap(Sender: TObject; Snapshot: TDbgHeapSnapshot; const Error: string);
     { the Diagnostic Tools follow the program of the debug session }
     procedure DiagFollowDebugger;
     { an event of the debugger's log on the Diagnostic Tools' lane (TDebugController.OnLogEvent) }
     procedure DiagLogEvent(Sender: TObject; Kind: TDbgLogKind; const Text: string);
     { the Diagnostic Tools follow the program started with process id Pid, called Name }
     procedure DiagStart(Pid: Cardinal; const Name: string);
-    { the Profiler view's commands' state, its folder of profiles the active project's }
+    { the Profiler and Heap Snapshots views' commands' state, their folders of profiles and snapshots the active
+      project's }
     procedure UpdateActions(CanRun: Boolean);
     property Sampler: TSdSampler read FSampler;
     property ProfView: TProfilerView read FProfView;
     property ProfPanel: TSdDockPanel read FProfPanel;
     property LeaksView: TLeaksView read FLeaksView;
     property LeaksPanel: TSdDockPanel read FLeaksPanel;
+    property HeapView: THeapView read FHeapView;
+    property HeapPanel: TSdDockPanel read FHeapPanel;
     property DiagView: TDiagToolsView read FDiagView;
     property DiagPanel: TSdDockPanel read FDiagPanel;
   end;
@@ -119,6 +130,18 @@ begin
   FLeaksPanel.StatusAction := FLeaksView.aLeakStacks;
   FLeaksPanel.ShowStatus := True;
   Dock.HidePanel(FLeaksPanel);
+  { the snapshots of the heap of the programs run under the debugger }
+  FHeapView := THeapView.Create(App);
+  FHeapView.OnMenuPopup := App.PaneMenuPopup;
+  FHeapView.OnOpen := App.SearchOpen;
+  FHeapView.OnTake := HeapTake;
+  FHeapView.OnChanged := HeapChanged;
+  FHeapPanel := Dock.AddTab(FHeapView, 'HeapSnapshots', 'Heap Snapshots', Bottom);
+  FHeapPanel.ToolBar := FHeapView.Bar;
+  FHeapPanel.FocusControl := FHeapView.HeapList;
+  FHeapPanel.PopupMenu := FHeapView.HeapPopup;
+  FHeapPanel.ShowStatus := True;
+  Dock.HidePanel(FHeapPanel);
   { the processor and memory of the program the IDE runs: a column of its own at the window's right edge, the whole
     height, beside the right area's views (an arrangement that does not name it leaves it there) }
   FDiagView := TDiagToolsView.Create(App);
@@ -145,12 +168,74 @@ var
 begin
   if FProfView = nil then Exit;
   FProfView.SetState(CanRun, FSampler <> nil);
+  FHeapView.SetState(TAppBuilder(FMain).DebugControl.Active);
   P := TAppBuilder(FMain).CurrentProject;
   if (P <> nil) and (FProfDirProject <> P.FileName) then
   begin
     FProfDirProject := P.FileName;
     FProfView.ProfileDir := ProfileFolder(LocalDataDir('Profiles'), P.FileName);
   end;
+  if (P <> nil) and (FHeapDirProject <> P.FileName) then
+  begin
+    FHeapDirProject := P.FileName;
+    FHeapView.SnapshotDir := ProfileFolder(LocalDataDir('HeapSnapshots'), P.FileName);
+  end;
+end;
+
+{ Take Snapshot of the Heap Snapshots view: the debugger asks the program's memory manager (DebugHeap brings it) }
+procedure TSdRunTools.HeapTake(Sender: TObject);
+begin
+  if TAppBuilder(FMain).DebugControl.Active then TAppBuilder(FMain).DebugControl.Debugger.TakeHeapSnapshot
+  else FHeapView.ShowSnapshot(nil, '', False);
+end;
+
+{ a snapshot of the heap of the program debugged: saved in D6 Studio's data folder (HeapSnapshots, a folder per
+  project), shown compared with the one before it of the same project; none: why, in the view's status line }
+procedure TSdRunTools.DebugHeap(Sender: TObject; Snapshot: TDbgHeapSnapshot; const Error: string);
+var
+  P: TSdProject;
+  F: string;
+  Same: Boolean;
+begin
+  if TAppBuilder(FMain).IsClosing then
+  begin
+    Snapshot.Free;
+    Exit;
+  end;
+  if Snapshot = nil then
+  begin
+    FHeapView.ShowSnapshot(nil, '', False);
+    TAppBuilder(FMain).ViewDockPanel(FHeapPanel);
+    FHeapPanel.StatusText := Error;
+    Exit;
+  end;
+  P := TAppBuilder(FMain).CurrentProject;
+  F := '';
+  if P <> nil then
+  begin
+    Snapshot.Project := P.FileName;
+    F := NewProfileFile(LocalDataDir('HeapSnapshots'), P.FileName, Snapshot.Taken, HeapSnapshotExt);
+    try
+      Snapshot.SaveToFile(F);
+    except
+      on E: Exception do
+      begin
+        TAppBuilder(FMain).AddMessage('[Warning] The heap snapshot could not be saved: ' + E.Message, nil);
+        F := '';
+      end;
+    end;
+  end;
+  Same := (FHeapView.Snapshot <> nil) and SameText(FHeapView.Snapshot.Project, Snapshot.Project) and
+    SameText(FHeapView.Snapshot.Module, Snapshot.Module);
+  FHeapView.ShowSnapshot(Snapshot, F, Same);
+  TAppBuilder(FMain).ViewDockPanel(FHeapPanel);
+end;
+
+{ the Heap Snapshots view's status line: the snapshot's counts and changes }
+procedure TSdRunTools.HeapChanged(Sender: TObject);
+begin
+  if (FHeapPanel = nil) or TAppBuilder(FMain).IsClosing then Exit;
+  FHeapPanel.StatusText := FHeapView.Summary;
 end;
 
 { FastMM4's leak report of a module of the program debugged (the debugger caught its box) }

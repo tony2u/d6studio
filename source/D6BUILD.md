@@ -61,7 +61,7 @@ folder.
 | Code | Meaning |
 |---|---|
 | 0 | Every project was built and every test passed. |
-| 1 | A build failed (or a project or its configuration could not be read). |
+| 1 | A build failed - also a build event's command (or a project or its configuration could not be read). |
 | 2 | Every build succeeded, but a test failed, raised an exception or could not run. |
 | 3 | The command line is wrong, a file is missing, or no Delphi 6 was found. |
 
@@ -110,6 +110,9 @@ Coverage Results), GitLab (`artifacts:reports`) and GitHub's test-report and cov
   written back as they were when the project is done, so the work tree stays clean. A `.res` or `.cfg`
   the project did not have is made, as the IDE makes it.
 - The version's build number is never raised (*Auto-increment build number* is for the IDE only).
+- Whatever the project's build events do: d6build runs its pre-build and post-build commands (*Project |
+  Options | Build Events*) as the IDE does, in the project's folder, their output in the log and their
+  errors as messages. A command that fails fails the build.
 - The test hosts, in D6 Studio's data folder; Run's debug information, beside D6 Studio's settings.
 
 ## Examples
@@ -131,7 +134,7 @@ d6build App.bpg -all-configs -coverage -junit out\test-results.xml -cobertura ou
 ```yaml
 jobs:
   build:
-    runs-on: [self-hosted, windows, delphi7]
+    runs-on: [self-hosted, windows, delphi6]
     steps:
       - uses: actions/checkout@v4
       - name: Build and test
@@ -145,7 +148,7 @@ jobs:
 ```
 
 Delphi 6's `Bin` must be on the runner's `PATH`, or call `d6build` by its full path
-(`C:\Program Files (x86)\Borland\Delphi7\Bin\d6build.exe`).
+(`C:\Program Files (x86)\Borland\Delphi6\Bin\d6build.exe`).
 
 ### Azure Pipelines
 

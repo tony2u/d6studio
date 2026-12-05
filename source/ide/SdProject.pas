@@ -34,6 +34,8 @@ type
     Windows 10 1903 or later with UTF-8 as its code page, Windows Vista or later in the system
     code page, Windows XP or later in the system code page with a program header of version 5.1 }
   TSdTargetWindows = (twWindows10Utf8, twVista, twWindowsXP);
+  { the commands of Project | Options | Build Events: before the compiler, after a program built }
+  TSdBuildEvent = (bePreBuild, bePostBuild);
 
   TProjectUnit = class
   public
@@ -219,6 +221,10 @@ type
     function AddConditional(const Define: string): Boolean;
     procedure SetOptStr(const Section, Key, Value: string);
     procedure SetOptInt(const Section, Key: string; Value: Integer);
+    { the commands of a build event, a line each ('' none) - the project's own: the default options neither give nor
+      take them }
+    function BuildEvents(Event: TSdBuildEvent): string;
+    procedure SetBuildEvents(Event: TSdBuildEvent; const Commands: string);
     property FileName: string read FFileName;
     property Dir: string read GetDir;
     property Name: string read GetName;
@@ -244,6 +250,9 @@ type
     Line: Integer;
     Column: Integer;    // 0: none (the compiler's); an expert's message may name one
     Text: string;       // the display line, Delphi style
+    { listed in Messages: a hint, warning or error, or a line of a build event's - not the compiler's other lines
+      (its banner, its summary) }
+    Listed: Boolean;
   end;
 
   TCompileOutputEvent = procedure(const Line: string) of object;
@@ -272,8 +281,15 @@ type
     FFinishMajor, FFinishMinor: Word;   // ... its header's version (0: the header stays)
     FFinishMoveDebug: Boolean;     // ... Run's debug information moved out
     FFinishMap: string;            // ... the detailed map whose symbol table it gets ('' none)
+    FEventCommands: array[TSdBuildEvent] of string;   // CommandsNextRun: each build event's commands, a line each ...
+    FEventDir: string;                 // ... and their folder
+    FJob: THandle;                 // the job of the command RunCommands runs (0 none)
     function GetMessage(Index: Integer): TCompilerMessage;
-    procedure ParseLine(const Line, WorkDir, SearchPath: string);
+    { Listed: a line of a build event's, shown in Messages whatever it is }
+    procedure ParseLine(const Line, WorkDir, SearchPath: string; Listed: Boolean = False);
+    { one command line through the command processor, its output a line of Lines each; False when it cannot start }
+    function RunCommand(const CmdLine, WorkDir: string; Lines: TStrings; out Code: Cardinal): Boolean;
+    function RunEvent(Event: TSdBuildEvent; const Commands, SearchPath: string): Boolean;
     function FullName(const FileName, WorkDir, SearchPath: string): string;
     procedure Reset;
     procedure Progress(const Segment: string);
@@ -291,7 +307,18 @@ type
     { the messages of a compile that failed before the compiler ran (a resource script, say):
       the notes of Note, then Lines - both as dcc32 writes its messages; False }
     function Fail(Lines: TStrings; const WorkDir: string): Boolean;
-    procedure Cancel;              // stops a running compilation
+    { the commands of a build event (Title: 'Pre-build', 'Post-build'), one after another, each through the
+      command processor in WorkDir: the command and what it writes go to Lines as the compiler writes its messages -
+      a tool's line in MSBuild's form ("file(12): error X1: text") as the compiler's -, each with a non-nil object:
+      a line Messages lists. The first command that ends with an exit code other than 0, or that cannot start, ends
+      them with a fatal error of Lines; False then, or when Cancel stopped them. The application's messages are
+      handled meanwhile, as in Run }
+    function RunCommands(const Title: string; Commands: TStrings; const WorkDir: string; Lines: TStrings): Boolean;
+    { the next Run only, as part of the compile (in its dialog, which Cancel ends): RunCommands of Event's Commands in
+      WorkDir - the pre-build ones before the compiler, the post-build ones when it succeeded, after the program is
+      finished; their lines are its messages, and a command that fails fails it. A Fail drops them }
+    procedure CommandsNextRun(Event: TSdBuildEvent; Commands: TStrings; const WorkDir: string);
+    procedure Cancel;              // stops a running compilation, or a build event's command
     function MessageCount: Integer;
     property Messages[Index: Integer]: TCompilerMessage read GetMessage;
     property Errors: Integer read FErrors;
@@ -694,6 +721,11 @@ const
   { the beginning of the names of the .dof's sections of the build configurations (SdBuildConfigs):
     they belong to one project - the default options neither give nor take them }
   BuildConfigSections = 'Build Configuration';
+  { the .dof's section of the build events (a configuration's: SdBuildConfigs), a command a key: <name>1, <name>2 ... }
+  BuildEventsSection = 'Build Events';
+  BuildEventKeys: array[TSdBuildEvent] of string = ('PreBuild', 'PostBuild');
+  { the build events as Messages names them }
+  BuildEventTitles: array[TSdBuildEvent] of string = ('Pre-build', 'Post-build');
   { the DPI awareness as the .dof keeps it, and as Messages names it }
   DpiAwarenessKeys: array[TSdDpiAwareness] of string = ('Unaware', 'SystemAware', 'PerMonitor', 'PerMonitorV2');
   DpiAwarenessTexts: array[TSdDpiAwareness] of string = ('unaware', 'system aware', 'per monitor', 'per monitor v2');
@@ -2272,7 +2304,7 @@ begin
   Result := FDefaultOptions;
 end;
 
-{ the options of From (all but the history lists) into To }
+{ the options of From (all but the history lists, the build configurations and the build events) into To }
 procedure CopyOptions(From, ToIni: TCustomIniFile);
 var
   Secs, Keys: TStringList;
@@ -2284,7 +2316,8 @@ begin
     From.ReadSections(Secs);
     for I := 0 to Secs.Count - 1 do
     begin
-      if (Pos('HistoryLists', Secs[I]) = 1) or (Pos(BuildConfigSections, Secs[I]) = 1) then Continue;
+      if (Pos('HistoryLists', Secs[I]) = 1) or (Pos(BuildConfigSections, Secs[I]) = 1) or
+        SameText(Secs[I], BuildEventsSection) then Continue;
       From.ReadSection(Secs[I], Keys);
       for J := 0 to Keys.Count - 1 do ToIni.WriteString(Secs[I], Keys[J], From.ReadString(Secs[I], Keys[J], ''));
     end;
@@ -3052,6 +3085,50 @@ begin
   if FDof <> nil then FDof.WriteInteger(Section, Key, Value);
 end;
 
+function TSdProject.BuildEvents(Event: TSdBuildEvent): string;
+var
+  I: Integer;
+  S: string;
+begin
+  Result := '';
+  if FDof = nil then Exit;
+  I := 1;
+  repeat
+    S := FDof.ReadString(BuildEventsSection, BuildEventKeys[Event] + IntToStr(I), #1);
+    if S = #1 then Break;
+    Result := Result + S + #13#10;
+    Inc(I);
+  until False;
+end;
+
+procedure TSdProject.SetBuildEvents(Event: TSdBuildEvent; const Commands: string);
+var
+  L: TStringList;
+  I, N: Integer;
+begin
+  if FDof = nil then Exit;
+  I := 1;
+  while FDof.ValueExists(BuildEventsSection, BuildEventKeys[Event] + IntToStr(I)) do
+  begin
+    FDof.DeleteKey(BuildEventsSection, BuildEventKeys[Event] + IntToStr(I));
+    Inc(I);
+  end;
+  { a key a line, the empty ones left out: the first key missing ends the list }
+  L := TStringList.Create;
+  try
+    L.Text := Commands;
+    N := 0;
+    for I := 0 to L.Count - 1 do
+      if Trim(L[I]) <> '' then
+      begin
+        Inc(N);
+        FDof.WriteString(BuildEventsSection, BuildEventKeys[Event] + IntToStr(N), Trim(L[I]));
+      end;
+  finally
+    L.Free;
+  end;
+end;
+
 procedure TSdProject.SaveOptions;
 begin
   if FDof = nil then Exit;
@@ -3437,12 +3514,21 @@ begin
   if Assigned(FOnProgress) then FOnProgress(F, N, FTotalLines);
 end;
 
+function CreateJobObject(lpJobAttributes: PSecurityAttributes; lpName: PChar): THandle; stdcall;
+  external kernel32 name 'CreateJobObjectA';
+function AssignProcessToJobObject(hJob, hProcess: THandle): BOOL; stdcall;
+  external kernel32 name 'AssignProcessToJobObject';
+function TerminateJobObject(hJob: THandle; uExitCode: UINT): BOOL; stdcall;
+  external kernel32 name 'TerminateJobObject';
+
 procedure TSdCompiler.Cancel;
 begin
   if FRunning and (FProcess <> 0) then
   begin
     FCancelled := True;
-    TerminateProcess(FProcess, 1);
+    { a build event's command: the command processor and what it started }
+    if FJob <> 0 then TerminateJobObject(FJob, 1)
+    else TerminateProcess(FProcess, 1);
   end;
 end;
 
@@ -3456,7 +3542,10 @@ begin
   Result := FMessages.Count;
 end;
 
-procedure TSdCompiler.ParseLine(const Line, WorkDir, SearchPath: string);
+const
+  MsgKindTexts: array[TMsgKind] of string = ('', '[Hint]', '[Warning]', '[Error]', '[Fatal Error]');
+
+procedure TSdCompiler.ParseLine(const Line, WorkDir, SearchPath: string; Listed: Boolean);
 var
   P, LineNo: Integer;
   FileName, Rest, KindStr, Text: string;
@@ -3492,43 +3581,32 @@ begin
   end;
   if Kind = mkInfo then
   begin
-    if (Pos(' lines, ', Line) > 0) and (Pos(' seconds', Line) > 0) then FSummary := Line;
-    if (Pos('Borland Delphi', Line) = 1) or (Pos('Embarcadero Delphi', Line) = 1) or
-      (Pos('Copyright (c)', Line) = 1) then Exit;
+    if not Listed then
+    begin
+      if (Pos(' lines, ', Line) > 0) and (Pos(' seconds', Line) > 0) then FSummary := Line;
+      if (Pos('Borland Delphi', Line) = 1) or (Pos('Embarcadero Delphi', Line) = 1) or
+        (Pos('Copyright (c)', Line) = 1) then Exit;
+    end;
     FileName := '';
     LineNo := 0;
   end;
   M := TCompilerMessage.Create;
   M.Kind := Kind;
+  M.Listed := Listed or (Kind <> mkInfo);
   M.Line := LineNo;
   if FileName <> '' then M.FileName := FullName(FileName, WorkDir, SearchPath);
   case Kind of
-    mkError:
-      begin
-        Inc(FErrors);
-        M.Text := Format('[Error] %s(%d): %s', [ExtractFileName(FileName), LineNo, Text]);
-      end;
-    mkFatal:
-      begin
-        Inc(FErrors);
-        if FileName <> '' then
-          M.Text := Format('[Fatal Error] %s(%d): %s', [ExtractFileName(FileName), LineNo, Text])
-        else
-          M.Text := '[Fatal Error] ' + Text;
-      end;
-    mkWarning:
-      begin
-        Inc(FWarnings);
-        M.Text := Format('[Warning] %s(%d): %s', [ExtractFileName(FileName), LineNo, Text]);
-      end;
-    mkHint:
-      begin
-        Inc(FHints);
-        M.Text := Format('[Hint] %s(%d): %s', [ExtractFileName(FileName), LineNo, Text]);
-      end;
-  else
-    M.Text := Line;
+    mkError, mkFatal: Inc(FErrors);
+    mkWarning: Inc(FWarnings);
+    mkHint: Inc(FHints);
   end;
+  if Kind = mkInfo then
+    M.Text := Line
+  { a message that names no file (a tool's "Warning: text") without a place }
+  else if FileName = '' then
+    M.Text := MsgKindTexts[Kind] + ' ' + Text
+  else
+    M.Text := Format('%s %s(%d): %s', [MsgKindTexts[Kind], ExtractFileName(FileName), LineNo, Text]);
   FMessages.Add(M);
   if Assigned(FOnOutput) then FOnOutput(M.Text);
 end;
@@ -3544,18 +3622,21 @@ var
 begin
   Reset;
   FExitCode := 1;
-  for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, '');
+  FEventCommands[bePreBuild] := '';
+  FEventCommands[bePostBuild] := '';
+  for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, '', FNotes.Objects[I] <> nil);
   FNotes.Clear;
-  for I := 0 to Lines.Count - 1 do ParseLine(Lines[I], WorkDir, '');
+  for I := 0 to Lines.Count - 1 do ParseLine(Lines[I], WorkDir, '', Lines.Objects[I] <> nil);
   Result := False;
 end;
 
 { starts the console program CmdLine in WorkDir without a window, what it writes to stdout and
   stderr into one pipe: ReadPipe its reading end, which the program does not inherit. Only the
   program keeps the writing end, so the pipe ends when the program has ended. False when the pipe
-  or the program cannot be made: nothing is left open then, GetLastError tells why }
+  or the program cannot be made: nothing is left open then, GetLastError tells why. Flags: more of
+  CreateProcess's (CREATE_SUSPENDED) }
 function StartPiped(const CmdLine, WorkDir: string; out ReadPipe: THandle;
-  out PI: TProcessInformation): Boolean;
+  out PI: TProcessInformation; Flags: DWORD = 0): Boolean;
 var
   SA: TSecurityAttributes;
   WritePipe: THandle;
@@ -3582,7 +3663,7 @@ begin
   SI.hStdInput := GetStdHandle(STD_INPUT_HANDLE);
   Cmd := CmdLine;
   UniqueString(Cmd);                   // CreateProcess may write into the command line
-  Result := CreateProcess(nil, PChar(Cmd), nil, nil, True, CREATE_NO_WINDOW, nil, PChar(WorkDir), SI, PI);
+  Result := CreateProcess(nil, PChar(Cmd), nil, nil, True, CREATE_NO_WINDOW or Flags, nil, PChar(WorkDir), SI, PI);
   Error := GetLastError;
   CloseHandle(WritePipe);
   if not Result then
@@ -3590,6 +3671,208 @@ begin
     CloseHandle(ReadPipe);
     ReadPipe := 0;
     SetLastError(Error);
+  end;
+end;
+
+{ what a program has written into the pipe ReadPipe so far ('' nothing yet), without waiting }
+function ReadPipeChunk(ReadPipe: THandle): string;
+var
+  Buf: string;
+  Avail, Got: DWORD;
+begin
+  Result := '';
+  while PeekNamedPipe(ReadPipe, nil, 0, nil, @Avail, nil) and (Avail > 0) do
+  begin
+    SetLength(Buf, Avail);
+    if not ReadFile(ReadPipe, Buf[1], Avail, Got, nil) or (Got = 0) then Break;
+    Result := Result + Copy(Buf, 1, Got);
+  end;
+end;
+
+{ the first whole line of Pending - up to a line feed, without it and a carriage return before it - taken off
+  Pending; False: Pending holds no whole line }
+function TakeLine(var Pending: string; out Line: string): Boolean;
+var
+  P: Integer;
+begin
+  P := Pos(#10, Pending);
+  Result := P > 0;
+  if not Result then Exit;
+  Line := Copy(Pending, 1, P - 1);
+  Delete(Pending, 1, P);
+  if (Line <> '') and (Line[Length(Line)] = #13) then SetLength(Line, Length(Line) - 1);
+end;
+
+{ a line of a build event's tool in MSBuild's form of a message - "file(12): error X1: text", "file(12,5): warning
+  X2: text", "file(12): fatal error X3: text" - as the compiler writes its messages ("file(12) Error: X1: text"),
+  so that Messages opens its place; another line as it is }
+function ToolMessageLine(const Line: string): string;
+const
+  Kinds: array[0..2] of string = ('fatal error', 'error', 'warning');
+  DccKinds: array[0..2] of string = ('Fatal', 'Error', 'Warning');
+var
+  P, Q, I, K: Integer;
+  Rest, LineNo: string;
+begin
+  Result := Line;
+  P := Pos('): ', Line);
+  if P = 0 then Exit;
+  Q := P - 1;
+  while (Q > 1) and (Line[Q] <> '(') do Dec(Q);
+  if (Q <= 1) or (Q = P - 1) then Exit;
+  for I := Q + 1 to P - 1 do
+    if not (Line[I] in ['0'..'9', ',']) then Exit;
+  LineNo := Copy(Line, Q + 1, P - Q - 1);
+  if Pos(',', LineNo) > 0 then LineNo := Copy(LineNo, 1, Pos(',', LineNo) - 1);
+  if LineNo = '' then Exit;
+  Rest := Copy(Line, P + 3, MaxInt);
+  for K := 0 to High(Kinds) do
+    if SameText(Copy(Rest, 1, Length(Kinds[K])), Kinds[K]) and
+      ((Length(Rest) = Length(Kinds[K])) or (Rest[Length(Kinds[K]) + 1] in [' ', ':'])) then
+    begin
+      Rest := TrimLeft(Copy(Rest, Length(Kinds[K]) + 1, MaxInt));
+      if Copy(Rest, 1, 1) = ':' then Rest := TrimLeft(Copy(Rest, 2, MaxInt));
+      Result := Copy(Line, 1, Q - 1) + '(' + LineNo + ') ' + DccKinds[K] + ': ' + Rest;
+      Exit;
+    end;
+end;
+
+{ a line a build event's command wrote, as IDE text: UTF-8 as it is, else the console's OEM code page (the command
+  processor's own lines, most console programs') }
+function ToolTextToIde(const Line: string): string;
+begin
+  if not HasHighBytes(Line) then Result := Line
+  else if IsValidUtf8(Line) then Result := WideToIde(ToWide(Line, CP_UTF8))
+  else Result := WideToIde(ToWide(Line, GetOEMCP));
+end;
+
+function TSdCompiler.RunCommand(const CmdLine, WorkDir: string; Lines: TStrings; out Code: Cardinal): Boolean;
+var
+  ReadPipe: THandle;
+  PI: TProcessInformation;
+  Pending: string;
+  Done: Boolean;
+
+  { the lines of Pending that are whole - Final: the rest too }
+  procedure Take(Final: Boolean);
+  var
+    Line: string;
+  begin
+    if Final and (Pending <> '') then Pending := Pending + #10;
+    while TakeLine(Pending, Line) do
+      if Trim(Line) <> '' then Lines.AddObject(ToolMessageLine(ToolTextToIde(Line)), Lines);
+  end;
+
+begin
+  Code := Cardinal(-1);
+  { started suspended and put into a job before it runs: Cancel ends what it starts too }
+  Result := StartPiped(CmdLine, WorkDir, ReadPipe, PI, CREATE_SUSPENDED);
+  if not Result then Exit;
+  FJob := CreateJobObject(nil, nil);
+  { a job D6 Studio runs in itself may refuse it (Windows 7): then Cancel ends the command processor alone }
+  if (FJob <> 0) and not AssignProcessToJobObject(FJob, PI.hProcess) then
+  begin
+    CloseHandle(FJob);
+    FJob := 0;
+  end;
+  ResumeThread(PI.hThread);
+  FProcess := PI.hProcess;
+  try
+    Pending := '';
+    repeat
+      Done := WaitForSingleObject(PI.hProcess, 30) <> WAIT_TIMEOUT;
+      Pending := Pending + ReadPipeChunk(ReadPipe);
+      Take(False);
+      Application.ProcessMessages;
+    until Done;
+    { what started in the background keeps running (the job ends nothing when it is closed); what it wrote so far
+      is taken }
+    Pending := Pending + ReadPipeChunk(ReadPipe);
+    Take(True);
+    GetExitCodeProcess(PI.hProcess, Code);
+  finally
+    if WaitForSingleObject(PI.hProcess, 0) = WAIT_TIMEOUT then
+      if FJob <> 0 then TerminateJobObject(FJob, 1) else TerminateProcess(PI.hProcess, 1);
+    if FJob <> 0 then CloseHandle(FJob);
+    FJob := 0;
+    FProcess := 0;
+    CloseHandle(PI.hThread);
+    CloseHandle(PI.hProcess);
+    CloseHandle(ReadPipe);
+  end;
+end;
+
+function TSdCompiler.RunCommands(const Title: string; Commands: TStrings; const WorkDir: string;
+  Lines: TStrings): Boolean;
+var
+  I: Integer;
+  Shell, Cmd: string;
+  Code: Cardinal;
+  WasRunning: Boolean;
+begin
+  Result := True;
+  Shell := GetEnvironmentVariable('ComSpec');
+  if Shell = '' then Shell := 'cmd.exe';
+  WasRunning := FRunning;
+  { a cancel of an earlier compile is not this one's }
+  if not WasRunning then FCancelled := False;
+  FRunning := True;
+  try
+    for I := 0 to Commands.Count - 1 do
+    begin
+      Cmd := Trim(Commands[I]);
+      if Cmd = '' then Continue;
+      Lines.AddObject(Title + ': ' + Cmd, Lines);
+      { /S /C "...": the command processor takes the command line between the outer quotes as it is - quotes of
+        its own too. The line is IDE text, which CreateProcess reads in D6 Studio's code page }
+      if not RunCommand('"' + Shell + '" /S /C "' + Cmd + '"', WorkDir, Lines, Code) then
+      begin
+        Lines.AddObject(Format('Fatal: The %s command could not start (%s): %s', [LowerCase(Title),
+          SysErrorMessage(GetLastError), Cmd]), Lines);
+        Result := False;
+      end
+      else if FCancelled then
+      begin
+        Lines.AddObject(Format('Fatal: The %s command was cancelled: %s', [LowerCase(Title), Cmd]), Lines);
+        Result := False;
+      end
+      else if Code <> 0 then
+      begin
+        Lines.AddObject(Format('Fatal: The %s command exited with code %d: %s', [LowerCase(Title), Integer(Code),
+          Cmd]), Lines);
+        Result := False;
+      end;
+      if not Result then Break;
+    end;
+  finally
+    FRunning := WasRunning;
+  end;
+end;
+
+procedure TSdCompiler.CommandsNextRun(Event: TSdBuildEvent; Commands: TStrings; const WorkDir: string);
+begin
+  FEventCommands[Event] := Commands.Text;
+  FEventDir := WorkDir;
+end;
+
+{ the build event's commands of this Run (Commands' text): their lines its messages; False when one failed }
+function TSdCompiler.RunEvent(Event: TSdBuildEvent; const Commands, SearchPath: string): Boolean;
+var
+  L, Lines: TStringList;
+  I: Integer;
+begin
+  Result := True;
+  if Trim(Commands) = '' then Exit;
+  L := TStringList.Create;
+  Lines := TStringList.Create;
+  try
+    L.Text := Commands;
+    Result := RunCommands(BuildEventTitles[Event], L, FEventDir, Lines);
+    for I := 0 to Lines.Count - 1 do ParseLine(Lines[I], FEventDir, SearchPath, True);
+    Result := Result and (FErrors = 0) and not FCancelled;
+  finally
+    Lines.Free;
+    L.Free;
   end;
 end;
 
@@ -3607,24 +3890,20 @@ function TSdCompiler.Run(const Dcc32, Args, WorkDir, SearchPath: string): Boolea
 var
   ReadPipe: THandle;
   PI: TProcessInformation;
-  Cmd, Buf, Pending, Line, Exe: string;
-  Avail, Got: DWORD;
+  Cmd, Pending, Line, Exe, Before, After: string;
   P, I: Integer;
   Done: Boolean;
 
   procedure Drain;
+  var
+    Chunk: string;
   begin
-    while PeekNamedPipe(ReadPipe, nil, 0, nil, @Avail, nil) and (Avail > 0) do
+    Chunk := ReadPipeChunk(ReadPipe);
+    if Chunk <> '' then
     begin
-      SetLength(Buf, Avail);
-      if not ReadFile(ReadPipe, Buf[1], Avail, Got, nil) or (Got = 0) then Break;
-      Pending := Pending + Copy(Buf, 1, Got);
-      repeat
-        P := Pos(#10, Pending);
-        if P = 0 then Break;
-        Line := Copy(Pending, 1, P - 1);
-        Delete(Pending, 1, P);
-        if (Line <> '') and (Line[Length(Line)] = #13) then SetLength(Line, Length(Line) - 1);
+      Pending := Pending + Chunk;
+      while TakeLine(Pending, Line) do
+      begin
         { the compiler writes in the system code page, D6 Studio's text is UTF-8 (UTF-8 mode) }
         Line := SystemToIde(Line);
         { "file(line) " position reports overwrite each other with carriage returns; the last
@@ -3637,7 +3916,7 @@ var
         end;
         Progress(Line);
         ParseLine(Line, WorkDir, SearchPath);
-      until False;
+      end;
       { position reports of the unit that is still being compiled (no line end yet); a
         carriage return at the very end may be the first half of a CR LF }
       repeat
@@ -3651,13 +3930,19 @@ var
 
 begin
   Result := False;
-  { FinishNextRun's program is this Run's alone }
+  { FinishNextRun's program and CommandsNextRun's commands are this Run's alone }
   Exe := FFinishExe;
   FFinishExe := '';
+  Before := FEventCommands[bePreBuild];
+  After := FEventCommands[bePostBuild];
+  FEventCommands[bePreBuild] := '';
+  FEventCommands[bePostBuild] := '';
   Reset;
   FExitCode := Cardinal(-1);
-  for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, SearchPath);
+  for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, SearchPath, FNotes.Objects[I] <> nil);
   FNotes.Clear;
+  { the pre-build commands: one that fails, or Cancel, ends the compile before the compiler runs }
+  if not RunEvent(bePreBuild, Before, SearchPath) then Exit;
   if not FileExists(Dcc32) then
   begin
     ParseLine('Fatal: Compiler not found: ' + Dcc32, WorkDir, '');
@@ -3704,6 +3989,8 @@ begin
   Result := (FExitCode = 0) and (FErrors = 0) and not FCancelled;
   if Result and (Exe <> '') and ((FFinishMajor <> 0) or FFinishMoveDebug or (FFinishMap <> '')) then
     FinishProgram(Exe, FFinishMajor, FFinishMinor, FFinishMoveDebug, FFinishMap);
+  { the post-build commands: on the finished program, their lines after the compiler's messages }
+  if Result then Result := RunEvent(bePostBuild, After, SearchPath);
 end;
 
 { ---------------------------------------------------------------- resource scripts }

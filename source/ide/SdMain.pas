@@ -936,6 +936,7 @@ type
     miViewMetrics: TMenuItem;
     miViewProfiler: TMenuItem;
     miViewLeaks: TMenuItem;
+    miViewHeap: TMenuItem;
     miViewDiagTools: TMenuItem;
     miViewBookmarks: TMenuItem;
     miViewCallHierarchy: TMenuItem;
@@ -991,6 +992,7 @@ type
     aViewMetrics: TAction;
     aViewProfiler: TAction;
     aViewLeaks: TAction;
+    aViewHeap: TAction;
     aViewDiagTools: TAction;
     aViewBookmarks: TAction;
     aViewSearchResults: TAction;
@@ -1576,6 +1578,8 @@ type
     FRightFullArea: TSdDockArea; // along the window's right edge, beside the right area (Diagnostic Tools)
     FCenterAreas: array[TSdDockEdge] of TSdDockArea; // inside the editor area, under the file tabs
     FProjPanel, FCodeExpPanel, FObjTreePanel, FInspPanel: TSdDockPanel;
+    FStructPage: TEditorPage; // the page and view (1 code, 2 design) the Object TreeView / Code Explorer tab followed last
+    FStructKind: Integer;
     FBottomPanels: array[0 .. 8] of TSdDockPanel; // Messages .. Error List, indexed BT_MESSAGES .. BT_ERRORS
     FMenuPanel: TSdDockPanel; // the panel whose caption or tab menu is open
     FMenuGroup: Boolean; // ... opened on the caption: its whole group
@@ -1870,6 +1874,15 @@ type
     procedure HostPaletteChanged(Sender: TObject);
     procedure HostPackageUnloading(Sender: TObject);
     procedure HostPackageUnloaded(Sender: TObject);
+    { the pages whose form holds something of the design package E (TDesignHost.DesignerUses) }
+    procedure PackageFormPages(E: TPackageEntry; List: TList);
+    { E is rebuilt: the designers of its forms go before it is unloaded (List: their pages) and come
+      back from the forms' texts after it is loaded again }
+    procedure ReleasePackageForms(E: TPackageEntry; List: TList);
+    procedure RestorePackageForms(List: TList);
+    { E goes for good (TDesignHost.OnClosePackageForms): its forms' pages closed, saved first if asked;
+      False: the question was cancelled }
+    function HostClosePackageForms(E: TPackageEntry): Boolean;
     procedure HostDesignWindow(Form: TCustomForm; Appearing: Boolean);
     procedure HostSyncDesignWindows(Sender: TObject);
     function DesignWindowOrigin: TPoint;
@@ -1902,6 +1915,7 @@ type
     function SaveAllPages: Boolean;
     function SaveAllFiles: Boolean;
     procedure PageViewChanged(Page: TEditorPage);
+    procedure FollowStructureTab(Page: TEditorPage);
     procedure ApplyEditorOptions;
     procedure EditorOptionChanged;
     procedure ApplyFixedFont;
@@ -4014,6 +4028,7 @@ begin
   FDebug.AddressFunc := ParseAddress;
   FDebug.OnRunning := DebugRunning;
   FDebug.Debugger.OnLeaks := FRun.DebugLeaks;
+  FDebug.Debugger.OnHeapSnapshot := FRun.DebugHeap;
   FDebug.OnLogEvent := FRun.DiagLogEvent;
   FValuesBefore := THashedStringList.Create;
   FValuesNow := THashedStringList.Create;
@@ -4052,6 +4067,7 @@ begin
   DesignHost.OnPaletteChanged := HostPaletteChanged;
   DesignHost.OnPackageUnloading := HostPackageUnloading;
   DesignHost.OnPackageUnloaded := HostPackageUnloaded;
+  DesignHost.OnClosePackageForms := HostClosePackageForms;
   FDesignWindows := TDesignWindows.Create(Self);
   FDesignWindows.OnGetOrigin := DesignWindowOrigin;
   FDesignWindows.OnShown := DesignWindowShown;
@@ -4251,11 +4267,11 @@ begin
   FProjView.pmProjG11.Action := ProjectBuildAllCommand;
   { the left area as RAD Studio's Structure view: the Code Explorer and the Object TreeView, tabs
     of one group above the Object Inspector }
-  FCodeExpPanel := FDock.AddPanel(FCodeExp, 'CodeExplorer', 'Code Explorer', FLeftArea, 200);
+  FObjTreePanel := FDock.AddPanel(FObjTree, 'ObjectTreeView', 'Object TreeView', FLeftArea, 320); // as high as the Project Manager's group
+  FObjTreePanel.FocusControl := FObjTree.Tree;
+  FCodeExpPanel := FDock.AddTab(FCodeExp, 'CodeExplorer', 'Code Explorer', FObjTreePanel);
   FCodeExpPanel.FocusControl := FCodeExp.Tree;
   FCodeExpPanel.TabText := 'Code Explorer';
-  FObjTreePanel := FDock.AddTab(FObjTree, 'ObjectTreeView', 'Object TreeView', FCodeExpPanel);
-  FObjTreePanel.FocusControl := FObjTree.Tree;
   { an arrangement saved with the Structure view of before: the Object TreeView in its place }
   FObjTreePanel.FormerName := 'Structure';
   FInspPanel := FDock.AddPanel(FInspector, 'ObjectInspector', 'Object Inspector', FLeftArea);
@@ -4559,7 +4575,7 @@ begin
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FTests.View.TestPopup, FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
     MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FRes.View.ResPopup, MsgPopup, FBreakView.BreakPopup,
-    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
+    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.HeapView.HeapPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
   FDock.CaptionMenu := DockPopup;
@@ -4568,7 +4584,24 @@ begin
   FDebug.AttachMachineViews(ThreadList, ModuleList, FCpuView, FpuList, FDebugInsp);
   { Automatically show Explorer: the Code Explorer of an arrangement that does not name it (the
     first start, one saved before it was there) }
-  if not EnvOptions.ExAutoShow then FDock.HidePanel(FCodeExpPanel);
+  if not EnvOptions.ExAutoShow then
+    FDock.HidePanel(FCodeExpPanel);
+  { the design layout: the bottom group holds Messages, the Error List, the Event Log and Heap Snapshots; Search Results and the
+    To-Do List come with their commands, the other debugger's views with the Debug Layout (ArrangeForDebugging) or,
+    without a debug desktop, through ShowBottom }
+  FDock.HidePanel(FBottomPanels[BT_SEARCH]);
+  FDock.HidePanel(FBottomPanels[BT_TODO]);
+  FDock.HidePanel(FBottomPanels[BT_BREAKS]);
+  FDock.HidePanel(FBottomPanels[BT_STACK]);
+  FDock.HidePanel(FBottomPanels[BT_WATCHES]);
+  FDock.HidePanel(FBottomPanels[BT_LOCALS]);
+  FDock.HidePanel(FMachinePanels[0]);
+  FDock.HidePanel(FMachinePanels[1]);
+  { Heap Snapshots shown there too, after the Event Log, Messages in front }
+  FDock.ShowPanel(FRun.HeapPanel);
+  FDock.ShowPanel(FBottomPanels[BT_MESSAGES]);
+  { ... and unpinned: its tabs at the dock's bottom edge, the group sliding out when a compile or a search shows it }
+  FDock.SetAutoHide(FBottomPanels[BT_MESSAGES].Group, True);
   { D6 Studio's own layout, before a saved one replaces it: the Desktops dialog's Reset Layout and the Default Layout
     desktop; beside it the Debug Layout desktop's, made from it, and then the own layout again }
   FDesktops.MakePresets;
@@ -6669,6 +6702,7 @@ begin
   DesignHost.OnPaletteChanged := nil;
   DesignHost.OnPackageUnloading := nil;
   DesignHost.OnPackageUnloaded := nil;
+  DesignHost.OnClosePackageForms := nil;
   DesignHost.OnDesignWindow := nil;
   DesignHost.OnSyncDesignWindows := nil;
   PaletteToolHook := nil;
@@ -7800,6 +7834,7 @@ begin
     L.Add('profiler=' + FRun.ProfView.DebugText);
     FTests.DumpState(L);
     L.Add('leaks=' + FRun.LeaksView.DebugText);
+    L.Add('heap=' + FRun.HeapView.DebugText);
     L.Add('diag=' + FRun.DiagView.DebugText);
     if ActivePage <> nil then
       L.Add('heat=' + ActivePage.Editor.HeatDump);
@@ -11518,8 +11553,8 @@ end;
 
 { The Debug Layout desktop's arrangement, made from D6 Studio's own on screen as RAD Studio's Debug Layout has it:
   Call Stack, Watches and Local Variables one above another on the left, Diagnostic Tools in its column at the
-  window's right edge, the Event Log, Breakpoints and Thread Status as tabs in the bottom area below the file area,
-  between the two columns; the other
+  window's right edge, the Event Log, Breakpoints, Thread Status and Heap Snapshots as tabs in the bottom area below
+  the file area, between the two columns; the other
   views - the designer's (Code Explorer, Object TreeView, Object Inspector, Components), the Project Manager's group
   (Project Manager, File Explorer ...) and the bottom group's (Messages, Error List, Search Results, To-Do List ...) -
   hidden }
@@ -11533,6 +11568,9 @@ begin
   FDock.HidePanel(FCompPanel);
   FDock.HideGroup(FProjPanel.Group);
   Rest := FBottomPanels[BT_MESSAGES].Group;
+  { the design layout's bottom group is unpinned: pinned again here, hidden below - shown during a debug session, it
+    takes its place under the file area }
+  FDock.SetAutoHide(Rest, False);
   FDock.MovePanel(FBottomPanels[BT_STACK], FLeftArea);
   FDock.MovePanel(FBottomPanels[BT_WATCHES], FLeftArea);
   FDock.MovePanel(FBottomPanels[BT_LOCALS], FLeftArea);
@@ -11543,6 +11581,8 @@ begin
   FDock.TabPanel(FMachinePanels[0], FBottomPanels[BT_LOG].Group);
   FDock.ShowPanel(FBottomPanels[BT_BREAKS]);
   FDock.ShowPanel(FMachinePanels[0]);
+  { Heap Snapshots, which a stop of the program fills, the group's tab after Thread Status }
+  FDock.TabPanel(FRun.HeapPanel, FBottomPanels[BT_LOG].Group);
   FDock.ShowPanel(FBottomPanels[BT_LOG]);
   FDock.HideGroup(Rest);
   FDock.ShowPanel(FRun.DiagPanel);
@@ -12201,6 +12241,87 @@ begin
   DropVerbs;
 end;
 
+procedure TAppBuilder.PackageFormPages(E: TPackageEntry; List: TList);
+var
+  I: Integer;
+begin
+  for I := 0 to PageCount - 1 do
+    if (Pages[I].Designer <> nil) and (DesignHost.DesignerUses(Pages[I].Designer, E) <> '') then
+      List.Add(Pages[I]);
+end;
+
+{ the Object Inspector and the Object TreeView let go of each designer before it is freed }
+procedure TAppBuilder.ReleasePackageForms(E: TPackageEntry; List: TList);
+var
+  I: Integer;
+begin
+  PackageFormPages(E, List);
+  for I := 0 to List.Count - 1 do
+  begin
+    ForgetDesigner(TEditorPage(List[I]));
+    TEditorPage(List[I]).ReleaseDesigner;
+  end;
+end;
+
+procedure TAppBuilder.RestorePackageForms(List: TList);
+var
+  I: Integer;
+begin
+  for I := 0 to List.Count - 1 do
+    if FPages.IndexOf(List[I]) >= 0 then
+      TEditorPage(List[I]).RestoreDesigner;
+end;
+
+{ one question for all of them, owned by the window that is active - the Options dialog's Install
+  Packages page too, whose modal loop a box owned by the main form would end }
+function TAppBuilder.HostClosePackageForms(E: TPackageEntry): Boolean;
+var
+  List: TList;
+  I: Integer;
+  Names, Text: string;
+  Modified: Boolean;
+  Owner: HWND;
+  Answer: Integer;
+begin
+  Result := True;
+  List := TList.Create;
+  try
+    PackageFormPages(E, List);
+    if List.Count = 0 then
+      Exit;
+    Names := '';
+    Modified := False;
+    for I := 0 to List.Count - 1 do
+    begin
+      Names := Names + #13#10'    ' + DocTitle(TEditorPage(List[I]));
+      Modified := Modified or DocModified(TEditorPage(List[I]));
+    end;
+    Text := Format('%s is used by the forms of these files, which will be closed:%s', [ExtractFileName(E.FileName),
+      Names]);
+    Owner := GetActiveWindow;
+    if Owner = 0 then
+      Owner := Handle;
+    if Modified then
+      Answer := MessageBox(Owner, PChar(Text + #13#10#13#10'Save the changes first?'), 'Confirm',
+        MB_YESNOCANCEL or MB_ICONQUESTION)
+    else
+      Answer := MessageBox(Owner, PChar(Text), 'Confirm', MB_OKCANCEL or MB_ICONQUESTION);
+    Result := Answer <> IDCANCEL;
+    if not Result then
+      Exit;
+    { a page that is not saved or not closed is left open: the unload refuses then, naming it }
+    for I := 0 to List.Count - 1 do
+    begin
+      if (Answer = IDYES) and DocModified(TEditorPage(List[I])) and not SaveDoc(TEditorPage(List[I])) then
+        Exit;
+      if not ClosePage(TEditorPage(List[I]), False) then
+        Exit;
+    end;
+  finally
+    List.Free;
+  end;
+end;
+
 { the designer menu's verbs, their actions and the editors behind them go: an unloading package
   may have made them (an editor's handlers are its code). The component editor's verbs are the
   items above pmDesignVerbSep, the selection editors' those between pmDesignControl and
@@ -12696,6 +12817,7 @@ begin
   { the inspector follows the active page's designer }
   if Page.Designer <> FInspector.Designer then
     FInspector.SetDesigner(Page.Designer);
+  FollowStructureTab(Page);
   RefreshObjTree(False);
   { the Code Explorer: its caption at once, the unit's tree 500 ms later (Delphi's parse), the
     caret's node with Synchronize with the editor }
@@ -12704,6 +12826,40 @@ begin
   ExpFollowCaret(Page);
   ArrangePageBar(Page); // the view's bars on the page bar
   FNavBar.Follow(Page, False); // the caret's class and routine; a changed text waits for StructTimer
+end;
+
+{ the Object TreeView's and the Code Explorer's group shows the tab of the view that came up: the designed form the
+  Object TreeView, the code the Code Explorer - once per page and view (a tab chosen meanwhile stays), only between
+  the two while they are tabs of one pinned group and the other one is in front: a view hidden stays hidden, the
+  keyboard stays where it is }
+procedure TAppBuilder.FollowStructureTab(Page: TEditorPage);
+var
+  Kind: Integer;
+  P, Other: TSdDockPanel;
+begin
+  if Page.DesignView then
+    Kind := 2
+  else if Page.CodeView then
+    Kind := 1
+  else
+    Exit;
+  if (Page = FStructPage) and (Kind = FStructKind) then
+    Exit;
+  FStructPage := Page;
+  FStructKind := Kind;
+  if Kind = 2 then
+  begin
+    P := FObjTreePanel;
+    Other := FCodeExpPanel;
+  end
+  else
+  begin
+    P := FCodeExpPanel;
+    Other := FObjTreePanel;
+  end;
+  if P.Visible and (P.Group = Other.Group) and (P.Group.Active = Other) and Other.Visible and
+    not P.Group.AutoHide then
+    FDock.ShowPanel(P);
 end;
 
 function TAppBuilder.DocZoomView(Doc: TWinControl): ISdZoomView;
@@ -13083,6 +13239,8 @@ begin
       FValuesPage := nil;
     if P = FNavPage then
       FNavPage := nil;
+    if P = FStructPage then
+      FStructPage := nil;
     if P.Editor = FFindRangeEd then
       FFindRangeEd := nil;
     if FBookmarkView <> nil then
@@ -13113,6 +13271,9 @@ begin
   Page.Free;
   if (FFileExp <> nil) and not FClosing then
     FFileExp.FilesChanged;
+  { the Code Explorer's caption: the view's name once no page is left (no page comes up to set it) }
+  if not FClosing then
+    UpdateExplorerTitle;
 end;
 
 { Environment Options | Object Inspector, for the inspector (SdObjInsp keeps its own copy: the
@@ -15469,7 +15630,7 @@ function TAppBuilder.CompileNow(P: TSdProject; Build, ForDebug, SyntaxOnly, ForR
 var
   Err, Status, VerNote: string;
   I, FirstErr: Integer;
-  Hinted: TList;
+  Hinted, Released: TList;
   Reload: TPackageEntry;
   Job: TSdBuildJob;
 
@@ -15494,6 +15655,7 @@ begin
     puts them there for a compile }
   for I := 0 to FPages.Count - 1 do
     Pages[I].AddPlacedUnits;
+  Released := nil;
   Job := TSdBuildJob.Create(FBuilder, P);
   try
     Job.Build := Build;
@@ -15526,10 +15688,18 @@ begin
       project of the group is compiled) }
     if EnvOptions.AutosaveEditor and not SyntaxOnly then
       SaveAllPages;
-    if (Reload <> nil) and not DesignHost.EnablePackage(Reload, False, Err) then
+    { the forms that use the package are taken out of the designer with it and come back with the
+      package built anew }
+    if Reload <> nil then
     begin
-      Refuse(Err, 'the package is in use.');
-      Exit;
+      Released := TList.Create;
+      ReleasePackageForms(Reload, Released);
+      if not DesignHost.EnablePackage(Reload, False, Err) then
+      begin
+        RestorePackageForms(Released);
+        Refuse(Err, 'the package is in use.');
+        Exit;
+      end;
     end;
     { from here on the package is loaded again whatever happens (a .res that cannot be written) }
     try
@@ -15578,6 +15748,10 @@ begin
       Job.Finish(Result);
       if (Reload <> nil) and not DesignHost.EnablePackage(Reload, True, Err) then
         AddMessage(Format('[Error] %s could not be loaded again: %s', [ExtractFileName(Reload.FileName), Err]), nil);
+      { a package that did not load again leaves its forms in the code view, their text kept: the
+        designer would drop the components it cannot read }
+      if (Released <> nil) and Reload.Loaded then
+        RestorePackageForms(Released);
     end;
     if FCompiler.Cancelled then
     begin
@@ -15592,7 +15766,7 @@ begin
         for I := 0 to FCompiler.MessageCount - 1 do
         begin
           Hinted.Add(FCompiler.Messages[I]);
-          if FCompiler.Messages[I].Kind <> mkInfo then
+          if FCompiler.Messages[I].Listed then
           begin
             MessageList.Items.AddObject(FCompiler.Messages[I].Text, FCompiler.Messages[I]);
             if (FirstErr < 0) and (FCompiler.Messages[I].Kind in [mkError, mkFatal]) then
@@ -15644,6 +15818,7 @@ begin
     end;
   finally
     Job.Free;
+    Released.Free;
   end;
   { the Browser shows what was compiled (as Delphi's) }
   if Result and FBrowserPanel.Showing then
@@ -20605,6 +20780,8 @@ begin
     ViewDockPanel(FRun.ProfPanel)
   else if Sender = aViewLeaks then
     ViewDockPanel(FRun.LeaksPanel)
+  else if Sender = aViewHeap then
+    ViewDockPanel(FRun.HeapPanel)
   else if Sender = aViewDiagTools then
     ViewDockPanel(FRun.DiagPanel)
   else if Sender = aViewBookmarks then

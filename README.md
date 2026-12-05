@@ -57,7 +57,7 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     or renames them, previewed first; Structural Search and Replace find and rewrite code by patterns with
     placeholders, and a saved pattern can be a code inspection of your own.
   - **Building**: build configurations - Debug, Release or your own - for each project, switched in
-    the Project Manager.
+    the Project Manager; pre-build and post-build commands with macros.
   - **Data Explorer**: your database connections and those of your forms - ADO, dbExpress, InterBase
     Express and the BDE - with their tables, fields and procedures; SQL files run on them, their rows in a Query
     Results view; a table, field or procedure dragged onto a form brings its components along.
@@ -69,7 +69,8 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     and collections, streams and files, components and controls, event handlers, exceptions,
     interfaces, fonts and pictures, threads, window handles and messages, tree and list items,
     registry keys and ini files, byte arrays, datasets, rectangles, GUIDs and HRESULTs; the
-    program's memory leaks in a view, with the stacks that allocated them.
+    program's memory leaks in a view, with the stacks that allocated them; heap snapshots of the running program,
+    compared, to find memory that keeps growing.
   - **Diagnostic Tools**: graphs of the CPU and memory of the program it runs, with its stops,
     exceptions and counters.
   - **Profiler**: a sampling profiler with a call tree, a flame graph and the hot lines marked in
@@ -228,6 +229,24 @@ view docked at the top of the editor area lies above the file tabs.
 
 The IDE was rebuilt; the modernized RTL/VCL patch now carries the combo boxes' `DropDownCount` fix for
 visual styles. The optional experts remain in the shared sources but are not installed by this setup.
+
+### What 1.7 adds
+
+D6 Studio now carries **d7studio 1.7.0.0**'s IDE changes as well: build events (*Project | Options |
+Build Events* runs pre-build and post-build commands with macros such as `$(OUTPUTPATH)` and
+`$(PROJECTDIR)`, their output in Messages, and a command that fails fails the compile; `d6build` runs them
+too); heap snapshots (*View | Analysis Windows | Heap Snapshots* takes a snapshot of what the program has
+allocated - by class, strings and other memory, and in FullDebugMode by the line that allocated it -,
+compares each one with the one before, and saves, opens and compares again); the file pages' Design tab
+comes before Code; compiling an installed package takes the forms that use it out of the designer and
+brings them back with the new build, unsaved changes kept, and uninstalling or switching off such a
+package offers to close those forms instead of refusing. `d6build` applies the environment variables of
+*Environment Options* as the IDE does; animations jump to their end when Windows' animation effects are off.
+
+The IDE, `d6build`, the two experts and the Windows 11 components were rebuilt. The modernized RTL/VCL now
+carries `System.HeapSnapshotProc`, which the memory manager - and `FastMM4` in FullDebugMode - uses to list
+its allocated blocks for the debugger. The optional experts remain in the shared sources but are not
+installed by this setup.
 
 ## Documents
 

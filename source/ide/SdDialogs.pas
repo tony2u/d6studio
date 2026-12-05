@@ -159,11 +159,11 @@ type
 
 const
   { the Packages page of Project Options: Component | Install Packages opens it (as Delphi 7) }
-  ProjOptionsPackagesPage = 7;
+  ProjOptionsPackagesPage = 8;
   { the pages the Resources view opens for the resources Project Options writes: Application (the
     manifest), Version Info }
   ProjOptionsApplicationPage = 1;
-  ProjOptionsVersionPage = 6;
+  ProjOptionsVersionPage = 7;
   { pages of Environment Options that commands open directly: the Object Inspector's Properties,
     Component | Configure Palette - indexes of its sheets in their order (Experts is 8) }
   EnvOptionsInspectorPage = 2;

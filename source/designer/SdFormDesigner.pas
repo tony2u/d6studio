@@ -498,6 +498,9 @@ type
     procedure Reload(const DfmText: string; Ancestors: TStrings; const Selected: string;
       Errors: TStrings = nil);
     function SelectionNames: string;          // the selected components' names, comma text
+    { the components named in Selected (SelectionNames' comma text) selected in one step; names not
+      found are skipped, nothing found leaves the selection as it is }
+    procedure SelectNames(const Selected: string);
     { selection }
     procedure Select(Item: TPersistent; Add: Boolean = False);
     procedure SelectList(List: TList);
@@ -3626,11 +3629,7 @@ var
   OldForm, OldAnc: TSdDesignForm;
   OldModule: TComponent;
   Stage: HWND;
-  Errs, Names: TStringList;
-  C: TComponent;
-  I: Integer;
-  L: TList;
-  ByName: TTextMap;
+  Errs: TStringList;
   OldStage: TRect;
   Gone, Kept: HRGN;
 begin
@@ -3641,7 +3640,6 @@ begin
   OldStage := FSurface.FStage.BoundsRect;
   SendMessage(Stage, WM_SETREDRAW, 0, 0);
   Errs := TStringList.Create;
-  Names := TStringList.Create;
   try
     DesignHost.NotifyDesignerClosed(Self);
     ClearHelpers;
@@ -3683,28 +3681,7 @@ begin
       OldModule.Free;
     except
     end;
-    { the selection again, in one step: the inspector builds its rows once; the root's components
-      by their names looked up once (GetComponent goes through the root's list for each) - a placed
-      frame's component by its path (Frame21.Button1) through GetComponent }
-    Names.CommaText := Selected;
-    L := TList.Create;
-    ByName := TTextMap.Create(FRoot.ComponentCount + 16);
-    try
-      ByName.Add(FRoot.Name, FRoot);
-      for I := 0 to FRoot.ComponentCount - 1 do
-        if FRoot.Components[I].Name <> '' then ByName.Add(FRoot.Components[I].Name, FRoot.Components[I]);
-      for I := 0 to Names.Count - 1 do
-      begin
-        if Pos('.', Names[I]) > 0 then C := GetComponent(Names[I])
-        else if not ByName.Find(Names[I], TObject(C)) then C := nil;
-        if C <> nil then L.Add(C);
-      end;
-      if L.Count > 1 then L.Remove(FRoot);        // the root never takes part in a multiple selection
-      if L.Count > 0 then SelectList(L);
-    finally
-      ByName.Free;
-      L.Free;
-    end;
+    SelectNames(Selected);
     StructureChanged;
     FModified := True;
     { a form text that lost something on the way back - a step, a component its frame or ancestor
@@ -3716,7 +3693,6 @@ begin
       if Errors <> nil then Errors.AddStrings(Errs);
     end;
   finally
-    Names.Free;
     Errs.Free;
     SendMessage(Stage, WM_SETREDRAW, 1, 0);
     { a stage made smaller while it did not redraw counted as hidden: Windows did not invalidate
@@ -3731,6 +3707,41 @@ begin
       DeleteObject(Gone);
     end;
     RedrawWindow(Stage, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN or RDW_UPDATENOW);
+  end;
+end;
+
+{ the inspector builds its rows once; the root's components by their names looked up once
+  (GetComponent goes through the root's list for each) - a placed frame's component by its path
+  (Frame21.Button1) through GetComponent }
+procedure TFormDesigner.SelectNames(const Selected: string);
+var
+  Names: TStringList;
+  C: TComponent;
+  I: Integer;
+  L: TList;
+  ByName: TTextMap;
+begin
+  if (FRoot = nil) or (Selected = '') then Exit;
+  Names := TStringList.Create;
+  L := TList.Create;
+  ByName := TTextMap.Create(FRoot.ComponentCount + 16);
+  try
+    Names.CommaText := Selected;
+    ByName.Add(FRoot.Name, FRoot);
+    for I := 0 to FRoot.ComponentCount - 1 do
+      if FRoot.Components[I].Name <> '' then ByName.Add(FRoot.Components[I].Name, FRoot.Components[I]);
+    for I := 0 to Names.Count - 1 do
+    begin
+      if Pos('.', Names[I]) > 0 then C := GetComponent(Names[I])
+      else if not ByName.Find(Names[I], TObject(C)) then C := nil;
+      if C <> nil then L.Add(C);
+    end;
+    if L.Count > 1 then L.Remove(FRoot);        // the root never takes part in a multiple selection
+    if L.Count > 0 then SelectList(L);
+  finally
+    ByName.Free;
+    L.Free;
+    Names.Free;
   end;
 end;
 

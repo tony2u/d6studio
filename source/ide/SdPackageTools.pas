@@ -168,7 +168,9 @@ begin
   if E = nil then Exit;
   if not DesignHost.RemovePackage(E, Err) then
   begin
-    MessageBox(FMain.Handle, PChar(Err), AppTitle, MB_OK or MB_ICONERROR);
+    { no Error: the user cancelled closing the forms that use it }
+    if Err <> '' then
+      MessageBox(FMain.Handle, PChar(Err), AppTitle, MB_OK or MB_ICONERROR);
     Exit;
   end;
   DesignHost.SavePackageList;

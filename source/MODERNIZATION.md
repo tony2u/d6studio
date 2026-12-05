@@ -277,7 +277,8 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - `Clipbrd`: "Cannot open clipboard" while another process briefly held it.
 - `StdCtrls`: combo box strings were not trimmed to the length copied; memo lines were cut at 4096
   bytes in UTF-8 mode; with visual styles, pressing Alt erased buttons, check boxes and radio
-  buttons but for their access keys' underlines.
+  buttons but for their access keys' underlines; with visual styles `DropDownCount` was ignored -
+  a combo box's list showed up to 30 rows whatever it said.
 - `SysUtils`: `Languages` (`TLanguages.Create`) ran a call stub it built on the stack, so a
   program with DEP (NX compatible) ended with an access violation there.
 - `SysUtils`: `Abort` raised an access violation instead of `EAbort` when its caller kept data in

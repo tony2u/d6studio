@@ -183,6 +183,7 @@
 2 Compiler Messages=prj_messages
 2 Linker=prj_linker
 2 Directories/Conditionals=prj_directories
+2 Build Events=prj_build_events
 2 Version Info=prj_versioninfo
 2 Packages=prj_packages
 2 Path list editor=path_list_editor
@@ -230,6 +231,7 @@
 2 FPU window=fpu_window
 2 Memory Leaks window=memory_leaks
 2 Recording allocation stacks=leaks_record_stacks
+2 Heap Snapshots window=heap_snapshots
 2 Diagnostic Tools window=diagnostic_tools
 2 Debugger options
 3 Tools|Debugger Options=debugger_options

@@ -142,8 +142,9 @@ function ExpSortedCategories(const Sort: string): TExpCategories;
 function ExpSortText(const Order: TExpCategories): string;
 
 { a path of the options as Windows knows it: $(DELPHI), $(BDS) and $(NAME) of any environment
-  variable expanded }
-function ExpandPathMacros(const S: string): string;
+  variable expanded - a NAME of Values (Name=Value, in any case) by its value there first (the build
+  events' macros) }
+function ExpandPathMacros(const S: string; Values: TStrings = nil): string;
 { the environment of the system (Name=Value), as it was before D6 Studio's overrides }
 procedure GetSystemVariables(List: TStrings);
 const
@@ -228,10 +229,10 @@ begin
   end;
 end;
 
-function ExpandPathMacros(const S: string): string;
+function ExpandPathMacros(const S: string; Values: TStrings): string;
 var
-  I, Q: Integer;
-  Src: string;
+  I, Q, K: Integer;
+  Src, Name: string;
 begin
   Src := ExpandDelphiMacros(S);
   Result := '';
@@ -244,7 +245,10 @@ begin
       while (Q <= Length(Src)) and (Src[Q] <> ')') do Inc(Q);
       if Q <= Length(Src) then
       begin
-        Result := Result + GetEnvironmentVariable(Copy(Src, I + 2, Q - I - 2));
+        Name := Copy(Src, I + 2, Q - I - 2);
+        if Values <> nil then K := Values.IndexOfName(Name) else K := -1;
+        if K >= 0 then Result := Result + Copy(Values[K], Length(Values.Names[K]) + 2, MaxInt)
+        else Result := Result + GetEnvironmentVariable(Name);
         I := Q + 1;
         Continue;
       end;

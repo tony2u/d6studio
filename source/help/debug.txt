@@ -474,6 +474,48 @@ Delphi 7, as D6 Studio's Setup patches it, has everything FastMM4 needs for this
 
 Note: Record Stacks is refused for a package (its blocks leak in the program that loads it), for a program whose uses clause begins with `ShareMem` (FastMM4 would have to come before it), and while the program is running.
 
+@topic heap_snapshots
+@title Heap Snapshots window
+@keywords Heap Snapshots window; heap snapshots; memory, growing; memory usage, by class; Take Snapshot command (Heap Snapshots); FastMM4, heap snapshots; comparing heap snapshots
+@f1 THeapView
+@see memory_leaks; leaks_record_stacks; diagnostic_tools; debugger
+
+Choose View|Analysis Windows|Heap Snapshots to display the Heap Snapshots window. A snapshot shows what the program running under the debugger has allocated at that moment: memory it still holds, not only what it leaks when it ends. Take one, use the program, take another, and the second shows what grew in between - a cache or a list that only ever gets longer, objects that are made and never freed while the program runs.
+
+Choose **Take Snapshot** while the program runs or stands at a breakpoint. A running program stops for an instant and runs on, with no stop shown. The snapshot is counted by FastMM4 itself, the program's memory manager, as D6 Studio's Setup patches Delphi 6: a program built before the patch, or with another memory manager, has no snapshots, and the window says so. It works with run-time packages too.
+
+The list shows a row for each kind of memory: the class of the objects, AnsiString, and other memory (memory from `GetMem`, records, dynamic arrays) by size. Each new snapshot is compared with the one before it of the same program, and the change of each row shows in red where it grew and in green where it shrank; a row the earlier snapshot had alone shows with no blocks.
+
+| Column | Meaning |
+|---|---|
+| Blocks | The blocks of memory allocated when the snapshot was taken. |
+| Bytes | The bytes the program asked for in them. |
+| Change | Blocks more (+) or fewer (-) than in the snapshot compared with. |
+| Bytes change | Bytes more (+) or fewer (-) than in the snapshot compared with. |
+| Allocated at | With By Place: the first line of your program's code in the stack that allocated the blocks. |
+
+**By Place** shows the blocks by the line that allocated them, with the stack under each place. FastMM4 records these stacks only in FullDebugMode ([[leaks_record_stacks]]): without them By Place is unavailable and the status line says so.
+
+# Commands
+
+The window's tool bar and context menu have these commands:
+
+| Command | Description |
+|---|---|
+| Take Snapshot | Takes a snapshot of the program running under the debugger. |
+| By Type, By Place | Show the blocks by what they hold, or by the line that allocated them. |
+| Open... | Shows a saved snapshot. |
+| Compare... | Compares the snapshot shown with a saved one. |
+| End Comparison | Shows the snapshot without the changes. |
+| Go to Code | Opens the line that allocated the blocks of the place chosen (double-click or Enter does the same). |
+| Copy | Copies the row chosen and the rows below it as text, else the whole list. |
+| Expand All, Collapse All | Open or close every place. |
+| Clear | Removes the snapshot shown. |
+
+Every snapshot is saved with the active project's in D6 Studio's data folder (`%LOCALAPPDATA%\D6Studio\HeapSnapshots`), where Open and Compare begin.
+
+Note: A snapshot cannot be taken while the program stands at an exception, or when the debugger had to pause it by freezing its threads: stop it at a breakpoint then. Under the debugger, the program's memory manager always takes its locks, so that no snapshot meets a block half changed.
+
 @topic diagnostic_tools
 @title Diagnostic Tools window
 @keywords Diagnostic Tools window; CPU usage, of a program; memory usage, of a program; private bytes; working set; handles, counting; GDI objects, counting; USER objects, counting; Pause Collection command; Export CSV command (Diagnostic Tools)
@@ -680,6 +722,8 @@ Choose Component|Install Packages to install, turn on or off and remove design-t
 The list of design packages is Delphi 7's own: a package installed or removed in D6 Studio is installed or removed in Delphi 7's IDE too, and the other way round.
 
 - **Changes take effect at once**: **Add** loads the package and reports the components it registered, its check box loads or unloads it, and **Remove** unloads it.
+- **Forms that use a package**: when you remove a package, or clear its check box, while open forms contain its components, a message lists their files and offers to close them, saving the changes first if you choose. Cancel keeps the package and the forms. Project|Uninstall Package does the same.
+- **Rebuilding an installed package**: when you compile an installed package, the forms that use it leave the Form Designer during the compile and come back with the new build of its components. Their unsaved changes and selection are kept; their undo history is cleared.
 - **Show in Folder** opens Explorer on the package's folder with the package selected.
 - **Edit** opens the package in its package editor.
 - A run-time only package is refused by **Add**.
