@@ -11,6 +11,13 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **RTL/VCL**
+  - The modernized RTL/VCL patch carries the combo boxes' `DropDownCount` fix for visual styles: the five
+    run-time packages, the compile-time packages, the release and debug units and the `StdCtrls` source are
+    rebuilt from the fixed VCL, so programs built with the patch honour the property.
+
 ## [1.6.6.1] - 2026-12-05
 
 ### Changed
