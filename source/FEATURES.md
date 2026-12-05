@@ -45,7 +45,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   guide to dock it there, with a translucent mark showing where it will land; drop it anywhere else
   and it floats. Esc cancels.
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
-  area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
+  area, at the left, top, right or bottom of the file tabs and the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
 - **Desktops on the tool bar or the title bar.** The Desktops button at the right end of the tool bar row opens
   the Desktops dialog; its arrow lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._,
@@ -321,7 +321,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   _Default_ follows the theme, so a new background is one change.
 - **Names coloured by kind**: types, routines, properties, fields, variables, local variables,
   parameters, constants and units each have a colour of their own in Light and Dark, and can be
-  bold, italic or underlined. Classic colours them all as identifiers, as Delphi 6 does.
+  bold, italic or underlined. An opened unit is coloured whole, the lines in view first and the rest in small steps
+  while you work; after an edit, the lines in view and those you scroll to. Classic colours them all as identifiers,
+  as Delphi 6 does.
 - **Flow control and your own identifiers stand out**: `Exit`, `Break`, `Continue`, `Halt`, `Abort`, `raise` and
   `goto` in a colour of their own, and the identifiers you list (_Editor Options ▸Highlighting ▸Custom identifiers_)
   in another - elements of the colour themes like the rest.
@@ -338,8 +340,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Highlighting** (_Editor Options ▸Highlighting_): the bracket at the caret and its partner (a
   bracket without one in red); the words of the block at the caret (`begin` ... `end`, `try` ...
   `finally` ... `end`); every place of the name at the caret - code insight tells same-named
-  symbols apart -; every match of the last search; the current line; indentation guides; and
-  rainbow brackets if you want them.
+  symbols apart -; every match of the last search; the current line; indentation guides that follow
+  Pascal's blocks, from each `begin`, `try`, `case` or class to its `end`, the one of the block at the
+  caret highlighted; and rainbow brackets if you want them.
 - **Markers on the scroll bar** for changed lines, search matches, the places of the name at the
   caret, breakpoints, bookmarks, the execution point and errors.
 - **A minimap** beside the scroll bar: the file in miniature in its colours (the large minimap draws

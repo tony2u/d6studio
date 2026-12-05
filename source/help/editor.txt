@@ -239,7 +239,7 @@ With **Show parameter names** on (Code Insight page of Editor Options; off by de
 Copy(S, Index: 1, Count: 5)
 ```
 
-An argument that already says the name - `Count`, `FCount` or `ACount` for a parameter `Count` - gets none. Of overloaded routines, the one that the number of arguments fits is used. The names are shown for the lines in view and follow as you scroll.
+An argument that already says the name - `Count`, `FCount` or `ACount` for a parameter `Count` - gets none. Of overloaded routines, the one that the number of arguments fits is used. When a file opens, the names are shown for the lines in view first, then for the rest of the file in small steps while you work; after an edit, for the lines in view and the lines you scroll to.
 
 The names are drawn in the theme's Code lens colour, a little smaller than the code. They are not part of the text: the caret, the selection and the clipboard pass over them.
 
@@ -1070,6 +1070,8 @@ An element left at Default follows the theme: a new Plain text background change
 | Debugger | Execution point, breakpoints, error line, inline values and changed inline values, the profiler's heat, and the lines of code coverage. |
 | Code Insight | The completion list and the colours of its kinds. |
 
+The names by kind are coloured as code insight resolves them. When a file opens, the lines in view are coloured first and the rest of the file in small steps while you work, so the whole unit has its colours without being scrolled through. After you edit, a moment after you stop typing, the lines in view are coloured again, and the other lines as you scroll to them. A name code insight does not know keeps the Identifier colour.
+
 Note: The Classic theme colours every name as an identifier, as Delphi 7 does. Tools|Import Delphi 7 Settings brings Delphi 7's own colours in as a theme.
 
 @topic ed_codeinsight
@@ -1126,7 +1128,7 @@ Use the Highlighting page of Editor Options to choose what the Code editor highl
 | Option | Description |
 |---|---|
 | Current line | Highlights the line of the caret. |
-| Indentation guides | Draws a line at each indentation level, the one of the block at the caret highlighted. |
+| Indentation guides | In Pascal code, draws a dotted line from each block's opening word to its closing word (begin, try, case, repeat, asm, a class or record), at the indentation of the line it opens on; the line of the block at the caret is highlighted. In other files, draws a line at every *Block indent* step of the indentation. |
 
 # Words
 

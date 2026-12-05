@@ -401,6 +401,9 @@ A desktop is an arrangement of the views - docked, auto-hidden and floating - sa
 # At start
 With **Project desktop** checked under Autosave options on the Preferences page, D6 Studio saves the arrangement when it closes and starts with it. Unchecked, it starts with the desktop saved or loaded last.
 
+# Each project's arrangement
+With **Project desktop** checked, a project's desktop file (`.dsk`) also keeps the arrangement of the views as it was when the project closed. Opening the project, or the project group, arranges the views that way again; the title bar's box then shows (none), and the current desktop stays the one you chose. A project whose desktop file has no arrangement - one Delphi 7 or an earlier version of D7 Studio wrote - leaves the views as they are, and closing a project leaves them as they are too. A project closed while the debugger runs keeps the arrangement from before the debug desktop.
+
 The default arrangement: the Code Explorer and the Object TreeView above the Object Inspector at the left; the Project Manager and the File Explorer above the Components view at the right, the Project Manager's group the taller; Messages and the other bottom views under the editor. The Browser, the Call Hierarchy, the Type Hierarchy, the Type Library view, Additional Message Info, the CPU, the FPU and the Debug Inspector open as floating windows of their own; docked, they go to the bottom group (the Debug Inspector to the Components view's group, the Type Hierarchy to the right).
 
 # Default Layout and Debug Layout
@@ -486,7 +489,7 @@ Every view of D6 Studio - and every dockable window of an expert - docks in the 
 # Dock areas
 - **Left, right and bottom.** The left and right areas run from the tool bar down to the status bar; the bottom area lies under the editor only. A drop beside a group that is already at that edge makes a new column, so views stand side by side.
 - **Bottom, full width.** An area along the window's bottom edge, under the left and right areas; empty by default. Further drops there make new full-width rows.
-- **Inside the editor area.** Areas at the left, top, right or bottom of the pages, under the file tabs.
+- **Inside the editor area.** Areas at the left, top, right or bottom of the file tabs and the pages: a view docked at the top lies above the file tabs, one at the left or right beside them.
 
 # Dragging a view
 Drag a group by its caption, or one view by its tab. While you drag, dock guides show where the view can dock: guides at the left, right and bottom edges of the window, and a compass over the group, floating window or editor under the pointer. Drop on a guide's button to dock there - in the middle of a compass as a tab of that group, on an arm as a group before or after it or in that side of the editor area; a translucent mark shows where it will land. Drop anywhere else and the view floats. Esc cancels the drag.

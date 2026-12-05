@@ -24,6 +24,9 @@
 # the resource brcc32 makes from D6StudioRes.rc at each build
 source/D6StudioRes.RES
 
+# the WinHelp build's scratch (bin\Help holds the .hlp and .cnt Setup installs)
+/bin/help-obj/
+
 tests/uitest/*.res
 
 

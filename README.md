@@ -217,6 +217,18 @@ conversation names.
 The IDE, the two experts and the Windows 11 components were rebuilt; the modernized RTL/VCL patch is
 that of 1.6.5.1 in this build. The optional experts remain in the shared sources
 but are not installed by this setup.
+
+### What 1.6.6.2 adds
+
+D6 Studio now carries **d7studio 1.6.6.2**'s IDE changes as well: a project's desktop file also keeps
+the arrangement of the views, which opening the project or project group brings back; indentation
+guides in Pascal code follow the blocks (from each `begin`, `try`, `case` or `repeat` to its `end`);
+names coloured by kind and parameter names cover the whole unit when it opens and after an edit; a
+view docked at the top of the editor area lies above the file tabs.
+
+The IDE was rebuilt; the modernized RTL/VCL patch now carries the combo boxes' `DropDownCount` fix for
+visual styles. The optional experts remain in the shared sources but are not installed by this setup.
+
 ## Documents
 
 | Document | For |

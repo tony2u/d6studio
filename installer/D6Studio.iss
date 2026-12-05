@@ -16,16 +16,16 @@
 
 [Setup]
 AppName=D6 Studio
-AppVerName=D6 Studio 1.6.6.1
+AppVerName=D6 Studio 1.6.6.2
 AppId={{A6299721-8ECC-4022-BA1A-92E417AFEE55}
-AppVersion=1.6.6.1
+AppVersion=1.6.6.2
 AppPublisher=iznoguuud
 AppPublisherURL=https://github.com/iznoguuud/d6studio
 AppSupportURL=https://github.com/iznoguuud/d6studio
 AppUpdatesURL=https://github.com/iznoguuud/d6studio/releases/latest
 DefaultDirName={code:DelphiDir}
 DefaultGroupName=D6 Studio
-OutputBaseFilename=D6Studio-1.6.6.1-setup
+OutputBaseFilename=D6Studio-1.6.6.2-setup
 OutputDir=..\dist
 UninstallDisplayIcon={app}\Bin\D6Studio.exe
 UninstallDisplayName=D6 Studio
@@ -163,6 +163,9 @@ Type: files; Name: "{app}\Bin\import.log"
 Type: files; Name: "{app}\Bin\bugreport.txt"
 Type: filesandordirs; Name: "{app}\Bin\Debug"
 Type: filesandordirs; Name: "{app}\Bin\Imports"
+; the help Setup installs into Delphi 6's Help folder
+Type: files; Name: "{app}\Help\D6Studio.hlp"
+Type: files; Name: "{app}\Help\D6Studio.cnt"
 
 [Code]
 const

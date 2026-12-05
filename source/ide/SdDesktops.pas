@@ -67,6 +67,9 @@ type
     procedure ShowPlace;
     { the menu of the desktops (DesktopsMenu's OnPopup) }
     procedure MenuPopup;
+    { an arrangement that is no saved desktop shown (a project's desktop file): the title bar's box and the menu name
+      none; the current desktop stays the user's }
+    procedure ShowUnnamed;
     { the debugger runs (Active) or stopped: the debug desktop shown, or the arrangement before it }
     procedure DebugChanged(Active: Boolean);
     { View | Desktops' commands: Desktops..., Reset Layout, Save Desktop, Delete Saved Desktop, Select Debug
@@ -292,6 +295,11 @@ procedure TSdDesktops.ShowName(const Name: string);
 begin
   FShown := Name;
   if FBox <> nil then FBox.Text := Name;
+end;
+
+procedure TSdDesktops.ShowUnnamed;
+begin
+  ShowName('');
 end;
 
 procedure TSdDesktops.Execute(Sender: TObject);

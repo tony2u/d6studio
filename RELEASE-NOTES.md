@@ -11,8 +11,25 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.6.6.2] - 2026-12-05
+
+### Changed
+
+- **IDE**
+  - Desktops: a project's desktop file (*Autosave options | Project desktop*) also keeps the arrangement of the views,
+    which opening the project or project group brings back, as in Delphi 6.
+- **Code editor**
+  - Indentation guides in Pascal code follow the blocks: one line from each `begin`, `try`, `case`, `repeat`, class
+    or record to its `end`, at the indentation of the line it opens on; a line of blanks no longer fills with guides.
+  - Names coloured by kind and parameter names cover the whole unit when it opens: the lines in view first, the rest
+    in small steps in the background, instead of only the lines scrolled to; after an edit, the lines in view and
+    those scrolled to.
+
 ### Fixed
 
+- **IDE**
+  - Docking inside the editor area: a view docked at the top lies above the file tabs, one at the left or right
+    beside them, instead of under the tabs.
 - **RTL/VCL**
   - The modernized RTL/VCL patch carries the combo boxes' `DropDownCount` fix for visual styles: the five
     run-time packages, the compile-time packages, the release and debug units and the `StdCtrls` source are
@@ -1276,7 +1293,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.6.2...HEAD
+[1.6.6.2]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...v1.6.6.2
 [1.6.6.1]: https://github.com/tony2u/d6studio/compare/v1.6.6.0...v1.6.6.1
 [1.6.6.0]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...v1.6.6.0
 [1.6.5.1]: https://github.com/tony2u/d6studio/compare/v1.6.5.0...v1.6.5.1

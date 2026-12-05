@@ -4149,8 +4149,8 @@ begin
     right end one tool bar (HistoryBar), no separators: Back and Forward with the places of their
     history in drop-downs (BackMenu, ForwardMenu; as Delphi 7 has them, at the end of the row). A host
     without CS_HREDRAW /
-    CS_VREDRAW: a resize repaints what it uncovers only. The dock places it across the centre,
-    above the centre areas and the pages (TSdDock.CenterHeader) }
+    CS_VREDRAW: a resize repaints what it uncovers only. The dock places it across the pages,
+    inside the centre areas (TSdDock.CenterHeader) }
   FTabRow := TFileTabRow.Create(Self);
   FTabRow.Visible := False;
   FDock.CenterHeader := FTabRow;
@@ -13908,8 +13908,9 @@ begin
 end;
 
 const
-  ResDeskSection = 'D6 Studio Resources';    // the .dsk's section of the resources' pages
-  PkgDeskSection = 'D6 Studio Package Editors';   // ... of the package editors and the packages beside the group
+  ResDeskSection = 'D6 Studio Resources'; // the .dsk's section of the resources' pages
+  PkgDeskSection = 'D6 Studio Package Editors'; // ... of the package editors and the packages beside the group
+  LayoutDeskSection = 'D6 Studio Layout'; // ... of the dock's arrangement, in [Panes]' format (TSdDock.Save)
 
 { the package editors in the desktop - as Delphi keeps each package's window there
   (TPackageFormHandler.SaveModuleForms) -, in a section of D6 Studio's own: per editor view|shown|
@@ -14013,8 +14014,10 @@ end;
 
 { Environment Options | Preferences | Autosave options | Project desktop: the open files - of every
   project of the group -, the active one, the caret and the view of each, the active project, in
-  the group's desktop file (DesktopFile; Delphi's sections), and the resources' pages; Desktop and
-  symbols adds the watches }
+  the group's desktop file (DesktopFile; Delphi's sections), the resources' pages, the package
+  editors and the arrangement of the dock's views, as Delphi 7's desktop keeps its windows; Desktop
+  and symbols adds the watches. A debug session has ended before (CloseGroup: StopDebugNow), so the
+  arrangement is the one before the debug desktop }
 procedure TAppBuilder.SaveDesktop;
 var
   D: TMemIniFile;
@@ -14086,6 +14089,7 @@ begin
     if N > 0 then
       D.WriteInteger(ResDeskSection, 'Count', N);
     SavePackageEditors(D);
+    FDock.Save(D, LayoutDeskSection);
     if EnvOptions.DesktopSymbols then
     begin
       FDebug.GetWatches(L);
@@ -14137,6 +14141,13 @@ begin
   FReopenBatch := True; // the files' Reopen entries: the menus once, at the end
   Inc(FNavLock); // the files of the last session are no jumps
   try
+    { the arrangement first, as at the start: the package editors and the experts' views it names keep their places
+      for what opens next. A desktop without one (Delphi 7's, an earlier version's) leaves the arrangement as it is }
+    if D.SectionExists(LayoutDeskSection) then
+    begin
+      LoadArrangement(LayoutDeskSection, D);
+      FDesktops.ShowUnnamed;
+    end;
     N := D.ReadInteger('Modules', 'Count', 0);
     Cur := D.ReadInteger('EditWindow0', 'CurrentView', -1);
     Active := nil;

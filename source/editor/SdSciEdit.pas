@@ -71,7 +71,7 @@ const
   IND_BRACE = 22;            // the bracket at the caret and its partner
   IND_BRACEBAD = 23;         // ... a bracket without partner
   IND_RAINBOW = 24;          // 24 .. 26: the brackets by their depth (Rainbow brackets)
-  IND_GUIDE = 27;            // hidden: the ends of the block whose indentation guide is highlighted
+                             // 27: free
   IND_AUTOCLOSE = 28;        // hidden: a closing character put in by Auto-close pairs
   IND_FINDTEXT = 29;         // the text colour of the find matches (Search match: IND_FIND is its ground)
   IND_OCCURRENCE = 30;       // the selected word's other places (Word occurrences)
@@ -245,6 +245,14 @@ type
 
   TSciLineArray = array of Integer;
 
+  { an indentation guide of a Pascal block (TSciEdit.BuildGuides): at column Col, along the lines between Line, its
+    opening word's, and LastLine, its closing word's; Word: its opening word in the block structure }
+  TSciGuide = record
+    Line, LastLine, Col, Word: Integer;
+    Start, Stop: Integer;      // the offsets of its opening and closing words (MoveGuides)
+  end;
+  TSciGuides = array of TSciGuide;
+
   { the notes of lines - annotations' texts and styles - as they come, then in the order of the lines (Sort; notes of
     one line in the order they came: the last one is the line's) }
   TSciLineNotes = class
@@ -350,6 +358,13 @@ type
     FBlocks: TPasBlocks;         // the Pascal text's block structure (nil: none yet, or no Pascal)
     FBlocksStale: Boolean;       // ... the text changed since it was made
     FChangedAt: Cardinal;        // ... the tick of the text's last change (IdleWork: BlocksDelay after it)
+    { Highlighting | Indentation guides of a Pascal text: its blocks' (BuildGuides), their lines kept in step with
+      the text until the block structure is made again (MoveGuides); the opening word of the block at the caret,
+      whose guide is highlighted (-1 none) }
+    FGuides: TSciGuides;
+    FGuideFocus: Integer;
+    FGuideSought: Integer;       // GuideOf's word (GuideCompare)
+    FGuidePos: Integer;          // a sample's highlighted guide: its block's place (HighlightGuide; -1 none)
     FFindText: string;           // Find matches: what the last search looked for ('' none)
     FFindCase, FFindWord, FFindRegExp, FFindStale: Boolean;
     FMarksDirty: Boolean;        // the scroll bar's markers are gathered again at its next paint
@@ -399,8 +414,15 @@ type
     { the strip of MARGIN_HEAT: as wide as HeatMarginWidth while it shows heat or coverage, else none }
     procedure ApplyStripMargin;
     procedure MarginsChanged;
-    { what the window paints over the margins after Scintilla, into DC (0: the window's own) }
+    { what the window paints after Scintilla, into DC (0: the window's own): PaintGuides over the text, PaintMargins
+      over the margins }
+    procedure PaintOver(DC: HDC);
     procedure PaintMargins(DC: HDC);
+    procedure PaintGuides(DC: HDC);
+    { PaintOver has something to draw: PaintGuides (GuidesShown), PaintMargins (MarginsPainted) }
+    function PaintsOver: Boolean;
+    function GuidesShown: Boolean;
+    function MarginsPainted: Boolean;
     function LensEndText(Line: Integer): string;
     function LineValueIndex(Line: Integer): Integer;
     function LineRowAt(X, Y: Integer; out Line, Sub, Wraps: Integer): Boolean;
@@ -460,6 +482,11 @@ type
     procedure Notify(N: PSCNotification);
     procedure ScheduleIdle;
     procedure RebuildBlocks;
+    procedure BuildGuides;
+    procedure MoveGuides(Position, Len, LinesAdded: Integer; Inserted: Boolean);
+    procedure InvalidateText;
+    function GuideOf(Word: Integer): Integer;
+    function GuideCompare(Index: Integer): Integer;
     procedure ApplyFoldLevels;
     function FoldHeader(Line: Integer): Boolean;
     procedure ContractLine(Line: Integer);
@@ -479,6 +506,8 @@ type
     function LineBlank(Line: Integer): Boolean;
     function PrevTextLine(Line: Integer): Integer;
     function TextAreaLeft: Integer;
+    { the width of a blank in the text's default style, as it is shown (zoomed) }
+    function SpaceWidth: Integer;
     function LinkWordAt(P: Integer; out S, E: Integer): Boolean;
     procedure PlaceCell(P, V: Integer; out Line, Col: Integer);
     function LastCodeWord(Line: Integer; out WordStart: Integer): string;
@@ -774,6 +803,9 @@ type
     procedure FillIndicator(Ind, Pos, Len: Integer; Value: Integer = 1);
     procedure ClearIndicatorRange(Ind, Pos, Len: Integer);
     procedure ClearIndicator(Ind: Integer);
+    { a sample (no caret's highlights): the indentation guide of the Pascal block around Pos highlighted, as the
+      caret's block's is in an editor }
+    procedure HighlightGuide(Pos: Integer);
     { Error Insight: the errors' places under the wavy line (IND_ERROR) and in the scroll bar's
       markers - error K's range carries the value K + 1, so that it is found under the pointer
       while the text around it changes (ErrorAt); Count 0 takes them away }
@@ -1022,6 +1054,7 @@ type
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMPaint(var Message: TWMPaint); message WM_PAINT;
     procedure WMPrintClient(var Message: TMessage); message WM_PRINTCLIENT;
+    procedure PaintInto(DC: HDC);
     procedure WMNCPaint(var Message: TWMNCPaint); message WM_NCPAINT;
     procedure WMChar(var Message: TWMChar); message WM_CHAR;
     procedure WMKeyDown(var Message: TWMKeyDown); message WM_KEYDOWN;
@@ -2038,6 +2071,8 @@ begin
   FMarksDirty := True;
   FAddedCaret := -1;
   FAutoCloseLine := -1;
+  FGuideFocus := -1;
+  FGuidePos := -1;
 end;
 
 destructor TSciEdit.Destroy;
@@ -2514,6 +2549,11 @@ var
 begin
   Result := Sci(SCI_GETMARGINLEFT);
   for I := 0 to Sci(SCI_GETMARGINS) - 1 do Inc(Result, Sci(SCI_GETMARGINWIDTHN, I));
+end;
+
+function TSciEdit.SpaceWidth: Integer;
+begin
+  Result := SciS(SCI_TEXTWIDTH, STYLE_DEFAULT, ' ');
 end;
 
 { --- the scroll bars (SdSciScroll) --- }
@@ -3103,8 +3143,16 @@ begin
             SCN_UPDATEUI (not here: margin text is the document's, changed in its notification) }
           FNumFirst := -1;
         end;
-        if N^.modificationType and SC_MOD_INSERTTEXT <> 0 then AdjustBlock(N^.position, N^.length, True)
-        else if N^.modificationType and SC_MOD_DELETETEXT <> 0 then AdjustBlock(N^.position, N^.length, False);
+        if N^.modificationType and SC_MOD_INSERTTEXT <> 0 then
+        begin
+          AdjustBlock(N^.position, N^.length, True);
+          MoveGuides(N^.position, N^.length, N^.linesAdded, True);
+        end
+        else if N^.modificationType and SC_MOD_DELETETEXT <> 0 then
+        begin
+          AdjustBlock(N^.position, N^.length, False);
+          MoveGuides(N^.position, N^.length, N^.linesAdded, False);
+        end;
         { Editor Options | Undo limit: after a change made by typing (not in this notification) }
         if (N^.modificationType and SC_PERFORMED_USER <> 0) and (EditorOptions.UndoLimit > 0) and
           not FTrimPending and (Handle <> 0) then
@@ -4835,6 +4883,95 @@ begin
   if (FLanguage = slPascal) and (TextLength <= MaxBlocksText) then FBlocks := TPasBlocks.Create(GetText);
   PaintRainbow;
   ApplyFoldLevels;
+  BuildGuides;
+end;
+
+{ Highlighting | Indentation guides of a Pascal text (Scintilla's own are off for it, ApplyView): a guide for each
+  block of the block structure with lines between its opening and closing words - begin, try, case, repeat, asm, a
+  record's, class's, object's, interface's body -, at the indentation of its opening word's line (none at column 0,
+  where the fold margin's line runs). PaintGuides draws them; a window shows them again when they changed }
+procedure TSciEdit.BuildGuides;
+var
+  K, N, C: Integer;
+  Old: TSciGuides;
+  Same: Boolean;
+begin
+  Old := FGuides;
+  FGuides := nil;
+  N := 0;
+  if EditorOptions.IndentGuides and (FBlocks <> nil) then
+    for K := 0 to FBlocks.WordCount - 1 do
+      if (FBlocks.Words[K].Role = wrOpen) and (FBlocks.Words[K].Closer >= 0) and
+        (FBlocks.Words[FBlocks.Words[K].Closer].Line > FBlocks.Words[K].Line + 1) then
+      begin
+        C := LineIndent(FBlocks.Words[K].Line);
+        if C <= 0 then Continue;
+        if N = Length(FGuides) then SetLength(FGuides, 2 * N + 64);
+        FGuides[N].Line := FBlocks.Words[K].Line;
+        FGuides[N].LastLine := FBlocks.Words[FBlocks.Words[K].Closer].Line;
+        FGuides[N].Col := C;
+        FGuides[N].Word := K;
+        FGuides[N].Start := FBlocks.Words[K].Start;
+        FGuides[N].Stop := FBlocks.Words[FBlocks.Words[K].Closer].Start;
+        Inc(N);
+      end;
+  SetLength(FGuides, N);
+  { the block at the caret is found again (UpdateMatching), a sample's at its place }
+  FGuideFocus := -1;
+  if (FGuidePos >= 0) and (FBlocks <> nil) then FGuideFocus := FBlocks.EnclosingBlock(FGuidePos);
+  Same := Length(Old) = N;
+  K := 0;
+  while Same and (K < N) do
+  begin
+    Same := (Old[K].Line = FGuides[K].Line) and (Old[K].LastLine = FGuides[K].LastLine) and (Old[K].Col = FGuides[K].Col);
+    Inc(K);
+  end;
+  if not Same then InvalidateText;
+end;
+
+{ text came (Inserted) or went at Position, Len characters, LinesAdded lines: until the block structure is made again
+  the guides follow their words - a word at or after an insertion, or after a deletion, moves with the text after it
+  (LinesAdded lines), one inside a deletion goes to its place (Position's line) }
+procedure TSciEdit.MoveGuides(Position, Len, LinesAdded: Integer; Inserted: Boolean);
+var
+  K, At: Integer;
+
+  procedure Follow(var P, Line: Integer);
+  begin
+    if P < Position then Exit;
+    if Inserted or (P >= Position + Len) then
+    begin
+      if Inserted then Inc(P, Len) else Dec(P, Len);
+      Inc(Line, LinesAdded);
+    end
+    else
+    begin
+      P := Position;
+      if At < 0 then At := LineFromPos(Position);
+      Line := At;
+    end;
+  end;
+
+begin
+  At := -1;
+  for K := 0 to High(FGuides) do
+  begin
+    Follow(FGuides[K].Start, FGuides[K].Line);
+    Follow(FGuides[K].Stop, FGuides[K].LastLine);
+  end;
+end;
+
+procedure TSciEdit.HighlightGuide(Pos: Integer);
+begin
+  FGuidePos := Pos;
+  if (FBlocks <> nil) and not FBlocksStale then FGuideFocus := FBlocks.EnclosingBlock(Pos);
+  InvalidateText;
+end;
+
+{ the window that shows the editor paints its text again (Scintilla's drawing, then PaintOver's) }
+procedure TSciEdit.InvalidateText;
+begin
+  if Shown and FWindow.HandleAllocated then InvalidateRect(FWindow.Handle, nil, False);
 end;
 
 { a Pascal text's fold levels, made by D6 Studio from the block structure (Lexilla's Pascal lexer
@@ -4910,12 +5047,6 @@ function TSciEdit.FoldPreview(X, Y: Integer; out Lines: TTipLines; out At: TRect
 var
   Line, First, Last, Shown, E, Left, Top, Blank, Indent, D: Integer;
   Runs: TTipRuns;
-
-  function Empty(L: Integer): Boolean;
-  begin
-    Result := Sci(SCI_GETLINEINDENTPOSITION, L) >= LineEndPos(L);
-  end;
-
 begin
   Result := False;
   Lines := nil;
@@ -4926,20 +5057,20 @@ begin
   E := LineEndPos(Line);
   Left := Sci(SCI_POINTXFROMPOSITION, 0, E);
   Top := Sci(SCI_POINTYFROMPOSITION, 0, E);
-  Blank := SciS(SCI_TEXTWIDTH, STYLE_DEFAULT, ' ');
+  Blank := SpaceWidth;
   if (X <= Left) or (Y < Top) or (Y >= Top + TextHeight) or
     (X > Left + 2 * Blank + SciS(SCI_TEXTWIDTH, STYLE_FOLDDISPLAYTEXT, '...') + 2) then
     Exit;
   { the hidden lines without the blank ones at their start and end }
   First := Line + 1;
   Last := Sci(SCI_GETLASTCHILD, Line, -1);
-  while (First <= Last) and Empty(First) do Inc(First);
-  while (Last >= First) and Empty(Last) do Dec(Last);
+  while (First <= Last) and LineBlank(First) do Inc(First);
+  while (Last >= First) and LineBlank(Last) do Dec(Last);
   Shown := Min(Last, First + FoldPreviewLines - 1);
   { the indentation of the lines with text that is common to them }
   Indent := MaxInt;
   for D := First to Shown do
-    if not Empty(D) then Indent := Min(Indent, Sci(SCI_GETLINEINDENTATION, D));
+    if not LineBlank(D) then Indent := Min(Indent, LineIndent(D));
   if Indent = MaxInt then Indent := 0;
   for D := First to Shown do
   begin
@@ -4975,7 +5106,7 @@ end;
   at the caret (begin ... except ... end), the indentation guide of the block around it }
 procedure TSciEdit.UpdateMatching;
 var
-  P, M, W, O, K, Col: Integer;
+  P, M, W, O, K: Integer;
   Bl: TPasBlocks;
 
   function IsBrace(Ch: Char): Boolean;
@@ -5027,25 +5158,31 @@ begin
         if Bl.Words[K].Opener = O then FillIndicator(IND_BLOCKMATCH, Bl.Words[K].Start, Bl.Words[K].Len);
     end;
   end;
-  { the guide at the indentation of the block's opening line, along the lines between its
-    words (Scintilla's highlighted "braces" are the two words, drawn by a hidden indicator) }
-  Col := 0;
+  { the guide of the block around the caret highlighted (PaintGuides): the window paints again when
+    the guide that was or is highlighted is one of the guides }
   O := -1;
-  if (Bl <> nil) and EditorOptions.IndentGuides then
+  if (Bl <> nil) and EditorOptions.IndentGuides then O := Bl.EnclosingBlock(P);
+  if O <> FGuideFocus then
   begin
-    O := Bl.EnclosingBlock(P);
-    if (O >= 0) and (Bl.Words[Bl.Words[O].Closer].Line > Bl.Words[O].Line) then Col := LineIndent(Bl.Words[O].Line);
+    W := FGuideFocus;
+    FGuideFocus := O;
+    if (GuideOf(W) >= 0) or (GuideOf(O) >= 0) then InvalidateText;
   end;
-  if Col > 0 then
-  begin
-    Sci(SCI_SETHIGHLIGHTGUIDE, Col);
-    Sci(SCI_BRACEHIGHLIGHT, Bl.Words[O].Start, Bl.Words[Bl.Words[O].Closer].Start);
-  end
-  else
-  begin
-    Sci(SCI_SETHIGHLIGHTGUIDE, 0);
-    Sci(SCI_BRACEHIGHLIGHT, Cardinal(-1), -1);
-  end;
+end;
+
+{ the guide of the block whose opening word is Word (-1 none): FGuides are in the order of their words }
+function TSciEdit.GuideOf(Word: Integer): Integer;
+begin
+  Result := -1;
+  if Word < 0 then Exit;
+  FGuideSought := Word;
+  Result := BinaryLast(Length(FGuides), GuideCompare);
+  if (Result >= 0) and (FGuides[Result].Word <> Word) then Result := -1;
+end;
+
+function TSciEdit.GuideCompare(Index: Integer): Integer;
+begin
+  Result := FGuides[Index].Word - FGuideSought;
 end;
 
 procedure TSciEdit.ShowIdentifiers(Places, Decls: TList; Len: Integer);
@@ -7549,6 +7686,129 @@ begin
   if I >= 0 then Result := FIconImages[I] else Result := -1;
 end;
 
+function TSciEdit.GuidesShown: Boolean;
+begin
+  Result := (FLanguage = slPascal) and EditorOptions.IndentGuides and (FGuides <> nil);
+end;
+
+function TSciEdit.MarginsPainted: Boolean;
+begin
+  Result := (FHeatLines <> nil) or (FCoverLines <> nil) or (FIconLines <> nil);
+end;
+
+function TSciEdit.PaintsOver: Boolean;
+begin
+  Result := GuidesShown or MarginsPainted;
+end;
+
+procedure TSciEdit.PaintOver(DC: HDC);
+var
+  Own: Boolean;
+begin
+  if (FWindow = nil) or not PaintsOver then Exit;
+  Own := DC = 0;
+  if Own then DC := GetDCEx(FWindow.Handle, 0, DCX_CACHE or DCX_CLIPCHILDREN or DCX_CLIPSIBLINGS);
+  try
+    PaintGuides(DC);
+    PaintMargins(DC);
+  finally
+    if Own then ReleaseDC(FWindow.Handle, DC);
+  end;
+end;
+
+{ After Scintilla painted the window: the guides of the lines in view (BuildGuides). A guide runs on the lines
+  between its block's words whose text begins right of its column, and on the lines without text, each from its top
+  to the next line's (its annotations between); it breaks at a line at its column or left of it (except, finally, a
+  class's visibility, a directive at the margin). Dotted as Scintilla draws its own - every other pixel, by the
+  text's display rows, so that the dots run on from line to line -, in the theme's Indentation guides colour; the block at
+  the caret's (FGuideFocus) in the colour of a matching bracket, over the others }
+procedure TSciEdit.PaintGuides(DC: HDC);
+type
+  TViewRow = record
+    Line, Top, Bottom, Indent: Integer;   // Indent: -1 a line without text
+  end;
+var
+  Rows: array of TViewRow;
+  N, D, Last, L, Prev, Left, X0, Blank, K, Focus, Phase: Integer;
+  Pens: array[Boolean] of HPEN;
+  Brush: TLogBrush;
+  OldPen: HGDIOBJ;
+  Hot: Boolean;
+
+  procedure Draw(const G: TSciGuide);
+  var
+    I, X, Y: Integer;
+  begin
+    if (G.LastLine <= G.Line + 1) or (G.Line >= Rows[N - 1].Line) or (G.LastLine <= Rows[0].Line) then Exit;
+    X := X0 + G.Col * Blank + 1;
+    if (X < Left) or (X >= FWindow.ClientWidth) then Exit;
+    for I := 0 to N - 1 do
+      if (Rows[I].Line > G.Line) and (Rows[I].Line < G.LastLine) and
+        ((Rows[I].Indent < 0) or (Rows[I].Indent > G.Col)) then
+      begin
+        Y := Rows[I].Top;
+        if Odd(Y + Phase) then Inc(Y);
+        MoveToEx(DC, X, Y, nil);
+        LineTo(DC, X, Rows[I].Bottom);
+      end;
+  end;
+
+begin
+  if (FWindow = nil) or not GuidesShown then Exit;
+  { the lines in view, a row each: from the first display line to one past the window's last }
+  D := Sci(SCI_GETFIRSTVISIBLELINE);
+  Last := D + Sci(SCI_LINESONSCREEN) + 1;
+  { the dots on the even rows of the whole text's display lines, not of the window: they stay in place as it scrolls }
+  Phase := (D * TextHeight) and 1;
+  N := 0;
+  Prev := -1;
+  SetLength(Rows, Last - D + 1);
+  while D <= Last do
+  begin
+    L := Sci(SCI_DOCLINEFROMVISIBLE, D);
+    if L >= LineCount then Break;
+    if L <> Prev then
+    begin
+      Rows[N].Line := L;
+      Rows[N].Top := Sci(SCI_POINTYFROMPOSITION, 0, PosFromLine(L));
+      Rows[N].Bottom := FWindow.ClientHeight;
+      if N > 0 then Rows[N - 1].Bottom := Rows[N].Top;
+      if LineBlank(L) then Rows[N].Indent := -1
+      else Rows[N].Indent := LineIndent(L);
+      Inc(N);
+      Prev := L;
+    end;
+    Inc(D);
+  end;
+  if N = 0 then Exit;
+  { the text's left edge and its column 0 there (scrolled sideways) }
+  Left := TextAreaLeft;
+  X0 := Sci(SCI_POINTXFROMPOSITION, 0, PosFromLine(Rows[0].Line));
+  Blank := SpaceWidth;
+  Brush.lbStyle := BS_SOLID;
+  Brush.lbHatch := 0;
+  for Hot := False to True do
+  begin
+    if Hot then Brush.lbColor := ColorToRGB(ThemeFore(eeBraceMatch))
+    else Brush.lbColor := ColorToRGB(ThemeFore(eeIndentGuide));
+    Pens[Hot] := ExtCreatePen(PS_COSMETIC or PS_ALTERNATE, 1, Brush, 0, nil);
+  end;
+  OldPen := SelectObject(DC, Pens[False]);
+  try
+    Focus := GuideOf(FGuideFocus);
+    for K := 0 to High(FGuides) do
+      if K <> Focus then Draw(FGuides[K]);
+    if Focus >= 0 then
+    begin
+      SelectObject(DC, Pens[True]);
+      Draw(FGuides[Focus]);
+    end;
+  finally
+    SelectObject(DC, OldPen);
+    for Hot := False to True do DeleteObject(Pens[Hot]);
+  end;
+end;
+
 { After Scintilla painted the window: in the strip of MARGIN_HEAT each line with heat in the Profiler heat colour, the
   lower its level the nearer the gutter's colour, and over it the lines of a coverage in the colours of the lines run
   and not run; in the symbol margin the lines' images, where the line has no marker of its own. A folded line gets
@@ -7557,7 +7817,6 @@ procedure TSciEdit.PaintMargins(DC: HDC);
 const
   LevelShare: array[1..HeatLevels] of Integer = (30, 55, 80, 100);
 var
-  Own: Boolean;
   M, X, W, I, Y, H, Bottom, SymX, SymW: Integer;
   Heat, Gutter: TColor;
   Brushes: array[1..HeatLevels] of HBRUSH;
@@ -7584,8 +7843,7 @@ var
   end;
 
 begin
-  if (FWindow = nil) or ((Length(FHeatLines) = 0) and (Length(FCoverLines) = 0) and (Length(FIconLines) = 0)) then
-    Exit;
+  if (FWindow = nil) or not MarginsPainted then Exit;
   W := Sci(SCI_GETMARGINWIDTHN, MARGIN_HEAT);
   X := 0;
   for M := MARGIN_NUMBERS to MARGIN_FOLD do Inc(X, Sci(SCI_GETMARGINWIDTHN, M));
@@ -7597,8 +7855,6 @@ begin
   for I := 1 to HeatLevels do Brushes[I] := CreateSolidBrush(ColorToRGB(UIBlend(Heat, Gutter, LevelShare[I])));
   CoverBrushes[True] := CreateSolidBrush(ColorToRGB(ThemeFore(eeCoverageHit)));
   CoverBrushes[False] := CreateSolidBrush(ColorToRGB(ThemeFore(eeCoverageMiss)));
-  Own := DC = 0;
-  if Own then DC := GetDCEx(FWindow.Handle, 0, DCX_CACHE or DCX_CLIPCHILDREN or DCX_CLIPSIBLINGS);
   try
     if W > 0 then
     begin
@@ -7611,7 +7867,6 @@ begin
           ImageList_Draw(IconList.Handle, FIconImages[I], DC, SymX + (SymW - 16) div 2, Y + (H - 16) div 2,
             ILD_TRANSPARENT);
   finally
-    if Own then ReleaseDC(FWindow.Handle, DC);
     for I := 1 to HeatLevels do DeleteObject(Brushes[I]);
     for B := False to True do DeleteObject(CoverBrushes[B]);
   end;
@@ -8477,7 +8732,6 @@ begin
     Sci(SCI_INDICSETSTYLE, IND_RAINBOW + I, INDIC_TEXTFORE);
     Sci(SCI_INDICSETFORE, IND_RAINBOW + I, SciColor(RainbowColour(I)));
   end;
-  Sci(SCI_INDICSETSTYLE, IND_GUIDE, INDIC_HIDDEN);
   Sci(SCI_INDICSETSTYLE, IND_AUTOCLOSE, INDIC_HIDDEN);
   { Code Lens: the editor's font in the Code lens colour on the text's ground; the values of a stop in theirs }
   DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
@@ -8850,8 +9104,9 @@ begin
     Sci(SCI_RESETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK);
     Sci(SCI_SETCARETLINEVISIBLEALWAYS, 0);
   end;
-  { Highlighting | Indentation guides }
-  if EditorOptions.IndentGuides then Sci(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH)
+  { Highlighting | Indentation guides: Scintilla's, at every indent's step, for the other languages; a Pascal text's
+    are its blocks', D7 Studio's (BuildGuides, PaintGuides) }
+  if EditorOptions.IndentGuides and (FLanguage <> slPascal) then Sci(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH)
   else Sci(SCI_SETINDENTATIONGUIDES, SC_IV_NONE);
   { Display | Word wrap: at the window's edge, a glyph at the line's end, the rest a level in - not in
     a comparison, whose two sides keep their lines in line }
@@ -9045,11 +9300,6 @@ begin
   Sci(SCI_CLEARCMDKEY, Ord('U') or ((SCMOD_CTRL or SCMOD_SHIFT) shl 16));
   Sci(SCI_CLEARCMDKEY, Ord('L') or ((SCMOD_CTRL or SCMOD_SHIFT) shl 16));
   Sci(SCI_CLEARCMDKEY, Ord('T') or ((SCMOD_CTRL or SCMOD_SHIFT) shl 16));
-  { the brace highlight of Scintilla only names the block whose indentation guide is drawn
-    highlighted (UpdateMatching): its own indicator is a hidden one, the brackets' boxes are
-    IND_BRACE / IND_BRACEBAD }
-  Sci(SCI_BRACEHIGHLIGHTINDICATOR, 1, IND_GUIDE);
-  Sci(SCI_BRACEBADLIGHTINDICATOR, 1, IND_GUIDE);
   E := FPending;
   FPending := nil;
   if E = nil then E := FOwnEdit;
@@ -9521,18 +9771,59 @@ begin
   Message.Result := 1;
 end;
 
-{ Scintilla paints the window (TCustomControl would paint it with its canvas) }
+{ Scintilla paints the window (TCustomControl would paint it with its canvas). When D7 Studio draws over its picture
+  (PaintOver) that goes onto it before it is shown: Scintilla paints the whole window into a bitmap of the part to
+  paint (PaintInto), PaintOver draws on it, and the bitmap is copied in one piece. Drawn on the screen
+  after Scintilla's own paint, which puts its lines there one by one, the guides were missing for a moment whenever
+  lines were painted again - a flicker at each move of the caret that changed a highlight. Without anything to draw
+  over it Scintilla paints as it does, only the part to paint }
 procedure TSciWindow.WMPaint(var Message: TWMPaint);
+var
+  PS: TPaintStruct;
+  DC: HDC;
+  B: TUIBuffer;
 begin
-  DefaultHandler(Message);
-  if FEdit <> nil then FEdit.PaintMargins(0);
+  if (FEdit = nil) or (Message.DC <> 0) or not FEdit.PaintsOver then
+  begin
+    DefaultHandler(Message);
+    if FEdit <> nil then FEdit.PaintOver(0);
+    Exit;
+  end;
+  DC := BeginPaint(Handle, PS);
+  try
+    { without the bitmap (a window too large for one) straight onto the window }
+    if UIBufferBegin(DC, PS.rcPaint, B) and (B.Bmp <> 0) then
+    begin
+      PaintInto(B.MemDC);
+      UIBufferCopy(B);
+    end
+    else
+      PaintInto(DC);
+  finally
+    UIBufferFree(B);
+    EndPaint(Handle, PS);
+  end;
+  Message.Result := 0;
 end;
 
-{ the window drawn into another DC (PrintWindow): Scintilla's drawing, then what PaintMargins adds }
+{ the window drawn into DC: Scintilla's drawing of the whole window (WM_PRINTCLIENT, a paint it never abandons),
+  then what PaintOver adds }
+procedure TSciWindow.PaintInto(DC: HDC);
+var
+  M: TMessage;
+begin
+  M.Msg := WM_PRINTCLIENT;
+  M.WParam := Integer(DC);
+  M.LParam := PRF_CLIENT;
+  M.Result := 0;
+  DefaultHandler(M);
+  if FEdit <> nil then FEdit.PaintOver(DC);
+end;
+
+{ the window drawn into another DC (PrintWindow) }
 procedure TSciWindow.WMPrintClient(var Message: TMessage);
 begin
-  DefaultHandler(Message);
-  if FEdit <> nil then FEdit.PaintMargins(HDC(Message.WParam));
+  PaintInto(HDC(Message.WParam));
 end;
 
 procedure TSciWindow.WMNCPaint(var Message: TWMNCPaint);

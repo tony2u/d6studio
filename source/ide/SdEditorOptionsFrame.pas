@@ -1425,8 +1425,7 @@ begin
   E := LinePos(SampleEndLine, 'end');
   FSample.FillIndicator(IND_BLOCKMATCH, P, 5);
   FSample.FillIndicator(IND_BLOCKMATCH, E, 3);
-  FSample.Sci(SCI_SETHIGHLIGHTGUIDE, FSample.Sci(SCI_GETLINEINDENTATION, SampleBeginLine));
-  FSample.Sci(SCI_BRACEHIGHLIGHT, P, E);
+  FSample.HighlightGuide(FSample.PosFromLine(SampleBeginLine + 1));
   { the identifier I: its declaration and its places }
   Places := TList.Create;
   Decls := TList.Create;

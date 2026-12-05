@@ -39,10 +39,12 @@ type
 
 
   { Services the main form provides to its pages }
-  { a pass over the lines in view and around them (TEditorPage.FollowView): the text it was made for (-1: none), the
-    part of that text done }
+  { a pass over the text from the lines in view and around them (TEditorPage.FollowView): the text it was made for
+    (-1: none), the part of that text done, whether its next piece lies before that part, and whether a text of the
+    page was done whole once (then a later text's only as its lines come into view) }
   TViewPass = record
     Version, FromPos, ToPos: Integer;
+    Up, Whole: Boolean;
   end;
   TViewRangeProc = procedure(FromPos, ToPos: Integer) of object;
   TViewClearProc = procedure of object;
@@ -272,7 +274,7 @@ type
     HintTimer: TTimer;           // the parameter hint follows a caret that stopped moving (100 ms)
     DocTimer: TTimer;            // the completion list's chosen item: its comment beside the list after a pause
     IdentTimer: TTimer;          // Identifier matching after the caret stopped in a word (250 ms)
-    NameTimer: TTimer;           // names by kind after a pause of the text and the scrolling (250 ms)
+    NameTimer: TTimer;           // names by kind after a pause of the text and the scrolling (250 ms), then in steps
     ErrorTimer: TTimer;          // Error Insight after a pause of the text (1 s)
     UnusedTimer: TTimer;         // ... its hints of code nothing uses, after a longer one (1.5 s more)
     LensTimer: TTimer;           // Code Lens after a text without errors (2 s more), then step by step
@@ -420,8 +422,9 @@ type
     procedure EditorViewApplied(Sender: TObject);
     procedure NamesChanged;
     function NamesWanted: Boolean;
-    procedure FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
-      Outside: TViewRangeProc);
+    function FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
+      Deadline: Cardinal): Boolean;
+    procedure TextLoaded(FromDisk: Boolean);
     function ParamNamesWanted: Boolean;
     function CodeInsightOn: Boolean;
     procedure ShowParamNames(FromPos, ToPos: Integer);
@@ -896,7 +899,13 @@ const
   { a larger text: no names by kind. A pass after an edit costs the parse - measured 10 .. 17 ms a
     MB on Delphi 7's largest units -, so up to ~150 ms here; the block structure's limit }
   MaxNamesText = 8 * 1024 * 1024;
-  NameViewMargin = 40;             // the lines above and below the view whose names are coloured too
+  NameViewMargin = 40;             // the lines above and below the view whose names are coloured first
+  NamePause = 250;                 // the names by kind after a pause of the text and the scrolling (ms) ...
+  NameStepLines = 100;             // ... then the rest of the text in pieces of this many lines
+  { a step of the work done in the background - the names by kind, the spelling - (ms) and the pause before the next:
+    the keyboard and the painting between }
+  StepBudget = 25;
+  StepPause = 10;
   ParamHintTextPause = 200;        // the parameter hint asked again this long after the text's last change (ms) ...
   ParamHintCaretPause = 100;       // ... and after the caret's last move
   { a name's kind (code insight's) as the element of the editor's colours }
@@ -2187,7 +2196,6 @@ end;
 
 procedure TEditorPage.LoadFromFile(const AFileName: string);
 var
-  K: TPageViewKind;
   Dfm, N, C: string;
   E: TSdEncoding;
 begin
@@ -2230,7 +2238,17 @@ begin
   FKeptVersion := FTextVersion;
   UpdateViewTabs;
   FFormModified := False;
-  for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K].TextReplaced(True);   // the file was read again
+  TextLoaded(True);   // the file was read again
+end;
+
+{ the page's text was read: none of its names has a kind, the passes over it are whole again; its views are told }
+procedure TEditorPage.TextLoaded(FromDisk: Boolean);
+var
+  K: TPageViewKind;
+begin
+  FNamesPass.Whole := False;
+  FParamsPass.Whole := False;
+  for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K].TextReplaced(FromDisk);
 end;
 
 { a form file is text in the editor: a file system of files gives it as it is on the disk,
@@ -2277,8 +2295,6 @@ end;
   file's encoding) as the file's, not modified }
 procedure TEditorPage.TakeText(const AFileName, AFileSystem, Text: string; E: TSdEncoding;
   RO: Boolean; Age: Integer; Binary: Boolean);
-var
-  K: TPageViewKind;
 begin
   FFileName := AFileName;
   FUntitled := False;
@@ -2296,7 +2312,7 @@ begin
   FFormClass := '';
   UpdateViewTabs;
   FFormModified := False;
-  for K := Low(TPageViewKind) to High(TPageViewKind) do FViews[K].TextReplaced(False);
+  TextLoaded(False);
 end;
 
 { an existing file shown with a text that is not read from it - a creator's of an existing file
@@ -4225,6 +4241,7 @@ end;
 procedure TEditorPage.NamesChanged;
 begin
   NameTimer.Enabled := False;
+  NameTimer.Interval := NamePause;
   NameTimer.Enabled := True;
 end;
 
@@ -4258,54 +4275,46 @@ begin
     SetLength(Ends, N);
     SetLength(Kinds, N);
     for I := 0 to N - 1 do Ends[I] := FNames[I].Start + FNames[I].Len;
-    if IDE.CodeInsight.NameKinds(FFileName, GetSource, Ends, Kinds) then
+    { the snapshot's text: one copy for every piece of a pass, which code insight finds parsed }
+    if IDE.CodeInsight.NameKinds(FFileName, Snapshot.Source, Ends, Kinds) then
       for I := 0 to N - 1 do FNames[I].Element := KindElements[Kinds[I]];
   end;
   FEditor.ShowNameKinds(FromPos, ToPos, FNames, N);
 end;
 
-{ the names by kind and the parameter names of the lines in view and around them }
+{ the names by kind and the parameter names: the lines in view and around them first, then the rest of the text in
+  steps of StepBudget while the timer runs on }
 procedure TEditorPage.NameTimerTick(Sender: TObject);
+var
+  Deadline: Cardinal;
+  More: Boolean;
 begin
   NameTimer.Enabled := False;
+  NameTimer.Interval := NamePause;
   if not FEditor.Shown then Exit;
-  FollowView(FNamesPass, NamesWanted, ColourNames, FEditor.ClearNameKinds, FEditor.ClearNameKindsOutside);
-  FollowView(FParamsPass, ParamNamesWanted, ShowParamNames, ClearParamNames, nil);
+  Deadline := GetTickCount + StepBudget;
+  More := FollowView(FNamesPass, NamesWanted, ColourNames, FEditor.ClearNameKinds, Deadline);
+  if FollowView(FParamsPass, ParamNamesWanted, ShowParamNames, ClearParamNames, Deadline) then More := True;
+  if More then
+  begin
+    NameTimer.Interval := StepPause;
+    NameTimer.Enabled := True;
+  end;
 end;
 
-{ a pass over the lines in view and NameViewMargin lines around them: Fill of them - of the same text only the lines
-  not done yet -; not Wanted: Clear of what it did. Another text: Outside (nil: none) of what lies further than a few
-  times the view's size from it - of what was done for texts before, what the lexer restyles keeps that little }
-procedure TEditorPage.FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
-  Outside: TViewRangeProc);
-const
-  KeptViews = 4;     // the views' sizes kept on either side
+{ a pass over the text: Fill of the lines in view and NameViewMargin lines around them - of the same text only the
+  lines not done yet -; until the page's text was done whole once (Pass.Whole), then, until Deadline, of NameStepLines
+  lines after what is done and before it in turn; True while some of that is left. After an edit only the lines in
+  view and those that come into view: what an earlier text's pass did outside them stays, the names keep their kinds
+  through an edit elsewhere. Not Wanted: Clear of what it did, and the next pass is whole again }
+function TEditorPage.FollowView(var Pass: TViewPass; Wanted: Boolean; Fill: TViewRangeProc; Clear: TViewClearProc;
+  Deadline: Cardinal): Boolean;
 var
-  A, B, Keep: Integer;
-begin
-  if not Wanted then
+  A, B, Len, Line: Integer;
+
+  { Fill of what A .. B adds before and after the part done, which then covers it }
+  procedure Grow(A, B: Integer);
   begin
-    if Pass.Version >= 0 then Clear;
-    Pass.Version := -1;
-    Exit;
-  end;
-  if not FEditor.ViewRange(NameViewMargin, A, B) then Exit;
-  if (Pass.Version <> FTextVersion) or (B < Pass.FromPos) or (A > Pass.ToPos) then
-  begin
-    { another text, or far from what was done: this part alone }
-    if Assigned(Outside) and (Pass.Version >= 0) and (Pass.Version <> FTextVersion) then
-    begin
-      Keep := KeptViews * (B - A);
-      if A > Keep then Outside(A - Keep, B + Keep) else Outside(0, B + Keep);
-    end;
-    Fill(A, B);
-    Pass.FromPos := A;
-    Pass.ToPos := B;
-    Pass.Version := FTextVersion;
-  end
-  else
-  begin
-    { next to it: the lines it adds }
     if A < Pass.FromPos then
     begin
       Fill(A, Pass.FromPos);
@@ -4317,6 +4326,50 @@ begin
       Pass.ToPos := B;
     end;
   end;
+
+begin
+  Result := False;
+  if not Wanted then
+  begin
+    if Pass.Version >= 0 then Clear;
+    Pass.Version := -1;
+    Pass.Whole := False;
+    Exit;
+  end;
+  if not FEditor.ViewRange(NameViewMargin, A, B) then Exit;
+  if (Pass.Version <> FTextVersion) or (B < Pass.FromPos) or (A > Pass.ToPos) then
+  begin
+    { another text, or far from what was done: this part first }
+    Fill(A, B);
+    Pass.FromPos := A;
+    Pass.ToPos := B;
+    Pass.Version := FTextVersion;
+    Pass.Up := False;
+  end
+  else
+    Grow(A, B);         // next to it: the lines it adds
+  if Pass.Whole then Exit;
+  { then the rest, a piece after what is done and one before it in turn - from one step to the next too: the part
+    done begins at a line's start and ends at a line's end }
+  Len := FEditor.TextLength;
+  while ((Pass.FromPos > 0) or (Pass.ToPos < Len)) and (Integer(GetTickCount - Deadline) < 0) do
+  begin
+    if (Pass.Up and (Pass.FromPos > 0)) or (Pass.ToPos >= Len) then
+    begin
+      Line := FEditor.LineFromPos(Pass.FromPos) - NameStepLines;
+      if Line < 0 then Line := 0;
+      Grow(FEditor.PosFromLine(Line), Pass.ToPos);
+    end
+    else
+    begin
+      Line := FEditor.LineFromPos(Pass.ToPos) + NameStepLines;
+      if Line > FEditor.LineCount - 1 then Line := FEditor.LineCount - 1;
+      Grow(Pass.FromPos, FEditor.LineEndPos(Line));
+    end;
+    Pass.Up := not Pass.Up;
+  end;
+  Pass.Whole := (Pass.FromPos <= 0) and (Pass.ToPos >= Len);
+  Result := not Pass.Whole;
 end;
 
 { Editor Options | Code Insight | Show parameter names, in a Pascal text code insight reads, with a Scintilla.dll that
@@ -4382,8 +4435,6 @@ end;
 
 const
   SpellPause = 1000;                   // the spelling's pause after a change (ms)
-  SpellStepBudget = 25;                // ... a step of its check (ms) ...
-  SpellStepPause = 10;                 // ... and the pause before the next: the keyboard and the painting between
 
 { the Spelling page's switches a check was made with: another set checks again }
 function SpellOptionsKey: string;
@@ -4506,7 +4557,7 @@ begin
   end;
 end;
 
-{ a step of the check (SpellStepBudget): begun with the lines in view and around them, whose findings show as soon as
+{ a step of the check (StepBudget): begun with the lines in view and around them, whose findings show as soon as
   they are there, then the rest of the text while the timer runs on - the findings complete at the end }
 procedure TEditorPage.CheckSpelling;
 var
@@ -4522,7 +4573,7 @@ begin
     FSpellCheckKey := SpellOptionsKey;
     FSpellViewShown := False;
   end;
-  Done := FSpellCheck.Step(SpellStepBudget);
+  Done := FSpellCheck.Step(StepBudget);
   if Done or (not FSpellViewShown and FSpellCheck.ViewDone) then
   begin
     FSpellCount := SpellCheckErrors(FEditor, Encoding, FSpellCheck, FSpell);
@@ -4540,7 +4591,7 @@ begin
   end
   else
   begin
-    SpellTimer.Interval := SpellStepPause;
+    SpellTimer.Interval := StepPause;
     SpellTimer.Enabled := True;
   end;
 end;
@@ -4622,7 +4673,7 @@ begin
   FDeclHashKnown := True;
 end;
 
-{ a Pascal text code insight reads: not larger than its passes over the lines in view take (MaxNamesText) }
+{ a Pascal text code insight reads: not larger than its passes over the text take (MaxNamesText) }
 function TEditorPage.CodeInsightOn: Boolean;
 begin
   Result := IsPascal and (FEditor.TextLength <= MaxNamesText) and (IDE <> nil) and (IDE.CodeInsight <> nil);

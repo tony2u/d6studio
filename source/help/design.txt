@@ -1102,7 +1102,7 @@ Use the Preferences page of Environment Options to set what the IDE saves for yo
 | Check box | When checked |
 |---|---|
 | Editor files | Before a compile, a build or a run, every file with unsaved changes is saved, so that a program that takes the IDE down does not take your edits with it. |
-| Project desktop | When a project closes, D6 Studio writes its desktop file (`.dsk`) beside it: the open files with their caret positions, the page shown and whether a form showed its code or its design, the active project of the group, the package editors and the resources' pages. Opening the project brings them back. Without a desktop file, opening a project or a project group shows the active project's main form. |
+| Project desktop | When a project closes, D6 Studio writes its desktop file (`.dsk`) beside it: the open files with their caret positions, the page shown and whether a form showed its code or its design, the active project of the group, the package editors, the resources' pages and the arrangement of the views ([[desktops|Each project's arrangement]]). Opening the project brings them back. Without a desktop file, opening a project or a project group shows the active project's main form. |
 
 # Desktop contents
 

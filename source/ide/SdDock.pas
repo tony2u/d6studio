@@ -23,10 +23,10 @@ unit SdDock;
     bottom area across the full width, under the left and right areas). A drop on the band at
     that edge of the dock puts views into it while its edge's outer areas take no room, else into
     a new row at the dock's edge: an outer column, before the other outer areas of the edge.
-    Centre areas (AddCenterArea) lie inside the centre, under its header (CenterHeader: a control
-    the dock places across the top of the centre - the file tabs in D6 Studio), at an edge of what
-    the other areas left to it: laid out after all the others, they share the centre with the
-    control Center, which gets the rest;
+    Centre areas (AddCenterArea) lie inside the centre, at an edge of what the other areas left
+    to it: laid out after all the others, they share the centre with the header (CenterHeader: a
+    control the dock places across the top of what they leave - the file tabs in D6 Studio) and
+    the control Center under it, which gets the rest;
   * groups: stacked in an area (left/right: top to bottom; top/bottom: side by side) with a
     3 px splitter between them; every group but the last has its size, the last the rest. A
     group has a caption (the titles of its visible panels - "Project Manager, Structure" - a
@@ -426,9 +426,10 @@ type
     FCenter: TControl;
     FCenterHost: TSdDockHost;
     FCenterHeader: TControl;
-    FCenterRect: TRect;             // what the areas left: the header, the centre areas and FPageRect
+    FCenterRect: TRect;             // what the areas left: the centre areas, the header and FPageRect
+    FInnerRect: TRect;              // ... what the centre areas left: the header and FPageRect
     FHeaderRect: TRect;             // ... the header's part at its top (empty while it is hidden)
-    FPageRect: TRect;               // ... Center's: what the header and the centre areas left
+    FPageRect: TRect;               // ... Center's: what the centre areas and the header left
     FAreas: TList;
     FPanels: TList;                 // in the order they were added
     FDead: TList;                   // groups without panels, freed by WM_SDDOCKRELEASE
@@ -647,9 +648,9 @@ type
     function DebugText: string;
     function DebugTabs: string;
     property Center: TControl read FCenter write SetCenter;
-    { a control across the top of the centre, above the centre areas and Center, as high as it is
-      and only while it is visible; it becomes a child of the dock, and a change of its height or
-      its visibility lays the dock out again }
+    { a control across the top of what the centre areas leave of the centre, above Center, as high
+      as it is and only while it is visible; it becomes a child of the dock, and a change of its
+      height or its visibility lays the dock out again }
     property CenterHeader: TControl read FCenterHeader write SetCenterHeader;
     property AreaCount: Integer read GetAreaCount;
     property Areas[Index: Integer]: TSdDockArea read GetArea;
@@ -1714,7 +1715,7 @@ function TSdDock.AreaLength(A: TSdDockArea): Integer;
 begin
   if not IsRectEmpty(A.FBounds) then Result := Extent(A.FBounds, A.Vertical)
   else if A.FOuter and not IsRectEmpty(A.FRoom) then Result := Extent(A.FRoom, A.Vertical)
-  else if A.FInCenter then Result := Extent(FPageRect, A.Vertical)
+  else if A.FInCenter then Result := Extent(FInnerRect, A.Vertical)
   else Result := Extent(FCenterRect, A.Vertical);
 end;
 
@@ -3031,8 +3032,8 @@ var
   L, Fresh: TList;
 
   { A at the edge of what is left (Rest), its splitter next to it; a centre area leaves the page
-    the smallest size of an area }
-  procedure Place(A: TSdDockArea);
+    the smallest size of an area and, above it, the header (HeaderH) }
+  procedure Place(A: TSdDockArea; HeaderH: Integer);
   var
     S, Room: Integer;
   begin
@@ -3045,7 +3046,11 @@ var
     A.FRoom := Rest;
     if GroupAt(A, 0) = nil then Exit;                 // no visible group: no room
     Room := Extent(Rest, not A.Vertical);             // across the edge
-    if A.FInCenter then Dec(Room, MinPage);
+    if A.FInCenter then
+    begin
+      Dec(Room, MinPage);
+      if not A.Vertical then Dec(Room, HeaderH);
+    end;
     S := A.FSize;                                     // cut down while the dock is small; FSize stays
     if S > Room - Gap then S := Room - Gap;
     if S < 0 then S := 0;
@@ -3075,18 +3080,21 @@ begin
         L.Free;
       end;
       for I := 0 to FAreas.Count - 1 do
-        if not Areas[I].FInCenter then Place(Areas[I]);
-      { the centre: its header across the top, then the centre areas, Center the rest. A hidden
-        header gets its place too, so that it appears there }
+        if not Areas[I].FInCenter then Place(Areas[I], 0);
+      { the centre: the centre areas, then the header across the top of what they leave - the
+        file tabs over the pages alone -, Center the rest. A hidden header gets its place too, so
+        that it appears there }
       FCenterRect := Rest;
+      if (FCenterHeader <> nil) and FCenterHeader.Visible then S := FCenterHeader.Height else S := 0;
+      for I := 0 to FAreas.Count - 1 do
+        if Areas[I].FInCenter then Place(Areas[I], S);
+      FInnerRect := Rest;
       FHeaderRect := NoRect;
       if FCenterHeader <> nil then
         if FCenterHeader.Visible then
           FHeaderRect := TakeEdge(Rest, deTop, FCenterHeader.Height)
         else
           FCenterHeader.BoundsRect := EdgePart(Rest, deTop, FCenterHeader.Height);
-      for I := 0 to FAreas.Count - 1 do
-        if Areas[I].FInCenter then Place(Areas[I]);
       FPageRect := Rest;
       { the group that is out: as wide (left / right) or high as its area, along its strip - a
         centre area's within the centre }
@@ -3714,7 +3722,7 @@ end;
 procedure TSdDock.CenterTarget(A: TSdDockArea; var T: TSdDockTarget; var R: TRect);
 begin
   T.Area := A;
-  if GroupAt(A, 0) <> nil then R := A.FBounds else R := AreaPart(A, FPageRect, MinPage + Gap);
+  if GroupAt(A, 0) <> nil then R := A.FBounds else R := AreaPart(A, FInnerRect, MinPage + Gap);
 end;
 
 { the views onto the docked group G: its tabs (gkTab), or a group of their own before it (the

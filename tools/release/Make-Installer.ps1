@@ -48,7 +48,8 @@ $w11 = Join-Path $payload 'Components\W11'
 $demos = Join-Path $payload 'Demos'
 $patch = Join-Path $payload 'patch'
 $winhelp = Join-Path $payload 'winhelp'
-foreach ($d in $bin, $bpl, $w11, $demos, $patch, $winhelp) { New-Item -ItemType Directory $d -Force | Out-Null }
+$help = Join-Path $payload 'Help'
+foreach ($d in $bin, $bpl, $w11, $demos, $patch, $winhelp, $help) { New-Item -ItemType Directory $d -Force | Out-Null }
 
 # the IDE
 Need (Join-Path $IdeDir 'D6Studio.exe') 'D6Studio.exe' | Out-Null
@@ -79,6 +80,11 @@ CopyTo (Join-Path $repo 'RELEASE-NOTES.md') $bin 'RELEASE-NOTES.md'
 CopyTo (Join-Path $repo 'patch\MODERNIZATION.md') $bin 'MODERNIZATION.md'
 CopyTo (Join-Path $repo 'patch\PATCH-AUDIT.md') $bin 'PATCH-AUDIT.md'
 CopyTo (Join-Path $repo 'LICENSE.txt') $bin 'LICENSE.txt'
+
+# D6 Studio's WinHelp file and its contents, into Delphi 6's Help folder
+foreach ($n in 'D6Studio.hlp', 'D6Studio.cnt') {
+  CopyTo (Join-Path $repo "bin\Help\$n") $help
+}
 
 # the experts
 foreach ($e in 'source\experts\aiharness\AiHarness.bpl', 'source\experts\git\GitExpert.bpl',
@@ -145,6 +151,10 @@ function Add-One([string]$Rel, [string]$RelDir, [string]$DestDir, [string]$Task,
 $root = Join-Path $payload 'Bin'
 Get-ChildItem -LiteralPath $root -File | Where-Object { $_.Name -ne 'D6Studio.ini' } |
   Sort-Object Name | ForEach-Object { Add-One $_.Name 'Bin' '{app}\Bin' '' 'Bin\' }
+
+# the help: Delphi 6's Help folder
+Get-ChildItem -LiteralPath $help -File | Sort-Object Name |
+  ForEach-Object { Add-One $_.Name 'Help' '{app}\Help' '' 'Help\' }
 
 # the experts and the components: each on its Components page
 foreach ($f in 'AiHarness.bpl') { Add-One $f 'Projects\Bpl' '{app}\Projects\Bpl' 'aiharness' 'Projects\Bpl\' }
