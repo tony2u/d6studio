@@ -2,7 +2,7 @@
 
 @topic form_designer
 @title Form designer
-@keywords Form Designer; Form Designer, page bar; designer commands; Hide Non-Visual Components command; Lock Controls command; design-time windows
+@keywords Form Designer; Form Designer, page bar; palette bar; Component palette, palette bar; designer commands; Hide Non-Visual Components command; Lock Controls command; design-time windows
 @see designer_zoom; snap_lines; form_positioner; object_inspector; components_view; env_designer
 @link page_bar_zoom Page bar and zoom
 @f1 TDesignSurface
@@ -11,7 +11,7 @@ In D6 Studio a form is designed in a page of the main window: open a unit that h
 
 # Putting components on the form
 
-Pick a component in the [[components_view]] and press Enter, double-click it or drag it onto the form. Enter and a double click put it into the selected container; a drag puts it where you release the mouse. Non-visual components appear on the form as small tiles with their icon, which you can move like controls.
+Pick a component in the [[components_view]] and press Enter, double-click it or drag it onto the form, or use the palette bar above the form (below). Enter and a double click put it into the selected container; a drag puts it where you release the mouse. Non-visual components appear on the form as small tiles with their icon, which you can move like controls.
 
 # Selecting
 
@@ -68,6 +68,29 @@ The bar at the top of the design view holds, after the zoom buttons and *Undo* /
 | The ten alignments | Align left edges, horizontal centers, center horizontally in window, space equally horizontally, right edges; tops, vertical centers, center vertically in window, space equally vertically, bottoms. |
 
 There is no Alignment Palette: the alignments are on this bar, and *Edit|Form Designer|Align...* opens the Alignment dialog box.
+
+# The palette bar
+
+A second bar under the page bar, shown only in the design view, holds the components of one category, as Delphi 6's Component palette does.
+
+- The category's name at its left, in bold with an arrow after it as in the [[components_view]], opens the list of the categories: *Favourites* while you have favourites (see [[components_view]]), then the palette pages in their order. *Tools|Environment Options|Palette* arranges and hides them. The category you choose stays for every form and the next start.
+- Drag a component's button onto the form to drop the component where you release the mouse.
+- Click a button to choose its component; its button stays pressed. Then click on the form to place it there. Hold Shift while you click on the form to place several; click the pressed button again to choose none.
+- Double-click a button to put the component into the selected container.
+- When the buttons do not fit, the arrows at the right end scroll them, and so does the mouse wheel over the bar. Point at a button for the component's name.
+
+The components you add from the bar count as used in the Components view: they are bold there and sorted by its *Last Used First* and *Most Used First* orders.
+
+Right-click the bar for its menu:
+
+| Command | Description |
+|---|---|
+| Add to Form | Puts the component you right-clicked into the selected container. |
+| Add to Favourites | Adds that component to the Favourites category, or takes it out of it. |
+| Category | Shows another category; the one shown is checked. |
+| Hide Palette Bar | Hides the bar. Check *Show palette bar* on the Designer page of Environment Options to show it again. |
+| Configure Palette... | Opens the Palette page of Environment Options, which arranges the categories and their components. |
+| Properties | Opens the Designer page of Environment Options. |
 
 # Moving and sizing
 
@@ -1225,6 +1248,7 @@ Use the Designer page of Environment Options to set the form designer's grid, sn
 | Positioner snap lines | A form dragged in the form positioner snaps to the monitor's edges and centre. Available only while *Show form positioner* is on. On by default. |
 | Show non-visual components | Shows the tiles of the non-visual components on the forms. Hide Non-Visual Components on the designer's page bar switches it. |
 | New controls: ParentBackground off | A control you add to a form - from the Components view, by a drop, a component editor or an expert - gets its *ParentBackground* property set to False, if it has one. Under themes it then paints its own *Color* instead of its parent's background. Pasted components and forms that are opened keep their value. On by default. |
+| Show palette bar | Shows the palette bar, the bar of a category's components above the form being designed (see [[form_designer]]). *Hide Palette Bar* in the bar's menu turns it off. On by default. |
 
 # Module creation options
 

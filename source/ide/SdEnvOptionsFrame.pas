@@ -57,7 +57,6 @@ type
     cbFixedFontSize: TComboBox;
     lblZoomKey: TLabel;
     cbZoomKey: TComboBox;
-    cbTitleBarDesktops: TCheckBox;
     tsDesigner: TTabSheet;
     FormDesigner: TGroupBox;
     cbShowComponentCaptions: TCheckBox;
@@ -67,6 +66,7 @@ type
     cbPositionerSnap: TCheckBox;
     cbShowNonVisualComponents: TCheckBox;
     cbNoParentBackground: TCheckBox;
+    cbShowPaletteBar: TCheckBox;
     GridOptions: TGroupBox;
     lbGridSizeX: TLabel;
     lbGridSizeY: TLabel;
@@ -429,7 +429,6 @@ begin
   ecRepositoryDir.Text := E.RepositoryDir;
   cbCheckUpdates.Checked := E.CheckForUpdates;
   cbReleaseNotes.Checked := E.ShowReleaseNotes;
-  cbTitleBarDesktops.Checked := E.TitleBarDesktops;
   { Designer }
   cbDisplayGrid.Checked := DesignEnv.ShowGrid;
   cbSnapToGrid.Checked := DesignEnv.SnapToGrid;
@@ -453,6 +452,7 @@ begin
   cbPositionerSnap.Checked := DesignEnv.PositionerSnap;
   SubOptionsClick(nil);
   cbNoParentBackground.Checked := DesignEnv.NoParentBackground;
+  cbShowPaletteBar.Checked := DesignEnv.ShowPaletteBar;
   cbDFMsAsText.Checked := E.NewFormsAsText;
   cbAutoCreateForms.Checked := E.AutoCreateForms;
   { Object Inspector }
@@ -559,7 +559,6 @@ begin
   E.RepositoryDir := Trim(ecRepositoryDir.Text);
   E.CheckForUpdates := cbCheckUpdates.Checked;
   E.ShowReleaseNotes := cbReleaseNotes.Checked;
-  E.TitleBarDesktops := cbTitleBarDesktops.Checked;
   DesignEnv.ShowGrid := cbDisplayGrid.Checked;
   DesignEnv.SnapToGrid := cbSnapToGrid.Checked;
   DesignEnv.GridX := StrToIntDef(ecGridSizeX.Text, 8);
@@ -581,6 +580,7 @@ begin
   DesignEnv.ShowPositioner := cbShowFormPositioner.Checked;
   DesignEnv.PositionerSnap := cbPositionerSnap.Checked;
   DesignEnv.NoParentBackground := cbNoParentBackground.Checked;
+  DesignEnv.ShowPaletteBar := cbShowPaletteBar.Checked;
   E.NewFormsAsText := cbDFMsAsText.Checked;
   E.AutoCreateForms := cbAutoCreateForms.Checked;
   E.OIShowInstanceList := cbShowInstanceList.Checked;

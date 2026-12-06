@@ -50,7 +50,7 @@ D6 Studio keeps what your hands know from Delphi 6's IDE: its menus, its default
 - File tabs that you can reorder, with a close box and a mark for modified files; Back and Forward remember every jump; the Tabs menu. See [[file_area|File area]].
 - A page bar above every page and one way to zoom every view. See [[page_bar_zoom|Page bar and zoom]].
 - IDE Insight (Ctrl+.) finds commands, files, options and their settings, components and desktops. See [[ide_insight|IDE Insight]].
-- The Components view in place of the component palette. See [[components_view|Components view]].
+- The Components view in place of the component palette, and a palette bar above the form being designed. See [[components_view|Components view]] and [[form_designer|Form designer]].
 - Search results in a view of their own, and Replace in Files. See [[search_results|Search Results]] and [[find_in_files|Find in Files]].
 - The Browser works without a compile. See [[browser|Browser]].
 - Resources of the project in the IDE: bitmaps, icons, cursors, string tables, version information, the manifest. See [[resources|Resources]].
@@ -337,7 +337,7 @@ Under the menu bar one tool bar holds the buttons of Delphi 6's Standard, View, 
 | Customize | Opens the Customize dialog box: drag commands onto the tool bar and buttons off it. See [[customize_toolbars]]. |
 | Reset | Gives the tool bar its first buttons again, after a question. |
 
-At the right end of the row is the **Desktops** button: a click opens the [[desktops_dialog|Desktops dialog box]], its arrow lists the saved desktops and the desktop commands. With **Show desktops on the title bar** checked on the Preferences page, a box on the title bar takes its place. See [[desktops]].
+The desktops are on the title bar, in a box left of the Minimize button. See [[desktops]].
 
 # The status bar
 From left to right: the line and column of the cursor; Modified; Insert or Overwrite; the number of errors Error Insight found in the file shown - click it for the Error List; the encoding of the file; the zoom of the page shown when it is not 100 %; and the status text. While the status text has nothing to say, it reminds you of [[ide_insight|IDE Insight]].
@@ -378,14 +378,13 @@ Note: The dialog box has no page for choosing tool bars: D6 Studio has one tool 
 
 @topic desktops
 @title Desktops
-@keywords desktops; desktops, saving; desktops, debug desktop; Desktops button; title bar, desktops box
+@keywords desktops; desktops, saving; desktops, debug desktop; title bar, desktops box
 @see desktops_dialog; desktop_save_dialog; desktop_delete_dialog; docking; main_window
 
 A desktop is an arrangement of the views - docked, auto-hidden and floating - saved under a name. Load a desktop to arrange the views that way; the debug desktop is shown while the debugger runs and the arrangement before it comes back when the debugger stops.
 
 # Where the desktops are
-- **The Desktops button** at the right end of the tool bar row opens the [[desktops_dialog|Desktops dialog box]]. Its arrow lists the saved desktops, the one shown checked; choose one to load it. Below them are the commands Desktops, Save Desktop, Delete, Set Debug Desktop and Reset Layout.
-- **The title bar.** Check **Show desktops on the title bar** on the [[env_preferences|Preferences]] page of the Environment Options dialog box (off by default) to have a box on the main window's title bar, left of its Minimize button, in place of the Desktops button. It shows the desktop on screen, or (none); a click drops down the same menu as the button's arrow.
+- **The title bar.** A box on the main window's title bar, left of its Minimize button, shows the desktop on screen, or (none). A click drops down its menu: the saved desktops, the one shown checked - choose one to load it -, then the commands Desktops (the [[desktops_dialog|Desktops dialog box]]), Save Desktop, Delete, Set Debug Desktop and Reset Layout. The box goes while the title bar has no room for it beside the window's title. The box looks and works like the window's Minimize and Maximize buttons: it is as tall as they are, the title bar shows through it, it is shaded while the pointer rests on it and while it is pressed, and its menu opens when the mouse button is released over it.
 - **View|Desktops** has the same commands.
 
 # The commands
@@ -415,7 +414,7 @@ D6 Studio comes with two desktops of its own. **Default Layout** is the default 
 @see desktops; docking
 @f1 TDesktopsDlg
 
-Use the Desktops dialog box to load, save, update, rename and delete desktops and to choose the debug desktop. To open it, click the Desktops button, or choose View|Desktops|Desktops.
+Use the Desktops dialog box to load, save, update, rename and delete desktops and to choose the debug desktop. To open it, choose Desktops from the title bar's desktops box, or View|Desktops|Desktops.
 
 **Saved desktops** lists every desktop. The one on screen is bold and marked (shown), the debug desktop (debug); the one on screen is chosen when the dialog box opens. The line under the list says what is on screen. The commands beside the list act on the desktop chosen:
 
@@ -440,7 +439,7 @@ Use the Desktops dialog box to load, save, update, rename and delete desktops an
 @see desktops; desktops_dialog; desktop_delete_dialog
 @f1 TDesktopDlg
 
-One small dialog box serves two commands of the desktops: it names the desktop to save, or chooses the desktop for debugging. Both commands are on the arrow of the Desktops button, on the title bar's desktop box and in View|Desktops.
+One small dialog box serves two commands of the desktops: it names the desktop to save, or chooses the desktop for debugging. Both commands are on the title bar's desktops box and in View|Desktops.
 
 # Saving a desktop
 Choose Save Desktop to keep the arrangement of the views on screen under a name. The dialog box is titled Save Desktop.
@@ -467,7 +466,7 @@ OK makes the choice. When the debugger stops, the arrangement from before it com
 @see desktops; desktops_dialog; desktop_save_dialog
 @f1 TDesktopDeleteDlg
 
-Choose Delete from the arrow of the Desktops button, from the title bar's desktop box or from View|Desktops to remove saved desktops. The command does nothing while no desktop is saved.
+Choose Delete from the title bar's desktops box or from View|Desktops to remove saved desktops. The command does nothing while no desktop is saved.
 
 The dialog box lists the saved desktops in alphabetical order, the first one selected. Select every desktop to remove: click one, Ctrl+click to add or take away another, Shift+click to take a range.
 
@@ -500,7 +499,7 @@ Note: With **Auto drag docking** unchecked on the [[env_preferences|Preferences]
 A floating group stays above the main window, has no task bar button and is minimized with it. The first time a view floats - one that floats by default, a package's editor, an expert's window, or a docked view you choose Floating for - its window opens centred on the main window; after that it opens where you left it. Drag its caption to move it; drop it on a guide's button to dock it. Double-click its caption to dock it back where it was. Floating windows, the packages' design windows among them, are listed in the Tabs menu.
 
 # Auto hide
-Click the pin on a group's caption to hide the group at the edge of its area: its views become tabs on a strip there. Click a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag its inner edge to make it wider or taller. Click the pin again to dock it. A compile that fails slides Messages out; a stop of the debugger slides its view out.
+Click the pin on a group's caption to hide the group at the edge of its area: its views become tabs on a strip there, a small gap between one hidden group's tabs and the next. Click a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag its inner edge to make it wider or taller. Click the pin again to dock it. A compile that fails slides Messages out; a stop of the debugger slides its view out.
 
 # The docking commands
 Right-click a view's caption or tab: its menu ends with the dock's commands. On the caption they act on the whole group, on a tab on that view.
@@ -569,7 +568,7 @@ You can make the dialog box larger by dragging its edges; the list grows with it
 @see file_area; code_editor; form_designer
 @link env_preferences Preferences page
 
-Every page of the file area has a bar at its top, the page bar, which holds what the view shown needs: first the zoom buttons, then Undo and Redo on the code and the design view, then the view's own - the navigation boxes over Pascal code, the designer's commands, the Diagram tab's buttons, the History tab's bar or a resource editor's commands. The page bar is shown while it holds something.
+Every page of the file area has a bar at its top, the page bar, which holds what the view shown needs: first the zoom buttons, then Undo and Redo on the code and the design view, then the view's own - the navigation boxes over Pascal code, the designer's commands, the Diagram tab's buttons, the History tab's bar or a resource editor's commands. The page bar is shown while it holds something. Under it the design view has a second bar, the palette bar, with the components of a category to put on the form (see [[form_designer|Form designer]]).
 
 # Zoom
 The code editor, the form designer, the Diagram tab, the Markdown preview, and the image, text and hex editors of resources zoom one way:

@@ -153,7 +153,9 @@ type
     { the image editor: the drawing tool's options - width, shape style, selection -, and in their menu the widths 1 - 8
       pixels, a shape outlined, outlined and filled, filled, a selection opaque, transparent }
     iiDrawWidth, iiWidth1, iiWidth2, iiWidth3, iiWidth4, iiWidth5, iiWidth6, iiWidth7, iiWidth8, iiShapeOutlined,
-    iiShapeOutlinedFilled, iiShapeFilled, iiSelOpaque, iiSelTransparent);
+    iiShapeOutlinedFilled, iiShapeFilled, iiSelOpaque, iiSelTransparent,
+    { the desktops' menu: Save Desktop, Delete (a desktop) }
+    iiDesktopSave, iiDesktopDelete);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the

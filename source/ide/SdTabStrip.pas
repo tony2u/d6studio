@@ -82,6 +82,9 @@ type
     function TabImages: TCustomImageList; virtual;
     { a tab's title colour: clNone (the default) the state's }
     function TabTextColor(Index: Integer): TColor; virtual;
+    { a gap (GroupGap) before tab Index along the strip: a group of tabs begins there - the dock's edge strip of its
+      unpinned groups; False (the default) }
+    function TabGapBefore(Index: Integer): Boolean; virtual;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -203,6 +206,7 @@ uses
 const
   TabPad = 8;            // between the title and the ends of its tab
   MinTab = 32;            // a tab is cut down to this when the strip is too short
+  GroupGap = 8;           // before a tab that begins a group (TabGapBefore)
 
 function TabReorderStep(X, Dir, Lo, Hi: Integer; HasPrev, HasNext: Boolean): Integer;
 begin
@@ -310,6 +314,11 @@ begin
   Result := clNone;
 end;
 
+function TSdTabStrip.TabGapBefore(Index: Integer): Boolean;
+begin
+  Result := False;
+end;
+
 procedure TSdTabStrip.SetImages(Value: TCustomImageList);
 begin
   if Value = FImages then Exit;
@@ -361,15 +370,20 @@ end;
 { the tabs as long as their titles, all cut down alike when the strip is too short (the titles
   then end in an ellipsis); measured on the screen, so that it works before the strip has a
   window. A tab fills the strip across. AtEnd: the first tab where the room left over ends }
+{ the tabs side by side from the strip's start (its end with AtEnd), a GroupGap before each that begins a group; cut
+  down alike, to MinTab at least, when they do not fit }
 procedure TSdTabStrip.Arrange;
 var
-  I, X, Total, Avail, Len, Used: Integer;
+  I, X, Total, Avail, Len, Used, Gaps: Integer;
   W: array of Integer;
   DC: HDC;
   Old: HGDIOBJ;
 begin
   SetLength(FRects, FTabs.Count);
   SetLength(W, FTabs.Count);
+  Gaps := 0;
+  for I := 1 to FTabs.Count - 1 do
+    if TabGapBefore(I) then Inc(Gaps, GroupGap);
   Total := 0;
   DC := GetDC(0);
   Old := SelectObject(DC, UIFont.Handle);
@@ -384,7 +398,7 @@ begin
     ReleaseDC(0, DC);
   end;
   if Vertical then Len := Height else Len := Width;
-  Avail := Len;
+  Avail := Len - Gaps;
   if (Total > Avail) and (Total > 0) then
     for I := 0 to FTabs.Count - 1 do
     begin
@@ -394,12 +408,13 @@ begin
   X := 0;
   if FAtEnd then
   begin
-    Used := 0;
+    Used := Gaps;
     for I := 0 to FTabs.Count - 1 do Inc(Used, W[I]);
     if Used < Len then X := Len - Used;
   end;
   for I := 0 to FTabs.Count - 1 do
   begin
+    if (I > 0) and TabGapBefore(I) then Inc(X, GroupGap);
     if Vertical then FRects[I] := Rect(0, X, Width, X + W[I])
     else FRects[I] := Rect(X, 0, X + W[I], Height);
     Inc(X, W[I]);

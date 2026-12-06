@@ -29,6 +29,8 @@ type
   { glyphs of the Object Inspector's value buttons }
   TUIGlyph = (ugDropArrow,      // the open tree item's chevron (UIDrawTreeGlyph): value list button
               ugEllipsis);      // three 2 x 2 dots, 2 px apart: dialog button
+  { where a scroll arrow points (UIDrawArrow) }
+  TUIArrowDir = (uaLeft, uaUp, uaRight, uaDown);
 
 var
   UIFont: TFont;          // UI text
@@ -205,8 +207,9 @@ function UIWorkAreaAt(const P: TPoint): TRect;
 function UICentredOn(Wnd: HWND; W, H: Integer; Offset: Integer = 0): TRect;
 { the drop-down list of Box as wide as its widest item (text in the box's font, ItemExtra more for
   what an owner-drawn row shows besides it, and the list's scroll bar), never narrower than the box
-  nor wider than its monitor's work area: from the box's OnDropDown, when its items are known }
-procedure UIFitDropDown(Box: TCustomComboBox; ItemExtra: Integer = 0);
+  nor wider than its monitor's work area: from the box's OnDropDown, when its items are known; Style: the
+  font's style the widest row may be drawn in }
+procedure UIFitDropDown(Box: TCustomComboBox; ItemExtra: Integer = 0; Style: TFontStyles = []);
 { some monitor's work area shows enough of the top Height pixels of a window at R - its caption -
   to take it with the mouse: 32 px of them, their whole height }
 function UICaptionOnScreen(const R: TRect; Height: Integer): Boolean;
@@ -299,6 +302,44 @@ type
 
 { Control's hook of the class AClass (or of one derived from it); nil when it has none }
 function UIFindHook(Control: TWinControl; AClass: TUIWindowHookClass): TUIWindowHook;
+
+{ --- a drop-down list drawn as a header's text -----------------------------------------------------
+  TUIHeaderCombo hooks a combo box (csDropDownList) and paints its closed box as the text of what it lies on:
+  bold on its parent's ground, underlined under the pointer or while its list is open, the open tree item's
+  chevron after it, without the combo box's frame and button; through a bitmap, in one piece. Its list is the
+  combo box's own (it scrolls with the wheel, which a menu taller than the screen does not), owner-drawn: the
+  rows 6 px in, the Current one in bold, the list as wide as its longest name in bold and as many rows high as fit
+  between the box and its monitor's work area's bottom: it opens below the box. The hook makes the box
+  csOwnerDrawFixed, its rows the UI text's height and 3 px; the box's OnDropDown, OnCloseUp and OnSelect stay
+  its owner's. }
+type
+  TUIHeaderCombo = class(TUIWindowHook)
+  private
+    FText: string;
+    FTextColor: TColor;
+    FCurrent: string;
+    FHot: Boolean;
+    function Box: TCustomComboBox;
+    function ShownText: string;
+    procedure SetHot(Value: Boolean);
+    procedure SetText(const Value: string);
+    procedure SetTextColor(Value: TColor);
+    procedure PaintBox(DC: HDC);
+    procedure DrawRow(const Item: TDrawItemStruct);
+    procedure FitRows;
+  protected
+    procedure Hook(var Message: TMessage); override;
+  public
+    constructor Create(ABox: TCustomComboBox); reintroduce;
+    { the box's width that shows the longest of Texts whole, in bold with the chevron after it }
+    function TextWidth(Texts: TStrings): Integer;
+    { the closed box's text; '': the item chosen }
+    property Text: string read FText write SetText;
+    { its colour (clWindowText) }
+    property TextColor: TColor read FTextColor write SetTextColor;
+    { the item drawn in bold in the list: the one shown }
+    property Current: string read FCurrent write FCurrent;
+  end;
 
 { --- base classes of D6 Studio's own controls ---------------------------------------------------
   TSdControl: a control that paints itself. Windows never erases it: Paint and
@@ -406,6 +447,9 @@ procedure UIEmptyPhoto(Container: TWinControl; const PictureName: string);
 procedure UIDrawToolSeparator(DC: HDC; const R: TRect; Back: TColor);
 { the grey of the menus' and the tool bars' separators on Back }
 function UISeparatorColor(Back: TColor): TColor;
+{ a strip's scroll arrow: a solid triangle in Color pointing Dir, centred on (CX, CY), D (at least 2) half its
+  base - the Components view's letter bar, the designer's palette bar }
+procedure UIDrawArrow(C: TCanvas; CX, CY, D: Integer; Dir: TUIArrowDir; Color: TColor);
 
 { --- drawing primitives --------------------------------------------------------------------- }
 
@@ -452,6 +496,10 @@ procedure UIBufferFree(var B: TUIBuffer);
 { a 32-bit DIB section, top-down (the first row first), Width x Height; Bits: its pixels row after
   row, a Cardinal $AARRGGBB each. 0 (Bits nil) when it cannot be made; the caller deletes it }
 function UICreateDib32(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
+{ a layered window's whole picture: W x H px of DC's 32-bit bitmap, premultiplied, its top left at
+  X, Y on the screen (UpdateLayeredWindow, ULW_ALPHA: it places and sizes the window too); False
+  when Windows refuses it }
+function UIUpdateLayered(Wnd: HWND; DC: HDC; X, Y, W, H: Integer): Boolean;
 { W x H px of the 32-bit bitmap Bmp, premultiplied, from SrcX, SrcY laid on DC at X, Y with its
   transparency, at Opacity per cent (AlphaBlend) }
 procedure UIAlphaDraw(DC: HDC; Bmp: HBITMAP; X, Y, W, H, SrcX, SrcY, Opacity: Integer);
@@ -579,6 +627,12 @@ procedure UIOwnerDrawMenus(Owner: TComponent);
 { S as a menu item's caption, its "&" shown and no access key (a file's, a category's name) }
 function UINoAccel(const S: string): string;
 procedure UIModernToolBar(Bar: TToolBar);
+{ Bar's buttons, while they show their icons alone, an even number of pixels wider and higher than an icon:
+  comctl32 puts half the spare pixels, rounded down, before the image, so an odd spare (its default padding
+  makes 23 x 22 of a 16 px icon) leaves the icon 1 px left of or above the button's centre - one more pixel
+  where the spare is odd (24 x 22). UIModernToolBar does it, so does a view bar whose captions are turned off;
+  the page bar makes its row high enough for it (TSdPageBar.Arrange) }
+procedure UIEvenToolButtons(Bar: TToolBar);
 { the height comctl32 gives Bar's buttons (TB_GETBUTTONSIZE; Bar's window is made for it): above
   ButtonHeight when they need more - their captions beside a drop-down arrow (comctl32 6: 30 px for
   22), an image or a font higher than it }
@@ -2736,13 +2790,14 @@ end;
 type
   TComboAccess = class(TCustomComboBox);
 
-procedure UIFitDropDown(Box: TCustomComboBox; ItemExtra: Integer);
+procedure UIFitDropDown(Box: TCustomComboBox; ItemExtra: Integer; Style: TFontStyles);
 var
   I, W, Item, Most: Integer;
   Area: TRect;
 begin
   W := Box.Width;
   Box.Canvas.Font := TComboAccess(Box).Font;
+  Box.Canvas.Font.Style := Style;
   { the row's text 2 px in, as the list draws it, and as much after it; the scroll bar }
   ItemExtra := ItemExtra + 4 + GetSystemMetrics(SM_CXVSCROLL);
   for I := 0 to Box.Items.Count - 1 do
@@ -2754,6 +2809,228 @@ begin
   Most := Area.Right - Area.Left;
   if W > Most then W := Most;
   Box.Perform(CB_SETDROPPEDWIDTH, W, 0);
+end;
+
+{ --- TUIHeaderCombo }
+
+const
+  HeaderRowIndent = 6;                 // a row's text from the list's left edge, and as much after it
+  HeaderGlyphGap = 3;                  // the chevron after the text
+
+constructor TUIHeaderCombo.Create(ABox: TCustomComboBox);
+begin
+  inherited Create(ABox, True);
+  FTextColor := clWindowText;
+  TComboAccess(ABox).Style := csOwnerDrawFixed;
+  TComboAccess(ABox).ItemHeight := UITextHeight + 3;
+end;
+
+function TUIHeaderCombo.Box: TCustomComboBox;
+begin
+  Result := TCustomComboBox(FControl);
+end;
+
+function TUIHeaderCombo.ShownText: string;
+begin
+  if FText <> '' then Result := FText
+  else if (Box.ItemIndex >= 0) and (Box.ItemIndex < Box.Items.Count) then Result := Box.Items[Box.ItemIndex]
+  else Result := '';
+end;
+
+function TUIHeaderCombo.TextWidth(Texts: TStrings): Integer;
+var
+  DC: HDC;
+  F: TFont;
+  Old: HFONT;
+  I, W: Integer;
+begin
+  Result := 0;
+  F := TFont.Create;
+  DC := GetDC(0);
+  try
+    F.Assign(TComboAccess(Box).Font);
+    F.Style := [fsBold];
+    Old := SelectObject(DC, F.Handle);
+    for I := 0 to Texts.Count - 1 do
+    begin
+      W := UITextWidth(DC, Texts[I]);
+      if W > Result then Result := W;
+    end;
+    Inc(Result, HeaderGlyphGap + UITreeGlyphSize(DC) + 1);
+    SelectObject(DC, Old);
+  finally
+    ReleaseDC(0, DC);
+    F.Free;
+  end;
+end;
+
+procedure TUIHeaderCombo.SetHot(Value: Boolean);
+begin
+  if FHot = Value then Exit;
+  FHot := Value;
+  Box.Invalidate;
+end;
+
+procedure TUIHeaderCombo.SetText(const Value: string);
+begin
+  if FText = Value then Exit;
+  FText := Value;
+  Box.Invalidate;
+end;
+
+procedure TUIHeaderCombo.SetTextColor(Value: TColor);
+begin
+  if FTextColor = Value then Exit;
+  FTextColor := Value;
+  Box.Invalidate;
+end;
+
+{ the closed box: the text in bold on the parent's ground, as much of it as leaves room for the chevron, the
+  chevron right after it }
+procedure TUIHeaderCombo.PaintBox(DC: HDC);
+var
+  R, T: TRect;
+  B: TUIBuffer;
+  F: TFont;
+  S: string;
+  G, W: Integer;
+  Ground: TColor;
+begin
+  Windows.GetClientRect(Box.Handle, R);
+  if UIBufferBegin(DC, R, B) then DC := B.MemDC else Exit;
+  F := TFont.Create;
+  try
+    if Box.Parent <> nil then Ground := TWinControlAccess(Box.Parent).Color else Ground := clBtnFace;
+    UIFill(DC, R, Ground);
+    F.Assign(TComboAccess(Box).Font);
+    F.Color := FTextColor;
+    if FHot or Box.DroppedDown then F.Style := [fsBold, fsUnderline] else F.Style := [fsBold];
+    SelectObject(DC, F.Handle);
+    SetBkMode(DC, TRANSPARENT);
+    Windows.SetTextColor(DC, ColorToRGB(F.Color));
+    S := ShownText;
+    G := UITreeGlyphSize(DC);
+    W := UITextWidth(DC, S);
+    if W > R.Right - R.Left - G - HeaderGlyphGap - 1 then W := R.Right - R.Left - G - HeaderGlyphGap - 1;
+    if W < 0 then W := 0;
+    T := R;
+    T.Right := T.Left + W;
+    DrawText(DC, PChar(S), -1, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS);
+    T.Left := T.Right + HeaderGlyphGap;
+    T.Right := T.Left + G;
+    T.Top := (R.Top + R.Bottom - G) div 2;
+    T.Bottom := T.Top + G;
+    UIDrawTreeGlyph(DC, T, True, FHot);
+    UIBufferCopy(B);
+  finally
+    SelectObject(B.MemDC, GetStockObject(SYSTEM_FONT));
+    UIBufferFree(B);
+    F.Free;
+  end;
+end;
+
+{ a row of the list: the name 6 px in, the Current one in bold }
+procedure TUIHeaderCombo.DrawRow(const Item: TDrawItemStruct);
+var
+  C: TCanvas;
+  R: TRect;
+  S: string;
+begin
+  C := Box.Canvas;
+  C.Handle := Item.hDC;
+  try
+    C.Font := TComboAccess(Box).Font;
+    if Integer(Item.itemID) < Box.Items.Count then S := Box.Items[Item.itemID] else S := '';
+    if (S <> '') and SameText(S, FCurrent) then C.Font.Style := [fsBold];
+    if Item.itemState and ODS_SELECTED <> 0 then
+    begin
+      C.Brush.Color := clHighlight;
+      C.Font.Color := clHighlightText;
+    end
+    else
+    begin
+      C.Brush.Color := clWindow;
+      C.Font.Color := clWindowText;
+    end;
+    R := Item.rcItem;
+    C.FillRect(R);
+    Inc(R.Left, HeaderRowIndent);
+    DrawText(C.Handle, PChar(S), -1, R, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS);
+  finally
+    C.Handle := 0;
+  end;
+end;
+
+{ the list's rows: as many as fit on the box's monitor below the box, so that it opens there (Windows opens a list
+  above that does not fit below); the VCL sizes the list by DropDownCount after CBN_DROPDOWN }
+procedure TUIHeaderCombo.FitRows;
+var
+  R, Area: TRect;
+  Room: Integer;
+begin
+  GetWindowRect(Box.Handle, R);
+  Area := UIWorkArea(Box.Handle);
+  Room := (Area.Bottom - R.Bottom - 2) div TComboAccess(Box).ItemHeight;
+  if Room < 1 then Room := 1;
+  TComboAccess(Box).DropDownCount := Room;
+end;
+
+procedure TUIHeaderCombo.Hook(var Message: TMessage);
+var
+  PS: TPaintStruct;
+  DC: HDC;
+  Item: PDrawItemStruct;
+begin
+  case Message.Msg of
+    WM_ERASEBKGND:
+      begin
+        Message.Result := 1;
+        Exit;
+      end;
+    WM_PAINT, WM_PRINTCLIENT:
+      begin
+        if Message.WParam <> 0 then
+          PaintBox(HDC(Message.WParam))
+        else
+        begin
+          DC := BeginPaint(FControl.Handle, PS);
+          try
+            PaintBox(DC);
+          finally
+            EndPaint(FControl.Handle, PS);
+          end;
+        end;
+        Message.Result := 0;
+        Exit;
+      end;
+    CN_DRAWITEM:
+      begin
+        { Windows draws the closed box's item when the choice changes: it is painted as the header }
+        Item := TWMDrawItem(Message).DrawItemStruct;
+        if Item.itemState and ODS_COMBOBOXEDIT <> 0 then PaintBox(Item.hDC)
+        else if Integer(Item.itemID) >= 0 then DrawRow(Item^);
+        Message.Result := 1;
+        Exit;
+      end;
+    CN_COMMAND:
+      case TWMCommand(Message).NotifyCode of
+        CBN_DROPDOWN:
+          begin
+            SetHot(False);
+            UIFitDropDown(Box, 2 * HeaderRowIndent - 4, [fsBold]);
+            FitRows;
+          end;
+        CBN_CLOSEUP:
+          begin
+            FOldProc(Message);
+            Box.Invalidate;
+            Exit;
+          end;
+      end;
+    CM_MOUSEENTER, CM_MOUSELEAVE:
+      SetHot(Message.Msg = CM_MOUSEENTER);
+  end;
+  FOldProc(Message);
 end;
 
 type
@@ -3470,14 +3747,17 @@ end;
   view is empty: Windows would shift the old picture with the window's origin (the dock moves the
   centre's host down when the file tabs' row appears above it) and show it there until the paint
   that follows puts it back in its corner. The paint redraws the whole container anyway. The
-  container itself only changes its size in the host, and a resize repaints it whole }
+  container itself only changes its size in the host, and a resize repaints it whole. Only a child
+  window: a top-level one (a dialog with a picture panel) moves as a whole, its copied pixels are
+  right, and discarding them would repaint all its controls at every step of a drag }
 procedure TEmptyParentHook.Hook(var Message: TMessage);
 var
   I: Integer;
   C: TControl;
   V: TEmptyView;
 begin
-  if Message.Msg = WM_WINDOWPOSCHANGING then
+  if (Message.Msg = WM_WINDOWPOSCHANGING) and
+    (GetWindowLong(FControl.Handle, GWL_STYLE) and WS_CHILD <> 0) then
     for I := 0 to FControl.ControlCount - 1 do
     begin
       C := FControl.Controls[I];
@@ -3602,6 +3882,20 @@ end;
 function UISeparatorColor(Back: TColor): TColor;
 begin
   Result := UIBlend(clBtnShadow, Back, 60);
+end;
+
+procedure UIDrawArrow(C: TCanvas; CX, CY, D: Integer; Dir: TUIArrowDir; Color: TColor);
+begin
+  if D < 2 then D := 2;
+  C.Brush.Color := Color;
+  C.Brush.Style := bsSolid;
+  C.Pen.Color := Color;
+  case Dir of
+    uaUp: C.Polygon([Point(CX - D, CY + D div 2), Point(CX + D, CY + D div 2), Point(CX, CY - D div 2 - 1)]);
+    uaDown: C.Polygon([Point(CX - D, CY - D div 2), Point(CX + D, CY - D div 2), Point(CX, CY + D div 2 + 1)]);
+    uaLeft: C.Polygon([Point(CX + D div 2, CY - D), Point(CX + D div 2, CY + D), Point(CX - D div 2 - 1, CY)]);
+    uaRight: C.Polygon([Point(CX - D div 2, CY - D), Point(CX - D div 2, CY + D), Point(CX + D div 2 + 1, CY)]);
+  end;
 end;
 
 procedure UIFill(DC: HDC; const R: TRect; Color: TColor);
@@ -3849,6 +4143,29 @@ begin
   Result := CreateDIBSection(0, BI, DIB_RGB_COLORS, P, 0, 0);
   if Result = 0 then P := nil;
   Bits := P;
+end;
+
+function UIUpdateLayered(Wnd: HWND; DC: HDC; X, Y, W, H: Integer): Boolean;
+var
+  ScreenDC: HDC;
+  Blend: TBlendFunction;
+  Dst, Src: TPoint;
+  Size: TSize;
+begin
+  ScreenDC := GetDC(0);
+  try
+    Dst := Point(X, Y);
+    Size.cx := W;
+    Size.cy := H;
+    Src := Point(0, 0);
+    Blend.BlendOp := AC_SRC_OVER;
+    Blend.BlendFlags := 0;
+    Blend.SourceConstantAlpha := 255;
+    Blend.AlphaFormat := AC_SRC_ALPHA;
+    Result := UpdateLayeredWindow(Wnd, ScreenDC, @Dst, @Size, DC, @Src, 0, @Blend, ULW_ALPHA);
+  finally
+    ReleaseDC(0, ScreenDC);
+  end;
 end;
 
 { --- TSdControl, TSdPopupList --- }
@@ -5957,9 +6274,17 @@ begin
   end;
 end;
 
+procedure UIEvenToolButtons(Bar: TToolBar);
+begin
+  if (Bar.Images = nil) or Bar.ShowCaptions then Exit;
+  if Odd(Bar.ButtonWidth - Bar.Images.Width) then Bar.ButtonWidth := Bar.ButtonWidth + 1;
+  if Odd(Bar.ButtonHeight - Bar.Images.Height) then Bar.ButtonHeight := Bar.ButtonHeight + 1;
+end;
+
 procedure UIModernToolBar(Bar: TToolBar);
 begin
   if UIFindHook(Bar, TToolBarLook) = nil then TToolBarLook.Create(Bar, True);
+  UIEvenToolButtons(Bar);
   SyncDisabledImages(Bar);
   if Bar.HandleAllocated then
   begin
@@ -6016,6 +6341,7 @@ begin
       Bar.ButtonWidth := Bar.Images.Width + LoWord(Pad);
       Bar.ButtonHeight := Bar.Images.Height + HiWord(Pad);
     end;
+    UIEvenToolButtons(Bar);
     Bar.Height := Bar.ButtonHeight + 2 + Frame;
   end;
 end;

@@ -62,7 +62,7 @@ var
 implementation
 
 uses
-  SdUI, SdCompBar;
+  SdUI, SdCompBar, SdPaletteEngine;
 
 {$R *.dfm}
 

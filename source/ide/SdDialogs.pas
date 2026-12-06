@@ -41,7 +41,7 @@ unit SdDialogs;
         SdTabOrderDlg
       SdMacroPlayDlg                               Edit | Macros | Play Macro Repeatedly
       SdWindowListDlg, SdDesktopDlg,               View | Window List, Desktops (save, debug, delete)
-        SdDesktopDeleteDlg, SdDesktopsDlg          ... and the Desktops button (all in one)
+        SdDesktopDeleteDlg, SdDesktopsDlg          ... and the title bar's desktops box (all in one)
       SdBuildConfigsDlg                            Project | Configuration Manager
       SdTransferDlg, SdTransEditDlg                Tools | Configure Tools
       SdFindErrorDlg, SdBrowseSymbolDlg            Search | Find Error, Browse Symbol
@@ -166,6 +166,7 @@ const
   ProjOptionsVersionPage = 7;
   { pages of Environment Options that commands open directly: the Object Inspector's Properties,
     Component | Configure Palette - indexes of its sheets in their order (Experts is 8) }
+  EnvOptionsDesignerPage = 1;          { the palette bar's Properties }
   EnvOptionsInspectorPage = 2;
   EnvOptionsPalettePage = 3;
   EnvOptionsExplorerPage = 5;

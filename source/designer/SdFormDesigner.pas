@@ -105,6 +105,7 @@ type
     ShowPositioner: Boolean;          // Show form positioner
     PositionerSnap: Boolean;          // the positioner snaps a dragged form to edges and centre lines
     NoParentBackground: Boolean;      // a component added to a form gets ParentBackground False
+    ShowPaletteBar: Boolean;          // Show palette bar: the design view's bar of a category's components
     Options: TCustomIniFile;
     OnSelectionChanged: TDesignerNotify;
     OnModified: TDesignerNotify;
@@ -1245,6 +1246,7 @@ begin
   ShowPositioner := True;
   PositionerSnap := True;
   NoParentBackground := True;
+  ShowPaletteBar := True;
 end;
 
 { ---------------------------------------------------------------- TSdDesignForm }

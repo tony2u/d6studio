@@ -116,15 +116,12 @@ object ComponentBar: TSdComponentBar
       Hint = 'Choose a category'
       Style = csOwnerDrawFixed
       Anchors = [akLeft, akTop, akRight]
-      DropDownCount = 15
       ItemHeight = 18
       ParentShowHint = False
       ShowHint = True
       TabOrder = 1
       TabStop = False
       OnCloseUp = CategoryBoxCloseUp
-      OnDrawItem = CategoryBoxDrawItem
-      OnDropDown = CategoryBoxDropDown
       OnSelect = CategoryBoxSelect
     end
     object CategoryBar: TToolBar

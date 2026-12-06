@@ -96,6 +96,8 @@ type
     function CodeBar: TWinControl; virtual;        // a bar of the code view's commands (none: nil)
     function MinimapBar: TWinControl; virtual;     // ... of its minimap's, at the bar's right end (none: nil)
     function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
+    { the designer's palette bar: the design view's second bar, under its page bar (none: nil) }
+    function PaletteBar: TWinControl; virtual;
     function SqlBar: TWinControl; virtual;         // a .sql page's: its connection, Run (none: nil)
     { a .sql page's completion: the names of its connection's tables, or of a table's fields after 'table.', from
       Start (the name's first character) - False: none (the default) }
@@ -257,6 +259,8 @@ type
     function FocusControl: TWinControl; virtual;
     function ZoomView: ISdZoomView; virtual;
     procedure ArrangeBar; virtual;
+    { what the view puts on the page's second bar, under the page bar (nil: nothing - the bar hidden) }
+    function SecondBar: TControl; virtual;
     procedure TextReplaced(FromDisk: Boolean); virtual;     // FromDisk: the file was read again
     procedure Renamed; virtual;
     procedure OptionsChanged; virtual;
@@ -296,6 +300,7 @@ type
     FEditor: TSciEdit;
     FViewFrame: TWinControl;         // the views' flat frame: the page bar on top, the view shown under it
     FPageBar: TSdPageBar;            // the page's tool bar (SdPageBar)
+    FSecondBar: TSdPageBar;          // ... a second one under it: the view's SecondBar (the design view's palette bar)
     FCodeArea: TWinControl;          // the code view: the slot
     FSlot: TSciSlot;                 // where the editor is shown
     FViewTabs: TSdTabStrip;          // the tabs of the views (themed tabs, as the dock's)
@@ -710,6 +715,7 @@ type
       reaches the screen) }
     procedure ArrangePageBar;
     property PageBar: TSdPageBar read FPageBar;
+    property SecondBar: TSdPageBar read FSecondBar;
     { the zoom of the view shown: the editors' (one for every editor), the designer's (each form's
       own), the diagram's (each page's own) }
     function ZoomView: ISdZoomView;
@@ -975,6 +981,7 @@ type
     procedure Activate(TakeFocus, Active: Boolean); override;
     function ZoomView: ISdZoomView; override;
     procedure ArrangeBar; override;
+    function SecondBar: TControl; override;
   end;
 
   TDiagramPageView = class(TPageView)
@@ -1195,6 +1202,11 @@ begin
 end;
 
 function TIDEServices.UndoBar: TWinControl;
+begin
+  Result := nil;
+end;
+
+function TIDEServices.PaletteBar: TWinControl;
 begin
   Result := nil;
 end;
@@ -1759,6 +1771,11 @@ begin
   FPageBar.Visible := False;
   FPageBar.Parent := FViewFrame;
   FPageBar.Align := alTop;
+  FSecondBar := TSdPageBar.Create(Self);
+  FSecondBar.Visible := False;
+  FSecondBar.Parent := FViewFrame;
+  FSecondBar.Top := FPageBar.Top + FPageBar.Height;    // under the page bar
+  FSecondBar.Align := alTop;
   DesignPanel.Parent := FViewFrame;
   FCodeArea := TCodeArea.Create(Self);
   FCodeArea.Parent := FViewFrame;
@@ -3481,8 +3498,13 @@ begin
 end;
 
 procedure TEditorPage.ArrangePageBar;
+var
+  Second: TControl;
 begin
-  if IDE <> nil then FViews[FView].ArrangeBar;
+  if IDE = nil then Exit;
+  FViews[FView].ArrangeBar;
+  Second := FViews[FView].SecondBar;
+  FSecondBar.Arrange([Second], Second);
 end;
 
 { the tabs below the page: those of the views the file has (TPageView.Available), in PageViewTabOrder;
@@ -6069,6 +6091,11 @@ begin
   FPage.FPageBar.Arrange([IDE.ZoomBar], nil);
 end;
 
+function TPageView.SecondBar: TControl;
+begin
+  Result := nil;
+end;
+
 procedure TPageView.TextReplaced(FromDisk: Boolean);
 begin
   if IsShown and not Available then FPage.ShowPageView(pvCode, False);
@@ -6166,6 +6193,12 @@ end;
 procedure TDesignPageView.ArrangeBar;
 begin
   FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.DesignerBar], nil);
+end;
+
+{ the components of a palette category to drop on the form (SdPaletteBar) }
+function TDesignPageView.SecondBar: TControl;
+begin
+  Result := IDE.PaletteBar;
 end;
 
 { the Diagram tab: the unit's classes - in Units mode the units' uses -, made again from the texts

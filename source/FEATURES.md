@@ -47,11 +47,10 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
   area, at the left, top, right or bottom of the file tabs and the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
-- **Desktops on the tool bar or the title bar.** The Desktops button at the right end of the tool bar row opens
-  the Desktops dialog; its arrow lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._,
-  _Delete..._, _Set Debug Desktop..._ and _Reset Layout_, which View ▸Desktops has too. Turn on _Environment Options ▸Preferences ▸Show desktops on the title
-  bar_ to have a box left of the main window's minimize button instead: it shows the current desktop, and a click
-  opens the same menu.
+- **Desktops on the title bar.** A box left of the main window's minimize button shows the current desktop; a
+  click lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._, _Delete..._, _Set Debug
+  Desktop..._ and _Reset Layout_, which View ▸Desktops has too. It looks and works like the window's own minimize
+  and maximize buttons: as tall as they are, the title bar showing through it, their hover and pressed shades.
 - **Default Layout and Debug Layout desktops, ready-made**, as in RAD Studio. _Default Layout_ is the default layout;
   _Debug Layout_ is the debug desktop unless you chose another, so a debug run brings the Call Stack, Watches and
   Local Variables to the left, the Event Log, Breakpoints and Thread Status below the editor and Diagnostic Tools to a
@@ -177,11 +176,10 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Docking inside the editor area.** The guides over the editor dock a view inside the editor
   area, under the file tabs, at the left, top, right or bottom of the page. The page keeps the rest;
   these areas have tabbed groups, splitters and auto hide like the others, and desktops keep them.
-- **Desktops on the tool bar or the title bar.** The Desktops button at the right end of the tool bar row opens
-  the Desktops dialog; its arrow lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._,
-  _Delete..._, _Set Debug Desktop..._ and _Reset Layout_, which View ▸Desktops has too. Turn on _Environment Options ▸Preferences ▸Show desktops on the title
-  bar_ to have a box left of the main window's minimize button instead: it shows the current desktop, and a click
-  opens the same menu.
+- **Desktops on the title bar.** A box left of the main window's minimize button shows the current desktop; a
+  click lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._, _Delete..._, _Set Debug
+  Desktop..._ and _Reset Layout_, which View ▸Desktops has too. It looks and works like the window's own minimize
+  and maximize buttons: as tall as they are, the title bar showing through it, their hover and pressed shades.
 - **Default Layout and Debug Layout desktops, ready-made**, as in RAD Studio. _Default Layout_ is the default layout;
   _Debug Layout_ is the debug desktop unless you chose another, so a debug run brings the Call Stack, Watches and
   Local Variables to the left, the Event Log, Breakpoints and Thread Status below the editor and Diagnostic Tools to a
@@ -622,6 +620,14 @@ Delphi 6 has none of them.
   the ten alignments - edges, centers, center in window, space equally - on the bar at the top of the
   design view, each enabled when it applies to the selection. Delphi 6 has the
   alignments in a separate floating Alignment Palette and the others in its menus only.
+- **The palette bar above the form**: in the design view, under the designer's commands, the category's name that
+  drops the list of the categories, as the Components view's header does - your favourites first, then the
+  palette's pages - and the chosen category's components as buttons. Drag one onto the form, click it and then the
+  form (Shift keeps it for several), or double-click it into the selected container; the arrows at its end and the
+  wheel scroll it. It shares the favourites and the usage of the Components view. Right-click it to add the
+  component or make it a favourite, switch the category, hide the bar or open its options
+  (_Tools ?Environment Options ?Designer ?Show palette bar_, on). Delphi 6's palette is a band of tabs above the
+  whole window, whatever the page shows.
 - **Snap lines** (_Tools ▸Environment Options ▸Designer ▸Snap lines_, on): an edge you drag
   snaps to the edges of the other controls, to the usual spacing beside them and to the margin of
   their container, and a line shows it. A control you move also snaps by its text: its caption's or

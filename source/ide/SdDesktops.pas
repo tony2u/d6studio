@@ -12,19 +12,19 @@ unit SdDesktops;
 { D6 Studio - the desktops for the main window: the arrangement of the dock's views saved under a name ([Desktops],
   [Desktop:<name>]), the current one and the one shown, the debug desktop shown while the debugger runs and the
   arrangement it gives way to, D6 Studio's two desktops (the Default Layout and the Debug Layout) and Reset Layout,
-  the title bar's box of the desktops (SdCaptionBox) and their menu, and View | Desktops' commands. The main form
+  the title bar's box of the desktops (a TSdCaptionButton of SdCaptionBar) and their menu, and View | Desktops' commands. The main form
   (SdMain's TAppBuilder) owns one TSdDesktops. }
 
 interface
 
 uses
-  Classes, Forms, IniFiles, SdCaptionBox;
+  Classes, Forms, IniFiles, SdCaptionBar;
 
 type
   TSdDesktops = class
   private
     FMain: TForm;                  // the main form (TAppBuilder: this unit's interface cannot name it)
-    FBox: TSdCaptionBox;           // the current desktop on the title bar, its menu DesktopsMenu
+    FBox: TSdCaptionButton;        // the current desktop on the title bar, its menu DesktopsMenu
     FDebugShown: Boolean;          // the debug desktop is shown
     FShown: string;                // the saved desktop shown, as the title bar's box says ('': none)
     FBeforeDebug: string;          // ... before the debug desktop was shown, shown again after it
@@ -63,8 +63,6 @@ type
     procedure Names(L: TStringList);
     { View | Desktops | Desktops... and the title bar's box: the dialog of the saved desktops }
     procedure Dialog;
-    { the desktops in one place: the title bar's box or the tool row's Desktops bar }
-    procedure ShowPlace;
     { the menu of the desktops (DesktopsMenu's OnPopup) }
     procedure MenuPopup;
     { an arrangement that is no saved desktop shown (a project's desktop file): the title bar's box and the menu name
@@ -80,7 +78,7 @@ type
 implementation
 
 uses
-  SysUtils, Menus, ActnList, SdMain, SdUI, SdSettings, SdDialogs, SdEnvOptions;
+  SysUtils, Menus, ActnList, SdMain, SdUI, SdSettings, SdDialogs;
 
 const
   DefaultLayoutName = 'Default Layout';
@@ -104,11 +102,12 @@ var
 begin
   App := TAppBuilder(FMain);
   { left of the caption buttons: its menu takes another }
-  FBox := TSdCaptionBox.CreateFor(App);
+  FBox := TSdCaptionButton.CreateFor(App);
   FBox.Menu := App.DesktopsMenu;
+  FBox.DropArrow := True;
+  FBox.MinWidth := 7;
+  FBox.MaxWidth := 16;
   FBox.EmptyText := NoDesktopName;
-  FBox.Hint := 'Desktop: choose a saved desktop';
-  ShowPlace;
   ShowName(Settings.ReadString('Desktops', '.Current', ''));
 end;
 
@@ -248,8 +247,7 @@ begin
   Settings.WriteString('Desktops', '.Layouts', '1');
 end;
 
-{ the title bar's box, and the drop-down of a Desktops button that Customize put on a bar: the saved desktops, the one
-  shown checked (the debug desktop while the debugger runs) - choosing one is the Desktops dialog's Load: shown, and
+{ the title bar's box's menu: the saved desktops, the one shown checked (the debug desktop while the debugger runs) - choosing one is the Desktops dialog's Load: shown, and
   the current desktop from now on -, then View | Desktops' commands }
 procedure TSdDesktops.MenuPopup;
 var
@@ -282,13 +280,6 @@ begin
   App.NewActionItem(App.DesktopsMenu.Items, App.ViewRuntimeDesktopCommand);
   App.DesktopsMenu.Items.Add(NewLine);
   App.NewActionItem(App.DesktopsMenu.Items, App.aResetLayout);
-end;
-
-{ while Preferences' Show desktops on the title bar is on, else the tool row's Desktops bar }
-procedure TSdDesktops.ShowPlace;
-begin
-  FBox.Shown := EnvOptions.TitleBarDesktops;
-  TAppBuilder(FMain).DesktopBar.Visible := not EnvOptions.TitleBarDesktops;
 end;
 
 procedure TSdDesktops.ShowName(const Name: string);

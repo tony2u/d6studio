@@ -12,7 +12,7 @@ object AppBuilder: TAppBuilder
   Font.Style = []
   Menu = MainMenu
   OldCreateOrder = False
-  Position = poScreenCenter
+  Position = poDesigned
   OnCreate = FormCreate
   OnShortCut = FormShortCut
   PixelsPerInch = 96
@@ -182,29 +182,6 @@ object AppBuilder: TAppBuilder
         Left = 492
         Top = 0
         Action = RunStepOverCommand
-      end
-    end
-    object DesktopBar: TToolBar
-      Left = 961
-      Top = 0
-      Width = 38
-      Height = 29
-      Align = alRight
-      AutoSize = True
-      Caption = 'Desktops'
-      EdgeBorders = []
-      Flat = True
-      Images = Icons
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 1
-      Wrapable = False
-      object tbDesktops: TToolButton
-        Left = 0
-        Top = 0
-        Action = aDesktops
-        DropdownMenu = DesktopsMenu
-        Style = tbsDropDown
       end
     end
   end
@@ -12843,6 +12820,30 @@ object AppBuilder: TAppBuilder
       ImageIndex = 247
       OnExecute = ActDesign
     end
+    object aPaletteAdd: TAction
+      Caption = '&Add to Form'
+      Hint = 'Add the component to the form'
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteFavourite: TAction
+      Caption = 'Add to &Favourites'
+      Hint = 'Add the component to the favourites, or take it out of them'
+      ImageIndex = 287
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteHide: TAction
+      Caption = '&Hide Palette Bar'
+      Hint = 
+        'Hide the palette bar (Environment Options | Designer shows it ag' +
+        'ain)'
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteProperties: TAction
+      Caption = 'Properties'
+      Hint = 'The palette bar'#39's options'
+      ImageIndex = 16
+      OnExecute = ActPaletteBar
+    end
     object SearchFindCommand: TAction
       Caption = '&Find...'
       Hint = 'Find'
@@ -14691,7 +14692,6 @@ object AppBuilder: TAppBuilder
       Category = 'View'
       Caption = '&Save Desktop...'
       Hint = 'Save Desktop'
-      ImageIndex = 117
       OnExecute = ActView
     end
     object ViewDeleteDesktopCommand: TAction
@@ -16256,6 +16256,39 @@ object AppBuilder: TAppBuilder
       Action = EditFlipChildrenSelectedCommand
     end
   end
+  object PaletteBarPopup: TPopupMenu
+    Images = Icons
+    OnPopup = PaletteBarPopupPopup
+    Left = 648
+    Top = 384
+    object pbAdd: TMenuItem
+      Action = aPaletteAdd
+    end
+    object pbFavourite: TMenuItem
+      Action = aPaletteFavourite
+    end
+    object pbSep1: TMenuItem
+      Caption = '-'
+    end
+    object pbCategory: TMenuItem
+      Caption = '&Category'
+    end
+    object pbSep2: TMenuItem
+      Caption = '-'
+    end
+    object pbHide: TMenuItem
+      Action = aPaletteHide
+    end
+    object pbSep3: TMenuItem
+      Caption = '-'
+    end
+    object pbConfigure: TMenuItem
+      Action = ComponentPaletteCommand
+    end
+    object pbProperties: TMenuItem
+      Action = aPaletteProperties
+    end
+  end
   object RefactorPopup: TPopupMenu
     Images = Icons
     Left = 168
@@ -16840,7 +16873,7 @@ object AppBuilder: TAppBuilder
   object ViewTabsPopup: TPopupMenu
     Images = Icons
     Left = 408
-    Top = 272
+    Top = 216
     object pmViewTabsLeft: TMenuItem
       Action = aViewTabsLeft
       GroupIndex = 9

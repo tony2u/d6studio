@@ -15,10 +15,13 @@ unit SdPageBar;
   line under it. It holds the zoom bar first when the view zooms, then what the page shows there -
   the navigation boxes over the code, the Diagram tab's buttons, a resource editor's bar: left to
   right, a tool bar separator between two of them; one of them may take the width the others
-  leave. It is shown while it holds something.
+  leave. It is as high as an edit, or as the tallest Constraints.MinHeight of what it holds (the
+  designer's palette bar, on a second bar of the design view). It is shown while it holds something.
 
   The main form's bars (one of each for every page) are lent to the bar of the page shown: the next
-  page's bar takes them when that page is shown, and they go back to no parent when the page goes.
+  page's bar takes them when that page is shown, and they go back to no parent when the page goes -
+  before its window goes (WM_DESTROY): Windows destroys the child windows with it, and a lent bar's
+  windows destroyed so would lose what the VCL keeps when it destroys them itself (a combo box's items).
   A bar of the page's own (a resource editor's) goes with the page. }
 
 interface
@@ -35,6 +38,8 @@ type
     FSepHeight: Integer;          // ... their height: the tallest tool bar's buttons
     FInner: Integer;              // the client area's height (the margins and the line are not)
     function Lent(C: TControl): Boolean;
+    procedure ReleaseLent;
+    procedure WMDestroy(var Message: TWMDestroy); message WM_DESTROY;
     function InnerWidth: Integer;
     procedure Layout;
     procedure CMControlListChange(var Message: TCMControlListChange); message CM_CONTROLLISTCHANGE;
@@ -48,7 +53,8 @@ type
     destructor Destroy; override;
     { the bar shows Items in this order (nil ones left out) and nothing else: what it showed before
       and does not now is hidden (a lent bar stays here, hidden, until a page's bar takes it).
-      Stretch, one of the items, takes the width the others leave. Shown while it shows one }
+      Stretch, one of the items, takes the width the others leave. Shown while it shows one; as high
+      as an edit or the tallest Constraints.MinHeight of them }
     procedure Arrange(const Items: array of TControl; Stretch: TControl);
     { test mode: shown|class@left,top widthxheight;... (client coordinates) }
     function TestText: string;
@@ -60,7 +66,7 @@ function PageBarItemWidth(C: TControl): Integer;
 implementation
 
 uses
-  SysUtils, Graphics, ComCtrls;
+  SysUtils, Graphics, StdCtrls, ComCtrls;
 
 const
   SepWidth = 8;                   // a tool bar separator's (TToolButton, tbsSeparator)
@@ -68,6 +74,46 @@ const
 
 type
   TControlAccess = class(TControl);
+  TComboAccess = class(TCustomComboBox);
+  TEditAccess = class(TCustomEdit);
+
+{ a combo box or an edit H pixels high, the row's height - the same margin above and below it as round the
+  buttons: an owner-drawn box's rows (its closed box takes their height; ItemHeight makes its window again, so only
+  when it differs), a drop-down list's selection field (CB_SETITEMHEIGHT -1, kept until its window is made again:
+  the next arrangement sets it again), an edit's height; 6 px of a combo box are its frame }
+procedure FitBox(C: TControl; H: Integer);
+var
+  Box: TComboAccess;
+begin
+  if C is TCustomComboBox then
+  begin
+    Box := TComboAccess(C);
+    if Box.Style in [csOwnerDrawFixed, csOwnerDrawVariable] then
+    begin
+      if Box.ItemHeight <> H - 6 then Box.ItemHeight := H - 6;
+    end
+    else
+    begin
+      Box.HandleNeeded;
+      if Box.Perform(CB_GETITEMHEIGHT, WPARAM(-1), 0) <> H - 6 then Box.Perform(CB_SETITEMHEIGHT, WPARAM(-1), H - 6);
+    end;
+  end
+  else if C is TCustomEdit then
+  begin
+    if TEditAccess(C).AutoSize then TEditAccess(C).AutoSize := False;
+    if C.Height <> H then C.Height := H;
+  end;
+end;
+
+{ C and the controls it holds directly, those that are boxes: H pixels high (FitBox) }
+procedure FitBoxes(C: TControl; H: Integer);
+var
+  I: Integer;
+begin
+  FitBox(C, H);
+  if C is TWinControl then
+    for I := 0 to TWinControl(C).ControlCount - 1 do FitBox(TWinControl(C).Controls[I], H);
+end;
 
 function PageBarItemWidth(C: TControl): Integer;
 var
@@ -110,8 +156,15 @@ begin
   if HandleAllocated then Result := ClientWidth else Result := Width - 2 * Margin;
 end;
 
-{ the lent bars go back to no parent: they are the main form's, not the page's }
 destructor TSdPageBar.Destroy;
+begin
+  ReleaseLent;
+  FreeAndNil(FItems);
+  inherited Destroy;
+end;
+
+{ the lent bars go back to no parent: they are the main form's, not the page's }
+procedure TSdPageBar.ReleaseLent;
 var
   I: Integer;
   C: TControl;
@@ -125,8 +178,14 @@ begin
       C.Parent := nil;
     end;
   end;
-  FreeAndNil(FItems);
-  inherited Destroy;
+end;
+
+{ the page goes and its window with it: the lent bars leave first, their windows destroyed by the VCL (a window
+  made again only - RecreateWnd - keeps them) }
+procedure TSdPageBar.WMDestroy(var Message: TWMDestroy);
+begin
+  if csDestroying in ComponentState then ReleaseLent;
+  inherited;
 end;
 
 { its children are covered by the bars it holds: no erase under them, no CS_HREDRAW / CS_VREDRAW
@@ -165,14 +224,33 @@ end;
 
 procedure TSdPageBar.Arrange(const Items: array of TControl; Stretch: TControl);
 var
-  I: Integer;
+  I, Need: Integer;
   C: TControl;
   Wanted: TList;
 begin
   Wanted := TList.Create;
   try
+    Need := UIEditHeight;
     for I := Low(Items) to High(Items) do
-      if (Items[I] <> nil) and (Wanted.IndexOf(Items[I]) < 0) then Wanted.Add(Items[I]);
+      if (Items[I] <> nil) and (Wanted.IndexOf(Items[I]) < 0) then
+      begin
+        Wanted.Add(Items[I]);
+        if Items[I].Constraints.MinHeight > Need then Need := Items[I].Constraints.MinHeight;
+      end;
+    { a bar of icons takes the row's height: one pixel more where that leaves an odd spare round its icons, which
+      would put them off the buttons' centre (UIEvenToolButtons) }
+    for I := 0 to Wanted.Count - 1 do
+    begin
+      C := TControl(Wanted[I]);
+      if (C is TToolBar) and (TToolBar(C).Images <> nil) and not TToolBar(C).ShowCaptions and
+        Odd(Need - TToolBar(C).Images.Height) then Inc(Need);
+    end;
+    { only when it differs: a new height aligns the page again }
+    if Need <> FInner then
+    begin
+      FInner := Need;
+      Height := FInner + 2 * Margin + 1;
+    end;
     { what it shows no more: hidden }
     for I := 0 to ControlCount - 1 do
     begin
@@ -201,11 +279,14 @@ begin
         TToolBar(C).AutoSize := False;
         if TToolBar(C).ButtonHeight < FInner then TToolBar(C).ButtonHeight := FInner;
         C.Height := TToolBar(C).ButtonHeight;
+        FitBoxes(C, FInner);
       end
       else
       begin
-        { a strip (a form, a panel) as high as the bar's client area, what it holds in its middle }
+        { a strip (a form, a panel) as high as the bar's client area, what it holds in its middle - its boxes
+          as high as it }
         C.Height := FInner;
+        FitBoxes(C, FInner);
         if C is TWinControl then UICentreChildren(TWinControl(C), FInner);
       end;
       FItems.Add(C);

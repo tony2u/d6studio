@@ -175,7 +175,7 @@ procedure SplitResId(P: PChar; var Ord: Integer; var Name: string);
 implementation
 
 uses
-  ActiveX, SdEncoding, SdUI;
+  ActiveX, SdEncoding, SdUI, SdGdip;
 
 const
   PngSignature = #$89'PNG'#13#10#$1A#10;
@@ -841,84 +841,14 @@ begin
   end;
 end;
 
-{ ---------------------------------------------------------------- PNG (GDI+) }
-
-type
-  TGdiplusStartupInput = record
-    GdiplusVersion: Cardinal;
-    DebugEventCallback: Pointer;
-    SuppressBackgroundThread: BOOL;
-    SuppressExternalCodecs: BOOL;
-  end;
-  TGpBitmapData = record
-    Width, Height: UINT;
-    Stride: Integer;
-    PixelFormat: Integer;
-    Scan0: Pointer;
-    Reserved: UINT;
-  end;
-  TGpRect = record
-    X, Y, Width, Height: Integer;
-  end;
+{ ---------------------------------------------------------------- PNG (GDI+, SdGdip) }
 
 const
-  PixelFormat32bppARGB = $26200A;
-  ImageLockModeRead = 1;
   PngEncoder: TGUID = '{557CF406-1A04-11D3-9A73-0000F81EF32E}';
 
-var
-  GpLib: HMODULE;
-  GpTried: Boolean;
-  GpToken: ULONG;
-  GdiplusStartup: function(out Token: ULONG; Input: Pointer; Output: Pointer): Integer; stdcall;
-  GdiplusShutdown: procedure(Token: ULONG); stdcall;
-  GdipCreateBitmapFromStream: function(Stream: IStream; out Bitmap: Pointer): Integer; stdcall;
-  GdipCreateBitmapFromScan0: function(Width, Height, Stride, Format: Integer; Scan0: Pointer;
-    out Bitmap: Pointer): Integer; stdcall;
-  GdipGetImageWidth: function(Image: Pointer; var Width: UINT): Integer; stdcall;
-  GdipGetImageHeight: function(Image: Pointer; var Height: UINT): Integer; stdcall;
-  GdipBitmapLockBits: function(Bitmap: Pointer; Rect: Pointer; Flags: UINT; Format: Integer;
-    var Data: TGpBitmapData): Integer; stdcall;
-  GdipBitmapUnlockBits: function(Bitmap: Pointer; var Data: TGpBitmapData): Integer; stdcall;
-  GdipSaveImageToStream: function(Image: Pointer; Stream: IStream; Clsid: PGUID; Params: Pointer): Integer; stdcall;
-  GdipDisposeImage: function(Image: Pointer): Integer; stdcall;
-
 function PngAvailable: Boolean;
-var
-  Input: TGdiplusStartupInput;
-
-  function Get(const Name: string): Pointer;
-  begin
-    Result := GetProcAddress(GpLib, PChar(Name));
-    if Result = nil then GpLib := 0;
-  end;
-
 begin
-  if not GpTried then
-  begin
-    GpTried := True;
-    GpLib := LoadLibrary('gdiplus.dll');
-    if GpLib <> 0 then
-    begin
-      @GdiplusStartup := Get('GdiplusStartup');
-      @GdiplusShutdown := Get('GdiplusShutdown');
-      @GdipCreateBitmapFromStream := Get('GdipCreateBitmapFromStream');
-      @GdipCreateBitmapFromScan0 := Get('GdipCreateBitmapFromScan0');
-      @GdipGetImageWidth := Get('GdipGetImageWidth');
-      @GdipGetImageHeight := Get('GdipGetImageHeight');
-      @GdipBitmapLockBits := Get('GdipBitmapLockBits');
-      @GdipBitmapUnlockBits := Get('GdipBitmapUnlockBits');
-      @GdipSaveImageToStream := Get('GdipSaveImageToStream');
-      @GdipDisposeImage := Get('GdipDisposeImage');
-    end;
-    if GpLib <> 0 then
-    begin
-      FillChar(Input, SizeOf(Input), 0);
-      Input.GdiplusVersion := 1;
-      if GdiplusStartup(GpToken, @Input, nil) <> 0 then GpLib := 0;
-    end;
-  end;
-  Result := GpLib <> 0;
+  Result := GdipReady;
 end;
 
 function IsPng(const Data: string): Boolean;
@@ -1526,10 +1456,5 @@ begin
   if ReadBmpInfo(Dib, False, B) then Ofs := 14 + B.BitsOfs - 1 else Ofs := 14 + Length(Dib);
   Result := 'BM' + DWordStr(14 + Length(Dib)) + DWordStr(0) + DWordStr(Ofs) + Dib;
 end;
-
-initialization
-
-finalization
-  if (GpLib <> 0) and (GpToken <> 0) then GdiplusShutdown(GpToken);
 
 end.

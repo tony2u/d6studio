@@ -11,6 +11,48 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.7.1.0] - 2026-12-06
+
+### Added
+
+- **Form designer**
+  - Palette bar: a second bar above the form in the Design view - the category's name, which drops the list of
+    the categories (your favourites, then the palette's pages) as the Components view's header does, then the
+    category's components: drag one onto the form, click it and then the form, or double-click it into the
+    selected container; arrows and the wheel scroll it. It shares the favourites and the usage of the Components
+    view: what it adds counts in the view's *Last Used First* and *Most Used First*. Its right-click menu adds the
+    component or makes it a favourite, switches the category, hides the bar, configures the palette and opens its
+    options; *Tools | Environment Options | Designer | Show palette bar* shows or hides it.
+
+### Changed
+
+- **IDE**
+  - Default Layout: the Components view is a tab beside the Object Inspector; the Project Manager's group (with
+    the Resources view) is hidden at the right edge as tabs, like the bottom views, and slides out when chosen; the
+    Object Inspector gets more of the left area. New installations and *Reset Layout* get it; saved desktops keep
+    theirs.
+  - Docking: an edge strip leaves a gap between the tabs of two hidden groups.
+  - Desktops: the box on the title bar is always there, the one place of the desktops besides *View | Desktops*.
+    It looks and works like the window's minimize and maximize buttons - no border, as tall as they are, the title
+    bar showing through, their hover and pressed shades fading in and out, its menu opening when the click is
+    released, no tooltip, its text drawn like the window's title.
+
+### Fixed
+
+- **IDE**
+  - The main window reopens on the monitor it was closed on; it came back on the primary monitor.
+  - Desktops: the box on the title bar has the right place and size on a display scaled to 125 % or more; it was
+    too low, too tall or hidden there.
+- **Debugger**
+  - The code editor's *Debug | Inspect...* (Alt+F5) did nothing; it opens *Run | Inspect*'s dialog with the
+    expression at the caret, then the Debug Inspector.
+
+### Removed
+
+- **IDE**
+  - Desktops: the Desktops button at the right end of the tool bar row, and *Tools | Environment Options |
+    Preferences | Show desktops on the title bar*.
+
 ## [1.7.0.0] - 2026-12-05
 
 ### Added

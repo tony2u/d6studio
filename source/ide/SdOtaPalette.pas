@@ -26,7 +26,7 @@ unit SdOtaPalette;
 interface
 
 uses
-  SysUtils, Classes, Controls, ComCtrls, Buttons, ExtCtrls, SdDesignHost;
+  SysUtils, Classes, Controls, ComCtrls, Buttons, ExtCtrls, SdDesignHost, SdPaletteEngine;
 
 type
   { Palettes.TPalette's published face: the tools of the page shown }
@@ -35,8 +35,12 @@ type
     FTools: TList;                     // TPaletteItem of the page shown
     FSelectedIndex: Integer;           // -1: none, the selector is down
     FSelector: TSpeedButton;
+    FEngine: TSdPaletteEngine;
     FOnChange: TNotifyEvent;
     procedure SetSelectedIndex(Value: Integer);
+    procedure SetEngine(Value: TSdPaletteEngine);
+    procedure EngineChanged(Sender: TObject; Change: TSdPaletteChange);
+    procedure SyncTool;
     function GetSelectedToolName: string;
     function GetSelectedTool: TPersistent;
     function GetPalToolCount: Integer;
@@ -44,10 +48,12 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    { the tools of Page, none chosen (nil: no page) }
-    procedure ShowPage(Page: TPalettePage);
+    { the tools of a page (TPaletteItem; nil: none), none of the page before chosen }
+    procedure ShowTools(Tools: TList);
     { the tool chosen; nil: the selector }
     function SelectedItem: TPaletteItem;
+    { the palette engine, whose tool the selection is (it outlives the palette) }
+    property Engine: TSdPaletteEngine read FEngine write SetEngine;
   published
     property Align;
     property AutoSize;
@@ -68,15 +74,18 @@ type
   TSdIdePalette = class
   private
     FHost: TPanel;
+    FEngine: TSdPaletteEngine;
     FTabs: TTabControl;
     FPalette: TSdPalette;
     FPages: TList;                     // the TPalettePage of each tab
     procedure TabsChange(Sender: TObject);
+    procedure EngineChanged(Sender: TObject; Change: TSdPaletteChange);
   public
-    { Form: the main form, the components' owner (their names are Delphi's) and parent }
-    constructor Create(Form: TWinControl);
+    { Form: the main form, the components' owner (their names are Delphi's) and parent; Engine: its
+      palette engine, which outlives it }
+    constructor Create(Form: TWinControl; Engine: TSdPaletteEngine);
     destructor Destroy; override;
-    { SdDesignHost's palette changed: the pages and tools again, the page shown kept }
+    { the palette changed (the engine's pcPages): the pages and tools again, the page shown kept }
     procedure Reload;
     function SelectedItem: TPaletteItem;
     { after a tool was placed: the selector down again }
@@ -106,24 +115,44 @@ end;
 
 destructor TSdPalette.Destroy;
 begin
+  Engine := nil;
   FreeAndNil(FTools);
   inherited;
 end;
 
-procedure TSdPalette.ShowPage(Page: TPalettePage);
+procedure TSdPalette.SetEngine(Value: TSdPaletteEngine);
+begin
+  if FEngine = Value then Exit;
+  if FEngine <> nil then FEngine.RemoveListener(EngineChanged);
+  FEngine := Value;
+  if FEngine <> nil then FEngine.AddListener(EngineChanged);
+end;
+
+procedure TSdPalette.EngineChanged(Sender: TObject; Change: TSdPaletteChange);
+begin
+  if Change = pcTool then SyncTool;
+end;
+
+{ the engine's tool selected while it is one of the page's tools (the palette bar may have chosen it), else the
+  selector down; OnChange when that changes, as Delphi's palette tells its listeners }
+procedure TSdPalette.SyncTool;
 var
   I: Integer;
 begin
+  I := -1;
+  if (FEngine <> nil) and (FEngine.Tool <> nil) then I := FTools.IndexOf(FEngine.Tool);
+  if I = FSelectedIndex then Exit;
+  FSelectedIndex := I;
+  FSelector.Down := I < 0;
+  if Assigned(FOnChange) then FOnChange(Self);
+end;
+
+procedure TSdPalette.ShowTools(Tools: TList);
+begin
+  if FSelectedIndex >= 0 then SetSelectedIndex(-1);     // a tool of the page before: chosen no more
   FTools.Clear;
-  if Page <> nil then
-    for I := 0 to Page.Items.Count - 1 do
-      if TPaletteItem(Page.Items[I]).Offered then FTools.Add(Page.Items[I]);
-  if FSelectedIndex >= 0 then
-  begin
-    FSelectedIndex := -1;
-    FSelector.Down := True;
-    if Assigned(FOnChange) then FOnChange(Self);
-  end;
+  if Tools <> nil then FTools.Assign(Tools);
+  SyncTool;
 end;
 
 function TSdPalette.SelectedItem: TPaletteItem;
@@ -134,23 +163,21 @@ begin
     Result := nil;
 end;
 
+{ the engine's tool: the item, or none (the selector) }
 procedure TSdPalette.SetSelectedIndex(Value: Integer);
 begin
   if (Value < 0) or (Value >= FTools.Count) then Value := -1;
   if Value = FSelectedIndex then Exit;
   FSelectedIndex := Value;
   FSelector.Down := Value < 0;
+  if FEngine <> nil then FEngine.ChooseTool(SelectedItem);
   if Assigned(FOnChange) then FOnChange(Self);
 end;
 
+{ a template's name, Frames for the Frames tool, as Delphi's }
 function TSdPalette.GetSelectedToolName: string;
-var
-  It: TPaletteItem;
 begin
-  It := SelectedItem;
-  if It = nil then Result := ''
-  else if It.Caption <> '' then Result := It.Caption       // a template's name; Frames, as Delphi's
-  else Result := It.ComponentClass.ClassName;
+  if SelectedItem = nil then Result := '' else Result := ItemTitle(SelectedItem);
 end;
 
 function TSdPalette.GetSelectedTool: TPersistent;
@@ -170,9 +197,10 @@ end;
 
 { ---------------------------------------------------------------- TSdIdePalette }
 
-constructor TSdIdePalette.Create(Form: TWinControl);
+constructor TSdIdePalette.Create(Form: TWinControl; Engine: TSdPaletteEngine);
 begin
   inherited Create;
+  FEngine := Engine;
   FPages := TList.Create;
   FHost := TPanel.Create(Form);
   { no ParentBackground in D6's VCL: the panel fills with its own Color }
@@ -186,35 +214,45 @@ begin
   FPalette.Name := 'Palette';
   FPalette.Parent := FTabs;
   FPalette.Align := alClient;
+  FPalette.Engine := Engine;
+  FEngine.AddListener(EngineChanged);
   Reload;
 end;
 
 destructor TSdIdePalette.Destroy;
 begin
+  FEngine.RemoveListener(EngineChanged);
   FPages.Free;
   inherited;
+end;
+
+{ its pages again at every change of the palette, also inside a batch of packages: the pages may be gone }
+procedure TSdIdePalette.EngineChanged(Sender: TObject; Change: TSdPaletteChange);
+begin
+  if Change = pcPages then Reload;
 end;
 
 procedure TSdIdePalette.Reload;
 var
   I: Integer;
-  P: TPalettePage;
   Shown: string;
+  Pages: TStringList;
 begin
   if FTabs.TabIndex >= 0 then Shown := FTabs.Tabs[FTabs.TabIndex] else Shown := '';
   FPages.Clear;
+  Pages := TStringList.Create;
   FTabs.Tabs.BeginUpdate;
   try
+    FEngine.GetPages(Pages);
     FTabs.Tabs.Clear;
-    for I := 0 to DesignHost.PageCount - 1 do
+    for I := 0 to Pages.Count - 1 do
     begin
-      P := DesignHost.Pages[I];
-      if not P.AnyOffered then Continue;
-      FPages.Add(P);
-      FTabs.Tabs.Add(P.Name);
+      FPages.Add(Pages.Objects[I]);
+      FTabs.Tabs.Add(Pages[I]);
     end;
   finally
     FTabs.Tabs.EndUpdate;
+    Pages.Free;
   end;
   I := FTabs.Tabs.IndexOf(Shown);
   if (I < 0) and (FTabs.Tabs.Count > 0) then I := 0;
@@ -227,10 +265,16 @@ end;
 procedure TSdIdePalette.TabsChange(Sender: TObject);
 var
   I: Integer;
+  Tools: TList;
 begin
   I := FTabs.TabIndex;
-  if (I >= 0) and (I < FPages.Count) then FPalette.ShowPage(TPalettePage(FPages[I]))
-  else FPalette.ShowPage(nil);
+  Tools := TList.Create;
+  try
+    if (I >= 0) and (I < FPages.Count) then FEngine.GetPageItems(TPalettePage(FPages[I]), Tools);
+    FPalette.ShowTools(Tools);
+  finally
+    Tools.Free;
+  end;
 end;
 
 function TSdIdePalette.SelectedItem: TPaletteItem;

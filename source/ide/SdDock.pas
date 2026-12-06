@@ -351,6 +351,7 @@ type
     procedure Choose(Index: Integer); override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    function TabGapBefore(Index: Integer): Boolean; override;
   public
     procedure Changed;
     { the panel whose tab the pointer is on now; nil: none, also where another window covers the
@@ -1380,6 +1381,12 @@ begin
     TabIndex := -1;
     PopupMenu := nil;
   end;
+end;
+
+{ a gap where the next hidden group's tabs begin: groups read as groups, as Visual Studio's edge strips show them }
+function TSdDockAutoTabs.TabGapBefore(Index: Integer): Boolean;
+begin
+  Result := (Index > 0) and (TabPanel(Index).FGroup <> TabPanel(Index - 1).FGroup);
 end;
 
 { a click (either button: the right one for the menu that follows) slides the view out - also
@@ -4241,12 +4248,9 @@ var
   Key: string;
   Dib: HBITMAP;
   Bits, Px: PCardinal;
-  DC, ScreenDC: HDC;
+  DC: HDC;
   Old: HGDIOBJ;
   C: TCanvas;
-  Blend: TBlendFunction;
-  Dst, Src: TPoint;
-  Size: TSize;
   Fall: Double;
   Backs: array of TRect;
 begin
@@ -4333,20 +4337,7 @@ begin
             Px^ := Px^ or $FF000000;
           Inc(Px);
         end;
-      ScreenDC := GetDC(0);
-      try
-        Dst := W.TopLeft;
-        Size.cx := Wd;
-        Size.cy := Ht;
-        Src := Point(0, 0);
-        Blend.BlendOp := AC_SRC_OVER;
-        Blend.BlendFlags := 0;
-        Blend.SourceConstantAlpha := 255;
-        Blend.AlphaFormat := AC_SRC_ALPHA;
-        FFailed := not UpdateLayeredWindow(Handle, ScreenDC, @Dst, @Size, DC, @Src, 0, @Blend, ULW_ALPHA);
-      finally
-        ReleaseDC(0, ScreenDC);
-      end;
+      FFailed := not UIUpdateLayered(Handle, DC, W.Left, W.Top, Wd, Ht);
       SaveGuideShot(Bits, Wd, Ht, Tag);
     finally
       SelectObject(DC, Old);

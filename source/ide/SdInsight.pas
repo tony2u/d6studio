@@ -111,7 +111,7 @@ var
 implementation
 
 uses
-  SdUI, SdCompBar, SdIcons, SdSettings;
+  SdUI, SdCompBar, SdPaletteEngine, SdIcons, SdSettings;
 
 {$R *.dfm}
 

@@ -248,6 +248,17 @@ carries `System.HeapSnapshotProc`, which the memory manager - and `FastMM4` in F
 its allocated blocks for the debugger. The optional experts remain in the shared sources but are not
 installed by this setup.
 
+### What 1.7.1 adds
+
+D6 Studio now carries **d7studio 1.7.1.0**'s IDE changes: the **palette bar** above the form in the Design
+view - a category's components to drag onto the form, click and then the form, or double-click into the
+selected container, sharing the Components view's favourites and usage, with arrows and the wheel to scroll
+and its own right-click menu; the **Default Layout** with the Components view as a tab beside the Object
+Inspector and the Project Manager hidden at the right edge; the **desktops box on the title bar**, which
+now always shows the current desktop and looks and works like the window's caption buttons; a gap between
+the tabs of two hidden groups on an edge strip; the main window reopening on the monitor it was closed on;
+and *Debug | Inspect...* (Alt+F5) opening the Inspect dialog again.
+
 ## Documents
 
 | Document | For |

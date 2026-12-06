@@ -289,15 +289,6 @@ object EnvOptionsFrame: TEnvOptionsFrame
           ItemHeight = 0
           TabOrder = 4
         end
-        object cbTitleBarDesktops: TCheckBox
-          Left = 9
-          Top = 110
-          Width = 368
-          Height = 22
-          Hint = 'The box of the current desktop on the main window'#39's title bar, left of the minimize button; off: the Desktops button at the tool bar row'#39's right end (View | Desktops has the same commands)'
-          Caption = 'Show desktops on the &title bar'
-          TabOrder = 5
-        end
       end
     end
     object tsDesigner: TTabSheet
@@ -307,7 +298,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 326
         Top = 9
         Width = 303
-        Height = 180
+        Height = 205
         Caption = ' Options '
         TabOrder = 2
         object cbShowComponentCaptions: TCheckBox
@@ -374,6 +365,16 @@ object EnvOptionsFrame: TEnvOptionsFrame
           TabStop = False
           Caption = 'New controls: Pa&rentBackground off'
           TabOrder = 6
+        end
+        object cbShowPaletteBar: TCheckBox
+          Left = 9
+          Top = 172
+          Width = 285
+          Height = 22
+          Hint = 'The bar of a category''s components above the form being designed'
+          TabStop = False
+          Caption = '&Show palette bar'
+          TabOrder = 7
         end
       end
       object GridOptions: TGroupBox
