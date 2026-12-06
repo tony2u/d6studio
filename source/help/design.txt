@@ -1211,7 +1211,7 @@ The designers and the Object Inspector stay while a program runs: D6 Studio has 
 | Font | The font of the user interface and its size; Segoe UI 9 by default. It takes effect when D6 Studio starts again, and D6 Studio offers to restart. |
 | Fixed-size font | The font of the debugger's views (Watch List, Call Stack, Event Log, CPU ...). |
 | Zoom key | The key held with the mouse wheel to zoom the editors, the designer, the diagram and the resources: Ctrl, Ctrl+Shift, Alt, or none. |
-| Show desktops on the title bar | A box of the current desktop on the main window's title bar, left of the minimize button. Off: the Desktops button at the right end of the tool bar row. Off by default. |
+
 
 # Shared repository
 
