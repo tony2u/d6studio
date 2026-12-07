@@ -252,16 +252,20 @@ carries `System.HeapSnapshotProc`, which the memory manager - and `FastMM4` in F
 its allocated blocks for the debugger. The optional experts remain in the shared sources but are not
 installed by this setup.
 
-### What 1.7.1 adds
+### What 1.8.0 adds
 
-D6 Studio now carries **d7studio 1.7.1.0**'s IDE changes: the **palette bar** above the form in the Design
-view - a category's components to drag onto the form, click and then the form, or double-click into the
-selected container, sharing the Components view's favourites and usage, with arrows and the wheel to scroll
-and its own right-click menu; the **Default Layout** with the Components view as a tab beside the Object
-Inspector and the Project Manager hidden at the right edge; the **desktops box on the title bar**, which
-now always shows the current desktop and looks and works like the window's caption buttons; a gap between
-the tabs of two hidden groups on an edge strip; the main window reopening on the monitor it was closed on;
-and *Debug | Inspect...* (Alt+F5) opening the Inspect dialog again.
+**Win64 programs, end to end.** With *Project | Options | Application | Target platform* on Win64, D6 Studio
+builds, runs, debugs, profiles and tests 64-bit programs with an installed RAD Studio's 64-bit compiler: the
+Win64 library page and unit scope names follow RAD Studio's, the modernized RTL/VCL units compile for 64 bits,
+code insight sees a Win64 build's defines, and a Win64 program's DUnit tests run in a 64-bit test host. Run
+debugs through `D6RemoteDebugger64.exe` - breakpoints, stepping, the call stack, exceptions, watches, locals,
+Evaluate/Modify, the CPU view with x64's registers and instructions, heap snapshots - and *Run | Profile*
+samples a Win64 program too. `d6build -platform Win64` builds one from a build server. The Win64 inspections
+warn of pointers cast to 32-bit integers, `SetWindowLong` with a pointer's index, x86 inline assembly and the
+rest. *Project | Options* without a project opens *Default Project Options*; the Object Inspector's right
+click selects the row and offers the *Spelling* fixes; *Tools | Editor Options | Inspections* has its tabs;
+the Event Log names an exception that is no Delphi exception; the CPU view shows SSE and SSE2 instructions by
+name. Text entered through an IME (Chinese, Japanese, Korean) arrives as typed, emoji included.
 
 ## Documents
 
