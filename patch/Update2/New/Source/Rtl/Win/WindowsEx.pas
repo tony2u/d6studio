@@ -42,7 +42,7 @@ unit WindowsEx;
 interface
 
 uses
-  Windows;
+  Windows{$IFDEF UNICODE}, Messages, ActiveX, CommCtrl, CommDlg, ShellAPI, ShlObj, UxTheme, WinSvc{$ENDIF};
 
 type
   {$EXTERNALSYM NTSTATUS}
@@ -53,7 +53,7 @@ type
 type
   POSVersionInfoExA = ^TOSVersionInfoExA;
   POSVersionInfoExW = ^TOSVersionInfoExW;
-  POSVersionInfoEx = POSVersionInfoExA;
+  POSVersionInfoEx = {$IFDEF UNICODE}POSVersionInfoExW{$ELSE}POSVersionInfoExA{$ENDIF};
   {$EXTERNALSYM _OSVERSIONINFOEXA}
   _OSVERSIONINFOEXA = record
     dwOSVersionInfoSize: DWORD;
@@ -83,16 +83,16 @@ type
     wReserved: Byte;
   end;
   {$EXTERNALSYM _OSVERSIONINFOEX}
-  _OSVERSIONINFOEX = _OSVERSIONINFOEXA;
+  _OSVERSIONINFOEX = {$IFDEF UNICODE}_OSVERSIONINFOEXW{$ELSE}_OSVERSIONINFOEXA{$ENDIF};
   TOSVersionInfoExA = _OSVERSIONINFOEXA;
   TOSVersionInfoExW = _OSVERSIONINFOEXW;
-  TOSVersionInfoEx = TOSVersionInfoExA;
+  TOSVersionInfoEx = {$IFDEF UNICODE}TOSVersionInfoExW{$ELSE}TOSVersionInfoExA{$ENDIF};
   {$EXTERNALSYM OSVERSIONINFOEXA}
   OSVERSIONINFOEXA = _OSVERSIONINFOEXA;
   {$EXTERNALSYM OSVERSIONINFOEXW}
   OSVERSIONINFOEXW = _OSVERSIONINFOEXW;
   {$EXTERNALSYM OSVERSIONINFOEX}
-  OSVERSIONINFOEX = OSVERSIONINFOEXA;
+  OSVERSIONINFOEX = {$IFDEF UNICODE}OSVERSIONINFOEXW{$ELSE}OSVERSIONINFOEXA{$ENDIF};
   {$EXTERNALSYM LPOSVERSIONINFOEXA}
   LPOSVERSIONINFOEXA = POSVersionInfoExA;
   {$EXTERNALSYM LPOSVERSIONINFOEXW}
@@ -2275,7 +2275,7 @@ type
     lpReserved, lpDesktop and lpTitle point to WideChar strings. }
   PStartupInfoExA = ^TStartupInfoExA;
   PStartupInfoExW = ^TStartupInfoExW;
-  PStartupInfoEx = PStartupInfoExA;
+  PStartupInfoEx = {$IFDEF UNICODE}PStartupInfoExW{$ELSE}PStartupInfoExA{$ENDIF};
   {$EXTERNALSYM _STARTUPINFOEXA}
   _STARTUPINFOEXA = record
     StartupInfo: TStartupInfo;
@@ -2287,20 +2287,20 @@ type
     lpAttributeList: LPPROC_THREAD_ATTRIBUTE_LIST;
   end;
   {$EXTERNALSYM _STARTUPINFOEX}
-  _STARTUPINFOEX = _STARTUPINFOEXA;
+  _STARTUPINFOEX = {$IFDEF UNICODE}_STARTUPINFOEXW{$ELSE}_STARTUPINFOEXA{$ENDIF};
   {$EXTERNALSYM STARTUPINFOEXA}
   STARTUPINFOEXA = _STARTUPINFOEXA;
   {$EXTERNALSYM STARTUPINFOEXW}
   STARTUPINFOEXW = _STARTUPINFOEXW;
   {$EXTERNALSYM STARTUPINFOEX}
-  STARTUPINFOEX = STARTUPINFOEXA;
+  STARTUPINFOEX = {$IFDEF UNICODE}STARTUPINFOEXW{$ELSE}STARTUPINFOEXA{$ENDIF};
   {$EXTERNALSYM LPSTARTUPINFOEXA}
   LPSTARTUPINFOEXA = PStartupInfoExA;
   {$EXTERNALSYM LPSTARTUPINFOEXW}
   LPSTARTUPINFOEXW = PStartupInfoExW;
   TStartupInfoExA = _STARTUPINFOEXA;
   TStartupInfoExW = _STARTUPINFOEXW;
-  TStartupInfoEx = TStartupInfoExA;
+  TStartupInfoEx = {$IFDEF UNICODE}TStartupInfoExW{$ELSE}TStartupInfoExA{$ENDIF};
 
 const
   {$EXTERNALSYM PROC_THREAD_ATTRIBUTE_PARENT_PROCESS}
@@ -4219,7 +4219,7 @@ type
   PIconInfoExA = ^TIconInfoExA;
   {$EXTERNALSYM PICONINFOEXW}
   PIconInfoExW = ^TIconInfoExW;
-  PIconInfoEx = PIconInfoExA;
+  PIconInfoEx = {$IFDEF UNICODE}PIconInfoExW{$ELSE}PIconInfoExA{$ENDIF};
   {$EXTERNALSYM _ICONINFOEXA}
   _ICONINFOEXA = record
     cbSize: DWORD;                         // SizeOf(TIconInfoEx*)
@@ -4249,10 +4249,10 @@ type
   {$EXTERNALSYM ICONINFOEXW}
   ICONINFOEXW = _ICONINFOEXW;
   {$EXTERNALSYM ICONINFOEX}
-  ICONINFOEX = ICONINFOEXA;
+  ICONINFOEX = {$IFDEF UNICODE}ICONINFOEXW{$ELSE}ICONINFOEXA{$ENDIF};
   TIconInfoExA = _ICONINFOEXA;
   TIconInfoExW = _ICONINFOEXW;
-  TIconInfoEx = TIconInfoExA;
+  TIconInfoEx = {$IFDEF UNICODE}TIconInfoExW{$ELSE}TIconInfoExA{$ENDIF};
 
 { Windows XP (PW_RENDERFULLCONTENT: Windows 8.1). Fallback: False
   (ERROR_CALL_NOT_IMPLEMENTED). }
@@ -5548,7 +5548,7 @@ const
 type
   PCredentialAttributeA = ^TCredentialAttributeA;
   PCredentialAttributeW = ^TCredentialAttributeW;
-  PCredentialAttribute = PCredentialAttributeA;
+  PCredentialAttribute = {$IFDEF UNICODE}PCredentialAttributeW{$ELSE}PCredentialAttributeA{$ENDIF};
   {$EXTERNALSYM _CREDENTIAL_ATTRIBUTEA}
   _CREDENTIAL_ATTRIBUTEA = record
     Keyword: PAnsiChar;
@@ -5568,20 +5568,20 @@ type
   {$EXTERNALSYM CREDENTIAL_ATTRIBUTEW}
   CREDENTIAL_ATTRIBUTEW = _CREDENTIAL_ATTRIBUTEW;
   {$EXTERNALSYM CREDENTIAL_ATTRIBUTE}
-  CREDENTIAL_ATTRIBUTE = CREDENTIAL_ATTRIBUTEA;
+  CREDENTIAL_ATTRIBUTE = {$IFDEF UNICODE}CREDENTIAL_ATTRIBUTEW{$ELSE}CREDENTIAL_ATTRIBUTEA{$ENDIF};
   {$EXTERNALSYM PCREDENTIAL_ATTRIBUTEA}
   PCREDENTIAL_ATTRIBUTEA = PCredentialAttributeA;
   {$EXTERNALSYM PCREDENTIAL_ATTRIBUTEW}
   PCREDENTIAL_ATTRIBUTEW = PCredentialAttributeW;
   TCredentialAttributeA = _CREDENTIAL_ATTRIBUTEA;
   TCredentialAttributeW = _CREDENTIAL_ATTRIBUTEW;
-  TCredentialAttribute = TCredentialAttributeA;
+  TCredentialAttribute = {$IFDEF UNICODE}TCredentialAttributeW{$ELSE}TCredentialAttributeA{$ENDIF};
 
   {$EXTERNALSYM PCREDENTIALA}
   PCredentialA = ^TCredentialA;
   {$EXTERNALSYM PCREDENTIALW}
   PCredentialW = ^TCredentialW;
-  PCredential = PCredentialA;
+  PCredential = {$IFDEF UNICODE}PCredentialW{$ELSE}PCredentialA{$ENDIF};
   {$EXTERNALSYM _CREDENTIALA}
   _CREDENTIALA = record
     Flags: DWORD;                          // CRED_FLAGS_*
@@ -5617,14 +5617,14 @@ type
   {$EXTERNALSYM CREDENTIALW}
   CREDENTIALW = _CREDENTIALW;
   {$EXTERNALSYM CREDENTIAL}
-  CREDENTIAL = CREDENTIALA;
+  CREDENTIAL = {$IFDEF UNICODE}CREDENTIALW{$ELSE}CREDENTIALA{$ENDIF};
   TCredentialA = _CREDENTIALA;
   TCredentialW = _CREDENTIALW;
-  TCredential = TCredentialA;
+  TCredential = {$IFDEF UNICODE}TCredentialW{$ELSE}TCredentialA{$ENDIF};
   { CredEnumerate returns an array of credential pointers. }
   PPCredentialA = ^PCredentialA;
   PPCredentialW = ^PCredentialW;
-  PPCredential = PPCredentialA;
+  PPCredential = {$IFDEF UNICODE}PPCredentialW{$ELSE}PPCredentialA{$ENDIF};
 
 { Windows XP. Credentials returned by CredRead and CredEnumerate are freed
   with CredFree. Fallback: False (ERROR_CALL_NOT_IMPLEMENTED); CredFree does
@@ -5673,8 +5673,396 @@ var
   WindowsExSimulateMissing: Boolean;
 {$ENDIF}
 
-implementation
+{ ==== For a program also compiled by RAD Studio's compiler (dcc64 for Win64) ======================
+  The Windows API declarations the modernized RTL added to Delphi 7's units - CommCtrl, CommDlg, Messages, ShellAPI,
+  ShlObj, UxTheme, WinSvc - that RAD Studio's units of those names do not have. dcc64 takes RAD Studio's units for
+  those names (its VCL is compiled against them), so Delphi 7's never reach it: with WindowsEx after them in the uses
+  clause the same source compiles with both. Delphi 7 sees none of this - its units hold the declarations. Where RAD
+  Studio has the structure under its Windows SDK name (SERVICE_DESCRIPTIONA, _NOTIFYICONDATAW ...) the name is an alias
+  of RAD Studio's type, so a value passes to its functions as it is; the rest is declared for the target's layout
+  (commdlg.h packs its structures to 1 byte on x86 only). The names without A or W are the W ones. }
 
+{$IFDEF UNICODE}
+
+{ ---- CommCtrl ---- }
+
+const
+  {$EXTERNALSYM IID_IImageList}
+  IID_IImageList: TGUID = '{46EB5926-582E-4017-9FDF-E8998DAA0950}';
+  {$EXTERNALSYM IID_IImageList2}
+  IID_IImageList2: TGUID = '{192B9D83-50FC-457B-90A0-2B82A8B5DAE1}';
+  {$EXTERNALSYM CLSID_ImageList}
+  CLSID_ImageList: TGUID = '{7C476BA2-02B1-48F4-8048-B24619DDC058}';
+  {$EXTERNALSYM ILIF_ALPHA}
+  ILIF_ALPHA      = $00000001;
+  {$EXTERNALSYM ILIF_LOWQUALITY}
+  ILIF_LOWQUALITY = $00000002;
+  {$EXTERNALSYM TVM_SETHOT}
+  TVM_SETHOT = TV_FIRST + 58;
+
+type
+  {$EXTERNALSYM BUTTON_SPLITINFO}
+  BUTTON_SPLITINFO = tagBUTTON_SPLITINFO;
+  {$EXTERNALSYM PBUTTON_SPLITINFO}
+  PBUTTON_SPLITINFO = ^tagBUTTON_SPLITINFO;
+  {$EXTERNALSYM PBUTTON_IMAGELIST}
+  PBUTTON_IMAGELIST = ^BUTTON_IMAGELIST;
+  {$EXTERNALSYM EDITBALLOONTIP}
+  EDITBALLOONTIP = _tagEDITBALLOONTIP;
+  {$EXTERNALSYM NMBCDROPDOWN}
+  NMBCDROPDOWN = tagNMBCDROPDOWN;
+  {$EXTERNALSYM LPNMBCDROPDOWN}
+  LPNMBCDROPDOWN = ^tagNMBCDROPDOWN;
+  {$EXTERNALSYM NMBCHOTITEM}
+  NMBCHOTITEM = tagNMBCHOTITEM;
+  {$EXTERNALSYM LPNMBCHOTITEM}
+  LPNMBCHOTITEM = ^tagNMBCHOTITEM;
+  {$EXTERNALSYM TTGETTITLE}
+  TTGETTITLE = _TTGETTITLE;
+  { IMAGELISTDRAWPARAMS with fState, Frame and crEffect: RAD Studio's record has them }
+  TImageListDrawParamsEx = _IMAGELISTDRAWPARAMS;
+  PImageListDrawParamsEx = ^TImageListDrawParamsEx;
+
+const
+  {$EXTERNALSYM IMAGELISTDRAWPARAMS_V3_SIZE}
+  IMAGELISTDRAWPARAMS_V3_SIZE = SizeOf(TImageListDrawParamsEx);
+
+type
+  { IImageList (CommonControls.h, comctl32 v6). An IImageList pointer can be typecast to HIMAGELIST and vice versa. }
+  {$EXTERNALSYM IImageList}
+  IImageList = interface(IUnknown)
+    ['{46EB5926-582E-4017-9FDF-E8998DAA0950}']
+    function Add(hbmImage: HBITMAP; hbmMask: HBITMAP; var pi: Integer): HRESULT; stdcall;
+    function ReplaceIcon(i: Integer; hicon: HICON; var pi: Integer): HRESULT; stdcall;
+    function SetOverlayImage(iImage: Integer; iOverlay: Integer): HRESULT; stdcall;
+    function Replace(i: Integer; hbmImage: HBITMAP; hbmMask: HBITMAP): HRESULT; stdcall;
+    function AddMasked(hbmImage: HBITMAP; crMask: COLORREF; var pi: Integer): HRESULT; stdcall;
+    function Draw(var pimldp: TImageListDrawParamsEx): HRESULT; stdcall;
+    function Remove(i: Integer): HRESULT; stdcall;
+    function GetIcon(i: Integer; flags: UINT; var picon: HICON): HRESULT; stdcall;
+    function GetImageInfo(i: Integer; var ImageInfo: TImageInfo): HRESULT; stdcall;
+    function Copy(iDst: Integer; const punkSrc: IUnknown; iSrc: Integer; uFlags: UINT): HRESULT; stdcall;
+    function Merge(i1: Integer; const punk2: IUnknown; i2: Integer; dx: Integer;
+      dy: Integer; const riid: TGUID; out ppv): HRESULT; stdcall;
+    function Clone(const riid: TGUID; out ppv): HRESULT; stdcall;
+    function GetImageRect(i: Integer; var prc: TRect): HRESULT; stdcall;
+    function GetIconSize(var cx: Integer; var cy: Integer): HRESULT; stdcall;
+    function SetIconSize(cx: Integer; cy: Integer): HRESULT; stdcall;
+    function GetImageCount(var pi: Integer): HRESULT; stdcall;
+    function SetImageCount(uNewCount: UINT): HRESULT; stdcall;
+    function SetBkColor(clrBk: COLORREF; var pclr: COLORREF): HRESULT; stdcall;
+    function GetBkColor(var pclr: COLORREF): HRESULT; stdcall;
+    function BeginDrag(iTrack: Integer; dxHotspot: Integer; dyHotspot: Integer): HRESULT; stdcall;
+    function EndDrag: HRESULT; stdcall;
+    function DragEnter(hwndLock: HWND; x: Integer; y: Integer): HRESULT; stdcall;
+    function DragLeave(hwndLock: HWND): HRESULT; stdcall;
+    function DragMove(x: Integer; y: Integer): HRESULT; stdcall;
+    function SetDragCursorImage(const punk: IUnknown; iDrag: Integer; dxHotspot: Integer;
+      dyHotspot: Integer): HRESULT; stdcall;
+    function DragShowNolock(fShow: BOOL): HRESULT; stdcall;
+    function GetDragImage(ppt: PPoint; pptHotspot: PPoint; const riid: TGUID;
+      out ppv): HRESULT; stdcall;
+    function GetItemFlags(i: Integer; var dwFlags: DWORD): HRESULT; stdcall;
+    function GetOverlayImage(iOverlay: Integer; var piIndex: Integer): HRESULT; stdcall;
+  end;
+
+{ comctl32 v6's: loaded when first called (a program without the manifest of Common Controls 6 has comctl32 v5) }
+{$EXTERNALSYM ImageList_CoCreateInstance}
+function ImageList_CoCreateInstance(const rclsid: TGUID; const punkOuter: IUnknown;
+  const riid: TGUID; out ppv): HRESULT; stdcall;
+{$EXTERNALSYM InitMUILanguage}
+procedure InitMUILanguage(uiLang: Word); stdcall;
+{$EXTERNALSYM GetMUILanguage}
+function GetMUILanguage: Word; stdcall;
+{$EXTERNALSYM Edit_SetCueBannerTextFocused}
+function Edit_SetCueBannerTextFocused(hwnd: HWND; lpcwText: LPCWSTR; fDrawFocused: BOOL): BOOL;
+{ comctl32 v6 is loaded: TaskDialog and TaskDialogIndirect can be called }
+function IsTaskDialogAvailable: Boolean;
+
+{ ---- CommDlg: PrintDlgEx, the print property sheet ---- }
+
+type
+  {$IFDEF CPUX64} {$ALIGN 8} {$ELSE} {$ALIGN 1} {$ENDIF}
+  PPrintPageRange = ^TPrintPageRange;
+  {$EXTERNALSYM tagPRINTPAGERANGE}
+  tagPRINTPAGERANGE = record
+    nFromPage: DWORD;
+    nToPage: DWORD;
+  end;
+  TPrintPageRange = tagPRINTPAGERANGE;
+  {$EXTERNALSYM PRINTPAGERANGE}
+  PRINTPAGERANGE = tagPRINTPAGERANGE;
+
+  PPrintDlgExA = ^TPrintDlgExA;
+  PPrintDlgExW = ^TPrintDlgExW;
+  PPrintDlgEx = PPrintDlgExW;
+  {$EXTERNALSYM tagPDEXA}
+  tagPDEXA = record
+    lStructSize: DWORD;
+    hWndOwner: HWND;
+    hDevMode: HGLOBAL;
+    hDevNames: HGLOBAL;
+    hDC: HDC;
+    Flags: DWORD;
+    Flags2: DWORD;
+    ExclusionFlags: DWORD;
+    nPageRanges: DWORD;
+    nMaxPageRanges: DWORD;
+    lpPageRanges: PPrintPageRange;
+    nMinPage: DWORD;
+    nMaxPage: DWORD;
+    nCopies: DWORD;
+    hInstance: HINST;
+    lpPrintTemplateName: PAnsiChar;
+    lpCallback: Pointer;         // IUnknown: IPrintDialogCallback, IObjectWithSite
+    nPropertyPages: DWORD;
+    lphPropertyPages: Pointer;   // HPROPSHEETPAGE array
+    nStartPage: DWORD;
+    dwResultAction: DWORD;
+  end;
+  {$EXTERNALSYM tagPDEXW}
+  tagPDEXW = record
+    lStructSize: DWORD;
+    hWndOwner: HWND;
+    hDevMode: HGLOBAL;
+    hDevNames: HGLOBAL;
+    hDC: HDC;
+    Flags: DWORD;
+    Flags2: DWORD;
+    ExclusionFlags: DWORD;
+    nPageRanges: DWORD;
+    nMaxPageRanges: DWORD;
+    lpPageRanges: PPrintPageRange;
+    nMinPage: DWORD;
+    nMaxPage: DWORD;
+    nCopies: DWORD;
+    hInstance: HINST;
+    lpPrintTemplateName: PWideChar;
+    lpCallback: Pointer;
+    nPropertyPages: DWORD;
+    lphPropertyPages: Pointer;
+    nStartPage: DWORD;
+    dwResultAction: DWORD;
+  end;
+  {$ALIGN ON}
+  TPrintDlgExA = tagPDEXA;
+  TPrintDlgExW = tagPDEXW;
+  TPrintDlgEx = TPrintDlgExW;
+
+{$EXTERNALSYM PrintDlgEx}
+function PrintDlgEx(var lppd: TPrintDlgEx): HRESULT; stdcall;
+{$EXTERNALSYM PrintDlgExA}
+function PrintDlgExA(var lppd: TPrintDlgExA): HRESULT; stdcall;
+{$EXTERNALSYM PrintDlgExW}
+function PrintDlgExW(var lppd: TPrintDlgExW): HRESULT; stdcall;
+
+{ ---- Messages ---- }
+
+type
+  { WM_GETDPISCALEDSIZE }
+  TWMGetDpiScaledSize = record
+    Msg: Cardinal;
+    MsgFiller: TDWordFiller;
+    Dpi: Integer;
+    DpiFiller: TDWordFiller;
+    ScaledSize: PSize;
+    Result: LRESULT;
+  end;
+
+{ ---- ShellAPI: NOTIFYICONDATA of version 4 (hBalloonIcon) - RAD Studio's NOTIFYICONDATA is that one ---- }
+
+const
+  {$EXTERNALSYM QUNS_APP}
+  QUNS_APP = 7;
+
+type
+  {$EXTERNALSYM _NOTIFYICONDATA4A}
+  _NOTIFYICONDATA4A = _NOTIFYICONDATAA;
+  {$EXTERNALSYM _NOTIFYICONDATA4W}
+  _NOTIFYICONDATA4W = _NOTIFYICONDATAW;
+  TNotifyIconData4A = _NOTIFYICONDATAA;
+  TNotifyIconData4W = _NOTIFYICONDATAW;
+  TNotifyIconData4 = TNotifyIconData4W;
+  PNotifyIconData4A = ^TNotifyIconData4A;
+  PNotifyIconData4W = ^TNotifyIconData4W;
+  PNotifyIconData4 = PNotifyIconData4W;
+
+{ ---- ShlObj ---- }
+
+const
+  {$EXTERNALSYM BHID_FilePlaceholder}
+  BHID_FilePlaceholder   : TGUID = '{8677DCEB-AAE0-4005-8D3D-547FA852F825}';
+  {$EXTERNALSYM BHID_RandomAccessStream}
+  BHID_RandomAccessStream: TGUID = '{F16FC93B-77AE-4CFE-BDA7-A866EEA6878D}';
+  {$EXTERNALSYM BHID_StorageItem}
+  BHID_StorageItem       : TGUID = '{404E2109-77D2-4699-A5A0-4FDF10DB9837}';
+  {$EXTERNALSYM FOLDERID_Objects3D}
+  FOLDERID_Objects3D     : TGUID = '{31C0DD25-9439-4F12-BF41-7FF4EDA38722}';
+  {$EXTERNALSYM FOLDERID_OneDrive}
+  FOLDERID_OneDrive      : TGUID = '{A52BBA46-E9E1-435F-B3D9-28DAA648C0F6}';
+  {$EXTERNALSYM FOS_OKBUTTONNEEDSINTERACTION}
+  FOS_OKBUTTONNEEDSINTERACTION = $00200000;
+  {$EXTERNALSYM FOS_SUPPORTSTREAMABLEITEMS}
+  FOS_SUPPORTSTREAMABLEITEMS   = $80000000;
+  {$EXTERNALSYM GPS_PREFERQUERYPROPERTIES}
+  GPS_PREFERQUERYPROPERTIES   = $00000100;
+  {$EXTERNALSYM GPS_EXTRINSICPROPERTIES}
+  GPS_EXTRINSICPROPERTIES     = $00000200;
+  {$EXTERNALSYM GPS_EXTRINSICPROPERTIESONLY}
+  GPS_EXTRINSICPROPERTIESONLY = $00000400;
+  {$EXTERNALSYM GPS_VOLATILEPROPERTIES}
+  GPS_VOLATILEPROPERTIES      = $00000800;
+  {$EXTERNALSYM GPS_VOLATILEPROPERTIESONLY}
+  GPS_VOLATILEPROPERTIESONLY  = $00001000;
+  {$EXTERNALSYM KF_FLAG_NO_APPCONTAINER_REDIRECTION}
+  KF_FLAG_NO_APPCONTAINER_REDIRECTION      = $00010000;  // Windows 7
+  {$EXTERNALSYM KF_FLAG_NO_PACKAGE_REDIRECTION}
+  KF_FLAG_NO_PACKAGE_REDIRECTION           = $00010000;  // Windows 10 1703
+  {$EXTERNALSYM KF_FLAG_FORCE_APPCONTAINER_REDIRECTION}
+  KF_FLAG_FORCE_APPCONTAINER_REDIRECTION   = $00020000;
+  {$EXTERNALSYM KF_FLAG_FORCE_PACKAGE_REDIRECTION}
+  KF_FLAG_FORCE_PACKAGE_REDIRECTION        = $00020000;  // Windows 10 1703
+  {$EXTERNALSYM KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET}
+  KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET = $00040000;  // Windows 10 1703
+  {$EXTERNALSYM KF_FLAG_FORCE_APP_DATA_REDIRECTION}
+  KF_FLAG_FORCE_APP_DATA_REDIRECTION       = $00080000;  // Windows 10 1709
+  {$EXTERNALSYM OAIF_FILE_IS_URI}
+  OAIF_FILE_IS_URI = $00000080;
+  {$EXTERNALSYM SIGDN_PARENTRELATIVEFORUI}
+  SIGDN_PARENTRELATIVEFORUI = DWORD($80094001);
+
+type
+  {$EXTERNALSYM CDCONTROLSTATEF}
+  CDCONTROLSTATEF = DWORD;
+  {$EXTERNALSYM FDAP}
+  FDAP = DWORD;
+  {$EXTERNALSYM FDE_OVERWRITE_RESPONSE}
+  FDE_OVERWRITE_RESPONSE = DWORD;
+  {$EXTERNALSYM FDE_SHAREVIOLATION_RESPONSE}
+  FDE_SHAREVIOLATION_RESPONSE = DWORD;
+  {$EXTERNALSYM FILEOPENDIALOGOPTIONS}
+  FILEOPENDIALOGOPTIONS = DWORD;
+  {$EXTERNALSYM SFGAOF}
+  SFGAOF = ULONG;
+  {$EXTERNALSYM SHCONTF}
+  SHCONTF = DWORD;
+  {$EXTERNALSYM SIATTRIBFLAGS}
+  SIATTRIBFLAGS = DWORD;
+  {$EXTERNALSYM SICHINTF}
+  SICHINTF = DWORD;
+  {$EXTERNALSYM SIGDN}
+  SIGDN = DWORD;
+  {$EXTERNALSYM TBPFLAG}
+  TBPFLAG = DWORD;
+  {$EXTERNALSYM THUMBBUTTONFLAGS}
+  THUMBBUTTONFLAGS = DWORD;
+  {$EXTERNALSYM THUMBBUTTONMASK}
+  THUMBBUTTONMASK = DWORD;
+  {$EXTERNALSYM LPTHUMBBUTTON}
+  LPTHUMBBUTTON = ^THUMBBUTTON;
+
+{ the path of a known folder (FOLDERID_*), '' when it has none }
+function GetKnownFolderPath(const FolderID: TGUID): WideString;
+
+{ ---- UxTheme ---- }
+
+type
+  {$EXTERNALSYM BP_BUFFERFORMAT}
+  BP_BUFFERFORMAT = DWORD;
+  TBPBufferFormat = BP_BUFFERFORMAT;
+  {$EXTERNALSYM BP_ANIMATIONSTYLE}
+  BP_ANIMATIONSTYLE = DWORD;
+  TBPAnimationStyle = BP_ANIMATIONSTYLE;
+  TDTTCallbackProc = DTT_CALLBACK_PROC;
+  {$EXTERNALSYM WINDOWTHEMEATTRIBUTETYPE}
+  WINDOWTHEMEATTRIBUTETYPE = Integer;
+
+{ ---- WinSvc: the Delphi names of RAD Studio's records ---- }
+
+type
+  {$EXTERNALSYM _SC_ACTION}
+  _SC_ACTION = SC_ACTION;
+  TSCAction = SC_ACTION;
+  PSCAction = LPSC_ACTION;
+  {$EXTERNALSYM _SERVICE_DESCRIPTIONA}
+  _SERVICE_DESCRIPTIONA = SERVICE_DESCRIPTIONA;
+  {$EXTERNALSYM _SERVICE_DESCRIPTIONW}
+  _SERVICE_DESCRIPTIONW = SERVICE_DESCRIPTIONW;
+  TServiceDescriptionA = SERVICE_DESCRIPTIONA;
+  TServiceDescriptionW = SERVICE_DESCRIPTIONW;
+  TServiceDescription = TServiceDescriptionW;
+  PServiceDescriptionA = ^TServiceDescriptionA;
+  PServiceDescriptionW = ^TServiceDescriptionW;
+  PServiceDescription = PServiceDescriptionW;
+  {$EXTERNALSYM _SERVICE_FAILURE_ACTIONSA}
+  _SERVICE_FAILURE_ACTIONSA = SERVICE_FAILURE_ACTIONSA;
+  {$EXTERNALSYM _SERVICE_FAILURE_ACTIONSW}
+  _SERVICE_FAILURE_ACTIONSW = SERVICE_FAILURE_ACTIONSW;
+  TServiceFailureActionsA = SERVICE_FAILURE_ACTIONSA;
+  TServiceFailureActionsW = SERVICE_FAILURE_ACTIONSW;
+  TServiceFailureActions = TServiceFailureActionsW;
+  PServiceFailureActionsA = ^TServiceFailureActionsA;
+  PServiceFailureActionsW = ^TServiceFailureActionsW;
+  PServiceFailureActions = PServiceFailureActionsW;
+  {$EXTERNALSYM _SERVICE_DELAYED_AUTO_START_INFO}
+  _SERVICE_DELAYED_AUTO_START_INFO = SERVICE_DELAYED_AUTO_START_INFO;
+  TServiceDelayedAutoStartInfo = SERVICE_DELAYED_AUTO_START_INFO;
+  PServiceDelayedAutoStartInfo = ^TServiceDelayedAutoStartInfo;
+  {$EXTERNALSYM _SERVICE_FAILURE_ACTIONS_FLAG}
+  _SERVICE_FAILURE_ACTIONS_FLAG = SERVICE_FAILURE_ACTIONS_FLAG;
+  TServiceFailureActionsFlag = SERVICE_FAILURE_ACTIONS_FLAG;
+  PServiceFailureActionsFlag = ^TServiceFailureActionsFlag;
+  {$EXTERNALSYM _SERVICE_SID_INFO}
+  _SERVICE_SID_INFO = SERVICE_SID_INFO;
+  TServiceSidInfo = SERVICE_SID_INFO;
+  PServiceSidInfo = ^TServiceSidInfo;
+  {$EXTERNALSYM _SERVICE_REQUIRED_PRIVILEGES_INFOA}
+  _SERVICE_REQUIRED_PRIVILEGES_INFOA = SERVICE_REQUIRED_PRIVILEGES_INFOA;
+  {$EXTERNALSYM _SERVICE_REQUIRED_PRIVILEGES_INFOW}
+  _SERVICE_REQUIRED_PRIVILEGES_INFOW = SERVICE_REQUIRED_PRIVILEGES_INFOW;
+  TServiceRequiredPrivilegesInfoA = SERVICE_REQUIRED_PRIVILEGES_INFOA;
+  TServiceRequiredPrivilegesInfoW = SERVICE_REQUIRED_PRIVILEGES_INFOW;
+  PServiceRequiredPrivilegesInfoA = ^TServiceRequiredPrivilegesInfoA;
+  PServiceRequiredPrivilegesInfoW = ^TServiceRequiredPrivilegesInfoW;
+  {$EXTERNALSYM _SERVICE_PRESHUTDOWN_INFO}
+  _SERVICE_PRESHUTDOWN_INFO = SERVICE_PRESHUTDOWN_INFO;
+  TServicePreshutdownInfo = SERVICE_PRESHUTDOWN_INFO;
+  PServicePreshutdownInfo = ^TServicePreshutdownInfo;
+  {$EXTERNALSYM _SERVICE_TIMECHANGE_INFO}
+  _SERVICE_TIMECHANGE_INFO = SERVICE_TIMECHANGE_INFO;
+  TServiceTimeChangeInfo = SERVICE_TIMECHANGE_INFO;
+  PServiceTimeChangeInfo = ^TServiceTimeChangeInfo;
+  TServiceStatusProcess = _SERVICE_STATUS_PROCESS;
+  PServiceStatusProcess = ^TServiceStatusProcess;
+  TEnumServiceStatusProcessA = _ENUM_SERVICE_STATUS_PROCESSA;
+  TEnumServiceStatusProcessW = _ENUM_SERVICE_STATUS_PROCESSW;
+  TEnumServiceStatusProcess = TEnumServiceStatusProcessW;
+  PEnumServiceStatusProcessA = ^TEnumServiceStatusProcessA;
+  PEnumServiceStatusProcessW = ^TEnumServiceStatusProcessW;
+  PEnumServiceStatusProcess = PEnumServiceStatusProcessW;
+  {$EXTERNALSYM _SERVICE_NOTIFY_2A}
+  _SERVICE_NOTIFY_2A = SERVICE_NOTIFY_2A;
+  {$EXTERNALSYM _SERVICE_NOTIFY_2W}
+  _SERVICE_NOTIFY_2W = SERVICE_NOTIFY_2W;
+  TServiceNotify2A = SERVICE_NOTIFY_2A;
+  TServiceNotify2W = SERVICE_NOTIFY_2W;
+  TServiceNotify2 = TServiceNotify2W;
+  PServiceNotify2A = ^TServiceNotify2A;
+  PServiceNotify2W = ^TServiceNotify2W;
+  PServiceNotify2 = PServiceNotify2W;
+  {$EXTERNALSYM _SERVICE_CONTROL_STATUS_REASON_PARAMSA}
+  _SERVICE_CONTROL_STATUS_REASON_PARAMSA = SERVICE_CONTROL_STATUS_REASON_PARAMSA;
+  {$EXTERNALSYM _SERVICE_CONTROL_STATUS_REASON_PARAMSW}
+  _SERVICE_CONTROL_STATUS_REASON_PARAMSW = SERVICE_CONTROL_STATUS_REASON_PARAMSW;
+  TServiceControlStatusReasonParamsA = SERVICE_CONTROL_STATUS_REASON_PARAMSA;
+  TServiceControlStatusReasonParamsW = SERVICE_CONTROL_STATUS_REASON_PARAMSW;
+  PServiceControlStatusReasonParamsA = ^TServiceControlStatusReasonParamsA;
+  PServiceControlStatusReasonParamsW = ^TServiceControlStatusReasonParamsW;
+  THandlerFunctionEx = LPHANDLER_FUNCTION_EX;
+
+{$ENDIF}
+
+implementation
 { ---- run-time binding ---- }
 
 type
@@ -5869,7 +6257,7 @@ end;
 function VerifyVersionInfo(var lpVersionInformation: TOSVersionInfoEx;
   dwTypeMask: DWORD; dwlConditionMask: Int64): BOOL; stdcall;
 begin
-  Result := VerifyVersionInfoA(lpVersionInformation, dwTypeMask, dwlConditionMask);
+  Result := {$IFDEF UNICODE}VerifyVersionInfoW{$ELSE}VerifyVersionInfoA{$ENDIF}(lpVersionInformation, dwTypeMask, dwlConditionMask);
 end;
 
 function VerifyVersionInfoA(var lpVersionInformation: TOSVersionInfoExA;
@@ -6171,7 +6559,7 @@ end;
 function QueryFullProcessImageName(hProcess: THandle; dwFlags: DWORD; lpExeName: PChar;
   var lpdwSize: DWORD): BOOL; stdcall;
 begin
-  Result := QueryFullProcessImageNameA(hProcess, dwFlags, lpExeName, lpdwSize);
+  Result := {$IFDEF UNICODE}QueryFullProcessImageNameW{$ELSE}QueryFullProcessImageNameA{$ENDIF}(hProcess, dwFlags, lpExeName, lpdwSize);
 end;
 
 function QueryFullProcessImageNameA(hProcess: THandle; dwFlags: DWORD; lpExeName: PAnsiChar;
@@ -6197,7 +6585,7 @@ end;
 function GetFinalPathNameByHandle(hFile: THandle; lpszFilePath: PChar;
   cchFilePath: DWORD; dwFlags: DWORD): DWORD; stdcall;
 begin
-  Result := GetFinalPathNameByHandleA(hFile, lpszFilePath, cchFilePath, dwFlags);
+  Result := {$IFDEF UNICODE}GetFinalPathNameByHandleW{$ELSE}GetFinalPathNameByHandleA{$ENDIF}(hFile, lpszFilePath, cchFilePath, dwFlags);
 end;
 
 function GetFinalPathNameByHandleA(hFile: THandle; lpszFilePath: PAnsiChar;
@@ -6229,7 +6617,7 @@ end;
 function CreateSymbolicLink(lpSymlinkFileName, lpTargetFileName: PChar;
   dwFlags: DWORD): ByteBool; stdcall;
 begin
-  Result := CreateSymbolicLinkA(lpSymlinkFileName, lpTargetFileName, dwFlags);
+  Result := {$IFDEF UNICODE}CreateSymbolicLinkW{$ELSE}CreateSymbolicLinkA{$ENDIF}(lpSymlinkFileName, lpTargetFileName, dwFlags);
 end;
 
 function CreateSymbolicLinkA(lpSymlinkFileName, lpTargetFileName: PAnsiChar;
@@ -6303,17 +6691,52 @@ begin
     Sleep(1);
 end;
 
+type
+  { an address or a pointer-sized count as a number: 32-bit in Delphi 7, 64-bit when dcc64 compiles this unit for
+    Win64 }
+  TPtrInt = {$IFDEF CPUX64}NativeInt{$ELSE}Integer{$ENDIF};
+
+{ the pointer-sized interlocked operations of the emulations below: Delphi 7's Windows takes a pointer in
+  InterlockedCompareExchange and an Integer in InterlockedExchange, RAD Studio's has the *Pointer forms }
+function CasPtr(var Target: Pointer; Exchange, Comparand: Pointer): Pointer;
+begin
+{$IFDEF CPUX64}
+  Result := InterlockedCompareExchangePointer(Target, Exchange, Comparand);
+{$ELSE}
+  Result := InterlockedCompareExchange(Target, Exchange, Comparand);
+{$ENDIF}
+end;
+
+procedure SetPtr(var Target: Pointer; Value: Pointer);
+begin
+{$IFDEF CPUX64}
+  InterlockedExchangePointer(Target, Value);
+{$ELSE}
+  InterlockedExchange(Integer(Target), Integer(Value));
+{$ENDIF}
+end;
+
+{ Target + Delta, atomically }
+procedure AddPtr(var Target: Pointer; Delta: Integer);
+var
+  Old: Pointer;
+begin
+  repeat
+    Old := Target;
+  until CasPtr(Target, Pointer(TPtrInt(Old) + Delta), Old) = Old;
+end;
+
 function SRWEmuTryExclusive(var SRWLock: TRTLSRWLock): Boolean;
 begin
-  Result := InterlockedCompareExchange(SRWLock.Ptr, Pointer(-1), nil) = nil;
+  Result := CasPtr(SRWLock.Ptr, Pointer(-1), nil) = nil;
 end;
 
 function SRWEmuTryShared(var SRWLock: TRTLSRWLock): Boolean;
 var
-  Current: Integer;
+  Current: TPtrInt;
 begin
-  Current := Integer(SRWLock.Ptr);
-  Result := (Current >= 0) and (InterlockedCompareExchange(SRWLock.Ptr,
+  Current := TPtrInt(SRWLock.Ptr);
+  Result := (Current >= 0) and (CasPtr(SRWLock.Ptr,
     Pointer(Current + 1), Pointer(Current)) = Pointer(Current));
 end;
 
@@ -6358,7 +6781,7 @@ begin
   if NativeSRW then
     TFnSRWLock(ReleaseSRWLockExclusiveProc)(SRWLock)
   else
-    InterlockedExchange(Integer(SRWLock.Ptr), 0);
+    SetPtr(SRWLock.Ptr, nil);
 end;
 
 procedure ReleaseSRWLockShared(var SRWLock: TRTLSRWLock); stdcall;
@@ -6366,7 +6789,7 @@ begin
   if NativeSRW then
     TFnSRWLock(ReleaseSRWLockSharedProc)(SRWLock)
   else
-    InterlockedDecrement(Integer(SRWLock.Ptr));
+    AddPtr(SRWLock.Ptr, -1);
 end;
 
 function TryAcquireSRWLockExclusive(var SRWLock: TRTLSRWLock): ByteBool; stdcall;
@@ -6476,7 +6899,7 @@ begin
   if NativeSRW then
     TFnCondVar(WakeConditionVariableProc)(ConditionVariable)
   else
-    InterlockedIncrement(Integer(ConditionVariable.Ptr));  { wakes all: allowed }
+    AddPtr(ConditionVariable.Ptr, 1);  { wakes all: allowed }
 end;
 
 procedure WakeAllConditionVariable(var ConditionVariable: TRTLConditionVariable); stdcall;
@@ -6484,7 +6907,7 @@ begin
   if NativeSRW then
     TFnCondVar(WakeAllConditionVariableProc)(ConditionVariable)
   else
-    InterlockedIncrement(Integer(ConditionVariable.Ptr));
+    AddPtr(ConditionVariable.Ptr, 1);
 end;
 
 { ====== DLL search path, DEP, heap ======================================== }
@@ -6538,7 +6961,7 @@ end;
 
 function SetDllDirectory(lpPathName: PChar): BOOL; stdcall;
 begin
-  Result := SetDllDirectoryA(lpPathName);
+  Result := {$IFDEF UNICODE}SetDllDirectoryW{$ELSE}SetDllDirectoryA{$ENDIF}(lpPathName);
 end;
 
 function SetDllDirectoryA(lpPathName: PAnsiChar): BOOL; stdcall;
@@ -6559,7 +6982,7 @@ end;
 
 function GetDllDirectory(nBufferLength: DWORD; lpBuffer: PChar): DWORD; stdcall;
 begin
-  Result := GetDllDirectoryA(nBufferLength, lpBuffer);
+  Result := {$IFDEF UNICODE}GetDllDirectoryW{$ELSE}GetDllDirectoryA{$ENDIF}(nBufferLength, lpBuffer);
 end;
 
 function GetDllDirectoryA(nBufferLength: DWORD; lpBuffer: PAnsiChar): DWORD; stdcall;
@@ -6907,18 +7330,35 @@ begin
 end;
 
 { 32-bit Windows: the *LongPtr functions are the plain *Long exports }
-function GetWindowLongPtr;  external user32 name 'GetWindowLongA';
+{ x64's user32 has the *LongPtr functions of their own (pointer-sized); x86's are the *Long ones. The names without A
+  or W are the W ones in a Unicode program }
+{$IFDEF CPUX64}
+function GetWindowLongPtr;  external user32 name 'GetWindowLongPtrW';
+function GetWindowLongPtrA; external user32 name 'GetWindowLongPtrA';
+function GetWindowLongPtrW; external user32 name 'GetWindowLongPtrW';
+function SetWindowLongPtr;  external user32 name 'SetWindowLongPtrW';
+function SetWindowLongPtrA; external user32 name 'SetWindowLongPtrA';
+function SetWindowLongPtrW; external user32 name 'SetWindowLongPtrW';
+function GetClassLongPtr;   external user32 name 'GetClassLongPtrW';
+function GetClassLongPtrA;  external user32 name 'GetClassLongPtrA';
+function GetClassLongPtrW;  external user32 name 'GetClassLongPtrW';
+function SetClassLongPtr;   external user32 name 'SetClassLongPtrW';
+function SetClassLongPtrA;  external user32 name 'SetClassLongPtrA';
+function SetClassLongPtrW;  external user32 name 'SetClassLongPtrW';
+{$ELSE}
+function GetWindowLongPtr;  external user32 name {$IFDEF UNICODE}'GetWindowLongW'{$ELSE}'GetWindowLongA'{$ENDIF};
 function GetWindowLongPtrA; external user32 name 'GetWindowLongA';
 function GetWindowLongPtrW; external user32 name 'GetWindowLongW';
-function SetWindowLongPtr;  external user32 name 'SetWindowLongA';
+function SetWindowLongPtr;  external user32 name {$IFDEF UNICODE}'SetWindowLongW'{$ELSE}'SetWindowLongA'{$ENDIF};
 function SetWindowLongPtrA; external user32 name 'SetWindowLongA';
 function SetWindowLongPtrW; external user32 name 'SetWindowLongW';
-function GetClassLongPtr;   external user32 name 'GetClassLongA';
+function GetClassLongPtr;   external user32 name {$IFDEF UNICODE}'GetClassLongW'{$ELSE}'GetClassLongA'{$ENDIF};
 function GetClassLongPtrA;  external user32 name 'GetClassLongA';
 function GetClassLongPtrW;  external user32 name 'GetClassLongW';
-function SetClassLongPtr;   external user32 name 'SetClassLongA';
+function SetClassLongPtr;   external user32 name {$IFDEF UNICODE}'SetClassLongW'{$ELSE}'SetClassLongA'{$ENDIF};
 function SetClassLongPtrA;  external user32 name 'SetClassLongA';
 function SetClassLongPtrW;  external user32 name 'SetClassLongW';
+{$ENDIF}
 
 { ====== Touch input ======================================================= }
 
@@ -7690,7 +8130,7 @@ end;
 function InitOnceExecuteOnce(var InitOnce: TInitOnce; InitFn: PINIT_ONCE_FN;
   Parameter: Pointer; Context: PPointer): BOOL; stdcall;
 var
-  State: Cardinal;
+  State: TPtrInt;
   Ctx: Pointer;
   Spins: Integer;
   Ok: Boolean;
@@ -7703,34 +8143,34 @@ begin
   end;
   Spins := 0;
   repeat
-    State := Cardinal(InitOnce.Ptr);
+    State := TPtrInt(InitOnce.Ptr);
     if State and 3 = 2 then
     begin
       if Context <> nil then
-        Context^ := Pointer(State and not Cardinal(3));
+        Context^ := Pointer(State and not TPtrInt(3));
       Result := True;
       Exit;
     end;
-    if (State = 0) and (InterlockedCompareExchange(InitOnce.Ptr, Pointer(1), nil) = nil) then
+    if (State = 0) and (CasPtr(InitOnce.Ptr, Pointer(1), nil) = nil) then
     begin
       Ctx := nil;
       try
         Ok := InitFn(@InitOnce, Parameter, @Ctx);
       except
-        InterlockedExchange(Integer(InitOnce.Ptr), 0);
+        SetPtr(InitOnce.Ptr, nil);
         raise;
       end;
       if Ok then
       begin
-        Ctx := Pointer(Cardinal(Ctx) and not Cardinal(3));
-        InterlockedExchange(Integer(InitOnce.Ptr), Integer(Cardinal(Ctx) or 2));
+        Ctx := Pointer(TPtrInt(Ctx) and not TPtrInt(3));
+        SetPtr(InitOnce.Ptr, Pointer(TPtrInt(Ctx) or 2));
         if Context <> nil then
           Context^ := Ctx;
         Result := True;
       end
       else
       begin
-        InterlockedExchange(Integer(InitOnce.Ptr), 0);    { the next caller tries again }
+        SetPtr(InitOnce.Ptr, nil);    { the next caller tries again }
         Result := False;
       end;
       Exit;
@@ -7775,7 +8215,7 @@ end;
 function CreateEventEx(lpEventAttributes: PSecurityAttributes; lpName: PChar;
   dwFlags: DWORD; dwDesiredAccess: DWORD): THandle; stdcall;
 begin
-  Result := CreateEventExA(lpEventAttributes, lpName, dwFlags, dwDesiredAccess);
+  Result := {$IFDEF UNICODE}CreateEventExW{$ELSE}CreateEventExA{$ENDIF}(lpEventAttributes, lpName, dwFlags, dwDesiredAccess);
 end;
 
 function CreateEventExA(lpEventAttributes: PSecurityAttributes; lpName: PAnsiChar;
@@ -7803,7 +8243,7 @@ end;
 function CreateMutexEx(lpMutexAttributes: PSecurityAttributes; lpName: PChar;
   dwFlags: DWORD; dwDesiredAccess: DWORD): THandle; stdcall;
 begin
-  Result := CreateMutexExA(lpMutexAttributes, lpName, dwFlags, dwDesiredAccess);
+  Result := {$IFDEF UNICODE}CreateMutexExW{$ELSE}CreateMutexExA{$ENDIF}(lpMutexAttributes, lpName, dwFlags, dwDesiredAccess);
 end;
 
 function CreateMutexExA(lpMutexAttributes: PSecurityAttributes; lpName: PAnsiChar;
@@ -7830,7 +8270,7 @@ function CreateSemaphoreEx(lpSemaphoreAttributes: PSecurityAttributes;
   lInitialCount, lMaximumCount: Longint; lpName: PChar; dwFlags: DWORD;
   dwDesiredAccess: DWORD): THandle; stdcall;
 begin
-  Result := CreateSemaphoreExA(lpSemaphoreAttributes, lInitialCount, lMaximumCount, lpName,
+  Result := {$IFDEF UNICODE}CreateSemaphoreExW{$ELSE}CreateSemaphoreExA{$ENDIF}(lpSemaphoreAttributes, lInitialCount, lMaximumCount, lpName,
     dwFlags, dwDesiredAccess);
 end;
 
@@ -7859,7 +8299,7 @@ end;
 function CreateWaitableTimerEx(lpTimerAttributes: PSecurityAttributes; lpTimerName: PChar;
   dwFlags: DWORD; dwDesiredAccess: DWORD): THandle; stdcall;
 begin
-  Result := CreateWaitableTimerExA(lpTimerAttributes, lpTimerName, dwFlags, dwDesiredAccess);
+  Result := {$IFDEF UNICODE}CreateWaitableTimerExW{$ELSE}CreateWaitableTimerExA{$ENDIF}(lpTimerAttributes, lpTimerName, dwFlags, dwDesiredAccess);
 end;
 
 function CreateWaitableTimerExA(lpTimerAttributes: PSecurityAttributes; lpTimerName: PAnsiChar;
@@ -8283,7 +8723,7 @@ var
 
 function CreateJobObject(lpJobAttributes: PSecurityAttributes; lpName: PChar): THandle; stdcall;
 begin
-  Result := CreateJobObjectA(lpJobAttributes, lpName);
+  Result := {$IFDEF UNICODE}CreateJobObjectW{$ELSE}CreateJobObjectA{$ENDIF}(lpJobAttributes, lpName);
 end;
 
 function CreateJobObjectA(lpJobAttributes: PSecurityAttributes; lpName: PAnsiChar): THandle; stdcall;
@@ -8304,7 +8744,7 @@ end;
 
 function OpenJobObject(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: PChar): THandle; stdcall;
 begin
-  Result := OpenJobObjectA(dwDesiredAccess, bInheritHandle, lpName);
+  Result := {$IFDEF UNICODE}OpenJobObjectW{$ELSE}OpenJobObjectA{$ENDIF}(dwDesiredAccess, bInheritHandle, lpName);
 end;
 
 function OpenJobObjectA(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: PAnsiChar): THandle; stdcall;
@@ -8550,7 +8990,7 @@ end;
 function ReplaceFile(lpReplacedFileName, lpReplacementFileName, lpBackupFileName: PChar;
   dwReplaceFlags: DWORD; lpExclude, lpReserved: Pointer): BOOL; stdcall;
 begin
-  Result := ReplaceFileA(lpReplacedFileName, lpReplacementFileName, lpBackupFileName,
+  Result := {$IFDEF UNICODE}ReplaceFileW{$ELSE}ReplaceFileA{$ENDIF}(lpReplacedFileName, lpReplacementFileName, lpBackupFileName,
     dwReplaceFlags, lpExclude, lpReserved);
 end;
 
@@ -8576,7 +9016,7 @@ end;
 
 function GetLongPathName(lpszShortPath, lpszLongPath: PChar; cchBuffer: DWORD): DWORD; stdcall;
 begin
-  Result := GetLongPathNameA(lpszShortPath, lpszLongPath, cchBuffer);
+  Result := {$IFDEF UNICODE}GetLongPathNameW{$ELSE}GetLongPathNameA{$ENDIF}(lpszShortPath, lpszLongPath, cchBuffer);
 end;
 
 function GetLongPathNameA(lpszShortPath, lpszLongPath: PAnsiChar; cchBuffer: DWORD): DWORD; stdcall;
@@ -8598,7 +9038,7 @@ end;
 function GetVolumePathName(lpszFileName, lpszVolumePathName: PChar;
   cchBufferLength: DWORD): BOOL; stdcall;
 begin
-  Result := GetVolumePathNameA(lpszFileName, lpszVolumePathName, cchBufferLength);
+  Result := {$IFDEF UNICODE}GetVolumePathNameW{$ELSE}GetVolumePathNameA{$ENDIF}(lpszFileName, lpszVolumePathName, cchBufferLength);
 end;
 
 function GetVolumePathNameA(lpszFileName, lpszVolumePathName: PAnsiChar;
@@ -8624,7 +9064,7 @@ end;
 function GetVolumeNameForVolumeMountPoint(lpszVolumeMountPoint, lpszVolumeName: PChar;
   cchBufferLength: DWORD): BOOL; stdcall;
 begin
-  Result := GetVolumeNameForVolumeMountPointA(lpszVolumeMountPoint, lpszVolumeName,
+  Result := {$IFDEF UNICODE}GetVolumeNameForVolumeMountPointW{$ELSE}GetVolumeNameForVolumeMountPointA{$ENDIF}(lpszVolumeMountPoint, lpszVolumeName,
     cchBufferLength);
 end;
 
@@ -8653,7 +9093,7 @@ end;
 function GetVolumePathNamesForVolumeName(lpszVolumeName, lpszVolumePathNames: PChar;
   cchBufferLength: DWORD; out lpcchReturnLength: DWORD): BOOL; stdcall;
 begin
-  Result := GetVolumePathNamesForVolumeNameA(lpszVolumeName, lpszVolumePathNames,
+  Result := {$IFDEF UNICODE}GetVolumePathNamesForVolumeNameW{$ELSE}GetVolumePathNamesForVolumeNameA{$ENDIF}(lpszVolumeName, lpszVolumePathNames,
     cchBufferLength, lpcchReturnLength);
 end;
 
@@ -8687,7 +9127,7 @@ end;
 
 function FindFirstVolume(lpszVolumeName: PChar; cchBufferLength: DWORD): THandle; stdcall;
 begin
-  Result := FindFirstVolumeA(lpszVolumeName, cchBufferLength);
+  Result := {$IFDEF UNICODE}FindFirstVolumeW{$ELSE}FindFirstVolumeA{$ENDIF}(lpszVolumeName, cchBufferLength);
 end;
 
 function FindFirstVolumeA(lpszVolumeName: PAnsiChar; cchBufferLength: DWORD): THandle; stdcall;
@@ -8709,7 +9149,7 @@ end;
 function FindNextVolume(hFindVolume: THandle; lpszVolumeName: PChar;
   cchBufferLength: DWORD): BOOL; stdcall;
 begin
-  Result := FindNextVolumeA(hFindVolume, lpszVolumeName, cchBufferLength);
+  Result := {$IFDEF UNICODE}FindNextVolumeW{$ELSE}FindNextVolumeA{$ENDIF}(hFindVolume, lpszVolumeName, cchBufferLength);
 end;
 
 function FindNextVolumeA(hFindVolume: THandle; lpszVolumeName: PAnsiChar;
@@ -8765,7 +9205,7 @@ end;
 
 function GetTempPath2(BufferLength: DWORD; Buffer: PChar): DWORD; stdcall;
 begin
-  Result := GetTempPath2A(BufferLength, Buffer);
+  Result := {$IFDEF UNICODE}GetTempPath2W{$ELSE}GetTempPath2A{$ENDIF}(BufferLength, Buffer);
 end;
 
 function GetTempPath2A(BufferLength: DWORD; Buffer: PAnsiChar): DWORD; stdcall;
@@ -9136,7 +9576,7 @@ end;
 
 function GetSystemWow64Directory(lpBuffer: PChar; uSize: UINT): UINT; stdcall;
 begin
-  Result := GetSystemWow64DirectoryA(lpBuffer, uSize);
+  Result := {$IFDEF UNICODE}GetSystemWow64DirectoryW{$ELSE}GetSystemWow64DirectoryA{$ENDIF}(lpBuffer, uSize);
 end;
 
 function GetSystemWow64DirectoryA(lpBuffer: PAnsiChar; uSize: UINT): UINT; stdcall;
@@ -9188,7 +9628,7 @@ end;
 function GetComputerNameEx(NameType: COMPUTER_NAME_FORMAT; lpBuffer: PChar;
   var nSize: DWORD): BOOL; stdcall;
 begin
-  Result := GetComputerNameExA(NameType, lpBuffer, nSize);
+  Result := {$IFDEF UNICODE}GetComputerNameExW{$ELSE}GetComputerNameExA{$ENDIF}(NameType, lpBuffer, nSize);
 end;
 
 function GetComputerNameExA(NameType: COMPUTER_NAME_FORMAT; lpBuffer: PAnsiChar;
@@ -9860,7 +10300,7 @@ end;
 
 function GetModuleHandleEx(dwFlags: DWORD; lpModuleName: PChar; out phModule: HMODULE): BOOL; stdcall;
 begin
-  Result := GetModuleHandleExA(dwFlags, lpModuleName, phModule);
+  Result := {$IFDEF UNICODE}GetModuleHandleExW{$ELSE}GetModuleHandleExA{$ENDIF}(dwFlags, lpModuleName, phModule);
 end;
 
 function GetModuleHandleExA(dwFlags: DWORD; lpModuleName: PAnsiChar; out phModule: HMODULE): BOOL; stdcall;
@@ -10057,8 +10497,9 @@ end;
 
 function NEXTRAWINPUTBLOCK(ptr: PRawInput): PRawInput;
 begin
-  Result := PRawInput((Cardinal(ptr) + ptr^.header.dwSize + SizeOf(DWORD) - 1) and
-    not Cardinal(SizeOf(DWORD) - 1));
+  { RAWINPUT_ALIGN: to a DWORD on x86, a QWORD on x64 - a pointer's size on both }
+  Result := PRawInput((TPtrInt(ptr) + TPtrInt(ptr^.header.dwSize) + SizeOf(Pointer) - 1) and
+    not TPtrInt(SizeOf(Pointer) - 1));
 end;
 
 { ====== Windows, layered windows, printing ================================ }
@@ -10227,7 +10668,7 @@ end;
 
 function GetIconInfoEx(hicon: HICON; var piconinfo: TIconInfoEx): BOOL; stdcall;
 begin
-  Result := GetIconInfoExA(hicon, piconinfo);
+  Result := {$IFDEF UNICODE}GetIconInfoExW{$ELSE}GetIconInfoExA{$ENDIF}(hicon, piconinfo);
 end;
 
 function GetIconInfoExA(hicon: HICON; var piconinfo: TIconInfoExA): BOOL; stdcall;
@@ -10292,7 +10733,7 @@ end;
 function EnumDisplaySettingsEx(lpszDeviceName: PChar; iModeNum: DWORD;
   var lpDevMode: TDeviceMode; dwFlags: DWORD): BOOL; stdcall;
 begin
-  Result := EnumDisplaySettingsExA(lpszDeviceName, iModeNum, lpDevMode, dwFlags);
+  Result := {$IFDEF UNICODE}EnumDisplaySettingsExW{$ELSE}EnumDisplaySettingsExA{$ENDIF}(lpszDeviceName, iModeNum, lpDevMode, dwFlags);
 end;
 
 function EnumDisplaySettingsExA(lpszDeviceName: PAnsiChar; iModeNum: DWORD;
@@ -10430,7 +10871,7 @@ var
 function RegGetValue(hkey: HKEY; lpSubKey, lpValue: PChar; dwFlags: DWORD; pdwType: PDWORD;
   pvData: Pointer; pcbData: PDWORD): Longint; stdcall;
 begin
-  Result := RegGetValueA(hkey, lpSubKey, lpValue, dwFlags, pdwType, pvData, pcbData);
+  Result := {$IFDEF UNICODE}RegGetValueW{$ELSE}RegGetValueA{$ENDIF}(hkey, lpSubKey, lpValue, dwFlags, pdwType, pvData, pcbData);
 end;
 
 function RegGetValueA(hkey: HKEY; lpSubKey, lpValue: PAnsiChar; dwFlags: DWORD; pdwType: PDWORD;
@@ -10456,7 +10897,7 @@ end;
 function RegSetKeyValue(hKey: HKEY; lpSubKey, lpValueName: PChar; dwType: DWORD;
   lpData: Pointer; cbData: DWORD): Longint; stdcall;
 begin
-  Result := RegSetKeyValueA(hKey, lpSubKey, lpValueName, dwType, lpData, cbData);
+  Result := {$IFDEF UNICODE}RegSetKeyValueW{$ELSE}RegSetKeyValueA{$ENDIF}(hKey, lpSubKey, lpValueName, dwType, lpData, cbData);
 end;
 
 function RegSetKeyValueA(hKey: HKEY; lpSubKey, lpValueName: PAnsiChar; dwType: DWORD;
@@ -10481,7 +10922,7 @@ end;
 
 function RegDeleteKeyValue(hKey: HKEY; lpSubKey, lpValueName: PChar): Longint; stdcall;
 begin
-  Result := RegDeleteKeyValueA(hKey, lpSubKey, lpValueName);
+  Result := {$IFDEF UNICODE}RegDeleteKeyValueW{$ELSE}RegDeleteKeyValueA{$ENDIF}(hKey, lpSubKey, lpValueName);
 end;
 
 function RegDeleteKeyValueA(hKey: HKEY; lpSubKey, lpValueName: PAnsiChar): Longint; stdcall;
@@ -10502,7 +10943,7 @@ end;
 
 function RegDeleteTree(hKey: HKEY; lpSubKey: PChar): Longint; stdcall;
 begin
-  Result := RegDeleteTreeA(hKey, lpSubKey);
+  Result := {$IFDEF UNICODE}RegDeleteTreeW{$ELSE}RegDeleteTreeA{$ENDIF}(hKey, lpSubKey);
 end;
 
 function RegDeleteTreeA(hKey: HKEY; lpSubKey: PAnsiChar): Longint; stdcall;
@@ -10523,7 +10964,7 @@ end;
 
 function RegCopyTree(hKeySrc: HKEY; lpSubKey: PChar; hKeyDest: HKEY): Longint; stdcall;
 begin
-  Result := RegCopyTreeA(hKeySrc, lpSubKey, hKeyDest);
+  Result := {$IFDEF UNICODE}RegCopyTreeW{$ELSE}RegCopyTreeA{$ENDIF}(hKeySrc, lpSubKey, hKeyDest);
 end;
 
 function RegCopyTreeA(hKeySrc: HKEY; lpSubKey: PAnsiChar; hKeyDest: HKEY): Longint; stdcall;
@@ -10545,7 +10986,7 @@ end;
 function RegDeleteKeyEx(hKey: HKEY; lpSubKey: PChar; samDesired: REGSAM;
   Reserved: DWORD): Longint; stdcall;
 begin
-  Result := RegDeleteKeyExA(hKey, lpSubKey, samDesired, Reserved);
+  Result := {$IFDEF UNICODE}RegDeleteKeyExW{$ELSE}RegDeleteKeyExA{$ENDIF}(hKey, lpSubKey, samDesired, Reserved);
 end;
 
 function RegDeleteKeyExA(hKey: HKEY; lpSubKey: PAnsiChar; samDesired: REGSAM;
@@ -10569,7 +11010,7 @@ end;
 function RegLoadMUIString(hKey: HKEY; pszValue: PChar; pszOutBuf: PChar; cbOutBuf: DWORD;
   pcbData: LPDWORD; Flags: DWORD; pszDirectory: PChar): Longint; stdcall;
 begin
-  Result := RegLoadMUIStringA(hKey, pszValue, pszOutBuf, cbOutBuf, pcbData, Flags, pszDirectory);
+  Result := {$IFDEF UNICODE}RegLoadMUIStringW{$ELSE}RegLoadMUIStringA{$ENDIF}(hKey, pszValue, pszOutBuf, cbOutBuf, pcbData, Flags, pszDirectory);
 end;
 
 function RegLoadMUIStringA(hKey: HKEY; pszValue: PAnsiChar; pszOutBuf: PAnsiChar; cbOutBuf: DWORD;
@@ -10595,7 +11036,7 @@ end;
 function RegLoadAppKey(lpFile: PChar; out phkResult: HKEY; samDesired: REGSAM;
   dwOptions: DWORD; Reserved: DWORD): Longint; stdcall;
 begin
-  Result := RegLoadAppKeyA(lpFile, phkResult, samDesired, dwOptions, Reserved);
+  Result := {$IFDEF UNICODE}RegLoadAppKeyW{$ELSE}RegLoadAppKeyA{$ENDIF}(lpFile, phkResult, samDesired, dwOptions, Reserved);
 end;
 
 function RegLoadAppKeyA(lpFile: PAnsiChar; out phkResult: HKEY; samDesired: REGSAM;
@@ -10695,7 +11136,7 @@ var
 
 function ConvertSidToStringSid(Sid: PSID; out StringSid: PChar): BOOL; stdcall;
 begin
-  Result := ConvertSidToStringSidA(Sid, StringSid);
+  Result := {$IFDEF UNICODE}ConvertSidToStringSidW{$ELSE}ConvertSidToStringSidA{$ENDIF}(Sid, StringSid);
 end;
 
 function ConvertSidToStringSidA(Sid: PSID; out StringSid: PAnsiChar): BOOL; stdcall;
@@ -10722,7 +11163,7 @@ end;
 
 function ConvertStringSidToSid(StringSid: PChar; out Sid: PSID): BOOL; stdcall;
 begin
-  Result := ConvertStringSidToSidA(StringSid, Sid);
+  Result := {$IFDEF UNICODE}ConvertStringSidToSidW{$ELSE}ConvertStringSidToSidA{$ENDIF}(StringSid, Sid);
 end;
 
 function ConvertStringSidToSidA(StringSid: PAnsiChar; out Sid: PSID): BOOL; stdcall;
@@ -10751,7 +11192,7 @@ function ConvertStringSecurityDescriptorToSecurityDescriptor(StringSecurityDescr
   StringSDRevision: DWORD; out SecurityDescriptor: PSECURITY_DESCRIPTOR;
   SecurityDescriptorSize: PULONG): BOOL; stdcall;
 begin
-  Result := ConvertStringSecurityDescriptorToSecurityDescriptorA(StringSecurityDescriptor,
+  Result := {$IFDEF UNICODE}ConvertStringSecurityDescriptorToSecurityDescriptorW{$ELSE}ConvertStringSecurityDescriptorToSecurityDescriptorA{$ENDIF}(StringSecurityDescriptor,
     StringSDRevision, SecurityDescriptor, SecurityDescriptorSize);
 end;
 
@@ -10789,7 +11230,7 @@ function ConvertSecurityDescriptorToStringSecurityDescriptor(SecurityDescriptor:
   RequestedStringSDRevision: DWORD; SecurityInformation: SECURITY_INFORMATION;
   out StringSecurityDescriptor: PChar; StringSecurityDescriptorLen: PULONG): BOOL; stdcall;
 begin
-  Result := ConvertSecurityDescriptorToStringSecurityDescriptorA(SecurityDescriptor,
+  Result := {$IFDEF UNICODE}ConvertSecurityDescriptorToStringSecurityDescriptorW{$ELSE}ConvertSecurityDescriptorToStringSecurityDescriptorA{$ENDIF}(SecurityDescriptor,
     RequestedStringSDRevision, SecurityInformation, StringSecurityDescriptor,
     StringSecurityDescriptorLen);
 end;
@@ -10880,7 +11321,7 @@ var
 function CredRead(TargetName: PChar; Type_: DWORD; Flags: DWORD;
   out Credential: PCredential): BOOL; stdcall;
 begin
-  Result := CredReadA(TargetName, Type_, Flags, Credential);
+  Result := {$IFDEF UNICODE}CredReadW{$ELSE}CredReadA{$ENDIF}(TargetName, Type_, Flags, Credential);
 end;
 
 function CredReadA(TargetName: PAnsiChar; Type_: DWORD; Flags: DWORD;
@@ -10909,7 +11350,7 @@ end;
 
 function CredWrite(const Credential: TCredential; Flags: DWORD): BOOL; stdcall;
 begin
-  Result := CredWriteA(Credential, Flags);
+  Result := {$IFDEF UNICODE}CredWriteW{$ELSE}CredWriteA{$ENDIF}(Credential, Flags);
 end;
 
 function CredWriteA(const Credential: TCredentialA; Flags: DWORD): BOOL; stdcall;
@@ -10930,7 +11371,7 @@ end;
 
 function CredDelete(TargetName: PChar; Type_: DWORD; Flags: DWORD): BOOL; stdcall;
 begin
-  Result := CredDeleteA(TargetName, Type_, Flags);
+  Result := {$IFDEF UNICODE}CredDeleteW{$ELSE}CredDeleteA{$ENDIF}(TargetName, Type_, Flags);
 end;
 
 function CredDeleteA(TargetName: PAnsiChar; Type_: DWORD; Flags: DWORD): BOOL; stdcall;
@@ -10952,7 +11393,7 @@ end;
 function CredEnumerate(Filter: PChar; Flags: DWORD; out Count: DWORD;
   out Credential: PPCredential): BOOL; stdcall;
 begin
-  Result := CredEnumerateA(Filter, Flags, Count, Credential);
+  Result := {$IFDEF UNICODE}CredEnumerateW{$ELSE}CredEnumerateA{$ENDIF}(Filter, Flags, Count, Credential);
 end;
 
 function CredEnumerateA(Filter: PAnsiChar; Flags: DWORD; out Count: DWORD;
@@ -10986,5 +11427,48 @@ begin
   if GetAdvapi32Proc(CredFreeProc, 'CredFree') then
     TFnPtrProc(CredFreeProc)(Buffer);
 end;
+
+{ ==== For a program also compiled by RAD Studio's compiler: what the interface's last part declares ==== }
+
+{$IFDEF UNICODE}
+
+const
+  comdlg32 = 'comdlg32.dll';
+
+{$WARN SYMBOL_PLATFORM OFF}
+function ImageList_CoCreateInstance; external comctl32 name 'ImageList_CoCreateInstance' delayed;
+{$WARN SYMBOL_PLATFORM ON}
+procedure InitMUILanguage; external comctl32 name 'InitMUILanguage';
+function GetMUILanguage; external comctl32 name 'GetMUILanguage';
+function PrintDlgEx; external comdlg32 name 'PrintDlgExW';
+function PrintDlgExA; external comdlg32 name 'PrintDlgExA';
+function PrintDlgExW; external comdlg32 name 'PrintDlgExW';
+
+function Edit_SetCueBannerTextFocused(hwnd: HWND; lpcwText: LPCWSTR; fDrawFocused: BOOL): BOOL;
+begin
+  Result := BOOL(SendMessage(hwnd, EM_SETCUEBANNER, WPARAM(fDrawFocused), LPARAM(lpcwText)));
+end;
+
+function IsTaskDialogAvailable: Boolean;
+var
+  M: HMODULE;
+begin
+  M := GetModuleHandle(comctl32);
+  Result := (M <> 0) and (GetProcAddress(M, 'TaskDialogIndirect') <> nil);
+end;
+
+function GetKnownFolderPath(const FolderID: TGUID): WideString;
+var
+  P: PWideChar;
+begin
+  Result := '';
+  P := nil;
+  if (SHGetKnownFolderPath(FolderID, KF_FLAG_DEFAULT, 0, P) = S_OK) and (P <> nil) then
+    Result := P;
+  if P <> nil then
+    CoTaskMemFree(P);                    { also required after a failure }
+end;
+
+{$ENDIF}
 
 end.

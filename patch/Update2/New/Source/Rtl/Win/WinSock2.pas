@@ -807,7 +807,7 @@ const
   {$EXTERNALSYM SO_PROTOCOL_INFOW}
   SO_PROTOCOL_INFOW      = $2005;         { WSAPROTOCOL_INFOW structure }
   {$EXTERNALSYM SO_PROTOCOL_INFO}
-  SO_PROTOCOL_INFO       = SO_PROTOCOL_INFOA;
+  SO_PROTOCOL_INFO       = {$IFDEF UNICODE}SO_PROTOCOL_INFOW{$ELSE}SO_PROTOCOL_INFOA{$ENDIF};
   {$EXTERNALSYM PVD_CONFIG}
   PVD_CONFIG             = $3001;         { configuration info for service provider }
   {$EXTERNALSYM SO_CONDITIONAL_ACCEPT}
@@ -1476,11 +1476,20 @@ type
   WSAData = record
     wVersion: Word;
     wHighVersion: Word;
+{$IFDEF CPUX64}
+    { winsock2.h's order under _WIN64 }
+    iMaxSockets: Word;                    { ignored by Winsock 2 }
+    iMaxUdpDg: Word;                      { ignored by Winsock 2 }
+    lpVendorInfo: PAnsiChar;              { ignored by Winsock 2 }
+    szDescription: array[0..WSADESCRIPTION_LEN] of AnsiChar;
+    szSystemStatus: array[0..WSASYS_STATUS_LEN] of AnsiChar;
+{$ELSE}
     szDescription: array[0..WSADESCRIPTION_LEN] of AnsiChar;
     szSystemStatus: array[0..WSASYS_STATUS_LEN] of AnsiChar;
     iMaxSockets: Word;                    { ignored by Winsock 2 }
     iMaxUdpDg: Word;                      { ignored by Winsock 2 }
     lpVendorInfo: PAnsiChar;              { ignored by Winsock 2 }
+{$ENDIF}
   end;
   TWSAData = WSAData;
   {$EXTERNALSYM LPWSADATA}
@@ -1652,11 +1661,11 @@ type
   PWSAProtocolInfoW = LPWSAPROTOCOL_INFOW;
 
   {$EXTERNALSYM WSAPROTOCOL_INFO}
-  WSAPROTOCOL_INFO = WSAPROTOCOL_INFOA;
-  TWSAProtocolInfo = TWSAProtocolInfoA;
-  PWSAProtocolInfo = PWSAProtocolInfoA;
+  WSAPROTOCOL_INFO = {$IFDEF UNICODE}WSAPROTOCOL_INFOW{$ELSE}WSAPROTOCOL_INFOA{$ENDIF};
+  TWSAProtocolInfo = {$IFDEF UNICODE}TWSAProtocolInfoW{$ELSE}TWSAProtocolInfoA{$ENDIF};
+  PWSAProtocolInfo = {$IFDEF UNICODE}PWSAProtocolInfoW{$ELSE}PWSAProtocolInfoA{$ENDIF};
   {$EXTERNALSYM LPWSAPROTOCOL_INFO}
-  LPWSAPROTOCOL_INFO = LPWSAPROTOCOL_INFOA;
+  LPWSAPROTOCOL_INFO = {$IFDEF UNICODE}LPWSAPROTOCOL_INFOW{$ELSE}LPWSAPROTOCOL_INFOA{$ENDIF};
 
   { WSAPoll }
   {$EXTERNALSYM PWSAPOLLFD}
@@ -1862,8 +1871,14 @@ type
   servent = record
     s_name: PAnsiChar;                    { official service name }
     s_aliases: PPAnsiChar;                { alias list }
+{$IFDEF CPUX64}
+    { winsock2.h's order under _WIN64 }
+    s_proto: PAnsiChar;                   { protocol to use }
+    s_port: Smallint;                     { port #, network byte order }
+{$ELSE}
     s_port: Smallint;                     { port #, network byte order }
     s_proto: PAnsiChar;                   { protocol to use }
+{$ENDIF}
   end;
   TServEnt = servent;
   {$EXTERNALSYM LPSERVENT}
@@ -2266,7 +2281,7 @@ function WSADuplicateSocketW(s: TSocket; dwProcessId: DWORD;
   var lpProtocolInfo: TWSAProtocolInfoW): Integer; stdcall;
 {$EXTERNALSYM WSADuplicateSocket}
 function WSADuplicateSocket(s: TSocket; dwProcessId: DWORD;
-  var lpProtocolInfo: TWSAProtocolInfoA): Integer; stdcall;
+  var lpProtocolInfo: TWSAProtocolInfo): Integer; stdcall;
 {$EXTERNALSYM WSAEnumNetworkEvents}
 function WSAEnumNetworkEvents(s: TSocket; hEventObject: WSAEVENT;
   var lpNetworkEvents: TWSANetworkEvents): Integer; stdcall;
@@ -2279,7 +2294,7 @@ function WSAEnumProtocolsA(lpiProtocols: PInteger; lpProtocolBuffer: PWSAProtoco
 function WSAEnumProtocolsW(lpiProtocols: PInteger; lpProtocolBuffer: PWSAProtocolInfoW;
   var lpdwBufferLength: DWORD): Integer; stdcall;
 {$EXTERNALSYM WSAEnumProtocols}
-function WSAEnumProtocols(lpiProtocols: PInteger; lpProtocolBuffer: PWSAProtocolInfoA;
+function WSAEnumProtocols(lpiProtocols: PInteger; lpProtocolBuffer: PWSAProtocolInfo;
   var lpdwBufferLength: DWORD): Integer; stdcall;
 { Signals hEventObject for the FD_* events in lNetworkEvents; makes the
   socket non-blocking. }
@@ -2334,7 +2349,7 @@ function WSASocketA(af, type_, protocol: Integer; lpProtocolInfo: PWSAProtocolIn
 function WSASocketW(af, type_, protocol: Integer; lpProtocolInfo: PWSAProtocolInfoW;
   g: GROUP; dwFlags: DWORD): TSocket; stdcall;
 {$EXTERNALSYM WSASocket}
-function WSASocket(af, type_, protocol: Integer; lpProtocolInfo: PWSAProtocolInfoA;
+function WSASocket(af, type_, protocol: Integer; lpProtocolInfo: PWSAProtocolInfo;
   g: GROUP; dwFlags: DWORD): TSocket; stdcall;
 { lphEvents points to cEvents events (at most WSA_MAXIMUM_WAIT_EVENTS);
   returns WSA_WAIT_EVENT_0 + index, WSA_WAIT_IO_COMPLETION, WSA_WAIT_TIMEOUT
@@ -2354,7 +2369,7 @@ function WSAAddressToStringW(lpsaAddress: PSockAddr; dwAddressLength: DWORD;
   var lpdwAddressStringLength: DWORD): Integer; stdcall;
 {$EXTERNALSYM WSAAddressToString}
 function WSAAddressToString(lpsaAddress: PSockAddr; dwAddressLength: DWORD;
-  lpProtocolInfo: PWSAProtocolInfoA; lpszAddressString: PAnsiChar;
+  lpProtocolInfo: PWSAProtocolInfo; lpszAddressString: PChar;
   var lpdwAddressStringLength: DWORD): Integer; stdcall;
 {$EXTERNALSYM WSAStringToAddressA}
 function WSAStringToAddressA(AddressString: PAnsiChar; AddressFamily: Integer;
@@ -2365,8 +2380,8 @@ function WSAStringToAddressW(AddressString: PWideChar; AddressFamily: Integer;
   lpProtocolInfo: PWSAProtocolInfoW; lpAddress: PSockAddr;
   var lpAddressLength: Integer): Integer; stdcall;
 {$EXTERNALSYM WSAStringToAddress}
-function WSAStringToAddress(AddressString: PAnsiChar; AddressFamily: Integer;
-  lpProtocolInfo: PWSAProtocolInfoA; lpAddress: PSockAddr;
+function WSAStringToAddress(AddressString: PChar; AddressFamily: Integer;
+  lpProtocolInfo: PWSAProtocolInfo; lpAddress: PSockAddr;
   var lpAddressLength: Integer): Integer; stdcall;
 
 { select's set test (FD_ISSET calls it) }
@@ -2583,11 +2598,11 @@ function WSAConnect; external ws2_32 name 'WSAConnect';
 function WSACreateEvent; external ws2_32 name 'WSACreateEvent';
 function WSADuplicateSocketA; external ws2_32 name 'WSADuplicateSocketA';
 function WSADuplicateSocketW; external ws2_32 name 'WSADuplicateSocketW';
-function WSADuplicateSocket; external ws2_32 name 'WSADuplicateSocketA';
+function WSADuplicateSocket; external ws2_32 name {$IFDEF UNICODE}'WSADuplicateSocketW'{$ELSE}'WSADuplicateSocketA'{$ENDIF};
 function WSAEnumNetworkEvents; external ws2_32 name 'WSAEnumNetworkEvents';
 function WSAEnumProtocolsA; external ws2_32 name 'WSAEnumProtocolsA';
 function WSAEnumProtocolsW; external ws2_32 name 'WSAEnumProtocolsW';
-function WSAEnumProtocols; external ws2_32 name 'WSAEnumProtocolsA';
+function WSAEnumProtocols; external ws2_32 name {$IFDEF UNICODE}'WSAEnumProtocolsW'{$ELSE}'WSAEnumProtocolsA'{$ENDIF};
 function WSAEventSelect; external ws2_32 name 'WSAEventSelect';
 function WSAGetOverlappedResult; external ws2_32 name 'WSAGetOverlappedResult';
 function WSAHtonl; external ws2_32 name 'WSAHtonl';
@@ -2606,14 +2621,14 @@ function WSASendTo; external ws2_32 name 'WSASendTo';
 function WSASetEvent; external ws2_32 name 'WSASetEvent';
 function WSASocketA; external ws2_32 name 'WSASocketA';
 function WSASocketW; external ws2_32 name 'WSASocketW';
-function WSASocket; external ws2_32 name 'WSASocketA';
+function WSASocket; external ws2_32 name {$IFDEF UNICODE}'WSASocketW'{$ELSE}'WSASocketA'{$ENDIF};
 function WSAWaitForMultipleEvents; external ws2_32 name 'WSAWaitForMultipleEvents';
 function WSAAddressToStringA; external ws2_32 name 'WSAAddressToStringA';
 function WSAAddressToStringW; external ws2_32 name 'WSAAddressToStringW';
-function WSAAddressToString; external ws2_32 name 'WSAAddressToStringA';
+function WSAAddressToString; external ws2_32 name {$IFDEF UNICODE}'WSAAddressToStringW'{$ELSE}'WSAAddressToStringA'{$ENDIF};
 function WSAStringToAddressA; external ws2_32 name 'WSAStringToAddressA';
 function WSAStringToAddressW; external ws2_32 name 'WSAStringToAddressW';
-function WSAStringToAddress; external ws2_32 name 'WSAStringToAddressA';
+function WSAStringToAddress; external ws2_32 name {$IFDEF UNICODE}'WSAStringToAddressW'{$ELSE}'WSAStringToAddressA'{$ENDIF};
 function __WSAFDIsSet; external ws2_32 name '__WSAFDIsSet';
 
 function getaddrinfo; external ws2_32 name 'getaddrinfo';

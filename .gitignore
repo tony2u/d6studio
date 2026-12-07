@@ -24,6 +24,9 @@
 # the resource brcc32 makes from D6StudioRes.rc at each build
 source/D6StudioRes.RES
 
+# the remote debugger's icon resource (tools\port\Build-RemoteDebugger.ps1)
+source/remote/D6RemoteDebuggerRes.res
+
 # the WinHelp build's scratch (bin\Help holds the .hlp and .cnt Setup installs)
 /bin/help-obj/
 

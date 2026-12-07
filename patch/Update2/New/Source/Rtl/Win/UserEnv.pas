@@ -43,7 +43,7 @@ type
   { LoadUserProfile }
   PProfileInfoA = ^TProfileInfoA;
   PProfileInfoW = ^TProfileInfoW;
-  PProfileInfo = PProfileInfoA;
+  PProfileInfo = {$IFDEF UNICODE}PProfileInfoW{$ELSE}PProfileInfoA{$ENDIF};
   {$EXTERNALSYM _PROFILEINFOA}
   _PROFILEINFOA = record
     dwSize: DWORD;          // set to SizeOf(PROFILEINFO) before calling
@@ -68,19 +68,19 @@ type
   end;
   TProfileInfoA = _PROFILEINFOA;
   TProfileInfoW = _PROFILEINFOW;
-  TProfileInfo = TProfileInfoA;
+  TProfileInfo = {$IFDEF UNICODE}TProfileInfoW{$ELSE}TProfileInfoA{$ENDIF};
   {$EXTERNALSYM PROFILEINFOA}
   PROFILEINFOA = _PROFILEINFOA;
   {$EXTERNALSYM PROFILEINFOW}
   PROFILEINFOW = _PROFILEINFOW;
   {$EXTERNALSYM PROFILEINFO}
-  PROFILEINFO = PROFILEINFOA;
+  PROFILEINFO = {$IFDEF UNICODE}PROFILEINFOW{$ELSE}PROFILEINFOA{$ENDIF};
   {$EXTERNALSYM LPPROFILEINFOA}
   LPPROFILEINFOA = PProfileInfoA;
   {$EXTERNALSYM LPPROFILEINFOW}
   LPPROFILEINFOW = PProfileInfoW;
   {$EXTERNALSYM LPPROFILEINFO}
-  LPPROFILEINFO = LPPROFILEINFOA;
+  LPPROFILEINFO = {$IFDEF UNICODE}LPPROFILEINFOW{$ELSE}LPPROFILEINFOA{$ENDIF};
 
 const
   { PROFILEINFO.dwFlags }
@@ -118,7 +118,7 @@ function LoadUserProfileA(hToken: THandle; var lpProfileInfo: PROFILEINFOA): BOO
 {$EXTERNALSYM LoadUserProfileW}
 function LoadUserProfileW(hToken: THandle; var lpProfileInfo: PROFILEINFOW): BOOL; stdcall;
 {$EXTERNALSYM LoadUserProfile}
-function LoadUserProfile(hToken: THandle; var lpProfileInfo: PROFILEINFOA): BOOL; stdcall;
+function LoadUserProfile(hToken: THandle; var lpProfileInfo: PROFILEINFO): BOOL; stdcall;
 {$EXTERNALSYM UnloadUserProfile}
 function UnloadUserProfile(hToken, hProfile: THandle): BOOL; stdcall;
 
@@ -257,29 +257,29 @@ const
 
 function LoadUserProfileA; external userenvlib name 'LoadUserProfileA';
 function LoadUserProfileW; external userenvlib name 'LoadUserProfileW';
-function LoadUserProfile; external userenvlib name 'LoadUserProfileA';
+function LoadUserProfile; external userenvlib name {$IFDEF UNICODE}'LoadUserProfileW'{$ELSE}'LoadUserProfileA'{$ENDIF};
 function UnloadUserProfile; external userenvlib name 'UnloadUserProfile';
 function GetProfilesDirectoryA; external userenvlib name 'GetProfilesDirectoryA';
 function GetProfilesDirectoryW; external userenvlib name 'GetProfilesDirectoryW';
-function GetProfilesDirectory; external userenvlib name 'GetProfilesDirectoryA';
+function GetProfilesDirectory; external userenvlib name {$IFDEF UNICODE}'GetProfilesDirectoryW'{$ELSE}'GetProfilesDirectoryA'{$ENDIF};
 function GetProfileType; external userenvlib name 'GetProfileType';
 function DeleteProfileA; external userenvlib name 'DeleteProfileA';
 function DeleteProfileW; external userenvlib name 'DeleteProfileW';
-function DeleteProfile; external userenvlib name 'DeleteProfileA';
+function DeleteProfile; external userenvlib name {$IFDEF UNICODE}'DeleteProfileW'{$ELSE}'DeleteProfileA'{$ENDIF};
 function GetDefaultUserProfileDirectoryA; external userenvlib name 'GetDefaultUserProfileDirectoryA';
 function GetDefaultUserProfileDirectoryW; external userenvlib name 'GetDefaultUserProfileDirectoryW';
-function GetDefaultUserProfileDirectory; external userenvlib name 'GetDefaultUserProfileDirectoryA';
+function GetDefaultUserProfileDirectory; external userenvlib name {$IFDEF UNICODE}'GetDefaultUserProfileDirectoryW'{$ELSE}'GetDefaultUserProfileDirectoryA'{$ENDIF};
 function GetAllUsersProfileDirectoryA; external userenvlib name 'GetAllUsersProfileDirectoryA';
 function GetAllUsersProfileDirectoryW; external userenvlib name 'GetAllUsersProfileDirectoryW';
-function GetAllUsersProfileDirectory; external userenvlib name 'GetAllUsersProfileDirectoryA';
+function GetAllUsersProfileDirectory; external userenvlib name {$IFDEF UNICODE}'GetAllUsersProfileDirectoryW'{$ELSE}'GetAllUsersProfileDirectoryA'{$ENDIF};
 function GetUserProfileDirectoryA; external userenvlib name 'GetUserProfileDirectoryA';
 function GetUserProfileDirectoryW; external userenvlib name 'GetUserProfileDirectoryW';
-function GetUserProfileDirectory; external userenvlib name 'GetUserProfileDirectoryA';
+function GetUserProfileDirectory; external userenvlib name {$IFDEF UNICODE}'GetUserProfileDirectoryW'{$ELSE}'GetUserProfileDirectoryA'{$ENDIF};
 function CreateEnvironmentBlock; external userenvlib name 'CreateEnvironmentBlock';
 function DestroyEnvironmentBlock; external userenvlib name 'DestroyEnvironmentBlock';
 function ExpandEnvironmentStringsForUserA; external userenvlib name 'ExpandEnvironmentStringsForUserA';
 function ExpandEnvironmentStringsForUserW; external userenvlib name 'ExpandEnvironmentStringsForUserW';
-function ExpandEnvironmentStringsForUser; external userenvlib name 'ExpandEnvironmentStringsForUserA';
+function ExpandEnvironmentStringsForUser; external userenvlib name {$IFDEF UNICODE}'ExpandEnvironmentStringsForUserW'{$ELSE}'ExpandEnvironmentStringsForUserA'{$ENDIF};
 function RefreshPolicy; external userenvlib name 'RefreshPolicy';
 function RefreshPolicyEx; external userenvlib name 'RefreshPolicyEx';
 function EnterCriticalPolicySection; external userenvlib name 'EnterCriticalPolicySection';

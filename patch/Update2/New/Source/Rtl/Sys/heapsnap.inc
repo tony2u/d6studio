@@ -19,12 +19,21 @@
   buffer's address in its low 32 bits and its size in bytes in its high 32 bits; 0 when Windows has no memory for
   it. A size of 1 without an address: a thread the debugger holds is inside the memory manager (one of its locks is
   taken), or the walk met a block it could not read - the debugger lets the program run on a moment and asks again.
-  The buffer stays until the next call; TakeHeapSnapshot(True) gives it back and returns 0. }
+  The buffer stays until the next call; TakeHeapSnapshot(True) gives it back and returns 0.
+
+  Compiled by dcc64 (the FastMM4 unit in a Win64 program) the buffer is of version 2: its records' addresses and
+  return addresses are 64-bit, and the result is the buffer's address itself - its size is in its header -, 1 when
+  busy. }
 
 const
   HeapSnapshotSignature = $53483744;       { 'D7HS' }
+{$ifdef CPUX64}
+  HeapSnapshotVersion = 2;
+  HeapSnapshotBusy = 1;
+{$else}
   HeapSnapshotVersion = 1;
   HeapSnapshotBusy = Int64(1) shl 32;
+{$endif}
 {$ifdef FullDebugMode}
   HeapSnapshotStackDepth = StackTraceDepth;
 {$else}
@@ -32,6 +41,11 @@ const
 {$endif}
 
 type
+  { a block's size and an address as a number: 32-bit in Delphi 7 (System's memory manager, the FastMM4 unit), 64-bit
+    when dcc64 compiles the FastMM4 unit for a Win64 program }
+  THeapSnapshotInt = {$ifdef CPUX64}NativeInt{$else}Integer{$endif};
+  THeapSnapshotUInt = {$ifdef CPUX64}NativeUInt{$else}Cardinal{$endif};
+
   PHeapSnapshotHeader = ^THeapSnapshotHeader;
   THeapSnapshotHeader = packed record
     Signature: Cardinal;
@@ -48,7 +62,7 @@ type
     ClassRef: Pointer;       { the class of the object in the block, nil none }
     Kind: Cardinal;          { 0 other memory, 1 an object, 2 an AnsiString }
 {$ifdef FullDebugMode}
-    Stack: array[0..HeapSnapshotStackDepth - 1] of Cardinal;
+    Stack: array[0..HeapSnapshotStackDepth - 1] of THeapSnapshotUInt;
 {$endif}
   end;
 
@@ -62,12 +76,12 @@ type
 var
   HeapSnapshotBuffer: Pointer;
 
-procedure CountHeapSnapshotBlock(APBlock: Pointer; ABlockSize: Integer; AUserData: Pointer);
+procedure CountHeapSnapshotBlock(APBlock: Pointer; ABlockSize: THeapSnapshotInt; AUserData: Pointer);
 begin
   Inc(PHeapSnapshotWalk(AUserData).Count);
 end;
 
-procedure StoreHeapSnapshotBlock(APBlock: Pointer; ABlockSize: Integer; AUserData: Pointer);
+procedure StoreHeapSnapshotBlock(APBlock: Pointer; ABlockSize: THeapSnapshotInt; AUserData: Pointer);
 var
   W: PHeapSnapshotWalk;
   C: TClass;
@@ -81,7 +95,7 @@ begin
   if W.Count >= W.Capacity then Exit;
   W.Next.Address := APBlock;
 {$ifdef FullDebugMode}
-  H := PFullDebugBlockHeader(Cardinal(APBlock) - SizeOf(TFullDebugBlockHeader));
+  H := PFullDebugBlockHeader(THeapSnapshotUInt(APBlock) - SizeOf(TFullDebugBlockHeader));
   W.Next.Size := H.UserSize;
   for I := 0 to HeapSnapshotStackDepth - 1 do
     W.Next.Stack[I] := H.AllocationStackTrace[I];
@@ -136,15 +150,19 @@ begin
       Exit;
     H := HeapSnapshotBuffer;
     W.Count := 0;
-    W.Next := PHeapSnapshotRecord(Cardinal(H) + SizeOf(THeapSnapshotHeader));
+    W.Next := PHeapSnapshotRecord(THeapSnapshotUInt(H) + SizeOf(THeapSnapshotHeader));
     WalkAllocatedBlocks(StoreHeapSnapshotBlock, @W);
     H.Signature := HeapSnapshotSignature;
     H.Version := HeapSnapshotVersion;
     H.RecordSize := SizeOf(THeapSnapshotRecord);
     H.StackDepth := HeapSnapshotStackDepth;
     H.Count := W.Count;
+{$ifdef CPUX64}
+    Result := Int64(NativeUInt(HeapSnapshotBuffer));
+{$else}
     Result := Int64(Cardinal(HeapSnapshotBuffer)) or
       (Int64(SizeOf(THeapSnapshotHeader) + W.Count * SizeOf(THeapSnapshotRecord)) shl 32);
+{$endif}
   except
     { a block that could not be read: a thread was held while it changed the heap without a lock (a program
       with one thread takes none) }

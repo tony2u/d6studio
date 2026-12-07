@@ -467,7 +467,7 @@ type
   { WTSEnumerateServers }
   PWtsServerInfoA = ^TWtsServerInfoA;
   PWtsServerInfoW = ^TWtsServerInfoW;
-  PWtsServerInfo = PWtsServerInfoA;
+  PWtsServerInfo = {$IFDEF UNICODE}PWtsServerInfoW{$ELSE}PWtsServerInfoA{$ENDIF};
   {$EXTERNALSYM _WTS_SERVER_INFOA}
   _WTS_SERVER_INFOA = record
     pServerName: LPSTR;    // server name
@@ -478,24 +478,24 @@ type
   end;
   TWtsServerInfoA = _WTS_SERVER_INFOA;
   TWtsServerInfoW = _WTS_SERVER_INFOW;
-  TWtsServerInfo = TWtsServerInfoA;
+  TWtsServerInfo = {$IFDEF UNICODE}TWtsServerInfoW{$ELSE}TWtsServerInfoA{$ENDIF};
   {$EXTERNALSYM WTS_SERVER_INFOA}
   WTS_SERVER_INFOA = _WTS_SERVER_INFOA;
   {$EXTERNALSYM WTS_SERVER_INFOW}
   WTS_SERVER_INFOW = _WTS_SERVER_INFOW;
   {$EXTERNALSYM WTS_SERVER_INFO}
-  WTS_SERVER_INFO = WTS_SERVER_INFOA;
+  WTS_SERVER_INFO = {$IFDEF UNICODE}WTS_SERVER_INFOW{$ELSE}WTS_SERVER_INFOA{$ENDIF};
   {$EXTERNALSYM PWTS_SERVER_INFOA}
   PWTS_SERVER_INFOA = PWtsServerInfoA;
   {$EXTERNALSYM PWTS_SERVER_INFOW}
   PWTS_SERVER_INFOW = PWtsServerInfoW;
   {$EXTERNALSYM PWTS_SERVER_INFO}
-  PWTS_SERVER_INFO = PWTS_SERVER_INFOA;
+  PWTS_SERVER_INFO = {$IFDEF UNICODE}PWTS_SERVER_INFOW{$ELSE}PWTS_SERVER_INFOA{$ENDIF};
 
   { WTSEnumerateSessions }
   PWtsSessionInfoA = ^TWtsSessionInfoA;
   PWtsSessionInfoW = ^TWtsSessionInfoW;
-  PWtsSessionInfo = PWtsSessionInfoA;
+  PWtsSessionInfo = {$IFDEF UNICODE}PWtsSessionInfoW{$ELSE}PWtsSessionInfoA{$ENDIF};
   {$EXTERNALSYM _WTS_SESSION_INFOA}
   _WTS_SESSION_INFOA = record
     SessionId: DWORD;               // session id
@@ -510,24 +510,24 @@ type
   end;
   TWtsSessionInfoA = _WTS_SESSION_INFOA;
   TWtsSessionInfoW = _WTS_SESSION_INFOW;
-  TWtsSessionInfo = TWtsSessionInfoA;
+  TWtsSessionInfo = {$IFDEF UNICODE}TWtsSessionInfoW{$ELSE}TWtsSessionInfoA{$ENDIF};
   {$EXTERNALSYM WTS_SESSION_INFOA}
   WTS_SESSION_INFOA = _WTS_SESSION_INFOA;
   {$EXTERNALSYM WTS_SESSION_INFOW}
   WTS_SESSION_INFOW = _WTS_SESSION_INFOW;
   {$EXTERNALSYM WTS_SESSION_INFO}
-  WTS_SESSION_INFO = WTS_SESSION_INFOA;
+  WTS_SESSION_INFO = {$IFDEF UNICODE}WTS_SESSION_INFOW{$ELSE}WTS_SESSION_INFOA{$ENDIF};
   {$EXTERNALSYM PWTS_SESSION_INFOA}
   PWTS_SESSION_INFOA = PWtsSessionInfoA;
   {$EXTERNALSYM PWTS_SESSION_INFOW}
   PWTS_SESSION_INFOW = PWtsSessionInfoW;
   {$EXTERNALSYM PWTS_SESSION_INFO}
-  PWTS_SESSION_INFO = PWTS_SESSION_INFOA;
+  PWTS_SESSION_INFO = {$IFDEF UNICODE}PWTS_SESSION_INFOW{$ELSE}PWTS_SESSION_INFOA{$ENDIF};
 
   { WTSEnumerateSessionsEx, level 1 }
   PWtsSessionInfo1A = ^TWtsSessionInfo1A;
   PWtsSessionInfo1W = ^TWtsSessionInfo1W;
-  PWtsSessionInfo1 = PWtsSessionInfo1A;
+  PWtsSessionInfo1 = {$IFDEF UNICODE}PWtsSessionInfo1W{$ELSE}PWtsSessionInfo1A{$ENDIF};
   {$EXTERNALSYM _WTS_SESSION_INFO_1A}
   _WTS_SESSION_INFO_1A = record
     ExecEnvId: DWORD;
@@ -552,24 +552,24 @@ type
   end;
   TWtsSessionInfo1A = _WTS_SESSION_INFO_1A;
   TWtsSessionInfo1W = _WTS_SESSION_INFO_1W;
-  TWtsSessionInfo1 = TWtsSessionInfo1A;
+  TWtsSessionInfo1 = {$IFDEF UNICODE}TWtsSessionInfo1W{$ELSE}TWtsSessionInfo1A{$ENDIF};
   {$EXTERNALSYM WTS_SESSION_INFO_1A}
   WTS_SESSION_INFO_1A = _WTS_SESSION_INFO_1A;
   {$EXTERNALSYM WTS_SESSION_INFO_1W}
   WTS_SESSION_INFO_1W = _WTS_SESSION_INFO_1W;
   {$EXTERNALSYM WTS_SESSION_INFO_1}
-  WTS_SESSION_INFO_1 = WTS_SESSION_INFO_1A;
+  WTS_SESSION_INFO_1 = {$IFDEF UNICODE}WTS_SESSION_INFO_1W{$ELSE}WTS_SESSION_INFO_1A{$ENDIF};
   {$EXTERNALSYM PWTS_SESSION_INFO_1A}
   PWTS_SESSION_INFO_1A = PWtsSessionInfo1A;
   {$EXTERNALSYM PWTS_SESSION_INFO_1W}
   PWTS_SESSION_INFO_1W = PWtsSessionInfo1W;
   {$EXTERNALSYM PWTS_SESSION_INFO_1}
-  PWTS_SESSION_INFO_1 = PWTS_SESSION_INFO_1A;
+  PWTS_SESSION_INFO_1 = {$IFDEF UNICODE}PWTS_SESSION_INFO_1W{$ELSE}PWTS_SESSION_INFO_1A{$ENDIF};
 
   { WTSEnumerateProcesses, and WTSEnumerateProcessesEx level 0 }
   PWtsProcessInfoA = ^TWtsProcessInfoA;
   PWtsProcessInfoW = ^TWtsProcessInfoW;
-  PWtsProcessInfo = PWtsProcessInfoA;
+  PWtsProcessInfo = {$IFDEF UNICODE}PWtsProcessInfoW{$ELSE}PWtsProcessInfoA{$ENDIF};
   {$EXTERNALSYM _WTS_PROCESS_INFOA}
   _WTS_PROCESS_INFOA = record
     SessionId: DWORD;     // session id
@@ -586,24 +586,24 @@ type
   end;
   TWtsProcessInfoA = _WTS_PROCESS_INFOA;
   TWtsProcessInfoW = _WTS_PROCESS_INFOW;
-  TWtsProcessInfo = TWtsProcessInfoA;
+  TWtsProcessInfo = {$IFDEF UNICODE}TWtsProcessInfoW{$ELSE}TWtsProcessInfoA{$ENDIF};
   {$EXTERNALSYM WTS_PROCESS_INFOA}
   WTS_PROCESS_INFOA = _WTS_PROCESS_INFOA;
   {$EXTERNALSYM WTS_PROCESS_INFOW}
   WTS_PROCESS_INFOW = _WTS_PROCESS_INFOW;
   {$EXTERNALSYM WTS_PROCESS_INFO}
-  WTS_PROCESS_INFO = WTS_PROCESS_INFOA;
+  WTS_PROCESS_INFO = {$IFDEF UNICODE}WTS_PROCESS_INFOW{$ELSE}WTS_PROCESS_INFOA{$ENDIF};
   {$EXTERNALSYM PWTS_PROCESS_INFOA}
   PWTS_PROCESS_INFOA = PWtsProcessInfoA;
   {$EXTERNALSYM PWTS_PROCESS_INFOW}
   PWTS_PROCESS_INFOW = PWtsProcessInfoW;
   {$EXTERNALSYM PWTS_PROCESS_INFO}
-  PWTS_PROCESS_INFO = PWTS_PROCESS_INFOA;
+  PWTS_PROCESS_INFO = {$IFDEF UNICODE}PWTS_PROCESS_INFOW{$ELSE}PWTS_PROCESS_INFOA{$ENDIF};
 
   { WTSEnumerateProcessesEx, level 1 }
   PWtsProcessInfoExA = ^TWtsProcessInfoExA;
   PWtsProcessInfoExW = ^TWtsProcessInfoExW;
-  PWtsProcessInfoEx = PWtsProcessInfoExA;
+  PWtsProcessInfoEx = {$IFDEF UNICODE}PWtsProcessInfoExW{$ELSE}PWtsProcessInfoExA{$ENDIF};
   {$EXTERNALSYM _WTS_PROCESS_INFO_EXA}
   _WTS_PROCESS_INFO_EXA = record
     SessionId: DWORD;
@@ -636,19 +636,19 @@ type
   end;
   TWtsProcessInfoExA = _WTS_PROCESS_INFO_EXA;
   TWtsProcessInfoExW = _WTS_PROCESS_INFO_EXW;
-  TWtsProcessInfoEx = TWtsProcessInfoExA;
+  TWtsProcessInfoEx = {$IFDEF UNICODE}TWtsProcessInfoExW{$ELSE}TWtsProcessInfoExA{$ENDIF};
   {$EXTERNALSYM WTS_PROCESS_INFO_EXA}
   WTS_PROCESS_INFO_EXA = _WTS_PROCESS_INFO_EXA;
   {$EXTERNALSYM WTS_PROCESS_INFO_EXW}
   WTS_PROCESS_INFO_EXW = _WTS_PROCESS_INFO_EXW;
   {$EXTERNALSYM WTS_PROCESS_INFO_EX}
-  WTS_PROCESS_INFO_EX = WTS_PROCESS_INFO_EXA;
+  WTS_PROCESS_INFO_EX = {$IFDEF UNICODE}WTS_PROCESS_INFO_EXW{$ELSE}WTS_PROCESS_INFO_EXA{$ENDIF};
   {$EXTERNALSYM PWTS_PROCESS_INFO_EXA}
   PWTS_PROCESS_INFO_EXA = PWtsProcessInfoExA;
   {$EXTERNALSYM PWTS_PROCESS_INFO_EXW}
   PWTS_PROCESS_INFO_EXW = PWtsProcessInfoExW;
   {$EXTERNALSYM PWTS_PROCESS_INFO_EX}
-  PWTS_PROCESS_INFO_EX = PWTS_PROCESS_INFO_EXA;
+  PWTS_PROCESS_INFO_EX = {$IFDEF UNICODE}PWTS_PROCESS_INFO_EXW{$ELSE}PWTS_PROCESS_INFO_EXA{$ENDIF};
 
   { WTSQuerySessionInformation(WTSConfigInfo) }
   {$EXTERNALSYM PWTSCONFIGINFOA}
@@ -656,7 +656,7 @@ type
   {$EXTERNALSYM PWTSCONFIGINFOW}
   PWTSCONFIGINFOW = ^TWtsConfigInfoW;
   {$EXTERNALSYM PWTSCONFIGINFO}
-  PWTSCONFIGINFO = PWTSCONFIGINFOA;
+  PWTSCONFIGINFO = {$IFDEF UNICODE}PWTSCONFIGINFOW{$ELSE}PWTSCONFIGINFOA{$ENDIF};
   {$EXTERNALSYM _WTSCONFIGINFOA}
   _WTSCONFIGINFOA = record
     version: ULONG;
@@ -687,7 +687,7 @@ type
   end;
   TWtsConfigInfoA = _WTSCONFIGINFOA;
   TWtsConfigInfoW = _WTSCONFIGINFOW;
-  TWtsConfigInfo = TWtsConfigInfoA;
+  TWtsConfigInfo = {$IFDEF UNICODE}TWtsConfigInfoW{$ELSE}TWtsConfigInfoA{$ENDIF};
   {$EXTERNALSYM WTSCONFIGINFOA}
   WTSCONFIGINFOA = _WTSCONFIGINFOA;
   {$EXTERNALSYM WTSCONFIGINFOW}
@@ -702,7 +702,7 @@ type
   {$EXTERNALSYM PWTSINFOW}
   PWTSINFOW = ^TWtsInfoW;
   {$EXTERNALSYM PWTSINFO}
-  PWTSINFO = PWTSINFOA;
+  PWTSINFO = {$IFDEF UNICODE}PWTSINFOW{$ELSE}PWTSINFOA{$ENDIF};
   {$EXTERNALSYM _WTSINFOA}
   _WTSINFOA = record
     State: WTS_CONNECTSTATE_CLASS;  // connection state (WTSActive ...)
@@ -743,18 +743,18 @@ type
   end;
   TWtsInfoA = _WTSINFOA;
   TWtsInfoW = _WTSINFOW;
-  TWtsInfo = TWtsInfoA;
+  TWtsInfo = {$IFDEF UNICODE}TWtsInfoW{$ELSE}TWtsInfoA{$ENDIF};
   {$EXTERNALSYM WTSINFOA}
   WTSINFOA = _WTSINFOA;
   {$EXTERNALSYM WTSINFOW}
   WTSINFOW = _WTSINFOW;
   {$EXTERNALSYM WTSINFO}
-  WTSINFO = WTSINFOA;
+  WTSINFO = {$IFDEF UNICODE}WTSINFOW{$ELSE}WTSINFOA{$ENDIF};
 
   { WTSQuerySessionInformation(WTSSessionInfoEx), Windows 7 }
   PWtsInfoExLevel1A = ^TWtsInfoExLevel1A;
   PWtsInfoExLevel1W = ^TWtsInfoExLevel1W;
-  PWtsInfoExLevel1 = PWtsInfoExLevel1A;
+  PWtsInfoExLevel1 = {$IFDEF UNICODE}PWtsInfoExLevel1W{$ELSE}PWtsInfoExLevel1A{$ENDIF};
   {$EXTERNALSYM _WTSINFOEX_LEVEL1_A}
   _WTSINFOEX_LEVEL1_A = record
     SessionId: ULONG;
@@ -797,7 +797,7 @@ type
   end;
   TWtsInfoExLevel1A = _WTSINFOEX_LEVEL1_A;
   TWtsInfoExLevel1W = _WTSINFOEX_LEVEL1_W;
-  TWtsInfoExLevel1 = TWtsInfoExLevel1A;
+  TWtsInfoExLevel1 = {$IFDEF UNICODE}TWtsInfoExLevel1W{$ELSE}TWtsInfoExLevel1A{$ENDIF};
   {$EXTERNALSYM WTSINFOEX_LEVEL1_A}
   WTSINFOEX_LEVEL1_A = _WTSINFOEX_LEVEL1_A;
   {$EXTERNALSYM WTSINFOEX_LEVEL1_W}
@@ -814,7 +814,7 @@ type
   { a union of one member in wtsapi32.h }
   PWtsInfoExLevelA = ^TWtsInfoExLevelA;
   PWtsInfoExLevelW = ^TWtsInfoExLevelW;
-  PWtsInfoExLevel = PWtsInfoExLevelA;
+  PWtsInfoExLevel = {$IFDEF UNICODE}PWtsInfoExLevelW{$ELSE}PWtsInfoExLevelA{$ENDIF};
   {$EXTERNALSYM _WTSINFOEX_LEVEL_A}
   _WTSINFOEX_LEVEL_A = record
     WTSInfoExLevel1: WTSINFOEX_LEVEL1_A;
@@ -825,7 +825,7 @@ type
   end;
   TWtsInfoExLevelA = _WTSINFOEX_LEVEL_A;
   TWtsInfoExLevelW = _WTSINFOEX_LEVEL_W;
-  TWtsInfoExLevel = TWtsInfoExLevelA;
+  TWtsInfoExLevel = {$IFDEF UNICODE}TWtsInfoExLevelW{$ELSE}TWtsInfoExLevelA{$ENDIF};
   {$EXTERNALSYM WTSINFOEX_LEVEL_A}
   WTSINFOEX_LEVEL_A = _WTSINFOEX_LEVEL_A;
   {$EXTERNALSYM WTSINFOEX_LEVEL_W}
@@ -844,7 +844,7 @@ type
   {$EXTERNALSYM PWTSINFOEXW}
   PWTSINFOEXW = ^TWtsInfoExW;
   {$EXTERNALSYM PWTSINFOEX}
-  PWTSINFOEX = PWTSINFOEXA;
+  PWTSINFOEX = {$IFDEF UNICODE}PWTSINFOEXW{$ELSE}PWTSINFOEXA{$ENDIF};
   {$EXTERNALSYM _WTSINFOEXA}
   _WTSINFOEXA = record
     Level: DWORD;                   // 1
@@ -857,13 +857,13 @@ type
   end;
   TWtsInfoExA = _WTSINFOEXA;
   TWtsInfoExW = _WTSINFOEXW;
-  TWtsInfoEx = TWtsInfoExA;
+  TWtsInfoEx = {$IFDEF UNICODE}TWtsInfoExW{$ELSE}TWtsInfoExA{$ENDIF};
   {$EXTERNALSYM WTSINFOEXA}
   WTSINFOEXA = _WTSINFOEXA;
   {$EXTERNALSYM WTSINFOEXW}
   WTSINFOEXW = _WTSINFOEXW;
   {$EXTERNALSYM WTSINFOEX}
-  WTSINFOEX = WTSINFOEXA;
+  WTSINFOEX = {$IFDEF UNICODE}WTSINFOEXW{$ELSE}WTSINFOEXA{$ENDIF};
 
   { WTSQuerySessionInformation(WTSClientInfo) }
   {$EXTERNALSYM PWTSCLIENTA}
@@ -871,7 +871,7 @@ type
   {$EXTERNALSYM PWTSCLIENTW}
   PWTSCLIENTW = ^TWtsClientW;
   {$EXTERNALSYM PWTSCLIENT}
-  PWTSCLIENT = PWTSCLIENTA;
+  PWTSCLIENT = {$IFDEF UNICODE}PWTSCLIENTW{$ELSE}PWTSCLIENTA{$ENDIF};
   {$EXTERNALSYM _WTSCLIENTA}
   _WTSCLIENTA = record
     ClientName: array[0..CLIENTNAME_LENGTH] of AnsiChar;
@@ -918,13 +918,13 @@ type
   end;
   TWtsClientA = _WTSCLIENTA;
   TWtsClientW = _WTSCLIENTW;
-  TWtsClient = TWtsClientA;
+  TWtsClient = {$IFDEF UNICODE}TWtsClientW{$ELSE}TWtsClientA{$ENDIF};
   {$EXTERNALSYM WTSCLIENTA}
   WTSCLIENTA = _WTSCLIENTA;
   {$EXTERNALSYM WTSCLIENTW}
   WTSCLIENTW = _WTSCLIENTW;
   {$EXTERNALSYM WTSCLIENT}
-  WTSCLIENT = WTSCLIENTA;
+  WTSCLIENT = {$IFDEF UNICODE}WTSCLIENTW{$ELSE}WTSCLIENTA{$ENDIF};
 
   { WTSQuerySessionInformation(WTSClientAddress) }
   PWtsClientAddress = ^TWtsClientAddress;
@@ -972,7 +972,7 @@ type
   {$EXTERNALSYM PWTSUSERCONFIGW}
   PWTSUSERCONFIGW = ^TWtsUserConfigW;
   {$EXTERNALSYM PWTSUSERCONFIG}
-  PWTSUSERCONFIG = PWTSUSERCONFIGA;
+  PWTSUSERCONFIG = {$IFDEF UNICODE}PWTSUSERCONFIGW{$ELSE}PWTSUSERCONFIGA{$ENDIF};
   {$EXTERNALSYM _WTSUSERCONFIGA}
   _WTSUSERCONFIGA = record
     Source: DWORD;                  // WTS_CONFIG_SOURCE
@@ -1017,13 +1017,13 @@ type
   end;
   TWtsUserConfigA = _WTSUSERCONFIGA;
   TWtsUserConfigW = _WTSUSERCONFIGW;
-  TWtsUserConfig = TWtsUserConfigA;
+  TWtsUserConfig = {$IFDEF UNICODE}TWtsUserConfigW{$ELSE}TWtsUserConfigA{$ENDIF};
   {$EXTERNALSYM WTSUSERCONFIGA}
   WTSUSERCONFIGA = _WTSUSERCONFIGA;
   {$EXTERNALSYM WTSUSERCONFIGW}
   WTSUSERCONFIGW = _WTSUSERCONFIGW;
   {$EXTERNALSYM WTSUSERCONFIG}
-  WTSUSERCONFIG = WTSUSERCONFIGA;
+  WTSUSERCONFIG = {$IFDEF UNICODE}WTSUSERCONFIGW{$ELSE}WTSUSERCONFIGA{$ENDIF};
 
 { ====== Functions bound statically (Windows XP) =========================== }
 
@@ -1040,7 +1040,7 @@ function WTSEnumerateServersW(pDomainName: LPWSTR; Reserved, Version: DWORD;
   var ppServerInfo: PWTS_SERVER_INFOW; var pCount: DWORD): BOOL; stdcall;
 {$EXTERNALSYM WTSEnumerateServers}
 function WTSEnumerateServers(pDomainName: LPSTR; Reserved, Version: DWORD;
-  var ppServerInfo: PWTS_SERVER_INFOA; var pCount: DWORD): BOOL; stdcall;
+  var ppServerInfo: PWTS_SERVER_INFO; var pCount: DWORD): BOOL; stdcall;
 
 { Close the handle with WTSCloseServer. }
 {$EXTERNALSYM WTSOpenServerA}
@@ -1062,7 +1062,7 @@ function WTSEnumerateSessionsW(hServer: THandle; Reserved, Version: DWORD;
   var ppSessionInfo: PWTS_SESSION_INFOW; var pCount: DWORD): BOOL; stdcall;
 {$EXTERNALSYM WTSEnumerateSessions}
 function WTSEnumerateSessions(hServer: THandle; Reserved, Version: DWORD;
-  var ppSessionInfo: PWTS_SESSION_INFOA; var pCount: DWORD): BOOL; stdcall;
+  var ppSessionInfo: PWTS_SESSION_INFO; var pCount: DWORD): BOOL; stdcall;
 
 { Reserved = 0, Version = 1. }
 {$EXTERNALSYM WTSEnumerateProcessesA}
@@ -1073,7 +1073,7 @@ function WTSEnumerateProcessesW(hServer: THandle; Reserved, Version: DWORD;
   var ppProcessInfo: PWTS_PROCESS_INFOW; var pCount: DWORD): BOOL; stdcall;
 {$EXTERNALSYM WTSEnumerateProcesses}
 function WTSEnumerateProcesses(hServer: THandle; Reserved, Version: DWORD;
-  var ppProcessInfo: PWTS_PROCESS_INFOA; var pCount: DWORD): BOOL; stdcall;
+  var ppProcessInfo: PWTS_PROCESS_INFO; var pCount: DWORD): BOOL; stdcall;
 
 {$EXTERNALSYM WTSTerminateProcess}
 function WTSTerminateProcess(hServer: THandle; ProcessId, ExitCode: DWORD): BOOL; stdcall;
@@ -1284,30 +1284,30 @@ const
 function WTSGetActiveConsoleSessionId; external kernel32 name 'WTSGetActiveConsoleSessionId';
 function WTSEnumerateServersA; external wtsapilib name 'WTSEnumerateServersA';
 function WTSEnumerateServersW; external wtsapilib name 'WTSEnumerateServersW';
-function WTSEnumerateServers; external wtsapilib name 'WTSEnumerateServersA';
+function WTSEnumerateServers; external wtsapilib name {$IFDEF UNICODE}'WTSEnumerateServersW'{$ELSE}'WTSEnumerateServersA'{$ENDIF};
 function WTSOpenServerA; external wtsapilib name 'WTSOpenServerA';
 function WTSOpenServerW; external wtsapilib name 'WTSOpenServerW';
-function WTSOpenServer; external wtsapilib name 'WTSOpenServerA';
+function WTSOpenServer; external wtsapilib name {$IFDEF UNICODE}'WTSOpenServerW'{$ELSE}'WTSOpenServerA'{$ENDIF};
 procedure WTSCloseServer; external wtsapilib name 'WTSCloseServer';
 function WTSEnumerateSessionsA; external wtsapilib name 'WTSEnumerateSessionsA';
 function WTSEnumerateSessionsW; external wtsapilib name 'WTSEnumerateSessionsW';
-function WTSEnumerateSessions; external wtsapilib name 'WTSEnumerateSessionsA';
+function WTSEnumerateSessions; external wtsapilib name {$IFDEF UNICODE}'WTSEnumerateSessionsW'{$ELSE}'WTSEnumerateSessionsA'{$ENDIF};
 function WTSEnumerateProcessesA; external wtsapilib name 'WTSEnumerateProcessesA';
 function WTSEnumerateProcessesW; external wtsapilib name 'WTSEnumerateProcessesW';
-function WTSEnumerateProcesses; external wtsapilib name 'WTSEnumerateProcessesA';
+function WTSEnumerateProcesses; external wtsapilib name {$IFDEF UNICODE}'WTSEnumerateProcessesW'{$ELSE}'WTSEnumerateProcessesA'{$ENDIF};
 function WTSTerminateProcess; external wtsapilib name 'WTSTerminateProcess';
 function WTSQuerySessionInformationA; external wtsapilib name 'WTSQuerySessionInformationA';
 function WTSQuerySessionInformationW; external wtsapilib name 'WTSQuerySessionInformationW';
-function WTSQuerySessionInformation; external wtsapilib name 'WTSQuerySessionInformationA';
+function WTSQuerySessionInformation; external wtsapilib name {$IFDEF UNICODE}'WTSQuerySessionInformationW'{$ELSE}'WTSQuerySessionInformationA'{$ENDIF};
 function WTSQueryUserConfigA; external wtsapilib name 'WTSQueryUserConfigA';
 function WTSQueryUserConfigW; external wtsapilib name 'WTSQueryUserConfigW';
-function WTSQueryUserConfig; external wtsapilib name 'WTSQueryUserConfigA';
+function WTSQueryUserConfig; external wtsapilib name {$IFDEF UNICODE}'WTSQueryUserConfigW'{$ELSE}'WTSQueryUserConfigA'{$ENDIF};
 function WTSSetUserConfigA; external wtsapilib name 'WTSSetUserConfigA';
 function WTSSetUserConfigW; external wtsapilib name 'WTSSetUserConfigW';
-function WTSSetUserConfig; external wtsapilib name 'WTSSetUserConfigA';
+function WTSSetUserConfig; external wtsapilib name {$IFDEF UNICODE}'WTSSetUserConfigW'{$ELSE}'WTSSetUserConfigA'{$ENDIF};
 function WTSSendMessageA; external wtsapilib name 'WTSSendMessageA';
 function WTSSendMessageW; external wtsapilib name 'WTSSendMessageW';
-function WTSSendMessage; external wtsapilib name 'WTSSendMessageA';
+function WTSSendMessage; external wtsapilib name {$IFDEF UNICODE}'WTSSendMessageW'{$ELSE}'WTSSendMessageA'{$ENDIF};
 function WTSDisconnectSession; external wtsapilib name 'WTSDisconnectSession';
 function WTSLogoffSession; external wtsapilib name 'WTSLogoffSession';
 function WTSShutdownSystem; external wtsapilib name 'WTSShutdownSystem';

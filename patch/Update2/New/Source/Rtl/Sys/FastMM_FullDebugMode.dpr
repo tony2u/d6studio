@@ -259,7 +259,7 @@ var
 begin
   {We assume (for now) that all code will execute within the first 4GB of
    address space.}
-  if (AReturnAddress > $ffff) and (AReturnAddress <= $ffffffff) then
+  if (AReturnAddress > $ffff){$ifdef CPUX64} and (AReturnAddress <= $ffffffff){$endif} then
   begin
     {The call address is up to 8 bytes before the return address}
     LCallAddress := AReturnAddress - 8;
@@ -278,7 +278,9 @@ begin
        main application (QC 107198).}
       LOld8087CW := Get8087CW;
 {$if CompilerVersion > 22}
+  {$WARN SYMBOL_PLATFORM OFF}
       LOldMXCSR := GetMXCSR;
+  {$WARN SYMBOL_PLATFORM ON}
 {$ifend}
       try
         {5 bytes, CALL NEAR REL32}
@@ -443,7 +445,8 @@ begin
          address of the current frame}
         LReturnAddress := PNativeUInt(LCurrentFrame + SizeOf(Pointer))^;
         {Does this appear to be a valid return address}
-        if (LReturnAddress > $ffff) and (LReturnAddress <= $ffffffff) then
+        {the upper bound only where an address can exceed it (x64)}
+        if (LReturnAddress > $ffff){$ifdef CPUX64} and (LReturnAddress <= $ffffffff){$endif} then
         begin
           {Is the map for this return address incorrect? It may be unknown or marked
            as non-executable because a library was previously not yet loaded, or
@@ -683,6 +686,22 @@ end;
 {Added for the Delphi 7 RTL's build, which uses none of the libraries above:
  every return address in hexadecimal, with the module it lies in and its offset
  from the module's base (the module's .map file resolves it).}
+
+{V in Digits hexadecimal digits, as the log's text is: no string of the compiler's own}
+function HexDigits(V: NativeUInt; Digits: Integer): AnsiString;
+const
+  Hex: array[0..15] of AnsiChar = '0123456789ABCDEF';
+var
+  I: Integer;
+begin
+  SetLength(Result, Digits);
+  for I := Digits downto 1 do
+  begin
+    Result[I] := Hex[V and 15];
+    V := V shr 4;
+  end;
+end;
+
 function LogStackTrace(AReturnAddresses: PNativeUInt; AMaxDepth: Cardinal;
   ABuffer: PAnsiChar): PAnsiChar;
 var
@@ -699,18 +718,19 @@ begin
     LAddress := AReturnAddresses^;
     if LAddress = 0 then
       Exit;
-    LText := #13#10 + IntToHex(Integer(LAddress), 8);
+    { the address with the digits of the program's pointers: 8, 16 in a 64-bit program }
+    LText := #13#10 + HexDigits(LAddress, 2 * SizeOf(Pointer));
     if (VirtualQuery(Pointer(LAddress), LInfo, SizeOf(LInfo)) <> 0)
       and (LInfo.AllocationBase <> nil) then
     begin
-      LLen := GetModuleFileNameA(HMODULE(LInfo.AllocationBase), LName, SizeOf(LName));
+      LLen := Integer(GetModuleFileNameA(HMODULE(LInfo.AllocationBase), LName, SizeOf(LName)));
       if LLen > 0 then
       begin
         LStart := LLen;
         while (LStart > 0) and (LName[LStart - 1] <> '\') do
           Dec(LStart);
         LText := LText + ' [' + AnsiString(PAnsiChar(@LName[LStart])) + ' + '
-          + IntToHex(Integer(LAddress - NativeUInt(LInfo.AllocationBase)), 8) + ']';
+          + HexDigits(LAddress - NativeUInt(LInfo.AllocationBase), 8) + ']';
       end;
     end;
     System.Move(PAnsiChar(LText)^, Result^, Length(LText));

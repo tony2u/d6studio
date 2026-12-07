@@ -110,6 +110,12 @@ foreach ($pkg in $packages) {
 # the DLLs
 Add-Entry 'Bin\borlndmm.dll' (Join-Path $ExtraDir 'borlndmm.dll') (Join-Path $d6Bin 'borlndmm.dll')
 Add-Entry 'Bin\FastMM_FullDebugMode.dll' (Join-Path $ExtraDir 'FastMM_FullDebugMode.dll') $null
+# the 64-bit FullDebugMode: a Win64 program's heap snapshots need it
+$fastMM64 = Join-Path $ExtraDir 'FastMM_FullDebugMode64.dll'
+if (-not (Test-Path -LiteralPath $fastMM64)) {
+  throw ("Missing $fastMM64 - run Build-RemoteDebugger.ps1 (it builds the 64-bit agent and this DLL)")
+}
+Add-Entry 'Bin\FastMM_FullDebugMode64.dll' $fastMM64 $null
 
 # the resources the units link
 foreach ($name in @('WindowsXP', 'ModernMan', 'ModernManUtf8')) {

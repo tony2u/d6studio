@@ -36,6 +36,14 @@ unit Utf8Mode;
   reach a Unicode window procedure (CallWindowProcA/DefWindowProcA/
   DispatchMessageA shims), so native controls receive the real character.
 
+  IME input: Windows converts the WM_IME_CHAR it sends to an ANSI window
+  procedure into the keyboard layout's code page (936 under the Chinese IME),
+  and back as UTF-8 on the way to a Unicode one, which made U+FFFD of every
+  character. The shims decode it with the keyboard layout's code page on that
+  way; the IME's result (WM_IME_COMPOSITION, GCS_RESULTSTR) on its way to the
+  default handling of an ANSI window or an edit is read in UTF-16 and posted as
+  WM_CHARs, which arrive as UTF-8 bytes like typed characters.
+
   Nothing in this unit does anything unless GetACP = CP_UTF8. Set the
   environment variable D6_UTF8_SHIMS=0 to disable the import redirection. }
 
@@ -72,25 +80,25 @@ var
 
 { Byte length of the UTF-8 sequence that starts with Lead (1..4), 0 if Lead
   is not a valid lead byte. }
-function Utf8SequenceLength(Lead: Char): Integer;
+function Utf8SequenceLength(Lead: AnsiChar): Integer;
 { Strict UTF-8 validation (no overlong forms, no surrogates, max U+10FFFF). }
-function IsValidUtf8(P: PChar; Len: Integer): Boolean; overload;
-function IsValidUtf8(const S: string): Boolean; overload;
+function IsValidUtf8(P: PAnsiChar; Len: Integer): Boolean; overload;
+function IsValidUtf8(const S: AnsiString): Boolean; overload;
 { True when the buffer contains a byte >= $80. }
-function HasNonAscii(P: PChar; Len: Integer): Boolean;
+function HasNonAscii(P: PAnsiChar; Len: Integer): Boolean;
 
 { Code page conversions (CodePage 0 = CP_ACP). }
-function CodePageToWide(const S: string; CodePage: Cardinal): WideString;
-function WideToCodePage(const W: WideString; CodePage: Cardinal): string;
+function CodePageToWide(const S: AnsiString; CodePage: Cardinal): WideString;
+function WideToCodePage(const W: WideString; CodePage: Cardinal): AnsiString;
 { Converts text stored in a legacy code page to the process code page. In
   UTF-8 mode, valid UTF-8 input is returned unchanged; outside UTF-8 mode the
   input is returned unchanged. CodePage 0 = SystemLegacyCodePage. }
-function LegacyToAnsi(const S: string; CodePage: Cardinal = 0): string;
+function LegacyToAnsi(const S: AnsiString; CodePage: Cardinal = 0): AnsiString;
 
 { Position mapping between UTF-8 byte offsets and UTF-16 code unit offsets
   (used for edit-control selections in UTF-8 mode). Offsets are 0-based. }
-function Utf8OffsetToUtf16(const S: string; ByteOffset: Integer): Integer;
-function Utf16OffsetToUtf8(const S: string; Utf16Offset: Integer): Integer;
+function Utf8OffsetToUtf16(const S: AnsiString; ByteOffset: Integer): Integer;
+function Utf16OffsetToUtf8(const S: AnsiString; Utf16Offset: Integer): Integer;
 { Same mapping for a UTF-16 string (the text as Windows stores it). }
 function WideOffsetToUtf8(const W: WideString; Utf16Offset: Integer): Integer;
 function Utf8OffsetToWide(const W: WideString; ByteOffset: Integer): Integer;
@@ -130,7 +138,7 @@ procedure InitializeUtf8Mode;
   ANSI messages in exact UTF-8, and counts positions in UTF-16 units, as comctl32 6's edit does.
   A classic combo box makes its edit child the way it was made itself. TWinControl and TCustomMemo
   create their windows through this. }
-function CreateWindowUtf8(ExStyle: DWORD; ClassName, WindowName: PChar; Style: DWORD;
+function CreateWindowUtf8(ExStyle: DWORD; ClassName, WindowName: PAnsiChar; Style: DWORD;
   X, Y, Width, Height: Integer; Parent: HWND; Menu: HMENU; Instance: HINST; Param: Pointer;
   DefWndProc: Pointer): HWND;
 
@@ -143,6 +151,7 @@ const
   CP_UTF8_ = 65001;
   LOCALE_RETURN_NUMBER_ = $20000000;
   LOCALE_IDEFAULTANSICODEPAGE_ = $00001004;
+  MB_ERR_INVALID_CHARS_ = 8;
 
 var
   FUtf8Mode: Boolean;
@@ -183,7 +192,7 @@ end;
 
 { ---- UTF-8 helpers ---- }
 
-function Utf8SequenceLength(Lead: Char): Integer;
+function Utf8SequenceLength(Lead: AnsiChar): Integer;
 begin
   case Byte(Lead) of
     $00..$7F: Result := 1;
@@ -195,7 +204,7 @@ begin
   end;
 end;
 
-function IsValidUtf8(P: PChar; Len: Integer): Boolean;
+function IsValidUtf8(P: PAnsiChar; Len: Integer): Boolean;
 var
   I, N, K: Integer;
   B, B2: Byte;
@@ -217,7 +226,7 @@ begin
       Inc(I);
       Continue;
     end;
-    N := Utf8SequenceLength(Char(B));
+    N := Utf8SequenceLength(AnsiChar(B));
     if (N = 0) or (I + N > Len) then Exit;
     B2 := Byte(P[I + 1]);
     case B of
@@ -233,12 +242,12 @@ begin
   Result := True;
 end;
 
-function IsValidUtf8(const S: string): Boolean;
+function IsValidUtf8(const S: AnsiString): Boolean;
 begin
-  Result := IsValidUtf8(PChar(S), Length(S));
+  Result := IsValidUtf8(PAnsiChar(S), Length(S));
 end;
 
-function HasNonAscii(P: PChar; Len: Integer): Boolean;
+function HasNonAscii(P: PAnsiChar; Len: Integer): Boolean;
 var
   I: Integer;
 begin
@@ -265,19 +274,19 @@ begin
     end;
 end;
 
-function CodePageToWide(const S: string; CodePage: Cardinal): WideString;
+function CodePageToWide(const S: AnsiString; CodePage: Cardinal): WideString;
 var
   N: Integer;
 begin
   Result := '';
   if S = '' then Exit;
-  N := MultiByteToWideChar(CodePage, 0, PChar(S), Length(S), nil, 0);
+  N := MultiByteToWideChar(CodePage, 0, PAnsiChar(S), Length(S), nil, 0);
   if N <= 0 then Exit;
   SetLength(Result, N);
-  MultiByteToWideChar(CodePage, 0, PChar(S), Length(S), PWideChar(Result), N);
+  MultiByteToWideChar(CodePage, 0, PAnsiChar(S), Length(S), PWideChar(Result), N);
 end;
 
-function WideToCodePage(const W: WideString; CodePage: Cardinal): string;
+function WideToCodePage(const W: WideString; CodePage: Cardinal): AnsiString;
 var
   N: Integer;
 begin
@@ -286,12 +295,12 @@ begin
   N := WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), nil, 0, nil, nil);
   if N <= 0 then Exit;
   SetLength(Result, N);
-  WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), PChar(Result), N, nil, nil);
+  WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), PAnsiChar(Result), N, nil, nil);
 end;
 
-function LegacyToAnsi(const S: string; CodePage: Cardinal): string;
+function LegacyToAnsi(const S: AnsiString; CodePage: Cardinal): AnsiString;
 begin
-  if not IsUtf8Mode or not HasNonAscii(PChar(S), Length(S)) or IsValidUtf8(S) then
+  if not IsUtf8Mode or not HasNonAscii(PAnsiChar(S), Length(S)) or IsValidUtf8(S) then
   begin
     Result := S;
     Exit;
@@ -301,7 +310,7 @@ begin
   Result := WideToCodePage(CodePageToWide(S, CodePage), CP_UTF8_);
 end;
 
-function Utf8OffsetToUtf16(const S: string; ByteOffset: Integer): Integer;
+function Utf8OffsetToUtf16(const S: AnsiString; ByteOffset: Integer): Integer;
 var
   I, N: Integer;
 begin
@@ -316,7 +325,7 @@ begin
   end;
 end;
 
-function Utf16OffsetToUtf8(const S: string; Utf16Offset: Integer): Integer;
+function Utf16OffsetToUtf8(const S: AnsiString; Utf16Offset: Integer): Integer;
 var
   I, N, U: Integer;
 begin
@@ -393,7 +402,7 @@ type
   end;
 
 { Converts Count UTF-8 bytes (-1 = zero terminated, terminator excluded). }
-procedure ToWide(var B: TWideBuf; Src: PChar; Count: Integer);
+procedure ToWide(var B: TWideBuf; Src: PAnsiChar; Count: Integer);
 var
   N: Integer;
 begin
@@ -425,7 +434,7 @@ begin
 end;
 
 { True when the text should take the Unicode path. }
-function WantsWide(Src: PChar; Count: Integer): Boolean;
+function WantsWide(Src: PAnsiChar; Count: Integer): Boolean;
 begin
   Result := (Src <> nil) and (Count <> 0) and HasNonAscii(Src, Count) and IsValidUtf8(Src, Count);
 end;
@@ -455,7 +464,7 @@ end;
 
 { Copies UTF-16 text to an ANSI (UTF-8) output buffer of Size bytes, always
   zero terminated when Size > 0. Returns bytes written (without terminator). }
-function WideToBuffer(W: PWideChar; Units: Integer; Dest: PChar; Size: Integer): Integer;
+function WideToBuffer(W: PWideChar; Units: Integer; Dest: PAnsiChar; Size: Integer): Integer;
 begin
   Result := 0;
   if (Dest = nil) or (Size <= 0) then Exit;
@@ -467,30 +476,30 @@ end;
 { ---- original entry points ---- }
 
 type
-  TTextOutA = function(DC: HDC; X, Y: Integer; Str: PChar; Count: Integer): BOOL; stdcall;
-  TExtTextOutA = function(DC: HDC; X, Y: Integer; Options: Longint; Rect: PRect; Str: PChar;
+  TTextOutA = function(DC: HDC; X, Y: Integer; Str: PAnsiChar; Count: Integer): BOOL; stdcall;
+  TExtTextOutA = function(DC: HDC; X, Y: Integer; Options: Longint; Rect: PRect; Str: PAnsiChar;
     Count: Longint; Dx: PInteger): BOOL; stdcall;
-  TGetTextExtentPointA = function(DC: HDC; Str: PChar; Count: Integer; var Size: TSize): BOOL; stdcall;
-  TGetTextExtentExPointA = function(DC: HDC; Str: PChar; Count, MaxExtent: Integer;
+  TGetTextExtentPointA = function(DC: HDC; Str: PAnsiChar; Count: Integer; var Size: TSize): BOOL; stdcall;
+  TGetTextExtentExPointA = function(DC: HDC; Str: PAnsiChar; Count, MaxExtent: Integer;
     Fit, Dx: PInteger; var Size: TSize): BOOL; stdcall;
-  TDrawTextA = function(DC: HDC; Str: PChar; Count: Integer; var Rect: TRect; Format: UINT): Integer; stdcall;
-  TDrawTextExA = function(DC: HDC; Str: PChar; Count: Integer; var Rect: TRect; Format: UINT;
+  TDrawTextA = function(DC: HDC; Str: PAnsiChar; Count: Integer; var Rect: TRect; Format: UINT): Integer; stdcall;
+  TDrawTextExA = function(DC: HDC; Str: PAnsiChar; Count: Integer; var Rect: TRect; Format: UINT;
     Params: PDrawTextParams): Integer; stdcall;
-  TTabbedTextOutA = function(DC: HDC; X, Y: Integer; Str: PChar; Count, nTabPositions: Integer;
+  TTabbedTextOutA = function(DC: HDC; X, Y: Integer; Str: PAnsiChar; Count, nTabPositions: Integer;
     TabStops: PInteger; nTabOrigin: Integer): Longint; stdcall;
-  TGetTabbedTextExtentA = function(DC: HDC; Str: PChar; Count, nTabPositions: Integer;
+  TGetTabbedTextExtentA = function(DC: HDC; Str: PAnsiChar; Count, nTabPositions: Integer;
     TabStops: PInteger): DWORD; stdcall;
   TGrayStringA = function(DC: HDC; Brush: HBRUSH; OutputFunc: Pointer; Data: LPARAM;
     Count, X, Y, Width, Height: Integer): BOOL; stdcall;
   TCreateFontIndirectA = function(const LogFont: TLogFontA): HFONT; stdcall;
   TCreateFontA = function(nHeight, nWidth, nEscapement, nOrientaion, fnWeight: Integer;
     fdwItalic, fdwUnderline, fdwStrikeOut, fdwCharSet, fdwOutputPrecision, fdwClipPrecision,
-    fdwQuality, fdwPitchAndFamily: DWORD; lpszFace: PChar): HFONT; stdcall;
-  TCompareStringA = function(Locale: LCID; Flags: DWORD; S1: PChar; C1: Integer; S2: PChar;
+    fdwQuality, fdwPitchAndFamily: DWORD; lpszFace: PAnsiChar): HFONT; stdcall;
+  TCompareStringA = function(Locale: LCID; Flags: DWORD; S1: PAnsiChar; C1: Integer; S2: PAnsiChar;
     C2: Integer): Integer; stdcall;
-  TGetLocaleInfoA = function(Locale: LCID; LCType: DWORD; Data: PChar; cchData: Integer): Integer; stdcall;
-  TGetDateTimeFormatA = function(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PChar;
-    Dest: PChar; cchDest: Integer): Integer; stdcall;
+  TGetLocaleInfoA = function(Locale: LCID; LCType: DWORD; Data: PAnsiChar; cchData: Integer): Integer; stdcall;
+  TGetDateTimeFormatA = function(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PAnsiChar;
+    Dest: PAnsiChar; cchDest: Integer): Integer; stdcall;
   TPeekMessageA = function(var Msg: TMsg; Wnd: HWND; FilterMin, FilterMax, RemoveMsg: UINT): BOOL; stdcall;
   TGetMessageA = function(var Msg: TMsg; Wnd: HWND; FilterMin, FilterMax: UINT): BOOL; stdcall;
   TDispatchMessageA = function(const Msg: TMsg): Longint; stdcall;
@@ -529,7 +538,7 @@ var
 
 { ---- text output / measurement shims ---- }
 
-function Shim_TextOutA(DC: HDC; X, Y: Integer; Str: PChar; Count: Integer): BOOL; stdcall;
+function Shim_TextOutA(DC: HDC; X, Y: Integer; Str: PAnsiChar; Count: Integer): BOOL; stdcall;
 var
   B: TWideBuf;
 begin
@@ -546,7 +555,7 @@ begin
     Result := Orig_TextOutA(DC, X, Y, Str, Count);
 end;
 
-function Shim_ExtTextOutA(DC: HDC; X, Y: Integer; Options: Longint; Rect: PRect; Str: PChar;
+function Shim_ExtTextOutA(DC: HDC; X, Y: Integer; Options: Longint; Rect: PRect; Str: PAnsiChar;
   Count: Longint; Dx: PInteger): BOOL; stdcall;
 type
   TIntArray = array[0..MaxInt div 8] of Integer;
@@ -602,7 +611,7 @@ begin
     Result := Orig_ExtTextOutA(DC, X, Y, Options, Rect, Str, Count, Dx);
 end;
 
-function Shim_GetTextExtentPoint32A(DC: HDC; Str: PChar; Count: Integer; var Size: TSize): BOOL; stdcall;
+function Shim_GetTextExtentPoint32A(DC: HDC; Str: PAnsiChar; Count: Integer; var Size: TSize): BOOL; stdcall;
 var
   B: TWideBuf;
 begin
@@ -619,7 +628,7 @@ begin
     Result := Orig_GetTextExtentPoint32A(DC, Str, Count, Size);
 end;
 
-function Shim_GetTextExtentPointA(DC: HDC; Str: PChar; Count: Integer; var Size: TSize): BOOL; stdcall;
+function Shim_GetTextExtentPointA(DC: HDC; Str: PAnsiChar; Count: Integer; var Size: TSize): BOOL; stdcall;
 var
   B: TWideBuf;
 begin
@@ -636,7 +645,7 @@ begin
     Result := Orig_GetTextExtentPointA(DC, Str, Count, Size);
 end;
 
-function Shim_GetTextExtentExPointA(DC: HDC; Str: PChar; Count, MaxExtent: Integer;
+function Shim_GetTextExtentExPointA(DC: HDC; Str: PAnsiChar; Count, MaxExtent: Integer;
   Fit, Dx: PInteger; var Size: TSize): BOOL; stdcall;
 type
   TIntArray = array[0..MaxInt div 8] of Integer;
@@ -686,7 +695,7 @@ begin
     Result := Orig_GetTextExtentExPointA(DC, Str, Count, MaxExtent, Fit, Dx, Size);
 end;
 
-function Shim_DrawTextA(DC: HDC; Str: PChar; Count: Integer; var Rect: TRect; Format: UINT): Integer; stdcall;
+function Shim_DrawTextA(DC: HDC; Str: PAnsiChar; Count: Integer; var Rect: TRect; Format: UINT): Integer; stdcall;
 var
   B: TWideBuf;
   Work: PWideChar;
@@ -720,7 +729,7 @@ begin
     Result := Orig_DrawTextA(DC, Str, Count, Rect, Format);
 end;
 
-function Shim_DrawTextExA(DC: HDC; Str: PChar; Count: Integer; var Rect: TRect; Format: UINT;
+function Shim_DrawTextExA(DC: HDC; Str: PAnsiChar; Count: Integer; var Rect: TRect; Format: UINT;
   Params: PDrawTextParams): Integer; stdcall;
 var
   B: TWideBuf;
@@ -753,7 +762,7 @@ begin
     Result := Orig_DrawTextExA(DC, Str, Count, Rect, Format, Params);
 end;
 
-function Shim_TabbedTextOutA(DC: HDC; X, Y: Integer; Str: PChar; Count, nTabPositions: Integer;
+function Shim_TabbedTextOutA(DC: HDC; X, Y: Integer; Str: PAnsiChar; Count, nTabPositions: Integer;
   TabStops: PInteger; nTabOrigin: Integer): Longint; stdcall;
 var
   B: TWideBuf;
@@ -771,7 +780,7 @@ begin
     Result := Orig_TabbedTextOutA(DC, X, Y, Str, Count, nTabPositions, TabStops, nTabOrigin);
 end;
 
-function Shim_GetTabbedTextExtentA(DC: HDC; Str: PChar; Count, nTabPositions: Integer;
+function Shim_GetTabbedTextExtentA(DC: HDC; Str: PAnsiChar; Count, nTabPositions: Integer;
   TabStops: PInteger): DWORD; stdcall;
 var
   B: TWideBuf;
@@ -794,9 +803,9 @@ function Shim_GrayStringA(DC: HDC; Brush: HBRUSH; OutputFunc: Pointer; Data: LPA
 var
   B: TWideBuf;
 begin
-  if (OutputFunc = nil) and WantsWide(PChar(Data), Count) then
+  if (OutputFunc = nil) and WantsWide(PAnsiChar(Data), Count) then
   begin
-    ToWide(B, PChar(Data), Count);
+    ToWide(B, PAnsiChar(Data), Count);
     try
       Result := GrayStringW(DC, Brush, nil, LPARAM(B.P), B.Len, X, Y, Width, Height);
     finally
@@ -817,7 +826,7 @@ const
   LegacySansSerif = 'MS Sans Serif';
   TrueTypeSansSerif = 'Microsoft Sans Serif';
 
-function IsLegacySansSerif(Face: PChar): Boolean;
+function IsLegacySansSerif(Face: PAnsiChar): Boolean;
 begin
   Result := (Face <> nil) and (lstrcmpiA(Face, LegacySansSerif) = 0);
 end;
@@ -847,7 +856,7 @@ end;
 
 function Shim_CreateFontA(nHeight, nWidth, nEscapement, nOrientaion, fnWeight: Integer;
   fdwItalic, fdwUnderline, fdwStrikeOut, fdwCharSet, fdwOutputPrecision, fdwClipPrecision,
-  fdwQuality, fdwPitchAndFamily: DWORD; lpszFace: PChar): HFONT; stdcall;
+  fdwQuality, fdwPitchAndFamily: DWORD; lpszFace: PAnsiChar): HFONT; stdcall;
 var
   B: TWideBuf;
 begin
@@ -871,7 +880,7 @@ end;
 
 { ---- locale shims ---- }
 
-function Shim_CompareStringA(Locale: LCID; Flags: DWORD; S1: PChar; C1: Integer; S2: PChar;
+function Shim_CompareStringA(Locale: LCID; Flags: DWORD; S1: PAnsiChar; C1: Integer; S2: PAnsiChar;
   C2: Integer): Integer; stdcall;
 var
   B1, B2: TWideBuf;
@@ -896,7 +905,7 @@ end;
 
 { Shared tail of the -A locale functions: W result (Units incl. terminator)
   -> UTF-8 with the usual "size query when cch = 0" semantics. }
-function ReturnUtf8(W: PWideChar; Units: Integer; Dest: PChar; cchDest: Integer): Integer;
+function ReturnUtf8(W: PWideChar; Units: Integer; Dest: PAnsiChar; cchDest: Integer): Integer;
 var
   Need: Integer;
 begin
@@ -912,7 +921,7 @@ begin
     Result := WideCharToMultiByte(CP_UTF8_, 0, W, Units, Dest, cchDest, nil, nil);
 end;
 
-function Shim_GetLocaleInfoA(Locale: LCID; LCType: DWORD; Data: PChar; cchData: Integer): Integer; stdcall;
+function Shim_GetLocaleInfoA(Locale: LCID; LCType: DWORD; Data: PAnsiChar; cchData: Integer): Integer; stdcall;
 var
   N: Integer;
   W: array[0..255] of WideChar;
@@ -942,7 +951,7 @@ begin
 end;
 
 function DateTimeFormatShim(IsDate: Boolean; Locale: LCID; Flags: DWORD; Time: PSystemTime;
-  Format: PChar; Dest: PChar; cchDest: Integer): Integer;
+  Format: PAnsiChar; Dest: PAnsiChar; cchDest: Integer): Integer;
 var
   F: TWideBuf;
   FP: PWideChar;
@@ -984,14 +993,14 @@ begin
   end;
 end;
 
-function Shim_GetDateFormatA(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PChar;
-  Dest: PChar; cchDest: Integer): Integer; stdcall;
+function Shim_GetDateFormatA(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PAnsiChar;
+  Dest: PAnsiChar; cchDest: Integer): Integer; stdcall;
 begin
   Result := DateTimeFormatShim(True, Locale, Flags, Time, Format, Dest, cchDest);
 end;
 
-function Shim_GetTimeFormatA(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PChar;
-  Dest: PChar; cchDest: Integer): Integer; stdcall;
+function Shim_GetTimeFormatA(Locale: LCID; Flags: DWORD; Time: PSystemTime; Format: PAnsiChar;
+  Dest: PAnsiChar; cchDest: Integer): Integer; stdcall;
 begin
   Result := DateTimeFormatShim(False, Locale, Flags, Time, Format, Dest, cchDest);
 end;
@@ -1116,6 +1125,86 @@ begin
   Msg.wParam := Bytes[0];
 end;
 
+{ ---- IME input: WM_IME_CHAR and the IME's result ---- }
+
+{ The code page of the thread's keyboard layout. Windows converts a WM_IME_CHAR sent to an
+  ANSI window procedure into it, not into the UTF-8 process code page (measured: U+00E9 sent
+  under the US layout arrives as $E9, U+6309 as '?'; under Microsoft Pinyin, code page 936,
+  U+6309 - GBK B0 B4 - arrives as $B0B4 on a system whose code page is 936 and as $B4B0 on one
+  whose code page is 1252). Windows' own conversion back to UTF-16 on the way to a Unicode
+  procedure read the bytes as UTF-8: under the Chinese system locale U+6309 U+94AE became U+FFFD U+0165,
+  under the US layout U+00E9 became U+FFFD; a message taken from the queue with PeekMessageW
+  reached the VCL in UTF-16 and was lost. }
+function KeyboardCodePage: Cardinal;
+var
+  CP: DWORD;
+begin
+  CP := 0;
+  if GetLocaleInfoW(LoWord(GetKeyboardLayout(0)), LOCALE_IDEFAULTANSICODEPAGE_ or
+    LOCALE_RETURN_NUMBER_, PWideChar(@CP), SizeOf(CP) div SizeOf(WideChar)) = 0 then
+    CP := 0;
+  Result := CP;
+end;
+
+{ How Windows packs a double byte into WM_IME_CHAR's WParam: the lead byte high when it is a
+  lead byte of the system's code page, else the two bytes in memory order - the lead byte low
+  (measured: GBK B0 B4 as $B0B4 under the Chinese system locale, as $B4B0 under the US one) }
+function ImeLeadByteHigh(Lead: Byte): Boolean;
+begin
+  Result := IsDBCSLeadByteEx(SystemLegacyCodePage, Lead);
+end;
+
+{ The character of an ANSI WM_IME_CHAR - a double byte, packed as ImeLeadByteHigh says, or a
+  single byte - in UTF-16 }
+function ImeCharToWide(WParam: WPARAM; var U: WideChar): Boolean;
+var
+  B: array[0..1] of AnsiChar;
+  N: Integer;
+begin
+  if Cardinal(WParam) > $FF then
+  begin
+    if ImeLeadByteHigh(Byte((WParam shr 8) and $FF)) then
+    begin
+      B[0] := AnsiChar((WParam shr 8) and $FF);
+      B[1] := AnsiChar(WParam and $FF);
+    end
+    else
+    begin
+      B[0] := AnsiChar(WParam and $FF);
+      B[1] := AnsiChar((WParam shr 8) and $FF);
+    end;
+    N := 2;
+  end
+  else
+  begin
+    B[0] := AnsiChar(WParam and $FF);
+    N := 1;
+  end;
+  Result := MultiByteToWideChar(KeyboardCodePage, MB_ERR_INVALID_CHARS_, B, N, @U, 1) = 1;
+end;
+
+{ Msg was just retrieved with the -W function: a WM_IME_CHAR then carries UTF-16. It is given
+  the character as PeekMessageA would give it, in the keyboard layout's code page, which the
+  shims of the window procedures decode again. }
+procedure ConvertImeCharMessage(var Msg: TMsg);
+var
+  U: WideChar;
+  B: array[0..3] of AnsiChar;
+  N: Integer;
+begin
+  if (Msg.message <> WM_IME_CHAR) or (Cardinal(Msg.wParam) < $80) then Exit;
+  U := WideChar(Msg.wParam and $FFFF);
+  N := WideCharToMultiByte(KeyboardCodePage, 0, @U, 1, B, SizeOf(B), nil, nil);
+  if (N = 2) and ImeLeadByteHigh(Byte(B[0])) then
+    Msg.wParam := (Byte(B[0]) shl 8) or Byte(B[1])
+  else if N = 2 then
+    Msg.wParam := Byte(B[0]) or (Byte(B[1]) shl 8)
+  else if N = 1 then
+    Msg.wParam := Byte(B[0])
+  else
+    Msg.wParam := Ord('?');
+end;
+
 function Shim_PeekMessageA(var Msg: TMsg; Wnd: HWND; FilterMin, FilterMax, RemoveMsg: UINT): BOOL; stdcall;
 begin
   if PendingMatches(Wnd, FilterMin, FilterMax) then
@@ -1126,7 +1215,10 @@ begin
   end;
   Result := PeekMessageW(Msg, Wnd, FilterMin, FilterMax, RemoveMsg);
   if Result then
+  begin
     ConvertCharMessage(Msg, (RemoveMsg and PM_REMOVE) <> 0);
+    ConvertImeCharMessage(Msg);
+  end;
 end;
 
 function Shim_GetMessageA(var Msg: TMsg; Wnd: HWND; FilterMin, FilterMax: UINT): BOOL; stdcall;
@@ -1139,7 +1231,10 @@ begin
   end;
   Result := GetMessageW(Msg, Wnd, FilterMin, FilterMax);
   if LongInt(Result) > 0 then
+  begin
     ConvertCharMessage(Msg, True);
+    ConvertImeCharMessage(Msg);
+  end;
 end;
 
 { Collects UTF-8 bytes; returns True with the UTF-16 units once complete. }
@@ -1155,7 +1250,7 @@ begin
   begin
     A.Wnd := Wnd;
     A.Msg := Msg;
-    A.Need := Utf8SequenceLength(Char(B));
+    A.Need := Utf8SequenceLength(AnsiChar(B));
     A.Have := 1;
     A.Buf[0] := B;
     Exit;
@@ -1205,6 +1300,134 @@ begin
     Result := not ((MBI.Type_9 = MEM_PRIVATE) or (HMODULE(MBI.AllocationBase) = HInstance));
 end;
 
+const
+  GCS_RESULTREADSTR_ = $0200;
+  GCS_RESULTREADCLAUSE_ = $0400;
+  GCS_RESULTSTR_ = $0800;
+  GCS_RESULTCLAUSE_ = $1000;
+  GCS_RESULTALL_ = GCS_RESULTREADSTR_ or GCS_RESULTREADCLAUSE_ or GCS_RESULTSTR_ or GCS_RESULTCLAUSE_;
+
+type
+  { what the default handling of an IME message by an ANSI window procedure needs:
+    passed on as it is (LParam may have lost the result's flags), passed on to the -W
+    function with WParam in UTF-16, or nothing left to pass on }
+  TImeAction = (iaPass, iaUnicode, iaDone);
+
+var
+  ImmBound: Boolean;
+  ImmGetContext_: function(Wnd: HWND): THandle; stdcall;
+  ImmReleaseContext_: function(Wnd: HWND; Imc: THandle): BOOL; stdcall;
+  ImmGetCompositionStringW_: function(Imc: THandle; Index: DWORD; Buf: Pointer;
+    BufLen: DWORD): Longint; stdcall;
+
+function Shim_DefWindowProcA(Wnd: HWND; Msg: UINT; WParam: WPARAM; LParam: LPARAM): LRESULT; stdcall; forward;
+
+{ imm32, bound at run time: user32 loads it into every process with windows }
+function BindImm: Boolean;
+var
+  Imm: HMODULE;
+begin
+  if not ImmBound then
+  begin
+    Imm := GetModuleHandle('imm32.dll');
+    if Imm = 0 then
+      Imm := LoadLibrary('imm32.dll');
+    if Imm <> 0 then
+    begin
+      @ImmGetContext_ := GetProcAddress(Imm, 'ImmGetContext');
+      @ImmReleaseContext_ := GetProcAddress(Imm, 'ImmReleaseContext');
+      @ImmGetCompositionStringW_ := GetProcAddress(Imm, 'ImmGetCompositionStringW');
+    end;
+    ImmBound := True;
+  end;
+  Result := Assigned(ImmGetContext_) and Assigned(ImmReleaseContext_) and
+    Assigned(ImmGetCompositionStringW_);
+end;
+
+{ True when Proc is DefWindowProcA: the function, this unit's shim, or a module's jump stub to
+  either - jmp [import slot], which @DefWindowProc gives in Delphi code (the VCL's window class
+  procedure of a TCustomControl), in another module than this one with run-time packages }
+function IsDefWindowProc(Proc: Pointer): Boolean;
+var
+  MBI: TMemoryBasicInformation;
+begin
+  Result := (Proc = @Orig_DefWindowProcA) or (Proc = @Shim_DefWindowProcA);
+  if Result or (Proc = nil) or (VirtualQuery(Proc, MBI, SizeOf(MBI)) = 0) or
+    (MBI.State <> MEM_COMMIT) or (MBI.Type_9 <> MEM_IMAGE) or
+    (Cardinal(Proc) + 6 > Cardinal(MBI.BaseAddress) + MBI.RegionSize) or
+    (PWord(Proc)^ <> $25FF) then Exit;
+  Proc := PPointer(PPointer(Cardinal(Proc) + 2)^)^;
+  Result := (Proc = @Orig_DefWindowProcA) or (Proc = @Shim_DefWindowProcA);
+end;
+
+{ True when Proc is the EDIT class's procedure as an ANSI window procedure gets it - the
+  window class procedure of the VCL's edits and memos }
+function IsEditProc(Proc: Pointer): Boolean;
+var
+  WC: TWndClassA;
+begin
+  Result := (Proc <> nil) and GetClassInfoA(0, 'EDIT', WC) and (WC.lpfnWndProc = Proc);
+end;
+
+{ WM_IME_COMPOSITION with the IME's result, on its way from an ANSI window procedure to the
+  default handling: the result is read in UTF-16 and posted to the window as WM_CHARs, which the
+  queue shims deliver as UTF-8 bytes like typed characters, and its flags are taken out of
+  LParam. Left to the default handling, the result would be sent as WM_IME_CHARs, which Windows
+  converts for the ANSI procedure into the keyboard layout's code page: what it lacks (emoji,
+  GB18030's four-byte characters) would be lost. }
+function TakeImeResult(Wnd: HWND; var LParam: LPARAM): Boolean;
+var
+  Imc: THandle;
+  Size, I: Integer;
+  W: WideString;
+begin
+  Result := False;
+  if (LParam and GCS_RESULTSTR_ = 0) or IsWindowUnicode(Wnd) or not BindImm then Exit;
+  W := '';
+  Imc := ImmGetContext_(Wnd);
+  if Imc = 0 then Exit;
+  try
+    Size := ImmGetCompositionStringW_(Imc, GCS_RESULTSTR_, nil, 0);
+    if Size > 0 then
+    begin
+      SetLength(W, Size div SizeOf(WideChar));
+      if ImmGetCompositionStringW_(Imc, GCS_RESULTSTR_, PWideChar(W), Size) <> Size then
+        W := '';
+    end;
+  finally
+    ImmReleaseContext_(Wnd, Imc);
+  end;
+  if W = '' then Exit;
+  for I := 1 to Length(W) do
+    PostMessageW(Wnd, WM_CHAR, Ord(W[I]), 1);
+  LParam := LParam and not GCS_RESULTALL_;
+  Result := True;
+end;
+
+{ An IME message on its way from an ANSI window procedure to a Unicode or the default one:
+  WM_IME_CHAR's character decoded with the keyboard layout's code page; the IME's result taken
+  when TakeResult }
+function PrepareImeMessage(Wnd: HWND; Msg: UINT; var WParam: WPARAM; var LParam: LPARAM;
+  TakeResult: Boolean): TImeAction;
+var
+  U: WideChar;
+begin
+  Result := iaPass;
+  if (Msg = WM_IME_CHAR) and (Cardinal(WParam) >= $80) and ImeCharToWide(WParam, U) then
+  begin
+    WParam := Ord(U);
+    Result := iaUnicode;
+  end
+  else if (Msg = WM_IME_COMPOSITION) and TakeResult and TakeImeResult(Wnd, LParam) and
+    (LParam = 0) then
+    Result := iaDone;
+end;
+
+function IsImeMessage(Msg: UINT): Boolean;
+begin
+  Result := (Msg = WM_IME_CHAR) or (Msg = WM_IME_COMPOSITION);
+end;
+
 function Shim_CallWindowProcA(PrevProc: Pointer; Wnd: HWND; Msg: UINT; WParam: WPARAM;
   LParam: LPARAM): LRESULT; stdcall;
 var
@@ -1233,6 +1456,23 @@ begin
         Result := DefWindowProcW(Wnd, Msg, Ord(U2), LParam);
     end;
   end
+  else if IsImeMessage(Msg) and IsDefWindowProc(PrevProc) then
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, True) of
+      iaUnicode: Result := DefWindowProcW(Wnd, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_CallWindowProcA(PrevProc, Wnd, Msg, WParam, LParam);
+    end
+  else if IsImeMessage(Msg) and TargetIsUnicode(PrevProc) then
+    { the result is taken only for the edits, whose default handling sends it as WM_IME_CHARs;
+      a control that shows the composition itself (Rich Edit) reads its result itself }
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, (Msg = WM_IME_COMPOSITION) and
+      IsEditProc(PrevProc)) of
+      iaUnicode: Result := CallWindowProcW(PrevProc, Wnd, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_CallWindowProcA(PrevProc, Wnd, Msg, WParam, LParam);
+    end
   else
     Result := Orig_CallWindowProcA(PrevProc, Wnd, Msg, WParam, LParam);
 end;
@@ -1252,6 +1492,13 @@ begin
         Result := DefWindowProcW(Wnd, Msg, Ord(U2), LParam);
     end;
   end
+  else if IsImeMessage(Msg) then
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, True) of
+      iaUnicode: Result := DefWindowProcW(Wnd, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_DefWindowProcA(Wnd, Msg, WParam, LParam);
+    end
   else
     Result := Orig_DefWindowProcA(Wnd, Msg, WParam, LParam);
 end;
@@ -1271,6 +1518,13 @@ begin
         Result := DefDlgProcW(Wnd, Msg, Ord(U2), LParam);
     end;
   end
+  else if IsImeMessage(Msg) then
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, True) of
+      iaUnicode: Result := DefDlgProcW(Wnd, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_DefDlgProcA(Wnd, Msg, WParam, LParam);
+    end
   else
     Result := Orig_DefDlgProcA(Wnd, Msg, WParam, LParam);
 end;
@@ -1290,6 +1544,13 @@ begin
         Result := DefMDIChildProcW(Wnd, Msg, Ord(U2), LParam);
     end;
   end
+  else if IsImeMessage(Msg) then
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, True) of
+      iaUnicode: Result := DefMDIChildProcW(Wnd, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_DefMDIChildProcA(Wnd, Msg, WParam, LParam);
+    end
   else
     Result := Orig_DefMDIChildProcA(Wnd, Msg, WParam, LParam);
 end;
@@ -1309,6 +1570,13 @@ begin
         Result := DefFrameProcW(Wnd, MDIClient, Msg, Ord(U2), LParam);
     end;
   end
+  else if IsImeMessage(Msg) then
+    case PrepareImeMessage(Wnd, Msg, WParam, LParam, True) of
+      iaUnicode: Result := DefFrameProcW(Wnd, MDIClient, Msg, WParam, LParam);
+      iaDone: Result := 0;
+    else
+      Result := Orig_DefFrameProcA(Wnd, MDIClient, Msg, WParam, LParam);
+    end
   else
     Result := Orig_DefFrameProcA(Wnd, MDIClient, Msg, WParam, LParam);
 end;
@@ -1334,6 +1602,13 @@ begin
         Result := DispatchMessageW(M);
       end;
     end;
+  end
+  else if (Msg.message = WM_IME_CHAR) and (Cardinal(Msg.wParam) >= $80) and (Msg.hwnd <> 0) and
+    IsWindowUnicode(Msg.hwnd) and ImeCharToWide(Msg.wParam, U1) then
+  begin
+    M := Msg;
+    M.wParam := Ord(U1);
+    Result := DispatchMessageW(M);
   end
   else
     Result := Orig_DispatchMessageA(Msg);
@@ -1361,6 +1636,14 @@ begin
       end;
     end;
   end
+  else if (Msg.message = WM_IME_CHAR) and (Cardinal(Msg.wParam) >= $80) and (Dlg <> 0) and
+    IsWindowUnicode(Dlg) and ((Msg.hwnd = Dlg) or IsChild(Dlg, Msg.hwnd)) and
+    ImeCharToWide(Msg.wParam, U1) then
+  begin
+    M := Msg;
+    M.wParam := Ord(U1);
+    Result := IsDialogMessageW(Dlg, M);
+  end
   else
     Result := Orig_IsDialogMessageA(Dlg, Msg);
 end;
@@ -1377,6 +1660,10 @@ type
     FirstThunk: DWORD;
   end;
 
+type
+  { an address as a number: 32-bit in Delphi 7, 64-bit when dcc64 compiles this unit for Win64 }
+  TAddress = {$IFDEF CPUX64}NativeUInt{$ELSE}Cardinal{$ENDIF};
+
 function RedirectSlots(Module: HMODULE; Target, Replacement: Pointer): Integer;
 var
   Dos: PImageDosHeader;
@@ -1390,16 +1677,16 @@ begin
   if (Module = 0) or (Target = nil) then Exit;
   Dos := PImageDosHeader(Module);
   if Dos.e_magic <> IMAGE_DOS_SIGNATURE then Exit;
-  Nt := PImageNtHeaders(Cardinal(Module) + Cardinal(Dos._lfanew));
+  Nt := PImageNtHeaders(TAddress(Module) + Cardinal(Dos._lfanew));
   if Nt.Signature <> IMAGE_NT_SIGNATURE then Exit;
   Dir := Nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
   if (Dir.VirtualAddress = 0) or (Dir.Size = 0) then Exit;
-  Desc := PImportDescriptor(Cardinal(Module) + Dir.VirtualAddress);
+  Desc := PImportDescriptor(TAddress(Module) + Dir.VirtualAddress);
   while Desc.Name <> 0 do
   begin
     if Desc.FirstThunk <> 0 then
     begin
-      Slot := Pointer(Cardinal(Module) + Desc.FirstThunk);
+      Slot := Pointer(TAddress(Module) + Desc.FirstThunk);
       while Slot^ <> nil do
       begin
         if Slot^ = Target then
@@ -1416,7 +1703,7 @@ begin
   end;
 end;
 
-procedure Redirect(Module: HMODULE; Dll: HMODULE; Name: PChar; Shim: Pointer; var Orig);
+procedure Redirect(Module: HMODULE; Dll: HMODULE; Name: PAnsiChar; Shim: Pointer; var Orig);
 var
   Target: Pointer;
 begin
@@ -1428,11 +1715,15 @@ begin
   Inc(FShimCount, RedirectSlots(Module, Target, Shim));
 end;
 
+const
+  { a Unicode program (dcc64 compiles this unit for Win64) calls the -W functions itself: nothing is redirected }
+  ShimsApply = {$IFDEF UNICODE}False{$ELSE}True{$ENDIF};
+
 procedure InstallUtf8Shims(Module: HMODULE);
 var
   Gdi, User, Kernel: HMODULE;
 begin
-  if not FUtf8Mode or (Module = 0) then Exit;
+  if not ShimsApply or not FUtf8Mode or (Module = 0) then Exit;
   Gdi := GetModuleHandle(gdi32);
   User := GetModuleHandle(user32);
   Kernel := GetModuleHandle(kernel32);
@@ -1470,9 +1761,9 @@ end;
 
 function ShimsDisabledByEnvironment: Boolean;
 var
-  Buf: array[0..7] of Char;
+  Buf: array[0..7] of AnsiChar;
 begin
-  Result := (GetEnvironmentVariable('D6_UTF8_SHIMS', Buf, SizeOf(Buf)) > 0) and (Buf[0] = '0');
+  Result := (GetEnvironmentVariableA('D6_UTF8_SHIMS', Buf, SizeOf(Buf)) > 0) and (Buf[0] = '0');
 end;
 
 var
@@ -1514,7 +1805,7 @@ begin
     (GetClassInfoA(0, 'COMBOBOX', WC) and (WC.lpfnWndProc = DefWndProc));
 end;
 
-function CreateWindowUtf8(ExStyle: DWORD; ClassName, WindowName: PChar; Style: DWORD;
+function CreateWindowUtf8(ExStyle: DWORD; ClassName, WindowName: PAnsiChar; Style: DWORD;
   X, Y, Width, Height: Integer; Parent: HWND; Menu: HMENU; Instance: HINST; Param: Pointer;
   DefWndProc: Pointer): HWND;
 var
@@ -1543,7 +1834,7 @@ const
 function ManifestRequiresUtf8: Boolean;
 var
   Res: HRSRC;
-  P: PChar;
+  P: PAnsiChar;
   Size, I, J, N: Integer;
 begin
   Result := False;
@@ -1556,7 +1847,7 @@ begin
   for I := 0 to Size - N do
   begin
     J := 0;
-    while (J < N) and (P[I + J] = RequiresUtf8Mark[J + 1]) do Inc(J);
+    while (J < N) and (P[I + J] = AnsiChar(RequiresUtf8Mark[J + 1])) do Inc(J);
     if J = N then
     begin
       Result := True;
@@ -1572,7 +1863,7 @@ var
   Nt: PImageNtHeaders;
 begin
   Dos := PImageDosHeader(MainInstance);
-  Nt := PImageNtHeaders(Cardinal(Dos) + Cardinal(Dos._lfanew));
+  Nt := PImageNtHeaders(TAddress(Dos) + Cardinal(Dos._lfanew));
   Result := Nt.OptionalHeader.Subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI_;
 end;
 
@@ -1584,8 +1875,8 @@ procedure CheckRequiredCodePage;
 const
   Msg = 'This program requires Windows 10 version 1903 or later.';
 var
-  Title: array[0..MAX_PATH] of Char;
-  Line: string;
+  Title: array[0..MAX_PATH] of AnsiChar;
+  Line: AnsiString;
   Err: THandle;
   Written: DWORD;
   I, Start: Integer;
@@ -1599,7 +1890,7 @@ begin
   end
   else
   begin
-    I := GetModuleFileName(MainInstance, Title, MAX_PATH);
+    I := GetModuleFileNameA(MainInstance, Title, MAX_PATH);
     Title[I] := #0;
     Start := 0;
     while I > 0 do
@@ -1611,7 +1902,7 @@ begin
         Break;
       end;
     end;
-    MessageBox(0, Msg, @Title[Start], MB_OK or MB_ICONERROR or MB_TASKMODAL);
+    MessageBoxA(0, Msg, @Title[Start], MB_OK or MB_ICONERROR or MB_TASKMODAL);
   end;
   ExitProcess(ERROR_OLD_WIN_VERSION_);
 end;
