@@ -11,7 +11,7 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
-## [1.8.0.0]
+## [1.8.0.0] - 2026-12-07
 
 **Highlight: Win64 programs, end to end.** With *Project ▸ Options ▸ Application ▸ Target platform* set to Win64,
 D6 Studio builds, runs, debugs, profiles and tests 64-bit programs, using an installed RAD Studio's 64-bit compiler.
@@ -62,7 +62,7 @@ D6 Studio builds, runs, debugs, profiles and tests 64-bit programs, using an ins
   - The `FastMM4` unit lists a Win64 program's heap for D6 Studio's Heap Snapshots; `FastMM_FullDebugMode64.dll`, its
     FullDebugMode in a Win64 program, in Delphi 6's `Bin`.
 - **Setup**
-  - Installs `D6RemoteDebugger64.exe`, the debugger of Win64 programs, into Delphi 6's `Bin`.
+  - Installs `D6RemoteDebugger.exe` and `D6RemoteDebugger64.exe` - the remote debugger and the debugger of Win64 programs - into Delphi 6's `Bin`.
 
 ### Changed
 
@@ -1516,55 +1516,3 @@ The first release.
 [1.0.1.1]: https://github.com/tony2u/d6studio/compare/v1.0.1.0...v1.0.1.1
 [1.0.1.0]: https://github.com/tony2u/d6studio/compare/v1.0.0.0...v1.0.1.0
 [1.0.0.0]: https://github.com/tony2u/d6studio/releases/tag/v1.0.0.0
-||||||| D7 (original)
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.7.1.0...HEAD
-[1.7.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.7.0.0...v1.7.1.0
-[1.7.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.2...v1.7.0.0
-[1.6.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.1...v1.6.6.2
-[1.6.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.0...v1.6.6.1
-[1.6.6.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.5.1...v1.6.6.0
-[1.6.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.6.5.0...v1.6.5.1
-[1.6.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.4.0...v1.6.5.0
-[1.6.4.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.3.0...v1.6.4.0
-[1.6.3.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.2.0...v1.6.3.0
-[1.6.2.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.1.0...v1.6.2.0
-[1.6.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.0.0...v1.6.1.0
-[1.6.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.5.0.0...v1.6.0.0
-[1.5.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.4.0.0...v1.5.0.0
-[1.4.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.3.0.0...v1.4.0.0
-[1.3.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.2.1.0...v1.3.0.0
-[1.2.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.2.0.0...v1.2.1.0
-[1.2.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.1.1.0...v1.2.0.0
-[1.1.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.5...v1.1.1.0
-[1.1.0.5]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.4...v1.1.0.5
-[1.1.0.4]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.3...v1.1.0.4
-[1.1.0.3]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.2...v1.1.0.3
-[1.1.0.2]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.1...v1.1.0.2
-[1.1.0.1]: https://github.com/iznoguuud/d7studio/compare/v1.1.0.0...v1.1.0.1
-[1.1.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.3...v1.1.0.0
-[1.0.9.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.2...v1.0.9.3
-[1.0.9.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.1...v1.0.9.2
-[1.0.9.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.9.0...v1.0.9.1
-[1.0.9.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.8.0...v1.0.9.0
-[1.0.8.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.7.0...v1.0.8.0
-[1.0.7.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.4...v1.0.7.0
-[1.0.6.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.3...v1.0.6.4
-[1.0.6.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.2...v1.0.6.3
-[1.0.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.1...v1.0.6.2
-[1.0.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.6.0...v1.0.6.1
-[1.0.6.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.1...v1.0.6.0
-[1.0.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.5.0...v1.0.5.1
-[1.0.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.4.1...v1.0.5.0
-[1.0.4.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.4.0...v1.0.4.1
-[1.0.4.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.4...v1.0.4.0
-[1.0.3.4]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.3...v1.0.3.4
-[1.0.3.3]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.2...v1.0.3.3
-[1.0.3.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.1...v1.0.3.2
-[1.0.3.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.3.0...v1.0.3.1
-[1.0.3.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.2...v1.0.3.0
-[1.0.2.2]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.1...v1.0.2.2
-[1.0.2.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.2.0...v1.0.2.1
-[1.0.2.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.1.1...v1.0.2.0
-[1.0.1.1]: https://github.com/iznoguuud/d7studio/compare/v1.0.1.0...v1.0.1.1
-[1.0.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.0.0.0...v1.0.1.0
-[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0

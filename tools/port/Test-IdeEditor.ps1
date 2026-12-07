@@ -42,7 +42,7 @@ public static class SdEditor {
   public static string TextOf(IntPtr h) { var t = new StringBuilder(4096); GetWindowTextW(h, t, 4096); return t.ToString(); }
   public static IntPtr MainWindow(uint pid) {
     IntPtr found = IntPtr.Zero;
-    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h) && ClassOf(h) == "TMainForm") found = h; return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h) && ClassOf(h) == "TAppBuilder") found = h; return true; }, IntPtr.Zero);
     return found;
   }
   public static IntPtr FindChild(IntPtr parent, string cls) {

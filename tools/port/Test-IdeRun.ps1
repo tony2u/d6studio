@@ -105,7 +105,7 @@ $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 30 -and $main -eq [IntPtr]::Zero -and -not $p.HasExited; $i++) {
   Start-Sleep -Milliseconds 500
   foreach ($h in [SdRunTool]::Top($pid32)) {
-    if ([SdRunTool]::ClassOf($h) -eq 'TMainForm') { $main = $h; break }
+    if ([SdRunTool]::ClassOf($h) -eq 'TAppBuilder') { $main = $h; break }
   }
 }
 if ($main -eq [IntPtr]::Zero) { Write-Output 'no main window'; if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }; exit 1 }
@@ -150,7 +150,7 @@ $running = $false
 $prog = [IntPtr]::Zero
 foreach ($h in [SdRunTool]::Top($pid32)) {
   $cl = [SdRunTool]::ClassOf($h)
-  if ($cl -eq 'TMainForm') { Write-Output ("ide: " + [SdRunTool]::TextOf($h)) }
+  if ($cl -eq 'TAppBuilder') { Write-Output ("ide: " + [SdRunTool]::TextOf($h)) }
   if ($cl -eq 'TForm1') { $prog = $h }
 }
 foreach ($q in Get-Process -Name Project1 -ErrorAction SilentlyContinue) {

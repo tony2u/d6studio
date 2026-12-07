@@ -17,6 +17,8 @@ param(
   [string]$IdeDir = 'C:\build\ide-164',
   [string]$D6BuildExe = 'C:\build\d6build\d6build.exe',
   [string]$BugReportExe = 'C:\build\bugreport\bugreport.exe',
+  # the folder tools\port\Build-RemoteDebugger.ps1 builds into
+  [string]$RemoteDebuggerDir = 'C:\build\d6agent-180',
   [string]$W11DcuDir = 'C:\build\w11-163',
   [switch]$Compile,
   [string]$Iscc = ''
@@ -68,6 +70,13 @@ CopyTo $d6b.FullName $bin
 # the bug report, the UTF-8 compiler's manifest, the default settings
 $bug = Need $BugReportExe 'bugreport.exe'
 CopyTo $bug.FullName $bin
+
+# the remote debugger, the agent another computer runs: the 32-bit one and, for
+# Win64 programs, the 64-bit one (tools\port\Build-RemoteDebugger.ps1 builds both)
+foreach ($n in 'D6RemoteDebugger.exe', 'D6RemoteDebugger64.exe') {
+  $agent = Need (Join-Path $RemoteDebuggerDir $n) $n
+  CopyTo $agent.FullName $bin
+}
 CopyTo (Join-Path $installer 'static\dcc32u8.exe.manifest') $bin
 CopyTo (Join-Path $repo 'source\D6Studio.default.ini') $bin 'D6Studio.ini'
 
