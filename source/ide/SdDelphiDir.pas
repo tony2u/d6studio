@@ -43,6 +43,9 @@ function CollapseDelphiMacros(const FileName: string): string;
 { a folder list (Path: folders separated by ';') names Dir, with or without its trailing backslash,
   in any case }
 function PathHasDir(const Path, Dir: string): Boolean;
+{ Dir at the end of D6 Studio's PATH unless it is there already ('' nothing): the programs and packages it loads and
+  starts find their DLLs there }
+procedure AddToPath(const Dir: string);
 
 { Delphi 7's registry key under HKEY_CURRENT_USER, without a leading backslash: the settings D7
   Studio shares with Delphi 7's IDE live there - the design packages, the DLL experts, the library,
@@ -194,6 +197,16 @@ begin
   P := ';' + AnsiLowerCase(Path) + ';';
   D := ';' + AnsiLowerCase(ExcludeTrailingPathDelimiter(Dir));
   Result := (Pos(D + ';', P) > 0) or (Pos(D + '\;', P) > 0);
+end;
+
+procedure AddToPath(const Dir: string);
+var
+  Path: string;
+begin
+  if Dir = '' then Exit;
+  Path := GetEnvironmentVariable('PATH');
+  if not PathHasDir(Path, Dir) then
+    SetEnvironmentVariable('PATH', PChar(Path + ';' + ExcludeTrailingPathDelimiter(Dir)));
 end;
 
 function DelphiRegKey: string;

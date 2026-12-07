@@ -130,6 +130,9 @@ function LocalDataDir(const Sub: string): string;
 { the user's local application data folder (%LOCALAPPDATA%, on Windows XP Local Settings\Application Data), with its
   backslash; '' when Windows does not give it }
 function LocalAppDataDir: string;
+{ a folder of the shell (CSIDL_...), usable by the programs of the system code page, with its backslash; '' when
+  Windows does not give it. Create: made when it is not there yet }
+function ShellFolder(CSIDL: Integer; Create: Boolean = False): string;
 { a folder's name for the file FileName in such data (the file's history, a project's profiles):
   '<file name>~<hash of the full name, any case>' - the name in ASCII, a dot and any other character '_' (no
   short 8.3 name of the folder looks like a source file's: *.pas finds no Unit1_pas~...), the hash tells
@@ -897,17 +900,22 @@ begin
   RemoveDir(Dir);
 end;
 
-function LocalAppDataDir: string;
-const
-  CSIDL_LOCAL_APPDATA = $001C;
+function ShellFolder(CSIDL: Integer; Create: Boolean): string;
 var
   W: array[0..MAX_PATH] of WideChar;
 begin
-  { the shell's folder, which Windows XP has too (it has no LOCALAPPDATA variable) }
-  if SHGetSpecialFolderPathW(0, W, CSIDL_LOCAL_APPDATA, True) then
+  if SHGetSpecialFolderPathW(0, W, CSIDL, Create) then
     Result := IncludeTrailingPathDelimiter(UsablePath(W))
   else
     Result := '';
+end;
+
+function LocalAppDataDir: string;
+const
+  CSIDL_LOCAL_APPDATA = $001C;
+begin
+  { the shell's folder, which Windows XP has too (it has no LOCALAPPDATA variable) }
+  Result := ShellFolder(CSIDL_LOCAL_APPDATA, True);
 end;
 
 function LocalDataDir(const Sub: string): string;

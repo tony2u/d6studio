@@ -39,7 +39,8 @@ type
     FLostError: string;
     FAgentName, FAgentWindows: string;
     FFrozen: Boolean;                    // the program stands at a debug event
-    FPageBase: array of Cardinal;        // the pages read while it stands ...
+    FOnThisMachine: Boolean;
+    FPageBase: array of TDbgAddr;        // the pages read while it stands ...
     FPageData: array of string;          // ... and their bytes
     { the connection to oneself, one request at a time; WaitEvent's polling lets a waiting thread go first }
     procedure Lock;
@@ -51,9 +52,9 @@ type
     function Call(Op: Byte; const Args: string): Boolean; overload;
     { the program goes on or another one comes: what was read of it is old }
     procedure Thaw;
-    procedure ForgetRange(Addr: Cardinal; Size: Integer);
-    function ReadDirect(Addr: Cardinal; var Buf; Size: Integer): Boolean;
-    function PageOf(Base: Cardinal; out Data: string): Boolean;
+    procedure ForgetRange(Addr: TDbgAddr; Size: Integer);
+    function ReadDirect(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
+    function PageOf(Base: TDbgAddr; out Data: string): Boolean;
   public
     { the agent at Host:Port; Connect makes the connection }
     constructor Create(const Host: string; Port: Word);
@@ -66,7 +67,7 @@ type
     function IsAt(const HostText: string): Boolean;
     { the agent answers still (an agent that was restarted no longer knows this connection) }
     function Alive: Boolean;
-    function StartProcess(const CmdLine, WorkDir: WideString; const Environment: string; ShowCmd: Integer;
+    function StartProcess(const CmdLine, WorkDir: WideString; const Environment: TDbgBytes; ShowCmd: Integer;
       DebugSpawned: Boolean; out Pid, Tid: Cardinal; out Error: string): Boolean; override;
     function AttachProcess(Pid: Cardinal; out Error: string): Boolean; override;
     function WaitEvent(out E: TDbgEvent; Timeout: Cardinal): Boolean; override;
@@ -76,12 +77,12 @@ type
     procedure EndDebugging; override;
     procedure ReleaseProcess; override;
     function HasProcess: Boolean; override;
-    function ReadMem(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
-    function WriteMem(Addr: Cardinal; const Buf; Size: Integer): Boolean; override;
-    function WriteCode(Addr: Cardinal; const Buf; Size: Integer): Boolean; override;
-    function AllocCode(const Buf; Size: Integer): Cardinal; override;
-    function GetContext(Tid: Cardinal; var Ctx: TContext): Boolean; override;
-    function SetContext(Tid: Cardinal; const Ctx: TContext): Boolean; override;
+    function ReadMem(Addr: TDbgAddr; var Buf; Size: Integer): Boolean; override;
+    function WriteMem(Addr: TDbgAddr; const Buf; Size: Integer): Boolean; override;
+    function WriteCode(Addr: TDbgAddr; const Buf; Size: Integer): Boolean; override;
+    function AllocCode(const Buf; Size: Integer): TDbgAddr; override;
+    function GetContext(Tid: Cardinal; var Ctx: TDbgContext): Boolean; override;
+    function SetContext(Tid: Cardinal; const Ctx: TDbgContext): Boolean; override;
     function SuspendThread(Tid: Cardinal): Boolean; override;
     function ResumeThread(Tid: Cardinal): Boolean; override;
     function BreakIn: Boolean; override;
@@ -89,14 +90,25 @@ type
     function HandleFile(Handle: Cardinal; out Path: WideString; out Size, Position: Int64): Boolean; override;
     function ProcessImage(Pid: Cardinal): WideString; override;
     function ListProcesses: TDbgProcessList; override;
-    procedure KeepOnDetach(Addr: Cardinal; const Buf; Size: Integer); override;
+    procedure KeepOnDetach(Addr: TDbgAddr; const Buf; Size: Integer); override;
     procedure KeepCallOnDetach(const Kept: TDbgCall); override;
     function IsRemote: Boolean; override;
+    { the agent runs on this computer - the 64-bit one D6 Studio starts for a Win64 program: the program's files are this
+      machine's, and IsRemote says no }
+    property OnThisMachine: Boolean read FOnThisMachine write FOnThisMachine;
     { the file Path of the agent's machine: whether it is there, its size and its contents' hash (SdHash.TextHash) }
     function FileInfo(const Path: WideString; out Exists: Boolean; out Size: Int64; out Hash: Cardinal): Boolean;
     { Data written there as Path (its folder made); False with Error - a file in use there, a folder that cannot be
       written }
     function PutFile(const Path: WideString; const Data: string; out Error: string): Boolean;
+    { the profiler: the agent starts the program - as StartProcess, without the debugger - and samples it every
+      IntervalMs (False, with Error, when it cannot: an agent of 32 bits samples none); its batches; the program's
+      memory; the sampling ended, the program runs on }
+    function ProfileStart(const CmdLine, WorkDir: WideString; const Environment: TDbgBytes; ShowCmd: Integer;
+      IntervalMs: Integer; out Pid: Cardinal; out Error: string): Boolean;
+    function ProfileTake(out B: TDbgProfileBatch): Boolean;
+    function ProfileRead(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
+    function ProfileStop: Boolean;
     property Host: string read FHost;
     property Port: Word read FPort;
     { the agent's machine and its Windows release (after Connect) }
@@ -277,14 +289,14 @@ begin
   FPageData := nil;
 end;
 
-procedure TDbgRemoteTarget.ForgetRange(Addr: Cardinal; Size: Integer);
+procedure TDbgRemoteTarget.ForgetRange(Addr: TDbgAddr; Size: Integer);
 var
   I, N: Integer;
-  Lo, Hi: Cardinal;
+  Lo, Hi: TDbgAddr;
 begin
   if Size <= 0 then Exit;
-  Lo := Addr and not Cardinal(PageSize - 1);
-  Hi := Addr + Cardinal(Size) - 1;
+  Lo := Addr and not TDbgAddr(PageSize - 1);
+  Hi := Addr + Size - 1;
   I := 0;
   while I < Length(FPageBase) do
     if (FPageBase[I] >= Lo) and (FPageBase[I] <= Hi) then
@@ -299,19 +311,19 @@ begin
       Inc(I);
 end;
 
-function TDbgRemoteTarget.ReadDirect(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+function TDbgRemoteTarget.ReadDirect(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
 var
   R: IRdReader;
   S: string;
 begin
-  Result := Call(rdReadMem, RdWriter.Card(Addr).Card(Size).Text, R);
+  Result := Call(rdReadMem, RdWriter.Int64_(Addr).Card(Size).Text, R);
   if not Result then Exit;
   S := R.Str;
   Result := Length(S) = Size;
   if Result then Move(S[1], Buf, Size);
 end;
 
-function TDbgRemoteTarget.PageOf(Base: Cardinal; out Data: string): Boolean;
+function TDbgRemoteTarget.PageOf(Base: TDbgAddr; out Data: string): Boolean;
 var
   I, N: Integer;
 begin
@@ -332,10 +344,10 @@ begin
   FPageData[N] := Data;
 end;
 
-function TDbgRemoteTarget.ReadMem(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+function TDbgRemoteTarget.ReadMem(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
 var
   P: PChar;
-  A, Base: Cardinal;
+  A, Base: TDbgAddr;
   Left, Ofs, N: Integer;
   Data: string;
 begin
@@ -354,7 +366,7 @@ begin
     Left := Size;
     while Left > 0 do
     begin
-      Base := A and not Cardinal(PageSize - 1);
+      Base := A and not TDbgAddr(PageSize - 1);
       Ofs := A - Base;
       N := PageSize - Ofs;
       if N > Left then N := Left;
@@ -374,38 +386,38 @@ begin
   end;
 end;
 
-function TDbgRemoteTarget.WriteMem(Addr: Cardinal; const Buf; Size: Integer): Boolean;
+function TDbgRemoteTarget.WriteMem(Addr: TDbgAddr; const Buf; Size: Integer): Boolean;
 begin
   Result := False;
   if Size <= 0 then Exit;
   Lock;
   try
     ForgetRange(Addr, Size);
-    Result := Call(rdWriteMem, RdWriter.Card(Addr).Bytes(Buf, Size).Text);
+    Result := Call(rdWriteMem, RdWriter.Int64_(Addr).Bytes(Buf, Size).Text);
   finally
     Unlock;
   end;
 end;
 
-function TDbgRemoteTarget.WriteCode(Addr: Cardinal; const Buf; Size: Integer): Boolean;
+function TDbgRemoteTarget.WriteCode(Addr: TDbgAddr; const Buf; Size: Integer): Boolean;
 begin
   Result := False;
   if Size <= 0 then Exit;
   Lock;
   try
     ForgetRange(Addr, Size);
-    Result := Call(rdWriteCode, RdWriter.Card(Addr).Bytes(Buf, Size).Text);
+    Result := Call(rdWriteCode, RdWriter.Int64_(Addr).Bytes(Buf, Size).Text);
   finally
     Unlock;
   end;
 end;
 
-function TDbgRemoteTarget.AllocCode(const Buf; Size: Integer): Cardinal;
+function TDbgRemoteTarget.AllocCode(const Buf; Size: Integer): TDbgAddr;
 var
   R: IRdReader;
 begin
   Result := 0;
-  if Call(rdAllocCode, RdWriter.Bytes(Buf, Size).Text, R) then Result := R.Card;
+  if Call(rdAllocCode, RdWriter.Bytes(Buf, Size).Text, R) then Result := R.Int64_;
 end;
 
 { the error text of a failed start or attach: the agent's, or why the connection is gone }
@@ -414,7 +426,7 @@ begin
   if R = nil then Result := Lost else Result := R.Txt;
 end;
 
-function TDbgRemoteTarget.StartProcess(const CmdLine, WorkDir: WideString; const Environment: string; ShowCmd: Integer;
+function TDbgRemoteTarget.StartProcess(const CmdLine, WorkDir: WideString; const Environment: TDbgBytes; ShowCmd: Integer;
   DebugSpawned: Boolean; out Pid, Tid: Cardinal; out Error: string): Boolean;
 var
   R: IRdReader;
@@ -516,17 +528,24 @@ begin
   Result := FHasProcess;
 end;
 
-function TDbgRemoteTarget.GetContext(Tid: Cardinal; var Ctx: TContext): Boolean;
+function TDbgRemoteTarget.GetContext(Tid: Cardinal; var Ctx: TDbgContext): Boolean;
 var
   R: IRdReader;
+  W: IRdWriter;
 begin
-  Result := Call(rdGetContext, RdWriter.Card(Tid).Raw(Ctx, SizeOf(Ctx)).Text, R);
-  if Result then R.Raw(Ctx, SizeOf(Ctx));
+  W := RdWriter.Card(Tid);
+  RdWriteContext(W, Ctx);
+  Result := Call(rdGetContext, W.Text, R);
+  if Result then RdReadContext(R, Ctx);
 end;
 
-function TDbgRemoteTarget.SetContext(Tid: Cardinal; const Ctx: TContext): Boolean;
+function TDbgRemoteTarget.SetContext(Tid: Cardinal; const Ctx: TDbgContext): Boolean;
+var
+  W: IRdWriter;
 begin
-  Result := Call(rdSetContext, RdWriter.Card(Tid).Raw(Ctx, SizeOf(Ctx)).Text);
+  W := RdWriter.Card(Tid);
+  RdWriteContext(W, Ctx);
+  Result := Call(rdSetContext, W.Text);
 end;
 
 function TDbgRemoteTarget.SuspendThread(Tid: Cardinal): Boolean;
@@ -603,9 +622,46 @@ begin
   if not Result then Error := FailText(R, FLostError);
 end;
 
+function TDbgRemoteTarget.ProfileStart(const CmdLine, WorkDir: WideString; const Environment: TDbgBytes;
+  ShowCmd: Integer; IntervalMs: Integer; out Pid: Cardinal; out Error: string): Boolean;
+var
+  R: IRdReader;
+begin
+  Pid := 0;
+  Error := '';
+  Result := Call(rdProfStart, RdWriter.WStr(CmdLine).WStr(WorkDir).Str(Environment).Card(Cardinal(ShowCmd)).
+    Card(Cardinal(IntervalMs)).Text, R);
+  if Result then Pid := R.Card else Error := FailText(R, FLostError);
+end;
+
+function TDbgRemoteTarget.ProfileTake(out B: TDbgProfileBatch): Boolean;
+var
+  R: IRdReader;
+begin
+  Result := Call(rdProfTake, '', R);
+  if Result then RdReadBatch(R, B);
+end;
+
+function TDbgRemoteTarget.ProfileRead(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
+var
+  R: IRdReader;
+  S: string;
+begin
+  Result := (Size > 0) and Call(rdProfRead, RdWriter.Int64_(Addr).Card(Size).Text, R);
+  if not Result then Exit;
+  S := R.Str;
+  Result := Length(S) = Size;
+  if Result then Move(S[1], Buf, Size);
+end;
+
+function TDbgRemoteTarget.ProfileStop: Boolean;
+begin
+  Result := Call(rdProfStop, '');
+end;
+
 function TDbgRemoteTarget.IsRemote: Boolean;
 begin
-  Result := True;
+  Result := not FOnThisMachine;
 end;
 
 function TDbgRemoteTarget.Description: string;
@@ -614,13 +670,17 @@ begin
 end;
 
 procedure TDbgRemoteTarget.KeepCallOnDetach(const Kept: TDbgCall);
+var
+  W: IRdWriter;
 begin
-  Call(rdKeepCall, RdWriter.Raw(Kept, SizeOf(Kept)).Text);
+  W := RdWriter;
+  RdWriteCall(W, Kept);
+  Call(rdKeepCall, W.Text);
 end;
 
-procedure TDbgRemoteTarget.KeepOnDetach(Addr: Cardinal; const Buf; Size: Integer);
+procedure TDbgRemoteTarget.KeepOnDetach(Addr: TDbgAddr; const Buf; Size: Integer);
 begin
-  if Size > 0 then Call(rdKeepOnDetach, RdWriter.Card(Addr).Bytes(Buf, Size).Text);
+  if Size > 0 then Call(rdKeepOnDetach, RdWriter.Int64_(Addr).Bytes(Buf, Size).Text);
 end;
 
 end.

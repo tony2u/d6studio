@@ -240,6 +240,9 @@ function TestFailureText(T: TSdTestNode): string;
 procedure TestFailurePlace(T: TSdTestNode; out FileName: string; out Line: Integer);
 { the compile of a test host failed because the compiler found no DUnit (STestNeedsDUnit) }
 function MissingDUnit(C: TSdCompiler): Boolean;
+{ STestNeedsDUnit and where P finds it: a Win32 project the user's DUnit on Delphi 7's library path, a Win64 one RAD
+  Studio's in its search path or the Win64 library path }
+function DUnitMissingText(P: TSdProject): string;
 implementation
 
 uses
@@ -313,12 +316,26 @@ var
   I: Integer;
 begin
   Result := False;
+  { dcc32: File not found: 'TestFramework.dcu'; dcc64: Unit 'TestFramework' not found }
   for I := 0 to C.MessageCount - 1 do
-    if Pos('TESTFRAMEWORK.DCU', UpperCase(C.Messages[I].Text)) > 0 then
+    if (Pos('TESTFRAMEWORK.DCU', UpperCase(C.Messages[I].Text)) > 0) or
+      ((Pos('''TESTFRAMEWORK''', UpperCase(C.Messages[I].Text)) > 0) and
+      (Pos('NOT FOUND', UpperCase(C.Messages[I].Text)) > 0)) then
     begin
       Result := True;
       Exit;
     end;
+end;
+
+function DUnitMissingText(P: TSdProject): string;
+begin
+  if P.Platform = spWin64 then
+    Result := STestNeedsDUnit + '. A Win64 test project takes RAD Studio''s: add $(BDS)\source\DUnit\src to the ' +
+      'project''s search path (Project | Options | Directories/Conditionals) or to the Win64 library path (Tools | ' +
+      'Environment Options | Library).'
+  else
+    Result := STestNeedsDUnit + '. Add the folder of DUnit''s units on the Library page of Tools | Environment ' +
+      'Options (DUnit: sourceforge.net/projects/dunit).';
 end;
 function IsTestCaseClass(Sym: TCIBrowseSym): Boolean;
 begin

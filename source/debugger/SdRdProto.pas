@@ -28,7 +28,8 @@ uses
 
 const
   RdDefaultPort = 64711;
-  RdVersion = 1;
+  { 2: addresses of 64 bits, the registers and events of either machine (TDbgContext, TDbgDebugEvent) }
+  RdVersion = 2;
   RdMaxFrame = 64 * 1024 * 1024;
 
   { the operations: TDbgTarget's methods, with the agent's Hello }
@@ -59,12 +60,21 @@ const
   rdFileInfo       = 24;
   rdPutFile        = 25;
   rdKeepCall       = 26;
+  { the profiler: a program started and sampled by the agent (its 64-bit build: SdRdSampler), the batches of what it
+    gathered, the program's memory (the export names), the sampling ended - the program runs on }
+  rdProfStart      = 27;
+  rdProfTake       = 28;
+  rdProfRead       = 29;
+  rdProfStop       = 30;
 
   { the search for agents (Attach to Process | Find): a UDP question to this port, sent as a broadcast through each
     of the machine's addresses; every agent that listens answers it }
   RdFindPort = 64711;
 
 type
+  { the protocol's bytes - a frame, a message, a value of Str: byte strings for both compilers }
+  TRdBytes = TDbgBytes;
+
   ERdProto = class(Exception);
 
   { an agent that answered the search }
@@ -77,13 +87,35 @@ type
   end;
   TRdFoundList = array of TRdFound;
 
+  { the profiler's batch (rdProfTake): what the agent's sampler gathered since the batch before }
+  TDbgProfileModule = record
+    Base: TDbgAddr;
+    Size: Cardinal;
+    Path: WideString;
+  end;
+  TDbgProfileStack = record
+    Tid: Cardinal;
+    Addrs: array of TDbgAddr;          // innermost first, a caller's at its call
+  end;
+  TDbgProfileBatch = record
+    Ended: Boolean;                    // the program ended (the sampling with it)
+    Rounds: Cardinal;                  // the rounds so far
+    Reads: Cardinal;                   // the readings of the program's modules so far
+    Seconds: Double;                   // since the sampling began
+    Modules: array of TDbgProfileModule;   // the modules that came
+    Gone: array of TDbgAddr;           // the bases of those that went
+    Threads: array of Cardinal;        // the threads that came
+    Stacks: array of TDbgProfileStack;
+    StackCount: Integer;               // the agent's: the stacks in Stacks (it grows by more)
+  end;
+
   { a message as it is written: each value after the ones before, the writer again (RdWriter.Card(A).Str(S).Text) }
   IRdWriter = interface
     function Byte_(B: Byte): IRdWriter;
     function Card(C: Cardinal): IRdWriter;
     function Int64_(V: Int64): IRdWriter;
     function Bool(B: Boolean): IRdWriter;
-    function Str(const S: string): IRdWriter;
+    function Str(const S: TRdBytes): IRdWriter;
     function WStr(const W: WideString): IRdWriter;
     { a text of this program's code page, as UTF-16: the IDE (UTF-8) and the agent (the system's) read it each in
       its own }
@@ -91,7 +123,7 @@ type
     { Size bytes as they are; Bytes: their count first, as Str }
     function Raw(const Buf; Size: Integer): IRdWriter;
     function Bytes(const Buf; Size: Integer): IRdWriter;
-    function Text: string;
+    function Text: TRdBytes;
   end;
 
   { a message as it is read: ERdProto when it is shorter than what is read of it }
@@ -100,7 +132,7 @@ type
     function Card: Cardinal;
     function Int64_: Int64;
     function Bool: Boolean;
-    function Str: string;
+    function Str: TRdBytes;
     function WStr: WideString;
     function Txt: string;
     procedure Raw(var Buf; Size: Integer);
@@ -117,15 +149,15 @@ type
     constructor Create(ASocket: TSocket);
     destructor Destroy; override;
     procedure Close;
-    function SendFrame(const Data: string): Boolean;
-    function RecvFrame(out Data: string): Boolean;
+    function SendFrame(const Data: TRdBytes): Boolean;
+    function RecvFrame(out Data: TRdBytes): Boolean;
     { the hellos (above): False with Error when the other side is no D6 Studio remote debugger of this
       version, is busy or went away }
     function HandshakeClient(out Error: string): Boolean;
     function HandshakeAgent(Busy: Boolean; out Error: string): Boolean;
     { a message; False when the connection failed }
-    function Send(const Msg: string): Boolean;
-    function Receive(out Msg: string): Boolean;
+    function Send(const Msg: TRdBytes): Boolean;
+    function Receive(out Msg: TRdBytes): Boolean;
     { the timeout of a receive, ms (0: none) }
     procedure SetReceiveTimeout(Ms: Cardinal);
     property Peer: string read FPeer;
@@ -138,6 +170,8 @@ procedure RdSplitHost(const Text: string; Default: Word; out Host: string; out P
 function RdConnect(const Host: string; Port: Word; out S: TSocket; out Error: string): Boolean;
 { a socket that listens on Addr ('' all of this machine's IPv4 addresses) and Port, or Error }
 function RdListen(const Addr: string; Port: Word; out S: TSocket; out Error: string): Boolean;
+{ a port of Addr no socket uses now, Windows' choice of a free one; 0 when none can be had }
+function RdFreePort(const Addr: string): Word;
 { a connection whose other side went away without a word (its machine off the network, asleep) found within
   about 20 s: TCP's keepalive after 10 s of silence, every 2 s }
 procedure RdKeepAlive(S: TSocket);
@@ -156,14 +190,42 @@ function RdFindSocket(const Addr: string): TSocket;
 procedure RdAnswerFind(S: TSocket; const Addr: string; Port: Word; Busy: Boolean; const Name, Windows: string);
 { a new message; a message read }
 function RdWriter: IRdWriter;
-function RdReader(const Data: string): IRdReader;
+function RdReader(const Data: TRdBytes): IRdReader;
 { the values both sides send of TDbgTarget's: the machine's processes, a debug event }
 procedure RdWriteProcesses(const W: IRdWriter; const List: TDbgProcessList);
 function RdReadProcesses(const R: IRdReader): TDbgProcessList;
 procedure RdWriteEvent(const W: IRdWriter; const E: TDbgEvent);
 procedure RdReadEvent(const R: IRdReader; out E: TDbgEvent);
+{ a thread's registers: its parts (ContextFlags), its machine and its native CONTEXT record (ContextToNative,
+  ContextFromNative at the other end) }
+procedure RdWriteContext(const W: IRdWriter; const Ctx: TDbgContext);
+procedure RdReadContext(const R: IRdReader; out Ctx: TDbgContext);
+{ a call into the program (TDbgTarget.KeepCallOnDetach) }
+procedure RdWriteCall(const W: IRdWriter; const C: TDbgCall);
+procedure RdReadCall(const R: IRdReader; out C: TDbgCall);
+{ the profiler's batch (StackCount of its stacks written; the one read has as many as it holds) }
+procedure RdWriteBatch(const W: IRdWriter; const B: TDbgProfileBatch);
+procedure RdReadBatch(const R: IRdReader; out B: TDbgProfileBatch);
+
+{$IFDEF UNICODE}
+{ The agent's file calls in a Win64 build (RAD Studio's RTL takes Unicode file names itself), under the names of
+  SdFileNames, which the 32-bit build uses: a path as given, whether a file is there, its folders made, its bytes read
+  and written }
+function UsablePath(const W: WideString): string;
+function FileExistsU(const FileName: string): Boolean;
+function ForceDirectoriesU(const Dir: string): Boolean;
+function ReadFileU(const FileName: string): TRdBytes;
+procedure WriteFileU(const FileName: string; const Data: TRdBytes);
+{ the user's local application data folder, with its backslash; '' when Windows does not give it }
+function LocalAppDataDir: string;
+{$ENDIF}
 
 implementation
+
+{$IFDEF UNICODE}
+uses
+  ShlObj;
+{$ENDIF}
 
 const
   Magic = 'D7RD';
@@ -223,6 +285,20 @@ begin
   end
   else
     Host := S;
+end;
+
+function RdFreePort(const Addr: string): Word;
+var
+  S: TSocket;
+  Error: string;
+  SA: TSockAddrIn;
+  Len: Integer;
+begin
+  Result := 0;
+  if not RdListen(Addr, 0, S, Error) then Exit;
+  Len := SizeOf(SA);
+  if getsockname(S, PSockAddr(@SA), Len) = 0 then Result := ntohs(SA.sin_port);
+  closesocket(S);
 end;
 
 procedure RdKeepAlive(S: TSocket);
@@ -297,7 +373,7 @@ begin
   Hints.ai_socktype := SOCK_STREAM;
   Hints.ai_protocol := IPPROTO_TCP;
   Res := nil;
-  R := getaddrinfo(PAnsiChar(Host), PAnsiChar(IntToStr(Port)), @Hints, Res);
+  R := getaddrinfo(PAnsiChar(AnsiString(Host)), PAnsiChar(AnsiString(IntToStr(Port))), @Hints, Res);
   if R <> 0 then
   begin
     Error := Format('%s: %s', [Host, RdSocketError(R)]);
@@ -357,7 +433,7 @@ begin
       A := Res;
       while A <> nil do
       begin
-        S := inet_ntoa(PSockAddrIn(A^.ai_addr)^.sin_addr);
+        S := string(AnsiString(inet_ntoa(PSockAddrIn(A^.ai_addr)^.sin_addr)));
         if (S <> '127.0.0.1') and (List.IndexOf(S) < 0) then List.Add(S);
         A := A^.ai_next;
       end;
@@ -376,7 +452,7 @@ begin
   SA.sin_family := AF_INET;
   SA.sin_port := htons(Port);
   if Addr = '' then SA.sin_addr.S_addr := INADDR_ANY
-  else SA.sin_addr.S_addr := inet_addr(PAnsiChar(Addr));
+  else SA.sin_addr.S_addr := inet_addr(PAnsiChar(AnsiString(Addr)));
   Result := (Addr = '') or ((SA.sin_addr.S_addr <> INADDR_NONE) and (Pos('.', Addr) > 0));
 end;
 
@@ -417,7 +493,7 @@ end;
 type
   TRdWriter = class(TInterfacedObject, IRdWriter)
   private
-    FData: string;
+    FData: TRdBytes;
     FLen: Integer;
     function Put(const Buf; Size: Integer): IRdWriter;
   public
@@ -425,28 +501,28 @@ type
     function Card(C: Cardinal): IRdWriter;
     function Int64_(V: Int64): IRdWriter;
     function Bool(B: Boolean): IRdWriter;
-    function Str(const S: string): IRdWriter;
+    function Str(const S: TRdBytes): IRdWriter;
     function WStr(const W: WideString): IRdWriter;
     function Txt(const S: string): IRdWriter;
     function Raw(const Buf; Size: Integer): IRdWriter;
     function Bytes(const Buf; Size: Integer): IRdWriter;
-    function Text: string;
+    function Text: TRdBytes;
   end;
 
   TRdReader = class(TInterfacedObject, IRdReader)
   private
-    FData: string;
+    FData: TRdBytes;
     FPos: Integer;
     procedure Get(var Buf; Size: Integer);
     { the count of a string's units of Size bytes, checked against what is left }
     function Count(Size: Integer): Cardinal;
   public
-    constructor Create(const Data: string);
+    constructor Create(const Data: TRdBytes);
     function Byte_: Byte;
     function Card: Cardinal;
     function Int64_: Int64;
     function Bool: Boolean;
-    function Str: string;
+    function Str: TRdBytes;
     function WStr: WideString;
     function Txt: string;
     procedure Raw(var Buf; Size: Integer);
@@ -458,7 +534,7 @@ begin
   Result := TRdWriter.Create;
 end;
 
-function RdReader(const Data: string): IRdReader;
+function RdReader(const Data: TRdBytes): IRdReader;
 begin
   Result := TRdReader.Create(Data);
 end;
@@ -519,7 +595,7 @@ var
   Buf: array[0..511] of AnsiChar;
   From: TSockAddrIn;
   FromLen, N: Integer;
-  Msg, Reply: string;
+  Msg, Reply: TRdBytes;
   R: IRdReader;
 begin
   FromLen := SizeOf(From);
@@ -533,7 +609,7 @@ begin
     on ERdProto do Exit;
   end;
   Reply := RdWriter.Str(FindAnswer).Card(RdVersion).Txt(Addr).Card(Port).Bool(Busy).Txt(Name).Txt(Windows).Text;
-  sendto(S, PChar(Reply)^, Length(Reply), 0, @From, FromLen);
+  sendto(S, PAnsiChar(Reply)^, Length(Reply), 0, @From, FromLen);
 end;
 
 { the question goes out through each of the machine's addresses - a broadcast on its network, the loopback address
@@ -545,7 +621,8 @@ var
   S: TSocket;
   SA, From: TSockAddrIn;
   On, I, J, N, FromLen: Integer;
-  Ask, Msg, Addr: string;
+  Ask, Msg: TRdBytes;
+  Addr: string;
   FDs: TFDSet;
   TV: TTimeVal;
   Start, Gone: Cardinal;
@@ -574,7 +651,7 @@ begin
       { this machine's own agents through the loopback address, the network's through a broadcast }
       if Addrs[I] <> '127.0.0.1' then SA.sin_addr.S_addr := INADDR_BROADCAST;
       SA.sin_port := htons(RdFindPort);
-      sendto(S, PChar(Ask)^, Length(Ask), 0, @SA, SizeOf(SA));
+      sendto(S, PAnsiChar(Ask)^, Length(Ask), 0, @SA, SizeOf(SA));
       N := Length(Socks);
       SetLength(Socks, N + 1);
       Socks[N] := S;
@@ -611,7 +688,7 @@ begin
         except
           on ERdProto do Continue;
         end;
-        if Addr <> '' then F.Host := Addr else F.Host := inet_ntoa(From.sin_addr);
+        if Addr <> '' then F.Host := Addr else F.Host := string(AnsiString(inet_ntoa(From.sin_addr)));
         { an agent that answers through several networks of this machine counts once }
         Known := False;
         for J := 0 to High(Result) do
@@ -627,16 +704,159 @@ begin
   end;
 end;
 
+{ every field of the event, whichever its kind: the same layout for both compilers }
 procedure RdWriteEvent(const W: IRdWriter; const E: TDbgEvent);
+var
+  I: Integer;
 begin
-  W.Raw(E.DE, SizeOf(E.DE)).WStr(E.FilePath).Str(E.Text);
+  with E.DE do
+  begin
+    W.Card(dwDebugEventCode).Card(dwProcessId).Card(dwThreadId);
+    with Exception.ExceptionRecord do
+    begin
+      W.Card(ExceptionCode).Card(ExceptionFlags).Int64_(ExceptionAddress).Card(NumberParameters);
+      for I := 0 to High(ExceptionInformation) do W.Int64_(ExceptionInformation[I]);
+    end;
+    W.Card(Exception.dwFirstChance);
+    W.Int64_(CreateThread.lpThreadLocalBase).Int64_(CreateThread.lpStartAddress);
+    W.Int64_(CreateProcessInfo.lpBaseOfImage).Int64_(CreateProcessInfo.lpThreadLocalBase).
+      Int64_(CreateProcessInfo.lpStartAddress);
+    W.Card(ExitThread.dwExitCode).Card(ExitProcess.dwExitCode);
+    W.Int64_(LoadDll.lpBaseOfDll).Int64_(LoadDll.lpImageName).Card(LoadDll.fUnicode).Int64_(UnloadDll.lpBaseOfDll);
+    W.Int64_(DebugString.lpDebugStringData).Card(DebugString.fUnicode).Card(DebugString.nDebugStringLength);
+    W.Card(RipInfo.dwError).Card(RipInfo.dwType);
+  end;
+  W.WStr(E.FilePath).Str(E.Text);
 end;
 
 procedure RdReadEvent(const R: IRdReader; out E: TDbgEvent);
+var
+  I: Integer;
 begin
-  R.Raw(E.DE, SizeOf(E.DE));
+  FillChar(E.DE, SizeOf(E.DE), 0);
+  with E.DE do
+  begin
+    dwDebugEventCode := R.Card;
+    dwProcessId := R.Card;
+    dwThreadId := R.Card;
+    with Exception.ExceptionRecord do
+    begin
+      ExceptionCode := R.Card;
+      ExceptionFlags := R.Card;
+      ExceptionAddress := R.Int64_;
+      NumberParameters := R.Card;
+      for I := 0 to High(ExceptionInformation) do ExceptionInformation[I] := R.Int64_;
+    end;
+    Exception.dwFirstChance := R.Card;
+    CreateThread.lpThreadLocalBase := R.Int64_;
+    CreateThread.lpStartAddress := R.Int64_;
+    CreateProcessInfo.lpBaseOfImage := R.Int64_;
+    CreateProcessInfo.lpThreadLocalBase := R.Int64_;
+    CreateProcessInfo.lpStartAddress := R.Int64_;
+    ExitThread.dwExitCode := R.Card;
+    ExitProcess.dwExitCode := R.Card;
+    LoadDll.lpBaseOfDll := R.Int64_;
+    LoadDll.lpImageName := R.Int64_;
+    LoadDll.fUnicode := R.Card;
+    UnloadDll.lpBaseOfDll := R.Int64_;
+    DebugString.lpDebugStringData := R.Int64_;
+    DebugString.fUnicode := R.Card;
+    DebugString.nDebugStringLength := R.Card;
+    RipInfo.dwError := R.Card;
+    RipInfo.dwType := R.Card;
+  end;
   E.FilePath := R.WStr;
   E.Text := R.Str;
+end;
+
+procedure RdWriteContext(const W: IRdWriter; const Ctx: TDbgContext);
+var
+  C: TDbgContext;
+begin
+  C := Ctx;
+  ContextToNative(C);
+  W.Card(C.ContextFlags).Bool(C.Is64).Bytes(C.Native, NativeContextSize(C));
+end;
+
+procedure RdReadContext(const R: IRdReader; out Ctx: TDbgContext);
+var
+  Flags: Cardinal;
+  S: TRdBytes;
+  N: Integer;
+begin
+  FillChar(Ctx, SizeOf(Ctx), 0);
+  Flags := R.Card;
+  Ctx.Is64 := R.Bool;
+  S := R.Str;
+  N := Length(S);
+  if N > NativeContextSize(Ctx) then N := NativeContextSize(Ctx);
+  if N > 0 then Move(S[1], Ctx.Native[0], N);
+  ContextFromNative(Ctx);
+  Ctx.ContextFlags := Flags;
+end;
+
+procedure RdWriteCall(const W: IRdWriter; const C: TDbgCall);
+begin
+  W.Card(C.Tid).Int64_(C.Ret).Int64_(C.Handler).Int64_(C.TLB).Int64_(C.SEH);
+  RdWriteContext(W, C.Ctx);
+end;
+
+procedure RdReadCall(const R: IRdReader; out C: TDbgCall);
+begin
+  C.Tid := R.Card;
+  C.Ret := R.Int64_;
+  C.Handler := R.Int64_;
+  C.TLB := R.Int64_;
+  C.SEH := R.Int64_;
+  RdReadContext(R, C.Ctx);
+end;
+
+procedure RdWriteBatch(const W: IRdWriter; const B: TDbgProfileBatch);
+var
+  I, K: Integer;
+begin
+  W.Bool(B.Ended).Card(B.Rounds).Card(B.Reads).Int64_(Round(B.Seconds * 1000000));
+  W.Card(Length(B.Modules));
+  for I := 0 to High(B.Modules) do W.Int64_(B.Modules[I].Base).Card(B.Modules[I].Size).WStr(B.Modules[I].Path);
+  W.Card(Length(B.Gone));
+  for I := 0 to High(B.Gone) do W.Int64_(B.Gone[I]);
+  W.Card(Length(B.Threads));
+  for I := 0 to High(B.Threads) do W.Card(B.Threads[I]);
+  W.Card(B.StackCount);
+  for I := 0 to B.StackCount - 1 do
+  begin
+    W.Card(B.Stacks[I].Tid).Card(Length(B.Stacks[I].Addrs));
+    for K := 0 to High(B.Stacks[I].Addrs) do W.Int64_(B.Stacks[I].Addrs[K]);
+  end;
+end;
+
+procedure RdReadBatch(const R: IRdReader; out B: TDbgProfileBatch);
+var
+  I, K: Integer;
+begin
+  B.Ended := R.Bool;
+  B.Rounds := R.Card;
+  B.Reads := R.Card;
+  B.Seconds := R.Int64_ / 1000000;
+  SetLength(B.Modules, R.Card);
+  for I := 0 to High(B.Modules) do
+  begin
+    B.Modules[I].Base := R.Int64_;
+    B.Modules[I].Size := R.Card;
+    B.Modules[I].Path := R.WStr;
+  end;
+  SetLength(B.Gone, R.Card);
+  for I := 0 to High(B.Gone) do B.Gone[I] := R.Int64_;
+  SetLength(B.Threads, R.Card);
+  for I := 0 to High(B.Threads) do B.Threads[I] := R.Card;
+  B.StackCount := R.Card;
+  SetLength(B.Stacks, B.StackCount);
+  for I := 0 to B.StackCount - 1 do
+  begin
+    B.Stacks[I].Tid := R.Card;
+    SetLength(B.Stacks[I].Addrs, R.Card);
+    for K := 0 to High(B.Stacks[I].Addrs) do B.Stacks[I].Addrs[K] := R.Int64_;
+  end;
 end;
 
 { ---------------------------------------------------------------- TRdWriter }
@@ -679,9 +899,9 @@ begin
   Result := Put(Buf, Size);
 end;
 
-function TRdWriter.Str(const S: string): IRdWriter;
+function TRdWriter.Str(const S: TRdBytes): IRdWriter;
 begin
-  Result := Bytes(PChar(S)^, Length(S));
+  Result := Bytes(PAnsiChar(S)^, Length(S));
 end;
 
 function TRdWriter.WStr(const W: WideString): IRdWriter;
@@ -692,7 +912,7 @@ end;
 
 function TRdWriter.Txt(const S: string): IRdWriter;
 begin
-  Result := WStr(CodePageToWide(S, CP_ACP));
+  Result := WStr({$IFDEF UNICODE}S{$ELSE}CodePageToWide(S, CP_ACP){$ENDIF});
 end;
 
 function TRdWriter.Raw(const Buf; Size: Integer): IRdWriter;
@@ -700,14 +920,14 @@ begin
   Result := Put(Buf, Size);
 end;
 
-function TRdWriter.Text: string;
+function TRdWriter.Text: TRdBytes;
 begin
   Result := Copy(FData, 1, FLen);
 end;
 
 { ---------------------------------------------------------------- TRdReader }
 
-constructor TRdReader.Create(const Data: string);
+constructor TRdReader.Create(const Data: TRdBytes);
 begin
   inherited Create;
   FData := Data;
@@ -749,7 +969,7 @@ begin
   Result := Byte_ <> 0;
 end;
 
-function TRdReader.Str: string;
+function TRdReader.Str: TRdBytes;
 begin
   SetLength(Result, Count(1));
   if Result <> '' then Get(Result[1], Length(Result));
@@ -763,7 +983,7 @@ end;
 
 function TRdReader.Txt: string;
 begin
-  Result := WideToCodePage(WStr, CP_ACP);
+  Result := {$IFDEF UNICODE}WStr{$ELSE}WideToCodePage(WStr, CP_ACP){$ENDIF};
 end;
 
 procedure TRdReader.Raw(var Buf; Size: Integer);
@@ -789,7 +1009,7 @@ begin
   if getpeername(FSocket, PSockAddr(@SA), Len) = 0 then
   begin
     FillChar(Host, SizeOf(Host), 0);
-    if getnameinfo(PSockAddr(@SA), Len, Host, SizeOf(Host), nil, 0, NI_NUMERICHOST) = 0 then FPeer := Host;
+    if getnameinfo(PSockAddr(@SA), Len, Host, SizeOf(Host), nil, 0, NI_NUMERICHOST) = 0 then FPeer := string(AnsiString(PAnsiChar(@Host[0])));
   end;
 end;
 
@@ -805,7 +1025,11 @@ procedure TRdChannel.Close;
 var
   S: TSocket;
 begin
+{$IFDEF CPUX64}
+  S := TSocket(InterlockedExchangePointer(Pointer(FSocket), Pointer(INVALID_SOCKET)));
+{$ELSE}
   S := TSocket(InterlockedExchange(Integer(FSocket), Integer(INVALID_SOCKET)));
+{$ENDIF}
   if S <> INVALID_SOCKET then
   begin
     shutdown(S, SD_BOTH);
@@ -820,7 +1044,7 @@ end;
 
 function TRdChannel.SendAll(const Buf; Size: Integer): Boolean;
 var
-  P: PChar;
+  P: PAnsiChar;
   N: Integer;
 begin
   Result := False;
@@ -837,7 +1061,7 @@ end;
 
 function TRdChannel.RecvAll(var Buf; Size: Integer): Boolean;
 var
-  P: PChar;
+  P: PAnsiChar;
   N: Integer;
 begin
   Result := False;
@@ -852,9 +1076,9 @@ begin
   Result := True;
 end;
 
-function TRdChannel.SendFrame(const Data: string): Boolean;
+function TRdChannel.SendFrame(const Data: TRdBytes): Boolean;
 var
-  Buf: string;
+  Buf: TRdBytes;
   Len: Cardinal;
 begin
   Result := False;
@@ -866,7 +1090,7 @@ begin
   Result := SendAll(Buf[1], Length(Buf));
 end;
 
-function TRdChannel.RecvFrame(out Data: string): Boolean;
+function TRdChannel.RecvFrame(out Data: TRdBytes): Boolean;
 var
   Len: Cardinal;
 begin
@@ -877,20 +1101,20 @@ begin
   Result := (Len = 0) or RecvAll(Data[1], Len);
 end;
 
-function Hello(Status: Integer): string;
+function Hello(Status: Integer): TRdBytes;
 var
   V: Word;
   W: IRdWriter;
 begin
   V := RdVersion;
-  W := RdWriter.Raw(PChar(Magic)^, 4).Raw(V, 2);
+  W := RdWriter.Raw(PAnsiChar(Magic)^, 4).Raw(V, 2);
   if Status >= 0 then W.Byte_(Status);
   Result := W.Text;
 end;
 
 function TRdChannel.HandshakeClient(out Error: string): Boolean;
 var
-  F: string;
+  F: TRdBytes;
   V: Word;
 begin
   Result := False;
@@ -921,7 +1145,7 @@ end;
 
 function TRdChannel.HandshakeAgent(Busy: Boolean; out Error: string): Boolean;
 var
-  F: string;
+  F: TRdBytes;
   V: Word;
 begin
   Result := False;
@@ -950,15 +1174,67 @@ begin
   Result := True;
 end;
 
-function TRdChannel.Send(const Msg: string): Boolean;
+function TRdChannel.Send(const Msg: TRdBytes): Boolean;
 begin
   Result := SendFrame(Msg);
 end;
 
-function TRdChannel.Receive(out Msg: string): Boolean;
+function TRdChannel.Receive(out Msg: TRdBytes): Boolean;
 begin
   Result := RecvFrame(Msg);
 end;
+{$IFDEF UNICODE}
+function UsablePath(const W: WideString): string;
+begin
+  Result := W;
+end;
+
+function FileExistsU(const FileName: string): Boolean;
+begin
+  Result := FileExists(FileName);
+end;
+
+function ForceDirectoriesU(const Dir: string): Boolean;
+begin
+  Result := ForceDirectories(Dir);
+end;
+
+function ReadFileU(const FileName: string): TRdBytes;
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Result, F.Size);
+    if Result <> '' then F.ReadBuffer(Result[1], Length(Result));
+  finally
+    F.Free;
+  end;
+end;
+
+procedure WriteFileU(const FileName: string; const Data: TRdBytes);
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(FileName, fmCreate);
+  try
+    if Data <> '' then F.WriteBuffer(Data[1], Length(Data));
+  finally
+    F.Free;
+  end;
+end;
+
+function LocalAppDataDir: string;
+var
+  Buf: array[0..MAX_PATH] of Char;
+begin
+  if SHGetFolderPath(0, CSIDL_LOCAL_APPDATA, 0, 0, Buf) = S_OK then
+    Result := IncludeTrailingPathDelimiter(Buf)
+  else
+    Result := '';
+end;
+{$ENDIF}
+
 initialization
   InitializeCriticalSection(SocketsLock);
 finalization

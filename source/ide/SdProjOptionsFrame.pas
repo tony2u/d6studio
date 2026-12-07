@@ -153,6 +153,9 @@ type
     drLabel10: TLabel;
     ddUnitAliases: TComboBox;
     bUnitAliases: TButton;
+    drLabel17: TLabel;
+    ddUnitScopes: TComboBox;
+    bUnitScopes: TButton;
     tsVersionInfo: TTabSheet;
     viPanel1: TPanel;
     ModVerGroup: TGroupBox;
@@ -219,6 +222,7 @@ type
     aListDebugSource: TAction;
     aListConditionals: TAction;
     aListAliases: TAction;
+    aListScopes: TAction;
     aPkgAdd: TAction;
     aPkgRemove: TAction;
     aPkgEdit: TAction;
@@ -285,6 +289,10 @@ type
       into the project and DprSource }
     procedure LoadOptions(Project: TSdProject; const DprSource: string);
     procedure SaveOptions(var DprSource: string);
+    { Sheet is one of Project's pages: the default options (Project.IsDefaults, Project | Options without a
+      project) have Delphi 7's - Compiler, Compiler Messages, Linker, Directories/Conditionals, Packages -, not
+      the pages of a program (Forms, Application, Build Events, Version Info) }
+    function PageShown(Sheet: TTabSheet; Project: TSdProject): Boolean;
     { the dialog's caption: Project Options for <program> (with ' - <name> configuration' when the project
       has build configurations of its own), Default Project Options }
     property Title: string read FTitle;
@@ -340,6 +348,8 @@ const
     ('ddDCPOutputDir', 'Directories', 'PackageDCPOutputDir', 'hlDCPOutput'),
     ('ddConditionals', 'Directories', 'Conditionals', 'hlConditionals'),
     ('ddUnitAliases', 'Compiler', 'UnitAliases', 'hlUnitAliases'));
+  { the history list of Unit scope names (a D6 Studio option: not in DirCombos, its default follows the environment's) }
+  ScopesHistory = 'hlUnitScopes';
   { the keys of the version information that Delphi puts there }
   DefaultVersionKeys: array[0..9] of string = ('CompanyName', 'FileDescription', 'FileVersion',
     'InternalName', 'LegalCopyright', 'LegalTrademarks', 'OriginalFilename', 'ProductName',
@@ -481,6 +491,12 @@ begin
 end;
 
 { the folder relative names of the project's options start from ('' for the default options) }
+function TProjOptionsFrame.PageShown(Sheet: TTabSheet; Project: TSdProject): Boolean;
+begin
+  Result := (Project = nil) or not Project.IsDefaults or
+    ((Sheet <> tsForms) and (Sheet <> tsApplication) and (Sheet <> tsBuildEvents) and (Sheet <> tsVersionInfo));
+end;
+
 function TProjOptionsFrame.ProjectBase: string;
 begin
   if (FProject <> nil) and not FProject.IsDefaults then Result := FProject.Dir else Result := '';
@@ -488,11 +504,17 @@ end;
 
 { Target Windows is a Win32 program's: greyed for Win64 (a Win64 program is Unicode already) }
 procedure TProjOptionsFrame.cbPlatformChange(Sender: TObject);
+var
+  Why: string;
 begin
   cbTargetWindows.Enabled := cbPlatform.ItemIndex = Ord(spWin32);
   if (cbPlatform.ItemIndex = Ord(spWin64)) and (Dcc64Exe = '') and not FUpdating then
-    MessageBox(GetParentForm(Self).Handle, 'No RAD Studio with dcc64.exe (Delphi XE2 or later) is installed: a Win64 build ' +
-      'cannot be compiled.', PChar(FTitle), MB_OK or MB_ICONINFORMATION);
+  begin
+    Why := RadStudioMissing;
+    Why[1] := UpCase(Why[1]);
+    MessageBox(GetParentForm(Self).Handle, PChar(Why + '. A Win64 build cannot be compiled.'), PChar(FTitle),
+      MB_OK or MB_ICONINFORMATION);
+  end;
 end;
 
 { ---------------------------------------------------------------- Directories/Conditionals }
@@ -506,6 +528,7 @@ begin
   else if Sender = aListSearch then Result := ddSearchPath
   else if Sender = aListDebugSource then Result := ddDebugSourcePath
   else if Sender = aListConditionals then Result := ddConditionals
+  else if Sender = aListScopes then Result := ddUnitScopes
   else Result := ddUnitAliases;
 end;
 
@@ -520,6 +543,7 @@ var
 begin
   if Sender = aListConditionals then Title := 'Conditional defines'
   else if Sender = aListAliases then Title := 'Unit aliases'
+  else if Sender = aListScopes then Title := 'Unit scope names'
   else Title := 'Directories';
   EditPathListText(DirCombo(Sender), Title, (Sender = aListSearch) or (Sender = aListDebugSource), ProjectBase);
 end;
@@ -964,6 +988,9 @@ begin
     HasSource := not P.IsDefaults;
     if HasSource then FTitle := 'Project Options for ' + ExtractFileName(P.ExeName)
     else FTitle := 'Default Project Options';
+    { the default options are what Default makes of a project's: checked and greyed, as Delphi 7 shows them }
+    chkDefault.Checked := not HasSource;
+    chkDefault.Enabled := HasSource;
     { the Compiler, Compiler Messages, Linker, Directories/Conditionals and Build Events pages are the
       active build configuration's }
     if HasBuildConfigs(P) then FTitle := FTitle + ' - ' + ActiveBuildConfig(P) + ' configuration';
@@ -1044,6 +1071,8 @@ begin
     ecExeDescription.Text := P.OptStr('Linker', 'ExeDescription', '');
     { Directories/Conditionals }
     LoadComboTable(Self, P, DirCombos);
+    LoadHistory(P.Dof, ScopesHistory, ddUnitScopes.Items);
+    ShowBoxValue(ddUnitScopes, P.OptStr(ThemeSection, UnitScopesKey, ''), EnvOptions.Win64Option(woScopes));
     LayoutDirectories;
     { Version Info }
     VersionPart(UD1, MVN1, P.OptInt('Version Info', 'MajorVer', 1));
@@ -1106,7 +1135,7 @@ var
   P: TSdProject;
   OldClasses, OldVars: TStringList;
   I, K, Map, Objs: Integer;
-  Src, Cls: string;
+  Src, Cls, S: string;
 begin
   P := FProject;
   { Compiler }
@@ -1145,6 +1174,10 @@ begin
   P.SetOptInt(ThemeSection, ModernHeaderKey, Ord(chkModernHeader.Checked));
   { Directories/Conditionals }
   SaveComboTable(Self, P, DirCombos);
+  S := BoxValue(ddUnitScopes, EnvOptions.Win64Option(woScopes));
+  if S <> '' then P.SetOptStr(ThemeSection, UnitScopesKey, S)
+  else if P.Dof <> nil then P.Dof.DeleteKey(ThemeSection, UnitScopesKey);
+  AddHistory(P.Dof, ScopesHistory, S);
   { Version Info }
   P.SetOptInt('Version Info', 'MajorVer', StrToIntDef(Trim(MVN1.Text), 1));
   P.SetOptInt('Version Info', 'MinorVer', StrToIntDef(Trim(MVN2.Text), 0));
@@ -1172,7 +1205,8 @@ begin
     P.SetBuildEvents(bePostBuild, mmPostBuild.Lines.Text);
   end;
   P.SaveOptions;
-  if chkDefault.Checked then P.SaveAsDefaults;
+  { the default options were written as such by SaveOptions }
+  if chkDefault.Checked and not P.IsDefaults then P.SaveAsDefaults;
   if P.IsDefaults then Exit;
   { the icon (Load Icon) }
   if FIcon.Size > 0 then

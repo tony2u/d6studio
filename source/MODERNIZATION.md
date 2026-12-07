@@ -72,6 +72,8 @@ clipboard, sorting and formatting.
   W functions 鈥?in every Delphi module of the process, packages loaded later included. Its font
   shims create MS Sans Serif as Microsoft Sans Serif. `D6_UTF8_SHIMS=0` in a program's environment
   leaves all the shims out.
+- Typed characters and an input method's (IME: Chinese, Japanese, Korean) reach the VCL's edits as
+  the characters they are; `OnKeyPress` sees their UTF-8 bytes, one call per byte.
 - Older Windows ignore the manifest's `activeCodePage` and run a `ModernManUtf8` program in the
   legacy code page. A program that cannot do without UTF-8 says so with the comment
   `<!-- requires activeCodePage UTF-8 -->` in its manifest (D6 Studio's *Target Windows*
@@ -223,6 +225,16 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   `PowrProf`, `UserEnv`.
 - Checked against the Windows SDK 10.0.26100 (record sizes, field offsets and constants with a
   32-bit MSVC build; parameter counts) and the 32-bit DLLs of Windows 11 (every export).
+- **For 64-bit builds too.** A program built for Win64 with RAD Studio's dcc64 (D6 Studio's *Target platform* Win64)
+  uses RAD Studio's RTL and VCL, and Delphi 7's unit names find RAD Studio's units (`CommCtrl` is `Winapi.CommCtrl`).
+  The new units RAD Studio has none of compile with dcc64 as well: `Utf8Mode`, `WindowsEx`, `BCrypt`, `PowrProf`,
+  `Nsapi`, `ModernMan`, `ModernManUtf8` and the `FastMM4` unit. So do the new units RAD Studio has a unit of the same
+  name of - `DwmApi`, `ShellScaling`, `ShLwApi`, `UserEnv`, `WinSock2`, `WtsApi32` -, which a 64-bit build takes before
+  RAD Studio's: `uses WinSock2` gets this modernization's unit on both platforms. In a Unicode program `Utf8Mode`
+  redirects no import, and the names without A or W in `WindowsEx` and those six are the W ones. The API declarations this modernization added to
+  `CommCtrl`, `CommDlg`, `Messages`, `ShellAPI`, `ShlObj`, `UxTheme` and `WinSvc` that RAD Studio's units lack are in
+  `WindowsEx` for such a build (`PrintDlgEx`, `IImageList`, `TServiceDescription` ...): list `WindowsEx` after those
+  units and the same source compiles for both. Their 64-bit layouts were checked against a 64-bit MSVC build.
 
 ### Memory manager
 
@@ -232,9 +244,14 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - `System` has Delphi 2006's memory manager declarations (`GetMemoryManagerState`,
   `RegisterExpectedMemoryLeak` ...).
 - The `FastMM4` unit is FastMM4 in FullDebugMode; `FastMM_FullDebugMode.dll` gives its stack
-  traces. Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
+  traces, `FastMM_FullDebugMode64.dll` a Win64 program's (both in Delphi 7's `Bin`: a program run elsewhere needs
+  its DLL beside it). Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
   that name through temporary strings in Delphi 7 and ended the program with runtime error 203.
 - `borlndmm.dll` is a FastMM4 memory manager for `ShareMem`, with every export of Borland's.
+- The memory manager, and the `FastMM4` unit in FullDebugMode, can list every block they have allocated for a debugger
+  (`System.HeapSnapshotProc`): D6 Studio's heap snapshots. A program built before the patch had it has none. A Win64
+  program takes them with the `FastMM4` unit first in its uses clause (`FastMM4.HeapSnapshotProc`; RAD Studio's own
+  memory manager has none).
 
 ### Faster string and memory routines
 

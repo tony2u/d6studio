@@ -20,7 +20,8 @@ unit SdCoverage;
   Other exceptions go to the program as they would without a debugger.
 
   The modules and their debug information are TDbgProcessView's, as the debugger's and the profiler's; the process,
-  its events, memory and threads TDbgLocalTarget's, as the debugger's. }
+  its events, memory and threads a TDbgTarget's, as the debugger's: this machine's, or the 64-bit agent's for a 64-bit
+  program (its lines from the program's detailed map). }
 
 interface
 
@@ -54,11 +55,11 @@ type
     FStartEvent: THandle;
     FStarted, FRunning, FStopWanted: Boolean;
     FStartError: Cardinal;
-    FTarget: TDbgLocalTarget;
+    FTarget: TDbgTarget;
     FProcessId: Cardinal;
     FExitCode: Cardinal;
     { the breakpoints, sorted by address (several lines may share one) }
-    FAddr: array of Cardinal;
+    FAddr: array of TDbgAddr;
     FOrig: array of Byte;
     FHit: array of Boolean;
     FFile: array of Integer;           // index into FFiles
@@ -67,18 +68,21 @@ type
     FCount: Integer;
     FOnEnded: TNotifyEvent;
     procedure Loop;
-    procedure Instrument(Base: Cardinal; const Path: string);
+    procedure Instrument(Base: TDbgAddr; const Path: string);
     function CompareAddr(I, J: Integer): Integer;
     procedure SwapAddr(I, J: Integer);
-    function Hit(ThreadId, Addr: Cardinal): Boolean;
+    function Hit(ThreadId: Cardinal; Addr: TDbgAddr): Boolean;
     function FileIndexOf(M: TDbgModule; Src: Integer): Integer;
     procedure ThreadEnded(Sender: TObject);
   protected
     function ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
   public
+    function ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean; override;
     { ExeName run with Params in WorkDir and the environment block Env ('' the IDE's); Files: the sources whose lines
-      are covered; SourceDirs: where the debug information's source names are looked for }
-    constructor Create(const ExeName, Params, WorkDir, Env: string; Files, SourceDirs: TStrings);
+      are covered; SourceDirs: where the debug information's source names are looked for; Target: the machine the
+      program runs on - the 64-bit agent's for a 64-bit program -, which the coverage frees; nil this one }
+    constructor Create(const ExeName, Params, WorkDir, Env: string; Files, SourceDirs: TStrings;
+      Target: TDbgTarget = nil);
     destructor Destroy; override;
     { starts the program; False (Error: Windows' error) when it cannot start }
     function Start(out Error: Cardinal): Boolean;
@@ -130,7 +134,8 @@ end;
 
 { ---------------------------------------------------------------- TSdCoverage }
 
-constructor TSdCoverage.Create(const ExeName, Params, WorkDir, Env: string; Files, SourceDirs: TStrings);
+constructor TSdCoverage.Create(const ExeName, Params, WorkDir, Env: string; Files, SourceDirs: TStrings;
+  Target: TDbgTarget);
 begin
   inherited Create;
   FExeName := ExeName;
@@ -140,7 +145,8 @@ begin
   FFiles := TStringList.Create;
   FFiles.Assign(Files);
   if SourceDirs <> nil then FSrcDirs.Assign(SourceDirs);
-  FTarget := TDbgLocalTarget.Create;
+  FTarget := Target;
+  if FTarget = nil then FTarget := TDbgLocalTarget.Create;
   FStartEvent := CreateEvent(nil, True, False, nil);
 end;
 
@@ -160,6 +166,11 @@ begin
 end;
 
 function TSdCoverage.ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+begin
+  Result := FTarget.ReadMem(Addr, Buf, Size);
+end;
+
+function TSdCoverage.ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
 begin
   Result := FTarget.ReadMem(Addr, Buf, Size);
 end;
@@ -222,11 +233,11 @@ begin
       Cont := DBG_CONTINUE;
       case E.DE.dwDebugEventCode of
         CREATE_PROCESS_DEBUG_EVENT:
-          Instrument(Cardinal(E.DE.CreateProcessInfo.lpBaseOfImage), FExeName);
+          Instrument(E.DE.CreateProcessInfo.lpBaseOfImage, FExeName);
         EXCEPTION_DEBUG_EVENT:
           if E.DE.Exception.ExceptionRecord.ExceptionCode = EXCEPTION_BREAKPOINT then
           begin
-            if Hit(E.DE.dwThreadId, Cardinal(E.DE.Exception.ExceptionRecord.ExceptionAddress)) then
+            if Hit(E.DE.dwThreadId, E.DE.Exception.ExceptionRecord.ExceptionAddress) then
               Cont := DBG_CONTINUE
             else if not SystemBreak then
               SystemBreak := True      // Windows' breakpoint as the process starts
@@ -278,7 +289,7 @@ end;
 
 procedure TSdCoverage.SwapAddr(I, J: Integer);
 var
-  T: Cardinal;
+  T: TDbgAddr;
   TI: Integer;
   TS: string;
 begin
@@ -290,14 +301,14 @@ end;
 
 { the breakpoints of the program's module: at every line of the covered files, sorted by address, written in one
   piece }
-procedure TSdCoverage.Instrument(Base: Cardinal; const Path: string);
+procedure TSdCoverage.Instrument(Base: TDbgAddr; const Path: string);
 var
   Info: TTD32Info;
   M: TDbgModule;
   SrcFile: array of Integer;
   I, J, N, P: Integer;
   L: PTDLine;
-  Lo, Hi: Cardinal;
+  Lo, Hi: TDbgAddr;
   Code: string;
 begin
   Info := DebugInfoOf(Path, True);
@@ -333,7 +344,7 @@ begin
   { the code from the first breakpoint to the last: read, an int 3 at each address, written back }
   Lo := FAddr[0];
   Hi := FAddr[N - 1] + 1;
-  SetLength(Code, Hi - Lo);
+  SetLength(Code, Integer(Hi - Lo));
   if not FTarget.ReadMem(Lo, Code[1], Length(Code)) then
   begin
     FCount := 0;
@@ -341,17 +352,17 @@ begin
   end;
   for J := 0 to N - 1 do
   begin
-    FOrig[J] := Byte(Code[FAddr[J] - Lo + 1]);
-    Code[FAddr[J] - Lo + 1] := #$CC;
+    FOrig[J] := Byte(Code[Integer(FAddr[J] - Lo) + 1]);
+    Code[Integer(FAddr[J] - Lo) + 1] := #$CC;
   end;
   if not FTarget.WriteCode(Lo, Code[1], Length(Code)) then FCount := 0;
 end;
 
 { a breakpoint at Addr: the line marked run, its byte put back (once), the thread sent back to it }
-function TSdCoverage.Hit(ThreadId, Addr: Cardinal): Boolean;
+function TSdCoverage.Hit(ThreadId: Cardinal; Addr: TDbgAddr): Boolean;
 var
   A, B, I: Integer;
-  Ctx: TContext;
+  Ctx: TDbgContext;
 begin
   Result := False;
   A := 0;
@@ -380,7 +391,7 @@ begin
   Ctx.ContextFlags := CONTEXT_CONTROL;
   if FTarget.GetContext(ThreadId, Ctx) then
   begin
-    Ctx.Eip := Addr;
+    Ctx.Ip := Addr;
     FTarget.SetContext(ThreadId, Ctx);
   end;
   Result := True;

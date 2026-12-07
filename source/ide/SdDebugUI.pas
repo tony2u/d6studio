@@ -18,7 +18,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls, SdUI, SdDialogs, SdDbgEval,
   SdDbgEngine, SdDbgTarget, SdDebuggerOptions, SdDebugViews, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdSourceBPDlg,
-  SdWatchEditDlg;
+  SdWatchEditDlg, SdDbgRemote;
 
 type
   TDebugLocationEvent = procedure(const FileName: string; Line: Integer) of object;
@@ -99,6 +99,12 @@ type
     FDeclKey: string;               // the stop and frame FDeclTypes are of
     FDeclTypes: TStringList;        // the expressions asked for there, Objects their date type (0: none)
     FMachineChosen: Boolean;        // UseMachine chose the next session's machine (else: this one)
+    FAgent64: THandle;              // the 64-bit debugger agent this IDE started (UseLocalAgent64) ...
+    FAgent64Port: Word;             // ... and its port on 127.0.0.1
+    FAgentJob: THandle;             // the job that ends the agent when D6 Studio's process ends (it ends with TerminateProcess)
+    function ConnectHost(const Host, RemoteExe: string; History: Boolean; out Error: string): Boolean;
+    { the debugger's connection to the agent at Host is there and answers }
+    function KeptConnection(const Host: string): Boolean;
     procedure TakeMachine;
     procedure DbgStateChange(Sender: TObject);
     procedure PrepareSession(SourceDirs: TStrings);
@@ -182,6 +188,15 @@ type
       program's path there (Run). False, with Error, when the agent cannot be reached; only while no session runs.
       A session started without it runs on this machine }
     function UseMachine(const Host, RemoteExe: string; out Error: string): Boolean;
+    { the machine of the next session a Win64 program on this computer: the 64-bit debugger agent
+      (D6RemoteDebugger64.exe), started hidden on 127.0.0.1 when none of this IDE runs, and connected - Windows does
+      not let D6 Studio, a 32-bit program, debug a 64-bit one. False, with Error, when there is no agent or it does not
+      answer }
+    function UseLocalAgent64(out Error: string): Boolean;
+    { the 64-bit debugger agent's connection (UseLocalAgent64) handed to the caller - the profiler, the coverage -, who
+      frees it: the debugger keeps none it could free under them, and a session started meanwhile finds the agent busy.
+      Nil, with Error, as UseLocalAgent64 }
+    function LendAgent64(out Error: string): TDbgRemoteTarget;
     { the processes of the machine at Host ('' this one) as Attach to Process lists them }
     function MachineProcesses(const Host: string; out List: TDbgProcessList; out About, Error: string): Boolean;
     { UseMachine's choice dropped: the session it was for does not start (the next one runs here) }
@@ -209,8 +224,8 @@ type
       settings when there is one; False: cancelled }
     function AddBreakpointDialog(Kind: TDbgBPKind; const FileName: string; Line: Integer): Boolean;
     { the CPU view's F5: an address breakpoint at Addr, or none any more }
-    procedure ToggleAddressBreakpoint(Addr: Cardinal);
-    function AddressBreakpointAt(Addr: Cardinal): TDbgBreakpoint;
+    procedure ToggleAddressBreakpoint(Addr: TDbgAddr);
+    function AddressBreakpointAt(Addr: TDbgAddr): TDbgBreakpoint;
     procedure GetGroups(L: TStrings);                         // the names of the groups, sorted
     function HasGroups: Boolean;
     procedure EnableGroup(const Group: string; Value: Boolean);   // Enable / Disable Group
@@ -330,7 +345,7 @@ function FrameHeader(const F: TDbgFrame): string;
 implementation
 
 uses
-  CommCtrl, SdFileNames, SdEvalDlg, SdSettings, SdCrashLog, SdSysInfo, SdDiag, SdDbgRemote;
+  CommCtrl, SdFileNames, SdEvalDlg, SdSettings, SdCrashLog, SdSysInfo, SdDiag, SdRdProto, SdBuildRun, SdDelphiDir, WindowsEx;
 
 function FrameHeader(const F: TDbgFrame): string;
 begin
@@ -448,6 +463,12 @@ end;
 
 destructor TDebugController.Destroy;
 begin
+  { the 64-bit agent this IDE started goes with it }
+  if FAgent64 <> 0 then
+  begin
+    TerminateProcess(FAgent64, 0);
+    CloseHandle(FAgent64);
+  end;
   FSessionIgnored.Free;
   FClearTimer.Free;
   FDbg.OnStateChange := nil;
@@ -612,6 +633,7 @@ begin
   FDbg.Visualizers := DebuggerVisualizers;
   if (FLog <> nil) and DebuggerOptions.LogClearOnRun then FLog.Items.Clear;
   FDbg.DebugSpawned := DebuggerOptions.DebugSpawned;
+  FDbg.LogSystemExceptions := DebuggerOptions.LogSystemExceptions;
   { Debugger Options: Language Exceptions, OS Exceptions }
   FDbg.StopOnDelphiExceptions := DebuggerOptions.StopOnDelphi;
   IgnoredExceptionNames(FDbg.IgnoredExceptions);
@@ -658,8 +680,6 @@ begin
 end;
 
 function TDebugController.UseMachine(const Host, RemoteExe: string; out Error: string): Boolean;
-var
-  RT: TDbgRemoteTarget;
 begin
   Result := not Active;
   Error := '';
@@ -671,26 +691,79 @@ begin
   FDbg.RemoteExeName := '';
   if Trim(Host) = '' then
   begin
-    if FDbg.Target.IsRemote then FDbg.Target := nil;
+    if FDbg.Target is TDbgRemoteTarget then FDbg.Target := nil;
     FMachineChosen := True;
     Exit;
   end;
-  { the connection to that agent kept from before while it still answers (the agent may have been restarted), else a
-    new one }
-  if not ((FDbg.Target is TDbgRemoteTarget) and TDbgRemoteTarget(FDbg.Target).IsAt(Host) and
-    not TDbgRemoteTarget(FDbg.Target).Lost and TDbgRemoteTarget(FDbg.Target).Alive) then
+  Result := ConnectHost(Host, RemoteExe, True, Error);
+end;
+
+{ the agent at Host as the next session's machine: the connection to it kept from before while it still answers (the
+  agent may have been restarted), else a new one; History: the host goes into the remote machines' history }
+function TDebugController.KeptConnection(const Host: string): Boolean;
+begin
+  Result := (FDbg.Target is TDbgRemoteTarget) and TDbgRemoteTarget(FDbg.Target).IsAt(Host) and
+    not TDbgRemoteTarget(FDbg.Target).Lost and TDbgRemoteTarget(FDbg.Target).Alive;
+end;
+
+function TDebugController.ConnectHost(const Host, RemoteExe: string; History: Boolean; out Error: string): Boolean;
+var
+  RT: TDbgRemoteTarget;
+begin
+  Result := True;
+  Error := '';
+  if not KeptConnection(Host) then
   begin
     { an agent serves one client: the connection to another one goes first }
-    if FDbg.Target.IsRemote then FDbg.Target := nil;
+    if FDbg.Target is TDbgRemoteTarget then FDbg.Target := nil;
     RT := TDbgRemoteTarget.ConnectTo(Host, Error);
     Result := RT <> nil;
     if not Result then Exit;
     FDbg.Target := RT;
     AddLogKind('Remote: ' + RT.Description, ekProcess);
-    AddHistory(Settings, RemoteMachinesHistory, Trim(Host));
+    if History then AddHistory(Settings, RemoteMachinesHistory, Trim(Host));
   end;
   FDbg.RemoteExeName := RemoteExe;
   FMachineChosen := True;
+end;
+
+function TDebugController.UseLocalAgent64(out Error: string): Boolean;
+var
+  RT: TDbgRemoteTarget;
+begin
+  Result := False;
+  Error := '';
+  if Active then
+  begin
+    Error := 'A program is already being debugged';
+    Exit;
+  end;
+  if (FAgent64 <> 0) and (WaitForSingleObject(FAgent64, 0) <> WAIT_TIMEOUT) then
+  begin
+    CloseHandle(FAgent64);
+    FAgent64 := 0;
+  end;
+  if (FAgent64 = 0) and not StartLocalAgent64(FAgentJob, FAgent64, FAgent64Port, Error) then Exit;
+  if not KeptConnection(Format('127.0.0.1:%d', [FAgent64Port])) then
+  begin
+    { an agent serves one client: the connection to another one goes first }
+    if FDbg.Target is TDbgRemoteTarget then FDbg.Target := nil;
+    RT := ConnectLocalAgent(FAgent64Port, FAgent64, Error);
+    if RT = nil then Exit;
+    FDbg.Target := RT;
+    AddLogKind('Remote: ' + RT.Description, ekProcess);
+  end;
+  FDbg.RemoteExeName := '';
+  FMachineChosen := True;
+  Result := True;
+end;
+
+function TDebugController.LendAgent64(out Error: string): TDbgRemoteTarget;
+begin
+  Result := nil;
+  if not UseLocalAgent64(Error) then Exit;
+  Result := FDbg.ReleaseTarget as TDbgRemoteTarget;
+  ForgetMachine;
 end;
 
 procedure TDebugController.ForgetMachine;
@@ -1097,7 +1170,7 @@ end;
   Changed acts on it) - once after the watches were filled; the others have no address then. }
 procedure TDebugController.LocateWatch(W: TWatchItem);
 var
-  A: Cardinal;
+  A: Int64;
   V: TDbgVar;
   Err: string;
 begin
@@ -1955,7 +2028,7 @@ begin
   end;
 end;
 
-function TDebugController.AddressBreakpointAt(Addr: Cardinal): TDbgBreakpoint;
+function TDebugController.AddressBreakpointAt(Addr: TDbgAddr): TDbgBreakpoint;
 var
   I: Integer;
 begin
@@ -1967,7 +2040,7 @@ begin
   Result := nil;
 end;
 
-procedure TDebugController.ToggleAddressBreakpoint(Addr: Cardinal);
+procedure TDebugController.ToggleAddressBreakpoint(Addr: TDbgAddr);
 var
   BP: TDbgBreakpoint;
 begin
@@ -2416,7 +2489,7 @@ begin
     Settings.Kind := TDbgBPKind(K);
     Settings.FileName := F[2];
     Settings.Line := StrToIntDef(F[3], 0);
-    Settings.Address := Cardinal(StrToInt64Def(F[4], 0));
+    Settings.Address := StrToInt64Def(F[4], 0);
     Settings.DataLength := StrToIntDef(F[5], 4);
     Settings.Enabled := F[6] <> '0';
     Settings.PassCount := StrToIntDef(F[7], 0);

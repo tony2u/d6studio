@@ -150,6 +150,8 @@ function FindUnitTarget(CI: TCodeInsight; const FileName, Source: string; Pos: I
 { UnitName into the uses clause of the interface, or of the implementation (InImpl) }
 function PlanAddUses(R: TRefactoring; CI: TCodeInsight; const FileName, Source, UnitName: string;
   InImpl: Boolean; out Error: string): Boolean;
+{ a uses clause of the text names UnitName }
+function FileUsesUnit(CI: TCodeInsight; const FileName, Source, UnitName: string): Boolean;
 { UnitName first in the uses clause of a program or a library, compiled only while Define is defined (an IFDEF
   around it; a clause of its own, all of it under the define, when there is none): True with no change when the
   uses clause has it already; False with Error when the source is no program, or ShareMem must stay first }
@@ -2004,6 +2006,24 @@ begin
   Result := True;
 end;
 
+{ a uses clause of the parsed unit U names UnitName }
+function UnitUses(U: TUnitInfo; const UnitName: string): Boolean;
+begin
+  Result := (U.IntfUses.IndexOf(UnitName) >= 0) or (U.ImplUses.IndexOf(UnitName) >= 0);
+end;
+
+function FileUsesUnit(CI: TCodeInsight; const FileName, Source, UnitName: string): Boolean;
+var
+  U: TUnitInfo;
+begin
+  U := ParseText(CI, FileName, Source);
+  try
+    Result := UnitUses(U, UnitName);
+  finally
+    U.Free;
+  end;
+end;
+
 function PlanAddUses(R: TRefactoring; CI: TCodeInsight; const FileName, Source, UnitName: string;
   InImpl: Boolean; out Error: string): Boolean;
 var
@@ -2018,7 +2038,7 @@ begin
   RT := TRawToks.Create(Source, False);
   Names := TStringList.Create;
   try
-    if (U.IntfUses.IndexOf(UnitName) >= 0) or (U.ImplUses.IndexOf(UnitName) >= 0) then
+    if UnitUses(U, UnitName) then
     begin
       Error := Format('%s uses %s already', [U.Name, UnitName]);
       Exit;

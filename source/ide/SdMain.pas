@@ -1730,8 +1730,8 @@ type
     procedure ApplyCompBarOptions;
     function SourceLineText(const FileName: string; Line: Integer): string;
     procedure CpuGotoAddress(Sender: TObject);
-    function ParseAddress(const Text: string; out Addr: Cardinal): Boolean;
-    function CpuBreakpointAt(Addr: Cardinal): Integer;
+    function ParseAddress(const Text: string; out Addr: Int64): Boolean;
+    function CpuBreakpointAt(Addr: Int64): Integer;
     function CursorExpression(P: TEditorPage): string;
     procedure InspectExpression(const Expr: string);
     procedure DebugInspDescend(Sender: TObject);
@@ -1854,7 +1854,7 @@ type
       (TSdResPage); FDocs holds both in the order of their tabs, a "page" below is either }
     function GetPage(Index: Integer): TEditorPage;
     function GetDoc(Index: Integer): TWinControl;
-    function GetSampler: TSdSampler;
+    function GetSampler: TSdSamplerBase;
     function ActiveDoc: TWinControl; // the page shown, of either kind
     { Doc's tab to place ToIndex (a dragged tab's place, the desktop's order); FDocs and FPages follow }
     procedure MoveDoc(Doc: TWinControl; ToIndex: Integer);
@@ -2098,6 +2098,10 @@ type
     procedure SpellOptionsChanged;
     procedure InspSpellMenu;
     procedure InspSpellExecute(Sender: TObject);
+    { the window the Edit commands go to as its own messages (WM_CUT ...): the keyboard's, unless it is in the
+      active page, the file area's window or the Object TreeView of the designer shown - there they act on the
+      editor or the designer -; a combo box gives its edit. 0: none. IsEdit: an edit (Select All, the states) }
+    function EditCommandWindow(out IsEdit: Boolean): HWND;
     procedure ShowBrowsedSymbol(const Item: TCIItem);
     procedure BrowseSymbolAtCursor;
     procedure ViewHelp;
@@ -2193,7 +2197,7 @@ type
     property CurrentProject: TSdProject read FProject; // the active project; nil: none
     property DebugControl: TDebugController read FDebug;
     property DebugProject: TSdProject read FDebugProject write FDebugProject;
-    property Sampler: TSdSampler read GetSampler; // the run being profiled; nil: none
+    property Sampler: TSdSamplerBase read GetSampler; // the run being profiled; nil: none
     property ProjectCompiler: TSdCompiler read FCompiler;
     property CodeInsightEngine: TCodeInsight read FCodeInsight;
     function PageCount: Integer; // the files' pages (Pages[])
@@ -2221,6 +2225,8 @@ type
     function CompileProject(P: TSdProject; Build, ForDebug, SyntaxOnly: Boolean; ForRun: Boolean = False): Boolean;
     function StartProgram(P: TSdProject; const Exe: string; out Process: THandle; const Env: string = '';
       Hidden: Boolean = False; const Dir: string = ''): Boolean;
+    { what P's Run | Parameters give the program Exe: its parameters and its folder (Dir: another one) }
+    procedure ProgramStartInfo(P: TSdProject; const Exe, Dir: string; out Params, WorkDir: string);
     procedure PrepareDebug(Dirs: TStrings);
     procedure DebugSourceDirs(Dirs: TStrings);
     procedure DiagStart(Pid: Cardinal; const Name: string);
@@ -2268,6 +2274,7 @@ type
       for it, else the detected one (the system code page for a file that is not there) }
     function SourceEncoding(const FileName: string): TSdEncoding;
     procedure AddDockItems(const Menus: array of TPopupMenu);
+    procedure ShowDockItems(Menu: TPopupMenu; Value: Boolean);
     function ProjectLeaves(const FileName: string; Remove, Ask: Boolean; Force: Boolean = False;
       Activate: Boolean = False): Boolean;
     procedure SetProjectSourceOf(P: TSdProject; const Source: string);
@@ -4274,6 +4281,13 @@ begin
   FInspector.aOIRevert.OnExecute := ActRevert;
   FInspector.pmInsp13.Action := aPaneHide;
   FInspector.pmInsp14.Action := aViewHelp;
+  { the in-place edit's Cut ... Select All are the Edit menu's (ActEdit sends them to the edit) }
+  FInspector.pmInspCut.Action := EditCutCommand;
+  FInspector.pmInspCopy.Action := EditCopyCommand;
+  FInspector.pmInspPaste.Action := EditPasteCommand;
+  FInspector.pmInspDelete.Action := EditDeleteCommand;
+  FInspector.pmInspSelectAll.Action := EditSelectAllCommand;
+  FInspector.ShowEditCommands(False);
   FProjView := TProjectManagerView.Create(Self);
   FProjView.Group := FGroup;
   FProjView.OnCommand := ActGroup;
@@ -5853,7 +5867,10 @@ end;
   the menus' .dfm): the submenu Dock - Dock Left ... Dock in Editor Area, Floating -, Tabs, Show Captions (on a
   view's tool bar only), Auto Hide, and Close where
   Delphi's items of the menu have no Hide (PaneMenuPopup sets their states); the separator only
-  after items of the view }
+  after items of the view. Each carries DockItemTag (ShowDockItems). }
+const
+  DockItemTag = $D0C;
+
 procedure TAppBuilder.AddDockItems(const Menus: array of TPopupMenu);
 var
   I, K: Integer;
@@ -5872,6 +5889,7 @@ var
       Result.Caption := ACaption;
     Result.GroupIndex := Group;
     Result.RadioItem := Radio;
+    Result.Tag := DockItemTag;
     Parent.Add(Result);
   end;
 
@@ -5903,6 +5921,25 @@ begin
     NewItem(M.Items, aAutoHide, '', 0, False);
     if not HasHide then
       NewItem(M.Items, aPaneClose, '', 0, False);
+  end;
+end;
+
+{ the dock's commands of a view's menu (AddDockItems) shown or hidden; an item of an action that is hidden (Show
+  Captions off a tool bar) stays hidden }
+procedure TAppBuilder.ShowDockItems(Menu: TPopupMenu; Value: Boolean);
+var
+  I: Integer;
+  Item: TMenuItem;
+begin
+  for I := 0 to Menu.Items.Count - 1 do
+  begin
+    Item := Menu.Items[I];
+    if Item.Tag <> DockItemTag then
+      Continue;
+    if Item.Action is TCustomAction then
+      Item.Visible := Value and TCustomAction(Item.Action).Visible
+    else
+      Item.Visible := Value;
   end;
 end;
 
@@ -6030,6 +6067,10 @@ begin
   begin
     InspViewMenu;
     InspSpellMenu;
+    FInspector.ShowEditCommands(C = FInspector.Grid.InplaceEdit);
+    { on the properties or their edit the menu is about them: the dock's commands on the view's caption and
+      tab only }
+    ShowDockItems(FInspector.InspPopup, (C is TSdDockCaption) or (C is TSdDockStrip));
   end;
   if Sender = FCompBar.CompPopup then
     FCompBar.MenuOpening;
@@ -8400,8 +8441,10 @@ var
   Hv: TSdHistoryView;
   V: TSdPackageView;
   ZV: ISdZoomView;
-  HasProj, Code, Dbg, Paused, Pas: Boolean;
+  HasProj, Code, Dbg, Paused, Pas, IsEdit, Writable: Boolean;
   I, N, Need: Integer;
+  EditWnd: HWND;
+  SelFrom, SelTo: DWORD;
   AK: TAlignKind;
   QE: TCIError;
   FA: TSciFoldAction;
@@ -8475,6 +8518,20 @@ begin
     EditPasteCommand.Enabled := R.EditEnabled('EditPasteCommand');
     EditDeleteCommand.Enabled := R.EditEnabled('EditDeleteCommand');
     EditSelectAllCommand.Enabled := R.EditEnabled('EditSelectAllCommand');
+  end;
+  { an edit outside the page with the keyboard (the Object Inspector's, a view's box): the commands ActEdit
+    sends it, by its selection, its text and the clipboard }
+  EditWnd := EditCommandWindow(IsEdit);
+  if IsEdit then
+  begin
+    SendMessage(EditWnd, EM_GETSEL, WPARAM(@SelFrom), LPARAM(@SelTo));
+    Writable := GetWindowLong(EditWnd, GWL_STYLE) and ES_READONLY = 0;
+    EditCopyCommand.Enabled := SelTo > SelFrom;
+    EditCutCommand.Enabled := Writable and EditCopyCommand.Enabled;
+    EditDeleteCommand.Enabled := EditCutCommand.Enabled;
+    EditPasteCommand.Enabled := Writable and (IsClipboardFormatAvailable(CF_UNICODETEXT) or
+      IsClipboardFormatAvailable(CF_TEXT));
+    EditSelectAllCommand.Enabled := GetWindowTextLength(EditWnd) > 0;
   end;
   aToggleComment.Enabled := Ed <> nil;
   aIndent.Enabled := Ed <> nil;
@@ -8609,7 +8666,8 @@ begin
   aViewPackage.Enabled := HasProj and FProject.IsPackage;
   FRes.UpdateActions;
   ComponentAddtoPackageCommand.Enabled := not Dbg and not FCompiler.Running;
-  ProjectOptionsCommand.Enabled := HasProj;
+  { without a project: the default options (Default Project Options), as Delphi 7's }
+  ProjectOptionsCommand.Enabled := True;
   { paused: also a program attached to without a project (Run | Attach to Process) }
   RunRunCommand.Enabled := (Paused or (HasProj and not Dbg)) and not FCompiler.Running;
   RunRunNoDebugCommand.Enabled := HasProj and not Dbg and not FCompiler.Running;
@@ -8619,8 +8677,7 @@ begin
     FTests.UpdateActions((FGroup.Count > 0) and not Dbg and not FCompiler.Running and (FRun.Sampler = nil));
   FRun.UpdateActions(aRunProfile.Enabled);
   RunParametersCommand.Enabled := HasProj;
-  { the debugger is 32-bit: a Win64 program can be run, not stepped }
-  RunStepOverCommand.Enabled := RunRunCommand.Enabled and not(HasProj and (FProject.Platform = spWin64) and not Dbg);
+  RunStepOverCommand.Enabled := RunRunCommand.Enabled;
   RunTraceIntoCommand.Enabled := RunStepOverCommand.Enabled;
   RunGotoCursorCommand.Enabled := Paused and Code;
   RunUntilReturnCommand.Enabled := Paused;
@@ -9067,7 +9124,7 @@ var
 begin
   S := AppTitle;
   if FProject <> nil then
-    S := S + ' - ' + FProject.Name;
+    S := S + ' - ' + FProject.Name + FProject.PlatformTag;
   if FDebug <> nil then
     if FDebug.ShownPaused then
       S := S + ' [Stopped]'
@@ -10784,7 +10841,7 @@ end;
 { the address an address text names, as Delphi takes it (Goto Address, the address and data
   breakpoints): a hexadecimal number with or without $, else an expression of the stopped program
   whose value is an address ('@X', a pointer, an integer) }
-function TAppBuilder.ParseAddress(const Text: string; out Addr: Cardinal): Boolean;
+function TAppBuilder.ParseAddress(const Text: string; out Addr: Int64): Boolean;
 var
   S, V: string;
   A: Int64;
@@ -10809,13 +10866,13 @@ begin
     end;
   Result := TryStrToInt64(S, A);
   if Result then
-    Addr := Cardinal(A);
+    Addr := A;
 end;
 
 procedure TAppBuilder.CpuGotoAddress(Sender: TObject);
 var
   S: string;
-  A: Cardinal;
+  A: Int64;
 begin
   if not FDebug.Paused then
     Exit;
@@ -10832,7 +10889,7 @@ begin
 end;
 
 { the CPU view's disassembly: 1 an enabled address breakpoint at Addr, 2 a disabled one, 0 none }
-function TAppBuilder.CpuBreakpointAt(Addr: Cardinal): Integer;
+function TAppBuilder.CpuBreakpointAt(Addr: Int64): Integer;
 var
   BP: TDbgBreakpoint;
 begin
@@ -12043,7 +12100,7 @@ begin
   Result := FPages.Count;
 end;
 
-function TAppBuilder.GetSampler: TSdSampler;
+function TAppBuilder.GetSampler: TSdSamplerBase;
 begin
   Result := FRun.Sampler;
 end;
@@ -15610,7 +15667,7 @@ begin
   if EnvOptions.ShowCompilerProgress then
     { Delphi's "Compiling" dialog; before a run, in a batch of compiles and after any compile with Auto close on
       successful compile, it closes by itself when all went well }
-    Result := CompileWithProgress(FMain, Job.Builder.Compiler, Job.Project.FileName, Dcc, Args, WorkDir,
+    Result := CompileWithProgress(FMain, Job.Builder.Compiler, Job.Project.FileName, Job.ConfigText, Dcc, Args, WorkDir,
       Job.Project.SearchPathList, Job.ForDebug or Job.ForRun or (FMain.FCompileBatch > 0) or FMain.FCompileNoWait or
       EnvOptions.AutoCloseCompilerProgress)
   else
@@ -16340,7 +16397,13 @@ begin
     Dirs.Add(ExtractFileDir(FProject.ExeName));
     Dirs.Add(FProject.PackageOutputDir);
   end;
-  Dirs.Add(ExcludeTrailingPathDelimiter(DelphiBin));
+  { a Win64 program's run-time packages are RAD Studio's 64-bit ones }
+  if (FProject <> nil) and (FProject.Platform = spWin64) then
+  begin
+    if Win64PackageDir <> '' then Dirs.Add(Win64PackageDir);
+  end
+  else
+    Dirs.Add(ExcludeTrailingPathDelimiter(DelphiBin));
 end;
 
 { before a remote Run: the program (Exe, here) at RemoteExe there, the project's output beside it when Exe is its
@@ -16460,7 +16523,16 @@ begin
   P := FProject;
   if not DoCompile(False, True, False) or (FProject <> P) then
     Exit;
-  if not FDebug.UseMachine(Machine, RemoteExe, Error) then
+  { a Win64 program on this computer: through the 64-bit debugger agent, which D6 Studio starts }
+  if not Remote and (P.Platform = spWin64) then
+  begin
+    if not FDebug.UseLocalAgent64(Error) then
+    begin
+      MessageBox(Handle, PChar('Unable to debug the 64-bit program:'#13#10 + Error), 'Error', MB_OK or MB_ICONERROR);
+      Exit;
+    end;
+  end
+  else if not FDebug.UseMachine(Machine, RemoteExe, Error) then
   begin
     MessageBox(Handle, PChar(Format('Unable to connect to D6 Studio Remote Debugger on %s:'#13#10'%s'#13#10#13#10 +
       'It must run there and the firewall let its port through.', [Machine, Error])), 'Error', MB_OK or MB_ICONERROR);
@@ -18843,17 +18915,44 @@ begin
   Result := (Ctl <> nil) and Ctl.HandleAllocated and ((Wnd = Ctl.Handle) or IsChild(Ctl.Handle, Wnd));
 end;
 
+function TAppBuilder.EditCommandWindow(out IsEdit: Boolean): HWND;
+var
+  Child: HWND;
+  D: TFormDesigner;
+begin
+  IsEdit := False;
+  Result := Windows.GetFocus;
+  if (Result = 0) and (Screen.ActiveControl <> nil) and Screen.ActiveControl.HandleAllocated then
+    Result := Screen.ActiveControl.Handle;
+  D := ActiveDesigner;
+  { (the page's code is in the file area's window, which lies over the page) }
+  if (Result = 0) or (Result = Handle) or WindowIn(ActivePage, Result) or WindowIn(FEditWindow, Result) or
+    (WindowIn(FObjTree, Result) and (D <> nil) and (FObjTree.Designer = D)) then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  IsEdit := SendMessage(Result, WM_GETDLGCODE, 0, 0) and DLGC_HASSETSEL <> 0;
+  if not IsEdit then
+  begin
+    Child := FindWindowEx(Result, 0, 'Edit', nil); // a combo box: its edit
+    if Child <> 0 then
+    begin
+      Result := Child;
+      IsEdit := True;
+    end;
+  end;
+end;
+
 procedure TAppBuilder.ActEdit(Sender: TObject);
 var
   Ed: TSciEdit;
   D: TFormDesigner;
-  P: TEditorPage;
   R: TSdResPage;
   A: TCustomAction;
-  Focus, Child: HWND;
+  Focus: HWND;
   IsEdit: Boolean;
 begin
-  P := ActivePage;
   Ed := ActiveEditor;
   D := ActiveDesigner;
   { The edit commands' keys are shortcuts of the main form and arrive whatever has the keyboard
@@ -18861,13 +18960,11 @@ begin
     is in the active page - or in the Object TreeView showing its designer, as in Delphi's Object
     TreeView; any other window gets the command as its own message (an inspector or dialog
     edit, the edit of a view's combo box), a window that has no such command ignores it. }
-  Focus := Windows.GetFocus;
-  if (Focus = 0) and (Screen.ActiveControl <> nil) and Screen.ActiveControl.HandleAllocated then
-    Focus := Screen.ActiveControl.Handle;
+  Focus := EditCommandWindow(IsEdit);
   { a resource page: its editor's command of the same name (an edit box of the page - the find
     box, a cell's edit - has none: it gets the command as its own message, below) }
   R := ActiveResPage;
-  if (R <> nil) and ((Focus = 0) or (Focus = Handle) or WindowIn(R, Focus)) then
+  if (R <> nil) and ((Focus = 0) or WindowIn(R, Focus)) then
   begin
     A := R.EditAction(TComponent(Sender).Name);
     if A <> nil then
@@ -18876,20 +18973,8 @@ begin
       Exit;
     end;
   end;
-  { (the page's code is in the file area's window, which lies over the page) }
-  if (Focus <> 0) and (Focus <> Handle) and not WindowIn(P, Focus) and not WindowIn(FEditWindow, Focus) and
-    not(WindowIn(FObjTree, Focus) and (D <> nil) and (FObjTree.Designer = D)) then
+  if Focus <> 0 then
   begin
-    IsEdit := SendMessage(Focus, WM_GETDLGCODE, 0, 0) and DLGC_HASSETSEL <> 0;
-    if not IsEdit then
-    begin
-      Child := FindWindowEx(Focus, 0, 'Edit', nil); // a combo box: its edit
-      if Child <> 0 then
-      begin
-        Focus := Child;
-        IsEdit := True;
-      end;
-    end;
     if Sender = EditCutCommand then
       SendMessage(Focus, WM_CUT, 0, 0)
     else if Sender = EditCopyCommand then
@@ -21215,6 +21300,12 @@ var
   I, Idx: Integer;
   L: TStringList;
 begin
+  { Options without a project: the default options, as Delphi 7's }
+  if Sender = ProjectOptionsCommand then
+  begin
+    ShowProjectOptions(0);
+    Exit;
+  end;
   if FProject = nil then
     Exit;
   if Sender = ProjectAddCommand then
@@ -21273,9 +21364,7 @@ begin
   else if Sender = aBuildAllConfigs then
     BuildAllConfigsOf(FProject)
   else if Sender = aBuildConfigManager then
-    ShowBuildConfigs(FProject)
-  else if Sender = ProjectOptionsCommand then
-    ShowProjectOptions(0);
+    ShowBuildConfigs(FProject);
 end;
 
 { the lists of a project's build configurations - the Project menu's Build Configuration and the status bar's
@@ -21497,6 +21586,7 @@ begin
       SetProjectSourceOf(P, Src);
     ConfigureCodeInsight;
     RefreshProjectTree; // the target platform is shown at the project
+    UpdateCaption; // ... and in the title bar
     UpdateProgramIcons; // Application | Icon
   end;
 end;
@@ -21530,25 +21620,11 @@ end;
 function TAppBuilder.StartProgram(P: TSdProject; const Exe: string; out Process: THandle; const Env: string = '';
   Hidden: Boolean = False; const Dir: string = ''): Boolean;
 var
-  Params, Path, WorkDir, Block: string;
+  Params, WorkDir, Block: string;
   SEI: TShellExecuteInfo;
 begin
   Process := 0;
-  Params := P.OptStr('Parameters', 'RunParams', '');
-  { a Win64 program built with run-time packages finds them in RAD Studio's bin64 (the
-    program inherits the PATH of the IDE) }
-  if (P.Platform = spWin64) and (P.OptInt('Directories', 'UsePackages', 0) <> 0) and
-    (Win64PackageDir <> '') then
-  begin
-    Path := GetEnvironmentVariable('PATH');
-    if not PathHasDir(Path, Win64PackageDir) then
-      SetEnvironmentVariable('PATH', PChar(Path + ';' + Win64PackageDir));
-  end;
-  WorkDir := Dir;
-  if WorkDir = '' then
-    WorkDir := P.OptStr('Parameters', 'DebugCWD', '');
-  if WorkDir = '' then
-    WorkDir := ExtractFilePath(Exe);
+  ProgramStartInfo(P, Exe, Dir, Params, WorkDir);
   Block := Env;
   if Block = '' then
     Block := ProjectEnvironment(P);
@@ -21579,6 +21655,23 @@ begin
     DiagStart(GetProcessId(Process), ExtractFileName(Exe));
 end;
 
+{ a Win64 program built with run-time packages finds them in RAD Studio's bin64 and the Win64 BPL output folder: they go
+  onto the PATH of the IDE, which the program inherits - or the environment block made from it }
+procedure TAppBuilder.ProgramStartInfo(P: TSdProject; const Exe, Dir: string; out Params, WorkDir: string);
+begin
+  Params := P.OptStr('Parameters', 'RunParams', '');
+  if (P.Platform = spWin64) and (P.OptInt('Directories', 'UsePackages', 0) <> 0) then
+  begin
+    AddToPath(Win64PackageDir);
+    AddToPath(ExcludeTrailingPathDelimiter(P.PackageOutputDir));
+  end;
+  WorkDir := Dir;
+  if WorkDir = '' then
+    WorkDir := P.OptStr('Parameters', 'DebugCWD', '');
+  if WorkDir = '' then
+    WorkDir := ExtractFilePath(Exe);
+end;
+
 { Run | Run Without Debugging: compiles, then starts the program (or the host application) }
 function TAppBuilder.RunWithoutDebugging: Boolean;
 var
@@ -21604,13 +21697,7 @@ begin
   { a command given in the CPU view's disassembly keeps the keyboard there when the program
     stops (Delphi's CPU window stays active; the stop shows the source line all the same) }
   FCpuStepping := FDebug.Paused and FCpuView.DisasmFocused;
-  if (Sender = RunRunCommand) and (FProject <> nil) and (FProject.Platform = spWin64) and not FDebug.Active then
-  begin
-    { the integrated debugger is a 32-bit debugger }
-    if RunWithoutDebugging then
-      AddMessage('Win64: the program runs without the integrated debugger (it debugs 32-bit programs only).', nil);
-  end
-  else if Sender = RunRunCommand then
+  if Sender = RunRunCommand then
   begin
     if FDebug.Paused then
       FDebug.Resume

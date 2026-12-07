@@ -121,7 +121,9 @@ function TextHash(const S: string): Cardinal;
 { FNV-1a's step: the number V mixed into the hash H }
 function HashMix(H, V: Cardinal): Cardinal;
 { the bytes P[0] .. P[Len - 1] mixed into the hash H one by one (TextHash's steps) }
-function HashBytes(H: Cardinal; P: PChar; Len: Integer): Cardinal;
+function HashBytes(H: Cardinal; P: PAnsiChar; Len: Integer): Cardinal;
+{ TextHash of Len bytes at P (a byte string of either compiler) }
+function BytesHash(P: Pointer; Len: Integer): Cardinal;
 
 { Sorts the items L..R of a table: Compare tells the order of two, Swap exchanges them (a quicksort:
   items that compare equal keep no particular order). }
@@ -156,7 +158,7 @@ var
 begin
   Result := FloatToStrF(V, ffFixed, 15, Decimals);
   for I := 1 to Length(Result) do
-    if (Result[I] = ',') or (Result[I] = DecimalSeparator) then Result[I] := '.';
+    if (Result[I] = ',') or (Result[I] = {$IFDEF UNICODE}FormatSettings.{$ENDIF}DecimalSeparator) then Result[I] := '.';
 end;
 
 function OneString(const S: string): TStringList;
@@ -235,7 +237,7 @@ begin
   Result := (H xor V) * 16777619;
 end;
 
-function HashBytes(H: Cardinal; P: PChar; Len: Integer): Cardinal;
+function HashBytes(H: Cardinal; P: PAnsiChar; Len: Integer): Cardinal;
 var
   I: Integer;
 begin
@@ -246,7 +248,12 @@ end;
 
 function TextHash(const S: string): Cardinal;
 begin
-  Result := HashBytes(HashSeed, PChar(S), Length(S));
+  Result := BytesHash(PChar(S), Length(S) * SizeOf(Char));
+end;
+
+function BytesHash(P: Pointer; Len: Integer): Cardinal;
+begin
+  Result := HashBytes(HashSeed, P, Len);
 end;
 
 function BinaryLast(Count: Integer; Compare: TSearchCompare): Integer;

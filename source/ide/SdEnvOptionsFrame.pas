@@ -123,6 +123,7 @@ type
     MoveUp: TButton;
     MoveDn: TButton;
     tsLibrary: TTabSheet;
+    gbGeneral: TGroupBox;
     lbLabel3: TLabel;
     lbLabel16: TLabel;
     lbLabel17: TLabel;
@@ -135,6 +136,19 @@ type
     bBrowsing: TButton;
     bDPLOutput: TButton;
     bDCPOutput: TButton;
+    gbWin64: TGroupBox;
+    lbWin64Library: TLabel;
+    lbWin64Scopes: TLabel;
+    lbWin64Bpl: TLabel;
+    lbWin64Dcp: TLabel;
+    ecWin64Library: TComboBox;
+    bWin64Library: TButton;
+    ecWin64Scopes: TComboBox;
+    bWin64Scopes: TButton;
+    ecWin64Bpl: TComboBox;
+    bWin64Bpl: TButton;
+    ecWin64Dcp: TComboBox;
+    bWin64Dcp: TButton;
     tsExplorer: TTabSheet;
     exLabel2: TLabel;
     Sorting: TRadioGroup;
@@ -221,6 +235,10 @@ type
     aListBrowsing: TAction;
     aDirBpl: TAction;
     aDirDcp: TAction;
+    aListWin64Library: TAction;
+    aListWin64Scopes: TAction;
+    aDirWin64Bpl: TAction;
+    aDirWin64Dcp: TAction;
     aVarOverride: TAction;
     aVarNew: TAction;
     aVarEdit: TAction;
@@ -258,6 +276,7 @@ type
     procedure MetricEdited(Sender: TObject);
     procedure MetricDefaultsClick(Sender: TObject);
   private
+    FWin64Defaults: array[TWin64Option] of string;   // the Win64 options' defaults as the page was filled
     FMetrics: TMetricSettings;      // Metrics: the settings as the page has them (the check boxes: On)
     FMetricShowing: Boolean;        // ... the chosen metric's boxes being filled
     FVars: TSdVarLists;             // the Environment Variables page and its commands (aVar...)
@@ -276,6 +295,7 @@ type
     FExpGlyphs: array[Boolean] of TBitmap;
     FExpArrowLeft, FExpTextLeft: Integer;
     FExpDropRow: Integer;
+    function Win64Box(Option: TWin64Option): TComboBox;
     procedure FillLists;
     function ExpRowCategory(Index: Integer): TExpCategory;
     procedure ExpToggleExpand(Index: Integer);
@@ -304,9 +324,20 @@ type
 implementation
 
 uses
-  Messages, SdUI, SdSettings, SdFormDesigner, SdDesignHost, SdDialogs, SdIcons, SdZoom;
+  Messages, SdUI, SdSettings, SdFormDesigner, SdDesignHost, SdDialogs, SdIcons, SdZoom, SdProject;
 
 {$R *.dfm}
+
+const
+  { the boxes of Library | Win64, an option and a history list each }
+  Win64Boxes: array[TWin64Option] of array[0..1] of string = (
+    ('ecWin64Library', 'hlWin64LibraryPath'), ('ecWin64Scopes', 'hlWin64UnitScopes'),
+    ('ecWin64Bpl', 'hlWin64BPLOutput'), ('ecWin64Dcp', 'hlWin64DCPOutput'));
+
+function TEnvOptionsFrame.Win64Box(Option: TWin64Option): TComboBox;
+begin
+  Result := FindComponent(Win64Boxes[Option][0]) as TComboBox;
+end;
 
 type
   { the hints of the Explorer page's categories: "Visible" / "Hidden" over a row's check box,
@@ -352,6 +383,9 @@ begin
   PathBox(ecDCPOutput, True);
   PathListBox(ecLibraryPath, '');
   PathListBox(ecBrowsing, '');
+  PathListBox(ecWin64Library, '');
+  PathBox(ecWin64Bpl, True);
+  PathBox(ecWin64Dcp, True);
 end;
 
 { a double click on an override edits it (the Edit command) }
@@ -409,6 +443,7 @@ var
   I: Integer;
   C: TOIColor;
   Order: TExpCategories;
+  W: TWin64Option;
 begin
   FillLists;
   E := EnvOptions;
@@ -480,6 +515,14 @@ begin
   ecDLLOutput.Text := E.BplOutputDir;
   ecDCPOutput.Text := E.DcpOutputDir;
   ecBrowsing.Text := E.BrowsingPath;
+  { Library | Win64: shown while a RAD Studio with dcc64 is there (not a Community Edition: RadStudioRoot); each box its value, else the default it follows }
+  gbWin64.Visible := RadStudioRoot <> '';
+  for W := Low(TWin64Option) to High(TWin64Option) do
+  begin
+    FWin64Defaults[W] := E.Win64Default(W);
+    LoadHistory(Settings, Win64Boxes[W][1], Win64Box(W).Items);
+    ShowBoxValue(Win64Box(W), E.Win64Values[W], FWin64Defaults[W]);
+  end;
   { Explorer }
   ShowInEditor.Checked := E.ExAutoShow;
   HighlightIncomplete.Checked := E.ExHighlightIncomplete;
@@ -540,6 +583,7 @@ var
   C: TOIColor;
   Order: TExpCategories;
   X: TExpCategory;
+  W: TWin64Option;
 begin
   E := EnvOptions;
   E.AutosaveEditor := cbASEditor.Checked;
@@ -596,6 +640,11 @@ begin
   E.OISpeedSetting := cbSpeedSettings.ItemIndex;
   if FPaletteChanged then DesignHost.SetPaletteLayout(PaletteText)
   else if FDefaultPages then DesignHost.SetPaletteLayout('');
+  for W := Low(TWin64Option) to High(TWin64Option) do
+  begin
+    E.Win64Values[W] := BoxValue(Win64Box(W), FWin64Defaults[W]);
+    AddHistory(Settings, Win64Boxes[W][1], E.Win64Values[W]);
+  end;
   E.LibraryPath := Trim(ecLibraryPath.Text);
   E.BplOutputDir := Trim(ecDLLOutput.Text);
   E.DcpOutputDir := Trim(ecDCPOutput.Text);
@@ -755,14 +804,19 @@ var
 begin
   if Sender = aBrowseRepository then Box := ecRepositoryDir
   else if Sender = aDirBpl then Box := ecDLLOutput
+  else if Sender = aDirWin64Bpl then Box := ecWin64Bpl
+  else if Sender = aDirWin64Dcp then Box := ecWin64Dcp
   else Box := ecDCPOutput;
-  BrowseFolder(Box, 'Directory', '');
+  if (Box = ecWin64Bpl) or (Box = ecWin64Dcp) then BrowseFolder(Box, 'Directory', '', ExpandRadMacros)
+  else BrowseFolder(Box, 'Directory', '');
 end;
 
 { "..." of a path list: Library path, Browsing path }
 procedure TEnvOptionsFrame.EditListExecute(Sender: TObject);
 begin
   if Sender = aListLibrary then EditPathListText(ecLibraryPath, 'Directories', True, '')
+  else if Sender = aListWin64Library then EditPathListText(ecWin64Library, 'Directories', True, '', ExpandRadMacros)
+  else if Sender = aListWin64Scopes then EditPathListText(ecWin64Scopes, 'Unit scope names', False, '')
   else EditPathListText(ecBrowsing, 'Directories', True, '');
 end;
 

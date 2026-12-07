@@ -12,11 +12,11 @@ unit SdCompileDlg;
 { D6 Studio - the compiler progress dialog of Delphi 7 (Environment Options | Preferences |
   Show compiler progress):
 
-      Project:    D:\Projects\Project1.dpr
+      Project:    D:\Projects\Project1.dpr [Win64] (Release)
       Compiling:  Unit1.pas                     ->  Done:  Compiled.  /  There are errors.
       [ Current line:          123 ] [ Total lines:        4567 ]
       [ Hints:     0 ] [ Warnings:     0 ] [ Errors:          0 ]
-                         [  Cancel  ]           ->  [    OK    ]
+                                                [  Cancel  ]  ->  [  Close  ]
 
   The compiler runs inside the modal loop of the dialog. A compile is the whole IDE's, so the
   dialog is centred on the main window (Position = poMainFormCenter) also when it was started
@@ -60,7 +60,6 @@ type
     pnlFooter: TPanel;
     lnFooter: TShape;
     btnAction: TButton;
-    btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure btnActionClick(Sender: TObject);
@@ -79,8 +78,10 @@ type
   public
     { Runs the compiler behind the dialog. AutoClose: the dialog closes by itself after a
       successful compile (Run; any compile with Environment Options | Preferences | Auto close
-      on successful compile); otherwise it waits for OK. Returns the compiler's result. }
-    class function Execute(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Dcc32,
+      on successful compile); otherwise it waits for Close. Returns the compiler's result. }
+    { Suffix: shown after the project's file, which is shortened to leave room for it (the compile's platform
+      and configuration) }
+    class function Execute(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix, Dcc32,
       Args, WorkDir, SearchPath: string; AutoClose: Boolean): Boolean;
   end;
 
@@ -169,7 +170,7 @@ begin
   ShowProgress;
   lblAction.Caption := 'Done:';
   if FSuccess then lblFile.Caption := 'Compiled.' else lblFile.Caption := 'There are errors.';
-  btnAction.Caption := 'OK';
+  btnAction.Caption := 'Close';
   if FAutoClose and FSuccess then ModalResult := mrOk;
 end;
 
@@ -185,7 +186,7 @@ begin
   if FRunning then FCompiler.Cancel else inherited;
 end;
 
-class function TCompileDlg.Execute(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile,
+class function TCompileDlg.Execute(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix,
   Dcc32, Args, WorkDir, SearchPath: string; AutoClose: Boolean): Boolean;
 var
   D: TCompileDlg;
@@ -199,7 +200,8 @@ begin
     D.FSearchPath := SearchPath;
     D.FAutoClose := AutoClose;
     D.Canvas.Font := D.Font;
-    D.lblProject.Caption := MinimizeName(ProjectFile, D.Canvas, D.lblProject.Width);
+    D.lblProject.Caption := MinimizeName(ProjectFile, D.Canvas, D.lblProject.Width - D.Canvas.TextWidth(Suffix)) +
+      Suffix;
     D.ShowModal;
     Result := D.FSuccess;
   finally

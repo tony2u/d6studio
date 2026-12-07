@@ -27,7 +27,7 @@ procedure RunTestHost(P: TSdProject; const HostExe: string; Cover: Boolean; Time
 implementation
 
 uses
-  Windows, Messages, SysUtils, SdCodeInsight, SdFileNames, SdEnvOptions, SdTests, SdCoverage, SdBuildRun;
+  Windows, Messages, SysUtils, SdCodeInsight, SdFileNames, SdEnvOptions, SdTests, SdCoverage, SdBuildRun, SdDbgRemote;
 
 { the tests of P's sources into Run's model, as the Test Explorer finds them }
 procedure Discover(P: TSdProject; Run: TCiTestRun);
@@ -99,8 +99,15 @@ var
   Started, Deadline: Cardinal;
   Kind: TSdTestRunKind;
   I, Total, Failed, Errors, Skipped: Integer;
+  Target: TDbgRemoteTarget;
+  Job, Agent: THandle;
+  Port: Word;
+  Error: string;
 begin
   Started := GetTickCount;
+  Target := nil;
+  Job := 0;
+  Agent := 0;
   Discover(P, Run);
   Run.Project := Run.Model.FindProject(P.FileName);
   if Run.Project = nil then Run.Project := Run.Model.AddProject(P.FileName);
@@ -131,7 +138,17 @@ begin
       finally
         Tests.Free;
       end;
-      Coverage := TSdCoverage.Create(HostExe, Params, WorkDir, Env, Files, Dirs);
+      { a Win64 host is covered through the 64-bit debugger agent, started for this run }
+      if P.Platform = spWin64 then
+      begin
+        if StartLocalAgent64(Job, Agent, Port, Error) then Target := ConnectLocalAgent(Port, Agent, Error);
+        if Target = nil then
+        begin
+          Run.Problem := 'Cannot cover the 64-bit test program: ' + Error;
+          Exit;
+        end;
+      end;
+      Coverage := TSdCoverage.Create(HostExe, Params, WorkDir, Env, Files, Dirs, Target);
       Coverage.OnEnded := Wait.CoverEnded;
       if not Coverage.Start(Err) then
       begin
@@ -178,7 +195,14 @@ begin
   finally
     Run.Seconds := (GetTickCount - Started) / 1000;
     if Process <> 0 then CloseHandle(Process);
-    Coverage.Free;
+    { the coverage frees the agent's connection it was given }
+    if Coverage <> nil then Coverage.Free else Target.Free;
+    if Agent <> 0 then
+    begin
+      TerminateProcess(Agent, 0);
+      CloseHandle(Agent);
+    end;
+    if Job <> 0 then CloseHandle(Job);
     Test.Free;
     Wait.Free;
     Files.Free;

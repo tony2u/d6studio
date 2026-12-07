@@ -20,6 +20,9 @@ uses
   Windows, SysUtils, Classes, SdDbgTD32;
 
 type
+  { an address of the program's memory: 64 bits wide for a 64-bit program }
+  TEvAddr = Int64;
+
   TDbgVar = record
     Name: string;
     Value: string;           // formatted Delphi-style
@@ -27,7 +30,7 @@ type
     Expandable: Boolean;     // has children (record/object fields, array elements, dereferenced pointer)
     Expr: string;            // expression usable with Evaluate/GetChildren to re-evaluate this item
     { set by Evaluate only: }
-    Address: Cardinal;       // the program's memory that holds the value (0: none - a register, a constant)
+    Address: TEvAddr;        // the program's memory that holds the value (0: none - a register, a constant)
     Size: Integer;           // its size in bytes (0: unknown)
     CanModify: Boolean;      // a variable (memory or register): Modify can change it
     { what a view shows beside Value: }
@@ -62,26 +65,37 @@ type
     and the debug information of the loaded modules. }
   TDbgEvalHost = class
   public
-    function ReadMem(Addr: Cardinal; var Buf; Size: Integer): Boolean; virtual; abstract;
-    function WriteMem(Addr: Cardinal; const Buf; Size: Integer): Boolean; virtual; abstract;
-    function GetReg(CVReg: Integer; out Value: Cardinal): Boolean; virtual; abstract;
-    function SetReg(CVReg: Integer; Value: Cardinal): Boolean; virtual; abstract;
-    function FrameEIP: Cardinal; virtual; abstract;      // address used for scope lookup
-    function FrameEBP: Cardinal; virtual; abstract;
+    function ReadMem(Addr: TEvAddr; var Buf; Size: Integer): Boolean; virtual; abstract;
+    function WriteMem(Addr: TEvAddr; const Buf; Size: Integer): Boolean; virtual; abstract;
+    function GetReg(CVReg: Integer; out Value: Int64): Boolean; virtual; abstract;
+    function SetReg(CVReg: Integer; Value: Int64): Boolean; virtual; abstract;
+    function FrameEIP: TEvAddr; virtual; abstract;       // address used for scope lookup
+    { the base of the frame's BP-relative symbols: EBP, a 64-bit program's frame the slot below its return address }
+    function FrameEBP: TEvAddr; virtual; abstract;
     function IsTopFrame: Boolean; virtual; abstract;     // register variables are only valid there
+    { the program's pointer size: 4, 8 for a 64-bit program (the default 4) }
+    function PtrSize: Integer; virtual;
+    { a 64-bit program's frame: where its return address lies (its caller's arguments above it); 0 unknown (the
+      default) }
+    function FrameRetLoc: TEvAddr; virtual;
+    { the text of the source file of the code at Addr and the line of Addr in it; '' unknown (the default) }
+    function SourceText(Addr: TEvAddr; out Line: Integer): string; virtual;
     function InfoCount: Integer; virtual; abstract;
-    function GetInfo(Index: Integer; out Info: TTD32Info; out Base: Cardinal): Boolean; virtual; abstract;
-    function InfoByAddr(Addr: Cardinal; out Info: TTD32Info; out Base: Cardinal): Boolean; virtual; abstract;
-    function AddrToSymbol(Addr: Cardinal): string; virtual; abstract;   // 'Unit.Proc' when Addr is a routine start
+    function GetInfo(Index: Integer; out Info: TTD32Info; out Base: TEvAddr): Boolean; virtual; abstract;
+    function InfoByAddr(Addr: TEvAddr; out Info: TTD32Info; out Base: TEvAddr): Boolean; virtual; abstract;
+    function AddrToSymbol(Addr: TEvAddr): string; virtual; abstract;   // 'Unit.Proc' when Addr is a routine start
     { Calling code of the program (function calls, properties read by a method). CallScratch:
       memory of the thread for arguments and results ( bytes, 0: no calls); CallCode runs
-      Addr with up to three register arguments (EAX, EDX, ECX) and the stack arguments (pushed in
-      their order) and gives EAX, EDX and ST(0) back; FindCode: the code of Routine of class
-      ClassName among the packages' exports (Routine may be an export's own name). The defaults: none. }
-    function CallScratch: Cardinal; virtual;
-    function CallCode(Addr: Cardinal; const Regs, Stack: array of Cardinal; out EAX, EDX: Cardinal;
+      Addr with up to three register arguments (EAX, EDX, ECX; a 64-bit program's RCX, RDX, R8, R9) and the stack
+      arguments (pushed in their order; a 64-bit program's after its register ones, the first first) and gives EAX,
+      EDX (RAX's halves) and ST(0) (XMM0) back; XmmMask: the register arguments of a 64-bit program that are
+      floating-point - bit i: Regs[i] goes to XMMi (its bits) instead of the general register; FindCode: the code of
+      Routine of class ClassName among the packages' exports (Routine may be an export's own name). The defaults:
+      none. }
+    function CallScratch: TEvAddr; virtual;
+    function CallCode(Addr: TEvAddr; const Regs, Stack: array of Int64; XmmMask: Integer; out EAX, EDX: Cardinal;
       out ST0: Extended; out Error: string): Boolean; virtual;
-    function FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal; virtual;
+    function FindCode(const ClassName, Routine: string; out ExportName: string): TEvAddr; virtual;
     { the file the program's handle Handle is open on: its path, its size and the handle's position;
       False when it is no handle of a file on a disk. The default: none }
     function HandleFile(Handle: Cardinal; out Path: string; out Size, Position: Int64): Boolean; virtual;
@@ -90,7 +104,7 @@ type
   EDbgEval = class(Exception);
 
   { reads debuggee memory: TDbgEvalHost.ReadMem, or the debugger's own reader }
-  TDbgReadMem = function(Addr: Cardinal; var Buf; Size: Integer): Boolean of object;
+  TDbgReadMem = function(Addr: TEvAddr; var Buf; Size: Integer): Boolean of object;
 
   { evCall: a routine or method not yet called - Addr its code, TypeIdx its procedure type (0:
     unknown, then ModIdx the type of its result), I the object (Reg = 1: a method), S its name }
@@ -100,9 +114,9 @@ type
   TEvValue = record
     Kind: TEvKind;
     Info: TTD32Info;         // owner of TypeIdx (nil: primitive index only)
-    Base: Cardinal;          // load address of the module Info belongs to
+    Base: TEvAddr;           // load address of the module Info belongs to
     TypeIdx: Cardinal;       // TD32 type index, 0 = untyped constant
-    Addr: Cardinal;          // evMem
+    Addr: TEvAddr;           // evMem
     Reg: Integer;            // evReg: CodeView register number
     CK: TEvConst;            // evConst
     I: Int64;
@@ -119,12 +133,22 @@ type
   TEvList = record
     View: Integer;
     Info: TTD32Info;
-    Base, Addr, ElemType: Cardinal;
+    Base, Addr: TEvAddr;
+    ElemType: Cardinal;
     ElemSize: Integer;
     Obj: TEvValue;
   end;
 
   TTokKind = (ttEOF, ttIdent, ttInt, ttFloat, ttStr, ttSym);
+
+  { a parameter of a 64-bit program's routine that dcc64 gave no symbol (one the routine does not use): its name from
+    the routine's declaration in the source, its type from the routine's type, its place among the routine's
+    arguments (Self and a hidden result counted; -1: unknown) }
+  TEvLostParam = record
+    Name: string;
+    TypeIdx: Cardinal;
+    Slot: Integer;
+  end;
 
   { a variant array (not by reference): its elements' type (varInteger ...), their memory, the size of one, its
     dimensions - per dimension, the first first, its first index and number of indices -, and the indices a
@@ -132,7 +156,7 @@ type
     V[1] of a variant array V of two dimensions or more) }
   TEvVarArray = record
     VT: Word;
-    Data: Cardinal;
+    Data: TEvAddr;
     ElemSize, Dims: Integer;
     Low, Count: array[0..31] of Integer;
     Fixed: array of Integer;
@@ -172,18 +196,22 @@ type
     FInView: Boolean;             // ViewValue: "_" is FViewObj, the object an entry of ObjViews shows
     FViewObj: TEvValue;
     FTopClass: Cardinal;         // SearchClass: the class the search began with (virtual methods)
-    FScratch, FScratchUsed: Cardinal;   // the memory of the calls of this evaluation
+    FScratch, FScratchUsed: TEvAddr;    // the memory of the calls of this evaluation
     FFrameInfo: TTD32Info;
-    FFrameBase: Cardinal;
+    FFrameBase: TEvAddr;
+    FPtr: Integer;                // the program's pointer size: 4, 8 (a 64-bit program)
+    FVmtSelf: Integer;            // a 64-bit program's vmtSelfPtr (found in its first VMT read), 0 not yet
     FFrameProc: Integer;
     FFrameModule: Integer;
     FFrameSyms: TTDSymbolArray;
     FDynName: string;
     FDynInfo: TTD32Info;
     FDynIdx: Cardinal;
+    FLostReady: Boolean;          // FLost found for the frame
+    FLost: array of TEvLostParam;
     procedure Err(const Msg: string);
-    procedure ErrMem(Addr: Cardinal);
-    procedure ReadOrErr(Addr: Cardinal; var Buf; Size: Integer);
+    procedure ErrMem(Addr: TEvAddr);
+    procedure ReadOrErr(Addr: TEvAddr; var Buf; Size: Integer);
     procedure InitFrame;
     { lexer }
     procedure NextTok;
@@ -197,44 +225,65 @@ type
     function TypeNameOf(const V: TEvValue): string;
     function OrdWidth(const V: TEvValue; X: Int64; out Signed: Boolean): Integer;
     { memory helpers }
-    function RdDWord(Addr: Cardinal; out V: Cardinal): Boolean;
+    function RdDWord(Addr: TEvAddr; out V: Cardinal): Boolean;
+    { a pointer of the program (4 or 8 bytes) at Addr }
+    function RdPtr(Addr: TEvAddr; out V: TEvAddr): Boolean;
+    { the offset of the class name's pointer (Parent: the parent's) in the VMT at VMT }
+    function VmtOffset(VMT: TEvAddr; Parent: Boolean): Integer;
     procedure LoadRaw(const V: TEvValue; var Buf; Size: Integer);
     function LoadInt(const V: TEvValue): Int64;
     function LoadFloat(const V: TEvValue): Extended;
-    function LoadPtr(const V: TEvValue): Cardinal;
+    function LoadPtr(const V: TEvValue): TEvAddr;
     function IsFloatValue(const V: TEvValue): Boolean;
     function IsStringValue(const V: TEvValue): Boolean;
     function IsOrdinalValue(const V: TEvValue): Boolean;
     function LoadStr(const V: TEvValue): string;
-    function LenAt(P: Cardinal): Cardinal;
-    function ReadCStr(P: Cardinal; MaxLen: Integer; out Truncated: Boolean): string;
-    function ReadWStr(P: Cardinal; CharCount: Integer; ZeroTerm: Boolean; out Truncated: Boolean): string;
-    function ReadLStr(P: Cardinal; MaxLen: Integer; out S: string; out Truncated: Boolean): Boolean;
-    function ReadWideStr(P: Cardinal; out Truncated: Boolean): string;
+    function LenAt(P: TEvAddr): Cardinal;
+    function ReadCStr(P: TEvAddr; MaxLen: Integer; out Truncated: Boolean): string;
+    function ReadWStr(P: TEvAddr; CharCount: Integer; ZeroTerm: Boolean; out Truncated: Boolean): string;
+    function ReadLStr(P: TEvAddr; MaxLen: Integer; out S: string; out Truncated: Boolean): Boolean;
+    function ReadWideStr(P: TEvAddr; out Truncated: Boolean): string;
+    { a 64-bit program's string (UnicodeString): UTF-16, its length in characters before it }
+    function ReadUStr(P: TEvAddr; out Truncated: Boolean): string;
+    { the length of the dynamic array at P (0: nil): 4 bytes before it, a 64-bit program's 8 }
+    function DynLen(P: TEvAddr): Int64;
     function LoadShortStr(const V: TEvValue): string;
     { value constructors }
-    function MemValue(Info: TTD32Info; Base, Addr, TypeIdx: Cardinal): TEvValue;
+    function MemValue(Info: TTD32Info; Base, Addr: TEvAddr; TypeIdx: Cardinal): TEvValue;
     function IntConst(I: Int64): TEvValue;
     function FloatConst(F: Extended): TEvValue;
     function BoolConst(B: Boolean): TEvValue;
     function StrConst(const S: string): TEvValue;
     function AutoDeref(const V: TEvValue): TEvValue;
-    function SymValue(Info: TTD32Info; Base: Cardinal; const Sym: TTDSymbol; EBP, EIP: Cardinal;
+    { a 64-bit program's register variable: dcc64's number of it (by the register's low three bits, in its own
+      order) as CodeView's AMD64 number - of the register, or of its twin R8 ... R15 that has the same number, by
+      which of the two the code of its live range From .. From + Len (RVAs) uses }
+    function Dcc64Register(const Nm: string; Info: TTD32Info; Base: TEvAddr; Reg: Integer; From, Len: Cardinal;
+      Size: Integer): Integer;
+    function SymValue(Info: TTD32Info; Base: TEvAddr; const Sym: TTDSymbol; EBP, EIP: TEvAddr;
       Top: Boolean): TEvValue;
     { symbol lookup }
     function PickLocal(const Name: string; const Syms: TTDSymbolArray; out Index: Integer): Boolean;
     function LookupLocal(const Name: string; out V: TEvValue): Boolean;
+    { a 64-bit program's parameters without a symbol (FLost), found once for the frame }
+    procedure FindLostParams;
+    { the value of the lost parameter P: in its register while the routine has not called or changed it since it
+      began (the top frame), a fifth one and later in its caller's stack slot }
+    function LostParamValue(const P: TEvLostParam): TEvValue;
+    { a routine's result of the type RetType is passed as a hidden parameter: a string, a record that is not 1, 2 or
+      4 bytes long (a 64-bit program's 8 too) and other managed results }
+    function HiddenResultOf(Info: TTD32Info; RetType: Cardinal): Boolean;
     function LookupWith(const Name: string; Heuristic: Boolean; out V: TEvValue): Boolean;
     function LookupSelf(const Name: string; out V: TEvValue): Boolean;
     function LookupParents(const Name: string; out V: TEvValue): Boolean;
-    function LookupGlobal(const Name: string; OnlyInfo: TTD32Info; OnlyBase: Cardinal; OnlyModule: Integer;
+    function LookupGlobal(const Name: string; OnlyInfo: TTD32Info; OnlyBase: TEvAddr; OnlyModule: Integer;
       out V: TEvValue): Boolean;
     function LookupType(const Name: string; out V: TEvValue): Boolean;
     function LookupUnit(const Name: string; out V: TEvValue): Boolean;
     function LookupRegister(const Name: string; out V: TEvValue): Boolean;
     function ResolveIdent(const Name: string): TEvValue;
-    function DynamicClass(Info: TTD32Info; Obj: Cardinal; out ClassIdx: Cardinal): Boolean;
-    function SearchClass(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal; const Name: string;
+    function DynamicClass(Info: TTD32Info; Obj: TEvAddr; out ClassIdx: Cardinal): Boolean;
+    function SearchClass(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr; const Name: string;
       out R: TEvValue; Depth: Integer): Boolean;
     function FindMember(const V: TEvValue; const Name: string; out R: TEvValue): Boolean;
     { operations }
@@ -251,9 +300,11 @@ type
       out ExportName: string; Virt: Boolean = True): Boolean;
     function IsVirtual(Info: TTD32Info; ClassIdx: Cardinal; const Method: string): Boolean;
     function LookupRoutine(const Name: string; out V: TEvValue): Boolean;
-    function ScratchAlloc(Size: Integer): Cardinal;
+    function ScratchAlloc(Size: Integer): TEvAddr;
     function CallValue(const C: TEvValue; const Args: array of TEvValue): TEvValue;
-    function GetterCall(Info: TTD32Info; Base, ClassIdx, Obj: Cardinal; const Getter: string;
+    { C is a class method: its own Self is a class reference in the debug information (dcc32's and dcc64's) }
+    function IsClassMethod(const C: TEvValue): Boolean;
+    function GetterCall(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Obj: TEvAddr; const Getter: string;
       PropType, DeclClass: Cardinal): TEvValue;
     { parser }
     function ParseExpr: TEvValue;
@@ -273,35 +324,35 @@ type
     function ViewValue(const Obj: TEvValue; const Expr: string): TEvValue;
     function ViewExprText(const Expr, ObjExpr: string): string;
     function CastTo(const TypeName: string; const V: TEvValue): TEvValue;
-    function ClassNames(Obj: Cardinal): string;
+    function ClassNames(Obj: TEvAddr): string;
     function ObjView(const V: TEvValue; From: Integer; out Count: Integer; Swatches: Boolean = False): Integer;
     function ObjListItem(const V: TEvValue; View, Index: Integer): TEvValue;
     function RenderView(const V: TEvValue; View, Count, Depth: Integer; out S: string): Boolean;
     function RenderTemplate(const V: TEvValue; const T: string; View, Count, Depth: Integer): string;
     function ObjectText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
     procedure ObjectRows(const V: TEvValue; const Expr: string; Rows: TVarRows);
-    function BitsText(P: Cardinal; Count: Integer): string;
-    function BytesText(Addr: Cardinal; Count: Integer): string;
+    function BitsText(P: TEvAddr; Count: Integer): string;
+    function BytesText(Addr: TEvAddr; Count: Integer): string;
     function IsByteType(Info: TTD32Info; TypeIdx: Cardinal): Boolean;
-    function VariantArray(Addr: Cardinal; const Slice: string; out A: TEvVarArray): Boolean;
+    function VariantArray(Addr: TEvAddr; const Slice: string; out A: TEvVarArray): Boolean;
     function VariantElem(const V: TEvValue; const A: TEvVarArray; Index: Int64): TEvValue;
     function VariantElemType(VT: Word): Cardinal;
     function RecordText(const V: TEvValue; const T: TTDTypeInfo; out S: string): Boolean;
-    function IntfObject(Intf: Cardinal): Cardinal;
+    function IntfObject(Intf: TEvAddr): TEvAddr;
     function AsClass(const V, T: TEvValue): TEvValue;
-    function ObjectName(Obj: Cardinal): string;
+    function ObjectName(Obj: TEvAddr): string;
     function ListItem(const L: TEvList; Index: Integer): TEvValue;
     function ListText(const L: TEvList; Count, Depth: Integer): string;
     procedure SetVisual(var R: TDbgVar; const V: TEvValue);
     function FormatSet(const V: TEvValue; const T: TTDTypeInfo): string;
     function VariantArrayText(const A: TEvVarArray): string;
-    function FormatVariant(Addr: Cardinal): string;
+    function FormatVariant(Addr: TEvAddr): string;
     function FormatOrdinal(Info: TTD32Info; TypeIdx: Cardinal; Value: Int64): string;
     function FormatValue(const V: TEvValue; Depth: Integer): string;
     function HasChildren(const V: TEvValue): Boolean;
-    procedure CollectFields(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal; const ParentExpr: string;
+    procedure CollectFields(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr; const ParentExpr: string;
       Rows: TVarRows; Depth: Integer);
-    procedure CollectMembers(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal; const ParentExpr: string;
+    procedure CollectMembers(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr; const ParentExpr: string;
       Dynamic: Boolean; Methods, Props: TVarRows; Depth: Integer);
     function Inspected(const Expr: string; out Val: TEvValue; out T: TTDTypeInfo): Boolean;
     function SeenThrough(var Val: TEvValue; out T: TTDTypeInfo): Boolean;
@@ -337,17 +388,25 @@ type
     function Modify(const Expr, NewValue: string; out Error: string): Boolean;
     function EvalBoolean(const Expr: string; out Value: Boolean; out Error: string): Boolean;
     { helpers shared with the engine }
-    function ReadClassName(Obj: Cardinal): string;
-    function ReadVMTClassName(VMT: Cardinal): string;
-    function ReadAnsiString(P: Cardinal; MaxLen: Integer): string;   // '' when it cannot be read
-    function InheritsFromName(Obj: Cardinal; const AClassName: string): Boolean;
+    function ReadClassName(Obj: TEvAddr): string;
+    function ReadVMTClassName(VMT: TEvAddr): string;
+    function ReadAnsiString(P: TEvAddr; MaxLen: Integer): string;   // '' when it cannot be read
+    function InheritsFromName(Obj: TEvAddr; const AClassName: string): Boolean;
   end;
 
 { The #0-terminated string at P, at most MaxLen characters; Truncated: no #0 within them, or the
   memory ends before one. Reads up to the end of each page, so that a string that ends just
   before an unreadable page is still read. False when nothing at P can be read. }
-function ReadCString(Read: TDbgReadMem; P: Cardinal; MaxLen: Integer; out S: string;
+function ReadCString(Read: TDbgReadMem; P: TEvAddr; MaxLen: Integer; out S: string;
   out Truncated: Boolean): Boolean;
+
+{ the class name a VMT's name entry points at (a short string of letters, digits and underscores); '' when NamePtr
+  holds none }
+function ReadClassNameAt(Read: TDbgReadMem; NamePtr: TEvAddr): string;
+
+{ a 64-bit program's VMT at VMT: the offset of its vmtSelfPtr - a slot below it that holds its own address and whose
+  class name entry, 64 bytes above it, names a class (another slot holds the address too); 0: none found }
+function VmtSelfOffset64(Read: TDbgReadMem; VMT: TEvAddr): Integer;
 
 { UTF-16 text of the debuggee in the code page the IDE's ANSI windows show (UTF-8: D6 Studio runs
   in UTF-8 mode; Delphi 7 would convert with the user locale's code page). }
@@ -406,15 +465,18 @@ function DbgWindowText(Wnd: Cardinal): string;
 implementation
 
 uses
-  Graphics, SdEncoding;
+  Graphics, SdEncoding, SdDbgDisasm;
 
 const
   MAX_STR_DISPLAY = 1024;
   MAX_ARRAY_DISPLAY = 32;
   MAX_CHILDREN = 1000;
   MAX_FORMAT_DEPTH = 3;
+  { the class's name and its parent in its VMT: Delphi 7's offsets, a 64-bit program's (RAD Studio's) }
   vmtClassName = -44;
   vmtParent = -36;
+  vmtClassName64 = -112;
+  vmtParent64 = -96;
 
   T_PVOID = $0403;
   T_PPASCHAR = $0461;
@@ -422,12 +484,28 @@ const
 
 { ---------------------------------------------------------------- TDbgEvalHost }
 
-function TDbgEvalHost.CallScratch: Cardinal;
+function TDbgEvalHost.PtrSize: Integer;
+begin
+  Result := 4;
+end;
+
+function TDbgEvalHost.FrameRetLoc: TEvAddr;
 begin
   Result := 0;
 end;
 
-function TDbgEvalHost.CallCode(Addr: Cardinal; const Regs, Stack: array of Cardinal; out EAX, EDX: Cardinal;
+function TDbgEvalHost.SourceText(Addr: TEvAddr; out Line: Integer): string;
+begin
+  Line := 0;
+  Result := '';
+end;
+
+function TDbgEvalHost.CallScratch: TEvAddr;
+begin
+  Result := 0;
+end;
+
+function TDbgEvalHost.CallCode(Addr: TEvAddr; const Regs, Stack: array of Int64; XmmMask: Integer; out EAX, EDX: Cardinal;
   out ST0: Extended; out Error: string): Boolean;
 begin
   EAX := 0;
@@ -437,7 +515,7 @@ begin
   Result := False;
 end;
 
-function TDbgEvalHost.FindCode(const ClassName, Routine: string; out ExportName: string): Cardinal;
+function TDbgEvalHost.FindCode(const ClassName, Routine: string; out ExportName: string): TEvAddr;
 begin
   ExportName := '';
   Result := 0;
@@ -470,7 +548,7 @@ end;
 
 { a block a read - at most what MaxLen still allows and the #0 after it, never beyond the page -,
   its characters up to the #0 appended in one piece }
-function ReadCString(Read: TDbgReadMem; P: Cardinal; MaxLen: Integer; out S: string;
+function ReadCString(Read: TDbgReadMem; P: TEvAddr; MaxLen: Integer; out S: string;
   out Truncated: Boolean): Boolean;
 var
   Buf: array[0..1023] of Char;
@@ -502,6 +580,42 @@ begin
   end;
   Truncated := not Done or (Length(S) > MaxLen);
   if Length(S) > MaxLen then SetLength(S, MaxLen);
+end;
+
+function ReadClassNameAt(Read: TDbgReadMem; NamePtr: TEvAddr): string;
+var
+  S: ShortString;
+  I: Integer;
+begin
+  Result := '';
+  if NamePtr < $10000 then Exit;
+  S[0] := #0;
+  if not Read(NamePtr, S[0], 1) or (S[0] = #0) or (Ord(S[0]) > 100) then Exit;
+  if not Read(NamePtr + 1, S[1], Ord(S[0])) then Exit;
+  for I := 1 to Length(S) do
+    if not (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit;
+  Result := S;
+end;
+
+function VmtSelfOffset64(Read: TDbgReadMem; VMT: TEvAddr): Integer;
+var
+  Ofs: Integer;
+  P, NamePtr: TEvAddr;
+begin
+  Result := 0;
+  Ofs := -176;
+  while Ofs >= -320 do
+  begin
+    P := 0;
+    NamePtr := 0;
+    if Read(VMT + Ofs, P, 8) and (P = VMT) and Read(VMT + Ofs + 64, NamePtr, 8) and
+      (ReadClassNameAt(Read, NamePtr) <> '') then
+    begin
+      Result := Ofs;
+      Exit;
+    end;
+    Dec(Ofs, 8);
+  end;
 end;
 
 { ---------------------------------------------------------------- TVarRows }
@@ -1185,6 +1299,7 @@ constructor TDbgEvaluator.Create(AHost: TDbgEvalHost);
 begin
   inherited Create;
   FHost := AHost;
+  FPtr := AHost.PtrSize;
 end;
 
 destructor TDbgEvaluator.Destroy;
@@ -1199,20 +1314,20 @@ begin
 end;
 
 { the program's memory at Addr cannot be read }
-procedure TDbgEvaluator.ErrMem(Addr: Cardinal);
+procedure TDbgEvaluator.ErrMem(Addr: TEvAddr);
 begin
   Err(Format('Cannot read memory at $%.8x', [Addr]));
 end;
 
 { Size bytes of the program's memory at Addr into Buf, else ErrMem }
-procedure TDbgEvaluator.ReadOrErr(Addr: Cardinal; var Buf; Size: Integer);
+procedure TDbgEvaluator.ReadOrErr(Addr: TEvAddr; var Buf; Size: Integer);
 begin
   if not FHost.ReadMem(Addr, Buf, Size) then ErrMem(Addr);
 end;
 
 procedure TDbgEvaluator.InitFrame;
 var
-  EIP: Cardinal;
+  EIP: TEvAddr;
 begin
   FFrameReady := True;
   FFrameInfo := nil;
@@ -1220,6 +1335,8 @@ begin
   FFrameProc := -1;
   FFrameModule := -1;
   FFrameSyms := nil;
+  FLostReady := False;
+  FLost := nil;
   EIP := FHost.FrameEIP;
   if FHost.InfoByAddr(EIP, FFrameInfo, FFrameBase) and (FFrameInfo <> nil) then
   begin
@@ -1403,7 +1520,10 @@ end;
 function TDbgEvaluator.GetT(Info: TTD32Info; Idx: Cardinal; out T: TTDTypeInfo): Boolean;
 begin
   if Idx < $1000 then
-    Result := GetPrimitiveType(Idx, T)
+  begin
+    Result := GetPrimitiveType(Idx, T);
+    if T.Kind = tkPointer then T.Size := FPtr;    // a pointer of the program's size
+  end
   else if Info <> nil then
     Result := Info.GetType(Idx, T)
   else
@@ -1475,15 +1595,39 @@ end;
 
 { memory helpers }
 
-function TDbgEvaluator.RdDWord(Addr: Cardinal; out V: Cardinal): Boolean;
+function TDbgEvaluator.RdDWord(Addr: TEvAddr; out V: Cardinal): Boolean;
 begin
   V := 0;
   Result := FHost.ReadMem(Addr, V, 4);
 end;
 
+function TDbgEvaluator.RdPtr(Addr: TEvAddr; out V: TEvAddr): Boolean;
+begin
+  V := 0;
+  Result := FHost.ReadMem(Addr, V, FPtr);
+end;
+
+{ Delphi 7's fixed offsets; a 64-bit program's RTL moves them with its version: its vmtSelfPtr found below the VMT
+  (VmtSelfOffset64), the class name 64 bytes above it, the parent 80 }
+function TDbgEvaluator.VmtOffset(VMT: TEvAddr; Parent: Boolean): Integer;
+begin
+  if FPtr = 4 then
+  begin
+    if Parent then Result := vmtParent else Result := vmtClassName;
+    Exit;
+  end;
+  if FVmtSelf = 0 then FVmtSelf := VmtSelfOffset64(FHost.ReadMem, VMT);
+  if FVmtSelf = 0 then
+  begin
+    if Parent then Result := vmtParent64 else Result := vmtClassName64;
+  end
+  else if Parent then Result := FVmtSelf + 80
+  else Result := FVmtSelf + 64;
+end;
+
 procedure TDbgEvaluator.LoadRaw(const V: TEvValue; var Buf; Size: Integer);
 var
-  R: Cardinal;
+  R: Int64;
   Tmp: Int64;
 begin
   case V.Kind of
@@ -1493,7 +1637,7 @@ begin
       begin
         if not FHost.GetReg(V.Reg, R) then Err('Register value is not available');
         FillChar(Buf, Size, 0);
-        if Size > 4 then Move(R, Buf, 4) else Move(R, Buf, Size);
+        if Size > 8 then Move(R, Buf, 8) else Move(R, Buf, Size);
       end;
     evConst:
       begin
@@ -1531,8 +1675,8 @@ begin
   case T.Kind of
     tkInteger, tkBoolean, tkChar, tkWideChar, tkEnum: ;
     tkPointer, tkClassRef, tkObject, tkInterface, tkProcedure, tkDynArray, tkAnsiString, tkWideString,
-    tkOpenArray:
-      Size := 4;
+    tkOpenArray, tkUnicodeString:
+      Size := FPtr;
   else
     Err('Ordinal value expected');
   end;
@@ -1547,9 +1691,10 @@ begin
   end;
 end;
 
-function TDbgEvaluator.LoadPtr(const V: TEvValue): Cardinal;
+function TDbgEvaluator.LoadPtr(const V: TEvValue): TEvAddr;
 begin
-  Result := Cardinal(LoadInt(V) and $FFFFFFFF);
+  Result := LoadInt(V);
+  if FPtr = 4 then Result := Result and $FFFFFFFF;
 end;
 
 function TDbgEvaluator.IsFloatValue(const V: TEvValue): Boolean;
@@ -1619,25 +1764,25 @@ begin
   end;
   if not TypeOf(V, T) then Exit;
   case T.Kind of
-    tkAnsiString, tkWideString, tkShortString, tkChar, tkWideChar: Result := True;
+    tkAnsiString, tkWideString, tkUnicodeString, tkShortString, tkChar, tkWideChar: Result := True;
     tkPointer:
       Result := not T.IsRef and GetT(V.Info, T.ElemType, E) and (E.Kind in [tkChar, tkWideChar]);
   end;
 end;
 
-function TDbgEvaluator.LenAt(P: Cardinal): Cardinal;
+function TDbgEvaluator.LenAt(P: TEvAddr): Cardinal;
 begin
   // the length stored before the data of a long string or a dynamic array
   if not RdDWord(P - 4, Result) then ErrMem(P - 4);
 end;
 
-function TDbgEvaluator.ReadCStr(P: Cardinal; MaxLen: Integer; out Truncated: Boolean): string;
+function TDbgEvaluator.ReadCStr(P: TEvAddr; MaxLen: Integer; out Truncated: Boolean): string;
 begin
   // a dangling PChar is an error, not an empty string
   if not ReadCString(FHost.ReadMem, P, MaxLen, Result, Truncated) then ErrMem(P);
 end;
 
-function TDbgEvaluator.ReadWStr(P: Cardinal; CharCount: Integer; ZeroTerm: Boolean; out Truncated: Boolean): string;
+function TDbgEvaluator.ReadWStr(P: TEvAddr; CharCount: Integer; ZeroTerm: Boolean; out Truncated: Boolean): string;
 var
   W: WideString;
   Buf: array[0..127] of WideChar;
@@ -1690,7 +1835,7 @@ begin
   Result := WideToAnsi(W);
 end;
 
-function TDbgEvaluator.ReadLStr(P: Cardinal; MaxLen: Integer; out S: string; out Truncated: Boolean): Boolean;
+function TDbgEvaluator.ReadLStr(P: TEvAddr; MaxLen: Integer; out S: string; out Truncated: Boolean): Boolean;
 var
   Len: Cardinal;
 begin
@@ -1705,12 +1850,27 @@ begin
   if not Result then S := '';
 end;
 
-function TDbgEvaluator.ReadWideStr(P: Cardinal; out Truncated: Boolean): string;
+function TDbgEvaluator.ReadWideStr(P: TEvAddr; out Truncated: Boolean): string;
 begin
   Truncated := False;
   Result := '';
   // the length before the characters counts bytes
   if P <> 0 then Result := ReadWStr(P, LenAt(P) div 2, False, Truncated);
+end;
+
+function TDbgEvaluator.ReadUStr(P: TEvAddr; out Truncated: Boolean): string;
+begin
+  Truncated := False;
+  Result := '';
+  if P <> 0 then Result := ReadWStr(P, LenAt(P), False, Truncated);
+end;
+
+function TDbgEvaluator.DynLen(P: TEvAddr): Int64;
+begin
+  Result := 0;
+  if P = 0 then Exit;
+  if FPtr = 4 then Result := LenAt(P)
+  else if not FHost.ReadMem(P - 8, Result, 8) then ErrMem(P - 8);
 end;
 
 function TDbgEvaluator.LoadShortStr(const V: TEvValue): string;
@@ -1723,7 +1883,7 @@ begin
   if (B > 0) and not FHost.ReadMem(V.Addr + 1, Result[1], B) then Err('Cannot read string');
 end;
 
-function TDbgEvaluator.ReadAnsiString(P: Cardinal; MaxLen: Integer): string;
+function TDbgEvaluator.ReadAnsiString(P: TEvAddr; MaxLen: Integer): string;
 var
   Trunc: Boolean;
 begin
@@ -1733,7 +1893,7 @@ end;
 function TDbgEvaluator.LoadStr(const V: TEvValue): string;
 var
   T: TTDTypeInfo;
-  P: Cardinal;
+  P: TEvAddr;
   Trunc: Boolean;
 begin
   Result := '';
@@ -1753,6 +1913,7 @@ begin
       if not ReadLStr(LoadPtr(V), 1024 * 1024, Result, Trunc) then Err('Cannot read string');
     tkShortString: Result := LoadShortStr(V);
     tkWideString: Result := ReadWideStr(LoadPtr(V), Trunc);
+    tkUnicodeString: Result := ReadUStr(LoadPtr(V), Trunc);
     tkChar: Result := Chr(LoadInt(V) and $FF);
     tkWideChar: Result := WideToAnsi(WideChar(LoadInt(V) and $FFFF));
     tkPointer:
@@ -1771,30 +1932,21 @@ begin
   end;
 end;
 
-function TDbgEvaluator.ReadVMTClassName(VMT: Cardinal): string;
+function TDbgEvaluator.ReadVMTClassName(VMT: TEvAddr): string;
 var
-  NamePtr: Cardinal;
-  S: ShortString;
-  I: Integer;
+  NamePtr: TEvAddr;
 begin
   Result := '';
-  if (VMT < $10000) or not RdDWord(VMT + Cardinal(vmtClassName), NamePtr) then Exit;
-  if NamePtr < $10000 then Exit;
-  S[0] := #0;
-  if not FHost.ReadMem(NamePtr, S[0], 1) then Exit;
-  if (S[0] = #0) or (Ord(S[0]) > 100) then Exit;
-  if not FHost.ReadMem(NamePtr + 1, S[1], Ord(S[0])) then Exit;
-  for I := 1 to Length(S) do
-    if not (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit;
-  Result := S;
+  if (VMT >= $10000) and RdPtr(VMT + VmtOffset(VMT, False), NamePtr) then
+    Result := ReadClassNameAt(FHost.ReadMem, NamePtr);
 end;
 
-function TDbgEvaluator.ReadClassName(Obj: Cardinal): string;
+function TDbgEvaluator.ReadClassName(Obj: TEvAddr): string;
 var
-  VMT: Cardinal;
+  VMT: TEvAddr;
 begin
   Result := '';
-  if (Obj < $10000) or not RdDWord(Obj, VMT) then Exit;
+  if (Obj < $10000) or not RdPtr(Obj, VMT) then Exit;
   Result := ReadVMTClassName(VMT);
 end;
 
@@ -1804,14 +1956,14 @@ begin
   Result := Pos('|' + UpperCase(AClassName) + '|', Names) > 0;
 end;
 
-function TDbgEvaluator.InheritsFromName(Obj: Cardinal; const AClassName: string): Boolean;
+function TDbgEvaluator.InheritsFromName(Obj: TEvAddr; const AClassName: string): Boolean;
 begin
   Result := NamesHaveClass(ClassNames(Obj), AClassName);
 end;
 
 { value constructors }
 
-function TDbgEvaluator.MemValue(Info: TTD32Info; Base, Addr, TypeIdx: Cardinal): TEvValue;
+function TDbgEvaluator.MemValue(Info: TTD32Info; Base, Addr: TEvAddr; TypeIdx: Cardinal): TEvValue;
 begin
   InitValue(Result);
   Result.Kind := evMem;
@@ -1856,7 +2008,8 @@ end;
 function TDbgEvaluator.AutoDeref(const V: TEvValue): TEvValue;
 var
   T: TTDTypeInfo;
-  P, H: Cardinal;
+  P, HAt: TEvAddr;
+  H: Cardinal;
 begin
   Result := V;
   if (V.Kind in [evMem, evReg]) and TypeOf(V, T) then
@@ -1868,8 +2021,10 @@ begin
     end
     else if (T.Kind = tkOpenArray) and (V.Kind = evMem) and (T.Leaf = LF_POINTER) then
     begin
-      // open array parameter: the hidden High value sits in the next lower stack slot
-      if RdDWord(V.Addr - 4, H) and (Integer(H) >= -1) and (Integer(H) < $1000000) then
+      { open array parameter: the hidden High value sits in the next lower stack slot - a 64-bit program's in the
+        next parameter's home slot, above }
+      if FPtr = 8 then HAt := V.Addr + 8 else HAt := V.Addr - 4;
+      if RdDWord(HAt, H) and (Integer(H) >= -1) and (Integer(H) < $1000000) then
       begin
         Result.HighKnown := True;
         Result.HighValue := Integer(H);
@@ -1878,10 +2033,83 @@ begin
   end;
 end;
 
-function TDbgEvaluator.SymValue(Info: TTD32Info; Base: Cardinal; const Sym: TTDSymbol; EBP, EIP: Cardinal;
+function TDbgEvaluator.Dcc64Register(const Nm: string; Info: TTD32Info; Base: TEvAddr; Reg: Integer; From,
+  Len: Cardinal; Size: Integer): Integer;
+const
+  { dcc64's numbers 17 .. 24: the register's low three bits (EAX 0, ECX 1, EDX 2, EBX 3, ESP 4, EBP 5, ESI 6, EDI 7) }
+  LowBits: array[17..24] of Integer = (0, 2, 1, 3, 7, 6, 4, 5);
+  { a register's (machine number) CodeView AMD64 number, less CV_AMD64_RAX }
+  CVOrder: array[0..15] of Integer = (0, 2, 3, 1, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15);
+var
+  M, R: Integer;
+  LowUsed, HighUsed: Boolean;
+  Code: array of Byte;
+  P, N, I, J: Integer;
+  S: string;
+  VL, VH, Mask: Int64;
+begin
+  if (Reg < 17) or (Reg > 24) then
+    Err(Format('"%s" is held in a register the debugger does not know', [Nm]));
+  M := LowBits[Reg];
+  { RSP and RBP hold no variable: R12, R13 }
+  if M in [4, 5] then
+  begin
+    Result := CV_AMD64_RAX + CVOrder[M + 8];
+    Exit;
+  end;
+  LowUsed := False;
+  HighUsed := False;
+  if Len > 0 then
+  begin
+    if Len > 4096 then Len := 4096;
+    SetLength(Code, Len + 16);
+    if FHost.ReadMem(Base + From, Code[0], Len) then
+    begin
+      P := 0;
+      while P < Integer(Len) do
+      begin
+        N := DisasmInstr64(@Code[P], Integer(Len) - P + 15, Base + From + P, S);
+        if N <= 0 then Break;
+        { the registers its words name }
+        I := 1;
+        while I <= Length(S) do
+        begin
+          while (I <= Length(S)) and not (S[I] in ['a'..'z', '0'..'9']) do Inc(I);
+          J := I;
+          while (J <= Length(S)) and (S[J] in ['a'..'z', '0'..'9']) do Inc(J);
+          if J > I then
+          begin
+            R := RegisterOfName(Copy(S, I, J - I));
+            if R = M then LowUsed := True
+            else if R = M + 8 then HighUsed := True;
+          end;
+          I := J;
+        end;
+        Inc(P, N);
+      end;
+    end;
+  end;
+  if HighUsed and not LowUsed then
+    Result := CV_AMD64_RAX + CVOrder[M + 8]
+  else if LowUsed and HighUsed then
+  begin
+    { both are used where it lives: the debug information does not tell which one holds it }
+    if (Size > 0) and (Size < 8) then Mask := (Int64(1) shl (Size * 8)) - 1 else Mask := -1;
+    if not FHost.GetReg(CV_AMD64_RAX + CVOrder[M], VL) then VL := 0;
+    if not FHost.GetReg(CV_AMD64_RAX + CVOrder[M + 8], VH) then VH := 0;
+    Err(Format('"%s" is held in %s or %s, which the debug information does not tell apart: %d or %d',
+      [Nm, UpperCase(Register64Name(M)), UpperCase(Register64Name(M + 8)), VL and Mask, VH and Mask]));
+    Result := 0;
+  end
+  else
+    Result := CV_AMD64_RAX + CVOrder[M];
+end;
+
+function TDbgEvaluator.SymValue(Info: TTD32Info; Base: TEvAddr; const Sym: TTDSymbol; EBP, EIP: TEvAddr;
   Top: Boolean): TEvValue;
 var
   I, Reg: Integer;
+  RFrom, RLen: Cardinal;
   Nm: string;
 begin
   InitValue(Result);
@@ -1893,22 +2121,27 @@ begin
     S_BPREL32:
       begin
         Result.Kind := evMem;
-        Result.Addr := EBP + Cardinal(Sym.Offset);
+        Result.Addr := EBP + Sym.Offset;
       end;
     S_REGISTER:
       begin
         if not Top then
           Err(Format('"%s" is held in a register and is not available in this stack frame', [Nm]));
         Reg := Sym.Reg;
+        RFrom := 0;
+        RLen := 0;
         if Reg = 0 then
           for I := 0 to High(Sym.Ranges) do
-            if (EIP - Base >= Sym.Ranges[I].Start) and (EIP - Base < Sym.Ranges[I].Start + Sym.Ranges[I].Len) then
+            if (EIP - Base >= Sym.Ranges[I].Start) and (EIP - Base < Int64(Sym.Ranges[I].Start) + Sym.Ranges[I].Len) then
             begin
               Reg := Sym.Ranges[I].Reg;
+              RFrom := Sym.Ranges[I].Start;
+              RLen := Sym.Ranges[I].Len;
               Break;
             end;
         if Reg = 0 then
           Err(Format('"%s" is not available here (eliminated by the optimizer)', [Nm]));
+        if FPtr = 8 then Reg := Dcc64Register(Nm, Info, Base, Reg, RFrom, RLen, SizeOfType(Info, Sym.TypeIdx));
         Result.Kind := evReg;
         Result.Reg := Reg;
       end;
@@ -2003,9 +2236,260 @@ begin
   Result := False;
   InitValue(V);
   if (FFrameInfo = nil) or (FFrameProc < 0) then Exit;
-  if not PickLocal(Name, FFrameSyms, Idx) then Exit;
+  if not PickLocal(Name, FFrameSyms, Idx) then
+  begin
+    FindLostParams;
+    for Idx := 0 to High(FLost) do
+      if SameText(FLost[Idx].Name, Name) then
+      begin
+        V := LostParamValue(FLost[Idx]);
+        Result := True;
+        Exit;
+      end;
+    Exit;
+  end;
   V := SymValue(FFrameInfo, FFrameBase, FFrameSyms[Idx], FHost.FrameEBP, FHost.FrameEIP, FHost.IsTopFrame);
   Result := True;
+end;
+
+{ the parameter names of the routine Name ('TForm1.Button1Click') declared at or above the line Line of the source
+  Text: the declaration's parameter list, comments left out (a name of each, in their order); False when it is not
+  found }
+function DeclaredParams(const Text: string; Line: Integer; const Name: string; Names: TStrings): Boolean;
+const
+  Kinds: array[0..3] of string = ('PROCEDURE ', 'FUNCTION ', 'CONSTRUCTOR ', 'DESTRUCTOR ');
+  Modifiers: array[0..3] of string = ('CONST ', 'VAR ', 'OUT ', 'CONSTREF ');
+var
+  Lines: TStringList;
+  I, K, P, Depth: Integer;
+  U, S, Decl, Group, Part: string;
+  InBrace, InParen, Found: Boolean;
+begin
+  Result := False;
+  Names.Clear;
+  Lines := TStringList.Create;
+  try
+    Lines.Text := Text;
+    if (Line < 1) or (Line > Lines.Count) then Exit;
+    { the declaration: the nearest line above that names the routine after a routine's keyword }
+    I := Line - 1;
+    Found := False;
+    while (I >= 0) and (I >= Line - 60) and not Found do
+    begin
+      U := UpperCase(Lines[I]);
+      P := Pos(UpperCase(Name), U);
+      if P > 0 then
+        for K := 0 to High(Kinds) do
+          if (Pos(Kinds[K], U) > 0) and (Pos(Kinds[K], U) < P) then Found := True;
+      if not Found then Dec(I);
+    end;
+    if not Found then Exit;
+    { its text from the name on, comments out, up to the end of the parameter list }
+    S := '';
+    for K := I to Lines.Count - 1 do
+    begin
+      S := S + ' ' + Lines[K];
+      if (Pos(')', Lines[K]) > 0) or ((K > I) and (Pos(';', Lines[K]) > 0)) or (K > I + 30) then Break;
+    end;
+    S := Copy(S, Pos(UpperCase(Name), UpperCase(S)) + Length(Name), MaxInt);
+    Decl := '';
+    InBrace := False;
+    InParen := False;
+    P := 1;
+    while P <= Length(S) do
+    begin
+      if InBrace then
+      begin
+        if S[P] = '}' then InBrace := False;
+      end
+      else if InParen then
+      begin
+        if (S[P] = '*') and (P < Length(S)) and (S[P + 1] = ')') then
+        begin
+          InParen := False;
+          Inc(P);
+        end;
+      end
+      else if S[P] = '{' then InBrace := True
+      else if (S[P] = '(') and (P < Length(S)) and (S[P + 1] = '*') then
+      begin
+        InParen := True;
+        Inc(P);
+      end
+      else
+        Decl := Decl + S[P];
+      Inc(P);
+    end;
+    Decl := TrimLeft(Decl);
+    Result := True;
+    if (Decl = '') or (Decl[1] <> '(') then Exit;     // no parameters
+    { the list's groups, ';' apart: "const A, B: T", "var C" }
+    Depth := 0;
+    Group := '';
+    for P := 2 to Length(Decl) do
+    begin
+      if Decl[P] = '(' then Inc(Depth)
+      else if Decl[P] = ')' then
+      begin
+        if Depth = 0 then Break;
+        Dec(Depth);
+      end;
+      if (Decl[P] = ';') and (Depth = 0) then
+      begin
+        Group := Group + ';';
+        Continue;
+      end;
+      Group := Group + Decl[P];
+    end;
+    while Group <> '' do
+    begin
+      K := Pos(';', Group);
+      if K = 0 then K := Length(Group) + 1;
+      Part := Trim(Copy(Group, 1, K - 1));
+      Delete(Group, 1, K);
+      K := Pos(':', Part);
+      if K > 0 then Part := Copy(Part, 1, K - 1);
+      U := UpperCase(Part);
+      for K := 0 to High(Modifiers) do
+        if Copy(U, 1, Length(Modifiers[K])) = Modifiers[K] then
+        begin
+          Delete(Part, 1, Length(Modifiers[K]));
+          Break;
+        end;
+      while Part <> '' do
+      begin
+        K := Pos(',', Part);
+        if K = 0 then K := Length(Part) + 1;
+        S := Trim(Copy(Part, 1, K - 1));
+        Delete(Part, 1, K);
+        if S <> '' then Names.Add(S);
+      end;
+    end;
+  finally
+    Lines.Free;
+  end;
+end;
+
+procedure TDbgEvaluator.FindLostParams;
+var
+  Names: TStringList;
+  PT, AT: TTDTypeInfo;
+  Args: TCardinalArray;
+  Pr: PTDProc;
+  Text: string;
+  Line, I, Slot, N: Integer;
+  Known: Boolean;
+begin
+  if FLostReady then Exit;
+  FLostReady := True;
+  FLost := nil;
+  if (FPtr <> 8) or (FFrameInfo = nil) or (FFrameProc < 0) then Exit;
+  Pr := FFrameInfo.Procs[FFrameProc];
+  if not GetT(FFrameInfo, Pr^.TypeIdx, PT) or (PT.Kind <> tkProcedure) or
+    not FFrameInfo.GetArgs(PT.ArgList, Args) or (Length(Args) = 0) then Exit;
+  Text := FHost.SourceText(FFrameBase + Pr^.Start, Line);
+  if Text = '' then Exit;
+  Names := TStringList.Create;
+  try
+    if not DeclaredParams(Text, Line, FFrameInfo.ProcShortName(FFrameProc), Names) or
+      (Names.Count <> Length(Args)) then Exit;
+    { the places: Self first (a method's), then a hidden result, then the parameters - an open array two (its
+      address, its High) }
+    Slot := 0;
+    if PT.ElemType <> 0 then Inc(Slot);
+    if (PT.RetType <> 0) and (PT.RetType <> T_VOID) and HiddenResultOf(FFrameInfo, PT.RetType) then Inc(Slot);
+    for I := 0 to Names.Count - 1 do
+    begin
+      Known := False;
+      for N := 0 to High(FFrameSyms) do
+        if FFrameInfo.NameEquals(FFrameSyms[N].NameIdx, Names[I]) then Known := True;
+      if not Known then
+      begin
+        N := Length(FLost);
+        SetLength(FLost, N + 1);
+        FLost[N].Name := Names[I];
+        FLost[N].TypeIdx := Args[I];
+        FLost[N].Slot := Slot;
+      end;
+      if GetT(FFrameInfo, Args[I], AT) and (AT.Kind = tkOpenArray) then Inc(Slot, 2) else Inc(Slot);
+    end;
+  finally
+    Names.Free;
+  end;
+end;
+
+function TDbgEvaluator.LostParamValue(const P: TEvLostParam): TEvValue;
+const
+  { the argument registers RCX, RDX, R8, R9: machine numbers, CodeView AMD64 numbers }
+  ArgReg: array[0..3] of Integer = (1, 2, 8, 9);
+  ArgCV: array[0..3] of Integer = (CV_AMD64_RAX + 2, CV_AMD64_RAX + 3, CV_AMD64_RAX + 8, CV_AMD64_RAX + 9);
+var
+  T: TTDTypeInfo;
+  Start, EIP, RetLoc: TEvAddr;
+  Code: array of Byte;
+  Pos_, N, K, R: Integer;
+  S, Mn, Dest: string;
+  Kept: Boolean;
+begin
+  InitValue(Result);
+  if (P.Slot >= 4) and (FHost.FrameRetLoc <> 0) then
+  begin
+    { the caller's stack slot: above the return address and the four registers' home slots }
+    RetLoc := FHost.FrameRetLoc;
+    Result := AutoDeref(MemValue(FFrameInfo, FFrameBase, RetLoc + 8 + 8 * P.Slot, P.TypeIdx));
+    Exit;
+  end;
+  Kept := (P.Slot >= 0) and (P.Slot < 4) and FHost.IsTopFrame and GetT(FFrameInfo, P.TypeIdx, T) and
+    not (T.Kind in [tkFloat, tkCurrency]);
+  if Kept then
+  begin
+    { the code from the routine's start to the stop: no call, nothing written into the register }
+    Start := FFrameBase + FFrameInfo.Procs[FFrameProc]^.Start;
+    EIP := FHost.FrameEIP;
+    N := Integer(EIP - Start);
+    if (N < 0) or (N > 4096) then Kept := False
+    else if N > 0 then
+    begin
+      SetLength(Code, N + 16);
+      Kept := FHost.ReadMem(Start, Code[0], N);
+      Pos_ := 0;
+      while Kept and (Pos_ < N) do
+      begin
+        K := DisasmInstr64(@Code[Pos_], N - Pos_ + 15, Start + Pos_, S);
+        if K <= 0 then Break;
+        Inc(Pos_, K);
+        Mn := Copy(S, 1, System.Pos(' ', S + ' ') - 1);
+        if (Mn = 'call') or (Mn = 'syscall') then
+        begin
+          Kept := False;
+          Break;
+        end;
+        if (Mn = 'push') or (Mn = 'cmp') or (Mn = 'test') then Continue;
+        Dest := Trim(Copy(S, Length(Mn) + 2, MaxInt));
+        R := System.Pos(',', Dest);
+        if R > 0 then Dest := Copy(Dest, 1, R - 1);
+        if RegisterOfName(Dest) = ArgReg[P.Slot] then Kept := False;
+      end;
+    end;
+  end;
+  if not Kept then
+    Err(Format('"%s" is a parameter the routine does not use: the compiler kept no copy of it, and its register ' +
+      'holds other values here', [P.Name]));
+  Result.Kind := evReg;
+  Result.Info := FFrameInfo;
+  Result.Base := FFrameBase;
+  Result.TypeIdx := P.TypeIdx;
+  Result.Reg := ArgCV[P.Slot];
+  Result := AutoDeref(Result);
+end;
+
+function TDbgEvaluator.HiddenResultOf(Info: TTD32Info; RetType: Cardinal): Boolean;
+var
+  RT: TTDTypeInfo;
+begin
+  Result := GetT(Info, RetType, RT) and ((RT.Kind in [tkAnsiString, tkWideString, tkUnicodeString, tkVariant,
+    tkInterface, tkDynArray, tkShortString, tkMethod]) or ((RT.Kind in [tkRecord, tkArray, tkSet]) and
+    not (RT.Size in [1, 2, 4]) and not ((FPtr = 8) and (RT.Size = 8))));
 end;
 
 function TDbgEvaluator.LookupWith(const Name: string; Heuristic: Boolean; out V: TEvValue): Boolean;
@@ -2022,7 +2506,7 @@ begin
   Result := False;
   InitValue(V);
   if (FFrameInfo = nil) or (FFrameProc < 0) then Exit;
-  RVA := FHost.FrameEIP - FFrameBase;
+  RVA := Cardinal(FHost.FrameEIP - FFrameBase);
   N := 0;
   for I := 0 to High(FFrameSyms) do
     if (FFrameSyms[I].Kind = S_WITH32) and (N < 32) then
@@ -2099,7 +2583,7 @@ end;
 function TDbgEvaluator.LookupParents(const Name: string; out V: TEvValue): Boolean;
 var
   P: PTDProc;
-  EBP, ParentEBP: Cardinal;
+  EBP, ParentEBP: TEvAddr;
   Syms: TTDSymbolArray;
   I, PI, Guard, Link, Idx: Integer;
   Found: Boolean;
@@ -2124,7 +2608,7 @@ begin
         Break;
       end;
     if not Found then Exit;
-    if not RdDWord(EBP + Cardinal(Link), ParentEBP) then Exit;
+    if not RdPtr(EBP + Link, ParentEBP) then Exit;
     PI := FFrameInfo.ProcByRecOfs(P^.ParentOfs);
     if PI < 0 then Exit;
     FFrameInfo.GetProcSymbols(PI, Syms);
@@ -2146,13 +2630,13 @@ begin
   end;
 end;
 
-function TDbgEvaluator.LookupGlobal(const Name: string; OnlyInfo: TTD32Info; OnlyBase: Cardinal;
+function TDbgEvaluator.LookupGlobal(const Name: string; OnlyInfo: TTD32Info; OnlyBase: TEvAddr;
   OnlyModule: Integer; out V: TEvValue): Boolean;
 var
   Sym: TTDSymbol;
   M, I: Integer;
   Info: TTD32Info;
-  Base: Cardinal;
+  Base: TEvAddr;
 begin
   Result := False;
   InitValue(V);
@@ -2184,7 +2668,10 @@ end;
 
 function TDbgEvaluator.LookupType(const Name: string; out V: TEvValue): Boolean;
 const
-  BuiltIn: array[0..24] of record N: string; T: Cardinal end = (
+  { a 64-bit program's Char is a WideChar, its NativeInt 8 bytes }
+  BuiltIn64: array[0..3] of record N: string; T: Cardinal end = (
+    (N: 'Char'; T: T_WCHAR), (N: 'PChar'; T: T_PWCHAR), (N: 'NativeInt'; T: T_INT8), (N: 'NativeUInt'; T: T_UINT8));
+  BuiltIn: array[0..33] of record N: string; T: Cardinal end = (
     (N: 'Integer'; T: T_INT4), (N: 'Longint'; T: T_INT4), (N: 'Cardinal'; T: T_UINT4),
     (N: 'LongWord'; T: T_UINT4), (N: 'DWORD'; T: T_UINT4), (N: 'Byte'; T: T_UCHAR),
     (N: 'Word'; T: T_UINT2), (N: 'Smallint'; T: T_INT2), (N: 'Shortint'; T: T_CHAR),
@@ -2193,15 +2680,31 @@ const
     (N: 'Double'; T: T_REAL64), (N: 'Real'; T: T_REAL64), (N: 'Extended'; T: T_REAL80),
     (N: 'Currency'; T: T_CURRENCY), (N: 'Pointer'; T: T_PVOID), (N: 'PChar'; T: T_PPASCHAR),
     (N: 'PAnsiChar'; T: T_PPASCHAR), (N: 'PWideChar'; T: T_PWCHAR), (N: 'Real48'; T: T_REAL48),
-    (N: 'Comp'; T: T_INT8));
+    (N: 'Comp'; T: T_INT8), (N: 'NativeInt'; T: T_INT4), (N: 'NativeUInt'; T: T_UINT4),
+    { the pointers to the simple types (a near pointer to it: mode 4 above the type), named by a unit's symbols
+      that a run-time library without them lacks }
+    (N: 'PInteger'; T: $0400 or T_INT4), (N: 'PCardinal'; T: $0400 or T_UINT4), (N: 'PWord'; T: $0400 or T_UINT2),
+    (N: 'PSmallInt'; T: $0400 or T_INT2), (N: 'PByte'; T: $0400 or T_UCHAR), (N: 'PInt64'; T: $0400 or T_INT8),
+    (N: 'PDouble'; T: $0400 or T_REAL64));
 var
   I: Integer;
   Idx: Cardinal;
   Info: TTD32Info;
-  Base: Cardinal;
+  Base: TEvAddr;
 begin
   Result := False;
   InitValue(V);
+  if FPtr = 8 then
+    for I := Low(BuiltIn64) to High(BuiltIn64) do
+      if SameText(BuiltIn64[I].N, Name) then
+      begin
+        V.Kind := evType;
+        V.Info := FFrameInfo;
+        V.Base := FFrameBase;
+        V.TypeIdx := BuiltIn64[I].T;
+        Result := True;
+        Exit;
+      end;
   for I := Low(BuiltIn) to High(BuiltIn) do
     if SameText(BuiltIn[I].N, Name) then
     begin
@@ -2231,13 +2734,27 @@ begin
       Result := True;
       Exit;
     end;
+  { a type of a unit whose symbols do not name its types (a run-time library without them): by the type table - a
+    pointer type 'PRect' as the pointer to 'TRect' (or to 'Rect') the table has }
+  if FFrameInfo = nil then Exit;
+  Result := FFrameInfo.FindNamedType(Name, Idx) or
+    ((Length(Name) > 1) and (UpCase(Name[1]) = 'P') and
+    ((FFrameInfo.FindNamedType('T' + Copy(Name, 2, MaxInt), Idx) and FFrameInfo.FindPointerTo(Idx, False, Idx)) or
+    (FFrameInfo.FindNamedType(Copy(Name, 2, MaxInt), Idx) and FFrameInfo.FindPointerTo(Idx, False, Idx))));
+  if Result then
+  begin
+    V.Kind := evType;
+    V.Info := FFrameInfo;
+    V.Base := FFrameBase;
+    V.TypeIdx := Idx;
+  end;
 end;
 
 function TDbgEvaluator.LookupUnit(const Name: string; out V: TEvValue): Boolean;
 var
   I, M: Integer;
   Info: TTD32Info;
-  Base: Cardinal;
+  Base: TEvAddr;
 begin
   Result := False;
   InitValue(V);
@@ -2261,11 +2778,34 @@ function TDbgEvaluator.LookupRegister(const Name: string; out V: TEvValue): Bool
 const
   Names: array[0..23] of string = ('AL', 'CL', 'DL', 'BL', 'AH', 'CH', 'DH', 'BH', 'AX', 'CX', 'DX', 'BX',
     'SP', 'BP', 'SI', 'DI', 'EAX', 'ECX', 'EDX', 'EBX', 'ESP', 'EBP', 'ESI', 'EDI');
+  { a 64-bit program's registers: CodeView's AMD64 numbers from CV_AMD64_RAX (328) on }
+  Names64: array[0..15] of string = ('RAX', 'RBX', 'RCX', 'RDX', 'RSI', 'RDI', 'RBP', 'RSP', 'R8', 'R9', 'R10',
+    'R11', 'R12', 'R13', 'R14', 'R15');
 var
   I: Integer;
 begin
   Result := False;
   InitValue(V);
+  if FPtr = 8 then
+  begin
+    for I := 0 to High(Names64) do
+      if SameText(Names64[I], Name) then
+      begin
+        V.Kind := evReg;
+        V.Reg := CV_AMD64_RAX + I;
+        V.TypeIdx := T_UINT8;
+        Result := True;
+        Exit;
+      end;
+    if SameText(Name, 'RIP') then
+    begin
+      V.Kind := evReg;
+      V.Reg := 33;
+      V.TypeIdx := T_UINT8;
+      Result := True;
+      Exit;
+    end;
+  end;
   for I := 0 to High(Names) do
     if SameText(Names[I], Name) then
     begin
@@ -2318,7 +2858,7 @@ begin
   Err(Format('Undeclared identifier: "%s"', [Name]));
 end;
 
-function TDbgEvaluator.DynamicClass(Info: TTD32Info; Obj: Cardinal; out ClassIdx: Cardinal): Boolean;
+function TDbgEvaluator.DynamicClass(Info: TTD32Info; Obj: TEvAddr; out ClassIdx: Cardinal): Boolean;
 var
   Nm: string;
 begin
@@ -2343,7 +2883,7 @@ begin
   end;
 end;
 
-function TDbgEvaluator.SearchClass(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal;
+function TDbgEvaluator.SearchClass(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr;
   const Name: string; out R: TEvValue; Depth: Integer): Boolean;
 var
   CT, PT: TTDTypeInfo;
@@ -2362,7 +2902,7 @@ begin
       case Fields[I].Kind of
         fdMember:
           begin
-            R := MemValue(Info, Base, Addr + Cardinal(Fields[I].Offset), Fields[I].TypeIdx);
+            R := MemValue(Info, Base, Addr + (Fields[I].Offset), Fields[I].TypeIdx);
             Result := True;
             Exit;
           end;
@@ -2398,6 +2938,7 @@ begin
             if not Info.MethodEntry(Fields[I].TypeIdx, Attr, R.TypeIdx) then R.TypeIdx := 0;
             if Attr and (MA_CONSTRUCTOR or MA_DESTRUCTOR) <> 0 then
               Err(Format('"%s" is a constructor or destructor: it is not called by the evaluator', [Name]));
+
             CodeOf(Info, FTopClass, Name, R, Exp);
             Result := True;
             Exit;
@@ -2405,7 +2946,7 @@ begin
       end;
   for I := 0 to High(Fields) do
     if Fields[I].Kind = fdBaseClass then
-      if SearchClass(Info, Base, Fields[I].TypeIdx, Addr + Cardinal(Fields[I].Offset), Name, R, Depth + 1) then
+      if SearchClass(Info, Base, Fields[I].TypeIdx, Addr + (Fields[I].Offset), Name, R, Depth + 1) then
       begin
         Result := True;
         Exit;
@@ -2415,7 +2956,8 @@ end;
 function TDbgEvaluator.FindMember(const V: TEvValue; const Name: string; out R: TEvValue): Boolean;
 var
   T, E: TTDTypeInfo;
-  P, Dyn: Cardinal;
+  P: TEvAddr;
+  Dyn: Cardinal;
 begin
   Result := False;
   InitValue(R);
@@ -2425,12 +2967,12 @@ begin
     if not Result then
     begin
       // a type declared in that unit
-      if V.Info.FindUDT(Name, V.ModIdx, P) then
+      if V.Info.FindUDT(Name, V.ModIdx, Dyn) then
       begin
         R.Kind := evType;
         R.Info := V.Info;
         R.Base := V.Base;
-        R.TypeIdx := P;
+        R.TypeIdx := Dyn;
         Result := True;
       end;
     end;
@@ -2466,7 +3008,7 @@ end;
 function TDbgEvaluator.Deref(const V: TEvValue): TEvValue;
 var
   T, E: TTDTypeInfo;
-  P: Cardinal;
+  P: TEvAddr;
 begin
   if not (V.Kind in [evMem, evReg, evConst]) or not TypeOf(V, T) then Err('Pointer value expected before "^"');
   case T.Kind of
@@ -2484,6 +3026,10 @@ begin
         if P = 0 then Err('Cannot dereference a nil reference');
         Result := MemValue(V.Info, V.Base, P, T.ElemType);
       end;
+    { a dynamic array as itself: the visualizers' "FList^[i]" reads a list whose items are a pointer to an array
+      (Delphi 7's TList, TStringList) and one whose items are a dynamic array (RAD Studio's) alike }
+    tkDynArray:
+      Result := V;
   else
     Err('Pointer value expected before "^"');
   end;
@@ -2493,7 +3039,8 @@ function TDbgEvaluator.IndexValue(const V: TEvValue; Index: Int64): TEvValue;
 var
   T: TTDTypeInfo;
   ES: Integer;
-  P, Len: Cardinal;
+  P: TEvAddr;
+  Len: Int64;
   B: Byte;
   VA: TEvVarArray;
 begin
@@ -2507,18 +3054,18 @@ begin
         if ES <= 0 then Err('Unknown array element size');
         if (Index < T.Low) or (Index > T.High) then
           Err(Format('Index %d is out of bounds (%d..%d)', [Index, T.Low, T.High]));
-        Result := MemValue(V.Info, V.Base, V.Addr + Cardinal((Index - T.Low) * ES), T.ElemType);
+        Result := MemValue(V.Info, V.Base, V.Addr + ((Index - T.Low) * ES), T.ElemType);
       end;
     tkDynArray:
       begin
         P := LoadPtr(V);
         if P = 0 then Err('The dynamic array is empty (nil)');
-        Len := LenAt(P);
+        Len := DynLen(P);
         if (Index < 0) or (Index >= Len) then
           Err(Format('Index %d is out of bounds (0..%d)', [Index, Integer(Len) - 1]));
         ES := SizeOfType(V.Info, T.ElemType);
         if ES <= 0 then Err('Unknown array element size');
-        Result := MemValue(V.Info, V.Base, P + Cardinal(Index * ES), T.ElemType);
+        Result := MemValue(V.Info, V.Base, P + (Index * ES), T.ElemType);
       end;
     tkOpenArray:
       begin
@@ -2528,7 +3075,7 @@ begin
           Err(Format('Index %d is out of bounds (0..%d)', [Index, V.HighValue]));
         ES := SizeOfType(V.Info, T.ElemType);
         if ES <= 0 then Err('Unknown array element size');
-        Result := MemValue(V.Info, V.Base, P + Cardinal(Index * ES), T.ElemType);
+        Result := MemValue(V.Info, V.Base, P + (Index * ES), T.ElemType);
       end;
     tkAnsiString:
       begin
@@ -2537,7 +3084,7 @@ begin
         if P <> 0 then Len := LenAt(P);
         if (Index < 1) or (Index > Len) then
           Err(Format('String index %d is out of bounds (1..%d)', [Index, Len]));
-        Result := MemValue(V.Info, V.Base, P + Cardinal(Index - 1), T_PASCHAR);
+        Result := MemValue(V.Info, V.Base, P + (Index - 1), T_PASCHAR);
       end;
     tkWideString:
       begin
@@ -2546,7 +3093,16 @@ begin
         if P <> 0 then Len := LenAt(P) div 2;
         if (Index < 1) or (Index > Len) then
           Err(Format('String index %d is out of bounds (1..%d)', [Index, Len]));
-        Result := MemValue(V.Info, V.Base, P + Cardinal((Index - 1) * 2), T_WCHAR);
+        Result := MemValue(V.Info, V.Base, P + ((Index - 1) * 2), T_WCHAR);
+      end;
+    tkUnicodeString:
+      begin
+        P := LoadPtr(V);
+        Len := 0;
+        if P <> 0 then Len := LenAt(P);
+        if (Index < 1) or (Index > Len) then
+          Err(Format('String index %d is out of bounds (1..%d)', [Index, Len]));
+        Result := MemValue(V.Info, V.Base, P + ((Index - 1) * 2), T_WCHAR);
       end;
     tkVariant:
       begin
@@ -2560,7 +3116,7 @@ begin
         LoadRaw(V, B, 1);
         if (Index < 0) or (Index > B) then
           Err(Format('String index %d is out of bounds (0..%d)', [Index, B]));
-        Result := MemValue(V.Info, V.Base, V.Addr + Cardinal(Index), T_PASCHAR);
+        Result := MemValue(V.Info, V.Base, V.Addr + (Index), T_PASCHAR);
       end;
     tkPointer:
       begin
@@ -2568,7 +3124,7 @@ begin
         if ES <= 0 then Err('Cannot index an untyped pointer');
         P := LoadPtr(V);
         if P = 0 then Err('Cannot index a nil pointer');
-        Result := MemValue(V.Info, V.Base, P + Cardinal(Index * ES), T.ElemType);
+        Result := MemValue(V.Info, V.Base, P + (Index * ES), T.ElemType);
       end;
   else
     Err('Array or string expected before "["');
@@ -2775,7 +3331,8 @@ function TDbgEvaluator.CallIntrinsic(const Name: string; var Handled: Boolean): 
 var
   A: TEvValue;
   T: TTDTypeInfo;
-  P, Len: Cardinal;
+  P: TEvAddr;
+  Len: Int64;
   B: Byte;
   Which: Integer;
 begin
@@ -2849,10 +3406,9 @@ begin
           tkDynArray:
             begin
               P := LoadPtr(A);
-              Len := 0;
-              if P <> 0 then Len := LenAt(P);
+              Len := DynLen(P);
               if Which = 0 then Result := IntConst(Len)
-              else if Which = 1 then Result := IntConst(Int64(Len) - 1)
+              else if Which = 1 then Result := IntConst(Len - 1)
               else Result := IntConst(0);
             end;
           tkOpenArray:
@@ -2862,7 +3418,7 @@ begin
               else if Which = 1 then Result := IntConst(A.HighValue)
               else Result := IntConst(0);
             end;
-          tkAnsiString, tkWideString:
+          tkAnsiString, tkWideString, tkUnicodeString:
             begin
               P := LoadPtr(A);
               Len := 0;
@@ -3116,7 +3672,7 @@ end;
 { the call of a property's getter Getter (its mangled name in the debug information) for the
   object Obj of class ClassIdx; an array property's getter needs its index (HighValue: the
   arguments it needs at least) }
-function TDbgEvaluator.GetterCall(Info: TTD32Info; Base, ClassIdx, Obj: Cardinal; const Getter: string;
+function TDbgEvaluator.GetterCall(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Obj: TEvAddr; const Getter: string;
   PropType, DeclClass: Cardinal): TEvValue;
 var
   PT: TTDTypeInfo;
@@ -3154,7 +3710,7 @@ function TDbgEvaluator.CodeOf(Info: TTD32Info; ClassIdx: Cardinal; const Routine
   var
     I, P: Integer;
     MI: TTD32Info;
-    MB: Cardinal;
+    MB: TEvAddr;
   begin
     for I := 0 to FHost.InfoCount - 1 do
       if FHost.GetInfo(I, MI, MB) and (MI <> nil) then
@@ -3252,7 +3808,7 @@ function TDbgEvaluator.LookupRoutine(const Name: string; out V: TEvValue): Boole
 var
   I, P: Integer;
   Info: TTD32Info;
-  Base: Cardinal;
+  Base: TEvAddr;
   Pr: PTDProc;
 begin
   Result := False;
@@ -3275,7 +3831,7 @@ begin
 end;
 
 { memory of the thread for this evaluation's calls (results, literals), zeroed }
-function TDbgEvaluator.ScratchAlloc(Size: Integer): Cardinal;
+function TDbgEvaluator.ScratchAlloc(Size: Integer): TEvAddr;
 const
   ScratchSize = $C00;
 var
@@ -3284,7 +3840,7 @@ begin
   if FScratch = 0 then FScratch := FHost.CallScratch;
   if FScratch = 0 then Err('Function calls are not possible here');
   Size := (Size + 7) and not 7;
-  if FScratchUsed + Cardinal(Size) > ScratchSize then Err('The expression calls too much');
+  if FScratchUsed + Size > ScratchSize then Err('The expression calls too much');
   Result := FScratch + FScratchUsed;
   Inc(FScratchUsed, Size);
   SetLength(Z, Size);
@@ -3295,23 +3851,30 @@ end;
 { C called with Args in Delphi's register convention: the object and the first parameters that
   fit in EAX, EDX, ECX, the others on the stack in their order; a string, a record that is not 1,
   2 or 4 bytes long and other managed results go to a variable passed as a hidden last
-  parameter, ordinal results come in EAX (Int64: EDX:EAX), floating-point ones in ST(0). The
-  result is a value in the memory of the call. }
+  parameter, ordinal results come in EAX (Int64: EDX:EAX), floating-point ones in ST(0). A 64-bit
+  program's: RCX, RDX, R8, R9, then the stack, a parameter a slot of 8 bytes (an Int64 too, a
+  record of 1, 2, 4 or 8 bytes by value), the result in RAX or XMM0. The result is a value in the
+  memory of the call. }
 function TDbgEvaluator.CallValue(const C: TEvValue; const Args: array of TEvValue): TEvValue;
 var
   PT, AT, RT: TTDTypeInfo;
   ArgTypes: TCardinalArray;
-  Regs, Stack: array of Cardinal;
-  RetType, Slot, P, EAX, EDX: Cardinal;
+  Regs, Stack: array of Int64;
+  RetType: Cardinal;
+  Slot, P: TEvAddr;
+  EAX, EDX: Cardinal;
   ST0: Extended;
   I, Size: Integer;
   HiddenResult, Void: Boolean;
   Err0: string;
   X: Int64;
+  Bits: Comp;
   S4: Single;
   D8: Double;
+  E10: array[0..2] of Cardinal;
+  XmmMask: Integer;
 
-  procedure Push(Value: Cardinal);
+  procedure Push(Value: Int64);
   var
     N: Integer;
   begin
@@ -3320,36 +3883,104 @@ var
     Stack[N] := Value;
   end;
 
-  { the next parameter: in EAX, EDX, ECX while one is free, else on the stack }
-  procedure Pass(Value: Cardinal);
+  { the next parameter: in EAX, EDX, ECX (RCX, RDX, R8, R9 - XMM0 ... XMM3 by the same place when Float) while one
+    is free, else on the stack }
+  procedure Pass(Value: Int64; Float: Boolean = False);
   var
     N: Integer;
   begin
-    if Length(Regs) < 3 then
+    if (Length(Regs) < 3) or ((FPtr = 8) and (Length(Regs) < 4)) then
     begin
       N := Length(Regs);
       SetLength(Regs, N + 1);
       Regs[N] := Value;
+      if Float then XmmMask := XmmMask or (1 shl N);
     end
     else
       Push(Value);
   end;
 
-  { a string constant as Delphi keeps a literal: reference count -1, length, characters, #0 }
-  function Literal(const Text: string): Cardinal;
+  { a floating-point argument of the type AT: a 64-bit program's in an XMM register or a stack slot (a Single's 4
+    bytes, any other's 8 - its Extended is a Double, its Currency an integer), a 32-bit program's on the stack in
+    the parameters' order (a Single's 4 bytes, a Double's or Currency's 8, an Extended's 10 in 12) }
+  procedure PassFloat(const V: TEvValue; const AT: TTDTypeInfo);
+  var
+    F: Extended;
+  begin
+    F := LoadFloat(V);
+    if AT.Kind = tkCurrency then
+    begin
+      X := Round(F * 10000);
+      if FPtr = 8 then Pass(X)
+      else
+      begin
+        Push(Cardinal(X shr 32));
+        Push(Cardinal(X and $FFFFFFFF));
+      end;
+    end
+    else if AT.FloatKind = fkSingle then
+    begin
+      S4 := F;
+      X := PCardinal(@S4)^;
+      if FPtr = 8 then Pass(X, True) else Push(X);
+    end
+    else if (FPtr = 8) or (AT.FloatKind = fkDouble) then
+    begin
+      D8 := F;
+      X := PInt64(@D8)^;
+      if FPtr = 8 then Pass(X, True)
+      else
+      begin
+        Push(Cardinal(X shr 32));
+        Push(Cardinal(X and $FFFFFFFF));
+      end;
+    end
+    else if AT.FloatKind = fkExtended then
+    begin
+      FillChar(E10, SizeOf(E10), 0);
+      PExtended(@E10)^ := F;
+      Push(E10[2]);
+      Push(E10[1]);
+      Push(E10[0]);
+    end
+    else
+      Err('Real48 arguments are not supported in calls');
+  end;
+
+  { a string constant as Delphi keeps a literal: reference count -1, length, characters, #0. A 64-bit program's
+    string (Wide: UnicodeString) has its code page and character size first, 16 bytes in all before them }
+  function Literal(const Text: string; Wide: Boolean = False): TEvAddr;
   var
     Buf: array of Byte;
-    L: Integer;
+    W: WideString;
+    L, Hdr, Bytes: Integer;
   begin
-    L := Length(Text);
-    SetLength(Buf, 9 + L);
-    PInteger(@Buf[0])^ := -1;
-    PInteger(@Buf[4])^ := L;
-    if L > 0 then Move(Text[1], Buf[8], L);
-    Buf[8 + L] := 0;
+    if FPtr = 8 then Hdr := 16 else Hdr := 8;
+    if Wide then
+    begin
+      W := ToWide(Text, CP_UTF8);
+      L := Length(W);
+      Bytes := 2 * L;
+    end
+    else
+    begin
+      L := Length(Text);
+      Bytes := L;
+    end;
+    SetLength(Buf, Hdr + Bytes + 2);
+    FillChar(Buf[0], Length(Buf), 0);
+    if FPtr = 8 then
+    begin
+      if Wide then PWord(@Buf[0])^ := 1200 else PWord(@Buf[0])^ := CP_UTF8;
+      if Wide then PWord(@Buf[2])^ := 2 else PWord(@Buf[2])^ := 1;
+    end;
+    PInteger(@Buf[Hdr - 8])^ := -1;
+    PInteger(@Buf[Hdr - 4])^ := L;
+    if Bytes > 0 then
+      if Wide then Move(W[1], Buf[Hdr], Bytes) else Move(Text[1], Buf[Hdr], Bytes);
     Result := ScratchAlloc(Length(Buf));
     if not FHost.WriteMem(Result, Buf[0], Length(Buf)) then Err('Cannot write the memory of the call');
-    Inc(Result, 8);
+    Inc(Result, Hdr);
   end;
 
 begin
@@ -3372,9 +4003,31 @@ begin
     if Length(Args) < Length(ArgTypes) then Err(Format('Not enough actual parameters for %s', [C.S]));
     if Length(Args) > Length(ArgTypes) then Err(Format('Too many actual parameters for %s', [C.S]));
   end;
+  { the result: a string, a record that is not 1, 2 or 4 bytes long (a 64-bit program's 8 too) and other managed
+    results to a variable passed as a hidden parameter - the last, a 64-bit program's the first after Self }
+  Void := (RetType = 0) or (RetType = T_VOID);
+  HiddenResult := False;
+  Size := 4;
+  if not Void then
+  begin
+    if not GetT(C.Info, RetType, RT) then Err('Unknown result type');
+    Size := SizeOfType(C.Info, RetType);
+    if Size < 4 then Size := 4;
+    HiddenResult := HiddenResultOf(C.Info, RetType);
+  end;
+  if Size > 1024 then Err('The result is too large');
+  Slot := ScratchAlloc(Size + 4);
   Regs := nil;
   Stack := nil;
-  if C.Reg = 1 then Pass(Cardinal(C.I));    // Self
+  XmmMask := 0;
+  if C.Reg = 1 then
+  begin
+    { Self: a class method's is the object's class }
+    X := C.I;
+    if (X <> 0) and IsClassMethod(C) and not RdPtr(C.I, X) then ErrMem(C.I);
+    Pass(X);
+  end;
+  if HiddenResult and (FPtr = 8) then Pass(Slot);
   for I := 0 to High(Args) do
   begin
     if I > High(ArgTypes) then
@@ -3385,7 +4038,7 @@ begin
         if Args[I].Kind = evMem then Pass(LoadPtr(Args[I])) else Pass(Literal(LoadStr(Args[I])));
       end
       else
-        Pass(Cardinal(LoadInt(Args[I]) and $FFFFFFFF));
+        Pass(LoadPtr(Args[I]));
       Continue;
     end;
     if not GetT(C.Info, ArgTypes[I], AT) then Err('Unknown parameter type');
@@ -3405,42 +4058,38 @@ begin
         Pass(P);
       end;
     end
-    else if AT.Kind = tkAnsiString then
+    else if AT.Kind in [tkAnsiString, tkUnicodeString] then
     begin
-      if Args[I].Kind = evMem then Pass(LoadPtr(Args[I])) else Pass(Literal(LoadStr(Args[I])));
+      if Args[I].Kind = evMem then Pass(LoadPtr(Args[I]))
+      else Pass(Literal(LoadStr(Args[I]), AT.Kind = tkUnicodeString));
+    end
+    else if (FPtr = 8) and (AT.Kind = tkRecord) and (AT.Size in [1, 2, 4, 8]) then
+    begin
+      if Args[I].Kind <> evMem then Err('The argument needs a variable');
+      X := 0;
+      LoadRaw(Args[I], X, AT.Size);
+      Pass(X);
     end
     else if AT.Kind in [tkFloat, tkCurrency] then
-      Err('Floating-point arguments are not supported in calls')
+      PassFloat(Args[I], AT)
     else if (AT.Kind in [tkRecord, tkArray, tkShortString, tkVariant, tkWideString]) then
     begin
       if Args[I].Kind <> evMem then Err('The argument needs a variable');
       Pass(Args[I].Addr);
     end
-    else if AT.Size = 8 then
+    else if (AT.Size = 8) and (FPtr = 4) then
     begin
       X := LoadInt(Args[I]);
       Push(Cardinal(X shr 32));
       Push(Cardinal(X and $FFFFFFFF));
     end
+    else if AT.Size = 8 then
+      Pass(LoadInt(Args[I]))
     else
       Pass(Cardinal(LoadInt(Args[I]) and $FFFFFFFF));
   end;
-  { the result }
-  Void := (RetType = 0) or (RetType = T_VOID);
-  HiddenResult := False;
-  Size := 4;
-  if not Void then
-  begin
-    if not GetT(C.Info, RetType, RT) then Err('Unknown result type');
-    Size := SizeOfType(C.Info, RetType);
-    if Size < 4 then Size := 4;
-    HiddenResult := (RT.Kind in [tkAnsiString, tkWideString, tkVariant, tkInterface, tkDynArray, tkShortString,
-      tkMethod]) or ((RT.Kind in [tkRecord, tkArray, tkSet]) and not (RT.Size in [1, 2, 4]));
-  end;
-  if Size > 1024 then Err('The result is too large');
-  Slot := ScratchAlloc(Size + 4);
-  if HiddenResult then Pass(Slot);
-  if not FHost.CallCode(C.Addr, Regs, Stack, EAX, EDX, ST0, Err0) then
+  if HiddenResult and (FPtr = 4) then Pass(Slot);
+  if not FHost.CallCode(C.Addr, Regs, Stack, XmmMask, EAX, EDX, ST0, Err0) then
     Err(Format('%s: %s', [C.S, Err0]));
   if Void then
   begin
@@ -3448,7 +4097,18 @@ begin
     Exit;
   end;
   if not HiddenResult then
-    if RT.Kind in [tkFloat, tkCurrency] then
+    if (FPtr = 8) and (RT.Kind = tkFloat) then
+    begin
+      { XMM0's low bytes, which the host gives as the integer of their bits: a Single's 4, a Double's 8 }
+      Bits := ST0;
+      FHost.WriteMem(Slot, Bits, RT.Size);
+    end
+    else if (FPtr = 8) and (RT.Kind = tkCurrency) then
+    begin
+      FHost.WriteMem(Slot, EAX, 4);                     // in RAX
+      FHost.WriteMem(Slot + 4, EDX, 4);
+    end
+    else if RT.Kind in [tkFloat, tkCurrency] then
       case RT.Size of
         4:
           begin
@@ -3472,9 +4132,32 @@ begin
     else
     begin
       FHost.WriteMem(Slot, EAX, 4);
-      if RT.Size = 8 then FHost.WriteMem(Slot + 4, EDX, 4);
+      if RT.Size >= 8 then FHost.WriteMem(Slot + 4, EDX, 4);
     end;
   Result := MemValue(C.Info, C.Base, Slot, RetType);
+end;
+
+function TDbgEvaluator.IsClassMethod(const C: TEvValue): Boolean;
+var
+  P, I: Integer;
+  RVA: Cardinal;
+  Syms: TTDSymbolArray;
+  T: TTDTypeInfo;
+  Info: TTD32Info;
+  Base: TEvAddr;
+begin
+  Result := False;
+  { the debug information of the module the code lies in (a package's export: not the object's module) }
+  if (C.Addr = 0) or not FHost.InfoByAddr(C.Addr, Info, Base) or (Info = nil) then Exit;
+  RVA := Cardinal(C.Addr - Base);
+  P := Info.ProcByAddr(RVA);
+  if (P < 0) or (Info.Procs[P]^.Start <> RVA) or not Info.GetProcSymbols(P, Syms) then Exit;
+  for I := 0 to High(Syms) do
+    if Info.NameEquals(Syms[I].NameIdx, 'Self') then
+    begin
+      Result := GetT(Info, Syms[I].TypeIdx, T) and (T.Kind = tkClassRef);
+      Exit;
+    end;
 end;
 
 function TDbgEvaluator.ParsePostfix(const AV: TEvValue): TEvValue;
@@ -3746,20 +4429,20 @@ end;
 
 { '|TSTRINGLIST|TSTRINGS|TPERSISTENT|TOBJECT|': the names of the object's class and its ancestors, read
   once for every entry the object is compared with }
-function TDbgEvaluator.ClassNames(Obj: Cardinal): string;
+function TDbgEvaluator.ClassNames(Obj: TEvAddr): string;
 var
-  VMT, P: Cardinal;
+  VMT, P: TEvAddr;
   Guard: Integer;
 begin
   Result := '|';
-  if (Obj < $10000) or not RdDWord(Obj, VMT) then Exit;
+  if (Obj < $10000) or not RdPtr(Obj, VMT) then Exit;
   Guard := 0;
   while (VMT >= $10000) and (Guard < 64) do
   begin
     Inc(Guard);
     Result := Result + UpperCase(ReadVMTClassName(VMT)) + '|';
     // vmtParent holds a pointer to a variable containing the parent class
-    if not RdDWord(VMT + Cardinal(vmtParent), P) or (P < $10000) or not RdDWord(P, VMT) then Exit;
+    if not RdPtr(VMT + VmtOffset(VMT, True), P) or (P < $10000) or not RdPtr(P, VMT) then Exit;
   end;
 end;
 
@@ -3770,7 +4453,7 @@ end;
 function TDbgEvaluator.ObjView(const V: TEvValue; From: Integer; out Count: Integer; Swatches: Boolean): Integer;
 var
   T: TTDTypeInfo;
-  P: Cardinal;
+  P: TEvAddr;
   N: Int64;
   Names: string;
   I: Integer;
@@ -3958,7 +4641,7 @@ end;
 
 { the TBits visualizer's text of the Count bits at P: the numbers of the set ones, '[1, 3, 8]' - the first
   MAX_ARRAY_DISPLAY of them }
-function TDbgEvaluator.BitsText(P: Cardinal; Count: Integer): string;
+function TDbgEvaluator.BitsText(P: TEvAddr; Count: Integer): string;
 var
   Buf: array of Byte;
   I, N, Shown: Integer;
@@ -3986,7 +4669,7 @@ end;
 
 { the byte array visualizer's text of Count bytes at Addr: the first MAX_ARRAY_DISPLAY in hexadecimal, then
   as text between bars, a byte that is no printable ASCII character as '.' - '48 65 6C 6C 6F 00 |Hello.|' }
-function TDbgEvaluator.BytesText(Addr: Cardinal; Count: Integer): string;
+function TDbgEvaluator.BytesText(Addr: TEvAddr; Count: Integer): string;
 var
   Buf: array[0..MAX_ARRAY_DISPLAY - 1] of Byte;
   I, N: Integer;
@@ -4020,13 +4703,13 @@ end;
 { the variant at Addr is a variant array (not by reference) - of its SAFEARRAY, the header (cDims and
   fFeatures, cbElements, cLocks, pvData) and per dimension, the last first, cElements and lLbound -; Slice the
   indices of the slice of it a value stands for ("1,"; '': the whole); A what it holds }
-function TDbgEvaluator.VariantArray(Addr: Cardinal; const Slice: string; out A: TEvVarArray): Boolean;
+function TDbgEvaluator.VariantArray(Addr: TEvAddr; const Slice: string; out A: TEvVarArray): Boolean;
 var
   VD: array[0..15] of Byte;
-  H: array[0..3] of Cardinal;
+  H: array[0..5] of Cardinal;
   Bounds: array[0..63] of Cardinal;
-  SA: Cardinal;
-  D, P, N: Integer;
+  SA: TEvAddr;
+  D, P, N, BoundsAt: Integer;
   S: string;
 begin
   Result := False;
@@ -4036,13 +4719,24 @@ begin
   A.VT := PWord(@VD[0])^;
   if (A.VT and $2000 = 0) or (A.VT and $4000 <> 0) then Exit;
   A.VT := A.VT and $0FFF;
-  SA := PCardinal(@VD[8])^;
+  SA := 0;
+  Move(VD[8], SA, FPtr);
   if (SA = 0) or not FHost.ReadMem(SA, H, SizeOf(H)) then Exit;
   A.Dims := H[0] and $FFFF;
   A.ElemSize := H[1];
-  A.Data := H[3];
+  { pvData after cLocks: 4 bytes at 12, a 64-bit program's 8 at 16 (the bounds after it) }
+  if FPtr = 8 then
+  begin
+    A.Data := Int64(H[4]) or (Int64(H[5]) shl 32);
+    BoundsAt := 24;
+  end
+  else
+  begin
+    A.Data := H[3];
+    BoundsAt := 16;
+  end;
   if (A.Dims < 1) or (A.Dims > 32) or (A.ElemSize <= 0) or (A.Data = 0) or
-    not FHost.ReadMem(SA + 16, Bounds, A.Dims * 8) then Exit;
+    not FHost.ReadMem(SA + BoundsAt, Bounds, A.Dims * 8) then Exit;
   for D := 0 to A.Dims - 1 do
   begin
     A.Count[D] := Bounds[(A.Dims - 1 - D) * 2];
@@ -4068,7 +4762,7 @@ end;
   Variant -; the elements lie with the first index running fastest }
 function TDbgEvaluator.VariantElem(const V: TEvValue; const A: TEvVarArray; Index: Int64): TEvValue;
 var
-  P, BStr: Cardinal;
+  P, BStr: TEvAddr;
   Trunc: Boolean;
   D, Next: Integer;
   Offset, Stride: Int64;
@@ -4090,11 +4784,11 @@ begin
     else Offset := Offset + (Index - A.Low[D]) * Stride;
     Stride := Stride * A.Count[D];
   end;
-  P := A.Data + Cardinal(Offset * A.ElemSize);
+  P := A.Data + (Offset * A.ElemSize);
   case A.VT of
     $0008:                                      // varOleStr: the element is a BSTR
       begin
-        if not RdDWord(P, BStr) then ErrMem(P);
+        if not RdPtr(P, BStr) then ErrMem(P);
         Result := StrConst(ReadWideStr(BStr, Trunc));
       end;
     $000C: Result := MemValue(V.Info, V.Base, P, V.TypeIdx);   // varVariant: a Variant
@@ -4175,28 +4869,42 @@ end;
 
 { the object behind the interface reference Intf, when a Delphi class implements the interface: the
   first method of the class's interface table is the compiler's stub "add dword ptr [esp+4], -Offset"
-  (Offset: where the interface lies in the object) before it jumps to QueryInterface; 0: none }
-function TDbgEvaluator.IntfObject(Intf: Cardinal): Cardinal;
+  (Offset: where the interface lies in the object) before it jumps to QueryInterface - a 64-bit program's
+  "add rcx, -Offset"; 0: none }
+function TDbgEvaluator.IntfObject(Intf: TEvAddr): TEvAddr;
 var
-  IMT, Code: Cardinal;
+  IMT, Code: TEvAddr;
   B: array[0..7] of Byte;
   Offset: Integer;
 begin
   Result := 0;
-  if (Intf < $10000) or not RdDWord(Intf, IMT) or not RdDWord(IMT, Code) or not FHost.ReadMem(Code, B, 8) then
+  if (Intf < $10000) or not RdPtr(Intf, IMT) or not RdPtr(IMT, Code) or not FHost.ReadMem(Code, B, 8) then
     Exit;
-  if (B[1] <> $44) or (B[2] <> $24) or (B[3] <> $04) then Exit;
-  case B[0] of
-    $83: Offset := ShortInt(B[4]);
-    $81: Offset := PInteger(@B[4])^;
+  if FPtr = 8 then
+  begin
+    if (B[0] <> $48) or (B[2] <> $C1) then Exit;
+    case B[1] of
+      $83: Offset := ShortInt(B[3]);
+      $81: Offset := PInteger(@B[3])^;
+    else
+      Exit;
+    end;
+  end
   else
-    Exit;
+  begin
+    if (B[1] <> $44) or (B[2] <> $24) or (B[3] <> $04) then Exit;
+    case B[0] of
+      $83: Offset := ShortInt(B[4]);
+      $81: Offset := PInteger(@B[4])^;
+    else
+      Exit;
+    end;
   end;
-  if ReadClassName(Cardinal(Integer(Intf) + Offset)) <> '' then Result := Cardinal(Integer(Intf) + Offset);
+  if ReadClassName(Intf + Offset) <> '' then Result := Intf + Offset;
 end;
 
 { the object Obj as an event handler's text names it: a component by its name, another by its class and address }
-function TDbgEvaluator.ObjectName(Obj: Cardinal): string;
+function TDbgEvaluator.ObjectName(Obj: TEvAddr): string;
 begin
   Result := '';
   if InheritsFromName(Obj, 'TComponent') then
@@ -4213,7 +4921,7 @@ end;
 function TDbgEvaluator.AsClass(const V, T: TEvValue): TEvValue;
 var
   TT, VT: TTDTypeInfo;
-  P, Obj: Cardinal;
+  P, Obj: TEvAddr;
 begin
   if (T.Kind <> evType) or not GetT(T.Info, T.TypeIdx, TT) or (TT.Kind <> tkObject) then
     Err('Class type expected after "as"');
@@ -4236,7 +4944,7 @@ begin
   if L.View >= 0 then
     Result := ObjListItem(L.Obj, L.View, Index)
   else
-    Result := MemValue(L.Info, L.Base, L.Addr + Cardinal(Index * L.ElemSize), L.ElemType);
+    Result := MemValue(L.Info, L.Base, L.Addr + (Index * L.ElemSize), L.ElemType);
 end;
 
 { "(a, b, ...)": the first elements of the list L of Count, shown at Depth }
@@ -4399,13 +5107,21 @@ begin
   Result := Result + ']';
 end;
 
-function TDbgEvaluator.FormatVariant(Addr: Cardinal): string;
+function TDbgEvaluator.FormatVariant(Addr: TEvAddr): string;
 var
   VD: array[0..15] of Byte;
   VT: Word;
   Trunc: Boolean;
   S: string;
   A: TEvVarArray;
+
+  { the pointer the variant holds }
+  function VPtr: TEvAddr;
+  begin
+    Result := 0;
+    Move(VD[8], Result, FPtr);
+  end;
+
 begin
   if not FHost.ReadMem(Addr, VD, 16) then
   begin
@@ -4425,7 +5141,7 @@ begin
   end;
   if (VT and $4000) <> 0 then
   begin
-    Result := Format('Variant by reference ($%.8x)', [PCardinal(@VD[8])^]);
+    Result := Format('Variant by reference ($%.8x)', [VPtr]);
     Exit;
   end;
   case VT of
@@ -4439,7 +5155,7 @@ begin
     $0007: Result := FloatText(PDouble(@VD[8])^, 15);
     $0008:
       begin
-        S := ReadWideStr(PCardinal(@VD[8])^, Trunc);
+        S := ReadWideStr(VPtr, Trunc);
         Result := QuoteTrunc(S, Trunc);
       end;
     $000B: if PWord(@VD[8])^ <> 0 then Result := 'True' else Result := 'False';
@@ -4449,12 +5165,17 @@ begin
     $0013: Result := IntToStr(PCardinal(@VD[8])^);
     $0014: Result := IntToStr(PInt64(@VD[8])^);
     $0100:
-      if ReadLStr(PCardinal(@VD[8])^, MAX_STR_DISPLAY, S, Trunc) then
+      if ReadLStr(VPtr, MAX_STR_DISPLAY, S, Trunc) then
         Result := QuoteTrunc(S, Trunc)
       else
         Result := '?';
-    $0009: Result := Format('IDispatch($%.8x)', [PCardinal(@VD[8])^]);
-    $000D: Result := Format('IUnknown($%.8x)', [PCardinal(@VD[8])^]);
+    $0102:                                     // varUString: a 64-bit program's string
+      begin
+        S := ReadUStr(VPtr, Trunc);
+        Result := QuoteTrunc(S, Trunc);
+      end;
+    $0009: Result := Format('IDispatch($%.8x)', [VPtr]);
+    $000D: Result := Format('IUnknown($%.8x)', [VPtr]);
   else
     if Shows(dvVariant) and (VT = $000A) then
       Result := Format('$%.8x', [PCardinal(@VD[8])^])
@@ -4478,14 +5199,15 @@ function TDbgEvaluator.FormatValue(const V: TEvValue; Depth: Integer): string;
 var
   T, E: TTDTypeInfo;
   X: Int64;
-  P, Len, Code, Data, Obj: Cardinal;
+  P, Code, Data, Obj: TEvAddr;
+  Len: Int64;
   S, Nm: string;
   Trunc: Boolean;
   I, N, ES: Integer;
   Fields: TTDFieldArray;
   C: Int64;
   Elem: TEvValue;
-  MP: array[0..1] of Cardinal;
+  MP: array[0..15] of Byte;
   VA: TEvVarArray;
 
   function Hex(Value: Int64; Size: Integer): string;
@@ -4497,7 +5219,7 @@ var
       Result := '$' + IntToHex(Value and ((Int64(1) shl (Size * 8)) - 1), Size * 2);
   end;
 
-  function ElemList(BaseAddr: Cardinal; Count, ElemSize: Integer; ElemType: Cardinal): string;
+  function ElemList(BaseAddr: TEvAddr; Count, ElemSize: Integer; ElemType: Cardinal): string;
   var
     L: TEvList;
   begin
@@ -4663,9 +5385,12 @@ begin
       end;
     tkMethod:
       begin
-        LoadRaw(V, MP, 8);
-        Code := MP[0];
-        Data := MP[1];
+        { Code and Data: two pointers }
+        LoadRaw(V, MP, 2 * FPtr);
+        Code := 0;
+        Data := 0;
+        Move(MP[0], Code, FPtr);
+        Move(MP[FPtr], Data, FPtr);
         if Code = 0 then
           Result := 'nil'
         else
@@ -4705,6 +5430,11 @@ begin
         S := ReadWideStr(LoadPtr(V), Trunc);
         Result := QuoteTrunc(S, Trunc);
       end;
+    tkUnicodeString:
+      begin
+        S := ReadUStr(LoadPtr(V), Trunc);
+        Result := QuoteTrunc(S, Trunc);
+      end;
     tkArray:
       begin
         if V.Kind <> evMem then Err('Cannot read array');
@@ -4725,7 +5455,7 @@ begin
           Result := '()'
         else
         begin
-          Len := LenAt(P);
+          Len := DynLen(P);
           if Depth > MAX_FORMAT_DEPTH then
           begin
             Result := '(...)';
@@ -4768,7 +5498,7 @@ begin
             begin
               if N > 0 then Result := Result + '; ';
               Inc(N);
-              Elem := MemValue(V.Info, V.Base, V.Addr + Cardinal(Fields[I].Offset), Fields[I].TypeIdx);
+              Elem := MemValue(V.Info, V.Base, V.Addr + (Fields[I].Offset), Fields[I].TypeIdx);
               // one field that cannot be shown spoils no other
               try
                 S := FormatValue(Elem, Depth + 1);
@@ -4788,7 +5518,7 @@ end;
 function TDbgEvaluator.HasChildren(const V: TEvValue): Boolean;
 var
   T, E: TTDTypeInfo;
-  P: Cardinal;
+  P: TEvAddr;
   VA: TEvVarArray;
 begin
   Result := False;
@@ -4805,7 +5535,7 @@ begin
       tkDynArray:
         begin
           P := LoadPtr(V);
-          Result := (P <> 0) and (LenAt(P) > 0);
+          Result := (P <> 0) and (DynLen(P) > 0);
         end;
       tkOpenArray: Result := V.HighKnown and (V.HighValue >= 0);
       tkPointer:
@@ -4886,7 +5616,7 @@ begin
     Result := '(' + Parent + ')' + Suffix;
 end;
 
-procedure TDbgEvaluator.CollectFields(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal;
+procedure TDbgEvaluator.CollectFields(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr;
   const ParentExpr: string; Rows: TVarRows; Depth: Integer);
 var
   CT: TTDTypeInfo;
@@ -4899,13 +5629,13 @@ begin
   // inherited fields first
   for I := 0 to High(Fields) do
     if Fields[I].Kind = fdBaseClass then
-      CollectFields(Info, Base, Fields[I].TypeIdx, Addr + Cardinal(Fields[I].Offset), ParentExpr, Rows, Depth + 1);
+      CollectFields(Info, Base, Fields[I].TypeIdx, Addr + (Fields[I].Offset), ParentExpr, Rows, Depth + 1);
   for I := 0 to High(Fields) do
     if Fields[I].Kind = fdMember then
     begin
       Nm := Info.NameStr(Fields[I].NameIdx);
       AddVar(Rows, Nm, ChildExpr(ParentExpr, '.' + Nm),
-        MemValue(Info, Base, Addr + Cardinal(Fields[I].Offset), Fields[I].TypeIdx));
+        MemValue(Info, Base, Addr + (Fields[I].Offset), Fields[I].TypeIdx));
     end;
 end;
 
@@ -4913,7 +5643,7 @@ end;
   a name once, in the place of the ancestor's and as the class itself declares it (a constructor
   with its own parameters). A property read through a field shows its value, one read by a method
   says so (the program's code is not called). }
-procedure TDbgEvaluator.CollectMembers(Info: TTD32Info; Base: Cardinal; ClassIdx, Addr: Cardinal;
+procedure TDbgEvaluator.CollectMembers(Info: TTD32Info; Base: TEvAddr; ClassIdx: Cardinal; Addr: TEvAddr;
   const ParentExpr: string; Dynamic: Boolean; Methods, Props: TVarRows; Depth: Integer);
 
   { the row of Name (a new one at the end when the ancestors have none) with these texts }
@@ -4950,7 +5680,7 @@ begin
   if not Info.GetType(ClassIdx, CT) or not Info.GetFields(CT.FieldList, Fields) then Exit;
   for I := 0 to High(Fields) do
     if Fields[I].Kind = fdBaseClass then
-      CollectMembers(Info, Base, Fields[I].TypeIdx, Addr + Cardinal(Fields[I].Offset), ParentExpr,
+      CollectMembers(Info, Base, Fields[I].TypeIdx, Addr + (Fields[I].Offset), ParentExpr,
         Dynamic, Methods, Props, Depth + 1);
   for I := 0 to High(Fields) do
   begin
@@ -5019,7 +5749,7 @@ begin
         end;
         if Dest.Kind = evReg then
         begin
-          if not FHost.SetReg(Dest.Reg, Cardinal(X and $FFFFFFFF)) then Err('Cannot write the register');
+          if not FHost.SetReg(Dest.Reg, X) then Err('Cannot write the register');
           Exit;
         end;
         if not (T.Size in [1, 2, 4, 8]) then Err('Unsupported size');
@@ -5068,7 +5798,7 @@ begin
         SS := Str;
         if not FHost.WriteMem(Dest.Addr, SS, Length(SS) + 1) then Err('Cannot write memory');
       end;
-    tkAnsiString, tkWideString, tkDynArray:
+    tkAnsiString, tkWideString, tkUnicodeString, tkDynArray:
       Err('Long strings and dynamic arrays cannot be modified (that needs memory allocation in the program)');
   else
     Err('Values of this type cannot be modified');
@@ -5164,7 +5894,7 @@ end;
   has no children or members }
 function TDbgEvaluator.SeenThrough(var Val: TEvValue; out T: TTDTypeInfo): Boolean;
 var
-  P: Cardinal;
+  P: TEvAddr;
   Guard: Integer;
 begin
   Result := False;
@@ -5184,7 +5914,9 @@ end;
 procedure TDbgEvaluator.ChildRows(const Val: TEvValue; const T: TTDTypeInfo; const Expr: string; Rows: TVarRows);
 var
   E, OT: TTDTypeInfo;
-  P, Len, Dyn: Cardinal;
+  P: TEvAddr;
+  Len: Int64;
+  Dyn: Cardinal;
   I, ES, N: Integer;
   VA: TEvVarArray;
   Bits: array[0..31] of Byte;
@@ -5263,7 +5995,7 @@ begin
         if N > MAX_CHILDREN then N := MAX_CHILDREN;
         for I := 0 to N - 1 do
           AddVar(Rows, Format('[%d]', [T.Low + I]), ChildExpr(Expr, Format('[%d]', [T.Low + I])),
-            MemValue(Val.Info, Val.Base, Val.Addr + Cardinal(I * ES), T.ElemType));
+            MemValue(Val.Info, Val.Base, Val.Addr + (I * ES), T.ElemType));
       end;
     tkDynArray, tkOpenArray:
       begin
@@ -5271,18 +6003,17 @@ begin
         if P <> 0 then
         begin
           if T.Kind = tkDynArray then
-            Len := LenAt(P)
+            Len := DynLen(P)
           else if Val.HighKnown then
             Len := Val.HighValue + 1
           else
             Len := 0;
           ES := SizeOfType(Val.Info, T.ElemType);
           if ES <= 0 then Err('Unknown array element size');
-          N := Len;
-          if (N > MAX_CHILDREN) or (N < 0) then N := MAX_CHILDREN;
+          if (Len > MAX_CHILDREN) or (Len < 0) then N := MAX_CHILDREN else N := Len;
           for I := 0 to N - 1 do
             AddVar(Rows, Format('[%d]', [I]), ChildExpr(Expr, Format('[%d]', [I])),
-              MemValue(Val.Info, Val.Base, P + Cardinal(I * ES), T.ElemType));
+              MemValue(Val.Info, Val.Base, P + (I * ES), T.ElemType));
         end;
       end;
     tkPointer:
@@ -5299,7 +6030,8 @@ end;
 procedure TDbgEvaluator.MemberRows(const Val: TEvValue; const T: TTDTypeInfo; const Expr: string; Dynamic: Boolean;
   MRows, PRows: TVarRows);
 var
-  ClassIdx, Addr: Cardinal;
+  ClassIdx: Cardinal;
+  Addr: TEvAddr;
 begin
   case T.Kind of
     tkRecord, tkClass:
@@ -5467,6 +6199,23 @@ begin
           N := Rows.Add(Nm);
           Rows.Vars[N] := R;
         end;
+      { a 64-bit program's parameters dcc64 gave no symbol: by their declaration }
+      FindLostParams;
+      for I := 0 to High(FLost) do
+      begin
+        if Rows.Find(FLost[I].Name) >= 0 then Continue;
+        InitDbgVar(R, FLost[I].Name);
+        try
+          R := MakeVar(FLost[I].Name, FLost[I].Name, LostParamValue(FLost[I]));
+        except
+          on E: Exception do
+          begin
+            R.Value := '<' + E.Message + '>';
+            R.TypeName := FFrameInfo.TypeName(FLost[I].TypeIdx);
+          end;
+        end;
+        Rows.Vars[Rows.Add(FLost[I].Name)] := R;
+      end;
       Rows.Finish(Vars);
       Result := True;
     except

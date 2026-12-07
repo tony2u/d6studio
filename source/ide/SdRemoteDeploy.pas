@@ -13,7 +13,8 @@ unit SdRemoteDeploy;
   program: the program (or the host application) at its remote path, the project's own DLL or package
   beside it when the program is its host, and the run-time packages and borlndmm.dll they import -
   the packages' own imports followed too -, found here where the program finds them (the folders
-  given, then Windows' system folder). Windows' own DLLs never go. A file goes only when the one
+  given - for a Win64 program RAD Studio's bin64 among them -, then, for a 32-bit program, Windows'
+  system folder). Windows' own DLLs never go. A file goes only when the one
   there differs: its size and its contents' hash (SdHash.TextHash). }
 
 interface
@@ -45,7 +46,19 @@ begin
   Result := SameText(ExtractFileExt(Name), '.bpl') or SameText(Name, 'borlndmm.dll');
 end;
 
-function FindHere(const Name: string; Dirs: TStrings): string;
+{ the image at FileName is a 64-bit one (PE32+) }
+function Is64BitImage(const FileName: string): Boolean;
+var
+  Data: string;
+  H: TPEHeaderInfo;
+begin
+  Data := ReadFileStart(FileName, 4096);
+  Result := (Data <> '') and ParsePEHeader(PChar(Data)^, Length(Data), H) and H.Is64;
+end;
+
+{ Name in the folders Dirs, then in Windows' system folder when SystemDir - this 32-bit process's, which only a
+  32-bit program's files may come from; '' nowhere }
+function FindHere(const Name: string; Dirs: TStrings; SystemDir: Boolean): string;
 var
   I: Integer;
   Sys: array[0..MAX_PATH] of Char;
@@ -55,6 +68,8 @@ begin
     Result := IncludeTrailingPathDelimiter(Dirs[I]) + Name;
     if (Dirs[I] <> '') and FileExistsU(Result) then Exit;
   end;
+  Result := '';
+  if not SystemDir then Exit;
   GetSystemDirectory(Sys, SizeOf(Sys));
   Result := IncludeTrailingPathDelimiter(Sys) + Name;
   if not FileExistsU(Result) then Result := '';
@@ -65,6 +80,7 @@ var
   Folder, F: string;
   Names, Imports: TStringList;
   I, J: Integer;
+  Win32: Boolean;
 
   procedure Add(const LocalFile, RemoteFile: string);
   begin
@@ -77,6 +93,7 @@ begin
   Local.Clear;
   Remote.Clear;
   Folder := ExtractFilePath(RemoteExe);
+  Win32 := not Is64BitImage(LocalExe);
   Names := TStringList.Create;
   Imports := TStringList.Create;
   try
@@ -91,7 +108,7 @@ begin
       for J := 0 to Imports.Count - 1 do
         if Deployable(Imports[J]) and (Names.IndexOf(Imports[J]) < 0) then
         begin
-          F := FindHere(Imports[J], Dirs);
+          F := FindHere(Imports[J], Dirs, Win32);
           if F <> '' then Add(F, Folder + Imports[J]);
         end;
       Inc(I);

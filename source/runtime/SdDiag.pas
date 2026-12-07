@@ -31,7 +31,10 @@ unit SdDiag;
     own (AddProgramSection); ModuleSymbol names an address with it.
   - A loaded module's imports: RedirectImport points its calls of a routine of another module
     elsewhere.
-  - The system: WindowsDescription, FileVersionOf, MonitorsDescription. }
+  - The system: WindowsDescription, FileVersionOf, MonitorsDescription.
+  Compiled by RAD Studio's dcc64 into a Win64 program (CPUX64) a capture keeps the frames of the exception's stack, from
+  its context unwound by the module's unwind data (UnwindFrames: RtlLookupFunctionEntry, RtlVirtualUnwind) - x64 code
+  has no frame pointers to follow -; the x86 walk, the return addresses' tests and RedirectImport are Win32's only. }
 
 interface
 
@@ -44,7 +47,8 @@ const
   StackFrameFormat = '%-18s %.8x';
   { the code of a Delphi exception (System's raise) }
   cDelphiException = $0EEDFADE;
-  MaxCaptureRaw = 3072;          // stack DWORDs kept per capture (12 KB)
+  { stack DWORDs kept per capture (12 KB); Win64: frames }
+  MaxCaptureRaw = {$IFDEF CPUX64}256{$ELSE}3072{$ENDIF};
   MaxStackCaptures = 8;
   MaxCaptureMsg = 160;           // characters of a Delphi exception's message kept
 
@@ -58,6 +62,11 @@ const
   SymMaxFiles = 1 shl (32 - SymLineBits);
 
 type
+  { an address as a number: 32-bit in D6 Studio and the Win32 programs, 64-bit when dcc64 compiles this unit for a
+    Win64 program }
+  TCodeAddr = {$IFDEF CPUX64}NativeUInt{$ELSE}Cardinal{$ENDIF};
+  PCodeAddr = ^TCodeAddr;
+
   TSymHeader = packed record
     Magic, Version: Cardinal;
     ProcCount, ProcOfs: Cardinal;      // TSymProc, by RVA
@@ -84,21 +93,22 @@ type
     Addr: Pointer;               // where it was raised
     Obj: Pointer;                // a Delphi exception's object
     Cls: TClass;                 // its class
-    Info0, Info1: Cardinal;      // a hardware exception's first two parameters (an access violation's
+    Info0, Info1: TCodeAddr;     // a hardware exception's first two parameters (an access violation's
                                  // kind and address)
     MsgLen: Integer;
     Msg: array[0..MaxCaptureMsg - 1] of Char;
     { where the walk of its stack begins: Addr, the frame pointer and the stack pointer there -
       a Delphi exception's of the routine that raised it (Addr then a return address: AfterCall), a
       hardware exception's of the faulting instruction }
-    Ebp, Esp: Cardinal;
+    Ebp, Esp: TCodeAddr;
     AfterCall: Boolean;
-    StackTop: Cardinal;          // the thread's stack ends below it
-    Count: Integer;              // DWORDs in Raw, the stack from Esp on
-    Raw: array[0..MaxCaptureRaw - 1] of Cardinal;
+    StackTop: TCodeAddr;         // the thread's stack ends below it
+    Count: Integer;              // DWORDs in Raw, the stack from Esp on - Win64: the frames' addresses in Raw
+    Raw: array[0..MaxCaptureRaw - 1] of TCodeAddr;
   end;
   PStackCapture = ^TStackCapture;
 
+{$IFNDEF CPUX64}
   { a code address of a stack and the ones after it }
   TAddrArray = array of Cardinal;
 
@@ -164,6 +174,10 @@ type
   public
     function IsCodeAddr(Addr: Cardinal): Boolean; override;
   end;
+{$ELSE}
+  { a CONTEXT record with room to align it to 16 bytes, as Windows' calls on it want it (AlignContext) }
+  TContextBuf = array[0..SizeOf(TContext) + 15] of Byte;
+{$ENDIF}
 
 var
   { called by the vectored handler after each capture, in the thread of the exception: it must not
@@ -183,38 +197,56 @@ function StackCaptureMsg(C: PStackCapture): string;
 { "EConvertError: '' is not a valid integer value", "Access violation (read of address 00000000)" }
 function StackCaptureTitle(C: PStackCapture): string;
 
+{$IFNDEF CPUX64}
 { Whether the bytes B before Addr end with a call. RelCallBefore: call rel32, Target its destination;
   IndirectCallBefore: call r/m32 (FF /2) in its lengths, AbsSlot the address of the pointer for call
   dword ptr [abs32] (an import slot), else 0 }
 function RelCallBefore(const B: TCallBytes; Addr: Cardinal; out Target: Cardinal): Boolean;
 function IndirectCallBefore(const B: TCallBytes; out AbsSlot: Cardinal): Boolean;
+{$ENDIF}
 { Addr is code of a module of this process: AllocBase the module's base, RegionBase the start of the
   region of pages that holds it }
-function OwnCodeRegion(Addr: Cardinal; out AllocBase, RegionBase: Cardinal): Boolean;
+function OwnCodeRegion(Addr: TCodeAddr; out AllocBase, RegionBase: TCodeAddr): Boolean;
+{$IFNDEF CPUX64}
 { Addr is a return address in this process: a call ends before it - a relative one into code }
 function IsOwnReturnAddr(Addr: Cardinal): Boolean;
 { the return addresses among the Count DWORDs of a stack's copy at Raw, at most MaxCount, Skip left
   out (the address of the exception, which a caller lists first) }
 function ReturnAddrsIn(Raw: PCardinal; Count, MaxCount: Integer; Skip: Cardinal): TAddrArray;
+{$ENDIF}
 { Size bytes of this process at Addr, when all of them are committed and readable - checked
   first, as an exception here would be captured as the program's own }
-function ReadOwnMem(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+function ReadOwnMem(Addr: TCodeAddr; var Buf; Size: Integer): Boolean;
+{$IFNDEF CPUX64}
 { the DWORDs of a stack of this process from Esp up to Top into Buf, at most MaxCount: their count.
   Nothing is allocated (the vectored handler copies with it) }
 function CopyStack(Esp, Top: Cardinal; Buf: Pointer; MaxCount: Integer): Integer;
 { the frames of a capture's stack, at most Max, walked by W over the capture's copy }
 function WalkCapture(W: TStackWalker; C: PStackCapture; Max: Integer): TFrameExArray;
+{$ELSE}
+{ Buf's CONTEXT record, aligned to 16 bytes }
+function AlignContext(var Buf: TContextBuf): PContext;
+{ the code addresses of a stack from the context Ctx on, into Buf, at most Max: their count. Each frame is unwound
+  by its module's unwind data (a routine without it is a leaf: its return address on the top of the stack); Ctx is
+  changed. The walk ends at an address 0, a stack pointer that does not grow, or one at or above StackTop (0
+  unknown). Nothing is allocated (the vectored handler walks with it) }
+function UnwindFrames(Ctx: PContext; Buf: PCodeAddr; Max: Integer; StackTop: TCodeAddr): Integer;
+{ the frames of the stack of the routine that calls it, from that routine on, at most Max, into Buf: their count }
+function CurrentFrames(Buf: PCodeAddr; Max: Integer): Integer;
+{ where this thread's stack ends (its information block's StackBase) }
+function ThreadStackTop: TCodeAddr;
+{$ENDIF}
 
 { the address of a loaded module's NT headers ('PE'#0#0 and the headers after it) }
-function ModuleNtHeaders(Module: HMODULE): Cardinal;
+function ModuleNtHeaders(Module: HMODULE): TCodeAddr;
 { the symbol table of a loaded module (SymSectionName), nil when it has none }
 function ModuleSymbols(Module: HMODULE): PSymHeader;
 { the start of the routine of Addr by Module's symbol table; False when it has none }
-function SymbolProcStart(Module: HMODULE; Addr: Cardinal; out Start: Cardinal): Boolean;
+function SymbolProcStart(Module: HMODULE; Addr: TCodeAddr; out Start: TCodeAddr): Boolean;
 { Addr of a loaded module by its symbol table: "Unit1.TForm1.Button1Click (Unit1.pas, line 42)", without a
   line "Controls.TControl.Click + $6A"; '' when the module has no table or Addr no routine. AfterCall: Addr is
   a return address - the call before it is named }
-function ModuleSymbol(Module: HMODULE; Addr: Cardinal; AfterCall: Boolean): string;
+function ModuleSymbol(Module: HMODULE; Addr: TCodeAddr; AfterCall: Boolean): string;
 
 { Module's imports of Target made calls of Replacement: the number of its import slots changed (0 when
   Module is 0, Target nil or Module does not import it) }
@@ -259,9 +291,15 @@ function VectoredHandler(Info: PExceptionPointers): Longint; stdcall;
 var
   C: PStackCapture;
   Rec: Windows.PExceptionRecord;
-  StackPtr, Top: Cardinal;
   N, Seq: Integer;
   S: PChar;
+{$IFDEF CPUX64}
+  CtxBuf: TContextBuf;
+  Ctx: PContext;
+  I: Integer;
+{$ELSE}
+  StackPtr, Top: Cardinal;
+{$ENDIF}
 begin
   Result := 0;                   // EXCEPTION_CONTINUE_SEARCH
   Rec := Info^.ExceptionRecord;
@@ -277,11 +315,17 @@ begin
   C^.MsgLen := 0;
   C^.Info0 := 0;
   C^.Info1 := 0;
+{$IFDEF CPUX64}
+  C^.Ebp := Info^.ContextRecord^.Rbp;
+  C^.Esp := Info^.ContextRecord^.Rsp;
+{$ELSE}
   C^.Ebp := Info^.ContextRecord^.Ebp;
   StackPtr := Info^.ContextRecord^.Esp;
+{$ENDIF}
   C^.AfterCall := C^.Code = cDelphiException;
   if (C^.Code = cDelphiException) and (Rec^.NumberParameters >= 2) then
   begin
+{$IFNDEF CPUX64}
     { System's raise passes the raising routine's EBP and its ESP after the call (_RaiseExcept's
       seven arguments): the walk begins there, below it lie only the raise's own frames }
     if (Rec^.NumberParameters >= 7) and (Rec^.ExceptionInformation[6] >= Info^.ContextRecord^.Esp) then
@@ -289,6 +333,7 @@ begin
       C^.Ebp := Rec^.ExceptionInformation[5];
       StackPtr := Rec^.ExceptionInformation[6];
     end;
+{$ENDIF}
     C^.Addr := Pointer(Rec^.ExceptionInformation[0]);
     C^.Obj := Pointer(Rec^.ExceptionInformation[1]);
     if C^.Obj <> nil then
@@ -299,9 +344,9 @@ begin
         S := Pointer(Exception(C^.Obj).Message);
         if S <> nil then
         begin
-          N := PInteger(Cardinal(S) - 4)^;
+          N := PInteger(TCodeAddr(S) - 4)^;
           if N > MaxCaptureMsg then N := MaxCaptureMsg;
-          Move(S^, C^.Msg[0], N);
+          Move(S^, C^.Msg[0], N * SizeOf(Char));
           C^.MsgLen := N;
         end;
       end;
@@ -316,6 +361,24 @@ begin
       C^.Info1 := Rec^.ExceptionInformation[1];
     end;
   end;
+{$IFDEF CPUX64}
+  C^.StackTop := ThreadStackTop;
+  Ctx := AlignContext(CtxBuf);
+  Ctx^ := Info^.ContextRecord^;
+  C^.Count := UnwindFrames(Ctx, @C^.Raw[0], MaxCaptureRaw, C^.StackTop);
+  { a Delphi exception's frames begin at the raising routine: the raise's own, and RaiseException's, are left out }
+  if C^.Code = cDelphiException then
+    for I := 0 to C^.Count - 1 do
+      if C^.Raw[I] = TCodeAddr(C^.Addr) then
+      begin
+        if I > 0 then
+        begin
+          Move(C^.Raw[I], C^.Raw[0], (C^.Count - I) * SizeOf(TCodeAddr));
+          Dec(C^.Count, I);
+        end;
+        Break;
+      end;
+{$ELSE}
   StackPtr := StackPtr and not 3;
   C^.Esp := StackPtr;
   asm
@@ -324,6 +387,7 @@ begin
   end;
   C^.StackTop := Top;
   C^.Count := CopyStack(StackPtr, Top, @C^.Raw[0], MaxCaptureRaw);
+{$ENDIF}
   C^.Seq := Seq;
   if Assigned(StackCaptureHook) then StackCaptureHook(C);
 end;
@@ -410,6 +474,7 @@ end;
 
 { ---------------------------------------------------------------- return addresses }
 
+{$IFNDEF CPUX64}
 function RelCallBefore(const B: TCallBytes; Addr: Cardinal; out Target: Cardinal): Boolean;
 begin
   Result := B[3] = $E8;
@@ -454,8 +519,9 @@ begin
     if ((Md = 2) and (Rm = 4)) or ((Md = 0) and (Rm = 4) and ((B[3] and 7) = 5)) then Result := True;
   end;
 end;
+{$ENDIF}
 
-function OwnCodeRegion(Addr: Cardinal; out AllocBase, RegionBase: Cardinal): Boolean;
+function OwnCodeRegion(Addr: TCodeAddr; out AllocBase, RegionBase: TCodeAddr): Boolean;
 var
   MBI: TMemoryBasicInformation;
 begin
@@ -467,11 +533,12 @@ begin
   if (MBI.State <> MEM_COMMIT) or (MBI.Type_9 <> MEM_IMAGE) then Exit;
   if MBI.Protect and (PAGE_EXECUTE or PAGE_EXECUTE_READ or PAGE_EXECUTE_READWRITE or
     PAGE_EXECUTE_WRITECOPY) = 0 then Exit;
-  AllocBase := Cardinal(MBI.AllocationBase);
-  RegionBase := Cardinal(MBI.BaseAddress);
+  AllocBase := TCodeAddr(MBI.AllocationBase);
+  RegionBase := TCodeAddr(MBI.BaseAddress);
   Result := True;
 end;
 
+{$IFNDEF CPUX64}
 function IsOwnReturnAddr(Addr: Cardinal): Boolean;
 var
   Base, Region, Target, Slot: Cardinal;
@@ -502,15 +569,16 @@ begin
   end;
   SetLength(Result, N);
 end;
+{$ENDIF}
 
-function ReadOwnMem(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+function ReadOwnMem(Addr: TCodeAddr; var Buf; Size: Integer): Boolean;
 var
   MBI: TMemoryBasicInformation;
-  P, Last: Cardinal;
+  P, Last: TCodeAddr;
 begin
   Result := False;
   if (Size <= 0) or (Addr < $10000) then Exit;
-  Last := Addr + Cardinal(Size);
+  Last := Addr + TCodeAddr(Size);
   if Last < Addr then Exit;
   P := Addr;
   while P < Last do
@@ -518,12 +586,13 @@ begin
     if VirtualQuery(Pointer(P), MBI, SizeOf(MBI)) = 0 then Exit;
     if (MBI.State <> MEM_COMMIT) or (MBI.Protect = 0) or
        (MBI.Protect and (PAGE_NOACCESS or PAGE_GUARD) <> 0) then Exit;
-    P := Cardinal(MBI.BaseAddress) + MBI.RegionSize;
+    P := TCodeAddr(MBI.BaseAddress) + MBI.RegionSize;
   end;
   Move(Pointer(Addr)^, Buf, Size);
   Result := True;
 end;
 
+{$IFNDEF CPUX64}
 function CopyStack(Esp, Top: Cardinal; Buf: Pointer; MaxCount: Integer): Integer;
 begin
   Result := 0;
@@ -857,7 +926,74 @@ begin
   Start := 0;
   Result := OwnCodeRegion(Addr, Base, Region) and SymbolProcStart(Base, Addr, Start);
 end;
+{$ELSE}
+type
+  PRuntimeFunction = Pointer;
 
+function RtlLookupFunctionEntry(ControlPc: TCodeAddr; out ImageBase: TCodeAddr;
+  HistoryTable: Pointer): PRuntimeFunction; stdcall; external kernel32;
+function RtlVirtualUnwind(HandlerType: DWORD; ImageBase, ControlPc: TCodeAddr; FunctionEntry: PRuntimeFunction;
+  ContextRecord: PContext; out HandlerData: Pointer; out EstablisherFrame: TCodeAddr;
+  ContextPointers: Pointer): Pointer; stdcall; external kernel32;
+procedure RtlCaptureContext(ContextRecord: PContext); stdcall; external kernel32;
+
+function AlignContext(var Buf: TContextBuf): PContext;
+begin
+  Result := PContext((TCodeAddr(@Buf) + 15) and not TCodeAddr(15));
+end;
+
+{ Ctx unwound to its caller's frame: False when the stack cannot be read or its pointer does not grow, or reaches
+  StackTop (0 unknown) }
+function UnwindStep(Ctx: PContext; StackTop: TCodeAddr): Boolean;
+var
+  Fn: PRuntimeFunction;
+  ImageBase, Frame, Sp: TCodeAddr;
+  Data: Pointer;
+begin
+  Result := False;
+  Sp := Ctx^.Rsp;
+  Fn := RtlLookupFunctionEntry(Ctx^.Rip, ImageBase, nil);
+  if Fn <> nil then
+    RtlVirtualUnwind(0, ImageBase, Ctx^.Rip, Fn, Ctx, Data, Frame, nil)    // UNW_FLAG_NHANDLER
+  else
+  begin
+    { a leaf routine: its return address on the top of the stack }
+    if not ReadOwnMem(Ctx^.Rsp, Ctx^.Rip, SizeOf(TCodeAddr)) then Exit;
+    Inc(Ctx^.Rsp, SizeOf(TCodeAddr));
+  end;
+  Result := (Ctx^.Rsp > Sp) and ((StackTop = 0) or (Ctx^.Rsp < StackTop));
+end;
+
+function UnwindFrames(Ctx: PContext; Buf: PCodeAddr; Max: Integer; StackTop: TCodeAddr): Integer;
+begin
+  Result := 0;
+  while (Result < Max) and (Ctx^.Rip <> 0) do
+  begin
+    Buf^ := Ctx^.Rip;
+    Inc(Buf);
+    Inc(Result);
+    if not UnwindStep(Ctx, StackTop) then Break;
+  end;
+end;
+
+function CurrentFrames(Buf: PCodeAddr; Max: Integer): Integer;
+var
+  CtxBuf: TContextBuf;
+  Ctx: PContext;
+  Top: TCodeAddr;
+begin
+  Result := 0;
+  Ctx := AlignContext(CtxBuf);
+  RtlCaptureContext(Ctx);
+  Top := ThreadStackTop;
+  { the context is this routine's own: its frame is left out }
+  if UnwindStep(Ctx, Top) then Result := UnwindFrames(Ctx, Buf, Max, Top);
+end;
+function ThreadStackTop: TCodeAddr;
+asm
+  mov rax, gs:[8]
+end;
+{$ENDIF}
 { ---------------------------------------------------------------- a module's imports }
 
 type
@@ -884,12 +1020,12 @@ begin
   if Nt.Signature <> IMAGE_NT_SIGNATURE then Exit;
   Dir := Nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
   if Dir.VirtualAddress = 0 then Exit;
-  Desc := PImportDescriptor(Cardinal(Module) + Dir.VirtualAddress);
+  Desc := PImportDescriptor(TCodeAddr(Module) + Dir.VirtualAddress);
   while Desc.Name <> 0 do
   begin
     if Desc.FirstThunk <> 0 then
     begin
-      Slot := Pointer(Cardinal(Module) + Desc.FirstThunk);
+      Slot := Pointer(TCodeAddr(Module) + Desc.FirstThunk);
       while Slot^ <> nil do
       begin
         if (Slot^ = Target) and VirtualProtect(Slot, SizeOf(Pointer), PAGE_READWRITE, Old) then
@@ -907,14 +1043,16 @@ end;
 
 { ---------------------------------------------------------------- the symbol table }
 
-function ModuleNtHeaders(Module: HMODULE): Cardinal;
+function ModuleNtHeaders(Module: HMODULE): TCodeAddr;
 begin
   Result := Module + PCardinal(Module + $3C)^;
 end;
 
 function ModuleSymbols(Module: HMODULE): PSymHeader;
+const
+  SecName: array[0..7] of AnsiChar = SymSectionName + #0;
 var
-  PE, Sec: Cardinal;
+  PE, Sec: TCodeAddr;
   I, N: Integer;
   VSize: Cardinal;
   H: PSymHeader;
@@ -936,7 +1074,7 @@ begin
     Sec := PE + 24 + PWord(PE + 20)^;
     for I := 0 to N - 1 do
     begin
-      if StrLComp(PChar(Sec), SymSectionName, 8) = 0 then
+      if CompareMem(Pointer(Sec), @SecName, SizeOf(SecName)) then
       begin
         VSize := PCardinal(Sec + 8)^;
         H := PSymHeader(Module + PCardinal(Sec + 12)^);
@@ -965,7 +1103,7 @@ begin
   while Lo <= Hi do
   begin
     Mid := (Lo + Hi) div 2;
-    if PCardinal(Cardinal(H) + Ofs + Cardinal(Mid) * 8)^ <= R then
+    if PCardinal(TCodeAddr(H) + Ofs + Cardinal(Mid) * 8)^ <= R then
     begin
       Result := Mid;
       Lo := Mid + 1;
@@ -975,7 +1113,7 @@ begin
   end;
 end;
 
-function SymbolProcStart(Module: HMODULE; Addr: Cardinal; out Start: Cardinal): Boolean;
+function SymbolProcStart(Module: HMODULE; Addr: TCodeAddr; out Start: TCodeAddr): Boolean;
 var
   H: PSymHeader;
   P: Integer;
@@ -984,52 +1122,53 @@ begin
   Result := False;
   H := ModuleSymbols(Module);
   if (H = nil) or (Addr <= Module) then Exit;
-  P := SymLastAtMost(H, H^.ProcOfs, H^.ProcCount, Addr - Module);
+  P := SymLastAtMost(H, H^.ProcOfs, H^.ProcCount, Cardinal(Addr - Module));
   if P < 0 then Exit;
-  Start := Module + PCardinal(Cardinal(H) + H^.ProcOfs + Cardinal(P) * SizeOf(TSymProc))^;
+  Start := Module + PCardinal(TCodeAddr(H) + H^.ProcOfs + Cardinal(P) * SizeOf(TSymProc))^;
   Result := True;
 end;
 
-function ModuleSymbol(Module: HMODULE; Addr: Cardinal; AfterCall: Boolean): string;
+function ModuleSymbol(Module: HMODULE; Addr: TCodeAddr; AfterCall: Boolean): string;
 var
   H: PSymHeader;
   Procs: ^TSymProc;
   Lines: ^TSymLine;
-  R, Base, Region: Cardinal;
+  R: Cardinal;
+  Base, Region: TCodeAddr;
   P, L: Integer;
 
   function Str(Ofs: Cardinal): string;
   begin
-    if Ofs < H^.StrSize then Result := PChar(Cardinal(H) + H^.StrOfs + Ofs) else Result := '?';
+    if Ofs < H^.StrSize then Result := string(PAnsiChar(TCodeAddr(H) + H^.StrOfs + Ofs)) else Result := '?';
   end;
 
 begin
   Result := '';
   H := ModuleSymbols(Module);
   if (H = nil) or (Addr <= Module) then Exit;
-  R := Addr - Module;
+  R := Cardinal(Addr - Module);
   if AfterCall then Dec(R);
   { code only: an address of the module's data names no routine }
   if not OwnCodeRegion(Module + R, Base, Region) then Exit;
   try
     P := SymLastAtMost(H, H^.ProcOfs, H^.ProcCount, R);
     if P < 0 then Exit;
-    Procs := Pointer(Cardinal(H) + H^.ProcOfs + Cardinal(P) * SizeOf(TSymProc));
+    Procs := Pointer(TCodeAddr(H) + H^.ProcOfs + Cardinal(P) * SizeOf(TSymProc));
     Result := Str(Procs^.Name);
     L := SymLastAtMost(H, H^.LineOfs, H^.LineCount, R);
     if L >= 0 then
     begin
-      Lines := Pointer(Cardinal(H) + H^.LineOfs + Cardinal(L) * SizeOf(TSymLine));
+      Lines := Pointer(TCodeAddr(H) + H^.LineOfs + Cardinal(L) * SizeOf(TSymLine));
       { a line of this routine only }
       if (Lines^.RVA >= Procs^.RVA) and (Lines^.LineFile shr SymLineBits < H^.FileCount) then
       begin
         Result := Format('%s (%s, line %d)', [Result,
-          Str(PCardinal(Cardinal(H) + H^.FileOfs + (Lines^.LineFile shr SymLineBits) * 4)^),
+          Str(PCardinal(TCodeAddr(H) + H^.FileOfs + (Lines^.LineFile shr SymLineBits) * 4)^),
           Lines^.LineFile and SymMaxLine]);
         Exit;
       end;
     end;
-    Result := Format('%s + $%x', [Result, Addr - Module - Procs^.RVA]);
+    Result := Format('%s + $%x', [Result, Cardinal(Addr - Module) - Procs^.RVA]);
   except
     Result := '';
   end;
@@ -1050,11 +1189,11 @@ begin
   if RegOpenKeyEx(HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 0,
     KEY_READ or KEY_WOW64_64KEY, Key) <> ERROR_SUCCESS then Exit;
   try
-    Size := SizeOf(Buf) - 1;
+    Size := SizeOf(Buf) - SizeOf(Char);
     if (RegQueryValueEx(Key, 'DisplayVersion', nil, @Kind, @Buf, @Size) = ERROR_SUCCESS) and
       (Kind = REG_SZ) then
     begin
-      Buf[Size] := #0;
+      Buf[Size div SizeOf(Char)] := #0;
       DisplayVersion := Trim(Buf);
     end;
     Size := SizeOf(Value);

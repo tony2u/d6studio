@@ -42,6 +42,7 @@ type
     FPort: Word;
     FListen: TSocket;
     FFind: TSocket;                    // the search's UDP socket (INVALID_SOCKET: not answered)
+    FFindable: Boolean;
     FListener: TThread;
     FSession: TThread;
     FClient: string;
@@ -65,6 +66,9 @@ type
     { the address of the client connected ('' none) }
     function Client: string;
     property Port: Word read FPort;
+    { answers D6 Studio's Find (True by default; set before Start): False for an agent one IDE starts for itself,
+      which no other client should be shown }
+    property Findable: Boolean read FFindable write FFindable;
     property OnLog: TRdLogEvent read FOnLog write FOnLog;
     { the state changed; called on the agent's threads }
     property OnState: TNotifyEvent read FOnState write FOnState;
@@ -73,7 +77,8 @@ type
 implementation
 
 uses
-  Utf8Mode, SdSysInfo, SdDiag, SdFileNames, SdHash, SdDbgTD32;
+  Utf8Mode, SdSysInfo, SdDiag, SdHash{$IFNDEF UNICODE}, SdFileNames{$ENDIF}{$IFDEF UNICODE}, Types{$ENDIF}{$IFDEF CPUX64},
+  SdRdSampler{$ENDIF};
 
 const
   HandshakeTimeout = 10000;      // ms a client has for the handshake
@@ -96,26 +101,28 @@ type
     { what the session must undo when the client goes away while a program is debugged (the processes and threads
       are FTarget's) }
     FSuspends: TList;                  // a thread for each suspension the client made
-    FCodeAddr: array of Cardinal;      // the code the client changed ...
+    FCodeAddr: array of TDbgAddr;      // the code the client changed ...
     FCodeByte: array of Byte;          // ... and what was there before
-    FKeepAddr: array of Cardinal;      // KeepOnDetach's places ...
-    FKeepData: array of string;        // ... and bytes
+    FKeepAddr: array of TDbgAddr;      // KeepOnDetach's places ...
+    FKeepData: array of TRdBytes;      // ... and bytes
+    FSampler: TObject;                 // the profiler's sampler (the 64-bit agent's TRdSampler), nil none
     FCall: TDbgCall;                   // the evaluator's call (Tid 0: none) ...
     FCallRuns: Boolean;                // ... let run: the client continued an event since it told of it
     FPending: Boolean;                 // a debug event the client has not continued
-    FPendingDE: TDebugEvent;
-    FModBase, FModSize: array of Cardinal;   // the program's DLLs: an unloaded one's bytes are forgotten
-    procedure Track(const DE: TDebugEvent);
-    procedure ForgetModule(Base: Cardinal);
+    FPendingDE: TDbgDebugEvent;
+    FModBase: array of TDbgAddr;       // the program's DLLs: an unloaded one's bytes are forgotten
+    FModSize: array of Cardinal;
+    procedure Track(const DE: TDbgDebugEvent);
+    procedure ForgetModule(Base: TDbgAddr);
     procedure Forget;
-    procedure RememberCode(Addr: Cardinal; Size: Integer);
+    procedure RememberCode(Addr: TDbgAddr; Size: Integer);
     function Debugging: Boolean;
-    function LetGoStatus(const DE: TDebugEvent): Cardinal;
-    function CallEnds(const DE: TDebugEvent): Boolean;
+    function LetGoStatus(const DE: TDbgDebugEvent): Cardinal;
+    function CallEnds(const DE: TDbgDebugEvent): Boolean;
     function Freeze: Boolean;
     function EndCall: Boolean;
     procedure LetGo;
-    function Serve(const Msg: string; out Reply: string): Boolean;
+    function Serve(const Msg: TRdBytes; out Reply: TRdBytes): Boolean;
   protected
     procedure Execute; override;
   public
@@ -146,6 +153,7 @@ begin
   FPort := Port;
   FListen := INVALID_SOCKET;
   FFind := INVALID_SOCKET;
+  FFindable := True;
 end;
 
 destructor TRdAgent.Destroy;
@@ -195,8 +203,8 @@ begin
   if Result then Exit;
   Result := RdListen(FAddr, FPort, FListen, Error);
   if not Result then Exit;
-  FFind := RdFindSocket(FAddr);
-  if FFind = INVALID_SOCKET then Log(Format('UDP port %d is not free: D6 Studio''s Find does not see this agent', [RdFindPort]));
+  if FFindable then FFind := RdFindSocket(FAddr);
+  if FFindable and (FFind = INVALID_SOCKET) then Log(Format('UDP port %d is not free: D6 Studio''s Find does not see this agent', [RdFindPort]));
   FListener := TRdListener.Create(True);
   TRdListener(FListener).FAgent := Self;
   FListener.Resume;
@@ -354,10 +362,18 @@ begin
   FPending := False;
 end;
 
-procedure TRdSession.Track(const DE: TDebugEvent);
+{ the offset of the PE header in a module's first bytes Hdr, when they hold it with its optional header up to
+  SizeOfImage }
+function ReadPEOffset(const Hdr: array of Byte; out PE: Integer): Boolean;
+begin
+  Move(Hdr[$3C], PE, 4);
+  Result := (PE > 0) and (PE + 24 + 60 <= Length(Hdr)) and (Hdr[PE] = Ord('P')) and (Hdr[PE + 1] = Ord('E'));
+end;
+
+procedure TRdSession.Track(const DE: TDbgDebugEvent);
 var
   Hdr: array[0..$3FF] of Byte;
-  H: TPEHeaderInfo;
+  PE: Integer;
   Pids: TDbgIds;
   N: Integer;
 begin
@@ -368,24 +384,26 @@ begin
   if (Length(Pids) = 0) or (DE.dwProcessId <> Pids[0]) then Exit;
   case DE.dwDebugEventCode of
     LOAD_DLL_DEBUG_EVENT:
-      if FTarget.ReadMem(Cardinal(DE.LoadDll.lpBaseOfDll), Hdr, SizeOf(Hdr)) and ParsePEHeader(Hdr, SizeOf(Hdr), H) then
+      { SizeOfImage: 56 bytes into the optional header, 32-bit or 64-bit }
+      if FTarget.ReadMem(DE.LoadDll.lpBaseOfDll, Hdr, SizeOf(Hdr)) and (Hdr[0] = Ord('M')) and (Hdr[1] = Ord('Z')) and
+         ReadPEOffset(Hdr, PE) then
       begin
         N := Length(FModBase);
         SetLength(FModBase, N + 1);
         SetLength(FModSize, N + 1);
-        FModBase[N] := Cardinal(DE.LoadDll.lpBaseOfDll);
-        FModSize[N] := H.SizeOfImage;
+        FModBase[N] := DE.LoadDll.lpBaseOfDll;
+        Move(Hdr[PE + 24 + 56], FModSize[N], 4);
       end;
     UNLOAD_DLL_DEBUG_EVENT:
-      ForgetModule(Cardinal(DE.UnloadDll.lpBaseOfDll));
+      ForgetModule(DE.UnloadDll.lpBaseOfDll);
   end;
 end;
 
 { a DLL gone: the bytes the session would put back inside it go (another module may take its place) }
-procedure TRdSession.ForgetModule(Base: Cardinal);
+procedure TRdSession.ForgetModule(Base: TDbgAddr);
 var
   I, J, M: Integer;
-  Hi: Cardinal;
+  Hi: TDbgAddr;
 begin
   M := -1;
   for I := 0 to High(FModBase) do
@@ -420,16 +438,16 @@ begin
 end;
 
 { the bytes at Addr before the client's first change of them }
-procedure TRdSession.RememberCode(Addr: Cardinal; Size: Integer);
+procedure TRdSession.RememberCode(Addr: TDbgAddr; Size: Integer);
 var
   I, J, N: Integer;
-  A: Cardinal;
+  A: TDbgAddr;
   B: Byte;
   Known: Boolean;
 begin
   for I := 0 to Size - 1 do
   begin
-    A := Addr + Cardinal(I);
+    A := Addr + I;
     Known := False;
     for J := 0 to High(FCodeAddr) do
       if FCodeAddr[J] = A then Known := True;
@@ -444,15 +462,15 @@ end;
 
 { how a debug event goes on without the debugger: at an int 3 of the debugger's, its byte back, the thread runs the
   instruction that was there; an exception of the program's goes to its own handlers }
-function TRdSession.LetGoStatus(const DE: TDebugEvent): Cardinal;
+function TRdSession.LetGoStatus(const DE: TDbgDebugEvent): Cardinal;
 var
   I: Integer;
-  A: Cardinal;
-  Ctx: TContext;
+  A: TDbgAddr;
+  Ctx: TDbgContext;
 begin
   Result := DBG_CONTINUE;
   if DE.dwDebugEventCode <> EXCEPTION_DEBUG_EVENT then Exit;
-  A := Cardinal(DE.Exception.ExceptionRecord.ExceptionAddress);
+  A := DE.Exception.ExceptionRecord.ExceptionAddress;
   if DE.Exception.ExceptionRecord.ExceptionCode = EXC_BREAKPOINT then
   begin
     for I := 0 to High(FCodeAddr) do
@@ -462,7 +480,7 @@ begin
         Ctx.ContextFlags := CONTEXT_CONTROL;
         if FTarget.GetContext(DE.dwThreadId, Ctx) then
         begin
-          Ctx.Eip := A;
+          Ctx.Ip := A;
           FTarget.SetContext(DE.dwThreadId, Ctx);
         end;
       end;
@@ -473,14 +491,15 @@ end;
 
 { DE ends the evaluator's call: its thread at the call's return or at its exception frame's handler (or Windows
   refused that handler: DEP), its thread or the program ended }
-function TRdSession.CallEnds(const DE: TDebugEvent): Boolean;
+function TRdSession.CallEnds(const DE: TDbgDebugEvent): Boolean;
 var
-  A, Code: Cardinal;
+  A: TDbgAddr;
+  Code: Cardinal;
 begin
   case DE.dwDebugEventCode of
     EXCEPTION_DEBUG_EVENT:
       begin
-        A := Cardinal(DE.Exception.ExceptionRecord.ExceptionAddress);
+        A := DE.Exception.ExceptionRecord.ExceptionAddress;
         Code := DE.Exception.ExceptionRecord.ExceptionCode;
         Result := (DE.dwThreadId = FCall.Tid) and
           (((Code = EXC_BREAKPOINT) and ((A = FCall.Ret) or (A = FCall.Handler))) or (Code = EXC_INVALID_HANDLER));
@@ -551,7 +570,8 @@ begin
   Result := Ran and FPending and (FPendingDE.dwDebugEventCode = EXCEPTION_DEBUG_EVENT) and CallEnds(FPendingDE);
   if not FPending then FTarget.SuspendThread(FCall.Tid);
   FTarget.SetContext(FCall.Tid, FCall.Ctx);
-  FTarget.WriteMem(FCall.TLB, FCall.SEH, 4);
+  { an x86 call's exception frame (an x64 call has none: TLB 0) }
+  if FCall.TLB <> 0 then FTarget.WriteMem(FCall.TLB, FCall.SEH, 4);
   if not FPending then FTarget.ResumeThread(FCall.Tid);
   FCall.Tid := 0;
 end;
@@ -590,17 +610,19 @@ begin
   for I := 0 to High(Ids) do FTarget.DetachProcess(Ids[I]);
   Forget;
 end;
-function TRdSession.Serve(const Msg: string; out Reply: string): Boolean;
+function TRdSession.Serve(const Msg: TRdBytes; out Reply: TRdBytes): Boolean;
 var
   R: IRdReader;
   W: IRdWriter;
   Op: Byte;
   Id, A, B, C, Err: Cardinal;
+  Addr: TDbgAddr;
   Ok, Spawned: Boolean;
-  S1, S2, S3, Error: string;
+  S1, S2, S3: TRdBytes;
+  FileName, Error: string;
   W1, W2: WideString;
   E: TDbgEvent;
-  Ctx: TContext;
+  Ctx: TDbgContext;
   Path: WideString;
   Size, Position: Int64;
 begin
@@ -628,7 +650,7 @@ begin
         if Ok then
         begin
           W.Card(B).Card(C);
-          FAgent.Log('Started ' + WideToCodePage(W1, CP_ACP));
+          FAgent.Log('Started ' + {$IFDEF UNICODE}W1{$ELSE}WideToCodePage(W1, CP_ACP){$ENDIF});
           FAgent.SetState(asDebugging);
         end
         else
@@ -694,46 +716,46 @@ begin
       end;
     rdReadMem:
       begin
-        A := R.Card;
+        Addr := R.Int64_;
         B := R.Card;
         if B <= MaxRead then
         begin
           SetLength(S1, B);
-          Ok := (B > 0) and FTarget.ReadMem(A, S1[1], B);
+          Ok := (B > 0) and FTarget.ReadMem(Addr, S1[1], B);
           if Ok then W.Str(S1);
         end;
       end;
     rdWriteMem:
       begin
-        A := R.Card;
+        Addr := R.Int64_;
         S1 := R.Str;
-        Ok := FTarget.WriteMem(A, PChar(S1)^, Length(S1));
+        Ok := FTarget.WriteMem(Addr, PAnsiChar(S1)^, Length(S1));
       end;
     rdWriteCode:
       begin
-        A := R.Card;
+        Addr := R.Int64_;
         S1 := R.Str;
-        RememberCode(A, Length(S1));
-        Ok := FTarget.WriteCode(A, PChar(S1)^, Length(S1));
+        RememberCode(Addr, Length(S1));
+        Ok := FTarget.WriteCode(Addr, PAnsiChar(S1)^, Length(S1));
       end;
     rdAllocCode:
       begin
         S1 := R.Str;
-        A := FTarget.AllocCode(PChar(S1)^, Length(S1));
-        Ok := A <> 0;
-        W.Card(A);
+        Addr := FTarget.AllocCode(PAnsiChar(S1)^, Length(S1));
+        Ok := Addr <> 0;
+        W.Int64_(Addr);
       end;
     rdGetContext:
       begin
         A := R.Card;
-        R.Raw(Ctx, SizeOf(Ctx));
+        RdReadContext(R, Ctx);
         Ok := FTarget.GetContext(A, Ctx);
-        W.Raw(Ctx, SizeOf(Ctx));
+        RdWriteContext(W, Ctx);
       end;
     rdSetContext:
       begin
         A := R.Card;
-        R.Raw(Ctx, SizeOf(Ctx));
+        RdReadContext(R, Ctx);
         Ok := FTarget.SetContext(A, Ctx);
       end;
     rdSuspend:
@@ -773,30 +795,30 @@ begin
       end;
     rdKeepOnDetach:
       begin
-        A := R.Card;
+        Addr := R.Int64_;
         S1 := R.Str;
         B := Length(FKeepAddr);
         SetLength(FKeepAddr, B + 1);
         SetLength(FKeepData, B + 1);
-        FKeepAddr[B] := A;
+        FKeepAddr[B] := Addr;
         FKeepData[B] := S1;
         Ok := True;
       end;
     rdKeepCall:
       begin
-        R.Raw(FCall, SizeOf(FCall));
+        RdReadCall(R, FCall);
         FCallRuns := False;
         Ok := True;
       end;
     rdFileInfo:
       begin
-        S1 := UsablePath(R.WStr);
+        FileName := UsablePath(R.WStr);
         Ok := True;
         try
-          if FileExistsU(S1) then
+          if FileExistsU(FileName) then
           begin
-            S2 := ReadFileU(S1);
-            W.Bool(True).Int64_(Length(S2)).Card(TextHash(S2));
+            S2 := ReadFileU(FileName);
+            W.Bool(True).Int64_(Length(S2)).Card(BytesHash(Pointer(S2), Length(S2)));
           end
           else
             W.Bool(False).Int64_(0).Card(0);
@@ -810,17 +832,72 @@ begin
       end;
     rdPutFile:
       begin
-        S1 := UsablePath(R.WStr);
+        FileName := UsablePath(R.WStr);
         S2 := R.Str;
         try
-          if not ForceDirectoriesU(ExtractFileDir(S1)) then RaiseLastOSError;
-          WriteFileU(S1, S2);
+          if not ForceDirectoriesU(ExtractFileDir(FileName)) then RaiseLastOSError;
+          WriteFileU(FileName, S2);
           Ok := True;
-          FAgent.Log(Format('Received %s (%d KB)', [ExtractFileName(S1), (Length(S2) + 1023) div 1024]));
+          FAgent.Log(Format('Received %s (%d KB)', [ExtractFileName(FileName), (Length(S2) + 1023) div 1024]));
         except
           on E: Exception do W.Txt(E.Message);
         end;
       end;
+    rdProfStart:
+      begin
+        W1 := R.WStr;
+        W2 := R.WStr;
+        S3 := R.Str;
+        A := R.Card;
+        B := R.Card;
+        FreeAndNil(FSampler);
+        {$IFDEF CPUX64}
+        FSampler := TRdSampler.StartProgram(W1, W2, S3, Integer(A), Integer(B), Error);
+        Ok := FSampler <> nil;
+        if Ok then
+        begin
+          W.Card(TRdSampler(FSampler).ProcessId);
+          FAgent.Log('Profiling ' + W1);
+        end
+        else
+          W.Txt(Error);
+        {$ELSE}
+        W.Txt('This agent samples no programs: the profiler of a 64-bit program needs D6RemoteDebugger64.exe.');
+        {$ENDIF}
+      end;
+    rdProfTake:
+      {$IFDEF CPUX64}
+      if FSampler <> nil then
+      begin
+        TRdSampler(FSampler).Take(W);
+        Ok := True;
+      end;
+      {$ELSE}
+      ;
+      {$ENDIF}
+    rdProfRead:
+      begin
+        {$IFDEF CPUX64}
+        Addr := R.Int64_;
+        B := R.Card;
+        if (FSampler <> nil) and (B > 0) and (B <= MaxRead) then
+        begin
+          SetLength(S1, B);
+          Ok := TRdSampler(FSampler).ReadProgram(Addr, S1[1], B);
+          if Ok then W.Str(S1);
+        end;
+        {$ENDIF}
+      end;
+    rdProfStop:
+      {$IFDEF CPUX64}
+      if FSampler <> nil then
+      begin
+        TRdSampler(FSampler).Stop;
+        Ok := True;
+      end;
+      {$ELSE}
+      ;
+      {$ENDIF}
   else
     raise ERdProto.CreateFmt('unknown operation %d', [Op]);
   end;
@@ -831,7 +908,8 @@ end;
 
 procedure TRdSession.Execute;
 var
-  Msg, Reply, Peer, Error: string;
+  Msg, Reply: TRdBytes;
+  Peer, Error: string;
 begin
   try
     Peer := FChannel.Peer;
@@ -861,6 +939,8 @@ begin
       FTarget.ReleaseProcess;
       FTarget.EndDebugging;
     finally
+      { a program being profiled runs on without the sampler }
+      FreeAndNil(FSampler);
       FreeAndNil(FTarget);
     end;
     FAgent.Log('Disconnected: ' + Peer);

@@ -81,6 +81,9 @@ procedure AddDebugAndRelease(P: TSdProject);
 { ' (<active configuration>)' after a project's name in the IDE's texts, '' while it has no configurations
   of its own }
 function BuildConfigSuffix(P: TSdProject): string;
+{ what the texts of a compile put after the project's name: its platform tag (TSdProject.PlatformTag) and its
+  active configuration - ' [Win64] (Release)', ' (Release)', ' [Win64]' or '' }
+function CompileSuffix(P: TSdProject): string;
 
 implementation
 
@@ -103,14 +106,15 @@ type
 
 const
   { Compiler and Compiler Messages, Linker, Directories/Conditionals, Build Events - and D6 Studio's
-    options of those pages: Use Debug DCUs, Report memory leaks on exit, Modern program header, Report
+    options of those pages: Use Debug DCUs, the unit scope names, Report memory leaks on exit, Modern program header, Report
     unhandled exceptions, the C++ object files' namespaces and symbols }
-  ConfigKeys: array[0..9] of TConfigKey = (
+  ConfigKeys: array[0..10] of TConfigKey = (
     (Section: 'Compiler'; Key: ''),
     (Section: 'Linker'; Key: ''),
     (Section: 'Directories'; Key: ''),
     (Section: BuildEventsSection; Key: ''),
     (Section: ThemeSection; Key: 'DebugDCUs'),
+    (Section: ThemeSection; Key: UnitScopesKey),
     (Section: ThemeSection; Key: ReportLeaksKey),
     (Section: ThemeSection; Key: ModernHeaderKey),
     (Section: ThemeSection; Key: ExceptReportsKey),
@@ -169,6 +173,11 @@ end;
 function BuildConfigSuffix(P: TSdProject): string;
 begin
   if HasBuildConfigs(P) then Result := ' (' + ActiveBuildConfig(P) + ')' else Result := '';
+end;
+
+function CompileSuffix(P: TSdProject): string;
+begin
+  Result := P.PlatformTag + BuildConfigSuffix(P);
 end;
 
 procedure BuildConfigNames(P: TSdProject; Names: TStrings);

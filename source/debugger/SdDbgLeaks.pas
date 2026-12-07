@@ -24,10 +24,11 @@ unit SdDbgLeaks;
 interface
 
 uses
-  SysUtils, Classes, SdDbgModules;
+  SysUtils, Classes, SdDbgModules, SdDbgTarget;
 
 const
   LeakBoxTitle = 'Memory Leak Detected';            // FastMM4's LeakMessageTitle
+  LeakBoxTitleRtl = 'Unexpected Memory Leak';      // RAD Studio's own memory manager's (a 64-bit program's)
   LeakLogSuffix = '_MemoryManager_EventLog.txt';    // FastMM4's LogFileExtension
 
 type
@@ -43,7 +44,7 @@ type
     Name: string;          // the module; the type's name; 'Block of N bytes'; the routine
     Count: Integer;        // the blocks of a report or a type, 1 for a block
     MinBytes, MaxBytes: Integer;   // the sizes of a type's blocks (a range of FastMM4's), a block's
-    Address: Cardinal;     // a frame's return address
+    Address: TDbgAddr;     // a frame's return address
     FileName: string;      // a frame's source file ('' none); a report's event log
     Line: Integer;         // a frame's line (0 none)
     Text: string;          // a report: FastMM4's message; a block: its allocation and thread
@@ -57,10 +58,10 @@ type
     property Parent: TDbgLeakNode read FParent;
     { the sizes as shown: 'N', 'N - M' }
     function SizeText: string;
-    { a frame: its routine, file and line; a block: its first frame with a source line, else its first }
+    { a frame: its routine, file and line; a block: its SourceFrame's }
     function Location: string;
-    { the block's frame that shows where it was allocated: the first one with a source line, else the
-      first; nil: no frames }
+    { the block's frame that shows where it was allocated: the first one with a source line outside the
+      FastMM4 unit, else the first; nil: no frames }
     function SourceFrame: TDbgLeakNode;
     { the first frame at or below this row with a source line - a block's allocation, a type's first
       such block's, a report's first such type's -; nil none (LeakNoCodeText says why) }
@@ -74,7 +75,7 @@ type
   TDbgLeakTypeKind = (ltClass, ltString, ltOther);
 
   { the frames' addresses resolved: Addr gives the routine, file and line of a return address }
-  TLeakResolve = function(Addr: Cardinal; out Frame: TDbgFrame): Boolean of object;
+  TLeakResolve = function(Addr: TDbgAddr; out Frame: TDbgFrame): Boolean of object;
 
 { Caption is FastMM4's leak box's title: Module gets its module's file name }
 function IsLeakCaption(const Caption: string; out Module: string): Boolean;
@@ -102,6 +103,9 @@ function LeakTypeHint(N: TDbgLeakNode): string;
 function LeakNoCodeText(N: TDbgLeakNode): string;
 { the row N or a row below it is a frame of an allocation's stack: FastMM4 ran in FullDebugMode }
 function LeakHasStacks(N: TDbgLeakNode): Boolean;
+{ the frame of routine Name is the memory manager's own: the FastMM4 unit's, which a Win64 build compiles from its
+  source with the program's debug information, so its frames have lines }
+function IsMemoryManagerFrame(const Name: string): Boolean;
 
 implementation
 
@@ -185,6 +189,13 @@ begin
   end;
 end;
 
+function IsMemoryManagerFrame(const Name: string): Boolean;
+const
+  MemoryManagerUnit = 'FastMM4.';
+begin
+  Result := SameText(Copy(Name, 1, Length(MemoryManagerUnit)), MemoryManagerUnit);
+end;
+
 function TDbgLeakNode.SourceFrame: TDbgLeakNode;
 var
   I: Integer;
@@ -194,7 +205,7 @@ begin
     if Children[I].Kind = lnFrame then
     begin
       if Result = nil then Result := Children[I];
-      if Children[I].Line > 0 then
+      if (Children[I].Line > 0) and not IsMemoryManagerFrame(Children[I].Name) then
       begin
         Result := Children[I];
         Exit;
@@ -265,6 +276,11 @@ begin
   Module := '';
   N := Length(Caption) - Length(LeakBoxTitle);
   Result := (N >= 0) and (Copy(Caption, N + 1, MaxInt) = LeakBoxTitle);
+  if not Result then
+  begin
+    N := Length(Caption) - Length(LeakBoxTitleRtl);
+    Result := (N >= 0) and (Copy(Caption, N + 1, MaxInt) = LeakBoxTitleRtl);
+  end;
   if Result and (N > 2) and (Copy(Caption, N - 1, 2) = ': ') then Module := Copy(Caption, 1, N - 2);
 end;
 
@@ -396,7 +412,7 @@ var
   Lines: TStringList;
   I, Size, AllocNo: Integer;
   S, Cls, Thread: string;
-  Addrs: array of Cardinal;
+  Addrs: array of TDbgAddr;
   InStack: Boolean;
   A: Int64;
 
@@ -460,7 +476,7 @@ begin
         if (A > 0) and ((S = '') or (S[1] = ' ')) then
         begin
           SetLength(Addrs, Length(Addrs) + 1);
-          Addrs[High(Addrs)] := Cardinal(A);
+          Addrs[High(Addrs)] := A;
           Continue;
         end;
         InStack := False;

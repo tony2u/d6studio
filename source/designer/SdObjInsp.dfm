@@ -92,6 +92,30 @@ inherited ObjectInspector: TObjectInspector
       Caption = '-'
       Visible = False
     end
+    object pmInspCut: TMenuItem
+      Caption = 'Cu&t'
+      Visible = False
+    end
+    object pmInspCopy: TMenuItem
+      Caption = '&Copy'
+      Visible = False
+    end
+    object pmInspPaste: TMenuItem
+      Caption = '&Paste'
+      Visible = False
+    end
+    object pmInspDelete: TMenuItem
+      Caption = '&Delete'
+      Visible = False
+    end
+    object pmInspSelectAll: TMenuItem
+      Caption = 'Select &All'
+      Visible = False
+    end
+    object pmInspEditBar: TMenuItem
+      Caption = '-'
+      Visible = False
+    end
     object pmInsp1: TMenuItem
       Caption = '&View'
       object pmInspViewBar: TMenuItem

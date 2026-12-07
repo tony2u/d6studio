@@ -63,7 +63,7 @@ D6 Studio compiles with Delphi 7's command-line compiler, so the linker writes t
 
 Note: A program built with run-time packages has no debug information for the VCL.
 
-Note: The integrated debugger is a 32-bit debugger. A project whose target platform is Win64 is run without the debugger, and Messages says so.
+Note: Windows does not let a 32-bit program such as D6 Studio debug a 64-bit one. A project whose target platform is Win64 is debugged through D6RemoteDebugger64.exe, the 64-bit debugger, which D6 Studio starts when you run or step the program and ends with itself: breakpoints, Step Over and Trace Into, the call stack, exceptions, debug strings, Pause, Program Reset, the [[cpu_view|CPU window]] and the [[memory_leaks|Memory Leaks window]] work as for a 32-bit program, and so do watches, local variables, Evaluate/Modify and the Debug Inspector: the compiler then writes the program's debug information, which D6 Studio keeps apart from the program, as it does a 32-bit program's. A parameter the routine does not use, such as Sender in many event handlers, is shown while its register still holds it - at the routine's start, before it calls anything: the compiler keeps no copy of it.
 
 Tip: The debug windows use the fixed-size font of Tools|Environment Options, Preferences page, *User interface* group.
 
@@ -240,6 +240,8 @@ Choose View|Debug Windows|CPU (Ctrl+Alt+C) to display the CPU window, the stoppe
 | Memory dump | Memory, eight bytes a line, in hexadecimal and as characters. It starts near `EBP` and moves to the address you give with Go to Address; a byte that cannot be read shows `??`. |
 | Stack | The machine stack from `ESP` on, one 32-bit value a line, `ESP`'s line marked. |
 
+For a 64-bit program the window shows the 64-bit processor: the registers `RAX` to `R15` and `RIP`, addresses with 16 digits, x64 instructions (an operand relative to `RIP` as the address it names), the memory dump from `RBP` and the stack from `RSP` on, one 64-bit value a line.
+
 With the keyboard in the disassembly, Step Over (F8) and Trace Into (F7) run one instruction instead of one line, and Toggle Breakpoint (F5) sets or removes an address breakpoint on the chosen instruction. The window is empty while the program runs.
 
 You can select several lines of a pane (Shift+click, Ctrl+click). Right-click a pane to display its context menu:
@@ -338,6 +340,7 @@ Use the Event Log page of the Debugger Options to choose which events the Event 
 | Unlimited length | Keeps every line. |
 | Clear log on run | Empties the log each time a program starts under the debugger. |
 | Display process info with event | Ends each line with the program's name and process ID: `Process Project1.exe (2412)`. Checked by default. |
+| Exceptions in Windows' own code | Also records the first chance exceptions raised inside Windows' own DLLs, which Windows handles itself - an RPC call cancelled as a window closes, a C++ exception of Windows' code. Unchecked by default; an exception the debugger stops at, and an unhandled one, is recorded either way. |
 
 # Colors
 
@@ -427,7 +430,7 @@ Choose a visualizer in the list to read below it what it shows. [[debug_visualiz
 @f1 TLeaksView
 @see leaks_record_stacks; debugger; prj_compiler
 
-Choose View|Analysis Windows|Memory Leaks to display the Memory Leaks window. When a program run under the debugger ends, FastMM4's report of the memory it did not free appears here instead of in a message box. The window comes forward when a report arrives, and its tab is red while it holds leaks. A new run clears it.
+Choose View|Analysis Windows|Memory Leaks to display the Memory Leaks window. When a program run under the debugger ends, FastMM4's report of the memory it did not free appears here instead of in a message box. The window comes forward when a report arrives, and its tab is red while it holds leaks. A new run clears it. A Win64 program's report comes here too, from the `FastMM4` unit or from the memory manager of RAD Studio's RTL.
 
 The list shows a report for each module that leaked, and under it what leaked: the classes of the objects, strings, and other memory (memory from `GetMem`, records, dynamic arrays), with medium and large blocks in a row of their own. Point at a row's name to read what it holds.
 
@@ -482,7 +485,7 @@ Note: Record Stacks is refused for a package (its blocks leak in the program tha
 
 Choose View|Analysis Windows|Heap Snapshots to display the Heap Snapshots window. A snapshot shows what the program running under the debugger has allocated at that moment: memory it still holds, not only what it leaks when it ends. Take one, use the program, take another, and the second shows what grew in between - a cache or a list that only ever gets longer, objects that are made and never freed while the program runs.
 
-Choose **Take Snapshot** while the program runs or stands at a breakpoint. A running program stops for an instant and runs on, with no stop shown. The snapshot is counted by FastMM4 itself, the program's memory manager, as D6 Studio's Setup patches Delphi 6: a program built before the patch, or with another memory manager, has no snapshots, and the window says so. It works with run-time packages too.
+Choose **Take Snapshot** while the program runs or stands at a breakpoint. A running program stops for an instant and runs on, with no stop shown. The snapshot is counted by FastMM4 itself, the program's memory manager, as D6 Studio's Setup patches Delphi 6: a program built before the patch, or with another memory manager, has no snapshots, and the window says so. It works with run-time packages too. A Win64 program takes snapshots when the FastMM4 unit of the patch is the first unit of its uses clause (RAD Studio's own memory manager counts none); the 64-bit debugger takes them.
 
 The list shows a row for each kind of memory: the class of the objects, AnsiString, and other memory (memory from `GetMem`, records, dynamic arrays) by size. Each new snapshot is compared with the one before it of the same program, and the change of each row shows in red where it grew and in green where it shrank; a row the earlier snapshot had alone shows with no blocks.
 
@@ -572,7 +575,7 @@ To profile a program:
 
 Every profile is saved ([[profiler_compare]]), and the Code editor shows each sampled line's share ([[profiler_heat]]).
 
-Note: The program is built with Run's debug information, which names its routines and lines; the routines of packages and of Windows are named after their exports. Win64 programs cannot be profiled.
+Note: The program is built with Run's debug information, which names its routines and lines; the routines of packages and of Windows are named after their exports. A Win64 program is started and sampled by D6RemoteDebugger64.exe, the 64-bit debugger, which D6 Studio starts and ends itself; its profile is the same as a 32-bit program's.
 
 @topic profiler_view
 @title Profiler window
@@ -1294,7 +1297,7 @@ Choose View|Debug Windows|Event Log (Ctrl+Alt+V) to display the Event Log window
 - each thread started and ended;
 - the text the program sends with `OutputDebugString`, after `ODS:`;
 - each stop at a breakpoint, and what breakpoints log by their **Log message** and **Eval expression**;
-- the program's exceptions, and the number of memory leaks it reported.
+- the program's exceptions, and the number of memory leaks it reported. An exception that is no Delphi exception shows its code, what Windows calls it and the module it was raised in (`First chance exception at $7FFD48F9569A in KernelBase.dll: 0x0000071A, The remote procedure call was cancelled`); those Windows raises and handles inside its own DLLs only when **Exceptions in Windows' own code** is checked on the Event Log page of Tools|Debugger Options.
 
 The Event Log page of Tools|Debugger Options chooses which of these the log records, how many lines it keeps and their colors ([[dbg_eventlog]]). The lines stay after the program ends; a new run empties the log when **Clear log on run** is checked there.
 
@@ -1471,29 +1474,29 @@ After the attach the program runs on. Use Program Pause to stop it, breakpoints 
 @topic remote_debugging
 @title Remote debugging
 @where Run|Parameters (Remote page); Run|Attach to Process
-@keywords remote debugging; D6 Studio Remote Debugger; D6RemoteDebugger.exe; debugging on another computer; Windows XP, debugging on
+@keywords remote debugging; D6 Studio Remote Debugger; D6RemoteDebugger.exe; D6RemoteDebugger64.exe; debugging on another computer; Windows XP, debugging on; Win64, remote debugging
 @see run_parameters; attach_process; debugger
 @link run_parameters Run Parameters dialog box
 @link attach_process Attach to Process dialog box
 
-The integrated debugger can debug a program on another computer of your network, with the same commands, breakpoints and windows as on this one. On the other computer runs **D6 Studio Remote Debugger**, `D6RemoteDebugger.exe`, from Delphi 7's Bin folder. It needs nothing else there: no Delphi 7, no D6 Studio, and Windows XP or later.
+The integrated debugger can debug a program on another computer of your network, with the same commands, breakpoints and windows as on this one. On the other computer runs **D6 Studio Remote Debugger**, `D6RemoteDebugger.exe`, from Delphi 6's Bin folder. It needs nothing else there: no Delphi 6, no D6 Studio, and Windows XP or later. It must be the D6RemoteDebugger.exe of your D6 Studio's version: D6 Studio refuses one of another version when it connects, and Find does not list it. To debug a Win64 program there, run **D6RemoteDebugger64.exe** from the same folder instead, on 64-bit Windows; it serves 64-bit programs as D6RemoteDebugger.exe serves 32-bit ones.
 
 # Setting up the other computer
 
-1. Copy `D6RemoteDebugger.exe` into any folder of the other computer and start it. Its window shows the address and the port it listens on - port 64711 by default - and a log of what it does.
+1. Copy `D6RemoteDebugger.exe` - or for Win64 programs `D6RemoteDebugger64.exe` - into any folder of the other computer and start it. Its window shows the address and the port it listens on - port 64711 by default - and a log of what it does.
 2. When Windows Firewall asks, let it accept connections from your network. D6 Studio's Find reaches it through UDP port 64711; on Windows XP, an exception for the program covers it.
 3. To debug programs that run as administrator, start it as administrator; its window says so when it does not run that way.
 
 As with Delphi 7's Remote Debug Server, whoever can reach its port can debug programs on that computer with its rights: use it on a network you trust. Only one copy of D6 Studio can use it at a time.
 
-**Listen on** chooses one of the computer's addresses or all of them, **Port** the port; **Apply** takes both. **Start with Windows** starts it at sign-in, in the notification area. **Hide**, the window's close button and minimizing put it into the notification area, whose icon shows a balloon when D6 Studio connects; double-click the icon to show the window again. **Exit** ends it; a program it is debugging runs on without the debugger. On a command line it takes `-Minimized`, `-Hidden` (no window and no icon), `-Address` and `-Port`.
+**Listen on** chooses one of the computer's addresses or all of them, **Port** the port; **Apply** takes both. **Start with Windows** starts it at sign-in, in the notification area. **Hide**, the window's close button and minimizing put it into the notification area, whose icon shows a balloon when D6 Studio connects; double-click the icon to show the window again. **Exit** ends it; a program it is debugging runs on without the debugger. On a command line it takes `-Minimized`, `-Hidden` (no window and no icon), `-Address`, `-Port` and `-NoFind` (Find in D6 Studio does not list it).
 
 # Debugging a program there
 
 1. On the Remote page of Run|Parameters, enter the path the program is to have there as **Remote Path** and the computer as **Remote Host**, and check **Debug project on remote machine**.
 2. Choose Run|Run, or step into the program. The Event Log names the computer and its Windows version.
 
-Before the program starts there, D6 Studio sends it to **Remote Path**, with the run-time packages it uses when it is built with them (and `borlndmm.dll` for `ShareMem`) beside it: each file only when the one there differs, so a second Run sends nothing that did not change. For a DLL or package project, the host application goes to Remote Path and the project's DLL or package beside it. The Event Log lists what was sent. The packages are the ones the program would load here: from the project's output folder, its packages' output folder, Delphi 7's Bin folder or Windows' system folder. A file that is in use there - the program still running - cannot be replaced: D6 Studio says so and does not start the program.
+Before the program starts there, D6 Studio sends it to **Remote Path**, with the run-time packages it uses when it is built with them (and `borlndmm.dll` for `ShareMem`) beside it: each file only when the one there differs, so a second Run sends nothing that did not change. For a DLL or package project, the host application goes to Remote Path and the project's DLL or package beside it. The Event Log lists what was sent. The packages are the ones the program would load here: from the project's output folder, its packages' output folder, Delphi 6's Bin folder or Windows' system folder; for a Win64 program RAD Studio's 64-bit packages, from its `bin64` folder. A file that is in use there - the program still running - cannot be replaced: D6 Studio says so and does not start the program.
 
 To debug a program that already runs there, choose the computer in the **Computer** box of Run|Attach to Process, or let **Find** look for it on the network.
 

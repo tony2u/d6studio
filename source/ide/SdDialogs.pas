@@ -225,15 +225,16 @@ function InstallComponentDialog(AOwner: TComponent; Packages: TStrings; var Info
 function VariableEntryDialog(AOwner: TComponent; const ACaption: string; var Name, Value: string): Boolean;
 { Delphi's ordered list editor for a ';' separated option (Paths: folders, relative to BaseDir) }
 function ListEditDialog(AOwner: TComponent; const ACaption: string; Paths: Boolean; const BaseDir: string;
-  var Value: string): Boolean;
+  var Value: string; Expand: TSdPathExpander = nil): Boolean;
 procedure AboutDialog(AOwner: TComponent);
 { test support: creates the dialog Which ('project', 'env') - its OnCreate
   lays it out for the UI font - and writes it as .dfm text to FileName }
 procedure WriteDialogText(const Which, FileName: string);
 { Runs the compiler behind Delphi's "Compiling" dialog (Environment Options | Preferences |
   Show compiler progress). AutoClose: the dialog closes by itself after a successful compile
-  (Run); otherwise it waits for OK. Returns the compiler's result. }
-function CompileWithProgress(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Dcc32, Args,
+  (Run); otherwise it waits for Close. Suffix follows the project's file (the compile's platform and
+  configuration). Returns the compiler's result. }
+function CompileWithProgress(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix, Dcc32, Args,
   WorkDir, SearchPath: string; AutoClose: Boolean): Boolean;
 
 { Delphi 7's dialogs of the main window's commands }
@@ -296,13 +297,13 @@ function PackageAddDialog(AOwner: TComponent; const Dir: string; Classes, Palett
 function RunFindDialog(D: TForm; var Opts: TFindOptionsRec): Boolean;
 { "..." of a folder option: the folder dialog at Value (macros expanded, a relative folder from
   BaseDir); Value becomes the folder chosen, relative to BaseDir when it is below it }
-function BrowseFolder(const ACaption, BaseDir: string; var Value: string): Boolean; overload;
+function BrowseFolder(const ACaption, BaseDir: string; var Value: string; Expand: TSdPathExpander = nil): Boolean; overload;
 { ... of the text of Box (an edit or a combo box) }
-function BrowseFolder(Box: TControl; const ACaption, BaseDir: string): Boolean; overload;
+function BrowseFolder(Box: TControl; const ACaption, BaseDir: string; Expand: TSdPathExpander = nil): Boolean; overload;
 { BaseDir with its '\' ('' stays ''); the name of a folder or file option as the dialogs take
-  it: macros expanded, a relative name from Base (a BaseFolder) }
+  it: macros expanded (by Expand, nil: ExpandPathMacros), a relative name from Base (a BaseFolder) }
 function BaseFolder(const BaseDir: string): string;
-function FullOptionPath(const Value, Base: string): string;
+function FullOptionPath(const Value, Base: string; Expand: TSdPathExpander = nil): string;
 { ... and back: a name below Base relative to it, as Delphi gives it; any other as it is }
 function OptionPath(const Path, Base: string): string;
 { "Browse..." of a file: the IDE's Open dialog (Mode bfSave, bfSaveNoPrompt: its Save dialog) -
@@ -330,11 +331,16 @@ procedure AcceptFileDrops(Control: TWinControl; OnDrop: TFilesDropEvent);
 function BrowseFiles(const ACaption, Filter: string; Files: TStrings; const InitialDir: string = ''): Boolean;
 { "..." of a ';' separated option in Box (an edit or a combo box): Delphi's ordered list editor
   (ListEditDialog; Paths: folders, relative ones from BaseDir) on its text, the text after OK }
-function EditPathListText(Box: TControl; const ACaption: string; Paths: Boolean; const BaseDir: string): Boolean;
+function EditPathListText(Box: TControl; const ACaption: string; Paths: Boolean; const BaseDir: string;
+  Expand: TSdPathExpander = nil): Boolean;
 { the combo boxes of Table in Form (a form or a frame: their owner): their history lists (of the project's .dof) and their options
   (Load), and back (Save: the options, and each value into its history list) }
 procedure LoadComboTable(Form: TComponent; Project: TSdProject; const Table: array of TOptionCombo);
 procedure SaveComboTable(Form: TComponent; Project: TSdProject; const Table: array of TOptionCombo);
+{ an option whose default follows something else (RAD Studio's library path): the box shows the value set, else the
+  default; BoxValue gives '' back while the box holds the default (or nothing), so that the option keeps following it }
+procedure ShowBoxValue(Box: TComboBox; const Value, Default: string);
+function BoxValue(Box: TComboBox; const Default: string): string;
 { the check boxes of Table in Form (their owner) from the project's options, and back }
 procedure LoadCheckTable(Form: TComponent; Project: TSdProject; const Table: array of TOptionCheck);
 procedure SaveCheckTable(Form: TComponent; Project: TSdProject; const Table: array of TOptionCheck);
@@ -616,9 +622,9 @@ begin
 end;
 
 function ListEditDialog(AOwner: TComponent; const ACaption: string; Paths: Boolean; const BaseDir: string;
-  var Value: string): Boolean;
+  var Value: string; Expand: TSdPathExpander): Boolean;
 begin
-  Result := TListEditDlg.Execute(AOwner, ACaption, Paths, BaseDir, Value);
+  Result := TListEditDlg.Execute(AOwner, ACaption, Paths, BaseDir, Value, Expand);
 end;
 
 type
@@ -790,9 +796,9 @@ begin
   if BaseDir <> '' then Result := IncludeTrailingPathDelimiter(BaseDir) else Result := '';
 end;
 
-function FullOptionPath(const Value, Base: string): string;
+function FullOptionPath(const Value, Base: string; Expand: TSdPathExpander): string;
 begin
-  Result := ExpandPathMacros(Value);
+  if Assigned(Expand) then Result := Expand(Value) else Result := ExpandPathMacros(Value);
   if (Result <> '') and (Base <> '') and not IsAbsolutePath(Result) then Result := Base + Result;
 end;
 
@@ -804,22 +810,22 @@ begin
     Result := ExtractRelativePath(Base, Path);
 end;
 
-function BrowseFolder(const ACaption, BaseDir: string; var Value: string): Boolean;
+function BrowseFolder(const ACaption, BaseDir: string; var Value: string; Expand: TSdPathExpander): Boolean;
 var
   Dir, Base: string;
 begin
   Base := BaseFolder(BaseDir);
-  Dir := FullOptionPath(Value, Base);
+  Dir := FullOptionPath(Value, Base, Expand);
   Result := SelectDirectory(ACaption, '', Dir);
   if Result then Value := OptionPath(Dir, Base);
 end;
 
-function BrowseFolder(Box: TControl; const ACaption, BaseDir: string): Boolean;
+function BrowseFolder(Box: TControl; const ACaption, BaseDir: string; Expand: TSdPathExpander): Boolean;
 var
   S: string;
 begin
   S := Trim(TBoxText(Box).Text);
-  Result := BrowseFolder(ACaption, BaseDir, S);
+  Result := BrowseFolder(ACaption, BaseDir, S, Expand);
   if Result then TBoxText(Box).Text := S;
 end;
 
@@ -1087,12 +1093,13 @@ begin
   end;
 end;
 
-function EditPathListText(Box: TControl; const ACaption: string; Paths: Boolean; const BaseDir: string): Boolean;
+function EditPathListText(Box: TControl; const ACaption: string; Paths: Boolean; const BaseDir: string;
+  Expand: TSdPathExpander): Boolean;
 var
   S: string;
 begin
   S := TBoxText(Box).Text;
-  Result := ListEditDialog(GetParentForm(Box), ACaption, Paths, BaseDir, S);
+  Result := ListEditDialog(GetParentForm(Box), ACaption, Paths, BaseDir, S, Expand);
   if Result then TBoxText(Box).Text := S;
 end;
 
@@ -1120,6 +1127,17 @@ begin
     Project.SetOptStr(Table[I][1], Table[I][2], S);
     AddHistory(Project.Dof, Table[I][3], S);
   end;
+end;
+
+procedure ShowBoxValue(Box: TComboBox; const Value, Default: string);
+begin
+  if Value <> '' then Box.Text := Value else Box.Text := Default;
+end;
+
+function BoxValue(Box: TComboBox; const Default: string): string;
+begin
+  Result := Trim(Box.Text);
+  if SameText(Result, Trim(Default)) then Result := '';
 end;
 
 procedure LoadCheckTable(Form: TComponent; Project: TSdProject; const Table: array of TOptionCheck);
@@ -1508,10 +1526,10 @@ begin
   TAboutDlg.Execute(AOwner);
 end;
 
-function CompileWithProgress(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Dcc32, Args,
+function CompileWithProgress(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix, Dcc32, Args,
   WorkDir, SearchPath: string; AutoClose: Boolean): Boolean;
 begin
-  Result := TCompileDlg.Execute(AOwner, Compiler, ProjectFile, Dcc32, Args, WorkDir, SearchPath, AutoClose);
+  Result := TCompileDlg.Execute(AOwner, Compiler, ProjectFile, Suffix, Dcc32, Args, WorkDir, SearchPath, AutoClose);
 end;
 
 

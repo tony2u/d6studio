@@ -18,7 +18,7 @@ interface
 
 uses
   Windows, Classes, Forms, SdDock, SdEditorPage, SdDbgEngine, SdDbgLeaks, SdDbgHeap, SdProfSampler, SdProfile,
-  SdProfilerView, SdLeaksView, SdHeapView, SdDiagView;
+  SdProfilerView, SdLeaksView, SdHeapView, SdDiagView, SdProject;
 
 type
   TSdRunTools = class
@@ -35,7 +35,7 @@ type
     FDiagPanel: TSdDockPanel;        // ... its view of the dock
     FDiagPid: Cardinal;              // ... the process it follows (0: none)
     FDiagStops: Integer;             // ... the debugger's StopCount it has marked
-    FSampler: TSdSampler;            // the run being profiled (nil: none)
+    FSampler: TSdSamplerBase;        // the run being profiled (nil: none)
     FProfProcess: THandle;           // ... its program
     FProfProject: string;            // ... its project
     FProfDirProject: string;         // the project the view's ProfileDir is of
@@ -44,6 +44,7 @@ type
     procedure ProfileTick(Sender: TObject);
     procedure ProfileHeatChanged(Sender: TObject);
     procedure ProfileFinish;
+    function ProfileWin64(P: TSdProject; const Exe: string; Dirs: TStrings): TSdSamplerBase;
     procedure ProfileShow(P: TSdProfile);
     procedure LeaksChanged(Sender: TObject);
     procedure LeaksRecordStacks(Sender: TObject);
@@ -74,7 +75,7 @@ type
     { the Profiler and Heap Snapshots views' commands' state, their folders of profiles and snapshots the active
       project's }
     procedure UpdateActions(CanRun: Boolean);
-    property Sampler: TSdSampler read FSampler;
+    property Sampler: TSdSamplerBase read FSampler;
     property ProfView: TProfilerView read FProfView;
     property ProfPanel: TSdDockPanel read FProfPanel;
     property LeaksView: TLeaksView read FLeaksView;
@@ -88,8 +89,8 @@ type
 implementation
 
 uses
-  SysUtils, Graphics, Controls, WindowsEx, SdMain, SdUI, SdSettings, SdFileNames, SdDialogs, SdProject, SdRefactor,
-  SdDebugUI, SdDebuggerOptions, SdProcStats;
+  SysUtils, Graphics, Controls, WindowsEx, SdMain, SdUI, SdSettings, SdFileNames, SdDialogs, SdRefactor,
+  SdDebugUI, SdDebuggerOptions, SdProcStats, SdDbgRemote, SdEnvOptions, SdEncoding;
 
 constructor TSdRunTools.Create(Main: TForm);
 begin
@@ -388,30 +389,61 @@ var
   P: TSdProject;
 begin
   if (TAppBuilder(FMain).CurrentProject = nil) or (FSampler <> nil) or TAppBuilder(FMain).DebugControl.Active then Exit;
-  if TAppBuilder(FMain).CurrentProject.Platform = spWin64 then
-  begin
-    MessageBox(TAppBuilder(FMain).Handle, 'The profiler samples 32-bit programs; the target platform is Win64 (Project | Options | ' +
-      'Application | Target platform).', AppTitle, MB_OK or MB_ICONINFORMATION);
-    Exit;
-  end;
   if not TAppBuilder(FMain).RunTarget(Exe) then Exit;
   P := TAppBuilder(FMain).CurrentProject;
   if not TAppBuilder(FMain).DoCompile(False, True, False, True) or (TAppBuilder(FMain).CurrentProject <> P) then Exit;
-  if not TAppBuilder(FMain).StartProgram(P, Exe, Process) then Exit;
-  if Process = 0 then Exit;
+  Process := 0;
   Dirs := TStringList.Create;
   try
     TAppBuilder(FMain).DebugSourceDirs(Dirs);
-    FSampler := TSdSampler.Create(Process, GetProcessId(Process), Exe, Dirs);
+    if P.Platform = spWin64 then
+      FSampler := ProfileWin64(P, Exe, Dirs)
+    else if TAppBuilder(FMain).StartProgram(P, Exe, Process) and (Process <> 0) then
+      FSampler := TSdSampler.Create(Process, GetProcessId(Process), Exe, Dirs);
   finally
     Dirs.Free;
   end;
+  if FSampler = nil then Exit;
   FProfProcess := Process;
   FProfProject := P.FileName;
   FSampler.Start;
   TAppBuilder(FMain).ViewDockPanel(FProfPanel);
   FProfPanel.StatusText := 'Profiling ' + ExtractFileName(Exe) + '...';
   TAppBuilder(FMain).UpdateActionStates;
+end;
+
+{ a Win64 program: Windows does not let D6 Studio, a 32-bit program, sample a 64-bit one; the 64-bit debugger agent
+  (the debugger's, its connection lent: TDebugController.LendAgent64) starts it as Run | Parameters say and samples it,
+  D6 Studio names its stacks (TSdRemoteSampler, which frees the connection). Nil, with a message, when the agent
+  cannot }
+function TSdRunTools.ProfileWin64(P: TSdProject; const Exe: string; Dirs: TStrings): TSdSamplerBase;
+var
+  Params, WorkDir, Env, Error: string;
+  Target: TDbgRemoteTarget;
+  Pid: Cardinal;
+begin
+  Result := nil;
+  Target := TAppBuilder(FMain).DebugControl.LendAgent64(Error);
+  if Target = nil then
+  begin
+    MessageBox(TAppBuilder(FMain).Handle, PChar('Unable to profile the 64-bit program:'#13#10 + Error), 'Error',
+      MB_OK or MB_ICONERROR);
+    Exit;
+  end;
+  TAppBuilder(FMain).ProgramStartInfo(P, Exe, '', Params, WorkDir);
+  { the agent's environment is the IDE's of when it started: a PATH changed since goes as a block of its own }
+  Env := ProjectEnvironment(P);
+  if (Env = '') and (P.OptInt('Directories', 'UsePackages', 0) <> 0) then
+    Env := ProjectEnvironmentWith(P, 'PATH', GetEnvironmentVariable('PATH'));
+  if not Target.ProfileStart(ToWide('"' + Exe + '" ' + Params, CP_ACP), ToWide(WorkDir, CP_ACP), Env, SW_SHOWNORMAL, 1,
+    Pid, Error) then
+  begin
+    Target.Free;
+    MessageBox(TAppBuilder(FMain).Handle, PChar('Cannot run ' + Exe + #13#10 + Error), AppTitle, MB_OK or MB_ICONERROR);
+    Exit;
+  end;
+  TAppBuilder(FMain).DiagStart(Pid, ExtractFileName(Exe));
+  Result := TSdRemoteSampler.Create(Target, Exe, Dirs);
 end;
 
 procedure TSdRunTools.ProfileTick(Sender: TObject);
@@ -442,7 +474,7 @@ begin
   FSampler.Stop;
   P := FSampler.TakeProfile;
   FreeAndNil(FSampler);
-  CloseHandle(FProfProcess);
+  if FProfProcess <> 0 then CloseHandle(FProfProcess);
   FProfProcess := 0;
   ProfileShow(P);
   TAppBuilder(FMain).UpdateActionStates;

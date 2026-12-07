@@ -565,9 +565,11 @@ begin
     Grow(Result.Width, Result.Height);
     Result.Align := alClient;
     P := PagesOf(Result);
-    { under the section's node; the project's pages at the top }
+    { under the section's node; the project's pages at the top - the default options' without the pages of a
+      program (TProjOptionsFrame.PageShown) }
     for I := 0 to P.PageCount - 1 do
-      PageTree.Items.AddChildObject(FRoots[S], StripHotkey(P.Pages[I].Caption), P.Pages[I]);
+      if (S <> osProject) or TProjOptionsFrame(Result).PageShown(P.Pages[I], FProject) then
+        PageTree.Items.AddChildObject(FRoots[S], StripHotkey(P.Pages[I].Caption), P.Pages[I]);
     case S of
       osEnvironment: TEnvOptionsFrame(Result).LoadOptions;
       osEditor: TEditorOptionsFrame(Result).LoadOptions;
@@ -676,6 +678,9 @@ begin
   Sheet := P.Pages[Page];
   if FRoots[S] <> nil then N := FRoots[S].getFirstChild else N := PageTree.Items.GetFirstNode;
   while (N <> nil) and (N.Data <> Sheet) do N := N.getNextSibling;
+  { a page not shown (the default options have no Forms page): the section's first page }
+  if N = nil then
+    if FRoots[S] <> nil then N := FRoots[S].getFirstChild else N := PageTree.Items.GetFirstNode;
   if FRoots[S] <> nil then FRoots[S].Expand(False);
   PageTree.Selected := N;
   ShowPage(S, TTabSheet(N.Data));

@@ -68,7 +68,7 @@ Setup changes Delphi 6's own folder:
   Scintilla's source with D6 Studio's changes, the texts shown inside a line for the parameter names -,
   `Lexilla.dll`, and Scintilla's license as `Scintilla-License.txt`), `bugreport.exe` (*Help | Create
   Bug Report*), `d6build.exe` (the command-line build, below), `D6RemoteDebugger.exe` (D6 Studio Remote Debugger, to copy to a computer a program is debugged
-  on), this file,
+  on), `D6RemoteDebugger64.exe` (the debugger of Win64 programs, which D6 Studio starts itself), this file,
   [FEATURES.md](FEATURES.md), [RELEASE-NOTES.md](../RELEASE-NOTES.md) (what changed in each version),
   [MODERNIZATION.md](MODERNIZATION.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (the
   licence of the IntelliJ Platform icons that D6 Studio's icons are made of) and `LICENSE.txt`,
@@ -331,7 +331,8 @@ IDE, area by area: what is new and what works better.
   renamed, deleted, imported and exported (`*.d6theme`). *Tools | Import Delphi 6 Settings* takes
   Delphi 6's current colours.
 - **Projects and project groups** compiled with Delphi 6's dcc32; Win64 builds through RAD
-  Studio's dcc64 when one is installed. A project's resource scripts (`{$R 'x.res' 'x.rc'}`, *Add
+  Studio's dcc64 when one is installed (Professional or a higher edition: the compilers of a Community Edition or a trial do not
+  compile from the command line). A project's resource scripts (`{$R 'x.res' 'x.rc'}`, *Add
   to Project* of a `.rc`) are compiled by Delphi 6's brcc32 when they or a file they name change.
   As in Delphi 6, packages opened with *File | Open* while a project is open stay beside it, any
   number of them, each in its own package editor; the Project Manager lists them after the project
@@ -340,7 +341,8 @@ IDE, area by area: what is new and what works better.
 - **Integrated debugger**: breakpoints, watches, local variables, call stack, threads, modules,
   event log, evaluate/modify, CPU and FPU views; while stopped, the variables' values at the ends of the lines.
   Remote debugging: a program on another computer of the network, Windows XP or later, through D6 Studio Remote
-  Debugger (`D6RemoteDebugger.exe`) running there.
+  Debugger (`D6RemoteDebugger.exe`, of the same D6 Studio version) running there; a Win64 program through
+  `D6RemoteDebugger64.exe` there.
 - **Resources and type libraries**: a resource view (bitmaps, icons, cursors, string tables,
   version, manifest), Import Type Library, Import ActiveX Control and the Type Library view.
 - **Experts**: Open Tools API experts (packages and DLLs), GExperts and CnWizards among them. *Tools ▸Environment

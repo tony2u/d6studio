@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPaletteBar;
 
-{ D7 Studio - the designer's palette bar: the second bar of a file's page while its Design view is shown
+{ D6 Studio - the designer's palette bar: the second bar of a file's page while its Design view is shown
   (a TSdPageBar under the page bar), one for every page, the main form's, lent to the page shown as its
   other bars are. From the left:
   * a drop-down list of the categories - the palette engine's: the Favourites while one is offered, then

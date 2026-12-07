@@ -19,7 +19,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls,
-  Buttons, ActnList;
+  Buttons, ActnList, SdProject;
 
 type
   TListEditDlg = class(TForm)
@@ -73,6 +73,7 @@ type
   private
     FPaths: Boolean;
     FBaseDir: string;
+    FExpand: TSdPathExpander;    // the entries' macros expanded (nil: Delphi 7's)
     FChecked: TStringList;       // the entries looked at (sorted), Objects: non-nil for a folder that exists
     function Valid(const S: string): Boolean;
     { the text box's lines (not blank) into the list }
@@ -80,9 +81,9 @@ type
     procedure FilesDropped(Control: TControl; Files: TStrings);
   public
     destructor Destroy; override;
-    { Paths: the entries are folders (relative ones from BaseDir; $(DELPHI) ... expanded) }
+    { Paths: the entries are folders (relative ones from BaseDir; $(DELPHI) ... expanded - by Expand when given) }
     class function Execute(AOwner: TComponent; const ACaption: string; Paths: Boolean;
-      const BaseDir: string; var Value: string): Boolean;
+      const BaseDir: string; var Value: string; Expand: TSdPathExpander = nil): Boolean;
   end;
 
 var
@@ -91,7 +92,7 @@ var
 implementation
 
 uses
-  SdUI, SdDialogs, SdIcons, SdProject, SdDelphiDir;
+  SdUI, SdDialogs, SdIcons, SdDelphiDir;
 
 {$R *.dfm}
 
@@ -125,7 +126,7 @@ begin
   K := FChecked.IndexOf(S);
   if K < 0 then
   begin
-    D := FullOptionPath(S, FBaseDir);
+    D := FullOptionPath(S, FBaseDir, FExpand);
     K := FChecked.AddObject(S, TObject(Ord(DirectoryExists(D))));
   end;
   Result := FChecked.Objects[K] <> nil;
@@ -210,7 +211,7 @@ begin
   S := CreationList.Items[I];
   if Copy(S, 1, 2) = '$(' then Exit;
   if not IsAbsolutePath(S) and (FBaseDir = '') then Exit;
-  Full := ExcludeTrailingPathDelimiter(ExpandFileName(FullOptionPath(S, FBaseDir)));
+  Full := ExcludeTrailingPathDelimiter(ExpandFileName(FullOptionPath(S, FBaseDir, FExpand)));
   if Sender = aAbsolute then S := Full
   else
   begin
@@ -264,7 +265,7 @@ end;
 
 procedure TListEditDlg.aBrowseExecute(Sender: TObject);
 begin
-  BrowseFolder(ElementEdit, 'Directory', FBaseDir);
+  BrowseFolder(ElementEdit, 'Directory', FBaseDir, FExpand);
 end;
 
 procedure TListEditDlg.aDeleteInvalidUpdate(Sender: TObject);
@@ -302,7 +303,7 @@ begin
 end;
 
 class function TListEditDlg.Execute(AOwner: TComponent; const ACaption: string; Paths: Boolean;
-  const BaseDir: string; var Value: string): Boolean;
+  const BaseDir: string; var Value: string; Expand: TSdPathExpander): Boolean;
 var
   D: TListEditDlg;
   L: TStringList;
@@ -314,6 +315,7 @@ begin
     D.Caption := ACaption;
     D.FPaths := Paths;
     D.FBaseDir := BaseFolder(BaseDir);
+    D.FExpand := Expand;
     D.InvalidPathLbl.Visible := Paths;
     D.BrowseButton.Visible := Paths;
     D.DeleteInvalidBtn.Visible := Paths;

@@ -1432,7 +1432,7 @@ end;
   editor it registers belongs to the entry's editor group, so that it can be taken out again. }
 function TDesignHost.LoadEntry(E: TPackageEntry): Boolean;
 var
-  Base, Dir, Path, FileName: string;
+  Base, FileName: string;
 begin
   Result := False;
   FileName := E.FileName;
@@ -1447,10 +1447,7 @@ begin
   end;
   if Assigned(FOnLoading) then FOnLoading(FileName);
   { run-time packages that live next to the design package }
-  Dir := ExtractFilePath(FileName);
-  Path := GetEnvironmentVariable('PATH');
-  if not PathHasDir(Path, Dir) then
-    SetEnvironmentVariable('PATH', PChar(Path + ';' + ExcludeTrailingPathDelimiter(Dir)));
+  AddToPath(ExtractFilePath(FileName));
   { IDE experts (as opposed to component packages) talk to the IDE while they initialise and
     register - they look for its main menu then -, and are recognised by their imports. Experts of
     the Open Tools API and of Delphi 1-3 (ExptIntf, ToolIntf: SdOtaLegacy) load once the main window

@@ -310,7 +310,7 @@ var
     if (SelDepth >= 0) and SameText(SelProject, FileName) then Sel := PN;
     { a closed project (IOTAModule.CloseModule): its node alone, greyed (TreeCustomDrawItem) }
     if P = nil then Exit;
-    if P.Platform = spWin64 then PN.Text := PN.Text + ' (Win64)';
+    PN.Text := PN.Text + P.PlatformTag;
     { the active build configuration of a project that has configurations of its own }
     if HasBuildConfigs(P) then PN.Text := PN.Text + ' [' + ActiveBuildConfig(P) + ']';
     ByName.Clear;

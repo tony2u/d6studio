@@ -24,13 +24,13 @@ unit SdDbgModules;
 interface
 
 uses
-  Windows, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDiag;
+  Windows, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDiag, SdDbgTarget;
 
 type
   { a place in the program: a routine, its module, its source line }
   TDbgFrame = record
-    Address: Cardinal;       // current EIP for frame 0, return address for callers
-    FrameBase: Cardinal;     // EBP of the frame (0 if unknown)
+    Address: TDbgAddr;       // current EIP for frame 0, return address for callers
+    FrameBase: TDbgAddr;     // EBP of the frame (0 if unknown)
     ProcName: string;        // e.g. 'Unit1.TForm1.Button1Click'; '' if unknown
     ModuleName: string;      // exe/dll file name
     FileName: string;        // full path when resolvable through the source folders, else the name from the debug info
@@ -41,7 +41,7 @@ type
     module, its source line - by the debug information, else by the module's exports (Exported) }
   TDbgPlace = record
     Routine: string;         // 'Unit.TClass.Method', a DLL's 'module.Name'; '' unknown
-    Start: Cardinal;         // the routine's first address (the export's for an exported name)
+    Start: TDbgAddr;         // the routine's first address (the export's for an exported name)
     ModuleName: string;
     FileName: string;        // resolved as ResolveSource does; '' none
     Line: Integer;           // 0 none
@@ -52,13 +52,18 @@ type
   TFrameEx = SdDiag.TFrameEx;
   TFrameExArray = SdDiag.TFrameExArray;
 
+  { a frame of a stack of either machine - the x86 walk's (FramesOf) or the x64 unwind's (Unwind64) }
+  TDbgStackFrame = SdDbgTarget.TDbgStackFrame;
+  TDbgStackFrames = SdDbgTarget.TDbgStackFrames;
+
   TDbgModule = class
   public
-    Base, Size: Cardinal;
+    Base: TDbgAddr;
+    Size: Cardinal;
     Name, Path: string;
     Info: TTD32Info;           // nil when there is no debug information
     OwnsInfo: Boolean;
-    ExecLo, ExecHi: array[0..7] of Cardinal;
+    ExecLo, ExecHi: array[0..7] of TDbgAddr;
     ExecCount: Integer;
     SrcPaths: TStringList;     // resolved source file names (index = source file index)
     ExpLoaded: Boolean;        // export table (used for names when there is no debug info)
@@ -71,6 +76,8 @@ type
     { ... and their names, read from the process once (ExportName): '' not read yet, a name read
       ends in #0 (also one that could not be read) }
     ExpAddrNames: array of string;
+    { an x64 module's function table, read once (Unwind64) }
+    Unwind: TDbgUnwindTable;
     destructor Destroy; override;
   end;
 
@@ -80,7 +87,7 @@ type
   protected
     FModules: TList;                 // TDbgModule
     FSrcDirs: TStringList;           // the folders ResolveSource searches
-    { the routine by the module's debug information }
+    { the routine by the module's debug information (the x86 walk's; ProcStartAt for any address) }
     function ProcAt(Addr: Cardinal; out Start: Cardinal): Boolean; override;
     { by the disassembler }
     function IsRetInstr(Addr: Cardinal): Boolean; override;
@@ -92,24 +99,29 @@ type
     { M joined the list (under the lock) }
     procedure ModuleAdded(M: TDbgModule); virtual;
     { the #0-terminated name at Addr, at most MaxLen characters ('' when it cannot be read) }
-    function ReadCStrRaw(Addr: Cardinal; MaxLen: Integer): string;
+    function ReadCStrRaw(Addr: TDbgAddr; MaxLen: Integer): string;
     procedure LoadExports(M: TDbgModule);
     procedure ExportKeys(M: TDbgModule);
     function ExportName(M: TDbgModule; I: Integer): string;
     { the code export of M nearest below Addr as it is exported (Raw), Ofs the distance; False when none
       lies near enough }
-    function NearestExport(M: TDbgModule; Addr: Cardinal; out Raw: string; out Ofs: Cardinal): Boolean;
+    function NearestExport(M: TDbgModule; Addr: TDbgAddr; out Raw: string; out Ofs: Cardinal): Boolean;
+    { UnwindX64's module: the one that holds Addr, its function table }
+    function UnwindModule(Addr: TDbgAddr; out Base: TDbgAddr; out Table: PDbgUnwindTable): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Lock;
     procedure Unlock;
+    { Size bytes of the process at Addr, of either machine: ReadMemRaw for an address of 32 bits, False above (a 64-bit
+      program's view - the debugger's through its target - overrides it) }
+    function ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean; virtual;
 
     { modules }
-    function AddModule(Base: Cardinal; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
-    function ModuleByAddr(Addr: Cardinal): TDbgModule;
-    function ModuleByBase(Base: Cardinal): TDbgModule;
-    procedure RemoveModule(Base: Cardinal);
+    function AddModule(Base: TDbgAddr; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
+    function ModuleByAddr(Addr: TDbgAddr): TDbgModule;
+    function ModuleByBase(Base: TDbgAddr): TDbgModule;
+    procedure RemoveModule(Base: TDbgAddr);
     procedure ClearModules;
     function ModuleCount: Integer;
     { the debug information of a module's file: its TD32 information (in the file or kept apart by D7
@@ -118,23 +130,30 @@ type
     { the image loaded at Base is the file LocalFile: their PE headers name the same build - the
       sections' places, sizes and flags, the entry point, the sizes, the checksum, the time stamp. Delphi
       7's linker writes one time stamp into every build: the rest tells its builds apart }
-    function ImageMatches(Base: Cardinal; const LocalFile: string): Boolean;
+    function ImageMatches(Base: TDbgAddr; const LocalFile: string): Boolean;
     { exports }
-    function FindExport(M: TDbgModule; const Name: string): Cardinal;
+    function FindExport(M: TDbgModule; const Name: string): TDbgAddr;
     { the code export of M nearest below Addr: Name its routine ('Unit.Routine' for a Delphi export, the
       exported name of a DLL's), Ofs the distance; False when none lies near enough }
-    function ExportAt(M: TDbgModule; Addr: Cardinal; out Name: string; out Ofs: Cardinal): Boolean;
+    function ExportAt(M: TDbgModule; Addr: TDbgAddr; out Name: string; out Ofs: Cardinal): Boolean;
     { ExportAt as one name: 'Unit.Routine' or 'module.Name', '+$ofs' after it when Addr is past the start }
-    function ExportNameAt(M: TDbgModule; Addr: Cardinal): string;
+    function ExportNameAt(M: TDbgModule; Addr: TDbgAddr): string;
     { symbols }
     function IsCodeAddr(Addr: Cardinal): Boolean; override;
-    function FindLineAbs(Addr: Cardinal; out M: TDbgModule; out L: TTDLine): Boolean;
-    function HasLineAbs(Addr: Cardinal): Boolean;
+    { Addr lies in a code section of a module (IsCodeAddr for an address of either machine) }
+    function IsCodeAt(Addr: TDbgAddr): Boolean;
+    { the start of the routine of Addr by its module's debug information }
+    function ProcStartAt(Addr: TDbgAddr; out Start: TDbgAddr): Boolean;
+    function FindLineAbs(Addr: TDbgAddr; out M: TDbgModule; out L: TTDLine): Boolean;
+    function HasLineAbs(Addr: TDbgAddr): Boolean;
     function ResolveSource(M: TDbgModule; Src: Integer): string;
     { the routine, module and source line of Addr; False when no module holds it }
-    function PlaceOf(Addr: Cardinal; out P: TDbgPlace): Boolean;
+    function PlaceOf(Addr: TDbgAddr; out P: TDbgPlace): Boolean;
     { PlaceOf as a frame: an exported name with '+$ofs' when Addr is past its start }
-    function LocationOf(Addr: Cardinal; out Frame: TDbgFrame): Boolean;
+    function LocationOf(Addr: TDbgAddr; out Frame: TDbgFrame): Boolean;
+    { the frames of an x64 thread's stack from its registers Ctx, at most Max (SdDbgTarget.UnwindX64 through this view's
+      memory and modules) }
+    function Unwind64(const Ctx: TDbgContext; Max: Integer): TDbgStackFrames;
 
     property SourceFolders: TStringList read FSrcDirs;
   end;
@@ -143,6 +162,8 @@ type
   one (SdFileNames) }
 function LongPath(const S: string): string;
 function IsAbsPath(const S: string): Boolean;
+{ the x86 walk's frames as frames of either machine }
+function FramesOf(const F: TFrameExArray): TDbgStackFrames;
 
 implementation
 
@@ -152,6 +173,46 @@ uses
 function LongPath(const S: string): string;
 begin
   Result := UsablePath(DisplayPath(S));
+end;
+
+function FramesOf(const F: TFrameExArray): TDbgStackFrames;
+var
+  I: Integer;
+begin
+  SetLength(Result, Length(F));
+  for I := 0 to High(F) do
+  begin
+    Result[I].Addr := F[I].Addr;
+    Result[I].EBP := F[I].EBP;
+    Result[I].ESP := F[I].ESP;
+    Result[I].RetLoc := F[I].RetLoc;
+    Result[I].Pushed := 0;
+  end;
+end;
+
+{ the x64 unwind: SdDbgTarget.UnwindX64 through the view's memory and modules }
+
+function TDbgProcessView.UnwindModule(Addr: TDbgAddr; out Base: TDbgAddr; out Table: PDbgUnwindTable): Boolean;
+var
+  M: TDbgModule;
+begin
+  M := ModuleByAddr(Addr);
+  Result := M <> nil;
+  if Result then
+  begin
+    Base := M.Base;
+    Table := @M.Unwind;
+  end
+  else
+  begin
+    Base := 0;
+    Table := nil;
+  end;
+end;
+
+function TDbgProcessView.Unwind64(const Ctx: TDbgContext; Max: Integer): TDbgStackFrames;
+begin
+  Result := UnwindX64(Ctx, Max, ReadMemAt, UnwindModule);
 end;
 
 function IsAbsPath(const S: string): Boolean;
@@ -212,17 +273,41 @@ procedure TDbgProcessView.ModuleAdded(M: TDbgModule);
 begin
 end;
 
-function TDbgProcessView.ReadCStrRaw(Addr: Cardinal; MaxLen: Integer): string;
-var
-  Trunc: Boolean;
+function TDbgProcessView.ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
 begin
-  // '' when unreadable: export names are looked up, not shown
-  ReadCString(ReadMemRaw, Addr, MaxLen, Result, Trunc);
+  Result := (Addr >= 0) and (Addr + Size <= $100000000) and ReadMemRaw(Cardinal(Addr), Buf, Size);
+end;
+
+{ '' when unreadable: export names are looked up, not shown. Read in pieces that end at a page's end, so that a name at
+  the end of a readable page is read }
+function TDbgProcessView.ReadCStrRaw(Addr: TDbgAddr; MaxLen: Integer): string;
+const
+  Piece = 64;
+var
+  Buf: array[0..Piece - 1] of Char;
+  N, I: Integer;
+begin
+  Result := '';
+  while Length(Result) < MaxLen do
+  begin
+    N := Piece - Integer(Addr and (Piece - 1));
+    if not ReadMemAt(Addr, Buf, N) then
+    begin
+      Result := '';
+      Exit;
+    end;
+    for I := 0 to N - 1 do
+    begin
+      if (Buf[I] = #0) or (Length(Result) >= MaxLen) then Exit;
+      Result := Result + Buf[I];
+    end;
+    Inc(Addr, N);
+  end;
 end;
 
 { modules }
 
-function TDbgProcessView.ImageMatches(Base: Cardinal; const LocalFile: string): Boolean;
+function TDbgProcessView.ImageMatches(Base: TDbgAddr; const LocalFile: string): Boolean;
 const
   HeaderSize = $400;
 var
@@ -232,7 +317,7 @@ var
   PE, I: Integer;
 begin
   Result := False;
-  if (LocalFile = '') or not FileExists(LocalFile) or not ReadMemRaw(Base, Mem, HeaderSize) or
+  if (LocalFile = '') or not FileExists(LocalFile) or not ReadMemAt(Base, Mem, HeaderSize) or
     not ParsePEHeader(Mem, HeaderSize, H) then Exit;
   Disk := ReadFileStart(LocalFile, HeaderSize);
   if (Length(Disk) < HeaderSize) or not ParsePEHeader(PChar(Disk)^, HeaderSize, D) then Exit;
@@ -253,7 +338,7 @@ begin
   Result := True;
 end;
 
-function TDbgProcessView.AddModule(Base: Cardinal; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
+function TDbgProcessView.AddModule(Base: TDbgAddr; const Path: string; Info: TTD32Info; OwnsInfo: Boolean): TDbgModule;
 var
   Hdr: array[0..$3FF] of Byte;
   H: TPEHeaderInfo;
@@ -268,7 +353,7 @@ begin
   Result.OwnsInfo := OwnsInfo;
   Result.Size := $1000;
   // section table from the mapped image: its code sections
-  if ReadMemRaw(Base, Hdr, SizeOf(Hdr)) and ParsePEHeader(Hdr, SizeOf(Hdr), H) then
+  if ReadMemAt(Base, Hdr, SizeOf(Hdr)) and ParsePEHeader(Hdr, SizeOf(Hdr), H) then
   begin
     Result.Size := H.SizeOfImage;
     for I := 0 to High(H.Sections) do
@@ -295,7 +380,7 @@ end;
 
 { under the lock: one thread adds and frees modules while another asks; a caller that uses the
   module afterwards holds the lock while it does }
-function TDbgProcessView.ModuleByAddr(Addr: Cardinal): TDbgModule;
+function TDbgProcessView.ModuleByAddr(Addr: TDbgAddr): TDbgModule;
 var
   I: Integer;
 begin
@@ -312,7 +397,7 @@ begin
   end;
 end;
 
-function TDbgProcessView.ModuleByBase(Base: Cardinal): TDbgModule;
+function TDbgProcessView.ModuleByBase(Base: TDbgAddr): TDbgModule;
 var
   I: Integer;
 begin
@@ -329,7 +414,7 @@ begin
   end;
 end;
 
-procedure TDbgProcessView.RemoveModule(Base: Cardinal);
+procedure TDbgProcessView.RemoveModule(Base: TDbgAddr);
 var
   I: Integer;
   M: TDbgModule;
@@ -397,10 +482,10 @@ var
 begin
   if M.ExpLoaded then Exit;
   M.ExpLoaded := True;
-  if not ReadMemRaw(M.Base, Hdr, SizeOf(Hdr)) or not ParsePEHeader(Hdr, SizeOf(Hdr), H) then Exit;
+  if not ReadMemAt(M.Base, Hdr, SizeOf(Hdr)) or not ParsePEHeader(Hdr, SizeOf(Hdr), H) then Exit;
   ExpRVA := H.ExportRVA;
   ExpSize := H.ExportSize;
-  if (ExpRVA = 0) or not ReadMemRaw(M.Base + ExpRVA, Dir, SizeOf(Dir)) then Exit;
+  if (ExpRVA = 0) or not ReadMemAt(M.Base + ExpRVA, Dir, SizeOf(Dir)) then Exit;
   NFuncs := PCardinal(@Dir[20])^;
   NNames := PCardinal(@Dir[24])^;
   AFuncs := PCardinal(@Dir[28])^;
@@ -408,7 +493,7 @@ begin
   AOrds := PCardinal(@Dir[36])^;
   if (NFuncs = 0) or (NFuncs > 200000) or (NNames > NFuncs) then Exit;
   SetLength(M.ExpFuncs, NFuncs);
-  if not ReadMemRaw(M.Base + AFuncs, M.ExpFuncs[0], NFuncs * 4) then
+  if not ReadMemAt(M.Base + AFuncs, M.ExpFuncs[0], NFuncs * 4) then
   begin
     M.ExpFuncs := nil;
     Exit;
@@ -417,8 +502,8 @@ begin
   begin
     SetLength(M.ExpByName, NNames);
     SetLength(M.ExpOrd, NNames);
-    if not ReadMemRaw(M.Base + ANames, M.ExpByName[0], NNames * 4) or
-      not ReadMemRaw(M.Base + AOrds, M.ExpOrd[0], NNames * 2) then
+    if not ReadMemAt(M.Base + ANames, M.ExpByName[0], NNames * 4) or
+      not ReadMemAt(M.Base + AOrds, M.ExpOrd[0], NNames * 2) then
     begin
       M.ExpByName := nil;
       M.ExpOrd := nil;
@@ -444,7 +529,7 @@ begin
   SetLength(M.ExpAddrNames, N);
 end;
 
-function TDbgProcessView.FindExport(M: TDbgModule; const Name: string): Cardinal;
+function TDbgProcessView.FindExport(M: TDbgModule; const Name: string): TDbgAddr;
 var
   L, H, Mid, C: Integer;
   S: string;
@@ -515,7 +600,7 @@ begin
   SetLength(Result, Length(Result) - 1);
 end;
 
-function TDbgProcessView.NearestExport(M: TDbgModule; Addr: Cardinal; out Raw: string; out Ofs: Cardinal): Boolean;
+function TDbgProcessView.NearestExport(M: TDbgModule; Addr: TDbgAddr; out Raw: string; out Ofs: Cardinal): Boolean;
 var
   L, H, Mid, Best: Integer;
   RVA: Cardinal;
@@ -531,7 +616,8 @@ begin
   finally
     Unlock;
   end;
-  RVA := Addr - M.Base;
+  if Addr - M.Base >= M.Size then Exit;
+  RVA := Cardinal(Addr - M.Base);
   Best := -1;
   L := 0;
   H := High(M.ExpAddr);
@@ -566,7 +652,7 @@ begin
   Result := True;
 end;
 
-function TDbgProcessView.ExportAt(M: TDbgModule; Addr: Cardinal; out Name: string; out Ofs: Cardinal): Boolean;
+function TDbgProcessView.ExportAt(M: TDbgModule; Addr: TDbgAddr; out Name: string; out Ofs: Cardinal): Boolean;
 begin
   Result := NearestExport(M, Addr, Name, Ofs);
   if Result and (Name[1] = '@') then Name := CleanProcName(Name);    // Delphi package export: Unit.Routine
@@ -581,7 +667,7 @@ begin
     Result := ChangeFileExt(M.Name, '') + '.' + Raw;      // plain DLL export
 end;
 
-function TDbgProcessView.ExportNameAt(M: TDbgModule; Addr: Cardinal): string;
+function TDbgProcessView.ExportNameAt(M: TDbgModule; Addr: TDbgAddr): string;
 var
   Ofs: Cardinal;
 begin
@@ -594,6 +680,11 @@ end;
 { symbols }
 
 function TDbgProcessView.IsCodeAddr(Addr: Cardinal): Boolean;
+begin
+  Result := IsCodeAt(Addr);
+end;
+
+function TDbgProcessView.IsCodeAt(Addr: TDbgAddr): Boolean;
 var
   M: TDbgModule;
   I: Integer;
@@ -616,6 +707,14 @@ end;
 
 function TDbgProcessView.ProcAt(Addr: Cardinal; out Start: Cardinal): Boolean;
 var
+  S: TDbgAddr;
+begin
+  Result := ProcStartAt(Addr, S);
+  Start := Cardinal(S);
+end;
+
+function TDbgProcessView.ProcStartAt(Addr: TDbgAddr; out Start: TDbgAddr): Boolean;
+var
   M: TDbgModule;
   PI: Integer;
 begin
@@ -623,7 +722,7 @@ begin
   Start := 0;
   M := ModuleByAddr(Addr);
   if (M = nil) or (M.Info = nil) then Exit;
-  PI := M.Info.ProcByAddr(Addr - M.Base);
+  PI := M.Info.ProcByAddr(Cardinal(Addr - M.Base));
   if PI < 0 then Exit;
   Start := M.Base + M.Info.Procs[PI]^.Start;
   Result := True;
@@ -638,7 +737,7 @@ begin
     (Info.Kind = ikRet);
 end;
 
-function TDbgProcessView.FindLineAbs(Addr: Cardinal; out M: TDbgModule; out L: TTDLine): Boolean;
+function TDbgProcessView.FindLineAbs(Addr: TDbgAddr; out M: TDbgModule; out L: TTDLine): Boolean;
 begin
   Result := False;
   FillChar(L, SizeOf(L), 0);
@@ -646,13 +745,13 @@ begin
   try
     M := ModuleByAddr(Addr);
     if (M = nil) or (M.Info = nil) then Exit;
-    Result := M.Info.AddrToLine(Addr - M.Base, L);
+    Result := M.Info.AddrToLine(Cardinal(Addr - M.Base), L);
   finally
     Unlock;
   end;
 end;
 
-function TDbgProcessView.HasLineAbs(Addr: Cardinal): Boolean;
+function TDbgProcessView.HasLineAbs(Addr: TDbgAddr): Boolean;
 var
   M: TDbgModule;
   L: TTDLine;
@@ -730,7 +829,7 @@ begin
   if S = '' then Result := Name else Result := S;
 end;
 
-function TDbgProcessView.PlaceOf(Addr: Cardinal; out P: TDbgPlace): Boolean;
+function TDbgProcessView.PlaceOf(Addr: TDbgAddr; out P: TDbgPlace): Boolean;
 var
   M: TDbgModule;
   PI: Integer;
@@ -760,20 +859,20 @@ begin
     end;
     Exit;
   end;
-  PI := M.Info.ProcByAddr(Addr - M.Base);
+  PI := M.Info.ProcByAddr(Cardinal(Addr - M.Base));
   if PI >= 0 then
   begin
     P.Routine := M.Info.ProcName(PI);
     P.Start := M.Base + M.Info.Procs[PI]^.Start;
   end;
-  if M.Info.AddrToLine(Addr - M.Base, L) then
+  if M.Info.AddrToLine(Cardinal(Addr - M.Base), L) then
   begin
     P.Line := L.Line;
     P.FileName := ResolveSource(M, L.Src);
   end;
 end;
 
-function TDbgProcessView.LocationOf(Addr: Cardinal; out Frame: TDbgFrame): Boolean;
+function TDbgProcessView.LocationOf(Addr: TDbgAddr; out Frame: TDbgFrame): Boolean;
 var
   P: TDbgPlace;
 begin

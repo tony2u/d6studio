@@ -36,7 +36,7 @@ type
 implementation
 
 uses
-  IniFiles, Registry, SdRdProto, SdFileNames;
+  IniFiles, Registry, SdRdProto{$IFNDEF UNICODE}, SdFileNames{$ENDIF};
 
 const
   Section = 'Agent';

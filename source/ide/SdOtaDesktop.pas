@@ -273,7 +273,7 @@ end;
 type
   { coreide70's Ideintf.BorlandIDE, the interface delphi32.exe's TBorlandIDE gives the IDE's packages: its
     methods to +$34, each with the stack arguments of Delphi 7's (+$0C and +$10 one, the others none), so
-    that a call returns as it would there. Delphi 7's has more; no package D7 Studio loads calls them. }
+    that a call returns as it would there. Delphi 7's has more; no package D6 Studio loads calls them. }
   IBorlandIDE = interface(IUnknown)
     ['{94E8CFB7-D95E-11D1-AB02-00C04FB16FB3}']
     procedure Method0C(A, B: Integer; C: Boolean);
@@ -334,7 +334,7 @@ begin
   Result := 0;
 end;
 
-{ nothing: D7 Studio's dialogs come up over the main window }
+{ nothing: D6 Studio's dialogs come up over the main window }
 procedure TBorlandIDEStandIn.BeforeDialog;
 begin
 end;

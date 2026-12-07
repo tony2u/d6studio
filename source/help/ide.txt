@@ -849,7 +849,7 @@ The Compiling dialog box shows how a compile goes while dcc32 works on the proje
 
 | Item | Meaning |
 |---|---|
-| Project | The project being compiled; a long path is shortened in the middle. |
+| Project | The project being compiled; a long path is shortened in the middle. After it, [Win64] for a 64-bit project and the active build configuration of a project that has configurations. |
 | Compiling | The file the compiler reads now. When the compile ends, the label reads Done, followed by Compiled. or There are errors. |
 | Current line | The line of that file the compiler has reached. |
 | Total lines | The lines compiled so far, over every file. |
@@ -862,7 +862,7 @@ The messages themselves go to the Messages view.
 | Button | Description |
 |---|---|
 | Cancel | While the compiler runs, stops it; the dialog box then closes, and the project does not run. Esc and Alt+F4 do the same. |
-| OK | Takes the place of Cancel when the compile has ended: closes the dialog box. |
+| Close | Takes the place of Cancel when the compile has ended: closes the dialog box. |
 
 The dialog box closes by itself after a compile without errors when the compile comes before a run or a debug session, when an expert such as the AI Assistant builds a project without asking to wait, after each project of Compile All Projects and Build All Projects and each configuration of Build All Configurations when they compile more than one (a message box then says when all of them compiled without errors), and after every successful compile while **Auto close on successful compile** is checked on the Preferences page. After a compile with errors it stays open until you close it. It stays open until the program is finished too: its modern program header set and, before a debug session, its debug information moved out.
 

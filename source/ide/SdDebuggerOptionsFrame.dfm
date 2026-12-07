@@ -2,7 +2,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
   Left = 0
   Top = 0
   Width = 638
-  Height = 414
+  Height = 464
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -12,12 +12,12 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
   TabOrder = 0
   DesignSize = (
     638
-    414)
+    464)
   object PageControl: TPageControl
     Left = 0
     Top = 0
     Width = 638
-    Height = 386
+    Height = 436
     ActivePage = tsGeneral
     Anchors = [akLeft, akTop, akRight, akBottom]
     TabOrder = 0
@@ -334,16 +334,25 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
           State = cbChecked
           TabOrder = 3
         end
+        object cbSystemExceptions: TCheckBox
+          Left = 9
+          Top = 118
+          Width = 283
+          Height = 19
+          TabStop = False
+          Caption = 'E&xceptions in Windows'' own code'
+          TabOrder = 4
+        end
       end
       object LogColorGroupBox: TGroupBox
         Left = 9
         Top = 170
         Width = 620
-        Height = 207
+        Height = 257
         TabOrder = 2
         object lblForeground: TLabel
           Left = 9
-          Top = 177
+          Top = 227
           Width = 65
           Height = 15
           Caption = 'Foreground:'
@@ -351,7 +360,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         end
         object lblBackground: TLabel
           Left = 353
-          Top = 177
+          Top = 227
           Width = 67
           Height = 15
           Caption = 'Background:'
@@ -361,7 +370,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
           Left = 9
           Top = 34
           Width = 602
-          Height = 133
+          Height = 183
           Style = lbOwnerDrawFixed
           ItemHeight = 16
           TabOrder = 1
@@ -370,7 +379,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         end
         object clrbxForegroundColor: TColorBox
           Left = 85
-          Top = 175
+          Top = 225
           Width = 180
           Height = 22
           Style = [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor, cbPrettyNames]
@@ -380,7 +389,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         end
         object clrbxBackgroundColor: TColorBox
           Left = 431
-          Top = 175
+          Top = 225
           Width = 180
           Height = 22
           Style = [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor, cbPrettyNames]
@@ -403,7 +412,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       TabVisible = False
       object cbDelphiExcept: TCheckBox
         Left = 9
-        Top = 350
+        Top = 400
         Width = 193
         Height = 19
         Caption = '&Stop on Delphi Exceptions'
@@ -411,7 +420,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object cbCPPExcept: TCheckBox
         Left = 319
-        Top = 350
+        Top = 400
         Width = 180
         Height = 19
         Caption = 'Stop on &C++ Exceptions'
@@ -421,12 +430,12 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 328
+        Height = 378
         Caption = ' &Exception Types to Ignore '
         TabOrder = 0
         object AddButton: TButton
           Left = 423
-          Top = 293
+          Top = 343
           Width = 88
           Height = 26
           Action = aLangAdd
@@ -434,7 +443,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         end
         object RemoveButton: TButton
           Left = 523
-          Top = 293
+          Top = 343
           Width = 88
           Height = 26
           Action = aLangRemove
@@ -444,7 +453,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
           Left = 9
           Top = 20
           Width = 602
-          Height = 263
+          Height = 313
           ItemHeight = 13
           TabOrder = 0
         end
@@ -465,7 +474,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         Left = 9
         Top = 30
         Width = 620
-        Height = 270
+        Height = 320
         Style = lbOwnerDrawFixed
         ItemHeight = 16
         MultiSelect = True
@@ -475,7 +484,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object rgHandledBy: TRadioGroup
         Left = 9
-        Top = 308
+        Top = 358
         Width = 250
         Height = 69
         Caption = ' Handled by '
@@ -487,7 +496,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object rgResumeOptions: TRadioGroup
         Left = 271
-        Top = 308
+        Top = 358
         Width = 250
         Height = 69
         Caption = ' On resume '
@@ -499,7 +508,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object AddExButton: TButton
         Left = 534
-        Top = 315
+        Top = 365
         Width = 95
         Height = 26
         Action = aOSAdd
@@ -507,7 +516,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object RemoveExButton: TButton
         Left = 534
-        Top = 351
+        Top = 401
         Width = 95
         Height = 26
         Action = aOSRemove
@@ -527,7 +536,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
       end
       object lbVisualizerHint: TLabel
         Left = 9
-        Top = 282
+        Top = 332
         Width = 620
         Height = 60
         AutoSize = False
@@ -537,7 +546,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
         Left = 9
         Top = 30
         Width = 620
-        Height = 240
+        Height = 290
         ItemHeight = 13
         TabOrder = 0
         OnClick = VisualizerListClick
@@ -546,7 +555,7 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
   end
   object Footer: TPanel
     Left = 0
-    Top = 386
+    Top = 436
     Width = 638
     Height = 28
     Anchors = [akLeft, akRight, akBottom]

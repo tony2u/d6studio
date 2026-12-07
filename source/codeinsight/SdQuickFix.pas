@@ -46,7 +46,8 @@ type
     Start, Len: Integer;       // qfText: the part of the text replaced ...
     Text: string;              // ... and its new text
     Name, TypeName: string;    // qfDeclareVar, qfDeclareField
-    UnitName: string;          // qfAddUses ...; qfRemoveUnits: the units, ',' between them
+    UnitName: string;          // qfAddUses ...; qfRemoveUnits: the units, ',' between them; qfText: a unit its text
+                               // needs ('' none), added to the uses clause unless the file uses it
     InImpl: Boolean;           // ... into the implementation's uses clause
   end;
 
@@ -465,7 +466,7 @@ begin
   if InspectionFix(Source, E, Fix) then
   begin
     if Fix.RemoveWith then AddFix(Fixes, qfRemoveWith, Fix.Caption, Fix.Start)
-    else AddText(Fixes, Fix.Caption, Fix.Start, Fix.Len, Fix.Text);
+    else AddText(Fixes, Fix.Caption, Fix.Start, Fix.Len, Fix.Text).UnitName := Fix.UsesUnit;
     Exit;
   end;
   if UnusedKindOf(E.Msg, Kind, Name) then
@@ -549,7 +550,10 @@ begin
     qfText:
       begin
         Result := R.AddEdit(FileName, F.Start, F.Len, F.Text) <> nil;
-        if not Result then Error := 'The change could not be made';
+        if not Result then Error := 'The change could not be made'
+        { the unit the new text needs, unless the file uses it }
+        else if (F.UnitName <> '') and not FileUsesUnit(CI, FileName, Source, F.UnitName) then
+          Result := PlanAddUses(R, CI, FileName, Source, F.UnitName, False, Error);
       end;
     qfDeclareVar: Result := PlanDeclareVariable(R, CI, FileName, Source, F.Pos, F.Name, F.TypeName, Error);
     { a field private (the Code Explorer's access 1) }

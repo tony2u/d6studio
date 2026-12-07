@@ -188,12 +188,14 @@ Choose View|Object Inspector (F11) to display the Object Inspector, a view of th
 
 # Changing a value
 
-- Click the value and type; Enter or another row takes the value, Esc puts the old one back.
+- Click the value and type; Enter or another row takes the value, Esc puts the old one back. *Caption* and *Text* change the component while you type; Esc puts them back too.
 - A value with a fixed set of choices has an arrow: click it, or press Alt+Down or F4, for the list. A double click on such a value steps to the next choice.
 - A value with a button (...) opens an editor of its own: click the button, or press Ctrl+Enter.
 - A property with a plus sign holds other properties (a set, *Font*, *Constraints* ...). Click the sign, or press Right or +, to open it; Left or - closes it.
 - A Boolean value has a check box: one click switches it. Typing Yes or No works too.
 - On the Events tab, double-click an event's value to have the designer write an empty handler in the unit and show it in the Code editor; type a name first to give the handler that name. The arrow lists the methods of the form that fit the event. In an inherited form, an event whose handler is the ancestor form's gets a handler of the form's own that begins with `inherited;`.
+
+When you select another component, the Object Inspector stays on the property you chose last. If the component has no such property, it selects *Caption*, else *Text*, else *Name*, and goes back to your property with the next component that has it.
 
 Values that differ from their default are bold (*Bold non default values*). Type the first letters of a property's name in the list to go to it; Up, Down, Page Up, Page Down, Ctrl+Home and Ctrl+End move through the rows.
 
@@ -206,9 +208,12 @@ Values that differ from their default are bold (*Bold non default values*). Type
 
 # Context menu
 
+Right-click a row to select it and open the menu for it. On the view's caption or tab the menu also holds the docking commands.
+
 | Command | Description |
 |---|---|
 | Spelling | The fixes of the selected value's misspelled words: Windows' suggestions, Add to dictionary, Ignore. Shown only while the value has misspelled words. |
+| Cut, Copy, Paste, Delete, Select All | Act on the text of the value being edited. Shown when you right-click that value. |
 | View | Shows or hides the properties of a category. *All* shows every category, *None* hides them all, *Toggle* swaps the shown and the hidden ones. Ctrl+click a category to show it alone, Ctrl+Shift+click to show all others. |
 | Arrange | *by Category* groups the properties under their categories; *by Name* lists them alphabetically. |
 | Revert to inherited | Gives the selected property of an inherited form the value it has in the ancestor form. |
@@ -605,7 +610,7 @@ The pages are those of Delphi 6, and D6 Studio's own options sit on the page tha
 | [[prj_versioninfo]] | The version information of the program. |
 | [[prj_packages]] | Design packages and runtime packages. |
 
-Check *Default* below the pages to make the options the default of new projects. Without a project open, the dialog edits the default options (*Default Project Options*).
+Check *Default* below the pages to make the options the default of new projects. Without a project open, Options on the Project menu edits the default options (*Default Project Options*): the Compiler, Compiler Messages, Linker, Directories/Conditionals and Packages pages, with *Default* checked and unavailable.
 
 The options are kept in the project's `.dof` file with Delphi 6's keys, so Delphi 6 reads them; D6 Studio's own options are in a section of their own there.
 
@@ -767,7 +772,7 @@ A map file is a text file beside the program that lists where the code of each u
 | Include TD32 debug info | The debug information of the units goes into the program file itself, in the format external debuggers and profilers read. The file gets much larger. |
 | Include remote debug symbols | A `.rsm` file of symbols is written beside the program, for Delphi 6's remote debugger. D6 Studio's remote debugging reads the debug information of the program here and does not need it. |
 | Modern program header (DEP, ASLR) | Gives a Win32 program a current program header after it is linked: Windows version 6.0, DEP, ASLR, terminal-server aware and its checksum. On by default. See [[modern_header]]. |
-| Report unhandled exceptions | A Win32 program writes a report of an exception nothing handled - its stacks with routines and source lines, its modules, the system - beside itself and shows the error. Off by default. See [[exception_reports]]. |
+| Report unhandled exceptions | A program, Win32 or Win64, writes a report of an exception nothing handled - its stacks with routines and source lines, its modules, the system - beside itself and shows the error. Off by default. See [[exception_reports]]. |
 
 # Memory sizes
 
@@ -815,6 +820,7 @@ Use the Directories/Conditionals page of Project Options to set where the compil
 | Option | Description |
 |---|---|
 | Unit aliases | Pairs `OldName=NewName`, separated by semicolons: a uses clause that names OldName gets the unit NewName, such as `WinTypes=Windows`. Old code builds that way without changes. |
+| Unit scope names | Win64: the unit scopes dcc64 tries in front of a unit name, separated by semicolons (`Forms` is found as `Vcl.Forms`). Add your own scope to use your units without it: with `MyCompany` in the list, `uses Utils` finds `MyCompany.Utils`. The box shows the list of the Library page until you change it. |
 
 The boxes of names complete a folder as you type it and take a folder dragged onto them from Explorer. Each box remembers the values used before in its list. The ... button opens a folder chooser or the [[path_list_editor]]. A folder below the project's folder is kept as a relative path. `$(DELPHI)` and environment variables such as `$(NAME)` may be used in these folders.
 
@@ -1004,7 +1010,7 @@ Note: Turn the option off for a program that runs code from data memory - its ow
 @see prj_linker; modern_header
 @link prj_linker Linker page
 
-*Report unhandled exceptions* on the Linker page of Project Options makes a Win32 program you build write a report when an exception reaches the top without a handler of its own: in a form's event, in the main block of a console program, or in a thread started with BeginThread. The option is off by default; it is not for libraries or packages.
+*Report unhandled exceptions* on the Linker page of Project Options makes a program you build write a report when an exception reaches the top without a handler of its own: in a form's event, in the main block of a console program, or in a thread started with BeginThread. The option is off by default; it is not for libraries or packages. It works for Win32 and Win64 programs alike (see [[target_platform|Target platform]]).
 
 D6 Studio adds the code to the program when it compiles it. Your project source does not change, and Delphi 6 builds the project without it.
 
@@ -1035,9 +1041,13 @@ Note: A program that sets its own Application.OnException, or has a TApplication
 | Option | Description |
 |---|---|
 | 32-bit Windows (Win32) - Delphi 6 dcc32 | The default: Delphi 6's compiler, RTL and VCL. |
-| 64-bit Windows (Win64) - RAD Studio dcc64 | The dcc64 of the newest RAD Studio installed (Delphi XE2 or later), with that RAD Studio's RTL and VCL. |
+| 64-bit Windows (Win64) - RAD Studio dcc64 | The dcc64 of the newest RAD Studio installed (Delphi XE2 or later), with that RAD Studio's RTL and VCL. Not a Community Edition or a trial: their compilers do not compile from the command line. |
 
-Delphi 6 has no 64-bit compiler, so a Win64 program is built against RAD Studio's units: Delphi 6's unit names are found through its unit scopes, and string is a Unicode string there. The program and its units go to a subfolder `Win64` of the output folders. Run starts a Win64 program without the debugger, which is a 32-bit debugger. Without RAD Studio a Win64 compile fails with a message that says so.
+A Win64 project is marked **[Win64]** after its name in the title bar of D6 Studio, in the Project Manager, in the Compiling dialog box and in the status bar's lines of a compile.
+
+Delphi 6 has no 64-bit compiler, so a Win64 program is built against RAD Studio's units: Delphi 6's unit names are found through its unit scopes, and string is a Unicode string there. The program and its units go to a subfolder `Win64` of the output folders. Run debugs a Win64 program through D6RemoteDebugger64.exe, the 64-bit debugger (see [[debugger|Debugging]]). [[exception_reports|Exception reports]] work in a Win64 program too. Without RAD Studio, or with only Delphi Community Edition or a trial - whose compilers do not compile from the command line, so that Win64 builds need RAD Studio or Delphi Professional or a higher edition -, a Win64 compile fails with a message that says so.
+
+The units the modernized RTL/VCL adds and RAD Studio does not have - `Utf8Mode`, `WindowsEx`, `BCrypt`, `PowrProf`, `Nsapi`, `ModernMan`, `ModernManUtf8` and `FastMM4` - are compiled for Win64 too, from the sources in Delphi 6's `Source` folder. So are the units it adds that RAD Studio has a unit of the same name of - `DwmApi`, `ShellScaling`, `ShLwApi`, `UserEnv`, `WinSock2` and `WtsApi32`: a Win64 program that uses `WinSock2` gets the same unit as a Win32 one, while RAD Studio's own units keep theirs (`Winapi.Winsock2`). The Windows API declarations the modernized RTL adds to `CommCtrl`, `CommDlg`, `Messages`, `ShellAPI`, `ShlObj`, `UxTheme` and `WinSvc` that RAD Studio's units lack are in `WindowsEx` for a Win64 build: add `WindowsEx` after those units to the uses clause, and the same source compiles for both platforms. The folders of the Win64 library and the unit scope names are set on the [[env_library]] page.
 
 @topic build_configurations
 @title Build configurations
@@ -1331,12 +1341,14 @@ The arrangement is Delphi 6's own: what you change here is the palette of Delphi
 @topic env_library
 @title Library
 @where Tools|Environment Options
-@keywords Library page; library path; browsing path; BPL output directory; DCP output directory
+@keywords Library page; library path; browsing path; BPL output directory; DCP output directory; Win64, library path; unit scope names; RAD Studio, library path
 @see env_options; prj_directories; path_list_editor
 @link env_options Environment options
 @f1 TEnvOptionsFrame.tsLibrary
 
 Use the Library page of Environment Options to set the folders every project shares: where the compiler finds the units of Delphi and of the installed components, and where packages go.
+
+# General
 
 | Option | Description |
 |---|---|
@@ -1346,6 +1358,19 @@ Use the Library page of Environment Options to set the folders every project sha
 | Browsing path | Folders of source files that the IDE searches but the compiler does not: code insight finds declarations there, and the debugger finds the source of units compiled elsewhere. |
 
 The ... buttons open a folder chooser or the [[path_list_editor]]. These settings are Delphi 6's own: a change here changes them in Delphi 6 too, and only the values you change are written.
+
+# Win64 (RAD Studio)
+
+The group is shown while a RAD Studio with dcc64 is installed, other than a Community Edition or a trial. Its settings are used by projects whose [[target_platform]] is Win64, and they are D6 Studio's own: RAD Studio's settings are read, never changed.
+
+| Option | Description |
+|---|---|
+| Library path | The folders dcc64 searches for units after the project's own search path. By default RAD Studio's own Win64 library path. |
+| Unit scope names | The unit scopes dcc64 tries in front of a unit name, separated by semicolons: with `Vcl` in the list, `Forms` is found as `Vcl.Forms`. A project can set its own on the Directories/Conditionals page. |
+| BPL output directory | Where a Win64 package's `.bpl` goes when its project names no folder. By default the BPL output directory above with a subfolder `Win64`. |
+| DCP output directory | Where a Win64 package's `.dcp` goes when its project names no folder. By default the DCP output directory above with a subfolder `Win64`. |
+
+Each box shows its default until you change it, and follows the default as long as it holds it: when RAD Studio's library path changes, Win64 builds take the new one. Clear a box to go back to its default. RAD Studio's macros may be used in these folders: `$(BDS)` is RAD Studio's folder here, and `$(BDSLIB)`, `$(BDSBIN)`, `$(BDSINCLUDE)`, `$(BDSUSERDIR)`, `$(BDSCOMMONDIR)` and `$(PLATFORM)` mean what they mean in RAD Studio. When *Use Debug DCUs* is checked, a Win64 build takes RAD Studio's units with debug information first.
 
 @topic env_explorer
 @title Explorer
@@ -1903,6 +1928,7 @@ d6build <project.dpr | package.dpk | group.bpg> [options]
 | -make | Compiles only what changed. Without it every unit is compiled again. |
 | -config name | Builds the configuration *name* of each project. A project without it fails. |
 | -all-configs | Builds every configuration of each project. |
+| -platform Win32\|Win64 | Builds for that target platform, whatever the projects say; Win64 with RAD Studio's dcc64. Without it each project's own. |
 | -tests | Runs the DUnit tests of the test projects after their build, as Run\|Run Tests runs them. |
 | -coverage | Runs the tests and measures which lines of the projects' other units ran. |
 | -junit file | Writes the test results as a JUnit XML file. |

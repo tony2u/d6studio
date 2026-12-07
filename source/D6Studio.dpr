@@ -99,6 +99,7 @@ uses
   SdDbgEval in 'debugger\SdDbgEval.pas',
   SdDbgModules in 'debugger\SdDbgModules.pas',
   SdProfile in 'debugger\SdProfile.pas',
+  SdSampleLoop in 'debugger\SdSampleLoop.pas',
   SdProfSampler in 'debugger\SdProfSampler.pas',
   SdProcStats in 'debugger\SdProcStats.pas',
   SdCoverage in 'debugger\SdCoverage.pas',

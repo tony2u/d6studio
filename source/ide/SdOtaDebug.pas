@@ -719,7 +719,8 @@ end;
 function TSdOtaBreakpoint.GetLineSize: Integer;
 var
   B: TDbgBreakpoint;
-  Start, Size: Cardinal;
+  Start: TDbgAddr;
+  Size: Cardinal;
 begin
   Result := 0;
   B := BP;
@@ -730,12 +731,13 @@ end;
 function TSdOtaBreakpoint.GetLineOffset: Integer;
 var
   B: TDbgBreakpoint;
-  Start, Size: Cardinal;
+  Start: TDbgAddr;
+  Size: Cardinal;
 begin
   Result := 0;
   B := BP;
   if (B <> nil) and (B.Kind = bkAddress) and B.Valid and Dbg.LineCodeAt(B.Address, Start, Size) then
-    Result := B.Address - Start;
+    Result := Integer(B.Address - Start);
 end;
 
 { a module load breakpoint's module; the module an address or data breakpoint lies in }
@@ -966,12 +968,16 @@ begin
   if Frames(F) then Result := F[0].Line;
 end;
 
+{ Delphi 7's x86 CONTEXT: an x86 thread's as it is; an x64 thread's (a Win64 session) has none to give - zeros }
 function TSdOtaThread.GetContext: TContext;
+var
+  C: TDbgContext;
 begin
   FillChar(Result, SizeOf(Result), 0);
-  Result.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT or CONTEXT_DEBUG_REGISTERS;
-  if (Dbg = nil) or not Paused or not Dbg.ThreadContext(FId, Result) then
-    FillChar(Result, SizeOf(Result), 0);
+  FillChar(C, SizeOf(C), 0);
+  C.ContextFlags := CONTEXT_FULL or CONTEXT_FLOATING_POINT or CONTEXT_DEBUG_REGISTERS;
+  if (Dbg <> nil) and Paused and Dbg.ThreadContext(FId, C) and not C.Is64 then
+    Move(C.Native[0], Result, SizeOf(Result));
 end;
 
 function TSdOtaThread.GetHandle: THandle;

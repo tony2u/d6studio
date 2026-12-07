@@ -12,7 +12,8 @@ unit SdCpuView;
 { D6 Studio - Delphi 7's CPU window as a view (View | Debug Windows | CPU): the disassembly (each source
   line above its code, the execution point marked), the
   registers (changed ones in red), the flags, a memory dump and the machine stack of a stopped
-  process; empty while it runs. Its menu: Copy (Ctrl+C) the selected lines, Copy Lines from the
+  process - a 64-bit program's with its 64-bit registers, R8 - R15 and 16-digit addresses; empty while it runs.
+  Its menu: Copy (Ctrl+C) the selected lines, Copy Lines from the
   selected one - the code decoded and the memory read on beyond what a pane holds -, Copy All, Open in
   Editor; Go to Address (Ctrl+G) in the disassembly, or the dump while it has the keyboard. }
 
@@ -20,13 +21,13 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, Menus, ActnList, SdUI,
-  SdDbgEngine, SdBaseView;
+  SdDbgTarget, SdDbgEngine, SdBaseView;
 
 type
   { the text of a source line (the IDE's: an open page, else the file) }
   TSourceTextFunc = function(const FileName: string; Line: Integer): string of object;
   { an address breakpoint at Addr: 0 none, 1 enabled, 2 disabled }
-  TBreakpointAtFunc = function(Addr: Cardinal): Integer of object;
+  TBreakpointAtFunc = function(Addr: Int64): Integer of object;
 
   { Delphi's CPU window as a view: a view made once (TSdView: its five panes and their events in the
     .dfm), docked by the IDE; Paint fills the ground between the panes }
@@ -56,9 +57,11 @@ type
   private
     FDbg: TDebugger;
     FFrames: array[0..4] of TRect;  // the flat borders around the panes
-    FStart: Cardinal;               // the first address of the disassembly
-    FEIP: Cardinal;
-    FDumpAddr: Cardinal;
+    FStart: TDbgAddr;               // the first address of the disassembly
+    FEIP: TDbgAddr;
+    FDumpAddr: TDbgAddr;
+    FLineAddrs: TDbgAddrArray;      // the disassembly's lines: an instruction's address, SourceMark a source line's
+    FWide: Boolean;                 // a 64-bit program's: the registers and the stack wider
     FOld, FCur: TDbgRegisters;
     FHasOld: Boolean;
     FOnSourceText: TSourceTextFunc;
@@ -67,12 +70,16 @@ type
     function Pane(Index: Integer): TListBox;     // 0 the disassembly, the registers, the flags, the dump, 4 the stack
     function PaneIndex(Pane: TListBox): Integer;
     { the lines of the panes as they show them: the instructions, each source line above its first one
-      (Objects SourceMark; an instruction's its address); Count lines of 8 bytes of memory from Addr;
-      Count dwords of the stack from Addr (Objects 1 at ESP) }
-    procedure AddDisasmLines(Lines: TStrings; const Instrs: TDbgInstrArray);
-    procedure AddDumpLines(Lines: TStrings; Addr: Cardinal; Count: Integer);
-    procedure AddStackLines(Lines: TStrings; Addr: Cardinal; Count: Integer);
-    procedure FillDisasm(Addr: Cardinal);
+      (Addrs: SourceMark; an instruction's its address - the list boxes' Objects hold 32 bits only); Count lines of 8
+      bytes of memory from Addr; Count slots of the stack from Addr, a pointer's size each (Objects 1 at the stack
+      pointer) }
+    procedure AddDisasmLines(Lines: TStrings; const Instrs: TDbgInstrArray; var Addrs: TDbgAddrArray);
+    procedure AddDumpLines(Lines: TStrings; Addr: TDbgAddr; Count: Integer);
+    procedure AddStackLines(Lines: TStrings; Addr: TDbgAddr; Count: Integer);
+    { the address of the disassembly's line Index (SourceMark: a source line; 0: none) }
+    function LineAddr(Index: Integer): TDbgAddr;
+    function AddrText(Addr: TDbgAddr): string;
+    procedure FillDisasm(Addr: TDbgAddr);
     procedure FillRegs;
     procedure FillDump;
     procedure FillStack;
@@ -84,11 +91,11 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure Refresh(Dbg: TDebugger);      // after a stop: everything at the execution point
     procedure Clear;
-    procedure GotoAddress(Addr: Cardinal);  // the disassembly (or, with the dump focused, the dump) there
+    procedure GotoAddress(Addr: TDbgAddr);  // the disassembly (or, with the dump focused, the dump) there
     function DumpFocused: Boolean;
     function DisasmFocused: Boolean;
     procedure FocusDisasm;
-    function SelectedAddress: Cardinal;     // the disassembly line's (0: none)
+    function SelectedAddress: TDbgAddr;     // the disassembly line's (0: none)
     procedure FontChanged(F: TFont);
     procedure BreakpointsChanged;           // the disassembly shows them again
     { the menu's commands: the pane they are about - the one with the keyboard (a right click gives it
@@ -112,14 +119,31 @@ implementation
 
 const
   RegNames: array[0..9] of string = ('EAX', 'EBX', 'ECX', 'EDX', 'ESI', 'EDI', 'EBP', 'ESP', 'EIP', 'EFL');
+  { a 64-bit program's: TDbgRegisters.R's order, then the flags }
+  RegNames64: array[0..17] of string = ('RAX', 'RBX', 'RCX', 'RDX', 'RSI', 'RDI', 'RBP', 'RSP', 'R8 ', 'R9 ', 'R10',
+    'R11', 'R12', 'R13', 'R14', 'R15', 'RIP', 'EFL');
   FlagNames: array[0..8] of string = ('CF', 'PF', 'AF', 'ZF', 'SF', 'TF', 'IF', 'DF', 'OF');
   FlagBits: array[0..8] of Integer = (0, 2, 4, 6, 7, 8, 9, 10, 11);
-  { a line of the disassembly: Objects = its address, or this for a source line above it (not -1:
-    a list box reads item data -1 as LB_ERR, an index error) }
+  { a line of the disassembly: its address, or this for a source line above it }
   SourceMark = 1;
 
-function RegValue(const R: TDbgRegisters; I: Integer): Cardinal;
+function RegCount(const R: TDbgRegisters): Integer;
 begin
+  if R.Is64 then Result := Length(RegNames64) else Result := Length(RegNames);
+end;
+
+function RegName(const R: TDbgRegisters; I: Integer): string;
+begin
+  if R.Is64 then Result := RegNames64[I] else Result := RegNames[I];
+end;
+
+function RegValue(const R: TDbgRegisters; I: Integer): Int64;
+begin
+  if R.Is64 then
+  begin
+    if I <= High(R.R) then Result := R.R[I] else Result := R.EFlags;
+    Exit;
+  end;
   case I of
     0: Result := R.EAX;
     1: Result := R.EBX;
@@ -133,6 +157,13 @@ begin
   else
     Result := R.EFlags;
   end;
+end;
+
+{ a register's value: 8 hexadecimal digits, 16 for a 64-bit program's (its flags 8) }
+function RegText(const R: TDbgRegisters; I: Integer): string;
+begin
+  if R.Is64 and (I <= High(R.R)) then Result := IntToHex(RegValue(R, I), 16)
+  else Result := IntToHex(Cardinal(RegValue(R, I)), 8);
 end;
 
 { ---------------------------------------------------------------- TSdCpuView }
@@ -207,9 +238,17 @@ begin
   Canvas.Font := PaneFont;
   { the text after the 12 px margin, and room for a vertical scroll bar (a low view scrolls them) }
   SB := GetSystemMetrics(SM_CXVSCROLL);
-  RegW := Canvas.TextWidth('EAX 00000000') + 18 + SB;
+  if FWide then
+  begin
+    RegW := Canvas.TextWidth('RAX 0000000000000000') + 18 + SB;
+    StackW := Canvas.TextWidth('0000000000000000 0000000000000000') + 18 + SB;
+  end
+  else
+  begin
+    RegW := Canvas.TextWidth('EAX 00000000') + 18 + SB;
+    StackW := Canvas.TextWidth('00000000 00000000') + 18 + SB;
+  end;
   FlagW := Canvas.TextWidth('CF 0') + 18 + SB;
-  StackW := Canvas.TextWidth('00000000 00000000') + 18 + SB;
   Top := H * 62 div 100;
   FFrames[0] := Rect(0, 0, W - RegW - FlagW - 2 * Gap, Top);
   FFrames[1] := Rect(W - RegW - FlagW - Gap, 0, W - FlagW - Gap, Top);
@@ -234,6 +273,7 @@ end;
 procedure TSdCpuView.Clear;
 begin
   FDbg := nil;
+  FLineAddrs := nil;
   DisasmList.Items.Clear;
   RegsList.Items.Clear;
   FlagsList.Items.Clear;
@@ -251,21 +291,42 @@ begin
     Clear;
     Exit;
   end;
-  if FCur.EIP <> 0 then
+  { a program of the other machine: its registers are not compared, the dump starts again }
+  if (FCur.Ip <> 0) and (FCur.Is64 = R.Is64) then
   begin
     FOld := FCur;
     FHasOld := True;
+  end
+  else
+  begin
+    FHasOld := False;
+    FDumpAddr := 0;
   end;
   FCur := R;
-  FEIP := R.EIP;
-  FillDisasm(R.EIP);
+  if FWide <> R.Is64 then
+  begin
+    FWide := R.Is64;
+    if HandleAllocated then Resize;
+  end;
+  FEIP := R.Ip;
+  FillDisasm(R.Ip);
   FillRegs;
-  if FDumpAddr = 0 then FDumpAddr := R.EBP and not 7;
+  if FDumpAddr = 0 then FDumpAddr := R.Fp and not 7;
   FillDump;
   FillStack;
 end;
 
-procedure TSdCpuView.GotoAddress(Addr: Cardinal);
+function TSdCpuView.AddrText(Addr: TDbgAddr): string;
+begin
+  if FWide then Result := IntToHex(Addr, 16) else Result := IntToHex(Cardinal(Addr), 8);
+end;
+
+function TSdCpuView.LineAddr(Index: Integer): TDbgAddr;
+begin
+  if (Index >= 0) and (Index < Length(FLineAddrs)) then Result := FLineAddrs[Index] else Result := 0;
+end;
+
+procedure TSdCpuView.GotoAddress(Addr: TDbgAddr);
 begin
   if FDbg = nil then Exit;
   if DumpFocused then
@@ -297,23 +358,22 @@ begin
   if DisasmList.CanFocus then DisasmList.SetFocus;
 end;
 
-function TSdCpuView.SelectedAddress: Cardinal;
+function TSdCpuView.SelectedAddress: TDbgAddr;
 begin
-  Result := 0;
-  if (DisasmList.ItemIndex >= 0) and (Cardinal(DisasmList.Items.Objects[DisasmList.ItemIndex]) <> SourceMark) then
-    Result := Cardinal(DisasmList.Items.Objects[DisasmList.ItemIndex]);
+  Result := LineAddr(DisasmList.ItemIndex);
+  if Result = SourceMark then Result := 0;
 end;
 
 { The code around Addr: it begins some bytes before, where decoding lands on Addr again (x86
   code cannot be read backwards), each source line above its first instruction. The engine
   decodes (DecodeAt): never from bytes that could not be read. }
-procedure TSdCpuView.FillDisasm(Addr: Cardinal);
+procedure TSdCpuView.FillDisasm(Addr: TDbgAddr);
 const
   Before = 48;
   Count = 160;
 var
   Instrs: TDbgInstrArray;
-  Start: Cardinal;
+  Start: TDbgAddr;
   Try_, K, Line, Sel: Integer;
   FileName: string;
   Exact: Boolean;
@@ -321,21 +381,23 @@ begin
   DisasmList.Items.BeginUpdate;
   try
     DisasmList.Items.Clear;
+    FLineAddrs := nil;
     if FDbg = nil then Exit;
     { a start before Addr from which the instructions meet it: the first instruction of a source
       line, else an address the decoding from which lands on Addr }
     Start := Addr;
     for Try_ := 2 * Before downto 1 do
-      if FDbg.SourceLineAt(Addr - Cardinal(Try_), FileName, Line, Exact) and Exact then
+      if FDbg.SourceLineAt(Addr - Try_, FileName, Line, Exact) and Exact then
       begin
-        Start := Addr - Cardinal(Try_);
+        Start := Addr - Try_;
         Break;
       end;
     if Start = Addr then Start := FDbg.DecodeStart(Addr, Before);
     FStart := Start;
     if not FDbg.DecodeAt(Start, Count, Instrs) then Exit;
-    AddDisasmLines(DisasmList.Items, Instrs);
-    Sel := DisasmList.Items.IndexOfObject(TObject(Addr));
+    AddDisasmLines(DisasmList.Items, Instrs, FLineAddrs);
+    Sel := High(FLineAddrs);
+    while (Sel >= 0) and (FLineAddrs[Sel] <> Addr) do Dec(Sel);
     DisasmList.ItemIndex := Sel;
     if Sel >= 0 then DisasmList.Selected[Sel] := True;
     { the execution point in the upper third of the pane }
@@ -346,10 +408,21 @@ begin
   end;
 end;
 
-procedure TSdCpuView.AddDisasmLines(Lines: TStrings; const Instrs: TDbgInstrArray);
+procedure TSdCpuView.AddDisasmLines(Lines: TStrings; const Instrs: TDbgInstrArray; var Addrs: TDbgAddrArray);
+
+  procedure AddLine(const S: string; A: TDbgAddr);
+  var
+    N: Integer;
+  begin
+    Lines.Add(S);
+    N := Length(Addrs);
+    SetLength(Addrs, N + 1);
+    Addrs[N] := A;
+  end;
+
 var
   I, K, Line: Integer;
-  A: Cardinal;
+  A: TDbgAddr;
   Bytes, FileName, Src: string;
   Exact: Boolean;
 begin
@@ -360,24 +433,25 @@ begin
     begin
       Src := '';
       if Assigned(FOnSourceText) then Src := FOnSourceText(FileName, Line);
-      Lines.AddObject(Format('%s.%d: %s', [ExtractFileName(FileName), Line, Trim(Src)]), TObject(SourceMark));
+      AddLine(Format('%s.%d: %s', [ExtractFileName(FileName), Line, Trim(Src)]), SourceMark);
     end;
     Bytes := '';
     for K := 0 to Instrs[I].Len - 1 do
       if K < 7 then Bytes := Bytes + IntToHex(Instrs[I].Bytes[K], 2);
     if Instrs[I].Len > 7 then Bytes := Bytes + '..';
-    Lines.AddObject(Format('%.8X %-16s %s', [A, Bytes, Instrs[I].Text]), TObject(A));
+    AddLine(Format('%s %-16s %s', [AddrText(A), Bytes, Instrs[I].Text]), A);
   end;
 end;
 
-procedure TSdCpuView.FillRegs;var
+procedure TSdCpuView.FillRegs;
+var
   I, Bit: Integer;
 begin
   RegsList.Items.BeginUpdate;
   try
     RegsList.Items.Clear;
-    for I := 0 to High(RegNames) do
-      RegsList.Items.AddObject(Format('%s %.8X', [RegNames[I], RegValue(FCur, I)]),
+    for I := 0 to RegCount(FCur) - 1 do
+      RegsList.Items.AddObject(RegName(FCur, I) + ' ' + RegText(FCur, I),
         TObject(Ord(FHasOld and (RegValue(FCur, I) <> RegValue(FOld, I)))));
     RegsList.Items.AddObject(Format('CS %.4X', [FCur.CS]), nil);
     RegsList.Items.AddObject(Format('DS %.4X', [FCur.DS]), nil);
@@ -415,7 +489,7 @@ begin
   end;
 end;
 
-procedure TSdCpuView.AddDumpLines(Lines: TStrings; Addr: Cardinal; Count: Integer);
+procedure TSdCpuView.AddDumpLines(Lines: TStrings; Addr: TDbgAddr; Count: Integer);
 var
   Buf: array of Byte;
   Readable: array of Boolean;
@@ -444,40 +518,49 @@ begin
         if Buf[B] in [32..126] then Chars := Chars + Chr(Buf[B]) else Chars := Chars + '.';
       end;
     end;
-    Lines.Add(Format('%.8X %s %s', [Addr + Cardinal(I * 8), Hex, Chars]));
+    Lines.Add(AddrText(Addr + I * 8) + ' ' + Hex + ' ' + Chars);
   end;
 end;
 
-{ the machine stack from ESP on, a dword a line; ESP's line marked. Read page by page: near the
-  stack's base the dwords beyond it are ???????? (the pane stayed empty there) }
+{ the machine stack from the stack pointer on, a slot a line - a dword, a 64-bit program's a qword -; the stack
+  pointer's line marked. Read page by page: near the stack's base the slots beyond it are ???????? (the pane stayed
+  empty there) }
 procedure TSdCpuView.FillStack;
 begin
   StackList.Items.BeginUpdate;
   try
     StackList.Items.Clear;
-    if FDbg <> nil then AddStackLines(StackList.Items, FCur.ESP, 64);
+    if FDbg <> nil then AddStackLines(StackList.Items, FCur.Sp, 64);
   finally
     StackList.Items.EndUpdate;
   end;
 end;
 
-procedure TSdCpuView.AddStackLines(Lines: TStrings; Addr: Cardinal; Count: Integer);
+procedure TSdCpuView.AddStackLines(Lines: TStrings; Addr: TDbgAddr; Count: Integer);
 var
-  Buf: array of Cardinal;
+  Buf: array of Byte;
   Readable: array of Boolean;
-  I: Integer;
-  A: Cardinal;
+  I, Slot: Integer;
+  A, V: TDbgAddr;
   S: string;
 begin
   if (FDbg = nil) or (Count <= 0) then Exit;
-  SetLength(Buf, Count);
-  SetLength(Readable, Count * 4);
-  FDbg.ReadMemoryPaged(Addr, Buf[0], Count * 4, Readable);
+  if FWide then Slot := 8 else Slot := 4;
+  SetLength(Buf, Count * Slot);
+  SetLength(Readable, Count * Slot);
+  FDbg.ReadMemoryPaged(Addr, Buf[0], Count * Slot, Readable);
   for I := 0 to Count - 1 do
   begin
-    A := Addr + Cardinal(I * 4);
-    if Readable[I * 4] and Readable[I * 4 + 3] then S := Format('%.8X', [Buf[I]]) else S := '????????';
-    Lines.AddObject(Format('%.8X %s', [A, S]), TObject(Ord(A = FCur.ESP)));
+    A := Addr + I * Slot;
+    if Readable[I * Slot] and Readable[I * Slot + Slot - 1] then
+    begin
+      V := 0;
+      Move(Buf[I * Slot], V, Slot);
+      S := AddrText(V);
+    end
+    else
+      S := StringOfChar('?', Slot * 2);
+    Lines.AddObject(AddrText(A) + ' ' + S, TObject(Ord(A = FCur.Sp)));
   end;
 end;
 
@@ -500,9 +583,9 @@ begin
   C.Font := L.Font;
   if L = DisasmList then
   begin
-    Mark := Cardinal(L.Items.Objects[Index]) = FEIP;
-    if Cardinal(L.Items.Objects[Index]) = SourceMark then C.Font.Style := [fsBold]
-    else if Assigned(FOnBreakpointAt) then BPState := FOnBreakpointAt(Cardinal(L.Items.Objects[Index]));
+    Mark := LineAddr(Index) = FEIP;
+    if LineAddr(Index) = SourceMark then C.Font.Style := [fsBold]
+    else if Assigned(FOnBreakpointAt) and (LineAddr(Index) <> 0) then BPState := FOnBreakpointAt(LineAddr(Index));
   end
   else if L = StackList then
     Mark := L.Items.Objects[Index] <> nil
@@ -622,15 +705,20 @@ begin
 end;
 
 { the address a line of the dump or the stack begins with }
-function LineAddress(const S: string): Cardinal;
+function LineAddress(const S: string): TDbgAddr;
+var
+  N: Integer;
 begin
-  Result := Cardinal(StrToIntDef('$' + Copy(S, 1, 8), 0));
+  N := Pos(' ', S);
+  if N = 0 then N := Length(S) + 1;
+  Result := StrToInt64Def('$' + Copy(S, 1, N - 1), 0);
 end;
 
 function TSdCpuView.LinesText(Pane: TListBox; Count: Integer): string;
 var
   Lines: TStringList;
   Instrs: TDbgInstrArray;
+  Addrs: TDbgAddrArray;
   I: Integer;
 begin
   Result := '';
@@ -642,8 +730,9 @@ begin
     if (Pane = DisasmList) and (FDbg <> nil) then
     begin
       { from the instruction of the line, the one under a source line }
-      while (I < Pane.Items.Count - 1) and (Cardinal(Pane.Items.Objects[I]) = SourceMark) do Inc(I);
-      if FDbg.DecodeAt(Cardinal(Pane.Items.Objects[I]), Count, Instrs) then AddDisasmLines(Lines, Instrs);
+      while (I < Pane.Items.Count - 1) and (LineAddr(I) = SourceMark) do Inc(I);
+      if (LineAddr(I) <> 0) and FDbg.DecodeAt(LineAddr(I), Count, Instrs) then
+        AddDisasmLines(Lines, Instrs, Addrs);
     end
     else if Pane = DumpList then AddDumpLines(Lines, LineAddress(Pane.Items[I]), Count)
     else if Pane = StackList then AddStackLines(Lines, LineAddress(Pane.Items[I]), Count)

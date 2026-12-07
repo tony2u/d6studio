@@ -24,7 +24,7 @@ uses
 
 type
   { the address an address text names (a number, or an expression of the stopped program) }
-  TAddressFunc = function(const S: string; out Addr: Cardinal): Boolean of object;
+  TAddressFunc = function(const S: string; out Addr: Int64): Boolean of object;
 
   TSourceBPDlg = class(TForm)
     xLabel1: TLabel;
@@ -66,9 +66,9 @@ type
     FTops: array[0..7] of Integer;      // their places in the form as designed
     FPitch, FBtnGap: Integer;
     FAddrFunc: TAddressFunc;
-    FAddr: Cardinal;                    // the address OK took (address and data breakpoints)
+    FAddr: Int64;                       // the address OK took (address and data breakpoints)
     procedure Arrange;
-    function AddressOf(const S: string; out A: Cardinal): Boolean;
+    function AddressOf(const S: string; out A: Int64): Boolean;
     function Check(out Bad: TWinControl): string;
     procedure Take(BP: TDbgBreakpoint);
   public
@@ -84,7 +84,7 @@ var
 { what is wrong with a data breakpoint of Len bytes at Addr ('' nothing): the debugger's are the
   processor's - 1, 2 or 4 bytes at an address aligned to them (also the Watch List's Break When
   Changed) }
-function DataBreakpointError(Addr: Cardinal; Len: Integer): string;
+function DataBreakpointError(Addr: Int64; Len: Integer): string;
 
 implementation
 
@@ -93,7 +93,7 @@ uses
 
 {$R *.dfm}
 
-function DataBreakpointError(Addr: Cardinal; Len: Integer): string;
+function DataBreakpointError(Addr: Int64; Len: Integer): string;
 begin
   Result := '';
   if not (Len in [1, 2, 4]) then
@@ -170,7 +170,7 @@ begin
 end;
 
 { the address an address text names: the stopped program's (AddrFunc), else a number }
-function TSourceBPDlg.AddressOf(const S: string; out A: Cardinal): Boolean;
+function TSourceBPDlg.AddressOf(const S: string; out A: Int64): Boolean;
 var
   N: Int64;
 begin
@@ -179,7 +179,7 @@ begin
   else
   begin
     Result := ((Copy(S, 1, 1) = '$') and TryStrToInt64(S, N)) or TryStrToInt64('$' + S, N);
-    if Result then A := Cardinal(N);
+    if Result then A := N;
   end;
 end;
 

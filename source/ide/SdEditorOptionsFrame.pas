@@ -182,7 +182,18 @@ type
     cbInspEmptyStatement: TCheckBox;
     cbInspWith: TCheckBox;
     lblInspectionsNote: TLabel;
-    tsPatterns: TTabSheet;
+    pcInspections: TPageControl;
+    tsInspGeneral: TTabSheet;
+    tsInspWin64: TTabSheet;
+    lblWin64Inspections: TLabel;
+    gbInspWin64: TGroupBox;
+    cbInspPtrCast: TCheckBox;
+    cbInspWindowLong: TCheckBox;
+    cbInspAsm: TCheckBox;
+    cbInspStringBytes: TCheckBox;
+    cbInspExtended: TCheckBox;
+    cbInspWin64Missing: TCheckBox;
+    tsInspPatterns: TTabSheet;
     lblPatternsNote: TLabel;
     lvPatterns: TListView;
     btnPatNew: TButton;
@@ -1654,16 +1665,19 @@ begin
   btnPatDelete.Enabled := lvPatterns.Selected <> nil;
 end;
 
-{ the Inspections page: an inspection's check box, the one of its groups whose Tag is the inspection }
+{ the Inspections page's General and Win64 tabs: an inspection's check box, the one of their groups whose Tag is the
+  inspection }
 function TEditorOptionsFrame.InspectionBox(K: TInspection): TCheckBox;
 var
   I, J: Integer;
   G: TWinControl;
+  Page: TTabSheet;
 begin
-  for I := 0 to tsInspections.ControlCount - 1 do
-    if tsInspections.Controls[I] is TGroupBox then
+  if K in Win64Inspections then Page := tsInspWin64 else Page := tsInspGeneral;
+  for I := 0 to Page.ControlCount - 1 do
+    if Page.Controls[I] is TGroupBox then
     begin
-      G := TWinControl(tsInspections.Controls[I]);
+      G := TWinControl(Page.Controls[I]);
       for J := 0 to G.ControlCount - 1 do
         if (G.Controls[J] is TCheckBox) and (G.Controls[J].Tag = Ord(K)) then
         begin

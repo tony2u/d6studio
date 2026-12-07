@@ -25,6 +25,8 @@ unit D6StudioExceptions;
   - the system: Windows, the code pages, the memory, the monitors, the program's running time.
   An address is written as its module and its offset from the module's base (SdDiag.StackFrameFormat),
   which a detailed map file of the same build resolves into a routine and a line.
+  In a Win64 program (dcc64, CPUX64) a stack is the frames its context unwinds to by the modules' unwind data
+  (SdDiag.UnwindFrames): a capture's, another thread's while it is suspended, the current one's.
 
   The report is appended to <program>.crash.txt beside the program (UTF-8 with a byte order mark),
   else to <local application data>\<program>\<program>.crash.txt; each report begins with ReportHeader.
@@ -47,6 +49,7 @@ implementation
 
 uses
   Windows, SysUtils, TlHelp32, CommCtrl, ShellAPI, ShlObj, WindowsEx, SdDiag
+  {$IFDEF UNICODE}, KnownFolders{$ENDIF}
   {$IFDEF D6S_VCL}, Classes, Forms, AppEvnts{$ENDIF};
 
 const
@@ -58,7 +61,8 @@ const
 
 type
   TModuleInfo = record
-    Base, Size: Cardinal;
+    Base: TCodeAddr;
+    Size: Cardinal;
     Name, Path: string;
   end;
 
@@ -94,9 +98,9 @@ var
 
 { a field of a loaded module's PE header: Offset from the start of its NT headers (80 the image's
   size, 88 its checksum) }
-function PeField(Base: Cardinal; Offset: Integer): Cardinal;
+function PeField(Base: TCodeAddr; Offset: Integer): Cardinal;
 begin
-  Result := PCardinal(ModuleNtHeaders(Base) + Cardinal(Offset))^;
+  Result := PCardinal(ModuleNtHeaders(Base) + TCodeAddr(Offset))^;
 end;
 
 { the loaded modules; when the system gives no list, the program alone }
@@ -121,7 +125,7 @@ begin
         repeat
           N := Length(Modules);
           SetLength(Modules, N + 1);
-          Modules[N].Base := Cardinal(M.modBaseAddr);
+          Modules[N].Base := TCodeAddr(M.modBaseAddr);
           Modules[N].Size := M.modBaseSize;
           Modules[N].Name := M.szModule;
           Modules[N].Path := M.szExePath;
@@ -141,7 +145,7 @@ end;
 
 { a frame: its module, its offset, and the routine and line when the module has a symbol table.
   AfterCall: Addr is a return address }
-function FrameLine(Addr: Cardinal; AfterCall: Boolean): string;
+function FrameLine(Addr: TCodeAddr; AfterCall: Boolean): string;
 var
   I: Integer;
   Sym: string;
@@ -157,7 +161,29 @@ begin
   Result := Format(StackFrameFormat, ['?', Addr]);
 end;
 
+{$IFDEF CPUX64}
+{ Count frames at Buf, one a line; FirstAfterCall: the first is a return address too }
+function FramesText(Buf: PCodeAddr; Count: Integer; FirstAfterCall: Boolean; const Indent: string): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to Count - 1 do
+  begin
+    Result := Result + Indent + FrameLine(Buf^, (I > 0) or FirstAfterCall) + #13#10;
+    Inc(Buf);
+  end;
+end;
 
+function CaptureText(C: PStackCapture; MaxCount: Integer; const Indent: string): string;
+var
+  N: Integer;
+begin
+  N := C^.Count;
+  if N > MaxCount then N := MaxCount;
+  Result := FramesText(@C^.Raw[0], N, C^.AfterCall, Indent);
+end;
+{$ELSE}
 { the frames of a walked stack, one a line; FirstAfterCall: the first is a return address too }
 function FramesText(const F: TFrameExArray; FirstAfterCall: Boolean; const Indent: string): string;
 var
@@ -190,7 +216,7 @@ begin
   Result := WalkText(@C^.Raw[0], C^.Count, C^.StackTop, Cardinal(C^.Addr), C^.Ebp, C^.Esp, C^.AfterCall,
     MaxCount, Indent);
 end;
-
+{$ENDIF}
 { the address of a capture's exception is a return address for a Delphi exception (System's raise
   calls on), the faulting instruction for a hardware one; without a capture taken for the first }
 function RaisedAfterCall(C: PStackCapture): Boolean;
@@ -240,14 +266,24 @@ function ThreadsText: string;
 var
   Snap, H: THandle;
   T: TThreadEntry32;
-  Ctx: TContext;
-  Raw: TAddrArray;
   MBI: TMemoryBasicInformation;
   N: Integer;
+{$IFDEF CPUX64}
+  CtxBuf: TContextBuf;
+  Ctx: PContext;
+  Raw: array of TCodeAddr;
+{$ELSE}
+  Ctx: TContext;
+  Raw: TAddrArray;
   Eip, Ebp, Top, Esp: Cardinal;
+{$ENDIF}
 begin
   Result := '';
+{$IFDEF CPUX64}
+  SetLength(Raw, MaxFrames);
+{$ELSE}
   SetLength(Raw, MaxThreadRaw);
+{$ENDIF}
   Snap := CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
   if Snap = INVALID_HANDLE_VALUE then Exit;
   try
@@ -259,14 +295,23 @@ begin
         T.th32ThreadID);
       if H = 0 then Continue;
       N := 0;
+{$IFNDEF CPUX64}
       Eip := 0;
       Ebp := 0;
       Esp := 0;
       Top := 0;
+{$ENDIF}
       try
         if SuspendThread(H) = $FFFFFFFF then Continue;
         try
           { nothing is allocated while the thread is suspended: it may hold the heap's lock }
+{$IFDEF CPUX64}
+          Ctx := AlignContext(CtxBuf);
+          FillChar(Ctx^, SizeOf(TContext), 0);
+          Ctx^.ContextFlags := CONTEXT_FULL;
+          if GetThreadContext(H, Ctx^) and (VirtualQuery(Pointer(Ctx^.Rsp), MBI, SizeOf(MBI)) <> 0) then
+            N := UnwindFrames(Ctx, @Raw[0], MaxFrames, TCodeAddr(MBI.BaseAddress) + MBI.RegionSize);
+{$ELSE}
           FillChar(Ctx, SizeOf(Ctx), 0);
           Ctx.ContextFlags := CONTEXT_CONTROL;
           if GetThreadContext(H, Ctx) then
@@ -280,6 +325,7 @@ begin
               N := CopyStack(Esp, Top, @Raw[0], MaxThreadRaw);
             end;
           end;
+{$ENDIF}
         finally
           ResumeThread(H);
         end;
@@ -287,7 +333,11 @@ begin
         CloseHandle(H);
       end;
       Result := Result + Format('  Thread %d'#13#10, [T.th32ThreadID]);
+{$IFDEF CPUX64}
+      if N > 0 then Result := Result + FramesText(@Raw[0], N, False, '    ')
+{$ELSE}
       if N > 0 then Result := Result + WalkText(@Raw[0], N, Top, Eip, Ebp, Esp, False, MaxFrames, '    ')
+{$ENDIF}
       else Result := Result + '    (its stack could not be read)'#13#10;
     until not Thread32Next(Snap, T);
   finally
@@ -370,7 +420,12 @@ const
   Outcomes: array[Boolean] of string = ('continued', 'ended');
 var
   C: PStackCapture;
+{$IFDEF CPUX64}
+  Frames: array[0..MaxFrames] of TCodeAddr;
+  N: Integer;
+{$ELSE}
   Frame, Top: Cardinal;
+{$ENDIF}
   ThreadName, Version: string;
 begin
   ReadModules;
@@ -381,6 +436,11 @@ begin
   begin
     { no capture of it: its address, then the stack as it is now from this routine's caller on - the
       handlers' frames }
+{$IFDEF CPUX64}
+    N := CurrentFrames(@Frames[0], Length(Frames));
+    Stack := '  ' + FrameLine(TCodeAddr(Addr), RaisedAfterCall(C)) + #13#10;
+    if N > 1 then Stack := Stack + FramesText(@Frames[1], N - 1, True, '  ');
+{$ELSE}
     asm
       mov Frame, ebp
       mov eax, fs:[4]
@@ -388,6 +448,7 @@ begin
     end;
     Stack := '  ' + FrameLine(Cardinal(Addr), RaisedAfterCall(C)) + #13#10 +
       WalkText(nil, 0, Top, PCardinal(Frame + 4)^, PCardinal(Frame)^, Frame + 8, True, MaxFrames - 1, '  ');
+{$ENDIF}
   end;
   if GetCurrentThreadId = MainThreadID then ThreadName := ' (main)' else ThreadName := '';
   Version := FileVersionOf(ParamStr(0));
@@ -398,7 +459,7 @@ begin
     'Version:   ' + Version + #13#10 +
     Format('Build:     checksum %.8x, size %.8x', [PeField(HInstance, 88), PeField(HInstance, 80)]) + #13#10 +
     'Exception: ' + StringReplace(ExceptionTitle(E), #13#10, ' ', [rfReplaceAll]) + #13#10 +
-    'Address:   ' + FrameLine(Cardinal(Addr), RaisedAfterCall(C)) + #13#10 +
+    'Address:   ' + FrameLine(TCodeAddr(Addr), RaisedAfterCall(C)) + #13#10 +
     Format('Thread:    %d%s', [GetCurrentThreadId, ThreadName]) + #13#10 +
     'Outcome:   ' + Outcomes[Fatal] + #13#10 +
     #13#10'Stack:'#13#10 + Stack +
@@ -414,7 +475,7 @@ const
 var
   H: THandle;
   Done: Cardinal;
-  Bytes: string;
+  Bytes: {$IFDEF UNICODE}UTF8String{$ELSE}string{$ENDIF};
 begin
   Result := False;
   H := CreateFileW(PWideChar(Path), GENERIC_WRITE, FILE_SHARE_READ, nil, OPEN_ALWAYS,

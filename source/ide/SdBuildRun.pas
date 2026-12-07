@@ -27,7 +27,7 @@ unit SdBuildRun;
 interface
 
 uses
-  Classes, SdEncoding, SdCodeInsight, SdProject;
+  Classes, SdEncoding, SdCodeInsight, SdProject, SdDbgRemote;
 
 type
   TSdBuildJob = class;
@@ -133,7 +133,8 @@ type
     property QuietLines: Integer read FQuietLines;
     property Dcc: string read FDcc;
     property Win64: Boolean read FWin64;
-    { ' (<configuration>)' for the texts of the compile, '' without configurations of its own }
+    { ' [Win64] (<configuration>)' for the texts of the compile (CompileSuffix): the platform of a Win64 project,
+      the configuration of one with configurations of its own; '' for neither }
     property ConfigText: string read FConfigText;
     property UnitDir: string read FUnitDir;
   end;
@@ -157,6 +158,16 @@ procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);
   it cannot start (GetLastError says why); Process: its handle, the caller's to close }
 function StartProgramWith(const Exe, Params, WorkDir, Env: string; Hidden: Boolean; out Process: THandle): Boolean;
 
+{ The 64-bit debugger agent of this machine, through which a 32-bit program - D6 Studio, d6build - debugs, profiles and
+  covers a 64-bit one: D6RemoteDebugger64.exe beside this program, else in Delphi 7's Bin ('' none) }
+function Agent64Exe: string;
+{ the agent started hidden on 127.0.0.1 and a free port (Port), answering no Find, in Job - made when 0 - which ends it
+  and the programs it starts when this process ends (D6 Studio ends with TerminateProcess); False with Error }
+function StartLocalAgent64(var Job: THandle; out Process: THandle; out Port: Word; out Error: string): Boolean;
+{ the connection to the agent at Port of this machine, tried again while it starts (5 s) and runs (Process), on this
+  machine (OnThisMachine); nil with Error }
+function ConnectLocalAgent(Port: Word; Process: THandle; out Error: string): TDbgRemoteTarget;
+
 const
   { the macros of the build events' commands (ExpandBuildMacros), RAD Studio's names, in any case }
   BuildMacroNames: array[0..11] of string = ('OUTPUTPATH', 'OUTPUTDIR', 'OUTPUTNAME', 'OUTPUTFILENAME', 'OUTPUTEXT',
@@ -172,7 +183,69 @@ implementation
 
 uses
   Windows, SysUtils, SdHash, SdFileNames, SdSettings, SdDelphiDir, SdEnvOptions, SdDebuggerOptions, SdFormSrc, SdDfmConvert,
-  SdBuildConfigs, SdTests;
+  SdBuildConfigs, SdTests, SdStructSearch, SdRdProto, WindowsEx;
+
+function Agent64Exe: string;
+begin
+  Result := ExtractFilePath(ParamStr(0)) + 'D6RemoteDebugger64.exe';
+  if FileExistsU(Result) then Exit;
+  Result := DelphiBin + 'D6RemoteDebugger64.exe';
+  if not FileExistsU(Result) then Result := '';
+end;
+
+function StartLocalAgent64(var Job: THandle; out Process: THandle; out Port: Word; out Error: string): Boolean;
+var
+  Exe: string;
+  Limits: TJobObjectExtendedLimitInformation;
+begin
+  Result := False;
+  Process := 0;
+  Error := '';
+  Exe := Agent64Exe;
+  if Exe = '' then
+  begin
+    Error := 'D6RemoteDebugger64.exe, the debugger of 64-bit programs, is neither beside ' +
+      ExtractFileName(ParamStr(0)) + ' nor in Delphi 7''s Bin';
+    Exit;
+  end;
+  Port := RdFreePort('127.0.0.1');
+  if (Port = 0) or not StartProgramWith(Exe, Format('-Hidden -NoFind -Address 127.0.0.1 -Port %d', [Port]), '', '',
+    True, Process) then
+  begin
+    Process := 0;
+    Error := 'D6RemoteDebugger64.exe could not be started: ' + SysErrorMessage(GetLastError);
+    Exit;
+  end;
+  if Job = 0 then
+  begin
+    Job := CreateJobObject(nil, nil);
+    FillChar(Limits, SizeOf(Limits), 0);
+    { the agent ends with the IDE; a program it profiles leaves the job (CREATE_BREAKAWAY_FROM_JOB) and runs on }
+    Limits.BasicLimitInformation.LimitFlags := JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE or JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    if Job <> 0 then SetInformationJobObject(Job, JobObjectExtendedLimitInformation, @Limits, SizeOf(Limits));
+  end;
+  if Job <> 0 then AssignProcessToJobObject(Job, Process);
+  Result := True;
+end;
+
+function ConnectLocalAgent(Port: Word; Process: THandle; out Error: string): TDbgRemoteTarget;
+const
+  StartWait = 5000;                // ms a starting agent has to listen
+var
+  Start: Cardinal;
+begin
+  Start := GetTickCount;
+  repeat
+    Result := TDbgRemoteTarget.ConnectTo(Format('127.0.0.1:%d', [Port]), Error);
+    if Result <> nil then
+    begin
+      Result.OnThisMachine := True;
+      Exit;
+    end;
+    if WaitForSingleObject(Process, 0) <> WAIT_TIMEOUT then Exit;
+    Sleep(100);
+  until GetTickCount - Start > StartWait;
+end;
 
 const
   { the units that link a manifest of their own (the first one found counts), and what it declares
@@ -219,8 +292,13 @@ var
   Defines: string;
   Dirs, Files: TStringList;
 begin
-  if P <> nil then Defines := P.Conditionals else Defines := '';
-  if CI.Defines.Text <> Defines then CI.Defines.Text := Defines;
+  { the project's conditionals over its compiler's own (a Win64 project's dcc64: the Win64 inspections run then) }
+  if P <> nil then Defines := P.Conditionals + PlatformDefines(P.Platform) else Defines := '';
+  if CI.Defines.Text <> Defines then
+  begin
+    CI.Defines.Text := Defines;
+    Inc(InspectStamp);
+  end;
   Dirs := TStringList.Create;
   Files := TStringList.Create;
   try
@@ -260,6 +338,7 @@ var
   PI: TProcessInformation;
   Cmd: string;
   Flags: DWORD;
+  PEnv, PDir: PChar;
 begin
   Process := 0;
   FillChar(SI, SizeOf(SI), 0);
@@ -267,7 +346,10 @@ begin
   Cmd := '"' + Exe + '" ' + Params;
   UniqueString(Cmd);
   if Hidden then Flags := CREATE_NO_WINDOW else Flags := 0;
-  Result := CreateProcess(nil, PChar(Cmd), nil, nil, False, Flags, PChar(Env), PChar(WorkDir), SI, PI);
+  { '': D6 Studio's own environment and folder (CreateProcess takes an empty string as an empty block or a wrong name) }
+  if Env = '' then PEnv := nil else PEnv := PChar(Env);
+  if WorkDir = '' then PDir := nil else PDir := PChar(WorkDir);
+  Result := CreateProcess(nil, PChar(Cmd), nil, nil, False, Flags, PEnv, PDir, SI, PI);
   if Result then
   begin
     CloseHandle(PI.hThread);
@@ -681,19 +763,18 @@ begin
   if FWin64 then FDcc := Dcc64Exe else FDcc := DelphiBin + 'dcc32.exe';
   if FDcc = '' then
   begin
-    Error := 'The target platform is Win64, and no RAD Studio with dcc64.exe (Delphi XE2 or later) is ' +
-      'installed (Project | Options | Compiler | Target platform).';
+    Error := 'The target platform is Win64, and ' + RadStudioMissing + ' (Project | Options | Compiler | Target platform).';
     Status := 'no 64-bit compiler.';
     Exit;
   end;
-  { the build configuration of a project that has configurations of its own: in the texts of the compile and
-    as the first note, which does not bring the messages forward by itself (QuietLines). When the unit output
+  { the platform of a Win64 project and the build configuration of a project that has configurations of its own
+    in the texts of the compile; the configuration also as the first note, which does not bring the messages forward by itself (QuietLines). When the unit output
     folder holds another configuration's units - dcc32's make, which compares only times, would link them as
     they are - every unit is compiled again, and the line, a hint then, says so }
-  FConfigText := BuildConfigSuffix(FProject);
+  FConfigText := CompileSuffix(FProject);
   ConfigNote := '';
   FQuietLines := 0;
-  if FConfigText <> '' then
+  if HasBuildConfigs(FProject) then
   begin
     ConfigNote := Format('%s: build configuration %s', [ExtractFileName(FProject.FileName),
       ActiveBuildConfig(FProject)]);
@@ -945,7 +1026,11 @@ begin
   { Switches: what the code the compiler makes depends on, beside the .cfg's options (a unit compiled from a
     scratch copy under other ones is compiled again: CompileTarget) }
   Switches := '';
-  if ForDebug then Switches := Switches + ' -V -$D+ -$L+';
+  { Run's debug information: TD32, which the compile moves out of the program again - dcc64's too (its types, locals
+    and lines) -, and a Win64 program's detailed map besides }
+  if ForDebug then
+    if P.Platform = spWin64 then Switches := Switches + ' -V -GD -$D+ -$L+'
+    else Switches := Switches + ' -V -$D+ -$L+';
   { a test host goes to a folder of its own: the project's program stays as it is }
   if HostDir <> '' then
     Switches := Switches + ' -E"' + CompilerPath(ExcludeTrailingPathDelimiter(HostDir)) + '"';
@@ -1008,7 +1093,8 @@ begin
         P.HeaderVersion(Major, Minor);
         { exception reports: the symbol table of the detailed map the linker wrote beside the program }
         if (HostDir = '') and P.ExceptionReports then Map := ChangeFileExt(Exe, '.map') else Map := '';
-        Compiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0), Map);
+        Compiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0),
+          Map);
         { the build events (Project | Options | Build Events), in the project's folder: the pre-build commands
           before the compiler, the post-build ones on the finished program - part of the compile, in its dialog }
         for Event := Low(TSdBuildEvent) to High(TSdBuildEvent) do

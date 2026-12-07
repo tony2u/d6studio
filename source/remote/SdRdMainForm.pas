@@ -20,7 +20,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls, ExtCtrls, Menus,
-  ShellAPI, SdRdAgent, SdRdConfig;
+  ShellAPI, {$IFDEF UNICODE}WindowsEx, {$ENDIF}SdRdAgent, SdRdConfig;
 
 const
   WM_AGENT_LOG = WM_USER + 1;
@@ -59,6 +59,7 @@ type
     FConfig: TRdConfig;
     FAgent: TRdAgent;
     FHidden: Boolean;                // -Hidden: no window, no icon
+    FNoFind: Boolean;                // -NoFind: D6 Studio's Find gets no answer
     FExiting: Boolean;
     FTray: Boolean;
     FLogLock: TRTLCriticalSection;
@@ -87,7 +88,7 @@ var
 implementation
 
 uses
-  SdRdProto, Utf8Mode;
+  SdRdProto, Utf8Mode{$IFDEF UNICODE}, UITypes{$ENDIF};
 
 {$R *.dfm}
 
@@ -143,7 +144,7 @@ begin
   DeleteCriticalSection(FLogLock);
 end;
 
-{ -Address, -Port: for this run; -Hidden }
+{ -Address, -Port: for this run; -Hidden; -NoFind }
 procedure TRemoteDebuggerForm.ReadCommandLine;
 var
   I: Integer;
@@ -153,8 +154,9 @@ begin
   while I <= ParamCount do
   begin
     S := LowerCase(ParamStr(I));
-    if (S <> '') and (S[1] in ['-', '/']) then Delete(S, 1, 1);
+    if (S <> '') and ((S[1] = '-') or (S[1] = '/')) then Delete(S, 1, 1);
     if S = 'hidden' then FHidden := True
+    else if S = 'nofind' then FNoFind := True
     else if (S = 'address') and (I < ParamCount) then
     begin
       Inc(I);
@@ -189,6 +191,7 @@ begin
   FAgent := TRdAgent.Create(FConfig.Address, FConfig.Port);
   FAgent.OnLog := AgentLog;
   FAgent.OnState := AgentState;
+  FAgent.Findable := not FNoFind;
   Result := FAgent.Start(FListenError);
   if not Result then AddLog('Cannot listen: ' + FListenError) else FListenError := '';
   PostMessage(Handle, WM_AGENT_STATE, 0, 0);
@@ -274,6 +277,12 @@ begin
   FLastState := S;
 end;
 
+{ a text of this program's code page as UTF-16 (a Win64 build's strings are UTF-16 already) }
+function WideText(const S: string): WideString;
+begin
+  Result := {$IFDEF UNICODE}S{$ELSE}CodePageToWide(S, CP_ACP){$ENDIF};
+end;
+
 { the icon in the notification area: added, its tip changed (a balloon with it when Balloon is given),
   removed }
 procedure TRemoteDebuggerForm.Tray(Op: DWORD; const Balloon: string);
@@ -290,15 +299,15 @@ begin
   D.uFlags := NIF_MESSAGE or NIF_ICON or NIF_TIP;
   D.uCallbackMessage := WM_TRAY;
   D.hIcon := Application.Icon.Handle;
-  W := CodePageToWide(Copy('D6 Studio Remote Debugger - ' + StateText, 1, 127), CP_ACP);
+  W := WideText(Copy('D6 Studio Remote Debugger - ' + StateText, 1, 127));
   Move(PWideChar(W)^, D.szTip, Length(W) * SizeOf(WideChar));
   if Balloon <> '' then
   begin
     D.uFlags := D.uFlags or NIF_INFO;
     D.dwInfoFlags := NIIF_INFO;
-    W := CodePageToWide(Copy(Balloon, 1, 255), CP_ACP);
+    W := WideText(Copy(Balloon, 1, 255));
     Move(PWideChar(W)^, D.szInfo, Length(W) * SizeOf(WideChar));
-    W := CodePageToWide('D6 Studio Remote Debugger', CP_ACP);
+    W := WideText('D6 Studio Remote Debugger');
     Move(PWideChar(W)^, D.szInfoTitle, Length(W) * SizeOf(WideChar));
   end;
   Ok := Shell_NotifyIconW(Op, PNotifyIconDataW(@D));

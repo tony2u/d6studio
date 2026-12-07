@@ -40,6 +40,10 @@ type
     ecInherited, ecIntroduced);
   TExpCategories = array of TExpCategory;
 
+  { the options of Environment Options | Library | Win64: the library path, the unit scope names, the BPL and the DCP
+    output folder }
+  TWin64Option = (woLibrary, woScopes, woBpl, woDcp);
+
   TSdEnvOptions = class
   private
     { the library's folders and the variables as they were read from Delphi 7's key: Save writes
@@ -66,6 +70,9 @@ type
     OISpeedSetting: Integer;
     { Library: Delphi 7's, shared (its key's Library) }
     LibraryPath, BplOutputDir, DcpOutputDir, BrowsingPath: string;
+    { Library | Win64: D6 Studio's own ([Environment], Win64Keys), for the builds through RAD Studio's dcc64; '' = the
+      default (Win64Default), which follows RAD Studio. RAD Studio's key is only read }
+    Win64Values: array[TWin64Option] of string;
     { Explorer (the Code Explorer; the Browser's view and scope) }
     ExAutoShow, ExHighlightIncomplete, ExShowSyntax, ExSortAlpha, ExFinishProperties: Boolean;
     ExSyncEditor: Boolean;              // the Code Explorer and the editor follow each other (D6 Studio's)
@@ -100,9 +107,19 @@ type
       the compiler inherit them; the original values are restored for variables no longer
       overridden }
     procedure ApplyVariables;
+    { a Win64 option as it applies (macros not expanded: ExpandRadMacros): the value set here, else Win64Default - the
+      library path RAD Studio's own (its Library\Win64 Search Path), the unit scope names its Namespace Search Path or
+      Win64UnitScopes, the package folders Library's with a subfolder Win64 }
+    function Win64Option(Option: TWin64Option): string;
+    function Win64Default(Option: TWin64Option): string;
+    { RAD Studio's folder of the units with debug information (its Library\Win64 Debug DCU Path) }
+    function Win64DebugDCUPath: string;
   end;
 
 const
+  { the Win64 options' keys in [Environment] }
+  Win64Keys: array[TWin64Option] of string = ('Win64LibraryPath', 'Win64UnitScopes', 'Win64BplOutputDir',
+    'Win64DcpOutputDir');
   OIColorNames: array[TOIColor] of string = ('Background', 'Gutter', 'Category', 'Property name',
     'Value', 'Non-default value', 'Reference', 'Read-only property');
   { the Object Inspector colours of Delphi 7 (Default colors and settings) }
@@ -181,6 +198,8 @@ const
   { the subkeys of Delphi 7's key D6 Studio shares: the library's folders, the user's variables }
   LibrarySec = 'Library';
   VariablesSec = 'Environment Variables';
+  { RAD Studio's subkey of its Win64 library }
+  RadLibrarySec = 'Library\Win64';
 
 function ExpSortedCategories(const Sort: string): TExpCategories;
 var
@@ -420,6 +439,7 @@ var
   C: TOIColor;
   I: Integer;
   X: TExpCategory;
+  W: TWin64Option;
 begin
   Result := nil;
   with E do
@@ -451,6 +471,7 @@ begin
       OptFlag('OIBoldNonDefault', OIBoldNonDefault),
       OptFlag('OIRefExpand', OIRefExpand),
       OptFlag('OIRefOnEvents', OIRefOnEvents)]);
+    for W := Low(TWin64Option) to High(TWin64Option) do AddOptions(Result, [OptStr(Win64Keys[W], Win64Values[W])]);
     for C := Low(TOIColor) to High(TOIColor) do
       AddOptions(Result, [OptColor('OIColor' + IntToStr(Ord(C)), OIColors[C])]);
     AddOptions(Result, [
@@ -504,6 +525,7 @@ var
   C: TOIColor;
   I: Integer;
   X: TExpCategory;
+  W: TWin64Option;
   M: TMetricId;
   T: TSdOptions;
 begin
@@ -544,6 +566,7 @@ begin
   DcpOutputDir := '$(DELPHI)\Projects\Bpl';
   BrowsingPath := '$(DELPHI)\Source\Vcl;$(DELPHI)\Source\Rtl\Common;$(DELPHI)\Source\Rtl\Sys;' +
     '$(DELPHI)\Source\Rtl\Win;$(DELPHI)\Source\ToolsAPI;$(DELPHI)\Source\Internet';
+  for W := Low(TWin64Option) to High(TWin64Option) do Win64Values[W] := '';
   { Explorer: Delphi 7's defaults }
   ExAutoShow := True;
   ExHighlightIncomplete := True;
@@ -774,6 +797,40 @@ begin
       OriginalVars.Add(Name + '=' + GetEnvironmentVariable(Name));
     SetEnvironmentVariable(PChar(Name), PChar(ValueFromIndex(VarOverrides, I)));
   end;
+end;
+
+{ Library's package folder with the subfolder Win64 (Delphi 7's Projects\Bpl when it has none) }
+function PlatformSubDir(const Dir: string): string;
+begin
+  Result := Dir;
+  if Result = '' then Result := '$(DELPHI)\Projects\Bpl';
+  Result := ExcludeTrailingPathDelimiter(Result) + '\' + PlatformNames[spWin64];
+end;
+
+function TSdEnvOptions.Win64Default(Option: TWin64Option): string;
+begin
+  case Option of
+    woLibrary: Result := RadStudioValue(RadLibrarySec, 'Search Path', '$(BDSLIB)\$(Platform)\release');
+    woScopes:
+      begin
+        Result := RadStudioValue(RadLibrarySec, 'Namespace Search Path', '');
+        if Result = '' then Result := Win64UnitScopes;
+      end;
+    woBpl: Result := PlatformSubDir(BplOutputDir);
+  else
+    Result := PlatformSubDir(DcpOutputDir);
+  end;
+end;
+
+function TSdEnvOptions.Win64Option(Option: TWin64Option): string;
+begin
+  Result := Win64Values[Option];
+  if Result = '' then Result := Win64Default(Option);
+end;
+
+function TSdEnvOptions.Win64DebugDCUPath: string;
+begin
+  Result := RadStudioValue(RadLibrarySec, 'Debug DCU Path', '$(BDSLIB)\$(Platform)\debug');
 end;
 
 initialization

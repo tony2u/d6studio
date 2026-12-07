@@ -81,6 +81,7 @@
 2 Highlighting=ed_highlighting
 2 Typing=ed_typing
 2 Inspections=ed_inspections
+2 Win64 Inspections=ed_win64_inspections
 2 Your Inspections=ed_patterns
 2 Spelling=ed_spelling
 2 Code Templates dialog box=code_templates_dialog

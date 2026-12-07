@@ -42,6 +42,7 @@ version.
 | `-make` | Compiles only what changed. Without it every unit is compiled again (a clean build). |
 | `-config <name>` | Builds the build configuration `<name>` of each project. A project without one of that name fails. |
 | `-all-configs` | Builds every build configuration of each project, one after another. |
+| `-platform <p>` | Builds for `Win32` or `Win64` (RAD Studio's dcc64 - not a Community Edition's or a trial's, which does not compile from the command line), whatever the projects' target platform; without it each project's own. The `.dof` is written back as it was. |
 | `-tests` | Runs the DUnit tests of the group's test projects after their build. |
 | `-coverage` | Runs the tests and measures which lines of the projects' other units ran. |
 | `-junit <file>` | Writes the test results as JUnit XML (runs the tests). |
@@ -81,9 +82,11 @@ Explorer runs it (*Run ▸ Run Tests*):
 - a failed check is reported at the line of the test where it failed, an exception at the line that
   raised it, with its class and message.
 
-A test project whose target platform is Win64, a host that cannot be built (`TestFramework` not found:
-DUnit is not on the paths), that does not start, runs no test or does not end within `-timeout` counts
-as a failed test run.
+A Win64 test project's host is a 64-bit program built by dcc64 against RAD Studio's DUnit, which its search path or
+the Win64 library path names (`$(BDS)\source\DUnit\src`); its tests run as a Win32 project's do. With `-coverage`
+it runs under `D6RemoteDebugger64.exe`, the 64-bit debugger, which d6build starts beside itself or in Delphi 6's
+`Bin` and ends after the run. A host that cannot be built (`TestFramework` not found: DUnit is not on the paths), that does not start,
+runs no test or does not end within `-timeout` counts as a failed test run.
 
 With `-coverage` the host runs under D6 Studio's coverage: each line of the test project's units -
 its test units left out - is counted the first time it runs, at almost full speed.

@@ -45,6 +45,22 @@ const
   PipeVariable = 'D6STUDIO_TEST_PIPE';
 
 type
+  { the protocol's bytes: a Unicode Delphi's strings (RAD Studio's dcc64 builds a Win64 test host) go as UTF-8, Delphi
+    7's as they are, in the program's code page - hello says which }
+  TWireText = {$IFDEF UNICODE}UTF8String{$ELSE}AnsiString{$ENDIF};
+  { an address as a number: 32-bit in Delphi 7, 64-bit in a Win64 test host }
+  TAddress = {$IFDEF CPUX64}NativeUInt{$ELSE}Cardinal{$ENDIF};
+
+function WireCodePage: Cardinal;
+begin
+  {$IFDEF UNICODE}
+  Result := CP_UTF8;
+  {$ELSE}
+  Result := GetACP;
+  {$ENDIF}
+end;
+
+type
   TTestNode = class
     Test: ITest;
     Ident: Pointer;           // the test's IUnknown: TTestCase declares ITest again, so one test
@@ -108,9 +124,9 @@ begin
   Module := '';
   Rva := 0;
   if (Addr = nil) or (VirtualQuery(Addr, Info, SizeOf(Info)) = 0) or (Info.AllocationBase = nil) then Exit;
-  if GetModuleFileName(HMODULE(Info.AllocationBase), Name, SizeOf(Name)) = 0 then Exit;
+  if GetModuleFileName(HMODULE(Info.AllocationBase), Name, Length(Name)) = 0 then Exit;
   Module := Name;
-  Rva := Cardinal(Addr) - Cardinal(Info.AllocationBase);
+  Rva := Cardinal(TAddress(Addr) - TAddress(Info.AllocationBase));
 end;
 
 { ---------------------------------------------------------------- TIdeListener }
@@ -134,6 +150,7 @@ end;
 procedure TIdeListener.Send(const Fields: array of string);
 var
   S: string;
+  W: TWireText;
   I: Integer;
   Written: DWORD;
 begin
@@ -144,18 +161,24 @@ begin
     S := S + Escape(Fields[I]);
   end;
   S := S + #10;
-  WriteFile(FPipe, S[1], Length(S), Written, nil);
+  W := TWireText(S);
+  WriteFile(FPipe, W[1], Length(W), Written, nil);
 end;
 
 function TIdeListener.ReadLine: string;
 var
-  C: Char;
+  C: AnsiChar;
+  W: TWireText;
   Read: DWORD;
 begin
-  Result := '';
-  while ReadFile(FPipe, C, 1, Read, nil) and (Read = 1) do
-    if C = #10 then Exit
-    else if C <> #13 then Result := Result + C;
+  W := '';
+  while ReadFile(FPipe, C, 1, Read, nil) and (Read = 1) and (C <> #10) do
+    if C <> #13 then
+    begin
+      SetLength(W, Length(W) + 1);
+      W[Length(W)] := C;
+    end;
+  Result := string(W);
 end;
 
 function TIdeListener.NodeOf(const Test: ITest): TTestNode;
@@ -200,7 +223,7 @@ var
   Res: TTestResult;
   Started: Cardinal;
 begin
-  Send(['hello', IntToStr(ProtocolVersion), IntToStr(GetACP), ParamStr(0)]);
+  Send(['hello', IntToStr(ProtocolVersion), IntToStr(WireCodePage), ParamStr(0)]);
   Root := RegisteredTests;
   if Root <> nil then AddTree(Root, 0);
   Send(['ready']);
@@ -324,7 +347,7 @@ var
   Keep: ITestListener;
 begin
   ExitCode := 2;
-  if GetEnvironmentVariable(PipeVariable, Name, SizeOf(Name)) = 0 then
+  if GetEnvironmentVariable(PipeVariable, Name, Length(Name)) = 0 then
   begin
     if IsConsole then
       Writeln('This test host runs from D6 Studio''s Test Explorer (Run | Run Tests).');

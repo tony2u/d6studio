@@ -32,7 +32,9 @@ uses
 
 type
   TInspection = (inFreeOutsideTry, inRaiseCast, inFormatArgs, inEmptyExcept, inResultNotSet, inMissingInherited,
-    inDestroyCalled, inExitInFinally, inCompareBool, inSelfAssign, inEmptyStatement, inWith);
+    inDestroyCalled, inExitInFinally, inCompareBool, inSelfAssign, inEmptyStatement, inWith,
+    { Win64 and Unicode: code that compiles with dcc64 but does the wrong thing, or that dcc64 refuses }
+    inPtrCast, inWindowLong, inAsm, inStringBytes, inExtended, inWin64Missing);
   TInspections = set of TInspection;
   TInspectionKinds = array of TInspection;
 
@@ -45,27 +47,39 @@ type
   end;
 
   { a warning's quick fix: the part of the text replaced and its new text, or the with statement Remove With takes
-    away (RemoveWith: its place) }
+    away (RemoveWith: its place); UsesUnit: a unit the new text needs, added to the uses clause when the file does
+    not use it }
   TInspectFix = record
     Caption: string;
     Start, Len: Integer;
     Text: string;
     RemoveWith: Boolean;
+    UsesUnit: string;
   end;
 
 const
   AllInspections = [Low(TInspection)..High(TInspection)];
+  { the inspections of a Win64 build's code: they run only while code insight has dcc64's symbols (WIN64: the
+    project's target platform is Win64) }
+  Win64Inspections = [inPtrCast..inWin64Missing];
   { the Options page's names, in the order of the type }
   InspectionCaptions: array[TInspection] of string = (
     'An object freed outside try ... finally', 'raise of a typecast, not of a new exception',
     'Format''s arguments not as its format says', 'An empty except block', 'A function that never sets its Result',
     'An override of a constructor, destructor, Loaded ... without inherited', 'Destroy called instead of Free',
     'Exit, Break or Continue in a finally block', 'A Boolean compared with True or False', 'A name assigned to itself',
-    'An empty statement after then, do or else', 'A with statement');
+    'An empty statement after then, do or else', 'A with statement',
+    'A pointer, object or PChar cast to Integer, Cardinal or DWORD, and back',
+    'SetWindowLong / GetWindowLong with GWL_WNDPROC, GWL_USERDATA, DWL_* ... (not *Ptr)',
+    'Assembler: an asm block inside a Pascal routine, an x86 assembler routine',
+    'Bytes of a string counted by Length; SizeOf(Char) taken as 1',
+    'Extended in a record (10 bytes in Delphi 7, 8 for Win64); Set8087CW',
+    'A routine or value of the modernized RTL/VCL that RAD Studio does not have');
   { the settings' keys }
   InspectionKeys: array[TInspection] of string = ('FreeOutsideTry', 'RaiseCast', 'FormatArgs', 'EmptyExcept',
     'ResultNotSet', 'MissingInherited', 'DestroyCalled', 'ExitInFinally', 'CompareBool', 'SelfAssign',
-    'EmptyStatement', 'WithStatement');
+    'EmptyStatement', 'WithStatement', 'Win64PointerCast', 'Win64WindowLong', 'Win64Asm', 'Win64StringBytes',
+    'Win64Extended', 'Win64Missing');
 
 { the inspections on, by the settings' keys of those off (',' between them); and those keys of the inspections not in
   Enabled }
@@ -102,8 +116,101 @@ const
   SSelfAssign = '''%s'' is assigned to itself';
   SEmptyStatement = 'Empty statement after ''%s''';
   SWith = 'with statement: the names it brings in hide where they come from';
+  { Win64: what dcc64 compiles but runs wrong, or refuses. Each begins with 'Win64: ' and ends with a text of its own
+    (MatchesTemplate reads the text before the first %s and after the last) }
+  SPtrCast = 'Win64: ''%s(...)'' cuts a pointer to 32 bits - use %s(...)';
+  SIntToPtr = 'Win64: ''%s(...)'' makes a pointer of a 32-bit integer, too small to hold one';
+  SWindowLong = 'Win64: ''%s'' with %s keeps a pointer in 32 bits - %s instead';
+  SAsmBlock = 'Win64: asm block inside ''%s'' - dcc64 takes assembler only as a whole routine';
+  SAsmRoutine = 'Win64: assembler routine ''%s'' is x86 code - a Win64 build needs x64 assembler or Pascal';
+  SLengthBytes = 'Win64: ''Length(%s)'' counts characters, not bytes - a Unicode string has two bytes a character';
+  SCharSize = 'Win64: SizeOf(Char) is 2 - a Win64 program''s string is Unicode';
+  SExtendedField = 'Win64: Extended in a record is 10 bytes in Delphi 7, 8 in a Win64 program - the layouts differ';
+  S8087CW = 'Win64: ''%s'' - the x87 control word does not apply to a Win64 program (SetMXCSR)';
+  SWin64Missing = 'Win64: ''%s'' is the modernized RTL/VCL''s, which a Win64 build does not have - %s.';
   { the methods whose override is to call inherited }
   InheritNames: array[0..4] of string = ('Loaded', 'Notification', 'CreateParams', 'CreateWnd', 'DestroyWnd');
+
+  { Win64: the 32-bit integer types a pointer is cut to - the signed ones first (INT_PTR replaces them, UINT_PTR the
+    others: Windows' names in Delphi 7's modernized Windows and in RAD Studio's) -, the pointer types an integer is made
+    into }
+  IntCastNames: array[0..5] of string = ('Integer', 'Longint', 'Cardinal', 'DWORD', 'LongWord', 'UINT');
+  SignedCasts = 2;
+  PtrCastNames: array[0..5] of string = ('Pointer', 'TObject', 'PChar', 'PAnsiChar', 'PWideChar', 'TClass');
+  { the window and class functions of 32 bits, and the indexes that read or write a pointer through them }
+  WindowLongNames: array[0..11] of string = ('SetWindowLong', 'SetWindowLongA', 'SetWindowLongW', 'GetWindowLong',
+    'GetWindowLongA', 'GetWindowLongW', 'SetClassLong', 'SetClassLongA', 'SetClassLongW', 'GetClassLong',
+    'GetClassLongA', 'GetClassLongW');
+  ClassLongFirst = 6;
+  PtrIndexNames: array[0..14] of string = ('GWL_WNDPROC', 'GWL_HINSTANCE', 'GWL_HWNDPARENT', 'GWL_USERDATA', 'GWL_ID',
+    'DWL_MSGRESULT', 'DWL_DLGPROC', 'DWL_USER', 'GCL_MENUNAME', 'GCL_HBRBACKGROUND', 'GCL_HCURSOR', 'GCL_HICON',
+    'GCL_HMODULE', 'GCL_WNDPROC', 'GCL_HICONSM');
+  { the registers only x64 code has }
+  X64Registers: array[0..15] of string = ('RAX', 'RBX', 'RCX', 'RDX', 'RSI', 'RDI', 'RSP', 'RBP', 'R8', 'R9', 'R10',
+    'R11', 'R12', 'R13', 'R14', 'R15');
+  { the calls whose size argument counts bytes }
+  ByteCallNames: array[0..9] of string = ('Move', 'FillChar', 'BlockRead', 'BlockWrite', 'Read', 'Write', 'ReadBuffer',
+    'WriteBuffer', 'ReadFile', 'WriteFile');
+
+type
+  { a name of the modernized RTL/VCL that RAD Studio's units do not have (tools\win64-symbols.ps1's table) and what
+    a Win64 build takes instead }
+  TWin64Name = record
+    Name, Instead: string;
+  end;
+
+const
+  RadScales = 'RAD Studio''s VCL scales controls itself (TControl.ScaleForPPI, TForm.OnAfterMonitorDpiChanged)';
+  RadImageLists = 'a TVirtualImageList over a TImageCollection';
+  RadPictures = 'RAD Studio''s VCL has no such routine: scale a picture with TWICImage';
+  RadThemes = 'StyleServices(Control) draws for the control''s DPI';
+  RadMemory = 'RAD Studio''s System has a memory manager of its own';
+  Win64Names: array[0..43] of TWin64Name = (
+    (Name: 'CM_DPICHANGED'; Instead: 'handle WM_DPICHANGED, or TForm.OnAfterMonitorDpiChanged'),
+    (Name: 'DpiChangeTarget'; Instead: RadScales), (Name: 'NotifyDpiChanged'; Instead: RadScales),
+    (Name: 'RegisterDpiScaleHook'; Instead: RadScales), (Name: 'TDpiScaleHook'; Instead: RadScales),
+    (Name: 'ScaleRuntimeFrames'; Instead: RadScales),
+    (Name: 'GetControlDpi'; Instead: 'TControl.CurrentPPI'),
+    (Name: 'GetSystemMetricForControl'; Instead: 'GetSystemMetricsForDpi with the control''s CurrentPPI'),
+    (Name: 'MonitorWorkAreaAt'; Instead: 'Screen.MonitorFromPoint(P).WorkareaRect'),
+    (Name: 'NativeContextMenus'; Instead: 'RAD Studio''s VCL has no such switch'),
+    (Name: 'DropDownListPos'; Instead: 'RAD Studio''s VCL has no such routine'),
+    (Name: 'ScaleControlForDpi'; Instead: 'TControl.ScaleForPPI'), (Name: 'ScaleForDpi'; Instead: 'TControl.ScaleForPPI'),
+    (Name: 'ScaleFormForDpi'; Instead: 'TControl.ScaleForPPI'),
+    (Name: 'ScaleDpiRect'; Instead: 'TControl.ScaleValue for each side'),
+    (Name: 'ScaleDpiValue'; Instead: 'TControl.ScaleValue'),
+    (Name: 'GetMonitorDpi'; Instead: 'TMonitor.PixelsPerInch'),
+    (Name: 'MainFormOnTaskbar'; Instead: 'Application.MainFormOnTaskbar'),
+    (Name: 'PerMonitorDpiScaling'; Instead: 'the manifest''s DPI awareness and TForm.Scaled'),
+    (Name: 'AddImageListResolution'; Instead: RadImageLists), (Name: 'ClearImageListResolutions'; Instead: RadImageLists),
+    (Name: 'DrawBitmapForDpi'; Instead: RadImageLists), (Name: 'ImageListDpiScaling'; Instead: RadImageLists),
+    (Name: 'ImageListSizeAtDpi'; Instead: RadImageLists), (Name: 'IsImageListDpiScaled'; Instead: RadImageLists),
+    (Name: 'LoadImageListResolutions'; Instead: RadImageLists), (Name: 'ScaleImageListForDpi'; Instead: RadImageLists),
+    (Name: 'ResampleBitmap'; Instead: RadPictures), (Name: 'ResampleBGRA'; Instead: RadPictures),
+    (Name: 'TBGRA'; Instead: RadPictures), (Name: 'TBGRAArray'; Instead: RadPictures), (Name: 'PBGRAArray'; Instead: RadPictures),
+    (Name: 'GetThemePaintDpi'; Instead: RadThemes), (Name: 'SetThemePaintDpi'; Instead: RadThemes),
+    (Name: 'ThemePaintDpi'; Instead: RadThemes),
+    (Name: 'DoubleBufferedViews'; Instead: 'the control''s DoubleBuffered'),
+    (Name: 'ExplorerThemeViews'; Instead: 'SetWindowTheme(Handle, ''Explorer'', nil) in CreateWnd'),
+    (Name: 'ButtonGlyphDpiScaling'; Instead: 'Images, a TVirtualImageList, of TSpeedButton and TBitBtn'),
+    (Name: 'ExecuteFolderDialog'; Instead: 'TFileOpenDialog with fdoPickFolders in its Options'),
+    (Name: 'HeapSnapshotProc'; Instead: RadMemory), (Name: 'KeepMemoryAtUnload'; Instead: RadMemory),
+    (Name: 'NumSmallBlockTypes'; Instead: RadMemory), (Name: 'csSysAllocated'; Instead: RadMemory),
+    (Name: 'csSysReserved'; Instead: RadMemory));
+
+{ the index of Name among Win64Names, -1 none }
+function Win64NameIndex(const Name: string): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  for I := 0 to High(Win64Names) do
+    if SameText(Win64Names[I].Name, Name) then
+    begin
+      Result := I;
+      Exit;
+    end;
+end;
 
 { the message's text before its first '%s' }
 function MsgHead(const Msg: string): string;
@@ -132,17 +239,21 @@ begin
   Result := (Length(Msg) >= Length(Head) + Length(Tail)) and AnsiStartsStr(Head, Msg) and AnsiEndsStr(Tail, Msg);
 end;
 
-function InspectionOf(const Msg: string; out Kind: TInspection): Boolean;
 const
+  { each inspection's messages: its warning's, and a second kind of it ('' none) }
   Templates: array[TInspection] of string = (SFreeOutsideTry, SRaiseCast, SFormatCount, SEmptyExcept,
     SResultNotSet, SMissingInherited, SDestroyCalled, SExitInFinally, SCompareBool, SSelfAssign, SEmptyStatement,
-    SWith);
+    SWith, SPtrCast, SWindowLong, SAsmBlock, SLengthBytes, SExtendedField, SWin64Missing);
+  OtherTemplates: array[TInspection] of string = ('', '', SFormatKind, '', '', '', '', '', '', '', '', '',
+    SIntToPtr, '', SAsmRoutine, SCharSize, S8087CW, '');
+
+function InspectionOf(const Msg: string; out Kind: TInspection): Boolean;
 var
   K: TInspection;
 begin
   Result := True;
   for K := Low(K) to High(K) do
-    if MatchesTemplate(Msg, Templates[K]) or ((K = inFormatArgs) and MatchesTemplate(Msg, SFormatKind)) then
+    if MatchesTemplate(Msg, Templates[K]) or ((OtherTemplates[K] <> '') and MatchesTemplate(Msg, OtherTemplates[K])) then
     begin
       Kind := K;
       Exit;
@@ -158,8 +269,10 @@ begin
   { a pattern's warning first: its message ends with the pattern's name, which none of the others does }
   if InspectPatterns <> nil then P := InspectPatterns.PatternOfWarning(Msg) else P := nil;
   if P <> nil then Result := Trim(P.Replace) <> ''
+  { the second kinds of the Win64 ones have none }
   else Result := InspectionOf(Msg, K) and
-    (K in [inFreeOutsideTry, inRaiseCast, inDestroyCalled, inCompareBool, inSelfAssign, inWith]);
+    (K in [inFreeOutsideTry, inRaiseCast, inDestroyCalled, inCompareBool, inSelfAssign, inWith, inPtrCast, inWindowLong,
+    inStringBytes]) and MatchesTemplate(Msg, Templates[K]);
 end;
 
 { a pattern's warning: its replacement at the match (False: none there) }
@@ -319,6 +432,10 @@ type
       there, forward or back }
     LineOfs, LineNo: Integer;
     FSeekTok: Integer;         // the token KindOf looks for
+    { Win64: the tokens dcc64 compiles - the code its symbols leave active (nil: no Win64 inspection on) -, and the
+      categories of the types asked for: the type's name and TObject(Ord(TCITypeCategory)) }
+    Active: TBits;
+    Categories: TStringList;
     constructor Create;
     destructor Destroy; override;
     procedure Put(Kind: TInspection; Start, Len: Integer; const Msg: string);
@@ -344,6 +461,13 @@ type
     procedure TryParts;
     procedure FreeOutsideTry(A, B: Integer);
     procedure FormatCall(K: Integer);
+    procedure FindActive;
+    function IsActive(K: Integer): Boolean;
+    function Category(const TypeName: string; Pos: Integer): TCITypeCategory;
+    function ArgEnd(K, Close: Integer): Integer;
+    function IntoSlot(K: Integer): Boolean;
+    procedure Win64Body(A, B: Integer; const Name: string);
+    procedure Win64Records;
   end;
 
 constructor TInspector.Create;
@@ -355,6 +479,8 @@ end;
 
 destructor TInspector.Destroy;
 begin
+  Categories.Free;
+  Active.Free;
   Asked.Free;
   inherited Destroy;
 end;
@@ -826,6 +952,253 @@ begin
   end;
 end;
 
+{ --- Win64 --- }
+
+{ the 64-bit form of a window or class function and of a window index: SetWindowLongW -> SetWindowLongPtrW,
+  GWL_WNDPROC -> GWLP_WNDPROC, DWL_USER -> DWLP_USER; a class index stays (GCLP_ has the same values, and RAD Studio's
+  Windows only the GCL_ names) }
+function PtrFunctionName(const S: string): string;
+begin
+  if (S <> '') and (UpCase(S[Length(S)]) in ['A', 'W']) and not AnsiEndsText('Long', S) then
+    Result := Copy(S, 1, Length(S) - 1) + 'Ptr' + S[Length(S)]
+  else
+    Result := S + 'Ptr';
+end;
+
+function PtrIndexName(const S: string): string;
+begin
+  if AnsiStartsText('GWL_', S) then Result := 'GWLP_' + Copy(S, 5, MaxInt)
+  else if AnsiStartsText('DWL_', S) then Result := 'DWLP_' + Copy(S, 5, MaxInt)
+  else Result := S;
+end;
+
+const
+  { the calls that put an integer into a list's slot as a pointer or an object, or look one up there }
+  SlotCallNames: array[0..12] of string = ('AddObject', 'InsertObject', 'Add', 'Insert', 'IndexOf', 'IndexOfObject',
+    'Remove', 'Extract', 'Push', 'Exists', 'AddChildObject', 'AddChildObjectFirst', 'AddObjectFirst');
+
+{ an expression that reads a slot which keeps an integer as a pointer or an object - a list's item (List.Objects[I],
+  List[I]), a node's Data: a cast of it to an integer reads the integer back -, or one as wide as a pointer in RAD
+  Studio's units: a component's Tag, a message's WParam and LParam }
+function IntegerSlot(const Expr: string): Boolean;
+const
+  Names: array[0..3] of string = ('Data', 'Tag', 'WParam', 'LParam');
+var
+  S: string;
+  I: Integer;
+begin
+  S := Trim(Expr);
+  Result := (S <> '') and (S[Length(S)] = ']');
+  for I := Low(Names) to High(Names) do
+    Result := Result or SameText(S, Names[I]) or AnsiEndsText('.' + Names[I], S);
+end;
+
+{ the cast at token K puts an integer into such a slot: it is assigned to one (Node.Data := Pointer(I),
+  List.Objects[J] := TObject(I)), or an argument of a list's call (AddObject(S, TObject(I)), FList.Add(Pointer(N))) }
+function TInspector.IntoSlot(K: Integer): Boolean;
+var
+  J, Depth: Integer;
+begin
+  Result := RT.IsSy(K - 1, syAssign) and (RT.IsSy(K - 2, syRBracket) or RT.IsId(K - 2, 'Data') or RT.IsId(K - 2, 'Tag'));
+  if Result then Exit;
+  { the call around it: the '(' that opens before K at the depth of K }
+  Depth := 0;
+  J := K - 1;
+  while J >= 0 do
+  begin
+    if RT.IsSy(J, syRParen) or RT.IsSy(J, syRBracket) then Inc(Depth)
+    else if RT.IsSy(J, syLParen) or RT.IsSy(J, syLBracket) then
+    begin
+      if Depth = 0 then Break;
+      Dec(Depth);
+    end
+    else if RT.IsSy(J, sySemicolon) or (RT.T[J].Kind = tkKeyword) then Exit;
+    Dec(J);
+  end;
+  Result := (J > 0) and RT.IsSy(J, syLParen) and RT.IsIdent(J - 1) and (AnsiIndexText(RT.Txt(J - 1), SlotCallNames) >= 0);
+end;
+
+{ the tokens dcc64 compiles: a lexer with code insight's symbols (WIN64 ...) skips what they leave out - a raw token
+  whose start it does not give is in an inactive part (under $IFDEF WIN32, $IFNDEF CPUX64 ...) }
+procedure TInspector.FindActive;
+var
+  Lex: TPasLexer;
+begin
+  Active := TBits.Create;
+  Active.Size := Length(Src) + 1;
+  Lex := TPasLexer.Create(Src);
+  try
+    Lex.ProcessDirectives := True;
+    Lex.AutoAsm := True;
+    Lex.AddDefines(CI.Defines);
+    Lex.Next;
+    while Lex.Tok.Kind <> tkEOF do
+    begin
+      if (Lex.Tok.Len > 0) and (Lex.Tok.Start >= 0) and (Lex.Tok.Start < Active.Size) then Active[Lex.Tok.Start] := True;
+      Lex.Next;
+    end;
+  finally
+    Lex.Free;
+  end;
+end;
+
+function TInspector.IsActive(K: Integer): Boolean;
+begin
+  Result := (Active = nil) or Active[RT.T[K].Start];
+end;
+
+{ what a type is, asked once a name: in the scope of offset Pos }
+function TInspector.Category(const TypeName: string; Pos: Integer): TCITypeCategory;
+var
+  I: Integer;
+begin
+  if Categories = nil then
+  begin
+    Categories := TStringList.Create;
+    Categories.Sorted := True;
+  end;
+  I := Categories.IndexOf(UpperCase(TypeName));
+  if I < 0 then
+    I := Categories.AddObject(UpperCase(TypeName), TObject(Ord(CI.TypeCategory(FileName, Src, Pos, TypeName))));
+  Result := TCITypeCategory(Integer(Categories.Objects[I]));
+end;
+
+{ the token after the argument that begins at K, inside a call whose ')' is Close: a ',' at its own depth, or Close }
+function TInspector.ArgEnd(K, Close: Integer): Integer;
+var
+  Depth: Integer;
+begin
+  Depth := 0;
+  Result := K;
+  while Result < Close do
+  begin
+    if RT.IsSy(Result, syLParen) or RT.IsSy(Result, syLBracket) then Inc(Depth)
+    else if RT.IsSy(Result, syRParen) or RT.IsSy(Result, syRBracket) then Dec(Depth)
+    else if (Depth = 0) and RT.IsSy(Result, syComma) then Exit;
+    Inc(Result);
+  end;
+end;
+
+{ the Win64 inspections of a routine's body (tokens A .. B - 1; Name: the routine's), in its active code: an asm
+  block, a name RAD Studio lacks, the 32-bit window functions with a pointer's index, Set8087CW, SizeOf(Char) = 1 -
+  and, by code insight's types of what they take, a cast between a pointer and a 32-bit integer and a string's
+  Length as a byte count }
+procedure TInspector.Win64Body(A, B: Integer; const Name: string);
+var
+  K, J, E, I, Close: Integer;
+  Exprs, Types: TStringList;
+  Toks: array of Integer;      // an expression's call: the cast's token, or Length's
+  T, S: string;
+
+  { the type of the expression X0 .. X1 - 1 where it stands (the text unchanged: code insight's parse of it serves
+    each one) }
+  procedure Ask(Tok, X0, X1: Integer);
+  begin
+    Exprs.Add(Copy(Src, RT.T[X0].Start + 1, RT.EndOf(X1 - 1) - RT.T[X0].Start));
+    Types.Add(CI.ExprTypeName(FileName, Src, RT.T[X0].Start, RT.EndOf(X1 - 1)));
+    SetLength(Toks, Exprs.Count);
+    Toks[Exprs.Count - 1] := Tok;
+  end;
+
+begin
+  Exprs := TStringList.Create;
+  Types := TStringList.Create;
+  try
+    for K := A to B - 1 do
+    begin
+      if not IsActive(K) then Continue;
+      if RT.IsKw(K, kwAsm) then Add(inAsm, RT.T[K].Start, RT.T[K].Len, Format(SAsmBlock, [Name]));
+      if not RT.IsIdent(K) or RT.IsSy(K - 1, syDot) then Continue;
+      if inWin64Missing in Enabled then
+      begin
+        I := Win64NameIndex(RT.Txt(K));
+        if (I >= 0) and (KindOf(K) <> ckUnknown) then
+          Add(inWin64Missing, RT.T[K].Start, RT.T[K].Len, Format(SWin64Missing, [RT.Txt(K), Win64Names[I].Instead]));
+      end;
+      if not RT.IsSy(K + 1, syLParen) then Continue;
+      Close := RT.MatchClose(K + 1);
+      if Close < 0 then Continue;
+      if (inPtrCast in Enabled) and (Close > K + 2) and ((AnsiIndexText(RT.Txt(K), IntCastNames) >= 0) or
+        (AnsiIndexText(RT.Txt(K), PtrCastNames) >= 0)) then
+        Ask(K, K + 2, Close);
+      if (inWindowLong in Enabled) and (AnsiIndexText(RT.Txt(K), WindowLongNames) >= 0) then
+      begin
+        E := ArgEnd(K + 2, Close);
+        if (E < Close) and RT.IsIdent(E + 1) and (ArgEnd(E + 1, Close) = E + 2) and
+          (AnsiIndexText(RT.Txt(E + 1), PtrIndexNames) >= 0) then
+          Add(inWindowLong, RT.T[K].Start, RT.T[K].Len, Format(SWindowLong, [RT.Txt(K), RT.Txt(E + 1),
+            PtrFunctionName(RT.Txt(K)) + ' with ' + PtrIndexName(RT.Txt(E + 1))]));
+      end;
+      if (inExtended in Enabled) and (RT.IsId(K, 'Set8087CW') or RT.IsId(K, 'Get8087CW')) then
+        Add(inExtended, RT.T[K].Start, RT.T[K].Len, Format(S8087CW, [RT.Txt(K)]));
+      if (inStringBytes in Enabled) and RT.IsId(K, 'SizeOf') and RT.IsId(K + 2, 'Char') and (Close = K + 3) and
+        (((RT.IsSy(Close + 1, syEqual) or RT.IsSy(Close + 1, syNotEqual)) and (RT.Txt(Close + 2) = '1')) or
+        ((RT.IsSy(K - 1, syEqual) or RT.IsSy(K - 1, syNotEqual)) and (RT.Txt(K - 2) = '1'))) then
+        Add(inStringBytes, RT.T[K].Start, RT.EndOf(Close) - RT.T[K].Start, SCharSize);
+      if (inStringBytes in Enabled) and (AnsiIndexText(RT.Txt(K), ByteCallNames) >= 0) then
+      begin
+        J := K + 2;
+        while J < Close do
+        begin
+          E := ArgEnd(J, Close);
+          if RT.IsId(J, 'Length') and RT.IsSy(J + 1, syLParen) and (RT.MatchClose(J + 1) = E - 1) and (E - 1 > J + 2) then
+            Ask(J, J + 2, E - 1);
+          J := E + 1;
+        end;
+      end;
+    end;
+    for I := 0 to Exprs.Count - 1 do
+    begin
+      if I >= Types.Count then Break;
+      T := Types[I];
+      K := Toks[I];
+      if T = '' then Continue;
+      if RT.IsId(K, 'Length') then
+      begin
+        { a string's: Unicode in a Win64 program (an AnsiString stays bytes) }
+        if SameText(T, 'string') then
+          Add(inStringBytes, RT.T[K].Start, RT.EndOf(RT.MatchClose(K + 1)) - RT.T[K].Start, Format(SLengthBytes, [Exprs[I]]));
+        Continue;
+      end;
+      J := AnsiIndexText(RT.Txt(K), IntCastNames);
+      if J >= 0 then
+      begin
+        { a pointer cut - not an integer read back from a slot that keeps one (List.Objects[I], Node.Data, List[I]) }
+        if (Category(T, RT.T[K].Start) in [tcPointer, tcClass, tcInterface, tcProc]) and not IntegerSlot(Exprs[I]) then
+        begin
+          if J < SignedCasts then S := 'INT_PTR' else S := 'UINT_PTR';
+          Add(inPtrCast, RT.T[K].Start, RT.T[K].Len, Format(SPtrCast, [RT.Txt(K), S]));
+        end;
+      end
+      { an integer made a pointer - not a component's Tag, which RAD Studio's VCL makes as wide as a pointer, a constant
+        (TObject(1), Ord(X)), or an integer put into a slot that keeps one (AddObject(S, TObject(I)), Node.Data := ...) }
+      else if (AnsiIndexText(T, IntCastNames) >= 0) and not IntegerSlot(Exprs[I]) and not IntoSlot(K) and
+        not (RT.T[K + 2].Kind = tkNumber) and not RT.IsId(K + 2, 'Ord') then
+        Add(inPtrCast, RT.T[K].Start, RT.T[K].Len, Format(SIntToPtr, [RT.Txt(K)]));
+    end;
+  finally
+    Types.Free;
+    Exprs.Free;
+  end;
+end;
+
+{ Extended in a record's fields: the record's layout differs between Delphi 7 (10 bytes) and Win64 (8) - its active
+  code, every record of the text }
+procedure TInspector.Win64Records;
+var
+  K, Depth: Integer;
+begin
+  if not (inExtended in Enabled) then Exit;
+  Depth := 0;
+  for K := 0 to RT.N - 1 do
+  begin
+    if RT.IsKw(K, kwRecord) then Inc(Depth)
+    else if (Depth > 0) and RT.IsKw(K, kwEnd) then Dec(Depth)
+    else if (Depth > 0) and RT.IsId(K, 'Extended') and RT.IsSy(K - 1, syColon) and IsActive(K) then
+      Add(inExtended, RT.T[K].Start, RT.T[K].Len, SExtendedField);
+  end;
+end;
+
 { the warnings of the routines: their bodies' tokens; a function that never names its Result; an override without
   inherited }
 procedure TInspector.Routines;
@@ -860,17 +1233,30 @@ begin
   try
     for R := 0 to Bl.RoutineCount - 1 do
     begin
-      if not BodyTokens(R, A, B) or (Bl.Words[Bl.Routines[R].Body].Kind = bkAsm) then Continue;
-      Body(A, B);
-      FreeOutsideTry(A, B);
+      if not BodyTokens(R, A, B) then Continue;
       { the heading: function / constructor ..., its name (the last before '(' ';' ':') }
       H := RT.FirstAt(Bl.Routines[R].Start);
       if RT.IsKw(H, kwClass) then Inc(H);
       IsFunc := RT.IsKw(H, kwFunction);
       NameTok := H + 1;
       while RT.IsSy(NameTok + 1, syDot) and RT.IsIdent(NameTok + 2) do Inc(NameTok, 2);
+      if Bl.Words[Bl.Routines[R].Body].Kind = bkAsm then
+      begin
+        { a routine of assembler: Delphi 7's is x86 code (its x64 alternative under $IFDEF CPUX64 is the active one) }
+        if (Active <> nil) and RT.IsIdent(NameTok) and IsActive(A) then
+        begin
+          { x64 code names its 64-bit registers }
+          K := A;
+          while (K < B) and not (RT.IsIdent(K) and (AnsiIndexText(RT.Txt(K), X64Registers) >= 0)) do Inc(K);
+          if K = B then Add(inAsm, RT.T[NameTok].Start, RT.T[NameTok].Len, Format(SAsmRoutine, [RT.Txt(NameTok)]));
+        end;
+        Continue;
+      end;
+      Body(A, B);
+      FreeOutsideTry(A, B);
       if not RT.IsIdent(NameTok) then Continue;
       Name := RT.Txt(NameTok);
+      if Active <> nil then Win64Body(A, B, Name);
       Named := False;
       Raises := False;
       Inherits := False;
@@ -966,6 +1352,7 @@ function InspectIn(Snap: TCISnapshot; Enabled: TInspections): TInspectResult;
 var
   Ins: TInspector;
   R, A, B, K, J: Integer;
+  Win64: Boolean;
 begin
   Result := nil;
   if (Snap = nil) or (Snap.CI = nil) or ((Enabled = []) and ((InspectPatterns = nil) or (InspectPatterns.InspectCount = 0))) then
@@ -975,17 +1362,23 @@ begin
     Ins.CI := Snap.CI;
     Ins.FileName := Snap.FileName;
     Ins.Src := Snap.Source;
+    { the Win64 ones only while code insight has dcc64's symbols: the project's target platform is Win64 }
+    if Snap.CI.Defines.IndexOf('WIN64') < 0 then Enabled := Enabled - Win64Inspections;
     Ins.Enabled := Enabled;
     Ins.RT := Snap.Tokens;
     Ins.Bl := Snap.Blocks;
     Ins.Res := TInspectResult.Create;
-    { the names whose kind decides: an assigned name (a local variable's Create), a raised one, Format }
+    Win64 := Enabled * Win64Inspections <> [];
+    if Win64 then Ins.FindActive;
+    { the names whose kind decides: an assigned name (a local variable's Create), a raised one, Format; for Win64 a
+      name RAD Studio lacks }
     for R := 0 to Ins.Bl.RoutineCount - 1 do
     begin
       if not Ins.BodyTokens(R, A, B) then Continue;
       for K := A to B - 1 do
         if (Ins.RT.IsIdent(K) and Ins.RT.IsSy(K + 1, syAssign) and not Ins.RT.IsSy(K - 1, syDot)) or
-          (Ins.RT.IsId(K, 'Format') and Ins.RT.IsSy(K + 1, syLParen)) then
+          (Ins.RT.IsId(K, 'Format') and Ins.RT.IsSy(K + 1, syLParen)) or
+          (Win64 and Ins.RT.IsIdent(K) and not Ins.RT.IsSy(K - 1, syDot) and (Win64NameIndex(Ins.RT.Txt(K)) >= 0)) then
           Ins.Asked.Add(Pointer(K))
         else if Ins.RT.IsKw(K, kwRaise) and Ins.RT.IsIdent(K + 1) then
         begin
@@ -998,6 +1391,7 @@ begin
     Ins.FindParts;
     Ins.Routines;
     Ins.TryParts;
+    if Win64 then Ins.Win64Records;
     Ins.Patterns;
     Ins.SortWarnings;
     Result := Ins.Res;
@@ -1058,6 +1452,7 @@ begin
   Fix.Len := 0;
   Fix.Text := '';
   Fix.RemoveWith := False;
+  Fix.UsesUnit := '';
   if (InspectPatterns <> nil) and (InspectPatterns.PatternOfWarning(W.Msg) <> nil) then
   begin
     Result := PatternFix(Source, W, Fix);
@@ -1068,7 +1463,54 @@ begin
   try
     K := RT.FirstAt(W.Start);
     if (K >= RT.N) or (RT.T[K].Start <> W.Start) then Exit;
+    { the second kinds of the Win64 inspections have none }
+    if (Kind in Win64Inspections) and not MatchesTemplate(W.Msg, Templates[Kind]) then Exit;
     case Kind of
+      inPtrCast:
+        begin
+          { Integer(P) -> INT_PTR(P): Windows' names, in Delphi 7's modernized Windows and in RAD Studio's }
+          J := AnsiIndexText(RT.Txt(K), IntCastNames);
+          if J < 0 then Exit;
+          if J < SignedCasts then Fix.Text := 'INT_PTR' else Fix.Text := 'UINT_PTR';
+          Fix.Caption := 'Cast to ' + Fix.Text;
+          Fix.Start := W.Start;
+          Fix.Len := RT.T[K].Len;
+          Fix.UsesUnit := 'Windows';
+          Result := True;
+        end;
+      inWindowLong:
+        begin
+          { SetWindowLong(H, GWL_WNDPROC, ...) -> SetWindowLongPtr(H, GWLP_WNDPROC, ...): WindowsEx's in Delphi 7,
+            Windows' in RAD Studio }
+          if not RT.IsSy(K + 1, syLParen) then Exit;
+          E := K + 2;
+          J := 0;
+          while (E < RT.N) and not ((J = 0) and (RT.IsSy(E, syComma) or RT.IsSy(E, syRParen))) do
+          begin
+            if RT.IsSy(E, syLParen) or RT.IsSy(E, syLBracket) then Inc(J)
+            else if RT.IsSy(E, syRParen) or RT.IsSy(E, syRBracket) then Dec(J);
+            Inc(E);
+          end;
+          if not RT.IsSy(E, syComma) or not RT.IsIdent(E + 1) then Exit;
+          Fix.Caption := 'Use ' + PtrFunctionName(RT.Txt(K));
+          Fix.Start := W.Start;
+          Fix.Len := RT.EndOf(E + 1) - W.Start;
+          Fix.Text := PtrFunctionName(RT.Txt(K)) + Copy(Source, RT.EndOf(K) + 1, RT.T[E + 1].Start - RT.EndOf(K)) +
+            PtrIndexName(RT.Txt(E + 1));
+          Fix.UsesUnit := 'WindowsEx';
+          Result := True;
+        end;
+      inStringBytes:
+        begin
+          { Length(S) -> Length(S) * SizeOf(Char): the bytes with either compiler }
+          if not RT.IsId(K, 'Length') or not RT.IsSy(K + 1, syLParen) then Exit;
+          E := RT.MatchClose(K + 1);
+          if E < 0 then Exit;
+          Fix.Caption := 'Count bytes: * SizeOf(Char)';
+          Fix.Start := RT.EndOf(E);
+          Fix.Text := ' * SizeOf(Char)';
+          Result := True;
+        end;
       inWith:
         begin
           Fix.Caption := 'Remove the with statement';

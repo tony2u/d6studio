@@ -44,6 +44,7 @@ type
     Make: Boolean;                // only what changed (dcc32's make); else everything (-B)
     Config: string;               // the build configuration ('' each project's active one)
     AllConfigs: Boolean;          // every configuration of each project
+    Platform: string;             // the target platform, Win32 or Win64 ('' each project's own)
     Tests: Boolean;               // the DUnit tests of the test projects run after their build
     Coverage: Boolean;            // ... with the coverage of the project's other units
     JUnit, Cobertura: string;     // the reports' files ('' none)
@@ -115,6 +116,7 @@ begin
   CiWrite('  -make              compile only what changed (default: build everything)');
   CiWrite('  -config <name>     build the configuration <name> of each project (default: its active one)');
   CiWrite('  -all-configs       build every configuration of each project');
+  CiWrite('  -platform <p>      build for Win32 or Win64 (default: each project''s target platform)');
   CiWrite('  -tests             run the DUnit tests of the test projects after their build');
   CiWrite('  -coverage          ... and measure the coverage of their projects'' other units');
   CiWrite('  -junit <file>      write the test results as JUnit XML (runs the tests)');
@@ -154,6 +156,7 @@ begin
   Opt.Make := False;
   Opt.Config := '';
   Opt.AllConfigs := False;
+  Opt.Platform := '';
   Opt.Tests := False;
   Opt.Coverage := False;
   Opt.JUnit := '';
@@ -172,6 +175,17 @@ begin
       if (Name = 'make') then Opt.Make := True
       else if Name = 'config' then begin if not Value(Opt.Config) then Exit end
       else if (Name = 'all-configs') or (Name = 'allconfigs') then Opt.AllConfigs := True
+      else if Name = 'platform' then
+      begin
+        if not Value(Opt.Platform) then Exit;
+        if SameText(Opt.Platform, PlatformNames[spWin32]) then Opt.Platform := PlatformNames[spWin32]
+        else if SameText(Opt.Platform, PlatformNames[spWin64]) then Opt.Platform := PlatformNames[spWin64]
+        else
+        begin
+          CiWrite('d6build: unknown platform ' + Opt.Platform + ' (Win32 or Win64)', True);
+          Exit;
+        end;
+      end
       else if Name = 'tests' then Opt.Tests := True
       else if Name = 'coverage' then
       begin
@@ -269,7 +283,7 @@ var
 begin
   Result := False;
   C := Builder.Compiler;
-  What := ExtractFileName(P.FileName) + BuildConfigSuffix(P);
+  What := ExtractFileName(P.FileName) + CompileSuffix(P);
   if HostExe <> '' then What := What + ' - test host';
   CiHost.Dir := P.Dir;
   Job := TSdBuildJob.Create(Builder, P);
@@ -433,6 +447,9 @@ begin
     KeepFile(Kept, ChangeFileExt(P.FileName, '.cfg'));
     KeepFile(Kept, ChangeFileExt(P.FileName, '.res'));
     try
+      { -platform: the project built for it, its .dof written back afterwards as every other change }
+      if Opt.Platform = PlatformNames[spWin64] then P.SetPlatform(spWin64)
+      else if Opt.Platform = PlatformNames[spWin32] then P.SetPlatform(spWin32);
       Active := ActiveBuildConfig(P);
       if Opt.AllConfigs then BuildConfigNames(P, Configs)
       else if Opt.Config <> '' then
@@ -473,11 +490,9 @@ begin
         except
           on E: Exception do Run.Problem := E.Message;
         end;
-        if (Run.Problem = '') and (P.Platform <> spWin32) then
-          Run.Problem := 'The tests run in a Win32 program: the project''s target platform is Win64';
         if (Run.Problem = '') and not CompileProject(Builder, P, Host) then
         begin
-          if MissingDUnit(Builder.Compiler) then Run.Problem := STestNeedsDUnit
+          if MissingDUnit(Builder.Compiler) then Run.Problem := DUnitMissingText(P)
           else Run.Problem := 'The test host could not be built';
         end;
         if Run.Problem = '' then

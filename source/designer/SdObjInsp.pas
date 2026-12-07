@@ -107,6 +107,10 @@ type
     FBtnDown: Boolean;
     FSplitDrag: Boolean;
     FSelName: array[Boolean] of string;
+    FWaitName: array[Boolean] of string;   // the kept property a selection lacked: chosen again by
+                                           // the next selection that has it, until a row is chosen
+    FKeepSelect: Boolean;                  // Rebuild selects the kept row: no choice of a row
+    FEditValue: string;                    // the value the edit was loaded with: Esc puts it back
     FUpdatingEdit: Boolean;
     FBoldFont: TFont;
     FInSetValue: Boolean;
@@ -185,6 +189,7 @@ type
     procedure EditWide(Index: Integer);
     procedure SetRowWide(Index: Integer; const W: WideString);
     function EditText(Index: Integer): string;
+    procedure LoadEdit(Index: Integer);
     procedure SetRowText(Index: Integer; const S: string; ListValue: Boolean);
     function RowIsDefault(Row: TInspRow): Boolean;
     procedure SetTopRow(Value: Integer);
@@ -202,6 +207,9 @@ type
     procedure WMSetFocus(var Message: TWMSetFocus); message WM_SETFOCUS;
     procedure WMKillFocus(var Message: TWMKillFocus); message WM_KILLFOCUS;
     procedure CMCancelMode(var Message: TCMCancelMode); message CM_CANCELMODE;
+    procedure WMRButtonUp(var Message: TWMRButtonUp); message WM_RBUTTONUP;
+    procedure WMContextMenu(var Message: TWMContextMenu); message WM_CONTEXTMENU;
+    procedure FocusValue;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure CreateWnd; override;
@@ -246,6 +254,7 @@ type
     property HiddenCategories: string read GetHiddenCategories write SetHiddenCategories;   // comma text
     property Rows[Index: Integer]: TInspRow read GetRow;
     property SelectedRow: Integer read FSelRow;
+    property InplaceEdit: TPropEdit read FEdit;             // the selected row's value, while it is shown
     property Events: Boolean read FEvents write FEvents;
     property ListVisible: Boolean read FListVisible;
     property Split: Integer read FSplit write SetSplit;     // x of the column divider
@@ -294,6 +303,12 @@ type
     InspPopup: TPopupMenu;
     pmInspSpelling: TMenuItem;
     pmInspSpellBar: TMenuItem;
+    pmInspCut: TMenuItem;
+    pmInspCopy: TMenuItem;
+    pmInspPaste: TMenuItem;
+    pmInspDelete: TMenuItem;
+    pmInspSelectAll: TMenuItem;
+    pmInspEditBar: TMenuItem;
     pmInsp1: TMenuItem;
     pmInspViewBar: TMenuItem;
     pmInsp2: TMenuItem;
@@ -363,6 +378,8 @@ type
     procedure OptionsChanged;
     { the language or the dictionary changed: the values' spelling checked again }
     procedure SpellingChanged;
+    { the menu opened on the in-place edit (Value) or elsewhere: the edit's Cut ... Select All shown or hidden }
+    procedure ShowEditCommands(Value: Boolean);
   end;
 
 const
@@ -792,7 +809,11 @@ begin
         Message.Msg := WM_LBUTTONDBLCLK;
     end;
     FClickTime := 0;
-  end;
+  end
+  { a right click gives the edit the keyboard, its text selected: the commands of the menu that follows
+    (Cut, Copy ...) go to the window that has it }
+  else if (Message.Msg = WM_RBUTTONDOWN) and not Focused and (FGrid <> nil) then
+    FGrid.FocusValue;
   inherited WndProc(Message);
   if (Message.Msg = WM_PAINT) and (FGrid <> nil) and OIOptions.SpellCheck then FGrid.PaintEditSpelling;
 end;
@@ -1498,7 +1519,10 @@ begin
   if FListVisible then CloseUp(False);
   if (FSelRow >= 0) and (FSelRow < FRows.Count) and (Rows[FSelRow].Top or IsCategoryRow(FSelRow)) then
     FSelName[FEvents] := RowPath(FSelRow);
-  KeepName := FSelName[FEvents];
+  if FWaitName[FEvents] <> '' then
+    KeepName := FWaitName[FEvents]
+  else
+    KeepName := FSelName[FEvents];
   FEdit.Visible := False;
   ClearRows;
   FHiddenCount := 0;
@@ -1538,9 +1562,23 @@ begin
   end;
   FTopRow := 0;
   Keep := FindRow(KeepName);
-  if (Keep < 0) and (FRows.Count > 0) then Keep := 0;
+  if Keep < 0 then
+  begin
+    { the selection lacks the kept property: it waits for a selection that has it, and meanwhile
+      Caption, Text, Name or the first row is selected, as in Delphi 7's inspector }
+    FWaitName[FEvents] := KeepName;
+    Keep := FindRow('Caption');
+    if Keep < 0 then Keep := FindRow('Text');
+    if Keep < 0 then Keep := FindRow('Name');
+    if (Keep < 0) and (FRows.Count > 0) then Keep := 0;
+  end;
   UpdateScrollBar;
-  SelectRow(Keep);
+  FKeepSelect := True;
+  try
+    SelectRow(Keep);
+  finally
+    FKeepSelect := False;
+  end;
   Invalidate;
   if Parent is TObjectInspector then TObjectInspector(Parent).InvalidateStatus;   // "n hidden"
 end;
@@ -1807,7 +1845,7 @@ begin
   begin
     FUpdatingEdit := True;
     try
-      FEdit.Text := EditText(FSelRow);
+      LoadEdit(FSelRow);
       FEdit.Font := ValueFont(RowIsDefault(Rows[FSelRow]));
     finally
       FUpdatingEdit := False;
@@ -1924,6 +1962,7 @@ begin
   end;
   FSelRow := Index;
   Row := Rows[Index];
+  if not FKeepSelect then FWaitName[FEvents] := '';    // a row chosen: no property waits
   if Row.Top or (Row.Category <> nil) then FSelName[FEvents] := RowPath(Index);
   P := Row.Prop;
   try
@@ -1937,7 +1976,7 @@ begin
     SetTopRow(Index - VisibleRows + 1);
   FUpdatingEdit := True;
   try
-    FEdit.Text := EditText(Index);
+    LoadEdit(Index);
     FEdit.Modified := False;
     FEdit.ReadOnly := paReadOnly in Row.Attrs;
     FEdit.MaxLength := 0;
@@ -1950,12 +1989,18 @@ begin
     FUpdatingEdit := False;
   end;
   PlaceEdit;
-  if FocusEdit and FEdit.Visible and FEdit.CanFocus then
+  if FocusEdit then FocusValue;
+  Invalidate;
+end;
+
+{ the value's edit, while it is shown, takes the keyboard with its text selected }
+procedure TPropGrid.FocusValue;
+begin
+  if FEdit.Visible and FEdit.CanFocus then
   begin
     FEdit.SetFocus;
     FEdit.SelectAll;
   end;
-  Invalidate;
 end;
 
 { a property of the components by name - arranged by category: in the first category that has
@@ -2055,12 +2100,33 @@ begin
   end;
 end;
 
+{ the row's value into the edit, kept as the value Esc puts back }
+procedure TPropGrid.LoadEdit(Index: Integer);
+begin
+  FEdit.Text := EditText(Index);
+  FEditValue := FEdit.Text;
+end;
+
+{ Esc: the value the edit was loaded with - a value applied while typing (paAutoUpdate) goes back
+  to the property }
 procedure TPropGrid.CancelEdit;
 begin
   if (FSelRow < 0) or (FSelRow >= FRows.Count) then Exit;
+  if FEdit.Visible and not FEdit.ReadOnly and (EditText(FSelRow) <> FEditValue) then
+  begin
+    FUpdatingEdit := True;
+    try
+      FEdit.Text := FEditValue;
+    finally
+      FUpdatingEdit := False;
+    end;
+    FEdit.Modified := True;
+    ApplyEdit(False);
+  end;
+  if (FSelRow < 0) or (FSelRow >= FRows.Count) then Exit;
   FUpdatingEdit := True;
   try
-    FEdit.Text := EditText(FSelRow);
+    LoadEdit(FSelRow);
     FEdit.Modified := False;
     FEdit.SelectAll;
   finally
@@ -2644,6 +2710,22 @@ var
   Check: Boolean;
 begin
   inherited;
+  { a right click chooses the row under it first, its value's edit with the keyboard and the text
+    selected: the menu that follows (Spelling, Cut, Revert, Expand ...) is about that row. The
+    button's release comes back here (WMRButtonUp) - not to the edit now under the pointer, which
+    makes no menu of a release it did not see go down }
+  if Button = mbRight then
+  begin
+    Index := FTopRow + Y div FRowH;
+    if (Y >= 0) and (Index >= 0) and (Index < FRows.Count) then
+      if Index <> FSelRow then
+        SelectRow(Index, True)
+      else if not FEdit.Focused then
+        FocusValue;
+    FocusWithoutEdit;
+    MouseCapture := True;
+    Exit;
+  end;
   if Button <> mbLeft then Exit;
   { a click anywhere in the list closes the open drop-down list; when the click is on the
     button that opened it, the list stays closed: the button toggles }
@@ -2819,6 +2901,25 @@ begin
   end;
 end;
 
+{ the release of a right click (MouseDown captured it): the capture goes before Windows makes the menu of it }
+procedure TPropGrid.WMRButtonUp(var Message: TWMRButtonUp);
+begin
+  if MouseCapture then MouseCapture := False;
+  inherited;
+end;
+
+{ a menu over the value's edit is the edit's (its commands, its PopupMenu); elsewhere the inspector's }
+procedure TPropGrid.WMContextMenu(var Message: TWMContextMenu);
+var
+  P: TPoint;
+begin
+  P := SmallPointToPoint(Message.Pos);
+  if FEdit.Visible and (P.X <> -1) and PtInRect(FEdit.BoundsRect, ScreenToClient(P)) then
+    Message.Result := FEdit.Perform(WM_CONTEXTMENU, FEdit.Handle, TMessage(Message).LParam)
+  else
+    inherited;
+end;
+
 procedure TPropGrid.DblClick;
 var
   P: TPoint;
@@ -2962,6 +3063,7 @@ begin
   FGrid.Parent := Self;
   FGrid.OnSplitChange := GridSplitChange;
   FGrid.OnDropInstance := GridDropInstance;
+  FGrid.FEdit.PopupMenu := InspPopup;      // the inspector's menu, not Windows' menu of an edit
   FClassX := FGrid.Split + 2;
 end;
 
@@ -3114,6 +3216,16 @@ end;
 procedure TObjectInspector.SpellingChanged;
 begin
   if FGrid <> nil then FGrid.SpellingChanged;
+end;
+
+procedure TObjectInspector.ShowEditCommands(Value: Boolean);
+begin
+  pmInspCut.Visible := Value;
+  pmInspCopy.Visible := Value;
+  pmInspPaste.Visible := Value;
+  pmInspDelete.Visible := Value;
+  pmInspSelectAll.Visible := Value;
+  pmInspEditBar.Visible := Value;
 end;
 
 procedure TObjectInspector.OptionsChanged;

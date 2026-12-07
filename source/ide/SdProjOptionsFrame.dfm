@@ -2,7 +2,7 @@ object ProjOptionsFrame: TProjOptionsFrame
   Left = 0
   Top = 0
   Width = 638
-  Height = 414
+  Height = 464
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -12,12 +12,12 @@ object ProjOptionsFrame: TProjOptionsFrame
   TabOrder = 0
   DesignSize = (
     638
-    414)
+    464)
   object PageControl: TPageControl
     Left = 0
     Top = 0
     Width = 638
-    Height = 386
+    Height = 436
     ActivePage = tsForms
     Anchors = [akLeft, akTop, akRight, akBottom]
     TabOrder = 0
@@ -81,7 +81,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 357
         Top = 63
         Width = 272
-        Height = 293
+        Height = 364
         DragMode = dmAutomatic
         ItemHeight = 13
         MultiSelect = True
@@ -92,7 +92,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 63
         Width = 272
-        Height = 293
+        Height = 364
         DragMode = dmAutomatic
         ItemHeight = 13
         MultiSelect = True
@@ -585,14 +585,14 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 60
         Width = 620
-        Height = 315
+        Height = 365
         Caption = ' &Warnings '
         TabOrder = 1
         object WarningsList: TCheckListBox
           Left = 9
           Top = 20
           Width = 602
-          Height = 285
+          Height = 335
           ItemHeight = 13
           TabOrder = 0
         end
@@ -1007,7 +1007,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 287
         Width = 620
-        Height = 53
+        Height = 85
         Caption = ' Aliases '
         TabOrder = 2
         object drLabel10: TLabel
@@ -1018,10 +1018,23 @@ object ProjOptionsFrame: TProjOptionsFrame
           Caption = 'Unit &aliases:'
           FocusControl = ddUnitAliases
         end
+        object drLabel17: TLabel
+          Left = 9
+          Top = 55
+          Width = 98
+          Height = 15
+          Hint =
+            'Win64: the unit scopes dcc64 tries before a unit name (Forms is ' +
+            'found as Vcl.Forms)'
+          Caption = 'Unit scope &names:'
+          FocusControl = ddUnitScopes
+          ParentShowHint = False
+          ShowHint = True
+        end
         object ddUnitAliases: TComboBox
-          Left = 93
+          Left = 134
           Top = 20
-          Width = 489
+          Width = 448
           Height = 23
           ItemHeight = 0
           TabOrder = 0
@@ -1034,6 +1047,27 @@ object ProjOptionsFrame: TProjOptionsFrame
           Action = aListAliases
           TabOrder = 1
         end
+        object ddUnitScopes: TComboBox
+          Left = 134
+          Top = 52
+          Width = 448
+          Height = 23
+          Hint =
+            'Win64: the unit scopes dcc64 tries before a unit name (Forms is ' +
+            'found as Vcl.Forms)'
+          ItemHeight = 0
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 2
+        end
+        object bUnitScopes: TButton
+          Left = 587
+          Top = 52
+          Width = 24
+          Height = 23
+          Action = aListScopes
+          TabOrder = 3
+        end
       end
     end
     object tsBuildEvents: TTabSheet
@@ -1041,7 +1075,7 @@ object ProjOptionsFrame: TProjOptionsFrame
       TabVisible = False
       object lblBuildEvents: TLabel
         Left = 9
-        Top = 288
+        Top = 338
         Width = 620
         Height = 75
         AutoSize = False
@@ -1060,14 +1094,14 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 132
+        Height = 157
         Caption = ' P&re-build commands '
         TabOrder = 0
         object mmPreBuild: TMemo
           Left = 9
           Top = 20
           Width = 602
-          Height = 102
+          Height = 127
           ScrollBars = ssBoth
           TabOrder = 0
           WordWrap = False
@@ -1075,16 +1109,16 @@ object ProjOptionsFrame: TProjOptionsFrame
       end
       object beGroupBox2: TGroupBox
         Left = 9
-        Top = 147
+        Top = 172
         Width = 620
-        Height = 132
+        Height = 157
         Caption = ' P&ost-build commands '
         TabOrder = 1
         object mmPostBuild: TMemo
           Left = 9
           Top = 20
           Width = 602
-          Height = 102
+          Height = 127
           ScrollBars = ssBoth
           TabOrder = 0
           WordWrap = False
@@ -1098,7 +1132,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 18
         Width = 620
-        Height = 359
+        Height = 409
         BevelInner = bvRaised
         BevelOuter = bvLowered
         ParentColor = True
@@ -1284,7 +1318,7 @@ object ProjOptionsFrame: TProjOptionsFrame
           Left = 9
           Top = 189
           Width = 600
-          Height = 160
+          Height = 210
           ColCount = 2
           DefaultColWidth = 150
           DefaultRowHeight = 18
@@ -1348,14 +1382,14 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 269
+        Height = 319
         Caption = ' Design &packages '
         TabOrder = 0
         object DesignPackageList: TCheckListBox
           Left = 9
           Top = 20
           Width = 602
-          Height = 182
+          Height = 232
           ItemHeight = 16
           Sorted = True
           Style = lbOwnerDrawFixed
@@ -1366,7 +1400,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object pkPanel1: TPanel
           Left = 9
-          Top = 205
+          Top = 255
           Width = 602
           Height = 21
           BevelOuter = bvNone
@@ -1391,7 +1425,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object AddButton: TButton
           Left = 235
-          Top = 234
+          Top = 284
           Width = 88
           Height = 26
           Action = aPkgAdd
@@ -1399,7 +1433,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object RemoveButton: TButton
           Left = 331
-          Top = 234
+          Top = 284
           Width = 88
           Height = 26
           Action = aPkgRemove
@@ -1407,7 +1441,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object ButtonComponents: TButton
           Left = 523
-          Top = 234
+          Top = 284
           Width = 88
           Height = 26
           Action = aPkgComponents
@@ -1415,7 +1449,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object ButtonShowFolder: TButton
           Left = 8
-          Top = 234
+          Top = 284
           Width = 110
           Height = 26
           Action = aPkgFolder
@@ -1423,7 +1457,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         end
         object EditButton: TButton
           Left = 427
-          Top = 234
+          Top = 284
           Width = 88
           Height = 26
           Action = aPkgEdit
@@ -1432,7 +1466,7 @@ object ProjOptionsFrame: TProjOptionsFrame
       end
       object pkGroupBox2: TGroupBox
         Left = 9
-        Top = 284
+        Top = 334
         Width = 620
         Height = 77
         Caption = ' R&untime packages '
@@ -1465,7 +1499,7 @@ object ProjOptionsFrame: TProjOptionsFrame
   end
   object Footer: TPanel
     Left = 0
-    Top = 386
+    Top = 436
     Width = 638
     Height = 28
     Anchors = [akLeft, akRight, akBottom]
@@ -1541,6 +1575,10 @@ object ProjOptionsFrame: TProjOptionsFrame
       OnExecute = EditListExecute
     end
     object aListAliases: TAction
+      Caption = '...'
+      OnExecute = EditListExecute
+    end
+    object aListScopes: TAction
       Caption = '...'
       OnExecute = EditListExecute
     end

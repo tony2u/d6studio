@@ -61,6 +61,7 @@ type
     cbUnlimited: TCheckBox;
     cbClearOnStartup: TCheckBox;
     cbIncludeProcessInfo: TCheckBox;
+    cbSystemExceptions: TCheckBox;
     LogColorGroupBox: TGroupBox;
     lblForeground: TLabel;
     lblBackground: TLabel;
@@ -194,6 +195,7 @@ begin
     cbUnlimited.Checked := FOpts.LogUnlimited;
     ecLogLength.Text := IntToStr(FOpts.LogLength);
     cbIncludeProcessInfo.Checked := FOpts.LogProcessInfo;
+    cbSystemExceptions.Checked := FOpts.LogSystemExceptions;
     chkbxUseLogColors.Checked := FOpts.LogUseColors;
     cbDelphiExcept.Checked := FOpts.StopOnDelphi;
     cbCPPExcept.Checked := FOpts.StopOnCpp;
@@ -242,6 +244,7 @@ begin
   FOpts.LogLength := StrToIntDef(ecLogLength.Text, FOpts.LogLength);
   if FOpts.LogLength < 1 then FOpts.LogLength := 1;
   FOpts.LogProcessInfo := cbIncludeProcessInfo.Checked;
+  FOpts.LogSystemExceptions := cbSystemExceptions.Checked;
   FOpts.LogUseColors := chkbxUseLogColors.Checked;
   FOpts.StopOnDelphi := cbDelphiExcept.Checked;
   FOpts.StopOnCpp := cbCPPExcept.Checked;

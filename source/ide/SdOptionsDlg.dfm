@@ -5,7 +5,7 @@ object OptionsDlg: TOptionsDlg
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Options'
-  ClientHeight = 522
+  ClientHeight = 572
   ClientWidth = 859
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -22,7 +22,7 @@ object OptionsDlg: TOptionsDlg
     Left = 0
     Top = 0
     Width = 214
-    Height = 471
+    Height = 521
     Anchors = [akLeft, akTop, akBottom]
     BevelOuter = bvNone
     Color = clWindow
@@ -31,7 +31,7 @@ object OptionsDlg: TOptionsDlg
       Left = 12
       Top = 12
       Width = 190
-      Height = 447
+      Height = 497
       BorderStyle = bsNone
       HideSelection = False
       Indent = 19
@@ -47,7 +47,7 @@ object OptionsDlg: TOptionsDlg
     Left = 214
     Top = 0
     Width = 1
-    Height = 471
+    Height = 521
     Anchors = [akLeft, akTop, akBottom]
     Brush.Color = cl3DLight
     Pen.Color = cl3DLight
@@ -103,14 +103,14 @@ object OptionsDlg: TOptionsDlg
     Left = 218
     Top = 54
     Width = 638
-    Height = 414
+    Height = 464
     BevelOuter = bvNone
     TabOrder = 1
     ParentColor = True
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 471
+    Top = 521
     Width = 859
     Height = 51
     Anchors = [akLeft, akRight, akBottom]

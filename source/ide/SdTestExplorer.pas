@@ -125,7 +125,7 @@ implementation
 
 uses
   SysUtils, Graphics, SdMain, SdUI, SdIcons, SdFileNames, SdCodeInsight, SdRefactor, SdEnvOptions,
-  SdDebuggerOptions, SdDebugUI, SdNewTestDlg, SdBuildRun;
+  SdDebuggerOptions, SdDebugUI, SdNewTestDlg, SdBuildRun, SdDbgTarget;
 
 type
   { a run waiting for the test host before it: its project, its kind, its tests (none: all) }
@@ -467,10 +467,11 @@ function TSdTestExplorer.Start(Prj: TSdProject; Kind: TSdTestRunKind; Nodes: TLi
 var
   App: TAppBuilder;
   Node: TSdTestNode;
-  Host, Env, WorkDir, Params: string;
+  Host, Env, WorkDir, Params, Error: string;
   Dirs, Files: TStringList;
   Err: Cardinal;
   Compiled: Boolean;
+  Target: TDbgTarget;
 begin
   Result := False;
   App := TAppBuilder(FMain);
@@ -479,13 +480,20 @@ begin
     FProblem := 'The tests cannot run now: the debugger, the profiler or a compile is busy.';
     Exit;
   end;
-  if Prj.IsPackage or Prj.IsLibrary or (Prj.Platform = spWin64) then
+  if Prj.IsPackage or Prj.IsLibrary then
   begin
-    Tell(Format('%s is no 32-bit program: its tests run in a Win32 program (Project | Options).',
-      [ExtractFileName(Prj.FileName)]), MB_ICONINFORMATION);
+    Tell(Format('%s is no program: its tests run in a program (a test project).', [ExtractFileName(Prj.FileName)]),
+      MB_ICONINFORMATION);
     Exit;
   end;
   if (Kind = trDebug) and not DebuggerOptions.Integrated then Kind := trRun;
+  { a Win64 test host is debugged and covered through the 64-bit debugger agent: its connection made first (the
+    debugger's; the coverage is handed it after the compile) }
+  if (Prj.Platform = spWin64) and (Kind <> trRun) and not App.DebugControl.UseLocalAgent64(Error) then
+  begin
+    Tell('Unable to debug the 64-bit test program:'#13#10 + Error, MB_ICONERROR);
+    Exit;
+  end;
   Node := FModel.FindProject(Prj.FileName);
   if Node = nil then Node := FModel.AddProject(Prj.FileName);
   Host := HostExe(Prj);
@@ -502,9 +510,7 @@ begin
   if not Compiled then
   begin
     { DUnit is the user's: without it on the paths, where it comes from }
-    if MissingDUnit(App.ProjectCompiler) then
-      Tell(STestNeedsDUnit + '. Add the folder of DUnit''s units on the Library page of Tools | Environment ' +
-        'Options (DUnit: sourceforge.net/projects/dunit).', MB_ICONINFORMATION);
+    if MissingDUnit(App.ProjectCompiler) then Tell(DUnitMissingText(Prj), MB_ICONINFORMATION);
     Exit;
   end;
   Dirs := TStringList.Create;
@@ -535,19 +541,27 @@ begin
         end;
       trCoverage:
         begin
-          Files := TStringList.Create;
-          try
-            TestedUnits(Files);
-            FCover := TSdCoverage.Create(Host, Params, WorkDir, Env, Files, Dirs);
-          finally
-            Files.Free;
-          end;
-          FCover.OnEnded := CoverEnded;
-          Result := FCover.Start(Err);
-          if not Result then
-            Tell('Cannot run ' + Host + BlockedExeHint(Host, SysErrorMessage(Err)), MB_ICONERROR)
+          { a Win64 host's: the agent's connection handed to the coverage, which frees it }
+          Target := nil;
+          if Prj.Platform = spWin64 then Target := App.DebugControl.LendAgent64(Error);
+          if (Prj.Platform = spWin64) and (Target = nil) then
+            Tell('Unable to debug the 64-bit test program:'#13#10 + Error, MB_ICONERROR)
           else
-            App.DiagStart(FCover.ProcessId, ExtractFileName(Host));
+          begin
+            Files := TStringList.Create;
+            try
+              TestedUnits(Files);
+              FCover := TSdCoverage.Create(Host, Params, WorkDir, Env, Files, Dirs, Target);
+            finally
+              Files.Free;
+            end;
+            FCover.OnEnded := CoverEnded;
+            Result := FCover.Start(Err);
+            if not Result then
+              Tell('Cannot run ' + Host + BlockedExeHint(Host, SysErrorMessage(Err)), MB_ICONERROR)
+            else
+              App.DiagStart(FCover.ProcessId, ExtractFileName(Host));
+          end;
         end;
     end;
   finally

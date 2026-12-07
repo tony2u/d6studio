@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit SdPaletteEngine;
 
-{ D7 Studio - the engine behind every face of the component palette: the Components view (SdCompBar),
+{ D6 Studio - the engine behind every face of the component palette: the Components view (SdCompBar),
   the designer's palette bar (SdPaletteBar) and the palette experts reach (SdOtaPalette). One for the
   IDE, owned by the main form, made before them (they go first). It keeps once what they share:
   * the categories: the palette's pages that offer a component, in Delphi's order (Environment

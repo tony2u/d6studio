@@ -81,6 +81,7 @@ const
   LF_VARIANT    = $0037;
   LF_CLASSREF   = $0038;
   LF_WSTRING    = $0039;
+  LF_USTRING    = $003A;    // dcc64's UnicodeString
   LF_ARGLIST    = $0201;
   LF_FIELDLIST  = $0204;
   LF_METHODLIST = $0207;
@@ -134,6 +135,8 @@ const
   CV_REG_SP = 13; CV_REG_BP = 14; CV_REG_SI = 15; CV_REG_DI = 16;
   CV_REG_EAX = 17; CV_REG_ECX = 18; CV_REG_EDX = 19; CV_REG_EBX = 20;
   CV_REG_ESP = 21; CV_REG_EBP = 22; CV_REG_ESI = 23; CV_REG_EDI = 24;
+  { a 64-bit program's registers (CodeView's AMD64 numbers): RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8 ... R15 }
+  CV_AMD64_RAX = 328;
 
   { procedure flags }
   PROCF_NOFRAME = $0002;     // no EBP frame (frameless / assembler routine)
@@ -175,7 +178,8 @@ type
     tkInterface,    // interface reference
     tkProcedure,    // procedural value (code pointer)
     tkMethod,       // method pointer (Code, Data)
-    tkVariant, tkProperty);
+    tkVariant, tkProperty,
+    tkUnicodeString);   // a 64-bit program's string: UTF-16, its length in characters
 
   TTDFloatKind = (fkSingle, fkDouble, fkExtended, fkReal48);
 
@@ -290,6 +294,7 @@ type
     EntryRVA, ImageBase, SizeOfImage: Cardinal;
     ExportRVA, ExportSize: Cardinal;      // 0: no export directory
     ImportRVA, ImportSize: Cardinal;      // 0: no import directory
+    Is64: Boolean;                        // PE32+: a 64-bit program
     Sections: TTDSectionArray;            // as far as the buffer holds them
   end;
 
@@ -305,6 +310,7 @@ type
     FFileName: string;
     FSections: TTDSectionArray;
     FImageBase: Cardinal;
+    FPtrSize: Integer;                 // 4, 8 in a 64-bit program (its pointers, strings, objects)
     FSizeOfImage: Cardinal;
     FEntryRVA: Cardinal;
     FNames: array of Integer;          // buffer offsets of names (length byte)
@@ -344,6 +350,7 @@ type
     function SegOfsToRVA(Seg: Word; Ofs: Cardinal): Cardinal;
     function ReadNumeric(var Ofs: Integer): Int64;
     procedure ParseDirectory(Base: Integer);
+    procedure DemangleNameAt(Ofs: Integer);
     function ReadBlock(const FileName: string): Boolean;
     procedure ParseModule(Ofs, Size, ModIdx: Integer);
     procedure ParseSrcModule(Ofs, Size, ModIdx: Integer);
@@ -396,6 +403,8 @@ type
     property IsMap: Boolean read FIsMap;
     property FileName: string read FFileName;
     property ImageBase: Cardinal read FImageBase;
+    { the program's pointer size: 4, 8 when it is a 64-bit program (PE32+) }
+    property PtrSize: Integer read FPtrSize;
     property SizeOfImage: Cardinal read FSizeOfImage;
     property EntryRVA: Cardinal read FEntryRVA;            // program entry point (main block of an EXE)
     function HasLineInfo: Boolean;
@@ -459,6 +468,12 @@ type
       LF_MFUNCTION type }
     function MethodEntry(MList: Cardinal; out Attr: Word; out TypeIdx: Cardinal): Boolean;
     function FindClassType(const AClassName: string; out ClassIdx: Cardinal): Boolean;  // LF_CLASS index
+    { a type by its name in the type table - for a unit without the symbols that name its types (FindUDT; dcc64's
+      run-time library): a class as its object reference, a record, enumeration, set, array or subrange as itself }
+    function FindNamedType(const Name: string; out TypeIdx: Cardinal): Boolean;
+    { the pointer type to TypeIdx in the type table (Ref: of the reference mode - a class's object reference), False:
+      the program has none }
+    function FindPointerTo(TypeIdx: Cardinal; Ref: Boolean; out PtrIdx: Cardinal): Boolean;
     function IsInterfaceClass(ClassIdx: Cardinal): Boolean;
     function EnumName(const TI: TTDTypeInfo; Value: Int64; out Name: string): Boolean;
   end;
@@ -683,6 +698,7 @@ begin
   InitializeCriticalSection(FProcIndexLock);
   FMapNames := TStringList.Create;
   FMapGlobals := TStringList.Create;
+  FPtrSize := 4;
 end;
 
 destructor TTD32Info.Destroy;
@@ -701,6 +717,7 @@ begin
   FBufSize := 0;
   FHasTD32 := False;
   FIsMap := False;
+  FPtrSize := 4;
   FNames := nil;
   FNameCount := 0;
   FNameHashBuilt := False;
@@ -804,7 +821,7 @@ end;
 function ParsePEHeader(const Buf; Size: Integer; out H: TPEHeaderInfo): Boolean;
 var
   B: PByteArray;
-  PE, Opt, OptSize, NSec, I, O: Integer;
+  PE, Opt, OptSize, NSec, I, O, Dirs: Integer;
 
   function U32(Ofs: Integer): Cardinal;
   begin
@@ -824,19 +841,31 @@ begin
   OptSize := PWord(@B[PE + 20])^;
   Opt := PE + 24;
   H.EntryRVA := U32(Opt + 16);
-  H.ImageBase := U32(Opt + 28);
   H.SizeOfImage := U32(Opt + 56);
-  { the export directory: the first data directory (NumberOfRvaAndSizes at 92) }
-  if (OptSize >= 104) and (Opt + 104 <= Size) and (U32(Opt + 92) >= 1) then
+  { a 64-bit program's optional header (PE32+): its image base 8 bytes at 24 - its low half kept -, its data
+    directories 16 bytes further on }
+  if PWord(@B[Opt])^ = $20B then
   begin
-    H.ExportRVA := U32(Opt + 96);
-    H.ExportSize := U32(Opt + 100);
+    H.ImageBase := U32(Opt + 24);
+    H.Is64 := True;
+    Dirs := 112;
+  end
+  else
+  begin
+    H.ImageBase := U32(Opt + 28);
+    Dirs := 96;
+  end;
+  { the export directory: the first data directory (NumberOfRvaAndSizes before them) }
+  if (OptSize >= Dirs + 8) and (Opt + Dirs + 8 <= Size) and (U32(Opt + Dirs - 4) >= 1) then
+  begin
+    H.ExportRVA := U32(Opt + Dirs);
+    H.ExportSize := U32(Opt + Dirs + 4);
   end;
   { the import directory: the second }
-  if (OptSize >= 112) and (Opt + 112 <= Size) and (U32(Opt + 92) >= 2) then
+  if (OptSize >= Dirs + 16) and (Opt + Dirs + 16 <= Size) and (U32(Opt + Dirs - 4) >= 2) then
   begin
-    H.ImportRVA := U32(Opt + 104);
-    H.ImportSize := U32(Opt + 108);
+    H.ImportRVA := U32(Opt + Dirs + 8);
+    H.ImportSize := U32(Opt + Dirs + 12);
   end;
   SetLength(H.Sections, NSec);
   for I := 0 to NSec - 1 do
@@ -925,6 +954,7 @@ begin
     FEntryRVA := H.EntryRVA;
     FImageBase := H.ImageBase;
     FSizeOfImage := H.SizeOfImage;
+    if H.Is64 then FPtrSize := 8 else FPtrSize := 4;
     FSections := H.Sections;
     Result := Length(FSections) > 0;
   except
@@ -1000,12 +1030,82 @@ begin
   end;
 end;
 
+{ dcc64's mangled names - a type's '_ZTRN6System7TObjectE', a method's '_ZN6System7TObject4FreeE': the length-prefixed
+  parts of the unit and the names between 'N' and 'E' - as Delphi 7's TD32 names them, 'TObject' and 'TObject.Free':
+  a type its last part, a method its last two; a global variable's or constant's '4GInt', its length before it:
+  'GInt'. A name of another form (template arguments ...) stays as it is }
+function DemangledName(const S: string): string;
+var
+  Parts: array of string;
+  P, L, N: Integer;
+  IsType: Boolean;
+begin
+  Result := S;
+  if (S <> '') and (S[1] in ['1'..'9']) then
+  begin
+    P := 1;
+    L := 0;
+    while (P <= Length(S)) and (S[P] in ['0'..'9']) do
+    begin
+      L := L * 10 + Ord(S[P]) - Ord('0');
+      Inc(P);
+    end;
+    if (L = Length(S) - P + 1) and (S[P] in ['A'..'Z', 'a'..'z', '_']) then Result := Copy(S, P, L);
+    Exit;
+  end;
+  if Copy(S, 1, 5) = '_ZTRN' then
+  begin
+    IsType := True;
+    P := 6;
+  end
+  else if Copy(S, 1, 3) = '_ZN' then
+  begin
+    IsType := False;
+    P := 4;
+  end
+  else
+    Exit;
+  N := 0;
+  while (P <= Length(S)) and (S[P] <> 'E') do
+  begin
+    L := 0;
+    while (P <= Length(S)) and (S[P] in ['0'..'9']) do
+    begin
+      L := L * 10 + Ord(S[P]) - Ord('0');
+      Inc(P);
+    end;
+    if (L = 0) or (P + L > Length(S)) then Exit;
+    SetLength(Parts, N + 1);
+    Parts[N] := Copy(S, P, L);
+    Inc(N);
+    Inc(P, L);
+  end;
+  if (P <> Length(S)) or (N = 0) then Exit;
+  if IsType or (N = 1) then Result := Parts[N - 1]
+  else Result := Parts[N - 2] + '.' + Parts[N - 1];
+end;
+
+{ the name at Ofs (its length byte) demangled in place: a demangled name is shorter, its offset stays }
+procedure TTD32Info.DemangleNameAt(Ofs: Integer);
+var
+  S, D: string;
+begin
+  if (Byte(FBuf[Ofs]) < 2) or not ((FBuf[Ofs + 1] in ['1'..'9']) or (FBuf[Ofs + 1] = '_') and (FBuf[Ofs + 2] = 'Z')) then
+    Exit;
+  SetString(S, FBuf + Ofs + 1, Byte(FBuf[Ofs]));
+  D := DemangledName(S);
+  if (D = S) or (Length(D) >= Length(S)) then Exit;
+  FBuf[Ofs] := Char(Length(D));
+  Move(D[1], FBuf[Ofs + 1], Length(D));
+  FBuf[Ofs + 1 + Length(D)] := #0;
+end;
+
 procedure TTD32Info.ParseDirectory(Base: Integer);
 var
   DirOfs, HdrSize, EntSize, Count, I, E, MaxMod, M: Integer;
   SubType, ModIdx: Word;
   Ofs, Size: Integer;
-  NamesOfs, P, J, Pass: Integer;
+  NamesOfs, P, J, L, Pass: Integer;
 begin
   DirOfs := Base + Integer(RD(Base + 4));
   HdrSize := RW(DirOfs);
@@ -1049,7 +1149,9 @@ begin
         Break;
       end;
       FNames[J] := P;
-      Inc(P, Byte(FBuf[P]) + 2);
+      L := Byte(FBuf[P]);
+      DemangleNameAt(P);
+      Inc(P, L + 2);
     end;
   end;
   SetLength(FModules, MaxMod);
@@ -2181,6 +2283,10 @@ begin
   if UnitName <> '' then M := FindModule(UnitName);
   Result := FindGlobal(Name, M, (UnitName <> '') and (M >= 0) and not FIsMap, Sym, Found) and
     ((Sym.Kind = S_GDATA32) or (Sym.Kind = S_LDATA32) or (Sym.Kind = S_PUB32));
+  { a map of RAD Studio's compilers names a variable with its unit ("FastMM4.HeapSnapshotProc") }
+  if not Result and FIsMap and (UnitName <> '') then
+    Result := FindGlobal(UnitName + '.' + Name, -1, False, Sym, Found) and
+      ((Sym.Kind = S_GDATA32) or (Sym.Kind = S_LDATA32) or (Sym.Kind = S_PUB32));
   if Result then RVA := Cardinal(Sym.Offset);
 end;
 
@@ -2319,6 +2425,8 @@ begin
   Inc(FTypeDepth);
   try
     Result := DoGetType(Idx, TI);
+    { a primitive pointer type (GetPrimitiveType's: 4 bytes) of a 64-bit program }
+    if (TI.Kind = tkPointer) and (TI.Leaf = 0) then TI.Size := FPtrSize;
   finally
     Dec(FTypeDepth);
   end;
@@ -2368,7 +2476,7 @@ begin
       begin
         Attr := RW(P);
         TI.ElemType := RD(P + 2);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
         TI.IsRef := ((Attr shr 5) and 7) = 1;
         TI.Kind := tkPointer;
         if TI.ElemType >= $1000 then
@@ -2520,25 +2628,32 @@ begin
       begin
         TI.Kind := tkAnsiString;
         TI.NameIdx := RD(P);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
       end;
     LF_WSTRING:
       begin
         TI.Kind := tkWideString;
         TI.NameIdx := RD(P);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
+      end;
+    LF_USTRING:
+      begin
+        TI.Kind := tkUnicodeString;
+        TI.NameIdx := RD(P);
+        TI.Size := FPtrSize;
       end;
     LF_VARIANT:
       begin
         TI.Kind := tkVariant;
         TI.NameIdx := RD(P);
-        TI.Size := 16;
+        { TVarData: 16 bytes, 24 in a 64-bit program }
+        if FPtrSize = 8 then TI.Size := 24 else TI.Size := 16;
       end;
     LF_CLASSREF:
       begin
         TI.Kind := tkClassRef;
         TI.ElemType := RD(P);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
       end;
     LF_CLOSURE:
       begin
@@ -2546,7 +2661,7 @@ begin
         TI.RetType := RD(P);
         TI.ArgCount := RW(P + 6);
         TI.ArgList := RD(P + 8);
-        TI.Size := 8;
+        TI.Size := 2 * FPtrSize;
       end;
     LF_PROCEDURE:
       begin
@@ -2554,7 +2669,7 @@ begin
         TI.RetType := RD(P);
         TI.ArgCount := RW(P + 6);
         TI.ArgList := RD(P + 8);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
       end;
     LF_MFUNCTION:
       begin
@@ -2563,7 +2678,7 @@ begin
         TI.ElemType := RD(P + 4);       // class
         TI.ArgCount := RW(P + 14);
         TI.ArgList := RD(P + 16);
-        TI.Size := 4;
+        TI.Size := FPtrSize;
       end;
     LF_CLASS, LF_STRUCTURE, LF_UNION:
       begin
@@ -3032,6 +3147,56 @@ begin
   end;
 end;
 
+function TTD32Info.FindNamedType(const Name: string; out TypeIdx: Cardinal): Boolean;
+var
+  Idx: TCardinalArray;
+  I, K, O: Integer;
+  ClassIdx: Cardinal;
+  TI: TTDTypeInfo;
+begin
+  Result := False;
+  TypeIdx := 0;
+  if not FHasTD32 or not FindNames(Name, Idx) then Exit;
+  if FindClassType(Name, ClassIdx) then
+  begin
+    { the object reference: a pointer of the reference mode to the class }
+    Result := FindPointerTo(ClassIdx, True, TypeIdx);
+    Exit;
+  end;
+  for I := 0 to FTypeCount - 1 do
+  begin
+    O := TypeRecOfs($1000 + Cardinal(I));
+    if (O = 0) or not (RW(O + 2) in [LF_STRUCTURE, LF_UNION, LF_ENUM, LF_SET, LF_PARRAY, LF_SUBRANGE]) then Continue;
+    if not GetType($1000 + Cardinal(I), TI) or (TI.NameIdx = 0) then Continue;
+    for K := 0 to High(Idx) do
+      if TI.NameIdx = Idx[K] then
+      begin
+        TypeIdx := $1000 + Cardinal(I);
+        Result := True;
+        Exit;
+      end;
+  end;
+end;
+
+function TTD32Info.FindPointerTo(TypeIdx: Cardinal; Ref: Boolean; out PtrIdx: Cardinal): Boolean;
+var
+  I, O: Integer;
+begin
+  Result := False;
+  PtrIdx := 0;
+  for I := 0 to FTypeCount - 1 do
+  begin
+    O := TypeRecOfs($1000 + Cardinal(I));
+    if (O <> 0) and (RW(O + 2) = LF_POINTER) and (RD(O + 6) = TypeIdx) and
+      ((((RW(O + 4) shr 5) and 7) = 1) = Ref) then
+    begin
+      PtrIdx := $1000 + Cardinal(I);
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 function TTD32Info.IsInterfaceClass(ClassIdx: Cardinal): Boolean;
 var
   Guard, O, FL, P, EndP, K, Slot: Integer;
@@ -3311,6 +3476,12 @@ begin
                   FillChar(Pr, SizeOf(Pr), 0);
                   Pr.Start := SegOfsToRVA(1, Ofs);
                   Pr.Module := ModuleAt(Pr.Start);
+                  { a map of RAD Studio's compilers names a routine with its unit ("Unit1.TForm1.Button1Click"), Delphi 7's
+                    without it: the unit is the module's (QualifiedName) }
+                  if (Pr.Module >= 0) and (Length(Nm) > Length(FModules[Pr.Module].Name) + 1) and
+                     (Nm[Length(FModules[Pr.Module].Name) + 1] = '.') and
+                     SameText(Copy(Nm, 1, Length(FModules[Pr.Module].Name)), FModules[Pr.Module].Name) then
+                    Delete(Nm, 1, Length(FModules[Pr.Module].Name) + 1);
                   Pr.MapName := FMapNames.Add(Nm);
                   Pr.Global := True;
                   AddProc(Pr);

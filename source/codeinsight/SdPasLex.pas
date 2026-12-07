@@ -145,6 +145,8 @@ type
     function Peek: PToken;
     function TokenText: string;
     function TokenIs(const UpperS: string): Boolean;
+    { a symbol defined; -NAME takes one of the compiler's own away (MSWINDOWS, WIN32, VER150, CPU386,
+      CONDITIONALEXPRESSIONS: Delphi 7's) }
     procedure AddDefine(const S: string);
     procedure AddDefines(List: TStrings);
     property ProcessDirectives: Boolean read FProcessDirectives write FProcessDirectives;
@@ -535,8 +537,18 @@ begin
 end;
 
 procedure TPasLexer.AddDefine(const S: string);
+var
+  I: Integer;
 begin
-  if S <> '' then Defines.Add(UpperCase(S));
+  if S = '' then Exit;
+  { -NAME: a symbol of the compiler's own taken away (another target: a Win64 build has no WIN32) }
+  if S[1] = '-' then
+  begin
+    I := Defines.IndexOf(UpperCase(Copy(S, 2, MaxInt)));
+    if I >= 0 then Defines.Delete(I);
+  end
+  else
+    Defines.Add(UpperCase(S));
 end;
 
 procedure TPasLexer.AddDefines(List: TStrings);

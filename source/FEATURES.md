@@ -447,8 +447,11 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   `then`, `do` or `else`, and `with` statements. Each can be turned off on the page. Where there is one, a quick fix
   makes it right: the object freed in try ... finally, `.Create`, `Free`, the Boolean itself, the statement removed,
   the with statement taken away. The colour is the theme's _Warnings_.
-  Your own saved patterns of _Structural Search_ become inspections too on _Editor Options ▸ Your Inspections_: a
-  warning at each match, the pattern's replacement its quick fix.
+  Your own saved patterns of _Structural Search_ become inspections too on the _Your Inspections_ tab of _Editor
+  Options ▸ Inspections_: a warning at each match, the pattern's replacement its quick fix. In a Win64 project the
+  _Win64_ tab's checks warn of code that compiles for 64 bits but runs wrong there: pointers cut to 32-bit integers,
+  `SetWindowLong` with a pointer, assembler, a string's `Length` taken as bytes, `Extended` in records, and the
+  modernized VCL's routines RAD Studio does not have.
 - **Spelling** (_Tools ▸ Editor Options ▸ Spelling_, on by default): the comments and string literals of every language,
   the text of Markdown and plain text files and, in the Object Inspector, captions, hints and texts are checked with
   Windows' spell checker - the lines in view first, the rest of the file in small steps while you work. A misspelled
@@ -660,6 +663,9 @@ Delphi 6 has none of them.
 - **Unicode values.** A string property takes any character, such as a Greek caption on a Western
   Windows, and WideString properties (TNT controls, ADO's ConnectionString) are shown and edited
   in Unicode. Delphi 6 turns the characters its code page lacks into `?`.
+- **The context menu of the row under the pointer**: a right click selects the row, its value ready to edit. The
+  menu has the _Spelling_ fixes of a misspelled caption, hint or text and, on the value being edited, Cut, Copy,
+  Paste, Delete and Select All.
 
 ## Code Explorer and To-Do List
 
@@ -691,13 +697,22 @@ Delphi 6 has none of them.
   Windows 11 as its icon, in full colour and sharp from 16 to 64 pixels, so at every display scaling
   up to 250 %.
 - **Sharp programs on every display scale.** The programs D6 Studio builds are per-monitor DPI
-  aware by default (_Project ▸Options ▸Application ▸DPI awareness_): their forms scale to the
+  aware by default (_Project ▸ Options ▸ Application ▸ DPI awareness_): their forms scale to the
   monitor they are on, where Windows would stretch a Delphi 6 program and blur its text.
 - **A current manifest for every program.** Besides the visual styles, D6 Studio's manifest
-  declares Windows Vista to 11, long paths and the rights the program asks for (_Project ▸Options ▸  Application ▸Execution level_: as invoker, highest available, or require administrator).
-- **Win64.** _Project ▸Options ▸Application ▸Target platform_ Win64 builds the project with the
-  dcc64 of the newest RAD Studio installed (XE2 or later), into folders named `Win64`; Run starts
-  it, without the debugger.
+  declares Windows Vista to 11, long paths and the rights the program asks for (_Project ▸ Options ▸
+  Application ▸ Execution level_: as invoker, highest available, or require administrator).
+- **Win64.** _Project ▸ Options ▸ Application ▸ Target platform_ Win64 builds the project with the
+  dcc64 of the newest RAD Studio installed (XE2 or later; not a Community Edition or a trial, whose compilers do not compile
+  from the command line), into folders named `Win64`; Run debugs
+  it - breakpoints, Step Over and Trace Into, the call stack, exceptions, debug strings, Pause, Program
+  Reset and the CPU view with x64's registers and instructions -, Run ▸ Profile samples it, and a Win64 test
+  project's tests run, are debugged and covered, through `D6RemoteDebugger64.exe`, the 64-bit debugger, which D6 Studio
+  starts and ends itself - watches, local variables, Evaluate/Modify, the Debug Inspector and memory leak reports
+  included -, also on another computer through `D6RemoteDebugger64.exe` running there; a Win64 program with the
+  `FastMM4` unit takes heap snapshots. Delphi 6's unit names are found through unit scope names (`Forms` as
+  `Vcl.Forms`), set for all projects or per project; a Win64 library path of its own follows RAD Studio's
+  until you change it (_Tools ▸ Environment Options ▸ Library ▸ Win64_).
 - **Build events.** _Project ▸ Options ▸ Build Events_ runs commands of your own around a compile: pre-build
   commands before the compiler, post-build commands after the program is built - to generate a file,
   copy or pack the program. Macros give the program's and the project's names and folders, the configuration and the
@@ -725,7 +740,7 @@ Delphi 6 has none of them.
   output. Each frame names its routine and source line - `Unit1.TForm1.Button1Click (Unit1.pas, line
   42)` - from a table of the program's routines and lines that D6 Studio puts into the program when it
   builds it, so no map file has to go with it. D6 Studio links the code in at the compile; your sources
-  do not change, and Delphi 6 builds the project without it.
+  do not change, and Delphi 6 builds the project without it. Win64 programs get the same reports.
 - **A hint about antivirus programs**: when one blocks or removes the program you have just built,
   the message says so and suggests excluding the output folder.
 
@@ -760,7 +775,7 @@ Delphi 6 has none of them.
 - **Run ▸Profile** builds the active project and runs it while D6 Studio samples where it spends its processor
   time, about a thousand times a second, without the debugger and without changing the program. Threads that wait
   are not counted. _Stop_ ends the sampling and leaves the program running, _Snapshot_ shows what was gathered so
-  far. Delphi 6 has no profiler.
+  far. A Win64 program is sampled by `D6RemoteDebugger64.exe`, the 64-bit debugger. Delphi 6 has no profiler.
 - The **Profiler** view (_View ▸ Analysis Windows ▸ Profiler_) shows a profile four ways: the **routines** with the time they ran
   themselves (_Self_) and the time they were on the stack (_Total_), as a share and in milliseconds; the **call
   tree** from the outermost routines in; the **callers** of each routine that ran; and a **flame graph** - a double

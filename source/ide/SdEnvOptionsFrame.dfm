@@ -2,7 +2,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
   Left = 0
   Top = 0
   Width = 638
-  Height = 414
+  Height = 464
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -12,12 +12,12 @@ object EnvOptionsFrame: TEnvOptionsFrame
   TabOrder = 0
   DesignSize = (
     638
-    414)
+    464)
   object PageControl: TPageControl
     Left = 0
     Top = 0
     Width = 638
-    Height = 414
+    Height = 464
     ActivePage = tsPreferences
     Anchors = [akLeft, akTop, akRight, akBottom]
     TabOrder = 0
@@ -706,14 +706,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 63
         Width = 303
-        Height = 284
+        Height = 392
         Caption = ' Colors '
         TabOrder = 1
         object lbColors: TListBox
           Left = 9
           Top = 20
           Width = 285
-          Height = 225
+          Height = 333
           Style = lbOwnerDrawFixed
           ItemHeight = 16
           TabOrder = 0
@@ -721,7 +721,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object cbColorPicker: TColorBox
           Left = 9
-          Top = 252
+          Top = 360
           Width = 285
           Height = 22
           Style = [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor, cbPrettyNames]
@@ -771,7 +771,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 27
         Width = 131
-        Height = 338
+        Height = 388
         Style = lbOwnerDrawFixed
         ItemHeight = 13
         TabOrder = 0
@@ -782,7 +782,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object AddButton: TButton
         Left = 9
-        Top = 379
+        Top = 429
         Width = 118
         Height = 26
         Action = aPageAdd
@@ -790,7 +790,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object DeleteButton: TButton
         Left = 134
-        Top = 379
+        Top = 429
         Width = 118
         Height = 26
         Action = aPageDelete
@@ -798,7 +798,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object RenameButton: TButton
         Left = 260
-        Top = 379
+        Top = 429
         Width = 118
         Height = 26
         Action = aPageRename
@@ -806,7 +806,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object ResetPaletteBtn: TButton
         Left = 445
-        Top = 379
+        Top = 429
         Width = 184
         Height = 26
         Action = aDefaultPages
@@ -816,7 +816,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 160
         Top = 27
         Width = 469
-        Height = 338
+        Height = 388
         BevelOuter = bvNone
         BorderStyle = bsSingle
         Caption = 'ToolListPanel'
@@ -849,7 +849,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Left = 0
           Top = 20
           Width = 465
-          Height = 314
+          Height = 364
           Style = lbOwnerDrawFixed
           Align = alClient
           BorderStyle = bsNone
@@ -862,7 +862,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object MoveUp: TButton
         Left = 385
-        Top = 379
+        Top = 429
         Width = 118
         Height = 26
         Action = aMoveUp
@@ -870,7 +870,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object MoveDn: TButton
         Left = 511
-        Top = 379
+        Top = 429
         Width = 118
         Height = 26
         Action = aMoveDown
@@ -880,113 +880,235 @@ object EnvOptionsFrame: TEnvOptionsFrame
     object tsLibrary: TTabSheet
       Caption = 'Library'
       TabVisible = False
-      object lbLabel3: TLabel
+      object gbGeneral: TGroupBox
         Left = 9
-        Top = 42
-        Width = 115
-        Height = 15
-        Alignment = taRightJustify
-        AutoSize = False
-        Caption = 'BP&L output directory:'
-        FocusControl = ecDLLOutput
-        Transparent = True
-      end
-      object lbLabel16: TLabel
-        Left = 9
-        Top = 72
-        Width = 115
-        Height = 15
-        Alignment = taRightJustify
-        AutoSize = False
-        Caption = 'DCP output di&rectory:'
-        FocusControl = ecDCPOutput
-        Transparent = True
-      end
-      object lbLabel17: TLabel
-        Left = 9
-        Top = 12
-        Width = 115
-        Height = 15
-        Alignment = taRightJustify
-        AutoSize = False
-        Caption = 'Li&brary path:'
-        FocusControl = ecLibraryPath
-        Transparent = True
-      end
-      object lbLabel2: TLabel
-        Left = 9
-        Top = 102
-        Width = 115
-        Height = 18
-        Alignment = taRightJustify
-        AutoSize = False
-        Caption = 'Bro&wsing path:'
-        FocusControl = ecBrowsing
-        Transparent = True
-      end
-      object ecDLLOutput: TComboBox
-        Left = 131
-        Top = 39
-        Width = 471
-        Height = 24
-        ItemHeight = 0
-        TabOrder = 2
-      end
-      object ecDCPOutput: TComboBox
-        Left = 131
-        Top = 69
-        Width = 471
-        Height = 24
-        ItemHeight = 0
-        TabOrder = 4
-      end
-      object ecLibraryPath: TComboBox
-        Left = 131
         Top = 9
-        Width = 471
-        Height = 24
-        ItemHeight = 0
+        Width = 619
+        Height = 149
+        Caption = ' General '
         TabOrder = 0
+        object lbLabel17: TLabel
+          Left = 9
+          Top = 23
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'Li&brary path:'
+          FocusControl = ecLibraryPath
+          Transparent = True
+        end
+        object lbLabel3: TLabel
+          Left = 9
+          Top = 55
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'BP&L output directory:'
+          FocusControl = ecDLLOutput
+          Transparent = True
+        end
+        object lbLabel16: TLabel
+          Left = 9
+          Top = 87
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'DCP output di&rectory:'
+          FocusControl = ecDCPOutput
+          Transparent = True
+        end
+        object lbLabel2: TLabel
+          Left = 9
+          Top = 119
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'Bro&wsing path:'
+          FocusControl = ecBrowsing
+          Transparent = True
+        end
+        object ecLibraryPath: TComboBox
+          Left = 131
+          Top = 20
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 0
+        end
+        object bDirSearch: TButton
+          Left = 587
+          Top = 20
+          Width = 24
+          Height = 23
+          Action = aListLibrary
+          TabOrder = 1
+        end
+        object ecDLLOutput: TComboBox
+          Left = 131
+          Top = 52
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 2
+        end
+        object bDPLOutput: TButton
+          Left = 587
+          Top = 52
+          Width = 24
+          Height = 23
+          Action = aDirBpl
+          TabOrder = 3
+        end
+        object ecDCPOutput: TComboBox
+          Left = 131
+          Top = 84
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 4
+        end
+        object bDCPOutput: TButton
+          Left = 587
+          Top = 84
+          Width = 24
+          Height = 23
+          Action = aDirDcp
+          TabOrder = 5
+        end
+        object ecBrowsing: TComboBox
+          Left = 131
+          Top = 116
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 6
+        end
+        object bBrowsing: TButton
+          Left = 587
+          Top = 116
+          Width = 24
+          Height = 23
+          Action = aListBrowsing
+          TabOrder = 7
+        end
       end
-      object bDirSearch: TButton
-        Left = 605
-        Top = 9
-        Width = 24
-        Height = 24
-        Action = aListLibrary
+      object gbWin64: TGroupBox
+        Left = 9
+        Top = 164
+        Width = 619
+        Height = 149
+        Caption = ' Win64 (RAD Studio) '
         TabOrder = 1
-      end
-      object ecBrowsing: TComboBox
-        Left = 131
-        Top = 99
-        Width = 471
-        Height = 24
-        ItemHeight = 0
-        TabOrder = 6
-      end
-      object bBrowsing: TButton
-        Left = 605
-        Top = 99
-        Width = 24
-        Height = 24
-        Action = aListBrowsing
-        TabOrder = 7
-      end
-      object bDPLOutput: TButton
-        Left = 605
-        Top = 39
-        Width = 24
-        Height = 24
-        Action = aDirBpl
-        TabOrder = 3
-      end
-      object bDCPOutput: TButton
-        Left = 605
-        Top = 69
-        Width = 24
-        Height = 24
-        Action = aDirDcp
-        TabOrder = 5
+        object lbWin64Library: TLabel
+          Left = 9
+          Top = 23
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'Library pat&h:'
+          FocusControl = ecWin64Library
+          Transparent = True
+        end
+        object lbWin64Scopes: TLabel
+          Left = 9
+          Top = 55
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'Unit scope &names:'
+          FocusControl = ecWin64Scopes
+          Transparent = True
+        end
+        object lbWin64Bpl: TLabel
+          Left = 9
+          Top = 87
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'B&PL output directory:'
+          FocusControl = ecWin64Bpl
+          Transparent = True
+        end
+        object lbWin64Dcp: TLabel
+          Left = 9
+          Top = 119
+          Width = 115
+          Height = 15
+          AutoSize = False
+          Caption = 'D&CP output directory:'
+          FocusControl = ecWin64Dcp
+          Transparent = True
+        end
+        object ecWin64Library: TComboBox
+          Left = 131
+          Top = 20
+          Width = 451
+          Height = 23
+          Hint = 'Empty: RAD Studio'#39's own Win64 library path, followed as it changes'
+          ItemHeight = 0
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+        end
+        object bWin64Library: TButton
+          Left = 587
+          Top = 20
+          Width = 24
+          Height = 23
+          Action = aListWin64Library
+          TabOrder = 1
+        end
+        object ecWin64Scopes: TComboBox
+          Left = 131
+          Top = 52
+          Width = 451
+          Height = 23
+          Hint = 'The unit scopes dcc64 tries before a unit name (Forms is found as Vcl.Forms)'
+          ItemHeight = 0
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 2
+        end
+        object bWin64Scopes: TButton
+          Left = 587
+          Top = 52
+          Width = 24
+          Height = 23
+          Action = aListWin64Scopes
+          TabOrder = 3
+        end
+        object ecWin64Bpl: TComboBox
+          Left = 131
+          Top = 84
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 4
+        end
+        object bWin64Bpl: TButton
+          Left = 587
+          Top = 84
+          Width = 24
+          Height = 23
+          Action = aDirWin64Bpl
+          TabOrder = 5
+        end
+        object ecWin64Dcp: TComboBox
+          Left = 131
+          Top = 116
+          Width = 451
+          Height = 23
+          ItemHeight = 0
+          TabOrder = 6
+        end
+        object bWin64Dcp: TButton
+          Left = 587
+          Top = 116
+          Width = 24
+          Height = 23
+          Action = aDirWin64Dcp
+          TabOrder = 7
+        end
       end
     end
     object tsExplorer: TTabSheet
@@ -1072,7 +1194,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 326
         Top = 27
         Width = 303
-        Height = 338
+        Height = 428
         Color = clWindow
         ItemHeight = 16
         ParentShowHint = False
@@ -1186,7 +1308,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 0
         Top = 0
         Width = 638
-        Height = 414
+        Height = 464
         BevelOuter = bvNone
         ParentColor = True
         TabOrder = 0
@@ -1194,12 +1316,12 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Left = 9
           Top = 9
           Width = 620
-          Height = 196
+          Height = 221
           Caption = ' &System variables '
           TabOrder = 0
           object bAddOverride: TButton
             Left = 511
-            Top = 161
+            Top = 186
             Width = 100
             Height = 26
             Action = aVarOverride
@@ -1209,7 +1331,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
             Left = 9
             Top = 20
             Width = 602
-            Height = 131
+            Height = 156
             BevelOuter = bvNone
             ParentColor = True
             TabOrder = 0
@@ -1217,7 +1339,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
               Left = 0
               Top = 0
               Width = 603
-              Height = 131
+              Height = 156
               Align = alClient
               Columns = <
                 item
@@ -1240,14 +1362,14 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object frGroupBox2: TGroupBox
           Left = 9
-          Top = 205
+          Top = 230
           Width = 620
-          Height = 196
+          Height = 221
           Caption = ' &User overrides '
           TabOrder = 1
           object bNew: TButton
             Left = 335
-            Top = 161
+            Top = 186
             Width = 88
             Height = 26
             Action = aVarNew
@@ -1255,7 +1377,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           end
           object bEdit: TButton
             Left = 429
-            Top = 161
+            Top = 186
             Width = 88
             Height = 26
             Action = aVarEdit
@@ -1263,7 +1385,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           end
           object bDelete: TButton
             Left = 523
-            Top = 161
+            Top = 186
             Width = 88
             Height = 26
             Action = aVarDelete
@@ -1273,7 +1395,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
             Left = 9
             Top = 20
             Width = 602
-            Height = 131
+            Height = 156
             Columns = <
               item
                 Caption = 'Variable'
@@ -1309,7 +1431,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object lblExpertsNote: TLabel
         Left = 9
-        Top = 335
+        Top = 385
         Width = 620
         Height = 30
         AutoSize = False
@@ -1322,7 +1444,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 27
         Width = 620
-        Height = 300
+        Height = 350
         Checkboxes = True
         Columns = <
           item
@@ -1346,7 +1468,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object btnExpertAdd: TButton
         Left = 9
-        Top = 379
+        Top = 429
         Width = 88
         Height = 26
         Action = aExpertAdd
@@ -1354,7 +1476,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object btnExpertRemove: TButton
         Left = 105
-        Top = 379
+        Top = 429
         Width = 88
         Height = 26
         Action = aExpertRemove
@@ -1362,7 +1484,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object btnExpertUp: TButton
         Left = 445
-        Top = 379
+        Top = 429
         Width = 88
         Height = 26
         Action = aExpertUp
@@ -1370,7 +1492,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object btnExpertDown: TButton
         Left = 541
-        Top = 379
+        Top = 429
         Width = 88
         Height = 26
         Action = aExpertDown
@@ -1553,12 +1675,12 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 300
+        Height = 350
         Caption = ' Metrics '
         TabOrder = 0
         object lblMetricAggr: TLabel
           Left = 9
-          Top = 236
+          Top = 286
           Width = 69
           Height = 15
           Caption = '&Aggregation:'
@@ -1566,7 +1688,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object lblMetricLower: TLabel
           Left = 214
-          Top = 236
+          Top = 286
           Width = 64
           Height = 15
           Caption = '&Lower limit:'
@@ -1574,7 +1696,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object lblMetricUpper: TLabel
           Left = 362
-          Top = 236
+          Top = 286
           Width = 66
           Height = 15
           Caption = '&Upper limit:'
@@ -1582,7 +1704,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object lblMetricNone: TLabel
           Left = 508
-          Top = 236
+          Top = 286
           Width = 61
           Height = 15
           Caption = '(0: no limit)'
@@ -1591,7 +1713,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
           Left = 9
           Top = 20
           Width = 602
-          Height = 205
+          Height = 255
           Checkboxes = True
           Columns = <
             item
@@ -1626,7 +1748,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object cbMetricAggr: TComboBox
           Left = 84
-          Top = 233
+          Top = 283
           Width = 116
           Height = 23
           Style = csDropDownList
@@ -1641,7 +1763,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object edMetricLower: TEdit
           Left = 284
-          Top = 233
+          Top = 283
           Width = 64
           Height = 23
           TabOrder = 2
@@ -1649,7 +1771,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object edMetricUpper: TEdit
           Left = 434
-          Top = 233
+          Top = 283
           Width = 64
           Height = 23
           TabOrder = 3
@@ -1657,7 +1779,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         end
         object btnMetricDefaults: TButton
           Left = 523
-          Top = 265
+          Top = 315
           Width = 88
           Height = 26
           Caption = '&Defaults'
@@ -1667,7 +1789,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object gbMetricOptions: TGroupBox
         Left = 9
-        Top = 315
+        Top = 365
         Width = 620
         Height = 65
         Caption = ' Options '
@@ -1691,7 +1813,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object Actions: TActionList
         Left = 12
-        Top = 394
+        Top = 444
         object aBrowseRepository: TAction
           Caption = 'Br&owse...'
           OnExecute = BrowseDirExecute
@@ -1737,6 +1859,22 @@ object EnvOptionsFrame: TEnvOptionsFrame
           OnExecute = BrowseDirExecute
         end
         object aDirDcp: TAction
+          Caption = '...'
+          OnExecute = BrowseDirExecute
+        end
+        object aListWin64Library: TAction
+          Caption = '...'
+          OnExecute = EditListExecute
+        end
+        object aListWin64Scopes: TAction
+          Caption = '...'
+          OnExecute = EditListExecute
+        end
+        object aDirWin64Bpl: TAction
+          Caption = '...'
+          OnExecute = BrowseDirExecute
+        end
+        object aDirWin64Dcp: TAction
           Caption = '...'
           OnExecute = BrowseDirExecute
         end

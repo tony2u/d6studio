@@ -34,11 +34,15 @@ procedure SetPEDWord(var B: string; Ofs: Integer; V: Cardinal);
   program has none }
 function TD32Section(const B: string; out Base: Integer): Integer;
 
-{ a section Name (up to 8 characters) holding Data - initialized, read-only - added to a 32-bit
-  program's bytes B: last, or before the TD32 section, which moves up and stays last (its debug
-  directory follows it); At: the offset from which B's bytes after the headers changed. False: not a
-  32-bit program, or its headers have no room for one more }
+{ a section Name (up to 8 characters) holding Data - initialized, read-only - added to a program's bytes B,
+  32-bit or 64-bit: last, or before the TD32 section, which moves up and stays last (its debug directory follows
+  it); At: the offset from which B's bytes after the headers changed. False: not a program, or its headers have no
+  room for one more }
 function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
+
+{ the offset of a program's data directories in its bytes - after a 32-bit optional header's 96 bytes, a 64-bit
+  one's 112 -, the count of them in the 4 bytes before; 0: neither }
+function PEDirectories(const B: string; PE: Integer): Integer;
 
 { the checksum of the header made right for the bytes as they are (the image help's
   MapFileAndCheckSum: the file's 16-bit words summed with their carries folded back, the field
@@ -125,7 +129,7 @@ begin
   if PE = 0 then Exit;
   N := PEWord(B, PE + 6);
   Opt := PE + 24;
-  if (N < 2) or (PEWord(B, Opt) <> $10B) then Exit;           // a 32-bit program with more than .debug
+  if (N < 2) or (PEDirectories(B, PE) = 0) then Exit;         // a program with more than .debug
   Last := Opt + PEWord(B, PE + 20) + 40 * (N - 1);
   Raw := Integer(PEDWord(B, Last + 20));
   { the block lies in the last section, which runs to the end of the file }
@@ -133,11 +137,21 @@ begin
   Result := Last;
 end;
 
+function PEDirectories(const B: string; PE: Integer): Integer;
+begin
+  Result := 0;
+  if (PE = 0) or (Length(B) < PE + 24 + 2) then Exit;
+  case PEWord(B, PE + 24) of
+    $10B: Result := PE + 24 + 96;
+    $20B: Result := PE + 24 + 112;
+  end;
+end;
+
 function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
 const
   Characteristics = $40000040;         // initialized data, readable
 var
-  PE, Opt, N, Sec, NewHdr, Dbg, Base, I, Dir, DirOfs, E: Integer;
+  PE, Opt, N, Sec, NewHdr, Dbg, Base, I, Dirs, Dir, DirOfs, E: Integer;
   FA, SA, VA, Raw, RawLen, VLen, DVA, DRaw, DirRVA, DirSize, First: Cardinal;
   Hdr: string;
 
@@ -152,7 +166,8 @@ begin
   PE := PEOffset(B);
   if (PE = 0) or (Data = '') then Exit;
   Opt := PE + 24;
-  if (Length(B) < Opt + 96 + 7 * 8) or (PEWord(B, Opt) <> $10B) or (PEDWord(B, Opt + 92) < 7) then Exit;
+  Dirs := PEDirectories(B, PE);
+  if (Dirs = 0) or (Length(B) < Dirs + 7 * 8) or (PEDWord(B, Dirs - 4) < 7) then Exit;
   N := PEWord(B, PE + 6);
   Sec := Opt + PEWord(B, PE + 20);
   SA := PEDWord(B, Opt + 32);
@@ -192,7 +207,7 @@ begin
     SetPEDWord(B, NewHdr + 12, DVA + VLen);
     SetPEDWord(B, NewHdr + 20, DRaw + RawLen);
     { the debug directory and the data its entries point to, in the moved section }
-    Dir := Opt + 96 + 6 * 8;
+    Dir := Dirs + 6 * 8;
     DirRVA := PEDWord(B, Dir);
     DirSize := PEDWord(B, Dir + 4);
     if (DirRVA >= DVA) and (DirRVA < DVA + PEDWord(B, NewHdr + 8)) then

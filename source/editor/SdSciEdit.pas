@@ -9105,7 +9105,7 @@ begin
     Sci(SCI_SETCARETLINEVISIBLEALWAYS, 0);
   end;
   { Highlighting | Indentation guides: Scintilla's, at every indent's step, for the other languages; a Pascal text's
-    are its blocks', D7 Studio's (BuildGuides, PaintGuides) }
+    are its blocks', D6 Studio's (BuildGuides, PaintGuides) }
   if EditorOptions.IndentGuides and (FLanguage <> slPascal) then Sci(SCI_SETINDENTATIONGUIDES, SC_IV_LOOKBOTH)
   else Sci(SCI_SETINDENTATIONGUIDES, SC_IV_NONE);
   { Display | Word wrap: at the window's edge, a glyph at the line's end, the rest a level in - not in
@@ -9771,7 +9771,7 @@ begin
   Message.Result := 1;
 end;
 
-{ Scintilla paints the window (TCustomControl would paint it with its canvas). When D7 Studio draws over its picture
+{ Scintilla paints the window (TCustomControl would paint it with its canvas). When D6 Studio draws over its picture
   (PaintOver) that goes onto it before it is shown: Scintilla paints the whole window into a bitmap of the part to
   paint (PaintInto), PaintOver draws on it, and the bitmap is copied in one piece. Drawn on the screen
   after Scintilla's own paint, which puts its lines there one by one, the guides were missing for a moment whenever

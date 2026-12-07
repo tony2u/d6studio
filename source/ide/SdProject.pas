@@ -148,6 +148,9 @@ type
     function FirstUsedUnitBy(const Names: array of string; FirstName: TSdFirstNameFunc): Integer;
     function Platform: TSdPlatform;          // Project | Options | Compiler: target platform
     procedure SetPlatform(Value: TSdPlatform);
+    { the platform after the project's name where the IDE names it - its title bar, the Project Manager, the
+      compile's texts: ' [Win64]' for a Win64 project, '' for a Win32 one }
+    function PlatformTag: string;
     { Project | Options | Application: DPI awareness, as it is set (a library or a package has
       it set but gets no manifest) }
     function DpiAwareness: TSdDpiAwareness;
@@ -188,7 +191,7 @@ type
       every module of the program, and FastMM4's leak report goes to the Memory Leaks view; on by default }
     function ReportMemoryLeaks: Boolean;
     { Project | Options | Linker: exception reports - the compile links their units into the program
-      (TSdScratchBuild.LinkExceptionReports); off by default; a Win32 program only }
+      (TSdScratchBuild.LinkExceptionReports); off by default; a program only (Win32 or Win64), not a library or package }
     function ExceptionReports: Boolean;
     { Project | Options | Application: Target Windows is Windows XP or later - the modern header
       gets version 5.1 instead of 6.0; a Win32 program only }
@@ -203,6 +206,9 @@ type
       search path, a package's .dcp folder, Use Debug DCUs' folder, the library path (';' between
       them, relative ones from the project's folder) }
     function UnitSearchPath: string;
+    { Win64: the unit scope names dcc64 gets (-NS): Directories/Conditionals | Unit scope names, else Environment
+      Options | Library's (TSdEnvOptions.Win64Option(woScopes)) }
+    function UnitScopes: string;
     { the source files dcc32 may compile for the project beyond its own units: the units its
       sources use - and theirs in turn - found as <name>.pas in the project's folder or along
       UnitSearchPath, dcc32's order (a unit found nowhere is a DCU's: Delphi's Lib). Source gives
@@ -702,6 +708,37 @@ function Dcc64Exe: string;
 function Dcc32Utf8Exe: string;
 { the folder of its 64-bit run-time packages (rtl290.bpl ...) }
 function Win64PackageDir: string;
+{ Environment Options | Library's library path of a platform, expanded: Delphi 7's for Win32, the Win64 one's
+  (RAD Studio's macros) for Win64, then ModernWin64Dir }
+function LibraryPathFor(Platform: TSdPlatform): string;
+{ the modernized RTL/VCL's own units for Win64 builds - those RAD Studio has none of (Utf8Mode, WindowsEx, FastMM4 ...),
+  which compile with dcc64 too: copied from the installed Delphi 7's Source and Lib, where Setup's patch puts them, into
+  D6 Studio's data (LocalDataDir's Win64), a file again when it changed there; '' when Delphi 7 has none of them }
+function ModernWin64Dir: string;
+{ the root folder of that RAD Studio, with its backslash; RadStudioVersion: its registration's version ('23.0');
+  '' = none. A Community Edition or a trial is none: its compilers refuse the command line }
+function RadStudioRoot: string;
+function RadStudioVersion: string;
+{ why there is no RAD Studio for Win64, as a clause ('no RAD Studio with dcc64.exe ... is installed', or that the one
+  installed does not compile from the command line); '' when there is one }
+function RadStudioMissing: string;
+{ a value of its registration: Software\Embarcadero\BDS\<version>\<Sub> (Sub '': the key itself), the user's,
+  else the machine's; Default when neither has it. RAD Studio's key is only read }
+function RadStudioValue(const Sub, Name, Default: string): string;
+{ a path of RAD Studio's library as it means it: $(BDS), $(BDSLIB), $(BDSBIN), $(BDSINCLUDE), $(BDSUSERDIR),
+  $(BDSCOMMONDIR) and $(PLATFORM) (Win64) as RAD Studio defines them - the variables of its own Environment
+  Variables first -, then the rest by ExpandPathMacros }
+function ExpandRadMacros(const S: string): string;
+
+{ the conditional symbols of a platform's compiler as code insight takes them over Delphi 7's own (SdPasLex: -NAME
+  takes one away), one a line: '' for Win32; for Win64 dcc64's - WIN64, CPUX64, CPU64BITS, UNICODE, NATIVECODE and
+  its VERnnn - without WIN32, CPU386 and VER150 }
+function PlatformDefines(Platform: TSdPlatform): string;
+
+type
+  { the macros of a path option expanded (the dialogs of path options): nil is SdEnvOptions.ExpandPathMacros (Delphi
+    7's), the Win64 options take ExpandRadMacros (RAD Studio's) }
+  TSdPathExpander = function(const S: string): string;
 
 const
   { the project options of D6 Studio in the .dof (not Delphi 7 keys: a section of their own):
@@ -718,6 +755,7 @@ const
   ExceptReportsKey = 'ExceptionReports';
   DpiKey = 'DpiAwareness';
   PlatformKey = 'Platform';
+  UnitScopesKey = 'UnitScopes';
   { the beginning of the names of the .dof's sections of the build configurations (SdBuildConfigs):
     they belong to one project - the default options neither give nor take them }
   BuildConfigSections = 'Build Configuration';
@@ -1761,7 +1799,7 @@ end;
 function CutDebugInfo(const ExeName: string; var B: string): Boolean;
 var
   Stem, Block: string;
-  PE, Opt, N, Last, Raw, Size, Base: Integer;
+  PE, Opt, Dirs, N, Last, Raw, Size, Base: Integer;
   Init: Cardinal;
   SR: TSearchRec;
 
@@ -1784,6 +1822,7 @@ begin
     PE := PEOffset(B);
     N := PEWord(B, PE + 6);
     Opt := PE + 24;
+    Dirs := PEDirectories(B, PE);
     Raw := Integer(D(Last + 20));
     ForceDirectories(DebugInfoDir);
     { only the newest build's block is kept for a program }
@@ -1804,8 +1843,9 @@ begin
       if Init >= D(Last + 16) then SetD(Opt + 8, Init - D(Last + 16));
     end;
     SetD(Opt + 56, D(Last + 12));
-    SetD(Opt + 96 + 6 * 8, 0);
-    SetD(Opt + 96 + 6 * 8 + 4, 0);
+    { the debug directory (the seventh), a 32-bit or a 64-bit program's }
+    SetD(Dirs + 6 * 8, 0);
+    SetD(Dirs + 6 * 8 + 4, 0);
     FillChar(B[Last + 1], 40, 0);
     SetPEWord(B, PE + 6, N - 1);
     B := Copy(B, 1, Raw);
@@ -2478,17 +2518,26 @@ begin
   Result := IsPackage and FRunOnly;
 end;
 
-{ a package folder option as the compiler gets it: the project's, else the one of Environment
-  Options | Library (Delphi 7's until changed); Win64 builds go to its subfolder Win64 }
+{ a package folder option as the compiler gets it: the project's - a Win64 build into its subfolder Win64 -, else
+  the one of Environment Options | Library (Delphi 7's until changed; Win64's own for Win64) }
 function PackageDirOpt(Project: TSdProject; const Key: string; Bpl: Boolean): string;
+var
+  Win64: Boolean;
 begin
+  Win64 := Project.Platform = spWin64;
   Result := Project.DirOpt(Key);
-  if Result = '' then
-    if Bpl then Result := ExpandPathMacros(EnvOptions.BplOutputDir)
-    else Result := ExpandPathMacros(EnvOptions.DcpOutputDir);
+  if Result <> '' then
+  begin
+    Result := ExcludeTrailingPathDelimiter(Project.FullPath(Result));
+    if Win64 then Result := Result + '\' + PlatformNames[spWin64];
+    Exit;
+  end;
+  if Win64 and Bpl then Result := ExpandRadMacros(EnvOptions.Win64Option(woBpl))
+  else if Win64 then Result := ExpandRadMacros(EnvOptions.Win64Option(woDcp))
+  else if Bpl then Result := ExpandPathMacros(EnvOptions.BplOutputDir)
+  else Result := ExpandPathMacros(EnvOptions.DcpOutputDir);
   if Result = '' then Result := DelphiRoot + 'Projects\Bpl';
   Result := ExcludeTrailingPathDelimiter(Project.FullPath(Result));
-  if Project.Platform = spWin64 then Result := Result + '\' + PlatformNames[spWin64];
 end;
 
 function TSdProject.PackageOutputDir: string;
@@ -2512,7 +2561,7 @@ begin
     L.Add(ExcludeTrailingPathDelimiter(DcpOutputDir));
     L.Add(ExcludeTrailingPathDelimiter(Dir));
     AddPathList(L, DirOpt('SearchPath'), Dir);
-    AddPathList(L, EnvOptions.LibraryPath);
+    AddPathList(L, LibraryPathFor(Platform));
     for I := 0 to L.Count - 1 do
       if FileExists(L[I] + '\' + Package + '.dcp') then
       begin
@@ -2720,6 +2769,11 @@ begin
   SetOptStr(ThemeSection, PlatformKey, PlatformNames[Value]);
 end;
 
+function TSdProject.PlatformTag: string;
+begin
+  if Platform = spWin64 then Result := ' [' + PlatformNames[spWin64] + ']' else Result := '';
+end;
+
 { per monitor v2 unless the project says otherwise: the modernized VCL scales the forms to the
   DPI of their monitor, where Windows would stretch an unaware program's windows as bitmaps }
 function TSdProject.DpiAwareness: TSdDpiAwareness;
@@ -2848,8 +2902,7 @@ end;
 
 function TSdProject.ExceptionReports: Boolean;
 begin
-  Result := (OptInt(ThemeSection, ExceptReportsKey, 0) <> 0) and (Platform = spWin32) and
-    not IsLibrary and not IsPackage;
+  Result := (OptInt(ThemeSection, ExceptReportsKey, 0) <> 0) and not IsLibrary and not IsPackage;
 end;
 
 function TSdProject.WindowsXP: Boolean;
@@ -2914,6 +2967,8 @@ begin
 end;
 
 function TSdProject.UnitSearchPath: string;
+var
+  S: string;
 begin
   Result := DirOpt('SearchPath');
   { a package's .dcp folder is searched as well (Delphi's library path has it): packages of one's
@@ -2923,19 +2978,86 @@ begin
     if Result <> '' then Result := Result + ';';
     Result := Result + FolderArg(DcpOutputDir);
   end;
-  if Platform = spWin32 then
-  begin
-    { Compiler | Use Debug DCUs: Delphi's units with debug information come first - the folder
-      of Debugger Options | Debug DCU Path }
-    if (OptInt(ThemeSection, 'DebugDCUs', 0) <> 0) and (DebuggerOptions.DCUPath <> '') then
+  { Compiler | Use Debug DCUs: the units with debug information come first - for Win32 the folder of Debugger
+    Options | Debug DCU Path, for Win64 RAD Studio's }
+  if OptInt(ThemeSection, 'DebugDCUs', 0) <> 0 then
+    if Platform = spWin64 then
+      Result := ExpandRadMacros(EnvOptions.Win64DebugDCUPath) + ';' + Result
+    else if DebuggerOptions.DCUPath <> '' then
       Result := ExpandPathMacros(DebuggerOptions.DCUPath) + ';' + Result;
-    { the library path of Environment Options | Library (Delphi 7's units are for Win32) }
-    if EnvOptions.LibraryPath <> '' then
-    begin
-      if Result <> '' then Result := Result + ';';
-      Result := Result + ExpandPathMacros(EnvOptions.LibraryPath);
-    end;
+  { the library path of Environment Options | Library: Delphi 7's units are for Win32, Win64 has a path of its own }
+  S := LibraryPathFor(Platform);
+  if S <> '' then
+  begin
+    if Result <> '' then Result := Result + ';';
+    Result := Result + S;
   end;
+end;
+
+function LibraryPathFor(Platform: TSdPlatform): string;
+var
+  Modern: string;
+begin
+  if Platform = spWin64 then
+  begin
+    Result := ExpandRadMacros(EnvOptions.Win64Option(woLibrary));
+    Modern := ModernWin64Dir;
+    if (Result <> '') and (Modern <> '') then Result := Result + ';';
+    Result := Result + Modern;
+  end
+  else
+    Result := ExpandPathMacros(EnvOptions.LibraryPath);
+end;
+
+const
+  { the modernized RTL/VCL's own units, compiled for Win64 too, with what they include and link, as Delphi 7 holds them once
+    patched: those RAD Studio has no unit of, and those it has a unit of the same name of (DwmApi, ShellScaling, ShLwApi,
+    UserEnv, WinSock2, WtsApi32), which they come before - a Win64 program that names them gets the same unit as a
+    Win32 one. Borland's units the modernization changed are RAD Studio's Winapi.* / Vcl.* through the unit scopes }
+  ModernWin64Files: array[0..18] of string = (
+    'Source\Rtl\Win\Utf8Mode.pas', 'Source\Rtl\Win\WindowsEx.pas', 'Source\Rtl\Win\BCrypt.pas',
+    'Source\Rtl\Win\PowrProf.pas', 'Source\Rtl\Win\Nsapi.pas', 'Source\Vcl\ModernMan.pas',
+    'Source\Vcl\ModernManUtf8.pas', 'Lib\ModernMan.res', 'Lib\ModernManUtf8.res', 'Source\Rtl\Sys\FastMM4.pas',
+    'Source\Rtl\Sys\FastMM4Messages.pas', 'Source\Rtl\Sys\FastMM4Options.inc', 'Source\Rtl\Sys\heapsnap.inc',
+    'Source\Rtl\Win\DwmApi.pas', 'Source\Rtl\Win\ShellScaling.pas', 'Source\Rtl\Win\ShLwApi.pas',
+    'Source\Rtl\Win\UserEnv.pas', 'Source\Rtl\Win\WinSock2.pas', 'Source\Rtl\Win\WtsApi32.pas');
+
+{ a copy of Src at Dst unless Dst holds the same file (its size and time) }
+function RefreshCopy(const Src, Dst: string): Boolean;
+var
+  A, B: TSearchRec;
+  Same: Boolean;
+begin
+  Result := FindFirst(Src, faAnyFile, A) = 0;
+  if not Result then Exit;
+  Same := FindFirst(Dst, faAnyFile, B) = 0;
+  if Same then
+  begin
+    Same := (A.Size = B.Size) and (A.Time = B.Time);
+    FindClose(B);
+  end;
+  FindClose(A);
+  if not Same then Result := CopyFile(PChar(Src), PChar(Dst), False);
+end;
+
+function ModernWin64Dir: string;
+var
+  I: Integer;
+  Dir: string;
+begin
+  Result := '';
+  if not FileExists(DelphiRoot + ModernWin64Files[0]) then Exit;
+  Dir := LocalDataDir('Win64');
+  if not ForceDirectories(Dir) then Exit;
+  for I := Low(ModernWin64Files) to High(ModernWin64Files) do
+    RefreshCopy(DelphiRoot + ModernWin64Files[I], Dir + ExtractFileName(ModernWin64Files[I]));
+  Result := FolderArg(Dir);
+end;
+
+function TSdProject.UnitScopes: string;
+begin
+  Result := Trim(OptStr(ThemeSection, UnitScopesKey, ''));
+  if Result = '' then Result := EnvOptions.Win64Option(woScopes);
 end;
 
 procedure TSdProject.OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
@@ -3015,9 +3137,12 @@ begin
   end;
 end;
 
+{ a Win64 project's folders take RAD Studio's macros ($(BDS) its folder, $(BDSLIB) ... as RAD Studio's projects write
+  them: $(BDS)\source\DUnit\src), a Win32 project's Delphi 7's }
 function TSdProject.DirOpt(const Key: string): string;
 begin
-  Result := ExpandPathMacros(OptStr('Directories', Key, ''));
+  if Platform = spWin64 then Result := ExpandRadMacros(OptStr('Directories', Key, ''))
+  else Result := ExpandPathMacros(OptStr('Directories', Key, ''));
 end;
 
 { the project's value, else the default options' (Delphi's defproj.dof or D6 Studio's), else Default }
@@ -3282,7 +3407,7 @@ begin
     if Platform = spWin64 then
     begin
       PathOpt('NU', PlatformDirOpt(Self, 'UnitOutputDir'));
-      L.Add('-NS' + Win64UnitScopes);
+      L.Add('-NS' + UnitScopes);
     end
     else
       PathOpt('N', DirOpt('UnitOutputDir'));
@@ -3315,9 +3440,31 @@ end;
 
 { ---------------------------------------------------------------- RAD Studio (Win64) }
 
+const
+  { a Community Edition's and a trial's dcc32 and dcc64 refuse to compile from the command line - they print this and
+    exit with 0; a Community Edition registers as the edition Starter }
+  RadNoCommandLineEdition = 'Starter';
+  RadCommandLineRefused = 'does not support command line compiling';
+  RadRefusedText = 'does not compile from the command line (a Community Edition or a trial): Win64 builds need ' +
+    'RAD Studio or Delphi Professional or a higher edition, licensed';
+
 var
-  RadRoot: string;
+  RadRoot, RadVersion: string;
+  RadRefused: string;   // the newest RAD Studio passed over: its compilers refuse the command line ('' none)
   RadRootDone: Boolean;
+
+{ the dcc64.exe Exe compiles from the command line: run once without arguments, it does not refuse }
+function CommandLineAllowed(const Exe: string): Boolean;
+var
+  Output: string;
+  Code: Cardinal;
+begin
+  Result := not RunConsoleTool('"' + Exe + '"', ExtractFilePath(Exe), Output, Code) or
+    (Pos(RadCommandLineRefused, Output) = 0);
+end;
+
+const
+  RadStudioKey = 'Software\Embarcadero\BDS';
 
 { "23.0" > "9.0": compares the numbers before and after the dot (no StrToFloat: the decimal
   separator of the locale) }
@@ -3331,8 +3478,9 @@ begin
   else Result := StrToIntDef(Copy(A, Pos('.', A + '.') + 1, 9), 0) > StrToIntDef(Copy(B, Pos('.', B + '.') + 1, 9), 0);
 end;
 
-{ the root folder of the newest RAD Studio that has dcc64, from its registration (the user's
-  and the machine's: HKLM is read through WOW6432Node by this 32-bit program) }
+{ the root folder of the newest RAD Studio that has dcc64 and compiles from the command line - not a Community
+  Edition or a trial: its edition, else its dcc64 run once -, from its registration (the user's and the machine's: HKLM
+  is read through WOW6432Node by this 32-bit program) }
 function RadStudioRoot: string;
 const
   Roots: array[0..1] of HKEY = (HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE);
@@ -3340,7 +3488,7 @@ var
   R: TRegistry;
   Keys: TStringList;
   I, J: Integer;
-  Best, Dir: string;
+  Best, Dir, Edition: string;
 begin
   if not RadRootDone then
   begin
@@ -3352,19 +3500,26 @@ begin
       for I := Low(Roots) to High(Roots) do
       begin
         R.RootKey := Roots[I];
-        if not R.OpenKeyReadOnly('Software\Embarcadero\BDS') then Continue;
+        if not R.OpenKeyReadOnly(RadStudioKey) then Continue;
         R.GetKeyNames(Keys);
         R.CloseKey;
         for J := 0 to Keys.Count - 1 do
           if (Best = '') or NewerVersion(Keys[J], Best) then
-            if R.OpenKeyReadOnly('Software\Embarcadero\BDS\' + Keys[J]) then
+            if R.OpenKeyReadOnly(RadStudioKey + '\' + Keys[J]) then
             begin
               Dir := IncludeTrailingPathDelimiter(R.ReadString('RootDir'));
+              Edition := R.ReadString('Edition');
               R.CloseKey;
-              if FileExists(Dir + 'bin\dcc64.exe') then
+              if not FileExists(Dir + 'bin\dcc64.exe') then Continue;
+              if SameText(Edition, RadNoCommandLineEdition) or not CommandLineAllowed(Dir + 'bin\dcc64.exe') then
+              begin
+                if (RadRefused = '') or NewerVersion(Keys[J], RadRefused) then RadRefused := Keys[J];
+              end
+              else
               begin
                 Best := Keys[J];
                 RadRoot := Dir;
+                RadVersion := Keys[J];
               end;
             end;
       end;
@@ -3374,6 +3529,14 @@ begin
     end;
   end;
   Result := RadRoot;
+end;
+
+function RadStudioMissing: string;
+begin
+  if RadStudioRoot <> '' then Result := ''
+  else if RadRefused <> '' then
+    Result := Format('the RAD Studio installed (%s) %s', [RadRefused, RadRefusedText])
+  else Result := 'no RAD Studio with dcc64.exe (Delphi XE2 or later) is installed';
 end;
 
 function Dcc64Exe: string;
@@ -3390,6 +3553,127 @@ end;
 function Win64PackageDir: string;
 begin
   if RadStudioRoot <> '' then Result := RadStudioRoot + 'bin64' else Result := '';
+end;
+
+function RadStudioVersion: string;
+begin
+  RadStudioRoot;
+  Result := RadVersion;
+end;
+
+function RadStudioValue(const Sub, Name, Default: string): string;
+const
+  Roots: array[0..1] of HKEY = (HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE);
+var
+  R: TRegistry;
+  I: Integer;
+  Key: string;
+begin
+  Result := Default;
+  if RadStudioVersion = '' then Exit;
+  Key := RadStudioKey + '\' + RadVersion;
+  if Sub <> '' then Key := Key + '\' + Sub;
+  R := TRegistry.Create(KEY_READ);
+  try
+    for I := Low(Roots) to High(Roots) do
+    begin
+      R.RootKey := Roots[I];
+      if R.OpenKeyReadOnly(Key) then
+      try
+        if R.ValueExists(Name) then
+        begin
+          Result := R.ReadString(Name);
+          Exit;
+        end;
+      finally
+        R.CloseKey;
+      end;
+    end;
+  finally
+    R.Free;
+  end;
+end;
+
+{ the folder RAD Studio keeps under a shell folder for its version: Embarcadero\Studio\<version> since 10 Seattle
+  (17.0), Embarcadero\RAD Studio\<version> before }
+function RadStudioDataDir(CSIDL: Integer): string;
+begin
+  Result := ShellFolder(CSIDL);
+  if Result = '' then Exit;
+  if NewerVersion('17.0', RadVersion) then Result := Result + 'Embarcadero\RAD Studio\' + RadVersion
+  else Result := Result + 'Embarcadero\Studio\' + RadVersion;
+end;
+
+{ the value of one of RAD Studio's own macros; False for a name that is none of them }
+function RadMacro(const Name: string; out Value: string): Boolean;
+const
+  CSIDL_PERSONAL = $0005;
+  CSIDL_COMMON_DOCUMENTS = $002E;
+var
+  Root: string;
+begin
+  Root := ExcludeTrailingPathDelimiter(RadStudioRoot);
+  Result := True;
+  { a variable of RAD Studio's Environment Variables overrides its own (BDSCOMMONDIR moved elsewhere) }
+  Value := RadStudioValue('Environment Variables', Name, #1);
+  if Value <> #1 then Exit;
+  if SameText(Name, 'BDS') then Value := Root
+  else if SameText(Name, 'BDSLIB') then Value := Root + '\lib'
+  else if SameText(Name, 'BDSBIN') then Value := Root + '\bin'
+  else if SameText(Name, 'BDSINCLUDE') then Value := Root + '\include'
+  else if SameText(Name, 'BDSUSERDIR') then Value := RadStudioDataDir(CSIDL_PERSONAL)
+  else if SameText(Name, 'BDSCOMMONDIR') then Value := RadStudioDataDir(CSIDL_COMMON_DOCUMENTS)
+  else if SameText(Name, 'PLATFORM') then Value := PlatformNames[spWin64]
+  else Result := False;
+end;
+
+function PlatformDefines(Platform: TSdPlatform): string;
+var
+  Bds: Integer;
+begin
+  Result := '';
+  if Platform <> spWin64 then Exit;
+  Result := '-WIN32'#13#10'-CPU386'#13#10'-VER150'#13#10'WIN64'#13#10'CPUX64'#13#10'CPU64BITS'#13#10'UNICODE'#13#10 +
+    'NATIVECODE'#13#10;
+  { the compiler's version from RAD Studio's: XE2's registration 9.0 is CompilerVersion 23, from XE6 (14.0; 13.0 was
+    never used) to 12 the compiler's is the registration's + 13 - RAD Studio 12's 23.0 is 36 -, and RAD Studio 13 registers
+    as 37.0, its compiler's version }
+  Bds := StrToIntDef(Copy(RadStudioVersion, 1, Pos('.', RadStudioVersion + '.') - 1), 0);
+  if Bds >= 37 then Result := Result + 'VER' + IntToStr(Bds * 10) + #13#10
+  else if Bds >= 14 then Result := Result + 'VER' + IntToStr((Bds + 13) * 10) + #13#10
+  else if Bds >= 9 then Result := Result + 'VER' + IntToStr((Bds + 14) * 10) + #13#10;
+end;
+
+function ExpandRadMacros(const S: string): string;
+var
+  I, Q: Integer;
+  Value: string;
+begin
+  Result := '';
+  if RadStudioRoot = '' then
+  begin
+    Result := ExpandPathMacros(S);
+    Exit;
+  end;
+  { RAD Studio's names first: ExpandPathMacros would take $(BDS) for Delphi 7's folder. Their values may name
+    others ($(BDSLIB) in a variable of its own), expanded in turn by ExpandPathMacros }
+  I := 1;
+  while I <= Length(S) do
+  begin
+    if (S[I] = '$') and (I < Length(S)) and (S[I + 1] = '(') then
+    begin
+      Q := PosEx(')', S, I + 2);
+      if (Q > 0) and RadMacro(Copy(S, I + 2, Q - I - 2), Value) then
+      begin
+        Result := Result + Value;
+        I := Q + 1;
+        Continue;
+      end;
+    end;
+    Result := Result + S[I];
+    Inc(I);
+  end;
+  Result := ExpandPathMacros(Result);
 end;
 
 { ---------------------------------------------------------------- TSdCompiler }
@@ -3553,6 +3837,12 @@ var
   M: TCompilerMessage;
 begin
   if Trim(Line) = '' then Exit;
+  { a Community Edition's or a trial's compiler refuses to run and exits with 0: an error all the same }
+  if (Pos(RadCommandLineRefused, Line) > 0) and (Copy(TrimLeft(Line), 1, 6) <> 'Fatal:') then
+  begin
+    ParseLine('Fatal: ' + Trim(Line) + ' The compiler ' + RadRefusedText + '.', WorkDir, SearchPath, Listed);
+    Exit;
+  end;
   { "File.pas(123) Error: text"  /  "Fatal: text"  /  "N lines, 0.05 seconds, ..." }
   Kind := mkInfo;
   FileName := '';
@@ -4863,7 +5153,7 @@ begin
     for I := Low(Units) to High(Units) do
     begin
       Text := RcDataText(Units[I][1]);
-      if (Units[I][0] = 'D6StudioExceptions') and (Used.IndexOf('Forms') >= 0) then
+      if (Units[I][0] = 'D6StudioExceptions') and ((Used.IndexOf('Forms') >= 0) or (Used.IndexOf('Vcl.Forms') >= 0)) then
         Text := StringReplace(Text, Heading, Heading + ' {$DEFINE D6S_VCL}', []);
       LinkUnit(Src, Project.Dir, Units[I][0], Text);
     end;

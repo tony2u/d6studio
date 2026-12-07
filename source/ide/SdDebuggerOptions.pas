@@ -58,6 +58,8 @@ type
     Visualizers: array[TDbgVisualizer] of Boolean;
     { Event Log }
     LogClearOnRun, LogUnlimited, LogProcessInfo, LogUseColors: Boolean;
+    { first chance exceptions raised in Windows' own modules, which Windows handles itself: logged too }
+    LogSystemExceptions: Boolean;
     LogLength: Integer;
     LogKinds: array[TEventKind] of Boolean;
     LogColors: array[TEventKind] of TEventColor;
@@ -232,6 +234,7 @@ begin
   O.LogUnlimited := False;
   O.LogProcessInfo := True;
   O.LogUseColors := False;
+  O.LogSystemExceptions := False;
   O.LogLength := 100;
   for K := Low(K) to High(K) do
   begin
@@ -281,6 +284,7 @@ begin
     OptBool('Unlimited Log', O.LogUnlimited),
     OptBool('Log Process Info', O.LogProcessInfo),
     OptBool('Use Log Colors', O.LogUseColors),
+    OptBool('Log System Exceptions', O.LogSystemExceptions),
     OptInt('Log Length', O.LogLength)]);
   for K := Low(K) to High(K) do
     AddOptions(Result, [

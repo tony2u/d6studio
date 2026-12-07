@@ -9,94 +9,107 @@
 
 unit SdProfSampler;
 
-{ D6 Studio's profiler - the sampler: a running 32-bit program sampled from outside, without the
-  debugger.
+{ D6 Studio's profiler - the sampler: a running program sampled from outside, without the debugger. A 32-bit program
+  is sampled here (TSdSampler: the rounds of SdSampleLoop, its stacks walked as the debugger walks a stopped thread's,
+  TDbgProcessView.WalkFrames); a 64-bit one by the 64-bit agent (SdRdSampler), which sends its stacks' addresses,
+  its modules and threads in batches (TSdRemoteSampler).
 
-  A thread of its own does rounds, one every Interval milliseconds (a high-resolution waitable timer:
-  Windows 11 ignores the 1 ms timer resolution - timeBeginPeriod - of a process whose windows cannot be
-  seen; without one, timeBeginPeriod): each thread of the program that used the processor since the round before (its cycle
-  count moved by ActiveCycles at least) is suspended for a moment, its registers read and its stack
-  walked as the debugger walks a stopped thread's (TDbgProcessView.WalkFrames), then it runs on. A
-  thread that waits is not counted: the profile is of processor time. The threshold is above what
-  the suspension itself costs a waiting thread - it wakes to be suspended -, which would otherwise
-  make every waiting thread look busy at the next round.
+  The frames' addresses are named at once, while the program still runs - its export names are read from its memory -,
+  each address once (the innermost frame's at the instruction, a caller's at its call): a routine and line of the debug
+  information (the program's own TD32 information, kept apart by the IDE; its map file else), the nearest export of a
+  package or system DLL, else the module. The stacks of such places go into a profile (SdProfile) - TakeProfile gives a
+  copy at any time.
 
-  The frames' addresses are named at once, while the program still runs - its export names are read
-  from its memory -, each address once (the innermost frame's at the instruction, a caller's at its
-  call): a routine and line of the debug information (the program's own TD32 information, kept apart
-  by the IDE; its map file else), the nearest export of a package or system DLL, else the module.
-  The stacks of such places go into a profile (SdProfile) - TakeProfile gives a copy at any time.
-
-  Modules and threads are read again every 200 ms, and when a frame lay outside every known module - not
-  sooner than 50 ms after the last time (the reading of the system's threads takes milliseconds) -, and at
-  every round until Windows lists them a first time: a program just started runs its own code within
-  milliseconds, and a stack walked without the modules is cut at its first frame. A stack
-  with such an address is held, its addresses kept, until the modules are read again: it is named and
-  added when modules came, and holds '(unknown)' when the list was complete without them - code outside
-  every module. So the samples of a program's first milliseconds, before Windows lists its modules
-  (ERROR_PARTIAL_COPY while its loader maps them), are named by the modules that come; what is held when
-  the sampling ends is added as it is. A list that names no module - a process ending - removes none.
-  The code of each module is copied when it is first seen: the walk checks return addresses
-  against their calls there, without a read of the program's memory each time. }
+  A stack with an address outside every module the program had listed is held, its addresses kept, until the modules
+  are read again: it is named and added when modules came, and holds '(unknown)' when the list was complete without
+  them - code outside every module. So the samples of a program's first milliseconds, before Windows lists its modules
+  (ERROR_PARTIAL_COPY while its loader maps them), are named by the modules that come; what is held when the sampling
+  ends is added as it is. A list that names no module - a process ending - removes none. The local sampler copies the
+  code of each module when it is first seen: the walk checks return addresses against their calls there, without a
+  read of the program's memory each time. }
 
 interface
 
 uses
-  Windows, SysUtils, Classes, SdDbgTD32, SdDbgModules, SdDbgTarget, SdProfile, SdHash;
+  Windows, SysUtils, Classes, SdDbgTD32, SdDbgModules, SdDbgTarget, SdDbgRemote, SdProfile, SdHash, SdSampleLoop;
 
 const
-  ProfileMaxDepth = 256;       // frames of a stack at most
-  ActiveCycles = 50000;        // a thread that used fewer processor cycles since the round before waited
+  ProfileMaxDepth = SdSampleLoop.ProfileMaxDepth;
+  ActiveCycles = SdSampleLoop.ActiveCycles;
 
 type
   { a sample whose stack had an address outside every module the program had listed: the addresses,
     innermost first (a caller's at its call) }
   TSdHeldStack = record
     Thread: Integer;
-    Addrs: array of Cardinal;
+    Addrs: array of TDbgAddr;
   end;
 
-  { a reading of the program's modules: it failed (the loader's list not ready, ERROR_PARTIAL_COPY), it
-    added modules, or the list held nothing new }
-  TSdModuleRead = (mrFailed, mrAdded, mrSame);
+  TSdModuleRead = SdSampleLoop.TSdModuleRead;
 
-  TSdSampler = class(TDbgProcessView)
+  { what both samplers share: the profile, the naming of the addresses, the held stacks }
+  TSdSamplerBase = class(TDbgProcessView)
   private
-    FProcess: THandle;
-    FPid: Cardinal;
-    FExeName: string;
-    FInterval: Integer;
-    FWorker: TThread;
-    FStopEvent: THandle;
-    FThreads: TList;                   // TSampledThread
-    FCodeLo, FCodeHi: array of Cardinal;   // the modules' code copied (ModuleAdded), under the lock
-    FCode: array of string;
-    FDataLock: TRTLCriticalSection;
-    FProfile: TSdProfile;              // under FDataLock
-    FAddrs: TInterner;                 // the addresses met (4 bytes each) -> their numbers
-    FAddrValue: array of Cardinal;     // a number's address
+    FAddrs: TInterner;                 // the addresses met (8 bytes each) -> their numbers
+    FAddrValue: array of TDbgAddr;     // a number's address
     FAddrPlace: array of Integer;      // ... its place in FProfile, -1 not named (yet)
-    FUnknown: Boolean;                 // a frame lay outside every known module
     FProvisional: array of Integer;    // the addresses named '(unknown)': named again when modules come
     FUnknownPlace: Integer;            // the place '(unknown)' in FProfile, -1 not made yet
-    FListed: Boolean;                  // Windows has listed the program's modules once
     FHeld: array of TSdHeldStack;      // stacks with an address not placed yet (under FDataLock)
     FHeldCount: Integer;
-    FRefreshed: Cardinal;              // GetTickCount of the last reading of the modules and threads
-    FEnded: Boolean;                   // the program ended
-    FFreq, FStart, FLast: Int64;       // QueryPerformanceCounter's
-    procedure Run;
-    procedure RefreshThreads;
-    function RefreshModules: TSdModuleRead;
-    procedure AddStack(Thread: Integer; const Addrs: array of Cardinal);
-    procedure PlaceHeld(Final: Boolean);
-    procedure SampleThread(T: TObject);
-    function PlaceOfAddr(Addr: Cardinal): Integer;
+    function PlaceOfAddr(Addr: TDbgAddr): Integer;
     function UnknownPlace: Integer;
+  protected
+    FExeName: string;
+    FDataLock: TRTLCriticalSection;
+    FProfile: TSdProfile;              // under FDataLock
+    FUnknownAddr: Boolean;             // a frame lay outside every known module
+    { a sample's stack into the profile (under FDataLock), or held while one of its addresses is outside every
+      module listed }
+    procedure AddStack(Thread: Integer; const Addrs: array of TDbgAddr);
+    { the held stacks placed again after a reading of the modules: those whose addresses are all placed now - every one
+      when Final - go into the profile, the others wait for the next reading }
+    procedure PlaceHeld(Final: Boolean);
+    { the profile's number of the thread Id (under FDataLock) }
+    function AddThread(Id: Cardinal): Integer;
+    { a reading of the modules: what it did to the held stacks }
+    procedure ModulesRead(Read: TSdModuleRead);
+    { a module the program's list names, with its debug information (the program's own when it is the EXE) }
+    procedure AddListedModule(Base: TDbgAddr; const ListedPath: WideString);
+    procedure ModuleAdded(M: TDbgModule); override;
+    procedure ModuleRemoving(M: TDbgModule); override;
+    function Elapsed: Double; virtual; abstract;
+    function RoundCount: Integer; virtual; abstract;
+  public
+    constructor Create(const ExeName: string; SourceDirs: TStrings);
+    destructor Destroy; override;
+    procedure Start; virtual; abstract;
+    { the sampling ends - the program runs on - and the sampler's thread with it }
+    procedure Stop; virtual; abstract;
+    { the sampler's thread runs: the program runs and Stop was not called }
+    function Sampling: Boolean; virtual; abstract;
+    { the program ended (the sampling with it) }
+    function ProgramEnded: Boolean; virtual; abstract;
+    { a copy of the profile so far, its header filled (ExeName, Started, Duration, Interval, Rounds) }
+    function TakeProfile: TSdProfile;
+    function SampleCount: Integer;
+    function Seconds: Double;
+  end;
+
+  { a 32-bit program sampled here }
+  TSdSampler = class(TSdSamplerBase)
+  private
+    FProcess: THandle;
+    FLoop: TSdSampleLoop;
+    FCodeLo, FCodeHi: array of TDbgAddr;   // the modules' code copied (ModuleAdded), under the lock
+    FCode: array of string;
+    function RefreshModules: TSdModuleRead;
   protected
     function ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
     procedure ModuleAdded(M: TDbgModule); override;
     procedure ModuleRemoving(M: TDbgModule); override;
+    function Elapsed: Double; override;
+    function RoundCount: Integer; override;
   public
     { Process: a handle with PROCESS_QUERY_INFORMATION, PROCESS_VM_READ and SYNCHRONIZE (the caller
       keeps it); SourceDirs: where the sources are looked for }
@@ -104,156 +117,92 @@ type
       IntervalMs: Integer = 1);
     destructor Destroy; override;
     function ReadCode(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
-    procedure Start;
-    { the sampling ends - the program runs on - and the sampler's thread with it }
-    procedure Stop;
-    { the sampler's thread runs: the program runs and Stop was not called }
-    function Sampling: Boolean;
-    { the program ended (the sampling with it) }
-    property ProgramEnded: Boolean read FEnded;
-    { a copy of the profile so far, its header filled (ExeName, Started, Duration, Interval, Rounds) }
-    function TakeProfile: TSdProfile;
-    function SampleCount: Integer;
-    function Seconds: Double;
+    procedure Start; override;
+    procedure Stop; override;
+    function Sampling: Boolean; override;
+    function ProgramEnded: Boolean; override;
+  end;
+
+  { a program sampled by an agent (the 64-bit one for a 64-bit program): its batches taken every 100 ms on a thread of
+    the sampler's own, the program's memory read through the agent for the export names }
+  TSdRemoteSampler = class(TSdSamplerBase)
+  private
+    FTarget: TDbgRemoteTarget;
+    FWorker: TSdWorker;
+    FTids: array of Cardinal;          // the agent's thread ids ...
+    FTidIndex: array of Integer;       // ... and their numbers in the profile
+    FEnded: Boolean;
+    FRounds: Integer;                  // under FDataLock, as FSeconds
+    FReads: Cardinal;                  // the agent's readings of the modules so far
+    FSeconds: Double;
+    procedure Run;
+    function TakeBatch: Boolean;
+    function ThreadIndex(Tid: Cardinal): Integer;
+  protected
+    function ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
+    function Elapsed: Double; override;
+    function RoundCount: Integer; override;
+  public
+    { Target: connected to the agent, which samples the program it started (TDbgRemoteTarget.ProfileStart); the
+      sampler frees it }
+    constructor Create(Target: TDbgRemoteTarget; const ExeName: string; SourceDirs: TStrings);
+    destructor Destroy; override;
+    function ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean; override;
+    procedure Start; override;
+    procedure Stop; override;
+    function Sampling: Boolean; override;
+    function ProgramEnded: Boolean; override;
   end;
 
 implementation
 
 uses
-  TlHelp32, MMSystem, WindowsEx, SdFileNames;
+  SdFileNames, SdRdProto;
 
 type
-  TSampledThread = class
-  public
-    Id: Cardinal;
-    Handle: THandle;
-    TLB: Cardinal;
-    Cycles: Int64;
-    Index: Integer;              // the profile's thread
-    Seen: Boolean;
-  end;
-
-  TSamplerWorker = class(TThread)
+  { the local sampler's rounds }
+  TLocalLoop = class(TSdSampleLoop)
   private
     FOwner: TSdSampler;
   protected
-    procedure Execute; override;
+    function RefreshModules: TSdModuleRead; override;
+    procedure ModulesRead(Read: TSdModuleRead); override;
+    procedure SamplingEnded; override;
+    function ThreadAdded(Id: Cardinal): Integer; override;
+    function WalkStack(const Ctx: TDbgContext; StackTop: TDbgAddr; Max: Integer): TDbgStackFrames; override;
+    procedure AddSample(Thread: Integer; const Addrs: array of TDbgAddr); override;
   end;
 
-  TThreadBasicInformation = record
-    ExitStatus: Longint;
-    TebBaseAddress: Pointer;
-    UniqueProcess, UniqueThread: Cardinal;
-    AffinityMask: Cardinal;
-    Priority, BasePriority: Longint;
-  end;
 
-const
-  CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = $00000002;
+{ ---------------------------------------------------------------- TSdSamplerBase }
 
-var
-  CreateWaitableTimerExW: function(Attributes: Pointer; Name: PWideChar; Flags, Access: Cardinal): THandle; stdcall;
-  NtQueryInformationThread: function(Thread: THandle; InfoClass: Integer; Info: Pointer; Len: Cardinal;
-    RetLen: PCardinal): Longint; stdcall;
-
-{ the thread's information block (its stack's top is there), 0 unknown }
-function ThreadTLB(H: THandle): Cardinal;
-var
-  TBI: TThreadBasicInformation;
-begin
-  Result := 0;
-  if not Assigned(NtQueryInformationThread) then
-    @NtQueryInformationThread := GetProcAddress(GetModuleHandle('ntdll.dll'), 'NtQueryInformationThread');
-  if not Assigned(NtQueryInformationThread) then Exit;
-  FillChar(TBI, SizeOf(TBI), 0);
-  if NtQueryInformationThread(H, 0, @TBI, SizeOf(TBI), nil) = 0 then Result := Cardinal(TBI.TebBaseAddress);
-end;
-
-{ TSamplerWorker }
-
-procedure TSamplerWorker.Execute;
-begin
-  try
-    FOwner.Run;
-  except
-    // the sampling ends; what it gathered stays
-  end;
-end;
-
-{ TSdSampler }
-
-constructor TSdSampler.Create(Process: THandle; ProcessId: Cardinal; const ExeName: string; SourceDirs: TStrings;
-  IntervalMs: Integer);
+constructor TSdSamplerBase.Create(const ExeName: string; SourceDirs: TStrings);
 begin
   inherited Create;
-  FProcess := Process;
-  FPid := ProcessId;
   FExeName := ExeName;
-  if IntervalMs < 1 then IntervalMs := 1;
-  FInterval := IntervalMs;
   if SourceDirs <> nil then FSrcDirs.Assign(SourceDirs);
-  FThreads := TList.Create;
   InitializeCriticalSection(FDataLock);
   FProfile := TSdProfile.Create;
   FProfile.ExeName := ExeName;
   FProfile.Started := Now;
   FAddrs := TInterner.Create(4096);
   FUnknownPlace := -1;
-  FStopEvent := CreateEvent(nil, True, False, nil);
-  QueryPerformanceFrequency(FFreq);
 end;
 
-destructor TSdSampler.Destroy;
-var
-  I: Integer;
+destructor TSdSamplerBase.Destroy;
 begin
-  Stop;
-  for I := 0 to FThreads.Count - 1 do
-  begin
-    CloseHandle(TSampledThread(FThreads[I]).Handle);
-    TObject(FThreads[I]).Free;
-  end;
-  FThreads.Free;
-  CloseHandle(FStopEvent);
   FAddrs.Free;
   FProfile.Free;
   DeleteCriticalSection(FDataLock);
   inherited Destroy;
 end;
 
-procedure TSdSampler.Start;
-var
-  W: TSamplerWorker;
+function TSdSamplerBase.Seconds: Double;
 begin
-  if FWorker <> nil then Exit;
-  QueryPerformanceCounter(FStart);
-  FLast := FStart;
-  W := TSamplerWorker.Create(True);
-  W.FOwner := Self;
-  W.FreeOnTerminate := False;
-  FWorker := W;
-  W.Resume;
+  Result := Elapsed;
 end;
 
-procedure TSdSampler.Stop;
-begin
-  if FWorker = nil then Exit;
-  SetEvent(FStopEvent);
-  FWorker.WaitFor;
-  FreeAndNil(FWorker);
-end;
-
-function TSdSampler.Sampling: Boolean;
-begin
-  Result := (FWorker <> nil) and (WaitForSingleObject(FWorker.Handle, 0) = WAIT_TIMEOUT);
-end;
-
-function TSdSampler.Seconds: Double;
-begin
-  if FFreq = 0 then Result := 0 else Result := (FLast - FStart) / FFreq;
-end;
-
-function TSdSampler.SampleCount: Integer;
+function TSdSamplerBase.SampleCount: Integer;
 begin
   EnterCriticalSection(FDataLock);
   try
@@ -263,12 +212,13 @@ begin
   end;
 end;
 
-function TSdSampler.TakeProfile: TSdProfile;
+function TSdSamplerBase.TakeProfile: TSdProfile;
 begin
   Result := TSdProfile.Create;
   EnterCriticalSection(FDataLock);
   try
     FProfile.Duration := Seconds;
+    FProfile.Rounds := RoundCount;
     if FProfile.Rounds > 0 then FProfile.Interval := 1000 * FProfile.Duration / FProfile.Rounds;
     Result.Assign(FProfile);
   finally
@@ -276,195 +226,52 @@ begin
   end;
 end;
 
-{ memory }
-
-function TSdSampler.ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+function TSdSamplerBase.AddThread(Id: Cardinal): Integer;
 begin
-  Result := ReadProcessBytes(FProcess, Addr, Buf, Size);
+  Result := FProfile.AddThread(Id);
 end;
 
-function TSdSampler.ReadCode(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+procedure TSdSamplerBase.ModulesRead(Read: TSdModuleRead);
+begin
+  case Read of
+    mrAdded: PlaceHeld(False);
+    mrSame: PlaceHeld(True);
+  end;
+end;
+
+procedure TSdSamplerBase.ModuleAdded(M: TDbgModule);
 var
   I: Integer;
-begin
-  Result := False;
-  Lock;
-  try
-    for I := 0 to High(FCodeLo) do
-      if (Addr >= FCodeLo[I]) and (Addr + Cardinal(Size) <= FCodeHi[I]) and (Addr + Cardinal(Size) > Addr) then
-      begin
-        Move(FCode[I][Addr - FCodeLo[I] + 1], Buf, Size);
-        Result := True;
-        Exit;
-      end;
-  finally
-    Unlock;
-  end;
-  Result := ReadMemRaw(Addr, Buf, Size);
-end;
-
-procedure TSdSampler.ModuleAdded(M: TDbgModule);
-var
-  I, N: Integer;
-  Data: string;
 begin
   { the addresses no module held may be this one's }
   for I := 0 to High(FProvisional) do FAddrPlace[FProvisional[I]] := -1;
   FProvisional := nil;
-  for I := 0 to M.ExecCount - 1 do
-  begin
-    SetLength(Data, M.ExecHi[I] - M.ExecLo[I]);
-    if (Data = '') or not ReadMemRaw(M.ExecLo[I], Data[1], Length(Data)) then Continue;
-    N := Length(FCodeLo);
-    SetLength(FCodeLo, N + 1);
-    SetLength(FCodeHi, N + 1);
-    SetLength(FCode, N + 1);
-    FCodeLo[N] := M.ExecLo[I];
-    FCodeHi[N] := M.ExecHi[I];
-    FCode[N] := Data;
-  end;
 end;
 
-procedure TSdSampler.ModuleRemoving(M: TDbgModule);
+procedure TSdSamplerBase.ModuleRemoving(M: TDbgModule);
 var
-  I, K: Integer;
+  I: Integer;
 begin
-  K := 0;
-  for I := 0 to High(FCodeLo) do
-    if (FCodeLo[I] < M.Base) or (FCodeLo[I] >= M.Base + M.Size) then
-    begin
-      FCodeLo[K] := FCodeLo[I];
-      FCodeHi[K] := FCodeHi[I];
-      FCode[K] := FCode[I];
-      Inc(K);
-    end;
-  SetLength(FCodeLo, K);
-  SetLength(FCodeHi, K);
-  SetLength(FCode, K);
   { its addresses are named again: another module may come there }
   for I := 0 to FAddrs.Count - 1 do
     if (FAddrValue[I] >= M.Base) and (FAddrValue[I] - M.Base < M.Size) then FAddrPlace[I] := -1;
 end;
 
-{ the program's threads and modules }
-
-procedure TSdSampler.RefreshThreads;
+procedure TSdSamplerBase.AddListedModule(Base: TDbgAddr; const ListedPath: WideString);
 var
-  Snap: THandle;
-  TE: TThreadEntry32;
-  I: Integer;
-  T: TSampledThread;
-  Found: Boolean;
-begin
-  Snap := CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-  if Snap = INVALID_HANDLE_VALUE then Exit;
-  try
-    for I := 0 to FThreads.Count - 1 do TSampledThread(FThreads[I]).Seen := False;
-    FillChar(TE, SizeOf(TE), 0);
-    TE.dwSize := SizeOf(TE);
-    if Thread32First(Snap, TE) then
-      repeat
-        if TE.th32OwnerProcessID <> FPid then Continue;
-        Found := False;
-        for I := 0 to FThreads.Count - 1 do
-          if TSampledThread(FThreads[I]).Id = TE.th32ThreadID then
-          begin
-            TSampledThread(FThreads[I]).Seen := True;
-            Found := True;
-            Break;
-          end;
-        if Found then Continue;
-        T := TSampledThread.Create;
-        T.Id := TE.th32ThreadID;
-        T.Handle := OpenThread(THREAD_SUSPEND_RESUME or THREAD_GET_CONTEXT or THREAD_QUERY_INFORMATION, False,
-          TE.th32ThreadID);
-        if T.Handle = 0 then
-        begin
-          T.Free;
-          Continue;
-        end;
-        T.TLB := ThreadTLB(T.Handle);
-        T.Seen := True;
-        if not QueryThreadCycleTime(T.Handle, T.Cycles) then T.Cycles := 0;
-        EnterCriticalSection(FDataLock);
-        try
-          T.Index := FProfile.AddThread(T.Id);
-        finally
-          LeaveCriticalSection(FDataLock);
-        end;
-        FThreads.Add(T);
-      until not Thread32Next(Snap, TE);
-  finally
-    CloseHandle(Snap);
-  end;
-  for I := FThreads.Count - 1 downto 0 do
-  begin
-    T := TSampledThread(FThreads[I]);
-    if T.Seen then Continue;
-    CloseHandle(T.Handle);
-    T.Free;
-    FThreads.Delete(I);
-  end;
-end;
-
-function TSdSampler.RefreshModules: TSdModuleRead;
-var
-  Snap: THandle;
-  ME: TModuleEntry32W;
-  Seen: TList;
-  I, Attempt: Integer;
   Path: string;
-  Info: TTD32Info;
-  M: TDbgModule;
 begin
-  Result := mrFailed;
-  { the loader may be changing the list: ERROR_BAD_LENGTH, try again }
-  for Attempt := 1 to 5 do
-  begin
-    Snap := CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, FPid);
-    if (Snap <> INVALID_HANDLE_VALUE) or (GetLastError <> ERROR_BAD_LENGTH) then Break;
-  end;
-  if Snap = INVALID_HANDLE_VALUE then Exit;
-  Seen := TList.Create;
-  try
-    FillChar(ME, SizeOf(ME), 0);
-    ME.dwSize := SizeOf(ME);
-    if Module32FirstW(Snap, ME) then
-    begin
-      Result := mrSame;
-      repeat
-        Seen.Add(ME.modBaseAddr);
-        if ModuleByBase(Cardinal(ME.modBaseAddr)) <> nil then Continue;
-        Path := UsablePath(ME.szExePath);
-        Info := DebugInfoOf(Path, SameText(ExpandFileName(Path), ExpandFileName(FExeName)));
-        AddModule(Cardinal(ME.modBaseAddr), Path, Info, True);
-        Result := mrAdded;
-      until not Module32NextW(Snap, ME);
-    end;
-  finally
-    CloseHandle(Snap);
-    { a list without a module is not of a running program (its start, its end): it removes none }
-    if Seen.Count > 0 then
-      for I := FModules.Count - 1 downto 0 do
-      begin
-        M := TDbgModule(FModules[I]);
-        if Seen.IndexOf(Pointer(M.Base)) < 0 then RemoveModule(M.Base);
-      end;
-    Seen.Free;
-  end;
+  Path := UsablePath(ListedPath);
+  AddModule(Base, Path, DebugInfoOf(Path, SameText(ExpandFileName(Path), ExpandFileName(FExeName))), True);
 end;
 
-{ naming the addresses }
-
-function TSdSampler.UnknownPlace: Integer;
+function TSdSamplerBase.UnknownPlace: Integer;
 begin
   if FUnknownPlace < 0 then FUnknownPlace := FProfile.AddPlace(FProfile.AddRoutine('(unknown)', '', '', 0), '', 0);
   Result := FUnknownPlace;
 end;
 
-{ a sample's stack into the profile (under FDataLock), or held while one of its addresses is outside every
-  module listed }
-procedure TSdSampler.AddStack(Thread: Integer; const Addrs: array of Cardinal);
+procedure TSdSamplerBase.AddStack(Thread: Integer; const Addrs: array of TDbgAddr);
 var
   Places: array of Integer;
   I: Integer;
@@ -489,9 +296,7 @@ begin
   Inc(FHeldCount);
 end;
 
-{ the held stacks placed again after a reading of the modules: those whose addresses are all placed now -
-  every one when Final - go into the profile, the others wait for the next reading }
-procedure TSdSampler.PlaceHeld(Final: Boolean);
+procedure TSdSamplerBase.PlaceHeld(Final: Boolean);
 var
   Places: array of Integer;
   I, K, N: Integer;
@@ -525,7 +330,7 @@ begin
 end;
 
 { Addr's place in the profile (under FDataLock) }
-function TSdSampler.PlaceOfAddr(Addr: Cardinal): Integer;
+function TSdSamplerBase.PlaceOfAddr(Addr: TDbgAddr): Integer;
 var
   Key: string;
   Id, R, Known: Integer;
@@ -533,8 +338,8 @@ var
   Name, RFile: string;
   RLine: Integer;
 begin
-  SetLength(Key, 4);
-  Move(Addr, Key[1], 4);
+  SetLength(Key, SizeOf(Addr));
+  Move(Addr, Key[1], SizeOf(Addr));
   Known := FAddrs.Count;
   Id := FAddrs.Id(Key);
   if Id >= Length(FAddrPlace) then
@@ -551,7 +356,7 @@ begin
   if Result >= 0 then Exit;
   if not PlaceOf(Addr, P) then
   begin
-    FUnknown := True;
+    FUnknownAddr := True;
     Result := UnknownPlace;
     FAddrPlace[Id] := Result;
     SetLength(FProvisional, Length(FProvisional) + 1);
@@ -577,117 +382,330 @@ begin
   FAddrPlace[Id] := Result;
 end;
 
-{ sampling }
+{ ---------------------------------------------------------------- TLocalLoop }
 
-procedure TSdSampler.SampleThread(T: TObject);
+function TLocalLoop.RefreshModules: TSdModuleRead;
+begin
+  Result := FOwner.RefreshModules;
+end;
+
+procedure TLocalLoop.ModulesRead(Read: TSdModuleRead);
+begin
+  FOwner.ModulesRead(Read);
+end;
+
+procedure TLocalLoop.SamplingEnded;
+begin
+  FOwner.PlaceHeld(True);
+end;
+
+function TLocalLoop.ThreadAdded(Id: Cardinal): Integer;
+begin
+  EnterCriticalSection(FOwner.FDataLock);
+  try
+    Result := FOwner.AddThread(Id);
+  finally
+    LeaveCriticalSection(FOwner.FDataLock);
+  end;
+end;
+
+function TLocalLoop.WalkStack(const Ctx: TDbgContext; StackTop: TDbgAddr; Max: Integer): TDbgStackFrames;
+begin
+  Result := FramesOf(FOwner.WalkFrames(Cardinal(StackTop), Cardinal(Ctx.Ip), Cardinal(Ctx.Fp), Cardinal(Ctx.Sp), Max));
+end;
+
+procedure TLocalLoop.AddSample(Thread: Integer; const Addrs: array of TDbgAddr);
+begin
+  EnterCriticalSection(FOwner.FDataLock);
+  try
+    FOwner.AddStack(Thread, Addrs);
+    if FOwner.FUnknownAddr then
+    begin
+      FOwner.FUnknownAddr := False;
+      FUnknown := True;
+    end;
+  finally
+    LeaveCriticalSection(FOwner.FDataLock);
+  end;
+end;
+
+{ ---------------------------------------------------------------- TSdSampler }
+
+constructor TSdSampler.Create(Process: THandle; ProcessId: Cardinal; const ExeName: string; SourceDirs: TStrings;
+  IntervalMs: Integer);
+begin
+  inherited Create(ExeName, SourceDirs);
+  FProcess := Process;
+  FLoop := TLocalLoop.Create(Process, ProcessId, IntervalMs);
+  TLocalLoop(FLoop).FOwner := Self;
+end;
+
+destructor TSdSampler.Destroy;
+begin
+  FLoop.Free;
+  inherited Destroy;
+end;
+
+procedure TSdSampler.Start;
+begin
+  FLoop.Start;
+end;
+
+procedure TSdSampler.Stop;
+begin
+  FLoop.Stop;
+end;
+
+function TSdSampler.Sampling: Boolean;
+begin
+  Result := FLoop.Sampling;
+end;
+
+function TSdSampler.ProgramEnded: Boolean;
+begin
+  Result := FLoop.ProgramEnded;
+end;
+
+function TSdSampler.Elapsed: Double;
+begin
+  Result := FLoop.Seconds;
+end;
+
+function TSdSampler.RoundCount: Integer;
+begin
+  Result := FLoop.Rounds;
+end;
+
+function TSdSampler.ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+begin
+  Result := ReadProcessBytes(FProcess, Addr, Buf, Size);
+end;
+
+function TSdSampler.ReadCode(Addr: Cardinal; var Buf; Size: Integer): Boolean;
 var
-  Th: TSampledThread;
-  Cycles: Int64;
-  Busy: Boolean;
-  Ctx: TContext;
-  Fx: TFrameExArray;
-  Addrs: array of Cardinal;
   I: Integer;
 begin
-  Th := TSampledThread(T);
-  { a thread that did not run since the round before: waiting, not counted. The count of every round: a waiting
-    thread's wakes would add up over the rounds to look busy }
-  if QueryThreadCycleTime(Th.Handle, Cycles) then
-  begin
-    Busy := Cycles - Th.Cycles >= ActiveCycles;
-    Th.Cycles := Cycles;
-    if not Busy then Exit;
-  end;
-  if SuspendThread(Th.Handle) = $FFFFFFFF then Exit;
+  Result := False;
+  Lock;
   try
-    FillChar(Ctx, SizeOf(Ctx), 0);
-    Ctx.ContextFlags := CONTEXT_CONTROL or CONTEXT_INTEGER;
-    if not GetThreadContext(Th.Handle, Ctx) then Exit;
-    Fx := WalkFrames(Th.TLB, Ctx.Eip, Ctx.Ebp, Ctx.Esp, ProfileMaxDepth);
+    for I := 0 to High(FCodeLo) do
+      if (Addr >= FCodeLo[I]) and (Addr + Cardinal(Size) <= FCodeHi[I]) and (Addr + Cardinal(Size) > Addr) then
+      begin
+        Move(FCode[I][Addr - FCodeLo[I] + 1], Buf, Size);
+        Result := True;
+        Exit;
+      end;
   finally
-    ResumeThread(Th.Handle);
+    Unlock;
   end;
-  if Length(Fx) = 0 then Exit;
-  SetLength(Addrs, Length(Fx));
-  for I := 0 to High(Fx) do
+  Result := ReadMemRaw(Addr, Buf, Size);
+end;
+
+procedure TSdSampler.ModuleAdded(M: TDbgModule);
+var
+  I, N: Integer;
+  Data: string;
+begin
+  inherited ModuleAdded(M);
+  for I := 0 to M.ExecCount - 1 do
   begin
-    { a caller's frame at its call, not at the instruction after it (the line of the call) }
-    Addrs[I] := Fx[I].Addr;
-    if I > 0 then Dec(Addrs[I]);
+    SetLength(Data, M.ExecHi[I] - M.ExecLo[I]);
+    if (Data = '') or not ReadMemRaw(Cardinal(M.ExecLo[I]), Data[1], Length(Data)) then Continue;
+    N := Length(FCodeLo);
+    SetLength(FCodeLo, N + 1);
+    SetLength(FCodeHi, N + 1);
+    SetLength(FCode, N + 1);
+    FCodeLo[N] := M.ExecLo[I];
+    FCodeHi[N] := M.ExecHi[I];
+    FCode[N] := Data;
   end;
+end;
+
+procedure TSdSampler.ModuleRemoving(M: TDbgModule);
+var
+  I, K: Integer;
+begin
+  K := 0;
+  for I := 0 to High(FCodeLo) do
+    if (FCodeLo[I] < M.Base) or (FCodeLo[I] >= M.Base + M.Size) then
+    begin
+      FCodeLo[K] := FCodeLo[I];
+      FCodeHi[K] := FCodeHi[I];
+      FCode[K] := FCode[I];
+      Inc(K);
+    end;
+  SetLength(FCodeLo, K);
+  SetLength(FCodeHi, K);
+  SetLength(FCode, K);
+  inherited ModuleRemoving(M);
+end;
+
+function TSdSampler.RefreshModules: TSdModuleRead;
+var
+  List: TSdModuleEntries;
+  I: Integer;
+  M: TDbgModule;
+begin
+  Result := mrFailed;
+  if not SnapModules(FLoop.ProcessId, List) then Exit;
+  Result := mrSame;
+  for I := 0 to High(List) do
+  begin
+    if ModuleByBase(List[I].Base) <> nil then Continue;
+    AddListedModule(List[I].Base, List[I].Path);
+    Result := mrAdded;
+  end;
+  { a list without a module is not of a running program (its start, its end): it removes none }
+  if Length(List) > 0 then
+    for I := FModules.Count - 1 downto 0 do
+    begin
+      M := TDbgModule(FModules[I]);
+      if not ModuleListed(List, M.Base) then RemoveModule(M.Base);
+    end;
+end;
+
+{ ---------------------------------------------------------------- TSdRemoteSampler }
+
+constructor TSdRemoteSampler.Create(Target: TDbgRemoteTarget; const ExeName: string; SourceDirs: TStrings);
+begin
+  inherited Create(ExeName, SourceDirs);
+  FTarget := Target;
+  FWorker := TSdWorker.Create(Run);
+end;
+
+destructor TSdRemoteSampler.Destroy;
+begin
+  FWorker.Free;
+  { the agent's session ends with the connection: its sampler goes, the program runs on }
+  FTarget.Free;
+  inherited Destroy;
+end;
+
+procedure TSdRemoteSampler.Start;
+begin
+  FWorker.Start;
+end;
+
+procedure TSdRemoteSampler.Stop;
+begin
+  FWorker.Stop;
+end;
+
+function TSdRemoteSampler.Sampling: Boolean;
+begin
+  Result := FWorker.Running;
+end;
+
+function TSdRemoteSampler.ProgramEnded: Boolean;
+begin
+  Result := FEnded;
+end;
+
+function TSdRemoteSampler.Elapsed: Double;
+begin
   EnterCriticalSection(FDataLock);
   try
-    AddStack(Th.Index, Addrs);
+    Result := FSeconds;
   finally
     LeaveCriticalSection(FDataLock);
   end;
 end;
 
-procedure TSdSampler.Run;
-var
-  I: Integer;
-  NextRefresh: Cardinal;
-  Read: TSdModuleRead;
-  Handles: array[0..2] of THandle;
-  W, Wait, Count: Cardinal;
-  Timer: THandle;
-  Due: Int64;
+function TSdRemoteSampler.RoundCount: Integer;
 begin
-  if not Assigned(CreateWaitableTimerExW) then
-    @CreateWaitableTimerExW := GetProcAddress(GetModuleHandle(kernel32), 'CreateWaitableTimerExW');
-  Timer := 0;
-  if Assigned(CreateWaitableTimerExW) then
-    Timer := CreateWaitableTimerExW(nil, nil, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-  if Timer = 0 then timeBeginPeriod(1);
+  EnterCriticalSection(FDataLock);
   try
-    FListed := RefreshModules <> mrFailed;
-    RefreshThreads;
-    FRefreshed := GetTickCount;
-    NextRefresh := FRefreshed + 200;
-    Handles[0] := FStopEvent;
-    Handles[1] := FProcess;
-    Handles[2] := Timer;
-    if Timer <> 0 then Count := 3 else Count := 2;
-    repeat
-      for I := 0 to FThreads.Count - 1 do SampleThread(FThreads[I]);
-      EnterCriticalSection(FDataLock);
-      try
-        FProfile.Rounds := FProfile.Rounds + 1;
-        QueryPerformanceCounter(FLast);
-      finally
-        LeaveCriticalSection(FDataLock);
-      end;
-      if not FListed then
-      begin
-        { a program just started: its modules as soon as Windows lists them }
-        Read := RefreshModules;
-        FListed := Read <> mrFailed;
-        if FListed then PlaceHeld(Read = mrSame);
-      end
-      else if (FUnknown and (GetTickCount - FRefreshed >= 50)) or (Integer(GetTickCount - NextRefresh) >= 0) then
-      begin
-        FUnknown := False;
-        case RefreshModules of
-          mrAdded: PlaceHeld(False);
-          mrSame: PlaceHeld(True);
-        end;
-        RefreshThreads;
-        FRefreshed := GetTickCount;
-        NextRefresh := FRefreshed + 200;
-      end;
-      Wait := FInterval;
-      if Timer <> 0 then
-      begin
-        Due := -10000 * Int64(FInterval);      // relative, in 100 ns
-        if SetWaitableTimer(Timer, Due, 0, nil, nil, False) then Wait := INFINITE;
-      end;
-      W := WaitForMultipleObjects(Count, @Handles, False, Wait);
-      if W = WAIT_OBJECT_0 + 1 then FEnded := True;
-    until (W <> WAIT_TIMEOUT) and (W <> WAIT_OBJECT_0 + 2);
-    PlaceHeld(True);
+    Result := FRounds;
   finally
-    if Timer <> 0 then CloseHandle(Timer) else timeEndPeriod(1);
+    LeaveCriticalSection(FDataLock);
   end;
+end;
+
+function TSdRemoteSampler.ReadMemRaw(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+begin
+  Result := ReadMemAt(Addr, Buf, Size);
+end;
+
+function TSdRemoteSampler.ReadMemAt(Addr: TDbgAddr; var Buf; Size: Integer): Boolean;
+begin
+  Result := FTarget.ProfileRead(Addr, Buf, Size);
+end;
+
+function TSdRemoteSampler.ThreadIndex(Tid: Cardinal): Integer;
+var
+  I, N: Integer;
+begin
+  for I := 0 to High(FTids) do
+    if FTids[I] = Tid then
+    begin
+      Result := FTidIndex[I];
+      Exit;
+    end;
+  N := Length(FTids);
+  SetLength(FTids, N + 1);
+  SetLength(FTidIndex, N + 1);
+  FTids[N] := Tid;
+  EnterCriticalSection(FDataLock);
+  try
+    FTidIndex[N] := AddThread(Tid);
+  finally
+    LeaveCriticalSection(FDataLock);
+  end;
+  Result := FTidIndex[N];
+end;
+
+{ a batch of the agent's: its modules first (the stacks are named by them), then the threads and stacks; False when the
+  agent could not be asked }
+function TSdRemoteSampler.TakeBatch: Boolean;
+var
+  B: TDbgProfileBatch;
+  I: Integer;
+  Read: TSdModuleRead;
+begin
+  Result := FTarget.ProfileTake(B);
+  if not Result then Exit;
+  Read := mrSame;
+  for I := 0 to High(B.Gone) do RemoveModule(B.Gone[I]);
+  { the stacks are named by the modules of the same batch: they come before them }
+  for I := 0 to High(B.Modules) do
+    if ModuleByBase(B.Modules[I].Base) = nil then
+    begin
+      AddListedModule(B.Modules[I].Base, B.Modules[I].Path);
+      Read := mrAdded;
+    end;
+  for I := 0 to High(B.Threads) do ThreadIndex(B.Threads[I]);
+  EnterCriticalSection(FDataLock);
+  try
+    for I := 0 to High(B.Stacks) do AddStack(ThreadIndex(B.Stacks[I].Tid), B.Stacks[I].Addrs);
+    FRounds := B.Rounds;
+    FSeconds := B.Seconds;
+  finally
+    LeaveCriticalSection(FDataLock);
+  end;
+  { the agent read the modules again since the batch before: the held stacks are named by what came - by none, those
+    outside every module are '(unknown)' }
+  if B.Reads <> FReads then
+  begin
+    FReads := B.Reads;
+    ModulesRead(Read);
+  end;
+  if B.Ended then FEnded := True;
+end;
+
+procedure TSdRemoteSampler.Run;
+var
+  Ok: Boolean;
+begin
+  repeat
+    Ok := TakeBatch;
+  until not Ok or FEnded or (WaitForSingleObject(FWorker.StopEvent, 100) = WAIT_OBJECT_0);
+  { the sampling ends there too - the program runs on -; what came meanwhile }
+  if Ok and not FEnded then
+  begin
+    FTarget.ProfileStop;
+    TakeBatch;
+  end;
+  PlaceHeld(True);
 end;
 
 end.

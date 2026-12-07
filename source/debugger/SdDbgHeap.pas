@@ -27,7 +27,7 @@ unit SdDbgHeap;
 interface
 
 uses
-  SysUtils, Classes, SdDbgModules, SdDbgLeaks;
+  SysUtils, Classes, SdDbgTarget, SdDbgModules, SdDbgLeaks;
 
 const
   HeapSnapshotExt = '.d6heap';
@@ -45,7 +45,7 @@ type
     Name: string;            // a type: the class, 'AnsiString', 'Other memory (...)'; a place, a frame: the routine
     Count, Bytes: Int64;     // the live blocks and their bytes (a frame: none)
     BaseCount, BaseBytes: Int64;   // ... in the snapshot compared with (CompareWith)
-    Address: Cardinal;       // a frame's return address
+    Address: TDbgAddr;       // a frame's return address
     FileName: string;        // a frame's source file ('' none)
     Line: Integer;           // a frame's line (0 none)
     Tag: Integer;            // the view's (opened rows)
@@ -66,7 +66,7 @@ type
   end;
 
   { the name of the class of the object Obj, whose class is ClassRef ('' unknown) }
-  THeapClassNameFunc = function(ClassRef, Obj: Cardinal): string of object;
+  THeapClassNameFunc = function(ClassRef, Obj: TDbgAddr): string of object;
 
   TDbgHeapSnapshot = class
   private
@@ -111,7 +111,8 @@ const
   Signature = $53483744;               // 'D7HS'
   FileHeader = 'D6 Studio Heap Snapshot 1';
   HeaderSize = 20;
-  RecordBase = 16;                     // a record's address, size, class and kind before its stack
+  RecordBase = 16;                     // a record's address, size, class and kind before its stack (version 1)
+  RecordBase64 = 24;                   // ... version 2's: 64-bit addresses
   StringName = 'AnsiString';
   { other memory grouped by size: the upper bounds, the last one open }
   SizeBounds: array[0..7] of Int64 = (16, 64, 256, 1024, 4096, 65536, 1048576, 0);
@@ -179,7 +180,7 @@ begin
   Result := nil;
   if Kind = hnFrame then
   begin
-    if (Line > 0) and (FileName <> '') then Result := Self;
+    if (Line > 0) and (FileName <> '') and not IsMemoryManagerFrame(Name) then Result := Self;
     Exit;
   end;
   for I := 0 to ChildCount - 1 do
@@ -282,22 +283,62 @@ type
   PCardinals = ^TCardinals;
   TCardinals = array[0..MaxInt div 8] of Cardinal;
 var
-  H, R: PCardinals;
-  N, RecSize, Depth, I, K: Integer;
+  H: PCardinals;
+  R: PChar;
+  N, RecSize, Depth, I, K, PtrSize, Base: Integer;
+  OfsSize, OfsClass, OfsKind: Integer;
   Name, StackKey: string;
   Types, Places, Classes, Frames: TTextMap;
   Obj: TObject;
   T, P, F: TDbgHeapNode;
   Fr: TDbgFrame;
   Size: Int64;
+  Cls: TDbgAddr;
+
+  { the value of PtrSize bytes at Ofs of the record }
+  function Ptr(Ofs: Integer): TDbgAddr;
+  begin
+    Result := 0;
+    Move(R[Ofs], Result, PtrSize);
+  end;
+
+  function Card(Ofs: Integer): Cardinal;
+  begin
+    Move(R[Ofs], Result, 4);
+  end;
+
+  { the stack's return address K }
+  function Frame(K: Integer): TDbgAddr;
+  begin
+    Result := Ptr(Base + K * PtrSize);
+  end;
+
 begin
   if Length(Buf) < HeaderSize then raise Exception.Create('The heap snapshot is empty.');
   H := Pointer(Buf);
-  if (H[0] <> Signature) or (H[1] <> 1) then raise Exception.Create('The program wrote no heap snapshot D6 Studio reads.');
+  { version 1: 32-bit addresses (Delphi 7's memory managers); 2: 64-bit (the FastMM4 unit in a Win64 program) }
+  if (H[0] <> Signature) or ((H[1] <> 1) and (H[1] <> 2)) then
+    raise Exception.Create('The program wrote no heap snapshot D6 Studio reads.');
+  if H[1] = 2 then
+  begin
+    PtrSize := 8;
+    Base := RecordBase64;
+    OfsSize := 8;
+    OfsClass := 12;
+    OfsKind := 20;
+  end
+  else
+  begin
+    PtrSize := 4;
+    Base := RecordBase;
+    OfsSize := 4;
+    OfsClass := 8;
+    OfsKind := 12;
+  end;
   RecSize := H[2];
   Depth := H[3];
   N := H[4];
-  if (RecSize < RecordBase + Depth * 4) or (HeaderSize + Int64(N) * RecSize > Length(Buf)) then
+  if (RecSize < Base + Depth * PtrSize) or (HeaderSize + Int64(N) * RecSize > Length(Buf)) then
     raise Exception.Create('The heap snapshot is cut short.');
   Result := TDbgHeapSnapshot.Create;
   Types := TTextMap.Create(256);
@@ -309,19 +350,20 @@ begin
     Result.Taken := Now;
     for I := 0 to N - 1 do
     begin
-      R := Pointer(Integer(Buf) + HeaderSize + I * RecSize);
-      Size := R[1];
-      case R[3] of
+      R := PChar(Buf) + HeaderSize + I * RecSize;
+      Size := Card(OfsSize);
+      case Card(OfsKind) of
         1:
           begin
             { a class named once: the first object of it }
-            if Classes.Find(IntToHex(R[2], 8), Obj) then Name := TDbgHeapNode(Obj).Name
+            Cls := Ptr(OfsClass);
+            if Classes.Find(IntToHex(Cls, 8), Obj) then Name := TDbgHeapNode(Obj).Name
             else
             begin
               Name := '';
-              if Assigned(ClassName) then Name := ClassName(R[2], R[0]);
-              if Name = '' then Name := Format('Object of class $%.8x', [R[2]]);
-              Classes.Add(IntToHex(R[2], 8), RowOf(Result.Types, Types, hnType, Name));
+              if Assigned(ClassName) then Name := ClassName(Cls, Ptr(0));
+              if Name = '' then Name := Format('Object of class $%.8x', [Cls]);
+              Classes.Add(IntToHex(Cls, 8), RowOf(Result.Types, Types, hnType, Name));
             end;
           end;
         2: Name := StringName;
@@ -337,16 +379,16 @@ begin
       { the place: the stack's return addresses, the empty ones (the end of a short stack) left out }
       StackKey := '';
       for K := 0 to Depth - 1 do
-        if R[4 + K] <> 0 then StackKey := StackKey + IntToHex(R[4 + K], 8);
+        if Frame(K) <> 0 then StackKey := StackKey + IntToHex(Frame(K), 8);
       if not Places.Find(StackKey, Obj) then
       begin
         P := TDbgHeapNode.Create(Result.Places, hnPlace, '');
         Places.Add(StackKey, P);
         for K := 0 to Depth - 1 do
         begin
-          if R[4 + K] = 0 then Continue;
+          if Frame(K) = 0 then Continue;
           F := TDbgHeapNode.Create(P, hnFrame, '');
-          F.Address := R[4 + K];
+          F.Address := Frame(K);
           { a return address: the call before it is the line }
           if Assigned(Resolve) and Resolve(F.Address - 1, Fr) then
           begin
@@ -357,8 +399,13 @@ begin
           if F.Name = '' then F.Name := Format('$%.8x', [F.Address]);
         end;
         if P.SourceFrame <> nil then P.Name := P.SourceFrame.Name
-        else if P.ChildCount > 0 then P.Name := P[0].Name
-        else P.Name := '(no stack)';
+        else
+        begin
+          { the first frame past the memory manager's own (FastMM4's, a Win64 build's) }
+          K := 0;
+          while (K < P.ChildCount - 1) and IsMemoryManagerFrame(P[K].Name) do Inc(K);
+          if P.ChildCount > 0 then P.Name := P[K].Name else P.Name := '(no stack)';
+        end;
         Obj := P;
       end;
       P := TDbgHeapNode(Obj);
@@ -580,7 +627,7 @@ begin
         { a frame of the place before: (nothing,) address, line, file, routine }
         if (Row = nil) or (Cells.Count < 5) then Continue;
         F := TDbgHeapNode.Create(Row, hnFrame, Cells[4]);
-        F.Address := StrToIntDef('$' + Cells[1], 0);
+        F.Address := StrToInt64Def('$' + Cells[1], 0);
         F.Line := StrToIntDef(Cells[2], 0);
         F.FileName := Cells[3];
       end

@@ -69,7 +69,7 @@ To run the tests after each save, check **Run tests after a save** under Compili
 
 Note: The test host runs the tests your units register in their initialization sections, as DUnit's projects do; the main block of the project source is the host's, so tests registered there are not run.
 
-Note: The tests run in a Win32 program: a test project must be a program, not a package or library, and Win64 test projects cannot run.
+Note: A test project must be a program, not a package or library. A Win64 test project's tests run in a 64-bit test host built by dcc64 against RAD Studio's DUnit - add `$(BDS)\source\DUnit\src` to its search path or to the Win64 library path. Debug Tests and Run Tests with Coverage run it under D6RemoteDebugger64.exe, the 64-bit debugger, which D6 Studio starts and ends itself.
 
 Note: D6 Studio does not install DUnit: it uses the DUnit you have. DUnit's units (TestFramework, GUITestRunner ...) must be on the library path - D6 Studio shares Delphi 7's - or on the test project's search path. DUnit is at [[url:https://sourceforge.net/projects/dunit/|sourceforge.net/projects/dunit]]; add the folder of its units on the Library page of the Environment Options dialog box.
 

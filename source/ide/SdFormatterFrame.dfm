@@ -2,7 +2,7 @@ object FormatterFrame: TFormatterFrame
   Left = 0
   Top = 0
   Width = 638
-  Height = 414
+  Height = 464
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -12,12 +12,12 @@ object FormatterFrame: TFormatterFrame
   TabOrder = 0
   DesignSize = (
     638
-    414)
+    464)
   object PageControl: TPageControl
     Left = 0
     Top = 0
     Width = 638
-    Height = 379
+    Height = 429
     ActivePage = tsIndentation
     Anchors = [akLeft, akTop, akRight, akBottom]
     TabOrder = 0
@@ -1431,7 +1431,7 @@ object FormatterFrame: TFormatterFrame
   end
   object Footer: TPanel
     Left = 0
-    Top = 379
+    Top = 429
     Width = 638
     Height = 35
     Anchors = [akLeft, akRight, akBottom]

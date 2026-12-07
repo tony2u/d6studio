@@ -361,7 +361,7 @@ Press Alt+Enter, click the light bulb in the gutter, or use the Quick Fix submen
 | Ignore 'word' | The word is not marked until D6 Studio closes. |
 | Remove the repeated 'word' | For a word written twice in a row: the second one goes. |
 
-In the Object Inspector, the same fixes are on the Spelling submenu of its context menu while the selected value has a misspelled word.
+In the Object Inspector, right-click a value: the same fixes are on the Spelling submenu of its context menu while the value has a misspelled word.
 
 To check a whole project, choose [[check_spelling]].
 
@@ -1159,12 +1159,12 @@ Smart indent and Block completion work in Pascal files with **Auto indent mode**
 
 @topic ed_patterns
 @title Your Inspections
-@where Tools|Editor Options
-@keywords Your Inspections page, Editor Options; code inspections, your own; patterns, as inspections; quick fixes, of patterns
+@where Tools|Editor Options|Inspections
+@keywords Your Inspections tab, Editor Options; code inspections, your own; patterns, as inspections; quick fixes, of patterns
 @see structural_search; code_inspections; ed_inspections
-@f1 TEditorOptionsFrame.tsPatterns
+@f1 TEditorOptionsFrame.tsInspPatterns
 
-Use the Your Inspections page of Editor Options to make your saved patterns of [[structural_search|Structural Search]] code inspections. A checked pattern gets a warning at each match, as the [[code_inspections]] do: an amber wavy underline with the pattern's message and its name, and a [Warning] row in the Error List. When the pattern has a replacement, Alt+Enter offers it as the quick fix.
+Use the Your Inspections tab of Editor Options' Inspections page to make your saved patterns of [[structural_search|Structural Search]] code inspections. A checked pattern gets a warning at each match, as the [[code_inspections]] do: an amber wavy underline with the pattern's message and its name, and a [Warning] row in the Error List. When the pattern has a replacement, Alt+Enter offers it as the quick fix.
 
 | Option | Description |
 |---|---|
@@ -1199,13 +1199,13 @@ The page is unavailable when Windows has no spell checker: it needs Windows 8 or
 @where Tools|Editor Options
 @keywords Inspections page, Editor Options; code inspections, turning off; warnings, options
 @see editor_options; code_inspections; quick_fixes
-@f1 TEditorOptionsFrame.tsInspections
+@f1 TEditorOptionsFrame.tsInspections; TEditorOptionsFrame.tsInspGeneral
 
-Use the Inspections page of Editor Options to choose the warnings of [[code_inspections]]: code that compiles but is likely wrong or unclear.
+Use the Inspections page of Editor Options to choose the warnings of [[code_inspections]]: code that compiles but is likely wrong or unclear. Its tabs: *General*, the checks below; *Win64*, the checks of code for 64-bit programs ([[ed_win64_inspections]]); *Your Inspections*, your structural patterns as inspections ([[ed_patterns]]).
 
 | Option | Description |
 |---|---|
-| Code inspections | Turns every inspection on or off. |
+| Code inspections | Turns every inspection on or off, those of the three tabs. |
 
 # Likely bugs
 
@@ -1235,6 +1235,24 @@ Use the Inspections page of Editor Options to choose the warnings of [[code_insp
 | A with statement | Warns of every `with` statement. |
 
 The warnings are underlined in the theme's Warnings colour (Color page, Highlighting) and listed in the Error List; Alt+Enter offers a quick fix where there is one.
+
+@topic ed_win64_inspections
+@title Win64 Inspections
+@where Tools|Editor Options|Inspections
+@keywords Win64 Inspections, Editor Options; Win64, inspections; 64-bit programs, warnings; Unicode, warnings; pointer casts; SetWindowLongPtr
+@see editor_options; ed_inspections; code_inspections; target_platform
+@f1 TEditorOptionsFrame.tsInspWin64
+
+Use the Win64 tab of Editor Options' Inspections page to choose the warnings of code that RAD Studio's dcc64 compiles but that runs wrong in a 64-bit program, or that it refuses. They are looked for while the active project's [[target_platform]] is Win64, and only in the code a Win64 build compiles: a part under `{$IFDEF WIN32}` or `{$IFNDEF CPUX64}` is left alone. *Code inspections* above the tabs turns them off with the others.
+
+| Check box | When checked |
+|---|---|
+| A pointer, object or PChar cast to Integer, Cardinal or DWORD, and back | Warns of `Integer(Obj)`, `Cardinal(P)`, `Integer(PChar(S))`, which cut a 64-bit pointer to 32 bits, and of `Pointer(I)` or `TObject(I)` of a 32-bit integer. Not of an integer kept in a list's item, a node's `Data` or a component's `Tag` and read back. The quick fix casts to `INT_PTR` or `UINT_PTR`, which Delphi 7's modernized Windows unit and RAD Studio's both have. |
+| SetWindowLong / GetWindowLong with GWL_WNDPROC, GWL_USERDATA, DWL_* ... (not *Ptr) | Warns of the 32-bit window and class functions with an index that reads or writes a pointer. The quick fix calls `SetWindowLongPtr` with `GWLP_WNDPROC` and so on, and adds `WindowsEx` to the uses clause when needed. |
+| Assembler: an asm block inside a Pascal routine, an x86 assembler routine | Warns of an `asm` block inside a routine, which dcc64 refuses, and of a routine written in x86 assembler. A routine that names the 64-bit registers is taken as x64 code. |
+| Bytes of a string counted by Length; SizeOf(Char) taken as 1 | Warns of `Move`, `FillChar`, `BlockRead`, a stream's `Read` and `Write` sized by `Length(S)` of a `string`, which has two bytes a character in a 64-bit program, and of `SizeOf(Char) = 1`. The quick fix multiplies by `SizeOf(Char)`, right with both compilers. An `AnsiString` stays bytes and is not warned of. |
+| Extended in a record (10 bytes in Delphi 7, 8 for Win64); Set8087CW | Warns of an `Extended` field, which changes the record's layout, and of `Set8087CW` and `Get8087CW`, which do nothing in a 64-bit program. |
+| A routine or value of the modernized RTL/VCL that RAD Studio does not have | Warns of a name such as `ScaleForDpi`, `GetControlDpi` or `PerMonitorDpiScaling`, which a Win64 build does not find, and names what RAD Studio has in its place. |
 
 @topic code_templates_dialog
 @title Code Templates dialog box

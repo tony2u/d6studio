@@ -38,7 +38,8 @@ type
     RepeatCount, Digits: Integer;
     Enabled, AllowCalls: Boolean;
     UseVisualizer: Boolean;                  // shown with the visualizers of Debugger Options
-    Address, Size: Cardinal;
+    Address: Int64;
+    Size: Cardinal;
     constructor Create;
     procedure Assign(Src: TWatchItem);       // the settings (not Address and Size)
     { the watch as a value of the desktop's [Watches]: Delphi 7's
