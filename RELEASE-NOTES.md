@@ -11,6 +11,14 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.0.3] - 2026-12-08
+
+### Fixed
+
+- **Chinese, Japanese and Korean folders**: the modernized `SysUtils` keeps `LeadBytes` empty in UTF-8
+  mode, so `ExtractFileName`, `ExtractFilePath` and every walker of `ByteType` no longer split a CJK path
+  at the wrong byte. Saving a project into such a folder saves it there, and opening one from it works.
+  (1.9.0.2's change covered only the project's name.)
 ## [1.9.0.2] - 2026-12-08
 
 ### Fixed
@@ -1670,4 +1678,5 @@ The first release.
 [1.0.1.1]: https://github.com/tony2u/d6studio/compare/v1.0.1.0...v1.0.1.1
 [1.0.1.0]: https://github.com/tony2u/d6studio/compare/v1.0.0.0...v1.0.1.0
 [1.0.0.0]: https://github.com/tony2u/d6studio/releases/tag/v1.0.0.0
+
 
