@@ -231,7 +231,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 type
   TW11ControlAccess = class(TW11Control);

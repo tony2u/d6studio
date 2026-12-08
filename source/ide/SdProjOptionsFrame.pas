@@ -111,6 +111,7 @@ type
     cbRemoteDebug: TCheckBox;
     chkModernHeader: TCheckBox;
     chkExceptReports: TCheckBox;
+    chkEncRoom: TCheckBox;
     lkGroupBox7: TGroupBox;
     rbGenerateBPUs: TRadioButton;
     rbGenerateCObjs: TRadioButton;
@@ -266,7 +267,7 @@ type
     procedure VersionChange(Sender: TObject);
   private
     FProject: TSdProject;
-    FIcon: TMemoryStream;             // a new icon (Load Icon), written on OK
+    FIcon: TMemoryStream;             // a new icon (Load Icon), the project's on OK (TSdProject.IconChanged)
     FUpdating: Boolean;
     FTitle: string;
     FVersionNums: string;             // the version numbers FileVersion last followed
@@ -290,8 +291,9 @@ type
     procedure LoadOptions(Project: TSdProject; const DprSource: string);
     procedure SaveOptions(var DprSource: string);
     { Sheet is one of Project's pages: the default options (Project.IsDefaults, Project | Options without a
-      project) have Delphi 7's - Compiler, Compiler Messages, Linker, Directories/Conditionals, Packages -, not
-      the pages of a program (Forms, Application, Build Events, Version Info) }
+      project) have Application, Compiler, Compiler Messages, Linker, Directories/Conditionals and Packages, not
+      the pages that hold only a program's own (Forms, Build Events, Version Info); Application's title, help file
+      and icon, which are the project source's and the .res's, are greyed there }
     function PageShown(Sheet: TTabSheet; Project: TSdProject): Boolean;
     { the dialog's caption: Project Options for <program> (with ' - <name> configuration' when the project
       has build configurations of its own), Default Project Options }
@@ -306,7 +308,7 @@ implementation
 
 uses
   {$WARN UNIT_PLATFORM OFF} FileCtrl, {$WARN UNIT_PLATFORM ON}
-  Graphics, SdUI, SdFormSrc, SdSettings, SdFileNames, SdDesignHost, SdDelphiDir, SdDialogs, SdEnvOptions,
+  Graphics, SdUI, SdFormSrc, SdSettings, SdDiag, SdFileNames, SdDesignHost, SdDelphiDir, SdDialogs, SdEnvOptions,
   SdFormDesigner, SdBuildConfigs;
 
 {$R *.dfm}
@@ -320,7 +322,7 @@ const
     ('cbAssignConst', 'J'), ('cbDebugInfo', 'D'), ('cbLocalSymbols', 'L'), ('cbAssertions', 'C'));
   { the other check boxes that are an option each (checked: not 0); the D6 Studio section's in the
     order they are first written into a .dof }
-  CheckBoxes: array[0..16] of TOptionCheck = (
+  CheckBoxes: array[0..17] of TOptionCheck = (
     (Name: 'cbDebugDCU'; Section: ThemeSection; Key: 'DebugDCUs'; Default: 0),
     (Name: 'cbReportLeaks'; Section: ThemeSection; Key: ReportLeaksKey; Default: 1),
     (Name: 'cbShowHints'; Section: 'Compiler'; Key: 'ShowHints'; Default: 1),
@@ -337,7 +339,8 @@ const
     (Name: 'PrivateBuild'; Section: 'Version Info'; Key: 'Private'; Default: 0),
     (Name: 'DLL'; Section: 'Version Info'; Key: 'DLL'; Default: 0),
     (Name: 'RuntimePackages'; Section: 'Directories'; Key: 'UsePackages'; Default: 0),
-    (Name: 'chkExceptReports'; Section: ThemeSection; Key: ExceptReportsKey; Default: 0));
+    (Name: 'chkExceptReports'; Section: ThemeSection; Key: ExceptReportsKey; Default: 0),
+    (Name: 'chkEncRoom'; Section: ThemeSection; Key: EncRoomKey; Default: 1));
   { the folders and lists of Directories/Conditionals: combo box, .dof section and key, history list }
   DirCombos: array[0..7] of TOptionCombo = (
     ('ddOutputDir', 'Directories', 'OutputDir', 'hlOutputDirectorry'),
@@ -494,7 +497,7 @@ end;
 function TProjOptionsFrame.PageShown(Sheet: TTabSheet; Project: TSdProject): Boolean;
 begin
   Result := (Project = nil) or not Project.IsDefaults or
-    ((Sheet <> tsForms) and (Sheet <> tsApplication) and (Sheet <> tsBuildEvents) and (Sheet <> tsVersionInfo));
+    ((Sheet <> tsForms) and (Sheet <> tsBuildEvents) and (Sheet <> tsVersionInfo));
 end;
 
 function TProjOptionsFrame.ProjectBase: string;
@@ -1012,14 +1015,18 @@ begin
     begin
       AppTitle.Text := DprGetAppProp(DprSource, 'Title');
       AppHelpFile.Text := DprGetAppProp(DprSource, 'HelpFile');
-      if ProjectIcon(ChangeFileExt(P.FileName, '.res'), FIcon) then
+      if P.ReadIcon(FIcon) then
       begin
         IconImage.Picture.Icon.LoadFromStream(FIcon);
         FIcon.Clear;                    // only a new icon is written back
       end;
     end;
+    { the title, help file and icon are the project source's and the .res's: none in the default options }
     AppTitle.Enabled := HasSource;
+    AppTitleLbl.Enabled := HasSource;
     AppHelpFile.Enabled := HasSource;
+    AppHelpFileLbl.Enabled := HasSource;
+    AppIconLbl.Enabled := HasSource;
     aLoadIcon.Enabled := HasSource;
     aBrowseHelp.Enabled := HasSource;
     AppFileExt.Text := P.OptStr(ThemeSection, 'TargetExt', '');
@@ -1135,9 +1142,10 @@ var
   P: TSdProject;
   OldClasses, OldVars: TStringList;
   I, K, Map, Objs: Integer;
-  Src, Cls, S: string;
+  Src, Cls, S, Old: string;
 begin
   P := FProject;
+  Old := P.OptionsText;
   { Compiler }
   for I := Low(SwitchBoxes) to High(SwitchBoxes) do
     P.SetOptInt('Compiler', SwitchBoxes[I][1], Ord(TCheckBox(FindComponent(SwitchBoxes[I][0])).Checked));
@@ -1204,17 +1212,16 @@ begin
     P.SetBuildEvents(bePreBuild, mmPreBuild.Lines.Text);
     P.SetBuildEvents(bePostBuild, mmPostBuild.Lines.Text);
   end;
-  P.SaveOptions;
-  { the default options were written as such by SaveOptions }
+  { the project modified, written when it is saved; the default options are written at once }
+  if P.IsDefaults or (P.OptionsText <> Old) then P.OptionsChanged;
   if chkDefault.Checked and not P.IsDefaults then P.SaveAsDefaults;
   if P.IsDefaults then Exit;
-  { the icon (Load Icon) }
+  { the icon (Load Icon): the .res takes it with the options }
   if FIcon.Size > 0 then
-    try
-      SetProjectIcon(ChangeFileExt(P.FileName, '.res'), FIcon);
-    except
-      on E: Exception do MessageBox(GetParentForm(Self).Handle, PChar('The icon cannot be used: ' + E.Message), PChar(FTitle), MB_OK or MB_ICONERROR);
-    end;
+  begin
+    P.IconChanged(FIcon);
+    P.OptionsChanged;
+  end;
   { the project source: the forms it creates, the title and help file of the application }
   Src := DprSource;
   OldClasses := TStringList.Create;

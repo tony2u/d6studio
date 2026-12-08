@@ -365,6 +365,8 @@ type
     FOverrideGen: Integer;             // ... the declarations of every page then (PagesDeclGen)
     FOverridesShown: Boolean;          // ... some are shown
     FCoverageGen: Integer;             // the Test Explorer's coverage shown: its run (ShowCoverage)
+    FTestLines, FTestImages: array of Integer;   // the tests' marks (ShowTestMarks), 0-based lines ...
+    FAppliedLines: array of Integer;   // ... and Edit and Continue's (ShowAppliedMarks): the gutter's images of lines
     FStaleCoverage: Integer;           // ... the run whose coverage went with an edit (0: none)
     FPeek: TSciPeek;                   // Peek Definition: the definition shown under a line of the code (nil: none)
     FPeekPage: TEditorPage;            // ... the page of its file when that is another one (nil: this file's)
@@ -405,6 +407,8 @@ type
     FFsBinary: Boolean;          // ... a binary form file, shown as text: written binary again
     FBookmarkCols: array[0..9] of Integer;   // the column of each bookmark (bytes into its line)
     FBookmarkNames: array[0..9] of string;   // ... the name the Bookmarks view gave it ('' none)
+    { the tests' marks and the applied routines' into the gutter, a line's test mark first }
+    procedure ShowLineIcons;
     procedure ViewTabsChange(Sender: TObject);
     procedure ViewTabsPress(Sender: TObject);
     function GetBookmarkName(N: Integer): string;
@@ -818,6 +822,11 @@ type
     procedure ShowCoverage(C: TSdFileCoverage; Gen: Integer);
     { the tests' marks as <line>:<image index>; (1-based), for the state dump }
     function TestMarksDump: string;
+    { Edit and Continue's: the routines applied to the running program, a mark at line Lines[K] (1-based) of each, under
+      the tests' marks; they go when lines are added or removed, until the next Apply }
+    procedure ShowAppliedMarks(const Lines: array of Integer; Count: Integer);
+    { the applied routines' marks as <line>; (1-based), for the state dump }
+    function AppliedMarksDump: string;
     { the override markers as <line>: <what it stands for>; (1-based), for the state dump }
     function OverrideMarksDump: string;
     { the quick fixes' light bulb (MK_QUICKFIX) on the caret's line while it has a problem that may have
@@ -907,9 +916,9 @@ implementation
 {$R *.dfm}
 
 uses
-  Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdPasParser, SdEditorThemes, SdEditorOptions,
+  Proxies, Graphics, ShellAPI, SdUI, SdProject, SdSettings, SdDiag, SdPasParser, SdEditorThemes, SdEditorOptions,
   SdCodeTemplates, SdFormatter, SdFormatterOptions, SdPageFileSystem, SdRichDoc, SdMarkdown, SdQuickFix, SdDelphiDir,
-  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy, SdHash, SdDfmText, SdStructSearch;
+  SdParamNames, SdPasBlocks, SdLineValues, SdTypeHierarchy, SdHash, SdDfmText, SdStructSearch, SdIcons;
 
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
@@ -1776,6 +1785,7 @@ begin
   FSecondBar.Parent := FViewFrame;
   FSecondBar.Top := FPageBar.Top + FPageBar.Height;    // under the page bar
   FSecondBar.Align := alTop;
+  FSecondBar.Color := clMenu;                           // the palette bar's ground: the system's menu colour
   DesignPanel.Parent := FViewFrame;
   FCodeArea := TCodeArea.Create(Self);
   FCodeArea.Parent := FViewFrame;
@@ -2024,6 +2034,7 @@ begin
           stays as it was (Reload keeps it), Messages says why - not a box at every showing }
         on E: Exception do
         begin
+          ReportCaughtError('form designer, ' + ExtractFileName(FormFileName) + ' read again', E);
           FormMessage(E.Message);
           Exit;
         end;
@@ -3081,8 +3092,11 @@ begin
     Result := True;
   except
     on E: Exception do
+    begin
+      ReportCaughtError('file ' + ExtractFileName(FFileName) + ' saved', E);
       MessageBox(GetParentForm(Self).Handle, PChar('Cannot save ' + FFileName + #13#10 + E.Message),
         'Error', MB_OK or MB_ICONERROR);
+    end;
   end;
   HistoryEndMoment;
   if IDE <> nil then IDE.PageChanged(Self);
@@ -3258,6 +3272,7 @@ begin
       on E: Exception do
       begin
         FDesignFailed := True;
+        ReportCaughtError('form designer, ' + ExtractFileName(FormFileName) + ' opened', E);
         if IDE <> nil then
           IDE.ShowMessage('Form ' + ExtractFileName(FormFileName) + ' cannot be opened in the designer: ' +
             E.Message);
@@ -3461,13 +3476,17 @@ begin
   if FDfmBinary then Result := DfmTextToBinary(Dfm) else Result := Dfm;
 end;
 
-{ the control of the view chosen (FView): shown before the others go, so that the page's ground never
-  shows between them; the keyboard to it (the view's Activate) }
+{ the control of the view chosen (FView), as a swap of the file area (UIBeginSwap): the control shown,
+  the others hidden, the keyboard to it (the view's Activate), the IDE told - which arranges the page's
+  bars -, all drawn in one paint afterwards: a bar that comes or goes (the design view's palette bar)
+  moves no view that is on the screen }
 procedure TEditorPage.ShowView(TakeFocus: Boolean);
 var
   K: TPageViewKind;
   Shown: TControl;
+  Swap: IInterface;
 begin
+  Swap := UISwapping(Parent);
   Shown := FViews[FView].Control;
   Shown.Visible := True;
   for K := Low(TPageViewKind) to High(TPageViewKind) do
@@ -5185,21 +5204,69 @@ end;
 
 procedure TEditorPage.ShowTestMarks(const Lines, Images: array of Integer; Count: Integer);
 var
-  L: array of Integer;
   I: Integer;
 begin
-  SetLength(L, Count);
-  for I := 0 to Count - 1 do L[I] := Lines[I] - 1;
-  FEditor.ShowLineIcons(L, Images, Count);
+  SetLength(FTestLines, Count);
+  SetLength(FTestImages, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FTestLines[I] := Lines[I] - 1;
+    FTestImages[I] := Images[I];
+  end;
+  ShowLineIcons;
+end;
+
+procedure TEditorPage.ShowAppliedMarks(const Lines: array of Integer; Count: Integer);
+var
+  I: Integer;
+begin
+  if (Count = 0) and (Length(FAppliedLines) = 0) then Exit;
+  SetLength(FAppliedLines, Count);
+  for I := 0 to Count - 1 do FAppliedLines[I] := Lines[I] - 1;
+  ShowLineIcons;
+end;
+
+procedure TEditorPage.ShowLineIcons;
+var
+  L, Images: array of Integer;
+  I, K, N: Integer;
+  Taken: Boolean;
+begin
+  N := Length(FTestLines);
+  SetLength(L, N + Length(FAppliedLines));
+  SetLength(Images, Length(L));
+  for I := 0 to N - 1 do
+  begin
+    L[I] := FTestLines[I];
+    Images[I] := FTestImages[I];
+  end;
+  for I := 0 to High(FAppliedLines) do
+  begin
+    Taken := False;
+    for K := 0 to High(FTestLines) do
+      if FTestLines[K] = FAppliedLines[I] then Taken := True;
+    if Taken then Continue;
+    L[N] := FAppliedLines[I];
+    Images[N] := IconIndex(iiApplyCodeChanges);
+    Inc(N);
+  end;
+  FEditor.ShowLineIcons(L, Images, N);
 end;
 
 function TEditorPage.TestMarksDump: string;
 var
-  L: Integer;
+  I: Integer;
 begin
   Result := '';
-  for L := 0 to FEditor.LineCount - 1 do
-    if FEditor.LineIconAt(L) >= 0 then Result := Result + Format('%d:%d;', [L + 1, FEditor.LineIconAt(L)]);
+  for I := 0 to High(FTestLines) do Result := Result + Format('%d:%d;', [FTestLines[I] + 1, FTestImages[I]]);
+end;
+
+function TEditorPage.AppliedMarksDump: string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to High(FAppliedLines) do Result := Result + Format('%d;', [FAppliedLines[I] + 1]);
 end;
 
 procedure TEditorPage.ShowCoverage(C: TSdFileCoverage; Gen: Integer);
@@ -5374,6 +5441,7 @@ begin
   { the tests' marks were for the lines as they were: found again }
   if (LinesAdded <> 0) and FEditor.LineIconsShown then
   begin
+    FAppliedLines := nil;
     ShowTestMarks([0], [0], 0);
     if IDE <> nil then IDE.TestMarksWanted;
   end;

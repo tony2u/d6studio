@@ -50,7 +50,8 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Desktops on the title bar.** A box left of the main window's minimize button shows the current desktop; a
   click lists the saved desktops to switch to, with _Desktops..._, _Save Desktop..._, _Delete..._, _Set Debug
   Desktop..._ and _Reset Layout_, which View ▸Desktops has too. It looks and works like the window's own minimize
-  and maximize buttons: as tall as they are, the title bar showing through it, their hover and pressed shades.
+  and maximize buttons: as tall as they are, the title bar showing through it, their hover and pressed shades. A button beside it, and _Save Current Desktop_
+  in its menu, save the layout on screen into the desktop shown.
 - **Default Layout and Debug Layout desktops, ready-made**, as in RAD Studio. _Default Layout_ is the default layout;
   _Debug Layout_ is the debug desktop unless you chose another, so a debug run brings the Call Stack, Watches and
   Local Variables to the left, the Event Log, Breakpoints and Thread Status below the editor and Diagnostic Tools to a
@@ -627,7 +628,9 @@ Delphi 6 has none of them.
   drops the list of the categories, as the Components view's header does - your favourites first, then the
   palette's pages - and the chosen category's components as buttons. Drag one onto the form, click it and then the
   form (Shift keeps it for several), or double-click it into the selected container; the arrows at its end and the
-  wheel scroll it. It shares the favourites and the usage of the Components view. Right-click it to add the
+  wheel scroll it. The categories can be tabs above the buttons instead, in one row that
+  scrolls (_Categories shown as_ on the same page). It shares the favourites and the usage of the
+  Components view. Right-click it to add the
   component or make it a favourite, switch the category, hide the bar or open its options
   (_Tools ?Environment Options ?Designer ?Show palette bar_, on). Delphi 6's palette is a band of tabs above the
   whole window, whatever the page shows.
@@ -809,6 +812,19 @@ Delphi 6 has none of them.
 
 ## The debugger
 
+- **Edit and Continue.** While the program stands - at a breakpoint, a pause, an exception - change its routines and
+  go on with the new code: _Run ▸ Apply Code Changes_ (Alt+F10) builds the project again from the editor's text into a
+  folder of its own and writes the routines that changed into the running program, its forms, objects, files and
+  connections as they were. Every later call takes the new code - direct, virtual, through an event -, a call that
+  runs finishes in the old one, new routines come along; Messages lists what was applied. What cannot be applied - a
+  unit's global variables, a routine's parameters, a class's fields or virtual methods, units added or removed,
+  initialization sections - is refused with its reason, and _Program Reset_ and _Run_ are offered. A Win32 program
+  needs _Project ▸ Options ▸ Linker ▸ Reserve room for Edit and Continue_, on by default and off in a Release
+  configuration (room in memory; the file does not grow); with run-time packages too, and in the packages and DLLs of the project group the program has loaded. _Run_ and the steps apply the
+  changes first (_Debugger Options ▸ General ▸ Apply code changes before run or step_). The debugger knows the new code:
+  breakpoints on its lines, the call stack, values, Step Over and Trace Into through it, a mark in the gutter on each
+  routine applied. **_Run ▸ Restart Routine_** begins the routine the program stands in again, in its newest code, its
+  parameters as they are - a call that stood in a changed routine reruns in the new code.
 - **Diagnostic Tools.** The CPU and memory of every program the IDE runs on this machine - under the debugger, without
   it, profiled or as a test host - while it runs (_View ▸ Analysis Windows ▸ Diagnostic Tools_, and in the Debug Layout desktop while debugging): graphs of its processor share and of its private
   bytes and working set over the whole run, a lane of its events above them - the debugger's stops, shaded across the

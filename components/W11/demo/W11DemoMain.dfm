@@ -2364,7 +2364,7 @@ object W11DemoForm: TW11DemoForm
         Left = 32
         Top = 196
         Width = 760
-        Height = 100
+        Height = 144
         object tbNotes: TW11TextBlock
           Left = 16
           Top = 12
@@ -2412,10 +2412,36 @@ object W11DemoForm: TW11DemoForm
           TabOrder = 3
           OnClick = btnNoteClick
         end
+        object btnSysNote: TW11Button
+          Left = 16
+          Top = 92
+          Width = 130
+          Height = 32
+          Caption = 'System'
+          TabOrder = 4
+          OnClick = btnSysNoteClick
+        end
+        object btnSysProgress: TW11Button
+          Left = 156
+          Top = 92
+          Width = 130
+          Height = 32
+          Caption = 'With progress'
+          TabOrder = 5
+          OnClick = btnSysProgressClick
+        end
+        object tbSysNote: TW11TextBlock
+          Left = 296
+          Top = 98
+          Width = 450
+          Height = 20
+          Caption = 'Windows'' own notifications: they stay in Notification Center'
+          Foreground = tcSecondary
+        end
       end
       object cardShell: TW11Card
         Left = 32
-        Top = 312
+        Top = 356
         Width = 760
         Height = 196
         object tbShell: TW11TextBlock
@@ -5314,6 +5340,46 @@ object W11DemoForm: TW11DemoForm
       'Undo'
       'Redo')
     Left = 624
+    Top = 8
+  end
+  object SystemNotification1: TW11SystemNotification
+    Attribution = 'via W11Demo'
+    Buttons = <
+      item
+        Caption = 'Reply'
+        NextToInput = True
+      end
+      item
+        Caption = 'Mark as read'
+      end>
+    Input = tinText
+    InputPlaceholder = 'Type a reply'
+    Message = 'Are we still on for lunch at noon?'
+    Title = 'New message from Alex'
+    OnButtonClick = SystemNotification1ButtonClick
+    OnClick = SystemNotification1Click
+    Left = 560
+    Top = 8
+  end
+  object SystemNotification2: TW11SystemNotification
+    Buttons = <
+      item
+        Caption = 'Cancel'
+      end>
+    Message = 'Report.docx from the team site'
+    Progress.Status = 'Downloading...'
+    Progress.Visible = True
+    Tag = 'download'
+    Title = 'Downloading a file'
+    OnButtonClick = SystemNotification2ButtonClick
+    Left = 528
+    Top = 8
+  end
+  object tmSysProgress: TTimer
+    Enabled = False
+    Interval = 400
+    OnTimer = tmSysProgressTimer
+    Left = 496
     Top = 8
   end
   object AdaptiveTrigger1: TW11AdaptiveTrigger

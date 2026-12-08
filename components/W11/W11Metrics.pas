@@ -165,8 +165,6 @@ type
 
 implementation
 
-uses Utf8Mode;
-
 resourcestring
   SHeatLess = 'Less';
   SHeatMore = 'More';
@@ -657,7 +655,7 @@ begin
   if V = 0 then W := W11Wide(SHeatNoValue) else W := W11Wide(FloatToStr(V));
   W := W + ' - ' + W11FormatDate(Day, DATE_LONGDATE, '');
   { the hint is a string of the program's code page }
-  Msg.HintInfo.HintStr := WideToCodePage(W, CP_ACP);
+  Msg.HintInfo.HintStr := W11Str(W);
   R := CellRect(PartIndex(Part));
   Msg.HintInfo.CursorRect := R;
 end;

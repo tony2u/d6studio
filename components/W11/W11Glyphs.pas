@@ -19,7 +19,8 @@ unit W11Glyphs;
   changes, at Size pixels at 96 DPI and at every scale a monitor may have (125
   to 300 %) through the modernized image list's resolutions
   (ImgList.AddImageListResolution): a form that moves to another DPI shows them
-  crisp, never resampled. A form file holds the glyphs' names, not their images
+  crisp, never resampled. RAD Studio's image list (Win64 programs) has one size:
+  there the glyphs are drawn at the form's DPI when the list is built. A form file holds the glyphs' names, not their images
   (DefineProperties).
 
   Descendants: GlyphArgb for another colour, DrawStrip for another look of the
@@ -76,11 +77,13 @@ type
 
 implementation
 
-uses SysUtils, Forms;
+uses SysUtils, Forms, W11Compat;
 
+{$IFNDEF UNICODE}
 const
   { the scales a monitor may have: the list gets its glyphs drawn at each }
   Scales: array[0..7] of Integer = (100, 125, 150, 175, 200, 225, 250, 300);
+{$ENDIF}
 
 constructor TW11GlyphImageList.Create(AOwner: TComponent);
 begin
@@ -90,6 +93,10 @@ begin
   FSize := 16;
   FCustomColor := clBlack;
   Masked := False;
+{$IFDEF UNICODE}
+  { RAD Studio's list keeps the device's colours by default: the glyphs' alpha would be lost }
+  ColorDepth := cd32Bit;
+{$ENDIF}
   Width := FSize;
   Height := FSize;
   W11ThemeManager.AddClient(Self);
@@ -217,14 +224,98 @@ begin
   Result.Width := P.Width;
   Result.Height := P.Height;
   for Y := 0 to P.Height - 1 do
-    Move(Pointer(Cardinal(P.Bits) + Cardinal(Y * P.Width * 4))^, Result.ScanLine[Y]^, P.Width * 4);
+    Move(W11PixelPtr(P.Bits, Y * P.Width)^, Result.ScanLine[Y]^, P.Width * 4);
 end;
 
+{ The glyphs drawn Px pixels square into a strip, a 32-bit bitmap Px * N wide (N: the glyphs' number). }
+function GlyphStrip(List: TW11GlyphImageList; Px, N: Integer): TBitmap;
+var
+  P: TW11Painter;
+begin
+  P := TW11Painter.Create(Px * N, Px);
+  try
+    List.DrawStrip(P, Px);
+    Result := PainterBitmap(P);
+  finally
+    P.Free;
+  end;
+end;
+
+{$IFDEF UNICODE}
+{ Bmp's premultiplied pixels made straight, as the system's image list takes a 32-bit image (the modernized VCL's
+  image list does it itself) }
+procedure Unpremultiply(Bmp: TBitmap);
+var
+  X, Y, A: Integer;
+  P: PByteArray;
+begin
+  for Y := 0 to Bmp.Height - 1 do
+  begin
+    P := Bmp.ScanLine[Y];
+    for X := 0 to Bmp.Width - 1 do
+    begin
+      A := P[X * 4 + 3];
+      if (A > 0) and (A < 255) then
+      begin
+        P[X * 4] := MulDiv(P[X * 4], 255, A);
+        P[X * 4 + 1] := MulDiv(P[X * 4 + 1], 255, A);
+        P[X * 4 + 2] := MulDiv(P[X * 4 + 2], 255, A);
+      end;
+    end;
+  end;
+end;
+{$ENDIF}
+
+{ Strip's N cells of Px pixels added to List as its images. }
+procedure AddCells(List: TW11GlyphImageList; Strip: TBitmap; Px, N: Integer);
+var
+  I: Integer;
+  Cell: TBitmap;
+begin
+  for I := 0 to N - 1 do
+  begin
+    Cell := TBitmap.Create;
+    try
+      Cell.PixelFormat := pf32bit;
+      Cell.Width := Px;
+      Cell.Height := Px;
+      Cell.Canvas.CopyRect(Rect(0, 0, Px, Px), Strip.Canvas, Rect(I * Px, 0, (I + 1) * Px, Px));
+{$IFDEF UNICODE}
+      Unpremultiply(Cell);
+{$ENDIF}
+      List.Add(Cell, nil);
+    finally
+      Cell.Free;
+    end;
+  end;
+end;
+
+{$IFDEF UNICODE}
 procedure TW11GlyphImageList.Rebuild;
 var
-  I, J, N, Px: Integer;
-  P: TW11Painter;
-  Strip, Cell: TBitmap;
+  N, Px: Integer;
+  Strip: TBitmap;
+begin
+  { RAD Studio's image list has one size: the glyphs drawn at the form's DPI }
+  if csLoading in ComponentState then Exit;
+  N := FGlyphs.Count;
+  Px := MulDiv(FSize, CurrentDpi, 96);
+  Clear;
+  Width := Px;
+  Height := Px;
+  if N = 0 then Exit;
+  Strip := GlyphStrip(Self, Px, N);
+  try
+    AddCells(Self, Strip, Px, N);
+  finally
+    Strip.Free;
+  end;
+end;
+{$ELSE}
+procedure TW11GlyphImageList.Rebuild;
+var
+  J, N, Px: Integer;
+  Strip: TBitmap;
 begin
   if csLoading in ComponentState then Exit;
   N := FGlyphs.Count;
@@ -238,28 +329,9 @@ begin
   for J := 0 to High(Scales) do
   begin
     Px := MulDiv(FSize, Scales[J], 100);
-    P := TW11Painter.Create(Px * N, Px);
+    Strip := GlyphStrip(Self, Px, N);
     try
-      DrawStrip(P, Px);
-      Strip := PainterBitmap(P);
-    finally
-      P.Free;
-    end;
-    try
-      if J = 0 then
-        for I := 0 to N - 1 do
-        begin
-          Cell := TBitmap.Create;
-          try
-            Cell.PixelFormat := pf32bit;
-            Cell.Width := Px;
-            Cell.Height := Px;
-            Cell.Canvas.CopyRect(Rect(0, 0, Px, Px), Strip.Canvas, Rect(I * Px, 0, (I + 1) * Px, Px));
-            Add(Cell, nil);
-          finally
-            Cell.Free;
-          end;
-        end;
+      if J = 0 then AddCells(Self, Strip, Px, N);
       AddImageListResolution(Self, Strip);
     finally
       Strip.Free;
@@ -269,5 +341,5 @@ begin
   if CurrentDpi <> 96 then
     ScaleImageListForDpi(Self, CurrentDpi, 96);
 end;
-
+{$ENDIF}
 end.

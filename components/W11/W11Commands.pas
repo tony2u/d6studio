@@ -47,7 +47,7 @@ unit W11Commands;
 
 interface
 
-uses Windows, Messages, Classes, Graphics, Controls, Forms, Menus, ActnList, ImgList, AppEvnts, W11Paint,
+uses Windows, Messages, Classes, Graphics, Controls, Forms, Menus, ActnList, ImgList, AppEvnts, W11Compat, W11Paint,
   W11Theme, W11Visuals, W11Controls, W11Containers, W11Edits, W11Navigation, W11Collections, W11Flyouts;
 
 type

@@ -82,8 +82,10 @@ Setup changes Delphi 6's own folder:
   palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout). Their packages go into
   `Projects\Bpl` (`W11Components.bpl` with its `.dcp`, and `dclW11Components.bpl`, added to Delphi
   6's installed packages like the experts), their units into `Components\W11`, which Setup adds to
-  Delphi 6's library path, and their gallery, `W11Demo`, into Delphi 6's `Demos`. Uninstalling
-  takes all of it out again.
+  Delphi 6's library path, and their gallery, `W11Demo`, into Delphi 6's `Demos`. For Win64 programs
+  their run-time package goes into `Projects\Bpl\Win64` and its units into `Components\W11\Win64`,
+  which D6 Studio's Win64 builds find (built with RAD Studio's dcc64, they suit that RAD Studio
+  version). Uninstalling takes all of it out again.
 
   Setup's **Components** page lists the two experts and the Windows 11 components, each on by
   default: leave out what you do not want. One left out of an update is taken out of the
@@ -141,7 +143,10 @@ Options in Setup:
 - A Start menu group, *D6 Studio*: D6 Studio, this file, the comparison with Delphi 6's IDE, the
   modernized RTL/VCL's document, the license and *Uninstall D6 Studio*. A desktop shortcut.
 - File associations, each off by default: `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`,
-  `.rc`, `.tlb`.
+  `.rc`, `.tlb`. They are set for the user who installs, and each type keeps the icon Explorer
+  showed for it (D7 Studio's if it had none). A program you chose in Explorer's *Open with* for a
+  type stays in force. Uninstalling, or leaving a type out of an update, puts back what the type
+  opened with before.
 
 **Shared with Delphi 6.** D6 Studio reads and writes these where Delphi 6's IDE keeps them, so a
 change made in one IDE shows in the other:
@@ -264,6 +269,41 @@ Project options that D6 Studio applies when it builds a program (each per projec
 
 A program built with runtime packages needs the modernized `.bpl` files of this version at run
 time: ship them next to its EXE.
+
+## Win64 programs
+
+*Project ▸ Options ▸ Application ▸ Target platform* Win64 builds the project with the `dcc64` of an
+installed RAD Studio, against RAD Studio's RTL and VCL: none of Delphi 7's compiled units, nor the
+modernized RTL/VCL's, can be used there. The same project builds for both platforms within these limits:
+
+- **Delphi 7's packages.** dcc64 cannot use a package compiled by Delphi 7, Borland's or a third
+  party's. With *Build with runtime packages* on (*Project ▸ Options ▸ Packages*), every package of the
+  list must exist for Win64 under that name. Delphi 7's default list names several that RAD Studio does
+  not have - `indy`, `bdertl`, `vcldbx`, `visualclx`, `visualdbclx`, `dss`, `websnap`, `webdsnap`,
+  IntraWeb's and Rave Reports' -, and the compile stops with `Fatal: E2202 Required package 'indy' not
+  found`. For Win64, turn the option off or keep only packages RAD Studio has (`rtl`, `vcl`, `vclx`,
+  `dbrtl`, `vcldb`, `adortl`, `xmlrtl` ...); the list belongs to the build configuration, so a Win64
+  configuration can have its own.
+- **Components.** A component on a Win64 form needs its units compiled by dcc64: its sources on the
+  Win64 library path, or a Win64 build of its run-time package. A component that comes only as Delphi 7
+  DCUs cannot be used. CLX (`QForms` ...), the BDE, QuickReport, Rave Reports and IntraWeb 5 have no
+  Win64 version; Indy, TeeChart, IBX and dbExpress are RAD Studio's own versions, with its unit names
+  and interfaces.
+- **Design-time stays 32-bit.** D7 Studio designs forms with Delphi 7's design packages. A package
+  built for Win64 is for Win64 programs only; install a design package from its Win32 build.
+- **The source.** `string` is a Unicode string, pointers are 8 bytes, `Extended` is a `Double`, and
+  assembler compiles only as whole x64 routines. The *Win64* tab of *Editor Options ▸ Inspections*
+  warns of code that compiles but runs wrong.
+- **Strings.** `AnsiString`, `PAnsiChar`, `AnsiChar`, `ShortString` and `WideString` keep their meaning
+  on both compilers; `string`, `Char` and `PChar` become UTF-16 for Win64. The VCL's properties and most
+  RTL routines take `string`, so an `AnsiString` passed to them is converted (warnings W1057 / W1058),
+  and characters its code page lacks are lost. A Win32 program in the UTF-8 code page keeps UTF-8 in its
+  `AnsiString`s, which RAD Studio would read in the system code page: declare such text `UTF8String`, an
+  `AnsiString` in Delphi 7 and UTF-8 in RAD Studio, right on both.
+- **The modernized RTL/VCL.** Its own units (`Utf8Mode`, `WindowsEx`, `ModernMan` ...) are compiled for
+  Win64 from Delphi 7's `Source`. The routines it adds to Borland's units (`ScaleForDpi` ...) are not
+  there - RAD Studio's VCL does that work in its own way -, and the inspections name the replacement.
+  *Target Windows* does not apply: a Win64 program is Unicode already.
 
 ## Building on a build server
 

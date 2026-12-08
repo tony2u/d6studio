@@ -13,7 +13,8 @@ unit SdSplash;
   the main window is made and the experts load, as Delphi 6's splash screen is, and freed when the
   main window is on the screen. Unlike Delphi 6's it names the package being loaded. -ns or /ns on
   the command line starts without it, as in Delphi. Like Delphi 6's it is one picture, the bitmap
-  resource SPLASH (splash.bmp); the status line is a label over the picture's band.
+  resource SPLASH (splash.bmp), the copyright in it; the status line is a label over the picture's
+  band.
 
   Experts put themselves on Delphi 6's splash screen: they find it by its name, SplashScreen
   (GExperts also wants the class TForm itself), and add their controls to it. So the window shown
@@ -39,7 +40,7 @@ type
   public
     destructor Destroy; override;
     class procedure Start;                         // shows it, unless -ns / /ns
-    class procedure Status(const Text: string);    // the status line, painted at once
+    class procedure Status(const Text: string);    // the status line, Text + ' ...', painted at once
     class procedure Finish;                        // frees it (nothing when it was not shown)
   end;
 
@@ -56,7 +57,7 @@ var
 implementation
 
 uses
-  SdUI, SdSettings, SdDesignHost;
+  SdUI, SdSettings, SdDesignHost, SdEncoding;
 
 {$R *.dfm}
 
@@ -134,7 +135,7 @@ end;
 
 procedure TSplashForm.PackageLoading(const FileName: string);
 begin
-  Status('Loading ' + ExtractFileName(FileName) + '...');
+  Status('Loading ' + ExtractFileName(FileName));
 end;
 
 class procedure TSplashForm.Start;
@@ -152,7 +153,7 @@ end;
 class procedure TSplashForm.Status(const Text: string);
 begin
   if SplashForm = nil then Exit;
-  SplashForm.lblStatus.Caption := Text;
+  SplashForm.lblStatus.Caption := Text + ' ...';
   PaintNow(SplashForm.FScreen);
   UITestStartShot(SplashForm.FScreen, 'D6S_SPLASHSHOT');
 end;

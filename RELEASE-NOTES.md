@@ -11,6 +11,137 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.0.0]
+
+### Added
+
+- **Debugger**
+  - Edit and Continue:
+    - *Run ▸ Apply Code Changes* (Alt+F10): the routines changed while the program stands written into the running
+      program, which goes on with them; what cannot be applied refused with its reason, *Program Reset* and *Run*
+      offered;
+    - *Project ▸ Options ▸ Linker ▸ Reserve room for Edit and Continue*, on by default, off in a Release configuration;
+    - *Run* and the steps apply the changes first (*Debugger Options ▸ General ▸ Apply code changes before run or
+      step*, on by default);
+    - the new code debugged as any: breakpoints on its lines, the call stack, values, Step Over and Trace Into, a mark
+      in the gutter on each routine applied;
+    - *Run ▸ Restart Routine*: the routine the program stands in begins again in its newest code;
+    - the packages and DLLs of the project group the program has loaded changed too.
+
+### Fixed
+
+- **Form designer**
+  - Zoom: controls that take their ground from their parent (Toolbar2000 / TBX docks and dockable panels) are no longer
+    drawn black at another zoom than 100 %, and the form comes back to 100 % without a flicker.
+  - A component without a palette image of its own shows its nearest ancestor's (a `TPopupMenu` descendant
+    `TPopupMenu`'s) in the Components view, the palette bar and on the form, as in Delphi 6, not the default image;
+    one derived from a `TCustomX` base shows `TX`'s (a `TCustomImageList` descendant `TImageList`'s).
+  - Palette bar: a category chosen from the bar's menu shows the tab before it, as a click on its tab does.
+  - Paste: components pasted into a container where their old place lies outside it are moved in, together, instead
+    of disappearing.
+
+- **Experts**
+  - The AI Assistant's and the Git expert's dialogs open in the middle of the monitor in Delphi 6's IDE, not at the
+    top of the screen.
+  - AI Assistant: adding and restoring components on a form works in Delphi 6's IDE also while the form's designer
+    is not the active window.
+
+- **RTL/VCL**
+  - `ShowMessage` and `MessageDlg`: when the active form is smaller than the message, as Delphi 6's main window bar,
+    the message appears in the middle of its monitor, not at the top of the screen.
+
+## [1.8.1.2]
+
+### Fixed
+
+- **IDE**
+  - Closing the IDE after an expert had hooked its windows or left windows, forms or components behind no longer
+    fills the error log: an unloaded expert's or package's hooks are taken off the IDE's windows.
+  - Experts' windows: CnPack's Explorer, and any expert window whose form replaces its creation handler, docks as
+    a view like every other expert window, instead of staying a window of its own that cannot be docked.
+
+- **RTL/VCL**
+  - `ShowMessage` and `MessageDlg` appear centered on the active form and stay inside its monitor's work area,
+    instead of only near it; a position given to `ShowMessagePos` or `MessageDlgPos` is kept.
+
+## [1.8.1.1]
+
+### Changed
+
+- **IDE**
+  - Project options: *Project ▸ Options*, *Run ▸ Parameters* and the build configurations modify the project, as in
+    Delphi 6 - written by *Save* / *Save All* (the `.res` too), asked about on close; a compile uses them unsaved.
+  - *Default Project Options* (*Project ▸ Options* without an open project) has the Application page: target extension,
+    platform, runtime themes, Target Windows, DPI awareness and execution level for new projects.
+- **Form designer**
+  - Palette bar: *Hide Palette Bar* also displays the Components view in its place.
+- **Setup**
+  - File associations: each file type keeps the icon Explorer showed for it; D6 Studio's icon only for a type without
+    one.
+
+### Fixed
+
+- **Setup**
+  - File associations: they take effect when another IDE registered the type for the user, and uninstalling puts back
+    the program each type opened with before.
+
+## [1.8.1.0]
+
+### Added
+
+- **IDE**
+  - Desktops: *Save Current Desktop*, a button on the title bar beside the desktops box and an item of its menu - the
+    layout on screen saved into the desktop shown, after a question.
+- **Form designer**
+  - Palette bar: the categories as tabs above the components instead of the list, in one row that scrolls;
+    *Tools ▸ Environment Options ▸ Designer ▸ Categories shown as* and the bar's menu choose.
+- **Components**
+  - Windows 11 components:
+    - for Win64 programs: the run-time package and its units built with RAD Studio's dcc64, the W11Demo gallery too;
+    - on Windows XP, Vista, 7 and 8: the icons drawn as shapes of the same design where Windows has no icon font, and
+      Windows' own title bar where it cannot extend the frame (no Aero), in place of a black band without caption buttons;
+    - `TW11Path.BezierTo`: cubic Bezier curves in the painter's paths;
+    - `TW11SystemNotification` (W11 Status): Windows' own notifications - texts, pictures, buttons, a text box or a
+      choice, a progress bar updated in place, sounds and scenarios; a balloon before Windows 10;
+    - `TW11TrayIcon.OnBalloonClosed`: the balloon closed or timed out;
+    - W11Demo: *System* and *With progress* on the Flyouts and notifications page show Windows' own notifications.
+- **Setup**
+  - Installs the Windows 11 components' Win64 package into `Projects\Bpl\Win64` and their units into
+    `Components\W11\Win64`, which D6 Studio's Win64 builds find.
+
+### Changed
+
+- **Form designer**
+  - Palette bar: on Windows' menu colour.
+
+### Fixed
+
+- **IDE**
+  - Opening a project whose resource file is missing no longer ends in an access violation; the file is written again,
+    as Delphi 6 does.
+  - D6 Studio's own sources: `D6Studio.dpr` opens in Delphi 6's IDE without the error that `AppEvents.OnMessage`'s
+    method has an incompatible parameter list.
+  - Structural Search: the *Pattern:* label is shown again; Edit Pattern's *Name:* and *Message:* labels sit beside
+    their boxes.
+  - Dialogs: Esc closes a dialog that has a Cancel or Close button also while a multi-line box or a code box has the
+    keyboard (Structural Search, Code Templates, Add To-Do Item ...).
+  - `error.log` also records, with their stack, the errors the IDE catches and shows or passes over: forms that cannot
+    be read or opened, design packages' and components' code (property editors, unloading a package), files and
+    projects that cannot be opened or saved, resources, refactorings, formatting, Import Delphi 6 Settings, and the
+    debugger's and code insight's own faults.
+- **Form designer**
+  - Custom modules whose class creates its objects in its constructor (php4Delphi's `TPHPExtension`) open without an
+    access violation while their form is read (`Error reading ...Functions`).
+  - Removing a design package that registers a custom module while its units initialise (php4Delphi) no longer
+    stops every form from opening with an access violation.
+- **Experts**
+  - AI Assistant: Esc closes the approval dialog while its edit box has the keyboard.
+  - AI Assistant and Git in Delphi 6's IDE: a tool button's icon no longer covers the box of the button under the
+    pointer with a grey square.
+- **Components**
+  - Windows 11 components: a list box or tree view on the backdrop keeps its border when it is shown after the form,
+    on a card or page shown later.
+
 ## [1.8.0.0] - 2026-12-07
 
 **Highlight: Win64 programs, end to end.** With *Project ▸ Options ▸ Application ▸ Target platform* set to Win64,
@@ -1462,12 +1593,15 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.8.0.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...HEAD
+[1.9.0.0]: https://github.com/tony2u/d6studio/compare/v1.8.1.2...v1.9.0.0
+[1.8.1.2]: https://github.com/tony2u/d6studio/compare/v1.8.1.1...v1.8.1.2
+[1.8.1.1]: https://github.com/tony2u/d6studio/compare/v1.8.1.0...v1.8.1.1
+[1.8.1.0]: https://github.com/tony2u/d6studio/compare/v1.8.0.0...v1.8.1.0
 [1.8.0.0]: https://github.com/tony2u/d6studio/compare/v1.7.1.0...v1.8.0.0
 [1.7.1.0]: https://github.com/tony2u/d6studio/compare/v1.7.0.0...v1.7.1.0
 [1.7.0.0]: https://github.com/tony2u/d6studio/compare/v1.6.6.2...v1.7.0.0
 [1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.6.6.2...HEAD
 [1.6.6.2]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...v1.6.6.2
 [1.6.6.1]: https://github.com/tony2u/d6studio/compare/v1.6.6.0...v1.6.6.1
 [1.6.6.0]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...v1.6.6.0

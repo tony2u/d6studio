@@ -78,6 +78,9 @@ type
     ExpAddrNames: array of string;
     { an x64 module's function table, read once (Unwind64) }
     Unwind: TDbgUnwindTable;
+    { an overlay (TDbgProcessView.AddOverlay): code copied into OverlayOf's image - its one executable range ExecLo[0]
+      .. ExecHi[0], its debug information Info's at Address - Base (Info not owned); nil: a module of the process }
+    OverlayOf: TDbgModule;
     destructor Destroy; override;
   end;
 
@@ -86,6 +89,7 @@ type
     FLock: TRTLCriticalSection;
   protected
     FModules: TList;                 // TDbgModule
+    FOverlays: TList;                // TDbgModule: code copied into a module's image (AddOverlay), the newest last
     FSrcDirs: TStringList;           // the folders ResolveSource searches
     { the routine by the module's debug information (the x86 walk's; ProcStartAt for any address) }
     function ProcAt(Addr: Cardinal; out Start: Cardinal): Boolean; override;
@@ -124,6 +128,12 @@ type
     procedure RemoveModule(Base: TDbgAddr);
     procedure ClearModules;
     function ModuleCount: Integer;
+    { code copied into module Host's image at Lo .. Hi (Edit and Continue's copies), whose debug information is Info's
+      at Address - Base (a shadow build's; the caller keeps it): ModuleByAddr finds it before Host - names, lines, the
+      stack walk -, the module list (FModules) does not hold it }
+    function AddOverlay(Host: TDbgModule; Lo, Hi, Base: TDbgAddr; Info: TTD32Info): TDbgModule;
+    function OverlayCount: Integer;
+    function Overlay(Index: Integer): TDbgModule;
     { the debug information of a module's file: its TD32 information (in the file or kept apart by D7
       Studio) - a program's (Exe) also its detailed map file -, nil when it has none; the caller owns it }
     class function DebugInfoOf(const Path: string; Exe: Boolean = False): TTD32Info;
@@ -237,6 +247,7 @@ begin
   inherited Create;
   InitializeCriticalSection(FLock);
   FModules := TList.Create;
+  FOverlays := TList.Create;
   FSrcDirs := TStringList.Create;
 end;
 
@@ -244,6 +255,7 @@ destructor TDbgProcessView.Destroy;
 begin
   ClearModules;
   FModules.Free;
+  FOverlays.Free;
   FSrcDirs.Free;
   DeleteCriticalSection(FLock);
   inherited Destroy;
@@ -386,6 +398,11 @@ var
 begin
   Lock;
   try
+    for I := FOverlays.Count - 1 downto 0 do
+    begin
+      Result := TDbgModule(FOverlays[I]);
+      if (Addr >= Result.ExecLo[0]) and (Addr < Result.ExecHi[0]) then Exit;
+    end;
     for I := 0 to FModules.Count - 1 do
     begin
       Result := TDbgModule(FModules[I]);
@@ -416,7 +433,7 @@ end;
 
 procedure TDbgProcessView.RemoveModule(Base: TDbgAddr);
 var
-  I: Integer;
+  I, J: Integer;
   M: TDbgModule;
 begin
   Lock;
@@ -426,6 +443,14 @@ begin
       M := TDbgModule(FModules[I]);
       if M.Base = Base then
       begin
+        { the code copied into its image goes with it }
+        for J := FOverlays.Count - 1 downto 0 do
+          if TDbgModule(FOverlays[J]).OverlayOf = M then
+          begin
+            ModuleRemoving(TDbgModule(FOverlays[J]));
+            TObject(FOverlays[J]).Free;
+            FOverlays.Delete(J);
+          end;
         ModuleRemoving(M);
         FModules.Delete(I);
         M.Free;
@@ -443,6 +468,8 @@ var
 begin
   Lock;
   try
+    for I := 0 to FOverlays.Count - 1 do TObject(FOverlays[I]).Free;
+    FOverlays.Clear;
     for I := 0 to FModules.Count - 1 do TObject(FModules[I]).Free;
     FModules.Clear;
   finally
@@ -453,6 +480,37 @@ end;
 function TDbgProcessView.ModuleCount: Integer;
 begin
   Result := FModules.Count;
+end;
+
+function TDbgProcessView.AddOverlay(Host: TDbgModule; Lo, Hi, Base: TDbgAddr; Info: TTD32Info): TDbgModule;
+begin
+  Result := TDbgModule.Create;
+  Result.OverlayOf := Host;
+  Result.Base := Base;
+  Result.Size := Cardinal(Hi - Base);
+  Result.Path := Host.Path;
+  Result.Name := Host.Name;
+  Result.Info := Info;
+  Result.OwnsInfo := False;
+  Result.ExecLo[0] := Lo;
+  Result.ExecHi[0] := Hi;
+  Result.ExecCount := 1;
+  Lock;
+  try
+    FOverlays.Add(Result);
+  finally
+    Unlock;
+  end;
+end;
+
+function TDbgProcessView.OverlayCount: Integer;
+begin
+  Result := FOverlays.Count;
+end;
+
+function TDbgProcessView.Overlay(Index: Integer): TDbgModule;
+begin
+  Result := TDbgModule(FOverlays[Index]);
 end;
 
 class function TDbgProcessView.DebugInfoOf(const Path: string; Exe: Boolean): TTD32Info;

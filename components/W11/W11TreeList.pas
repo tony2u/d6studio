@@ -193,7 +193,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 { ---- TW11TreeListColumns ---- }
 
@@ -560,7 +560,7 @@ end;
 
 function TW11TreeList.CellKey(Node: TW11TreeNode): string;
 begin
-  Result := IntToHex(Integer(Node), 8);
+  Result := IntToHex(NativeInt(Node), SizeOf(Pointer) * 2);
 end;
 
 procedure TW11TreeList.ClearCells;
@@ -708,7 +708,7 @@ begin
       S := FLines[I];
       if Trim(S) = '' then Continue;
       P := 1;
-      while (P <= Length(S)) and (S[P] in [#9, ' ']) do
+      while (P <= Length(S)) and CharInSet(S[P], [#9, ' ']) do
         Inc(P);
       Lead := Copy(S, 1, P - 1);
       Rest := Copy(S, P, MaxInt);

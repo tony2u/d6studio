@@ -29,7 +29,7 @@ uses
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdPaletteEngine, SdPaletteBar, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdRunTools, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
+  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdRunTools, SdEncTools, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdDataExplorer, SdDataDrivers, SdDataDrop, SdQueryResults, SdSqlScript, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBar, SdHash;
 
@@ -43,7 +43,9 @@ const
   WM_SDSWAPFORM = WM_APP + 91;         // an expert's View as Text / View as Form of a page, posted (WMSwapForm)
   WM_SDBROWSERREBUILD = WM_APP + 92;   // a unit of the active project was saved: the Browser made again (WMBrowserRebuild)
   WM_SDTESTNEXT = WM_APP + 97;        // a test host's run ended: it is freed, the next run waiting starts (WMTestNext)
+  WM_SDENCRUN = WM_APP + 98;           // Apply Code Changes' Program Reset and Run: the session has ended, Run (WMEncRun)
   WM_SDSHOWUPDATE = WM_APP + 93;       // a check for updates found a newer release: its dialog, out of the idle handler (WMShowUpdate)
+  WM_SDRESRECREATED = WM_APP + 94;     // a project's missing .res was written at its open: Delphi 7's message, once the open is over (WMResRecreated)
   AppTitle = 'D6 Studio';
   { the bottom views (TAppBuilder.ShowBottom) }
   BT_MESSAGES = 0;
@@ -316,6 +318,8 @@ type
     aPaletteAdd: TAction;
     aPaletteFavourite: TAction;
     aPaletteHide: TAction;
+    aPaletteList: TAction;
+    aPaletteTabs: TAction;
     aPaletteProperties: TAction;
     SearchFindCommand: TAction;
     SearchFileFindCommand: TAction;
@@ -396,6 +400,8 @@ type
     RunUntilReturnCommand: TAction;
     RunPauseCommand: TAction;
     RunResetCommand: TAction;
+    aApplyCodeChanges: TAction;
+    aRestartRoutine: TAction;
     RunEvalModCommand: TAction;
     RunAddWatchCommand: TAction;
     aToggleBreak: TAction;
@@ -479,6 +485,7 @@ type
     DebugFPUCommand: TAction;
     aDesktops: TAction;
     ViewSaveDesktopCommand: TAction;
+    aSaveCurrentDesktop: TAction;
     ViewDeleteDesktopCommand: TAction;
     ViewRuntimeDesktopCommand: TAction;
     aResetLayout: TAction;
@@ -779,6 +786,8 @@ type
     RunUntilReturnItem: TMenuItem;
     RunShowCSIPItem: TMenuItem;
     RunPauseItem: TMenuItem;
+    miApplyCodeChanges: TMenuItem;
+    miRestartRoutine: TMenuItem;
     RunResetItem: TMenuItem;
     RunDetachItem: TMenuItem;
     RunInspectSeparator: TMenuItem;
@@ -873,6 +882,9 @@ type
     pbSep1: TMenuItem;
     pbCategory: TMenuItem;
     pbSep2: TMenuItem;
+    pbList: TMenuItem;
+    pbTabs: TMenuItem;
+    pbSep4: TMenuItem;
     pbHide: TMenuItem;
     pbSep3: TMenuItem;
     pbConfigure: TMenuItem;
@@ -1407,7 +1419,7 @@ type
     procedure AppActivate(Sender: TObject);
     procedure AppHint(Sender: TObject);
     procedure AppShowHint(var HintStr: string; var CanShow: Boolean; var HintInfo: THintInfo);
-    procedure AppMessage(var Msg: TMsg; var Handled: Boolean);
+    procedure AppMessage(var Msg: tagMSG; var Handled: Boolean);
     procedure AppException(Sender: TObject; E: Exception);
     procedure DesignPopupPopup(Sender: TObject);
   private
@@ -1493,6 +1505,7 @@ type
     FSetup: Boolean;            // FormCreate ran to its end: the DFM was read and everything is there
   FRestart: Boolean;          // closing to start again (a new UI font): D6Studio.dpr starts the EXE
     FUpdater: TSdUpdater;       // the check for updates, a newer release's dialog and setup (SdUpdater)
+    FResRecreated: TStringList; // the .res files written at the open of their projects, still to be told of (WMResRecreated)
     FClosingAll: Boolean;       // every page closes (project closed): none is activated on the way
     FCheckingFiles: Boolean;    // AppActivate asks about files changed on the disk (its boxes activate again)
     FErrorPage: TEditorPage;
@@ -1564,6 +1577,7 @@ type
     FMetricsCancel: Boolean; // ... Esc pressed while they are computed
     FRun: TSdRunTools; // the program the IDE runs: profiler, Diagnostic Tools, leaks (SdRunTools)
     FTests: TSdTestExplorer; // the Test Explorer: its tests, runs, marks and commands (SdTestExplorer)
+    FEnc: TSdEncTools; // Edit and Continue: Run | Apply Code Changes (SdEncTools)
     FBrowserFresh: Boolean; // just built (Browse Symbol): showing it builds nothing
     FBrowserStale: Boolean; // a unit of the active project was saved since the Browser was built
     FBrowserPosted: Boolean; // WM_SDBROWSERREBUILD is on its way
@@ -1651,6 +1665,7 @@ type
     procedure BrowserFileSaved(const FileName: string);
     procedure WMBrowserRebuild(var Message: TMessage); message WM_SDBROWSERREBUILD;
     procedure WMShowUpdate(var Message: TMessage); message WM_SDSHOWUPDATE;
+    procedure WMResRecreated(var Message: TMessage); message WM_SDRESRECREATED;
     function GetUpdateSetup: string;
     function ActiveResPage: TSdResPage;
     procedure ImportTypeLibrary(ActiveX: Boolean);
@@ -1778,6 +1793,7 @@ type
     procedure MetricsProgress(Done, Total: Integer; const UnitName: string; var Cancel: Boolean);
     procedure MetricsOptions(Sender: TObject);
     procedure WMTestNext(var Message: TMessage); message WM_SDTESTNEXT;
+    procedure WMEncRun(var Message: TMessage); message WM_SDENCRUN;
     procedure BrowserGoto(Sender: TObject; const FileName: string; Line, Col: Integer);
     function AlignActionKind(A: TObject; out Kind: TAlignKind; out Need: Integer): Boolean;
     procedure OpenFileAtCursor;
@@ -1995,6 +2011,13 @@ type
     function RootNameUsed(const Name: string): Boolean;
     function UniqueRootName(const Base: string): string;
     function SaveProject(P: TSdProject): Boolean;
+    { P's options written (TSdProject.SaveOptions); False: they could not be, said }
+    function SaveProjectOptions(P: TSdProject): Boolean;
+    { Delphi's "Save changes to project X?" (the MessageBox's answer) }
+    function AskSaveProject(const FileName: string): Integer;
+    { the options of P changed and are not saved: the question about the project - No lets them go,
+      False: Cancel, or the save failed }
+    function ConfirmSaveOptions(P: TSdProject): Boolean;
     function CIGetSource(const FileName: string; var Source: string): Boolean;
     procedure CIGetPendingUses(const FileName: string; Units: TStrings);
     { Name - a file's name in D6 Studio's text - as text of the project source SourceFile, whose
@@ -2207,6 +2230,8 @@ type
     function SourceOf(const FileName: string): string;
     procedure SearchOpen(Sender: TObject; const FileName: string; Line: Integer);
     procedure ShowBottom(Index: Integer; Slide: Boolean = True);
+    { the status bar's message: Text }
+    procedure ShowStatus(const Text: string);
     procedure ShowDockPanel(P: TSdDockPanel; Slide: Boolean = True);
     procedure ViewDockPanel(P: TSdDockPanel);
     { a line of a message group of the IDE's own (TSdMessageGroup: Tests, SQL): its place shown }
@@ -2318,7 +2343,7 @@ uses
   SdPrintDlg, SdPasLex, SdDfmText, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
-  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes;
+  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes, SdDiag;
 
 {$R *.dfm}
 
@@ -2680,8 +2705,7 @@ begin
   Result := (P <> nil) and FMain.SaveProjectAsName(P, FileName);
 end;
 
-{ File | Save All: the options an expert changed are written too (else at the next idle), the
-  group of several projects when it changed }
+{ File | Save All: the projects' modified options too, the group of several projects when it changed }
 function TOtaMainHost.SaveAll: Boolean;
 begin
   Result := FMain.SaveAllFiles;
@@ -2857,22 +2881,15 @@ begin
   Result := FMain.CloseGroupProject(FileName, Force);
 end;
 
-{ the active project's: written and applied once, at the next idle (an expert sets many in a row);
-  another project's at once - code insight follows when it works for that project }
+{ the project modified (written when it is saved); the active project's options applied once, at the next
+  idle (an expert sets many in a row), another project's at once - code insight follows when it works for
+  that project }
 procedure TOtaMainHost.ProjectOptionsChanged(P: TSdProject);
 begin
+  P.OptionsChanged;
   if P = FMain.FProject then
-  begin
-    FMain.FOtaProjectOptions := True;
-    Exit;
-  end;
-  try
-    P.SaveOptions;
-  except
-    on E: Exception do
-      OtaError(E, 'project options');
-  end;
-  if P = FMain.FCIProject then
+    FMain.FOtaProjectOptions := True
+  else if P = FMain.FCIProject then
     FMain.ConfigureCodeInsight;
 end;
 
@@ -3561,8 +3578,8 @@ begin
     Result := FSGetUnitName(Pas);
 end;
 
-{ the project's icon, MAINICON of its .res (SdProject.ProgramIconOf); the key changes with the
-  project and with its .res }
+{ the project's icon (SdProject.ProgramIconOf: one Project Options gave it, else MAINICON of its .res);
+  the key changes with the project and with its icon }
 function TMainServices.ProgramIconKey(Page: TEditorPage): string;
 var
   P: TSdProject;
@@ -3571,18 +3588,12 @@ begin
   if P = nil then
     Result := '|'
   else
-    Result := P.FileName + '|' + FileStampKey(ChangeFileExt(P.FileName, '.res'));
+    Result := P.FileName + '|' + P.IconKey;
 end;
 
 function TMainServices.ProgramIcon(Page: TEditorPage): string;
-var
-  P: TSdProject;
 begin
-  P := PageProject(Page);
-  if P = nil then
-    Result := ProgramIconOf('')
-  else
-    Result := ProgramIconOf(P.FileName);
+  Result := ProgramIconOf(PageProject(Page));
 end;
 
 { the header the compile gives a Win32 program (TSdProject.HeaderVersion: 0 - the linker's 4.0 - or
@@ -3643,9 +3654,18 @@ begin
   Result := FMain.UndoBar;
 end;
 
-{ none while Environment Options | Designer | Show palette bar is off: the design view's second bar hidden }
+{ Environment Options | Designer | Categories shown as: the palette bar's categories as a drop-down list (0) or as
+  tabs (1, and a value it does not know) }
+function PaletteCategoryStyle: TPaletteCategories;
+begin
+  if DesignEnv.PaletteCategories = 0 then Result := pgList else Result := pgTabs;
+end;
+
+{ none while Environment Options | Designer | Show palette bar is off: the design view's second bar hidden; its
+  categories as Categories shows them }
 function TMainServices.PaletteBar: TWinControl;
 begin
+  FMain.FPaletteBar.Categories := PaletteCategoryStyle;
   if DesignEnv.ShowPaletteBar then Result := FMain.FPaletteBar else Result := nil;
 end;
 
@@ -4356,7 +4376,7 @@ begin
   { the design view's palette bar: a category's components to drag onto the form, on the page's second bar }
   FPaletteBar := TSdPaletteBar.Create(Self, FPalette);
   FPaletteBar.Visible := False;
-  FPaletteBar.Category := Settings.ReadString(CompSection, 'PaletteBarCategory', '');
+  FPaletteBar.Restore(Settings.ReadString(CompSection, 'PaletteBarCategory', ''));
   FPaletteBar.PopupMenu := PaletteBarPopup;
   { Delphi's palette as experts reach it (AppBuilder's TabControl and Palette): hidden, filled
     with the palette the Components view shows; a tool an expert chooses there is placed by the
@@ -4583,6 +4603,7 @@ begin
   { the Test Explorer: the group's DUnit tests, the runs of their test hosts, a run's coverage - a tab of the Project
     Manager's group }
   FTests := TSdTestExplorer.Create(Self, FMsgView, FDock, FProjPanel);
+  FEnc := TSdEncTools.Create(Self);
   FData.MakeMessages(FMsgView);
   { Delphi's package editors: one view for each open package, the first made now for the arrangement to place }
   FPkgs.MakeViews;
@@ -5755,8 +5776,10 @@ type
 { an Alt that made the wheel zoom (SdZoom: Alt as the zoom key) opens no menu when it is released.
   F1 alone, in any form of the IDE's, modal dialogs too (their keys come here before the VCL's
   shortcuts and WM_HELP): the help of the dialog, Options page or view that has the keyboard
-  (ContextHelp); where it has none, the key goes on - in the code editor to Topic Search }
-procedure TAppBuilder.AppMessage(var Msg: TMsg; var Handled: Boolean);
+  (ContextHelp); where it has none, the key goes on - in the code editor to Topic Search.
+  Msg is a tagMSG, not its alias TMsg: TMessageEvent's type information names tagMSG, and Delphi 7's
+  form designer compares the names as text when it opens the form }
+procedure TAppBuilder.AppMessage(var Msg: tagMSG; var Handled: Boolean);
 begin
   UINextActionPass; // what the message runs updates the states it needs first (SdUI)
   if (Msg.Message = WM_SYSKEYUP) and (Msg.wParam = VK_MENU) and TakeZoomAlt then
@@ -6546,7 +6569,7 @@ begin
   OldSize := Settings.ReadInteger('UI', 'FontSize', 0);
   if OptionsDialog(Self, Section, Page) then
   begin
-    { Designer | Show palette bar: the page shown's second bar, at once }
+    { Designer | Show palette bar, Categories: the page shown's second bar, at once }
     ArrangePageBar(ActiveDoc);
     ApplyEditorOptions;
     FMetricsView.SettingsChanged(EnvOptions.Metrics);
@@ -6840,8 +6863,10 @@ begin
   MainForm := nil;
   FGroup.Free;
   FTests.Free;
+  FEnc.Free;
   FData.Free;
   FUpdater.Free;
+  FResRecreated.Free;
   FDesktops.Free;
   FRes.Free;
   FPkgs.Free;
@@ -7922,6 +7947,8 @@ begin
       L.Add('coverage=' + ActivePage.Editor.CoverageDump);
     if ActivePage <> nil then
       L.Add('testmarks=' + ActivePage.TestMarksDump);
+    if ActivePage <> nil then
+      L.Add('encmarks=' + ActivePage.AppliedMarksDump);
     { the resource page shown: kind of editor|title|modified|key, and its editor's state }
     RP := ActiveResPage;
     S := '';
@@ -8023,6 +8050,7 @@ begin
       OptFlag('PositionerSnap', PositionerSnap),
       OptFlag('NoParentBackground', NoParentBackground),
       OptFlag('ShowPaletteBar', ShowPaletteBar),
+      OptInt('PaletteCategories', PaletteCategories),
       OptInt('GridX', GridX),
       OptInt('GridY', GridY),
       OptFlag('SnapLines', SnapLines),
@@ -8337,7 +8365,7 @@ end;
 { what experts changed through the Open Tools API since the last idle: the environment and the
   editor options written, then taken by the editors, the designers, the Object Inspector, the dock
   and code insight (its library and browsing paths) - once for both; the active project's options
-  written, code insight and the tree with them }
+  taken by code insight and the tree (the project is modified: TSdProject.OptionsChanged) }
 procedure TAppBuilder.FlushOtaOptions;
 var
   Apply: Boolean;
@@ -8360,12 +8388,6 @@ begin
     FOtaProjectOptions := False;
     if FProject = nil then
       Exit;
-    try
-      FProject.SaveOptions;
-    except
-      on E: Exception do
-        OtaError(E, 'project options');
-    end;
     ConfigureCodeInsight;
     RefreshProjectTree;
   end;
@@ -8409,6 +8431,9 @@ begin
   if E is EAbort then
     Exit;
   LogException(E, 'ui', ErrorLogFile);
+  { after the message loop (the IDE closing, the experts unloading) the error is only logged: a box's
+    own message loop would dispatch the same message again, and each error would open another box }
+  if Application.Terminated then Exit;
   MessageBox(Handle, PChar(E.Message), AppTitle, MB_OK or MB_ICONERROR);
 end;
 
@@ -8683,6 +8708,8 @@ begin
   RunUntilReturnCommand.Enabled := Paused;
   RunPauseCommand.Enabled := Dbg and not Paused;
   RunResetCommand.Enabled := Dbg;
+  aApplyCodeChanges.Enabled := FEnc.CanApply;
+  aRestartRoutine.Enabled := Paused;
   RunEvalModCommand.Enabled := Paused;
   RunInspectCommand.Enabled := Paused;
   aDsnRevert.Enabled := (D <> nil) and D.CanRevert;
@@ -10667,6 +10694,20 @@ begin
   FUpdater.ShowRelease;
 end;
 
+{ Delphi 7's message of a project's .res written again at its open - out of the open: a box shown during it ran the
+  message loop while the project was in the group but not yet the active one (an access violation in the idle work) }
+procedure TAppBuilder.WMResRecreated(var Message: TMessage);
+var
+  Res: string;
+begin
+  while (FResRecreated <> nil) and (FResRecreated.Count > 0) do
+  begin
+    Res := FResRecreated[0];
+    FResRecreated.Delete(0);
+    DelphiMessageDlg(Format('Cannot find resource file: %s.  Recreated.', [Res]), mtError, [mbOK]);
+  end;
+end;
+
 function TAppBuilder.GetUpdateSetup: string;
 begin
   Result := FUpdater.Setup;
@@ -12344,7 +12385,9 @@ end;
   while the package's code is there, and come again (the designer's selection) after it }
 procedure TAppBuilder.HostPackageUnloading(Sender: TObject);
 begin
-  if FInspector <> nil then
+  { while closing, an inspector without a designer holds nothing of the package: its grid is not built again for
+    each package unloaded }
+  if (FInspector <> nil) and not (FClosing and (FInspector.Designer = nil)) then
     FInspector.SetDesigner(nil);
   DropVerbs;
 end;
@@ -12657,6 +12700,7 @@ begin
     except
       on E: Exception do
       begin
+        ReportCaughtError('file ' + ExtractFileName(Full) + ' opened', E);
         FreePage(Result);
         Result := nil;
         MessageBox(Handle, PChar('Cannot open ' + Full + #13#10 + E.Message), AppTitle, MB_OK or MB_ICONERROR);
@@ -12710,6 +12754,7 @@ begin
   OtaModules.PageOpened(Page);
   FRun.ApplyProfileHeat(Page);
   FTests.ApplyMarks(Page);
+  FEnc.ApplyMarks(Page);
 end;
 
 { a file opened in the view it is to show: a new page goes to its design view while it is still
@@ -12744,53 +12789,49 @@ procedure TAppBuilder.SwapPage(Page, Old: TWinControl);
 var
   I: Integer;
   Swap: Boolean;
+  Swapping: IInterface;
   D: TWinControl;
 begin
   Swap := not Page.Visible;
   if Swap then
-    UIBeginSwap(CenterPanel);
+    Swapping := UISwapping(CenterPanel);
   { a closed file's tab goes in the paint that shows the page coming up - painted at once, the tab
     went first and its page only at the swap's paint }
   if Swap and (Old <> nil) then
     UISwapCompanion(CenterPanel, FPageTabs);
-  try
-    if Swap then
-    begin
-      Page.BringToFront;
-      Page.Visible := True;
-      ArrangePageBar(Page);
-    end;
-    { the window of the files' text: the page's file, over its slot (above the page); the
-      navigation bar's lists of the page while nothing reaches the screen - filled afterwards, a
-      box's refresh painted the centre at once through its composited buffer, the editor black in it }
-    if Page is TEditorPage then
-    begin
-      FEditWindow.Follow(TEditorPage(Page).Slot);
-      if not FClosing then
-        FNavBar.Follow(TEditorPage(Page), False);
-    end
-    else
-    begin
-      FEditWindow.Follow(nil);
-      if not FClosing then
-        FNavBar.Follow(nil, False);
-    end;
-    if Old <> nil then
-      FreePage(Old)
-    else
-      for I := 0 to FDocs.Count - 1 do
-      begin
-        D := TWinControl(FDocs[I]);
-        if D = Page then
-          Continue;
-        if D is TEditorPage then
-          TEditorPage(D).CloseCodePopups;
-        D.Visible := False;
-      end;
-  finally
-    if Swap then
-      UIEndSwap(CenterPanel);
+  if Swap then
+  begin
+    Page.BringToFront;
+    Page.Visible := True;
+    ArrangePageBar(Page);
   end;
+  { the window of the files' text: the page's file, over its slot (above the page); the
+    navigation bar's lists of the page while nothing reaches the screen - filled afterwards, a
+    box's refresh painted the centre at once through its composited buffer, the editor black in it }
+  if Page is TEditorPage then
+  begin
+    FEditWindow.Follow(TEditorPage(Page).Slot);
+    if not FClosing then
+      FNavBar.Follow(TEditorPage(Page), False);
+  end
+  else
+  begin
+    FEditWindow.Follow(nil);
+    if not FClosing then
+      FNavBar.Follow(nil, False);
+  end;
+  if Old <> nil then
+    FreePage(Old)
+  else
+    for I := 0 to FDocs.Count - 1 do
+    begin
+      D := TWinControl(FDocs[I]);
+      if D = Page then
+        Continue;
+      if D is TEditorPage then
+        TEditorPage(D).CloseCodePopups;
+      D.Visible := False;
+    end;
 end;
 
 { a page comes up with its tab. A resource is no place of the browse history, and the Object
@@ -13597,6 +13638,7 @@ begin
   except
     on E: Exception do
     begin
+      ReportCaughtError('project ' + ExtractFileName(FileName) + ' loaded', E);
       FreeAndNil(Result);
       Why := E.Message;
     end;
@@ -13617,10 +13659,15 @@ end;
   (its section of the settings) join the engine's }
 procedure TAppBuilder.ProjectJoined(const FileName: string; P: TSdProject);
 begin
-  { the project's .res ($R *.res) missing: Delphi 7's message (the next compile writes the file) }
+  { the project's .res ($R *.res) missing: written again, as Delphi 7 does (the application icon; a compile adds the
+    manifest the options ask for), and Delphi 7's message once the open is over }
   if LinksProjectRes(SourceOf(FileName)) and not FileExistsU(ChangeFileExt(FileName, '.res')) then
-    DelphiMessageDlg(Format('Cannot find resource file: %s.  Recreated.', [ChangeFileExt(FileName, '.res')]),
-      mtError, [mbOK]);
+  begin
+    NewProjectRes(FileName);
+    if FResRecreated = nil then FResRecreated := TStringList.Create;
+    FResRecreated.Add(ChangeFileExt(FileName, '.res'));
+    PostMessage(Handle, WM_SDRESRECREATED, 0, 0);
+  end;
   OtaFileNotification(ofnFileOpened, FileName);
   LoadProjectBreakpoints(P);
 end;
@@ -13665,6 +13712,16 @@ begin
       Result := False;
       Exit;
     end;
+  { the projects' options changed and not saved; those let go are read again from their files }
+  for I := 0 to FGroup.AllCount - 1 do
+    if not ConfirmSaveOptions(FGroup.AllProject(I)) then
+    begin
+      Result := False;
+      Exit;
+    end;
+  for I := 0 to FGroup.AllCount - 1 do
+    if FGroup.AllProject(I) <> nil then
+      FGroup.AllProject(I).DiscardOptions;
   { remember the breakpoints of the projects }
   SaveProjectBreakpoints(nil);
   { no page is activated on the way: each one would be parsed and shown only to go (a form's
@@ -14372,6 +14429,7 @@ begin
       D.UpdateFile;
       OtaFileNotification(ofnProjectDesktopSave, D.FileName);
     except
+      ReportCaughtError('project desktop ' + ExtractFileName(D.FileName) + ' saved');
     end;
   finally
     L.Free;
@@ -14851,30 +14909,39 @@ begin
     ProjectOwnDocs(P, FileName, Docs);
     if Remove and not Force then
     begin
-      Unsaved := False;
+      Unsaved := (P <> nil) and P.OptionsModified;
       for I := 0 to Docs.Count - 1 do
         if DocModified(TWinControl(Docs[I])) then
           Unsaved := True;
       if Unsaved then
-        case MessageBox(Handle, PChar(Format('Save changes to project %s?', [ChangeFileExt(ExtractFileName(FileName), '')])),
-          'Confirm', MB_YESNOCANCEL or MB_ICONQUESTION) of
+        case AskSaveProject(FileName) of
           IDYES:
-            for I := 0 to Docs.Count - 1 do
-              if DocModified(TWinControl(Docs[I])) and not SaveDoc(TWinControl(Docs[I])) then
+            begin
+              for I := 0 to Docs.Count - 1 do
+                if DocModified(TWinControl(Docs[I])) and not SaveDoc(TWinControl(Docs[I])) then
+                  Exit;
+              if (P <> nil) and P.OptionsModified and not SaveProjectOptions(P) then
                 Exit;
+            end;
           IDNO: ;
         else
           Exit;
         end;
     end
     else if not Force then
+    begin
       for I := 0 to Docs.Count - 1 do
         if not ConfirmSave(TWinControl(Docs[I])) then
           Exit;
+      if not ConfirmSaveOptions(P) then
+        Exit;
+    end;
     if not OtaFileNotification(ofnFileClosing, FileName) then
       Exit;
     if P <> nil then
     begin
+      { options still modified were let go: No, or Force }
+      P.DiscardOptions;
       SaveProjectBreakpoints(P);
       DropProjectBreakpoints(P);
     end;
@@ -15726,6 +15793,9 @@ begin
   Result := CompileNow(P, Build, ForDebug, SyntaxOnly, ForRun, Cancelled);
   if not Cancelled then
     OtaAfterCompile(Result);
+  { the group's packages and DLLs the compiler built again with a program: their room for Edit and Continue }
+  if Result and not SyntaxOnly then
+    FEnc.ProgramCompiled(P);
 end;
 
 { compiles a project of the group as the editor has its files (SdBuildRun: the IDE's pages through FBuildHost).
@@ -15773,6 +15843,9 @@ begin
     Job.HostDir := FTests.HostDir;
     if Job.HostDir <> '' then
       Job.HostExe := FTests.HostExe(P);
+    { Apply Code Changes' shadow build; Run's compile gives the program its room for it }
+    Job.ShadowDir := FEnc.ShadowDir;
+    Job.EncRoom := True;
     if not Job.Start(Err, Status) then
     begin
       Refuse(Err, Status);
@@ -15781,7 +15854,7 @@ begin
     { an installed package is loaded in D6 Studio, and Windows keeps a loaded .bpl from being
       written: it is taken out for the compile and loaded again afterwards }
     Reload := nil;
-    if not SyntaxOnly then
+    if not SyntaxOnly and (Job.ShadowDir = '') then
       Reload := FPkgs.Installed(P);
     if (Reload <> nil) and not Reload.Loaded then
       Reload := nil;
@@ -15792,7 +15865,7 @@ begin
       Exit;
     { Preferences | Autosave options | Editor files: the modified files are saved first (whichever
       project of the group is compiled) }
-    if EnvOptions.AutosaveEditor and not SyntaxOnly then
+    if EnvOptions.AutosaveEditor and not SyntaxOnly and (Job.ShadowDir = '') then
       SaveAllPages;
     { the forms that use the package are taken out of the designer with it and come back with the
       package built anew }
@@ -15813,10 +15886,14 @@ begin
         .res: its model of the file reads it again afterwards, with nothing of its own lost }
       OtaFlushResources;
       Job.PrepareFiles;
-      { Version Info: the version resource of the .res (the build number first goes up) - after
-        the .res exists, also the one the first compile creates }
-      if not SyntaxOnly and (Job.HostDir = '') then
+      { the icon and the version information Project Options gave and the project has not saved yet,
+        as Delphi 7 writes them at a compile; then Version Info: the version resource of the .res (the
+        build number first goes up) - after the .res exists, also the one the first compile creates }
+      if not SyntaxOnly and (Job.HostDir = '') and (Job.ShadowDir = '') then
+      begin
+        P.WriteResChanges;
         UpdateVersionInfo(P, True);
+      end;
       { the experts' IOTAIDENotifier.BeforeCompile, as in Delphi: they see the resources as they
         are compiled, and what they change there (the version information) is written before the
         compiler runs. One that cancels ends the compile; the package taken out is loaded again
@@ -16707,6 +16784,8 @@ begin
   { Debug Tests: the test host ended }
   if not FDebug.Active then
     FTests.DebugEnded;
+  { Edit and Continue: the code a session starts with; Program Reset and Run after a refusal }
+  FEnc.DebugStateChanged(FDebug.Active);
   { the value tip showed the program as it was stopped }
   if ValueTip <> nil then
     ValueTip.HideTip;
@@ -17156,6 +17235,7 @@ begin
   except
     on E: Exception do
     begin
+      ReportCaughtError('Data Explorer: a drop on the form', E);
       MessageBox(Handle, PChar(E.Message), 'Data Explorer', MB_OK or MB_ICONWARNING);
       Exit;
     end;
@@ -17478,6 +17558,7 @@ begin
     except
       on E: Exception do
       begin
+        ReportCaughtError('Code Explorer: ' + NewName + ' renamed in the form', E);
         ExpApply(P, False, '', E.Message);
         Exit;
       end;
@@ -17824,6 +17905,19 @@ end;
 procedure TAppBuilder.WMTestNext(var Message: TMessage);
 begin
   FTests.Next;
+end;
+
+procedure TAppBuilder.WMEncRun(var Message: TMessage);
+begin
+  UpdateActionStates;
+  if RunRunCommand.Enabled then
+    RunRunCommand.Execute;
+end;
+
+procedure TAppBuilder.ShowStatus(const Text: string);
+begin
+  StatusBar.Panels[spMessage].Text := Text;
+  StatusBar.Update;
 end;
 
 { ---------------------------------------------------------------- SQL of the .sql pages (SdDataTools) }
@@ -18866,14 +18960,21 @@ begin
 end;
 
 { File | Save All (Delphi's Modules.SaveModifiedModules): every modified page, the active
-  project's options (the other projects' are written whenever they change), and the project group
-  when it has more than one project and changed - a group without a file asks for its name }
+  project's options and every other project's that are modified (of the group and beside it), and the
+  project group when it has more than one project and changed - a group without a file asks for its name }
 function TAppBuilder.SaveAllFiles: Boolean;
+var
+  I: Integer;
+  P: TSdProject;
 begin
   FlushOtaOptions;
   Result := SaveAllPages;
-  if FProject <> nil then
-    FProject.SaveOptions;
+  for I := 0 to FGroup.AllCount - 1 do
+  begin
+    P := FGroup.AllProject(I);
+    if (P <> nil) and ((P = FProject) or P.OptionsModified) and not SaveProjectOptions(P) then
+      Result := False;
+  end;
   if (FGroup.Count > 1) and FGroup.Modified and not SaveGroup(FGroup.FileName = '') then
     Result := False;
 end;
@@ -19253,25 +19354,33 @@ begin
     EditCreationOrder(D);
 end;
 
-{ the palette bar's menu: the commands of the button it opened on (FPaletteBar.MenuItem), the bar hidden - Environment
-  Options | Designer | Show palette bar off, kept with the designer's options -, its options }
+{ the palette bar's menu: the commands of the button it opened on (FPaletteBar.MenuItem), its categories as a list
+  or as tabs (the action's Tag) and the bar hidden - Environment Options | Designer | Categories shown as and Show
+  palette bar, kept with the designer's options -, its options }
 procedure TAppBuilder.ActPaletteBar(Sender: TObject);
 begin
   if Sender = aPaletteAdd then
     FPalette.Add(FPaletteBar.MenuItem)
   else if Sender = aPaletteFavourite then
     FPalette.ToggleFavourite(FPaletteBar.MenuItem)
+  else if (Sender = aPaletteList) or (Sender = aPaletteTabs) then
+  begin
+    DesignEnv.PaletteCategories := TComponent(Sender).Tag;
+    ArrangePageBar(ActiveDoc);
+  end
   else if Sender = aPaletteHide then
   begin
     DesignEnv.ShowPaletteBar := False;
     ArrangePageBar(ActiveDoc);
+    { the Components view takes over the bar's work: shown, its tab chosen, the keyboard in it }
+    aViewComponents.Execute;
   end
   else if Sender = aPaletteProperties then
     ShowOptions(osEnvironment, EnvOptionsDesignerPage);
 end;
 
 { the menu opens: the button's commands named for its component and enabled with one (Add to Form while a form is
-  designed); Category the bar's categories, the one shown checked }
+  designed); Category the bar's categories, the one shown checked; how the categories show, the one in use checked }
 procedure TAppBuilder.PaletteBarPopupPopup(Sender: TObject);
 var
   It: TPaletteItem;
@@ -19280,6 +19389,8 @@ var
 begin
   It := FPaletteBar.MenuItem;
   FPalette.PrepareItemActions(It, aPaletteAdd, aPaletteFavourite);
+  aPaletteList.Checked := PaletteCategoryStyle = pgList;
+  aPaletteTabs.Checked := PaletteCategoryStyle = pgTabs;
   pbCategory.Clear;
   for I := 0 to FPaletteBar.CategoryActions.ActionCount - 1 do
   begin
@@ -20911,7 +21022,7 @@ begin
       ActivatePage(TWinControl(FDocs[(FDocs.IndexOf(ActiveDoc) + I) mod FDocs.Count]));
   end
   else if (Sender = aDesktops) or (Sender = aResetLayout) or (Sender = ViewSaveDesktopCommand) or
-    (Sender = ViewDeleteDesktopCommand) or (Sender = ViewRuntimeDesktopCommand) then
+    (Sender = aSaveCurrentDesktop) or (Sender = ViewDeleteDesktopCommand) or (Sender = ViewRuntimeDesktopCommand) then
     FDesktops.Act(Sender)
   else if Sender = aViewComponents then
     ViewDockPanel(FCompPanel)
@@ -21272,14 +21383,42 @@ begin
   finally
     L.Free;
   end;
+  if not SaveProjectOptions(P) then
+    Result := False;
+end;
+
+function TAppBuilder.SaveProjectOptions(P: TSdProject): Boolean;
+begin
+  Result := True;
   try
     P.SaveOptions;
   except
-    on E: EInOutError do
+    { the .dof or the .cfg (EInOutError), or the icon of the .res }
+    on E: Exception do
     begin
-      MessageBox(Handle, PChar(E.Message), AppTitle, MB_OK or MB_ICONERROR);
+      OptionsNotSaved(Self, E);
       Result := False;
     end;
+  end;
+end;
+
+function TAppBuilder.AskSaveProject(const FileName: string): Integer;
+begin
+  Result := MessageBox(Handle, PChar(Format('Save changes to project %s?', [ChangeFileExt(ExtractFileName(FileName),
+    '')])), 'Confirm', MB_YESNOCANCEL or MB_ICONQUESTION);
+end;
+
+function TAppBuilder.ConfirmSaveOptions(P: TSdProject): Boolean;
+begin
+  Result := True;
+  if (P = nil) or not P.OptionsModified then
+    Exit;
+  case AskSaveProject(P.FileName) of
+    IDYES:
+      Result := SaveProjectOptions(P);
+    IDNO: ;
+  else
+    Result := False;
   end;
 end;
 
@@ -21486,19 +21625,21 @@ end;
 { Build All Configurations - of the Project menu (the active project) and of the Project Manager (the
   project of the node chosen): P built in each of its configurations - the active one last, so that the
   units are its own afterwards -, the active one active again at the end. It stops at the first build
-  that fails, whose messages stay in Messages }
+  that fails, whose messages stay in Messages. The switches change no option of the user's: a project
+  that was not modified is saved again at the end, with the folders' records the builds made }
 function TAppBuilder.BuildAllConfigsOf(P: TSdProject): Boolean;
 var
   L: TStringList;
   I: Integer;
   Active, Failed: string;
-  Batch: Boolean;
+  Batch, WasModified: Boolean;
 begin
   Result := False;
   if (P = nil) or CompileBusy then
     Exit;
   Failed := '';
   Active := ActiveBuildConfig(P);
+  WasModified := P.OptionsModified;
   L := TStringList.Create;
   try
     BuildConfigNames(P, L);
@@ -21520,6 +21661,8 @@ begin
       finally
         EndCompileBatch(Batch);
         ActivateBuildConfig(P, Active);
+        if not WasModified then
+          P.SaveOptions;
       end;
     except
       on E: EInOutError do
@@ -21556,8 +21699,8 @@ procedure TAppBuilder.ShowProjectOptionsOf(P: TSdProject; Page: Integer);
 var
   Src, Old, OldVersion: string;
 begin
-  { Version Info shows the version resource the program gets (an expert may have changed it), and
-    a change made there goes into the .res at once - a compile keeps the one the .res has }
+  { Version Info shows the version resource the program gets (an expert may have changed it) - not while
+    a change made there waits for the .res (TSdProject.VersionPending); a compile keeps the one the .res has }
   if P <> nil then
     try
       VersionInfoFromRes(P);
@@ -21579,8 +21722,9 @@ begin
   end
   else if P <> nil then
   begin
+    { the .res takes the version with the options, when the project is saved or compiled }
     if VersionOptionsText(P) <> OldVersion then
-      UpdateVersionInfo(P, False);
+      P.VersionChanged;
     { the Forms page edits the Application.CreateForm lines of the project source }
     if Src <> Old then
       SetProjectSourceOf(P, Src);
@@ -21697,6 +21841,12 @@ begin
   { a command given in the CPU view's disassembly keeps the keyboard there when the program
     stops (Delphi's CPU window stays active; the stop shows the source line all the same) }
   FCpuStepping := FDebug.Paused and FCpuView.DisasmFocused;
+  { Edit and Continue: the code changed while the program stands applied before it runs or steps (Debugger Options |
+    Apply code changes before run or step) }
+  if FDebug.Paused and DebuggerOptions.ApplyOnRun and ((Sender = RunRunCommand) or (Sender = RunStepOverCommand) or
+    (Sender = RunTraceIntoCommand) or (Sender = RunTraceToSourceCommand) or (Sender = RunGotoCursorCommand) or
+    (Sender = RunUntilReturnCommand)) and FEnc.CodeChanged and not FEnc.Apply(True) then
+    Exit;
   if Sender = RunRunCommand then
   begin
     if FDebug.Paused then
@@ -21758,6 +21908,10 @@ begin
     FDebug.Pause
   else if Sender = RunResetCommand then
     FDebug.Stop
+  else if Sender = aApplyCodeChanges then
+    FEnc.Apply(False)
+  else if Sender = aRestartRoutine then
+    FEnc.RestartRoutine
   else if Sender = RunEvalModCommand then
     FDebug.EvaluateDialog(CursorExpression(P))
   else if Sender = RunAddWatchCommand then
@@ -22331,7 +22485,10 @@ begin
           FCodeInsight.InvalidateFile(F);
       except
         on Ex: Exception do
+        begin
+          ReportCaughtError('Format Project Sources: ' + ExtractFileName(F), Ex);
           Problems.Add(ExtractFileName(F) + ': ' + Ex.Message);
+        end;
       end;
     end;
     Msg := Format('%d of %d files formatted on the disk; open files were formatted in their editors.',

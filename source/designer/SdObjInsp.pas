@@ -397,7 +397,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Math, SdDesignHost, SdCrashLog, SdSettings, SdHash;
+  Math, SdDesignHost, SdDiag, SdSettings, SdHash;
 
 const
   DefaultSplit = 109;
@@ -1551,7 +1551,7 @@ begin
       except
         { a package's property editor failed: the rows made so far are shown, the error is
           kept in error.log }
-        on E: Exception do LogException(E, 'Object Inspector: the properties of the selection', ErrorLogFile);
+        on E: Exception do ReportCaughtError('Object Inspector: the properties of the selection', E);
       end;
       FRows.Sort(CompareRows);
       { the categories expanded before open again (from the last: an expansion moves the rows
@@ -2075,6 +2075,9 @@ begin
       on E: Exception do
       begin
         Result := False;
+        { a value the property refuses is the user's to fix; anything else is the code's }
+        if not (E is EConvertError) and not (E is EPropertyError) then
+          ReportCaughtError('Object Inspector: ' + Rows[FSelRow].Name + ' set', E);
         MessageBox(GetParentForm(Self).Handle, PChar(E.Message), 'Error', MB_OK or MB_ICONERROR);
       end;
     end;
@@ -2178,6 +2181,7 @@ begin
       else
         P.GetProperties(AddProp);
     except
+      ReportCaughtError('Object Inspector: ' + Row.Name + ' expanded');
     end;
     { the properties of a category or a referenced component are sorted; set elements and class
       members keep their declaration order }
@@ -2245,6 +2249,7 @@ begin
     try
       FListProp.GetValues(AddListValue);
     except
+      ReportCaughtError('Object Inspector: ' + Row.Name + ', its values');
     end;
   finally
     FList.Items.EndUpdate;
@@ -2334,6 +2339,7 @@ begin
     try
       Row.Prop.GetValues(AddListValue);
     except
+      ReportCaughtError('Object Inspector: ' + Row.Name + ', its values');
     end;
     if L.Count = 0 then Exit;
     I := L.IndexOf(FEdit.Text) + 1;
@@ -2359,7 +2365,10 @@ begin
     except
       on E: EAbort do ;
       on E: Exception do
+      begin
+        ReportCaughtError('Object Inspector: ' + Rows[FSelRow].Name + ', its editor', E);
         MessageBox(GetParentForm(Self).Handle, PChar(E.Message), 'Error', MB_OK or MB_ICONERROR);
+      end;
     end;
   finally
     FInSetValue := False;

@@ -233,7 +233,7 @@ type
 
 implementation
 
-uses SysUtils, DwmApi;
+uses SysUtils, DwmApi, W11Compat;
 
 { ---- TW11FlyoutSurface ---- }
 

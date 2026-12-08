@@ -213,7 +213,8 @@ function KitAccent: TColor;                                   // text in the acc
 function KitFormat(Color: TColor): TKitTextFormat;             // a plain format of that colour
 
 { Bar drawn in D6 Studio's style: no erase, double-buffered, the box of a button under the
-  pointer, pressed or checked; the bar draws the image }
+  pointer, pressed or checked; the bar draws the image (TBSTYLE_TRANSPARENT on comctl32 5, which
+  would otherwise draw it on the button face over that box) }
 procedure KitFlatToolBar(Bar: TToolBar);
 
 { Control, a window with WS_BORDER, framed by the flat 1 px line of D6 Studio's views (a TPanel
@@ -279,7 +280,9 @@ function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
 
 { a dialog in the IDE's font (KitUseIdeFont); its edits and combo boxes keep the theme's frame, which
   shows the focus, as the IDE's own dialogs do (KitFlatEdit is for the views' boxes); its flat lines in
-  cl3DLight in clBtnShadow while Windows' high contrast is on }
+  cl3DLight in clBtnShadow while Windows' high contrast is on; Esc in a multi-line memo of a modal one
+  presses its Cancel button, as in any other control; centred on the IDE's main window, or on that window's
+  monitor when the window is smaller than the dialog (Delphi 7's main window is a bar) }
 procedure KitPrepareDialog(Form: TCustomForm);
 { a section of a dialog: its heading in the accent colour, its flat rule from 8 px after the heading
   to where the rule ends in the .dfm }
@@ -587,6 +590,10 @@ end;
 procedure KitFlatToolBar(Bar: TToolBar);
 begin
   if FindHook(Bar, TToolBarLook) = nil then TToolBarLook.Create(Bar);
+  { comctl32 5 (Delphi 7's IDE) draws a flat bar's image on a square of the button face, over the box
+    of a button under the pointer, unless the bar is TBSTYLE_TRANSPARENT; comctl32 6 needs no such style
+    (TBCDRF_NOBACKGROUND) }
+  if GetComCtlVersion < ComCtlVersionIE6 then Bar.Transparent := True;
   if Bar.HandleAllocated then
   begin
     Bar.Perform(TB_SETEXTENDEDSTYLE, 0, Bar.Perform(TB_GETEXTENDEDSTYLE, 0, 0));
@@ -2370,6 +2377,59 @@ begin
   if GetTextExtentPoint32W(C.Handle, PWideChar(W), Length(W), Size) then Result := Size.cx;
 end;
 
+{ A modal dialog's Esc pressed in a control that keeps Esc for itself (DLGC_WANTALLKEYS: a multi-line memo) goes to
+  the dialog as it does from any other control - its Cancel button. CM_CHILDKEY reaches the form before the control
+  acts on the key; a dialog without such a button leaves the key to the control. }
+type
+  TEscapeCancel = class(TKitWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TEscapeCancel.Hook(var Message: TMessage);
+var
+  Child: TWinControl;
+begin
+  if (Message.Msg = CM_CHILDKEY) and (Message.WParam = VK_ESCAPE) and
+    (fsModal in TCustomForm(Control).FormState) then
+  begin
+    Child := TWinControl(Message.LParam);
+    if (Child <> nil) and (Child.Perform(WM_GETDLGCODE, 0, 0) and DLGC_WANTALLKEYS <> 0) and
+      (Control.Perform(CM_DIALOGKEY, VK_ESCAPE, 0) <> 0) then
+    begin
+      Message.Result := 1;
+      Exit;
+    end;
+  end;
+  CallOld(Message);
+end;
+
+type
+  TKitFormAccess = class(TCustomForm);
+
+{ a dialog centred on a form (poMainFormCenter, poOwnerFormCenter) that is smaller than it - Delphi 7's main window
+  is a bar across the top of the screen, and the VCL would put the dialog at the screen's top edge - is centred on
+  that form's monitor's work area instead }
+procedure KitPlaceDialog(Form: TCustomForm);
+var
+  Center: TCustomForm;
+  M: TMonitor;
+  R: TRect;
+begin
+  if not (TKitFormAccess(Form).Position in [poMainFormCenter, poOwnerFormCenter]) then Exit;
+  Center := Application.MainForm;
+  if (TKitFormAccess(Form).Position = poOwnerFormCenter) and (Form.Owner is TCustomForm) then
+    Center := TCustomForm(Form.Owner);
+  if (Center = nil) or (Center = Form) or not Center.HandleAllocated then Exit;
+  if (Center.Width >= Form.Width) and (Center.Height >= Form.Height) then Exit;
+  M := Screen.MonitorFromWindow(Center.Handle, mdNearest);
+  if M = nil then Exit;
+  R := M.WorkareaRect;
+  TKitFormAccess(Form).Position := poDesigned;
+  Form.SetBounds(R.Left + (R.Right - R.Left - Form.Width) div 2, R.Top + (R.Bottom - R.Top - Form.Height) div 2,
+    Form.Width, Form.Height);
+end;
+
 procedure KitPrepareDialog(Form: TCustomForm);
 var
   HC: THighContrast;
@@ -2377,6 +2437,8 @@ var
   S: TShape;
 begin
   KitUseIdeFont(Form);
+  KitPlaceDialog(Form);
+  if FindHook(Form, TEscapeCancel) = nil then TEscapeCancel.Create(Form);
   { the line above the band of the buttons is cl3DLight; in high contrast cl3DLight may be the
     face's own colour and the line would vanish: clBtnShadow then, as the IDE's own dialogs }
   FillChar(HC, SizeOf(HC), 0);

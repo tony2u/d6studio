@@ -111,6 +111,13 @@ type
     { a test host: the project's program with the Test Explorer's runner as its main block, into the folder
       HostDir as HostExe ('' the program itself) }
     HostDir, HostExe: string;
+    { room for Edit and Continue (TSdProject.EncRoom) in Run's compile of a program and in any compile of a package or
+      library - with Run's debug information then -: the room added, the detailed map kept beside the TD32 information
+      (the IDE's compiles; d7build's never) }
+    EncRoom: Boolean;
+    { Edit and Continue's shadow build: the program and its units built anew into the folder ShadowDir with Run's
+      debug information and a detailed map, the project's own program and units untouched; no build events }
+    ShadowDir: string;
     constructor Create(Builder: TSdBuilder; P: TSdProject);
     destructor Destroy; override;
     { the compiler and the build configuration - a configuration whose unit folder holds another one's
@@ -998,7 +1005,7 @@ var
   I: Integer;
 begin
   Commands.Clear;
-  if SyntaxOnly or (HostDir <> '') then
+  if SyntaxOnly or (HostDir <> '') or (ShadowDir <> '') then
   begin
     Result := False;
     Exit;
@@ -1012,9 +1019,9 @@ function TSdBuildJob.Compile: Boolean;
 var
   P: TSdProject;
   Compiler: TSdCompiler;
-  Args, Switches, Dir, Exe, Map: string;
+  Args, Switches, Dir, Exe, Map, RunMap: string;
   Notes, Commands: TStringList;
-  ResOk, HighText: Boolean;
+  ResOk, HighText, Room, ModuleDebug: Boolean;
   Event: TSdBuildEvent;
   Major, Minor: Word;
   I: Integer;
@@ -1034,6 +1041,24 @@ begin
   { a test host goes to a folder of its own: the project's program stays as it is }
   if HostDir <> '' then
     Switches := Switches + ' -E"' + CompilerPath(ExcludeTrailingPathDelimiter(HostDir)) + '"';
+  { the shadow build: a folder of its own for the program and its units, every unit compiled, its TD32 information
+    kept in the program, a detailed map beside it }
+  if ShadowDir <> '' then
+  begin
+    Dir := '"' + CompilerPath(ExcludeTrailingPathDelimiter(ShadowDir)) + '"';
+    Switches := Switches + ' -E' + Dir + ' -N' + Dir;
+    Build := True;
+  end;
+  Room := EncRoom and (ForDebug or P.IsPackage or P.IsLibrary) and (HostDir = '') and (ShadowDir = '') and
+    not SyntaxOnly and P.EncRoom;
+  { a package's or library's room comes with Run's debug information: what the patcher reads of the module }
+  ModuleDebug := Room and not ForDebug;
+  if ModuleDebug then Switches := Switches + ' -V -$D+ -$L+';
+  { a shadow build's .bpl and .dcp there too - a package's own, and those of the group's packages the compiler builds
+    again with a program that uses them (their sources on its path): their files beside the running program are loaded
+    by it }
+  if ShadowDir <> '' then
+    Switches := Switches + ' -LE' + Dir + ' -LN' + Dir;
   if SyntaxOnly then
   begin
     { no program: the units become C++ objects in the settings folder (no backslash before the closing quote:
@@ -1050,11 +1075,16 @@ begin
     else
       Switches := Switches + ' -JPHNE -N' + Dir;
   end
+  else if ShadowDir <> '' then
+    FUnitDir := IncludeTrailingPathDelimiter(ShadowDir)
   else
     FUnitDir := P.UnitOutputDir;
   if Quiet then Args := '-Q' else Args := '';
   if Build then Args := Args + ' -B';
   Args := Args + Switches;
+  { the detailed map of the running program or the shadow build: what Edit and Continue's patcher names addresses by
+    (not part of Switches: the units' code does not depend on it) }
+  if Room or (ShadowDir <> '') then Args := Args + ' -GD';
   Notes := TStringList.Create;
   Commands := TStringList.Create;
   try
@@ -1087,14 +1117,17 @@ begin
         Options | Linker | Modern program header), or with version 5.1 for one whose Target Windows is Windows XP
         (Project | Options | Application); Run's TD32 information into D6 Studio's Debug folder, not into the
         program, unless the project asks for it there (Linker | Include TD32 debug info) }
-      if not SyntaxOnly then
+      if not SyntaxOnly and (ShadowDir = '') then
       begin
         if HostDir <> '' then Exe := HostExe else Exe := P.ExeName;
         P.HeaderVersion(Major, Minor);
         { exception reports: the symbol table of the detailed map the linker wrote beside the program }
         if (HostDir = '') and P.ExceptionReports then Map := ChangeFileExt(Exe, '.map') else Map := '';
-        Compiler.FinishNextRun(Exe, Major, Minor, ForDebug and (P.OptInt('Linker', 'DebugInfo', 0) = 0),
-          Map);
+        { room for Edit and Continue: the section, and the detailed map kept beside the TD32 information - taken from
+          beside the program unless the project asks for a detailed map there }
+        if Room then RunMap := ChangeFileExt(Exe, '.map') else RunMap := '';
+        Compiler.FinishNextRun(Exe, Major, Minor, (ForDebug or ModuleDebug) and (P.OptInt('Linker', 'DebugInfo', 0) = 0),
+          Map, Room, RunMap, Room and (P.OptInt('Linker', 'MapFile', 0) <> 3) and not P.ExceptionReports);
         { the build events (Project | Options | Build Events), in the project's folder: the pre-build commands
           before the compiler, the post-build ones on the finished program - part of the compile, in its dialog }
         for Event := Low(TSdBuildEvent) to High(TSdBuildEvent) do
@@ -1126,9 +1159,12 @@ procedure TSdBuildJob.Finish(Succeeded: Boolean);
 begin
   if not FStarted then Exit;
   FStarted := False;
-  FBuilder.Scratch.Finish(FUnitDir);
+  { a shadow build's units stay in its folder - the patcher takes the units it compiled from them -, the scratch
+    copies' records named after no folder (the next compile of the project builds those copies again) }
+  if ShadowDir <> '' then FBuilder.Scratch.Finish('')
+  else FBuilder.Scratch.Finish(FUnitDir);
   { the units are the active build configuration's now }
-  if Succeeded and not SyntaxOnly then BuildConfigBuilt(FProject);
+  if Succeeded and not SyntaxOnly and (ShadowDir = '') then BuildConfigBuilt(FProject);
 end;
 
 end.

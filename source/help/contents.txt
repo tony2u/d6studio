@@ -219,6 +219,7 @@
 2 Remote debugging=remote_debugging
 2 Call Stack window=call_stack
 2 Inline values=inline_values
+2 Edit and Continue=edit_continue
 2 Debugger visualizers=debug_visualizers
 2 Local Variables window=debug_locals
 2 Watch List=watch_list

@@ -321,7 +321,7 @@ function W11ParseColor(const S: string): TColor;
 
 implementation
 
-uses SysUtils, Math, Forms;
+uses SysUtils, Math, Forms, W11Compat;
 
 const
   PartSquare = 1;

@@ -83,6 +83,9 @@ type
     function InfoCount: Integer; virtual; abstract;
     function GetInfo(Index: Integer; out Info: TTD32Info; out Base: TEvAddr): Boolean; virtual; abstract;
     function InfoByAddr(Addr: TEvAddr; out Info: TTD32Info; out Base: TEvAddr): Boolean; virtual; abstract;
+    { where the global variables of the code at Addr are described: InfoByAddr's (the default), or for code copied
+      elsewhere - Edit and Continue's - the debug information of the module that holds its data }
+    function DataInfoByAddr(Addr: TEvAddr; out Info: TTD32Info; out Base: TEvAddr): Boolean; virtual;
     function AddrToSymbol(Addr: TEvAddr): string; virtual; abstract;   // 'Unit.Proc' when Addr is a routine start
     { Calling code of the program (function calls, properties read by a method). CallScratch:
       memory of the thread for arguments and results ( bytes, 0: no calls); CallCode runs
@@ -102,6 +105,7 @@ type
   end;
 
   EDbgEval = class(Exception);
+
 
   { reads debuggee memory: TDbgEvalHost.ReadMem, or the debugger's own reader }
   TDbgReadMem = function(Addr: TEvAddr; var Buf; Size: Integer): Boolean of object;
@@ -203,6 +207,9 @@ type
     FVmtSelf: Integer;            // a 64-bit program's vmtSelfPtr (found in its first VMT read), 0 not yet
     FFrameProc: Integer;
     FFrameModule: Integer;
+    FFrameDataInfo: TTD32Info;    // the frame's global variables: FFrameInfo's, else (copied code) its data module's ...
+    FFrameDataBase: TEvAddr;
+    FFrameDataModule: Integer;    // ... and the frame's unit there
     FFrameSyms: TTDSymbolArray;
     FDynName: string;
     FDynInfo: TTD32Info;
@@ -462,10 +469,20 @@ function DbgMessageText(Msg, WParam, LParam: Cardinal): string;
   to the window (its thread is stopped) -, (no window) when it names none, 0 for none }
 function DbgWindowText(Wnd: Cardinal): string;
 
+{ the message of an exception an evaluation caught: an EDbgEval is what the program's data or the expression
+  says; another is a fault of the evaluator, reported as well (SdDiag.ReportCaughtError) }
+function EvalFault(E: Exception): string;
+
 implementation
 
 uses
-  Graphics, SdEncoding, SdDbgDisasm;
+  Graphics, SdEncoding, SdDbgDisasm, SdDiag;
+
+function EvalFault(E: Exception): string;
+begin
+  Result := E.Message;
+  if not (E is EDbgEval) then ReportCaughtError('debugger, an evaluation', E);
+end;
 
 const
   MAX_STR_DISPLAY = 1024;
@@ -483,6 +500,11 @@ const
   T_PWCHAR = $0471;
 
 { ---------------------------------------------------------------- TDbgEvalHost }
+
+function TDbgEvalHost.DataInfoByAddr(Addr: TEvAddr; out Info: TTD32Info; out Base: TEvAddr): Boolean;
+begin
+  Result := InfoByAddr(Addr, Info, Base);
+end;
 
 function TDbgEvalHost.PtrSize: Integer;
 begin
@@ -1327,7 +1349,8 @@ end;
 
 procedure TDbgEvaluator.InitFrame;
 var
-  EIP: TEvAddr;
+  EIP, Base: TEvAddr;
+  Info: TTD32Info;
 begin
   FFrameReady := True;
   FFrameInfo := nil;
@@ -1351,6 +1374,18 @@ begin
   end
   else
     FFrameInfo := nil;
+  FFrameDataInfo := FFrameInfo;
+  FFrameDataBase := FFrameBase;
+  FFrameDataModule := FFrameModule;
+  { copied code: its unit's variables are where the module that holds its data has them }
+  if (FFrameInfo <> nil) and FHost.DataInfoByAddr(EIP, Info, Base) and (Info <> nil) and (Info <> FFrameInfo) then
+  begin
+    FFrameDataInfo := Info;
+    FFrameDataBase := Base;
+    FFrameDataModule := -1;
+    if (FFrameModule >= 0) and (FFrameModule < FFrameInfo.ModuleCount) then
+      FFrameDataModule := Info.FindModule(FFrameInfo.Modules[FFrameModule].Name);
+  end;
 end;
 
 { lexer }
@@ -2650,14 +2685,14 @@ begin
     end;
     Exit;
   end;
-  if (FFrameInfo <> nil) and FFrameInfo.FindGlobal(Name, FFrameModule, False, Sym, M) then
+  if (FFrameDataInfo <> nil) and FFrameDataInfo.FindGlobal(Name, FFrameDataModule, False, Sym, M) then
   begin
-    V := SymValue(FFrameInfo, FFrameBase, Sym, 0, 0, False);
+    V := SymValue(FFrameDataInfo, FFrameDataBase, Sym, 0, 0, False);
     Result := True;
     Exit;
   end;
   for I := 0 to FHost.InfoCount - 1 do
-    if FHost.GetInfo(I, Info, Base) and (Info <> nil) and (Info <> FFrameInfo) and
+    if FHost.GetInfo(I, Info, Base) and (Info <> nil) and (Info <> FFrameDataInfo) and
       Info.FindGlobal(Name, -1, False, Sym, M) then
     begin
       V := SymValue(Info, Base, Sym, 0, 0, False);
@@ -5570,7 +5605,7 @@ begin
   except
     on E: Exception do
     begin
-      Result.Value := '<' + E.Message + '>';
+      Result.Value := '<' + EvalFault(E) + '>';
       Result.Expandable := False;
     end;
   end;
@@ -5704,7 +5739,7 @@ begin
                   AddValue(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), CallValue(Getter, []));
               except
                 on E: Exception do
-                  AddText(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), '<' + E.Message + '>', Info.TypeName(PT.ElemType));
+                  AddText(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), '<' + EvalFault(E) + '>', Info.TypeName(PT.ElemType));
               end;
           end
           else
@@ -5712,7 +5747,7 @@ begin
               AddValue(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), MemValue(Info, Base, Addr + PT.PropGet, PT.ElemType));
             except
               on E: Exception do
-                AddText(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), '<' + E.Message + '>', Info.TypeName(PT.ElemType));
+                AddText(Props, Nm, ChildExpr(ParentExpr, '.' + Nm), '<' + EvalFault(E) + '>', Info.TypeName(PT.ElemType));
             end;
     end;
   end;
@@ -5856,7 +5891,7 @@ begin
     Result := True;
   except
     on E: EDbgEval do Error := E.Message;
-    on E: Exception do Error := 'Evaluation failed: ' + E.Message;
+    on E: Exception do Error := 'Evaluation failed: ' + EvalFault(E);
   end;
   FFmt := #0;
 end;
@@ -5879,7 +5914,7 @@ begin
     Result := True;
   except
     on E: EDbgEval do Error := E.Message;
-    on E: Exception do Error := 'Evaluation failed: ' + E.Message;
+    on E: Exception do Error := 'Evaluation failed: ' + EvalFault(E);
   end;
 end;
 
@@ -6073,7 +6108,7 @@ begin
       Result := True;
     except
       on Ex: EDbgEval do Error := Ex.Message;
-      on Ex: Exception do Error := 'Evaluation failed: ' + Ex.Message;
+      on Ex: Exception do Error := 'Evaluation failed: ' + EvalFault(Ex);
     end;
   finally
     Rows.Free;
@@ -6104,7 +6139,7 @@ begin
       Result := True;
     except
       on Ex: EDbgEval do Error := Ex.Message;
-      on Ex: Exception do Error := 'Evaluation failed: ' + Ex.Message;
+      on Ex: Exception do Error := 'Evaluation failed: ' + EvalFault(Ex);
     end;
   finally
     MRows.Free;
@@ -6142,7 +6177,7 @@ begin
       end;
     except
       on Ex: EDbgEval do Error := Ex.Message;
-      on Ex: Exception do Error := 'Evaluation failed: ' + Ex.Message;
+      on Ex: Exception do Error := 'Evaluation failed: ' + EvalFault(Ex);
     end;
     if Seen then
       try
@@ -6151,7 +6186,7 @@ begin
         PRows.Finish(Props);
       except
         on Ex: EDbgEval do Error := Ex.Message;
-        on Ex: Exception do Error := 'Evaluation failed: ' + Ex.Message;
+        on Ex: Exception do Error := 'Evaluation failed: ' + EvalFault(Ex);
       end;
   finally
     Rows.Free;
@@ -6192,7 +6227,7 @@ begin
           except
             on E: Exception do
             begin
-              R.Value := '<' + E.Message + '>';
+              R.Value := '<' + EvalFault(E) + '>';
               R.TypeName := FFrameInfo.TypeName(FFrameSyms[Idx].TypeIdx);
             end;
           end;
@@ -6210,7 +6245,7 @@ begin
         except
           on E: Exception do
           begin
-            R.Value := '<' + E.Message + '>';
+            R.Value := '<' + EvalFault(E) + '>';
             R.TypeName := FFrameInfo.TypeName(FLost[I].TypeIdx);
           end;
         end;
@@ -6219,7 +6254,11 @@ begin
       Rows.Finish(Vars);
       Result := True;
     except
-      on E: Exception do Result := False;
+      on E: Exception do
+      begin
+        EvalFault(E);
+        Result := False;
+      end;
     end;
   finally
     Rows.Free;
@@ -6241,7 +6280,7 @@ begin
     Result := True;
   except
     on E: EDbgEval do Error := E.Message;
-    on E: Exception do Error := 'Modify failed: ' + E.Message;
+    on E: Exception do Error := 'Modify failed: ' + EvalFault(E);
   end;
 end;
 

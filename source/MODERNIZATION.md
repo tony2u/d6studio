@@ -170,8 +170,9 @@ given - enlarged above its own size, so soft there until it is drawn for that si
   to 11 compatibility, per-monitor V2 DPI awareness, long paths, `asInvoker`; the second adds the
   UTF-8 code page. Use one of them instead of `XPMan`. Both manifests are language-neutral.
 - `Dialogs`: `TOpenDialog` / `TSaveDialog` show the Common Item Dialog, `MessageDlg` and
-  `ShowMessage` show task dialogs (with Common Controls 6); `TaskMessageDlg*`,
-  `ExecuteFolderDialog`; `UseLatestCommonDialogs`.
+  `ShowMessage` show task dialogs (with Common Controls 6), centered on the active form and kept
+  on its monitor unless a position is given; `TaskMessageDlg*`, `ExecuteFolderDialog`;
+  `UseLatestCommonDialogs`.
 - `FileCtrl`: `SelectDirectory` shows the modern folder picker.
 - `ComCtrls`: list and tree views double-buffered with Windows Explorer's look; page controls
   switch pages without flicker.

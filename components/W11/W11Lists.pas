@@ -219,6 +219,8 @@ type
   end;
 implementation
 
+uses W11Compat;
+
 
 { ---- TW11PopupList ---- }
 

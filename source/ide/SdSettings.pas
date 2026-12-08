@@ -176,7 +176,7 @@ procedure WriteExpertList(List: TStrings);
 implementation
 
 uses
-  Windows, WindowsEx, Registry, SdTarget, SdFileNames, SdCrashLog, SdDelphiDir;
+  Windows, WindowsEx, Registry, SdTarget, SdFileNames, SdCrashLog, SdDelphiDir, SdDiag;
 
 const
   EncodingSection = 'Encodings';   // <file name, lower case>=<encoding> chosen by the user (EncodingKey)
@@ -448,6 +448,19 @@ begin
   Result := SettingsDir + 'error.log';
 end;
 
+{ SdDiag.ReportCaughtError's entries of error.log: an exception with the stack where it was raised, a text
+  with the stack where it was reported }
+procedure LogReportedError(const Context, Text: string; E: TObject);
+begin
+  if E is Exception then
+    LogException(Exception(E), Context, ErrorLogFile)
+  else
+    try
+      if E <> nil then raise Exception.Create(E.ClassName) else raise Exception.Create(Text);
+    except
+      on X: Exception do LogException(X, Context, ErrorLogFile);
+    end;
+end;
 function SettingsRegKey: string;
 begin
   Result := 'Software\D6Studio';
@@ -950,7 +963,7 @@ begin
 end;
 
 initialization
-  { (empty: a finalization section needs one) }
+  ErrorReportProc := LogReportedError;
 
 finalization
   FreeAndNil(Settings);

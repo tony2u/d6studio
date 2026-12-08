@@ -132,7 +132,7 @@ var
   S: string;
 begin
   S := Chosen;
-  if (S = '') or not Ask(Format('Save the layout on screen into the desktop ''%s''?', [S])) then Exit;
+  if (S = '') or not ConfirmUpdateDesktop(Handle, S) then Exit;
   FHandlers.Save(S);
   Fill(S);
 end;

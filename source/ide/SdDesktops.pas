@@ -12,7 +12,8 @@ unit SdDesktops;
 { D6 Studio - the desktops for the main window: the arrangement of the dock's views saved under a name ([Desktops],
   [Desktop:<name>]), the current one and the one shown, the debug desktop shown while the debugger runs and the
   arrangement it gives way to, D6 Studio's two desktops (the Default Layout and the Debug Layout) and Reset Layout,
-  the title bar's box of the desktops (a TSdCaptionButton of SdCaptionBar) and their menu, and View | Desktops' commands. The main form
+  the title bar's box of the desktops and its Save Current Desktop button (TSdCaptionButtons of SdCaptionBar), the desktops'
+  menu, and View | Desktops' commands. The main form
   (SdMain's TAppBuilder) owns one TSdDesktops. }
 
 interface
@@ -25,6 +26,7 @@ type
   private
     FMain: TForm;                  // the main form (TAppBuilder: this unit's interface cannot name it)
     FBox: TSdCaptionButton;        // the current desktop on the title bar, its menu DesktopsMenu
+    FSaveBox: TSdCaptionButton;    // right of it: Save Current Desktop
     FDebugShown: Boolean;          // the debug desktop is shown
     FShown: string;                // the saved desktop shown, as the title bar's box says ('': none)
     FBeforeDebug: string;          // ... before the debug desktop was shown, shown again after it
@@ -108,6 +110,12 @@ begin
   FBox.MinWidth := 7;
   FBox.MaxWidth := 16;
   FBox.EmptyText := NoDesktopName;
+  { between the box and the caption buttons: the icon font's Download - a line glyph, as the caption
+    buttons' are, that stays sharp at their 10 px where its floppy disk does not -, else the word }
+  FSaveBox := TSdCaptionButton.CreateFor(App, -1);
+  FSaveBox.Glyph := WideChar($E896);
+  FSaveBox.Action := App.aSaveCurrentDesktop;
+  if UIIconFontFace = '' then FSaveBox.Text := 'Save';
   ShowName(Settings.ReadString('Desktops', '.Current', ''));
 end;
 
@@ -276,6 +284,7 @@ begin
   App.DesktopsMenu.Items.Add(NewLine);
   App.NewActionItem(App.DesktopsMenu.Items, App.aDesktops);
   App.NewActionItem(App.DesktopsMenu.Items, App.ViewSaveDesktopCommand);
+  App.NewActionItem(App.DesktopsMenu.Items, App.aSaveCurrentDesktop);
   App.NewActionItem(App.DesktopsMenu.Items, App.ViewDeleteDesktopCommand);
   App.NewActionItem(App.DesktopsMenu.Items, App.ViewRuntimeDesktopCommand);
   App.DesktopsMenu.Items.Add(NewLine);
@@ -286,6 +295,8 @@ procedure TSdDesktops.ShowName(const Name: string);
 begin
   FShown := Name;
   if FBox <> nil then FBox.Text := Name;
+  { Save Current Desktop needs a saved desktop shown }
+  TAppBuilder(FMain).aSaveCurrentDesktop.Enabled := Name <> '';
 end;
 
 procedure TSdDesktops.ShowUnnamed;
@@ -343,6 +354,11 @@ var
 begin
   App := TAppBuilder(FMain);
   if Sender = App.aDesktops then Dialog
+  else if Sender = App.aSaveCurrentDesktop then
+  begin
+    { the Desktops dialog's Update for the desktop shown }
+    if (FShown <> '') and ConfirmUpdateDesktop(App.Handle, FShown) then Save(FShown);
+  end
   else if Sender = App.aResetLayout then
   begin
     if ConfirmResetLayout(App.Handle) then Reset;

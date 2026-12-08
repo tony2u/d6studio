@@ -150,7 +150,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 { ---- TW11MenuList ---- }
 
@@ -334,13 +334,13 @@ begin
     FChildList.CaptureMouse := False;
     FChildList.Parent := Parent;
   end
-  else if FChildList.Open and (FChildList.Tag = Integer(M)) then
+  else if FChildList.Open and (FChildList.Tag = NativeInt(M)) then
   begin
     if Focus then FChildList.MoveHot(1);
     Exit;
   end;
   FChildList.CloseUp;
-  FChildList.Tag := Integer(M);
+  FChildList.Tag := NativeInt(M);
   FChildList.OnGetIcon := FOnGetIcon;
   FChildList.Fill(M, Images);
   if FChildList.Count = 0 then Exit;

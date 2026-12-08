@@ -295,7 +295,7 @@ function W11ParseValues(const S: string): TW11DoubleArray;
 
 implementation
 
-uses SysUtils, Math;
+uses SysUtils, Math, W11Compat;
 
 const
   { series colours after the accent: green, magenta, orange, teal, purple (WinUI's chart hues) }
@@ -332,7 +332,7 @@ begin
   Result := nil;
   Start := 1;
   for I := 1 to Length(S) + 1 do
-    if (I > Length(S)) or (S[I] in [',', ';', ' ', #9, #13, #10]) then
+    if (I > Length(S)) or CharInSet(S[I], [',', ';', ' ', #9, #13, #10]) then
     begin
       Part := Trim(Copy(S, Start, I - Start));
       Start := I + 1;

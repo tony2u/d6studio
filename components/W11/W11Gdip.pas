@@ -93,6 +93,7 @@ var
   GdipStartPathFigure: function(Path: TGpPath): TGpStatus; stdcall;
   GdipAddPathArc: function(Path: TGpPath; X, Y, Width, Height, StartAngle, SweepAngle: Single): TGpStatus; stdcall;
   GdipAddPathLine: function(Path: TGpPath; X1, Y1, X2, Y2: Single): TGpStatus; stdcall;
+  GdipAddPathBezier: function(Path: TGpPath; X1, Y1, X2, Y2, X3, Y3, X4, Y4: Single): TGpStatus; stdcall;
   GdipClosePathFigure: function(Path: TGpPath): TGpStatus; stdcall;
   GdipFillPath: function(Graphics: TGpGraphics; Brush: TGpBrush; Path: TGpPath): TGpStatus; stdcall;
   GdipDrawPath: function(Graphics: TGpGraphics; Pen: TGpPen; Path: TGpPath): TGpStatus; stdcall;
@@ -171,11 +172,11 @@ type
 
 var
   GdipLib: HMODULE = 0;
-  GdipToken: ULONG = 0;
+  GdipToken: ULONG_PTR = 0;
   GdipState: Integer = 0;   { 0 not tried, 1 ready, -1 failed }
-  GdiplusStartup: function(out Token: ULONG; const Input: TGdiplusStartupInput;
+  GdiplusStartup: function(out Token: ULONG_PTR; const Input: TGdiplusStartupInput;
     Output: Pointer): TGpStatus; stdcall;
-  GdiplusShutdown: procedure(Token: ULONG); stdcall;
+  GdiplusShutdown: procedure(Token: ULONG_PTR); stdcall;
   { the engines that hold GDI+ objects: released before GDI+ is shut down }
   Engines: TList;
   EnginesDone: Boolean = False;
@@ -209,6 +210,7 @@ begin
     Bind(GdipCreatePath, 'GdipCreatePath') and Bind(GdipDeletePath, 'GdipDeletePath') and
     Bind(GdipStartPathFigure, 'GdipStartPathFigure') and
     Bind(GdipAddPathArc, 'GdipAddPathArc') and Bind(GdipAddPathLine, 'GdipAddPathLine') and
+    Bind(GdipAddPathBezier, 'GdipAddPathBezier') and
     Bind(GdipClosePathFigure, 'GdipClosePathFigure') and
     Bind(GdipFillPath, 'GdipFillPath') and Bind(GdipDrawPath, 'GdipDrawPath') and
     Bind(GdipFillPolygon, 'GdipFillPolygon') and
@@ -399,6 +401,19 @@ begin
           HasCur := True;
           Pending := False;
         end;
+      poBezier:
+        begin
+          if not HasCur then
+          begin
+            Cur.X := C.X1;
+            Cur.Y := C.Y1;
+          end;
+          GdipAddPathBezier(Result, Cur.X, Cur.Y, C.X1, C.Y1, C.X2, C.Y2, C.X, C.Y);
+          Cur.X := C.X;
+          Cur.Y := C.Y;
+          HasCur := True;
+          Pending := False;
+        end;
       poClose:
         begin
           GdipClosePathFigure(Result);
@@ -531,9 +546,27 @@ begin
   end;
 end;
 
+{ a LOGFONT in the string type's characters - a UTF-16 string's where UNICODE is defined -, so that a face name is
+  copied into it as it is }
+type
+{$IFDEF UNICODE}
+  TW11LogFont = TLogFontW;
+{$ELSE}
+  TW11LogFont = TLogFontA;
+{$ENDIF}
+
+function CreateFontFromLogFont(DC: HDC; const LF: TW11LogFont; out Font: TGpFont): TGpStatus;
+begin
+{$IFDEF UNICODE}
+  Result := GdipCreateFontFromLogfontW(DC, @LF, Font);
+{$ELSE}
+  Result := GdipCreateFontFromLogfontA(DC, @LF, Font);
+{$ENDIF}
+end;
+
 function TW11GdipEngine.SelectFont(const Spec: TW11FontSpec): Boolean;
 var
-  LF: TLogFontA;
+  LF: TW11LogFont;
   DC: HDC;
 begin
   Result := False;
@@ -561,11 +594,11 @@ begin
     StrPLCopy(LF.lfFaceName, Spec.Name, LF_FACESIZE - 1);
   DC := GetDC(0);
   try
-    if GdipCreateFontFromLogfontA(DC, @LF, FFont) <> GpOk then
+    if CreateFontFromLogFont(DC, LF, FFont) <> GpOk then
     begin
       { not a TrueType face (MS Sans Serif ...): the Windows 11 text font }
       StrPLCopy(LF.lfFaceName, 'Segoe UI', LF_FACESIZE - 1);
-      if GdipCreateFontFromLogfontA(DC, @LF, FFont) <> GpOk then
+      if CreateFontFromLogFont(DC, LF, FFont) <> GpOk then
         FFont := nil;
     end;
   finally

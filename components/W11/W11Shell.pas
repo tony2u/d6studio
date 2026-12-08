@@ -37,7 +37,8 @@ unit W11Shell;
     above register with it and Apply when the button is made.
     TW11TrayIcon         an icon in the notification area: Icon, Hint, a
                          PopupMenu shown as a Windows 11 menu (W11ShowMenu),
-                         clicks, balloons (ShowBalloon), MinimizeToTray. It
+                         clicks, balloons (ShowBalloon, OnBalloonClick,
+                         OnBalloonClosed), MinimizeToTray. It
                          comes back after Explorer restarts (TaskbarCreated).
                          Override DoClick / DoDblClick / DoContextMenu for
                          other reactions.
@@ -306,6 +307,7 @@ type
     FOnClick: TNotifyEvent;
     FOnDblClick: TNotifyEvent;
     FOnBalloonClick: TNotifyEvent;
+    FOnBalloonClosed: TNotifyEvent;
     procedure SetIcon(Value: TIcon);
     procedure SetHint(const Value: string);
     procedure SetVisible(Value: Boolean);
@@ -345,6 +347,8 @@ type
     property PopupMenu: TPopupMenu read FPopupMenu write SetPopupMenu;
     property Visible: Boolean read FVisible write SetVisible default False;
     property OnBalloonClick: TNotifyEvent read FOnBalloonClick write FOnBalloonClick;
+    { The balloon went without a click: closed, or its time ran out. }
+    property OnBalloonClosed: TNotifyEvent read FOnBalloonClosed write FOnBalloonClosed;
     property OnClick: TNotifyEvent read FOnClick write FOnClick;
     property OnDblClick: TNotifyEvent read FOnDblClick write FOnDblClick;
   end;
@@ -432,7 +436,7 @@ function W11GlyphIcon(Glyph: TW11Icon; Size: Integer; Fill, GlyphColor: TW11Colo
 
 implementation
 
-uses SysUtils, ExtCtrls, ActiveX, Dialogs, Masks, ShellScaling, Utf8Mode, W11Menus;
+uses SysUtils, ExtCtrls, ActiveX, Dialogs, Masks, ShellScaling, W11Menus, W11Compat;
 
 const
   WM_W11TRAY = WM_USER + 1;
@@ -1577,6 +1581,8 @@ begin
       WM_CONTEXTMENU: DoContextMenu(SmallInt(LoWord(Msg.WParam)), SmallInt(HiWord(Msg.WParam)));
       NIN_BALLOONUSERCLICK:
         if Assigned(FOnBalloonClick) then FOnBalloonClick(Self);
+      NIN_BALLOONHIDE, NIN_BALLOONTIMEOUT:
+        if Assigned(FOnBalloonClosed) then FOnBalloonClosed(Self);
     end;
     Msg.Result := 0;
   end
@@ -1645,7 +1651,7 @@ begin
       if Len = 0 then Continue;
       SetLength(W, Len);
       DragQueryFileW(Drop, I, PWideChar(W), Len + 1);
-      Names.Add(WideToCodePage(W, CP_ACP));
+      Names.Add(W11Str(W));
     end;
     Result := Names.Count > 0;
   finally

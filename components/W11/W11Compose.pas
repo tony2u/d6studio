@@ -148,6 +148,8 @@ uses StdCtrls, ComCtrls;
 const
   { posted to the form when controls were added: the composer looks for them }
   CM_W11COMPOSESCAN = CM_BASE + $0713;
+  { posted to a layered control that showed: its frame painted again, once its parents show too }
+  CM_W11REFRAME = CM_BASE + $0714;
 
 type
   TFormAccess = class(TCustomForm);
@@ -218,6 +220,21 @@ begin
   if Msg.Msg = CM_CONTROLLISTCHANGE then
   begin
     FComposer.ScanLater;
+    Exit;
+  end;
+  { a layered window that shows - itself or a parent made visible - gets its client area painted, not
+    its frame: a border would stay as the backdrop shows through it. The VCL shows a parent's controls
+    before the parent: the frame is painted once all of them show }
+  if (Msg.Msg = CM_SHOWINGCHANGED) and (FComposition = wcLayered) and FControl.Showing and
+    FControl.HandleAllocated then
+  begin
+    PostMessage(FControl.Handle, CM_W11REFRAME, 0, 0);
+    Exit;
+  end;
+  if Msg.Msg = CM_W11REFRAME then
+  begin
+    if FControl.HandleAllocated then
+      RedrawWindow(FControl.Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
     Exit;
   end;
   if FComposition <> wcPasses then Exit;
@@ -610,7 +627,7 @@ begin
     GdiFlush;
     for Y := 0 to WR.Bottom - 1 do
     begin
-      Px := PCardinal(Cardinal(P.Bits) + Cardinal(Y * WR.Right * 4));
+      Px := W11PixelPtr(P.Bits, Y * WR.Right);
       for X := 0 to WR.Right - 1 do
       begin
         { a pixel GDI drew in the frame: a colour without alpha }

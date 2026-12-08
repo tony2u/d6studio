@@ -26,8 +26,8 @@ unit SdCaptionBar;
   the hover's fading in and out. A click - pressed and let go on it, as on the caption buttons - drops
   its Menu under it, as a combo box drops its list, else runs its Action or OnClick. What it shows is
   drawn in the title bar's text colour: its Text (EmptyText, paler, when that is '') and a drop-down
-  arrow (DropArrow); a descendant draws something else in DrawContent and asks for its width in
-  ContentWidth. }
+  arrow (DropArrow), or a Glyph of Windows' icon font, as the caption buttons show theirs; a
+  descendant draws something else in DrawContent and asks for its width in ContentWidth. }
 
 interface
 
@@ -43,6 +43,7 @@ type
     FOrder: Integer;
     FMenu: TPopupMenu;
     FDropArrow: Boolean;
+    FGlyph: WideChar;
     FEmptyText: string;
     FShown: Boolean;             // False: kept hidden
     FMinWidth, FMaxWidth: Integer;
@@ -68,6 +69,7 @@ type
     procedure SetEmptyText(const Value: string);
     procedure SetShown(Value: Boolean);
     procedure SetDropArrow(Value: Boolean);
+    procedure SetGlyph(Value: WideChar);
     procedure SetMinWidth(Value: Integer);
     procedure SetMaxWidth(Value: Integer);
     procedure SetHot(Value: Boolean);
@@ -75,6 +77,8 @@ type
     procedure PressCancel(Sender: TObject);
     procedure Relayout;
     procedure FitFont(Dpi: Integer);
+    function ShowsGlyph: Boolean;
+    function MakeGlyphFont: HFONT;
     procedure PlaceAt(const R: TRect);
     procedure HideButton;
   protected
@@ -113,6 +117,9 @@ type
     property Menu: TPopupMenu read FMenu write FMenu;
     { a drop-down arrow right of the text, as a combo box's }
     property DropArrow: Boolean read FDropArrow write SetDropArrow;
+    { a character of Windows' icon font shown in place of the text and the arrow (#0: none); Text
+      where Windows has no icon font }
+    property Glyph: WideChar read FGlyph write SetGlyph;
     { shown, paler, while Text is '' }
     property EmptyText: string read FEmptyText write SetEmptyText;
     { False: the button stays hidden whatever the form does; True (the default): it follows the form.
@@ -443,6 +450,13 @@ begin
   Relayout;
 end;
 
+procedure TSdCaptionButton.SetGlyph(Value: WideChar);
+begin
+  if Value = FGlyph then Exit;
+  FGlyph := Value;
+  Relayout;
+end;
+
 procedure TSdCaptionButton.SetMinWidth(Value: Integer);
 begin
   if Value = FMinWidth then Exit;
@@ -509,15 +523,41 @@ begin
   Font.Height := MulDiv(UIFont.Height, Dpi, Screen.PixelsPerInch);
 end;
 
+function TSdCaptionButton.ShowsGlyph: Boolean;
+begin
+  Result := (FGlyph <> #0) and (UIIconFontFace <> '');
+end;
+
+{ the icon font at the caption buttons' glyph size: 10 px at 96 DPI against the UI font's 12 }
+function TSdCaptionButton.MakeGlyphFont: HFONT;
+begin
+  Result := CreateFont(-MulDiv(Abs(Font.Height), 5, 6), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, PChar(UIIconFontFace));
+end;
+
 function TSdCaptionButton.ContentWidth: Integer;
 var
   DC: HDC;
   Old: HGDIOBJ;
+  F: HFONT;
   Pad: Integer;
+  Size: TSize;
 begin
   Pad := Padding;
   DC := GetDC(0);
   try
+    if ShowsGlyph then
+    begin
+      { at least two text heights wide: the caption buttons are wider than high }
+      F := MakeGlyphFont;
+      Old := SelectObject(DC, F);
+      GetTextExtentPoint32W(DC, @FGlyph, 1, Size);
+      SelectObject(DC, Old);
+      DeleteObject(F);
+      Result := Size.cx + 2 * Pad;
+      if Result < 2 * UIFontHeight(Font) then Result := 2 * UIFontHeight(Font);
+      Exit;
+    end;
     Old := SelectObject(DC, Font.Handle);
     Result := UITextWidth(DC, ShownText);
     SelectObject(DC, Old);
@@ -581,7 +621,23 @@ var
   P: array[0..2] of TPoint;
   T: TRect;
   S: WideString;
+  F: HFONT;
+  OldFont: HGDIOBJ;
 begin
+  if ShowsGlyph then
+  begin
+    { smoothed in grey, not ClearType: Render reads the ink's share back from one channel }
+    T := Rect(0, 0, W, H);
+    F := MakeGlyphFont;
+    OldFont := SelectObject(DC, F);
+    SetBkMode(DC, TRANSPARENT);
+    SetTextColor(DC, ColorToRGB(Ink));
+    DrawTextW(DC, @FGlyph, 1, T, DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
+    SelectObject(DC, OldFont);
+    DeleteObject(F);
+    GdiFlush;
+    Exit;
+  end;
   Pad := Padding;
   T := Rect(Pad, 0, W - Pad, H);
   if FDropArrow then
@@ -631,7 +687,7 @@ begin
   H := FBounds.Bottom - FBounds.Top;
   if not HandleAllocated or (W <= 0) or (H <= 0) then Exit;
   UIWindowTitleColors(Back, Fore, (FBar = nil) or FBar.CaptionActive);
-  if (Text <> '') and Enabled then Ink := Fore else Ink := UIBlend(Fore, Back, 60);
+  if ((Text <> '') or ShowsGlyph) and Enabled then Ink := Fore else Ink := UIBlend(Fore, Back, 60);
   if UIIsDark(Back) then
   begin
     Veil := $FFFFFF;

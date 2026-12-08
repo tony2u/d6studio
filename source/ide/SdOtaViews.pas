@@ -17,6 +17,12 @@ unit SdOtaViews;
   desktop form that is made (SdOtaDesktop), and the main form adopts the dockable ones
   (TSdExpertViews.Adopt) - the packages' design windows (TDesignWindow) are not desktop forms and
   keep floating as in Delphi.
+  * A form whose own OnCreate handler is named FormCreate never runs designide's: the form file's
+    OnCreate finds the method by its name in the form's class, so TDesktopForm.FormCreate is hidden
+    and InitializeForm is not called (CnWizards' Explorer). Delphi docks such a form all the same,
+    by VCL docking. Every dockable form that has not been adopted is watched from when a window of
+    the thread is made (a CBT hook; WatchForms) and adopted when it is first shown: before it
+    shows, or - its window made only by its showing - right after (TLateFormHook).
   * The view floats in a window of its own the first time the form is shown, at the form's own
     place and size, unless the arrangement saved last placed it (Placed); it docks, becomes a
     tab and floats again as every view does, and keeps its place in the arrangement by its name,
@@ -102,6 +108,8 @@ type
     function Find(const AName: string): TSdExpertView;
     function GetView(Index: Integer): TSdExpertView;
     function NewView(const AName, ATitle: string): TSdExpertView;
+    function AdoptForm(Form: TCustomForm): TSdExpertView;
+    procedure StopWatching;
   public
     { AOwner owns the views; ADock / AArea: a new view's place until it floats; AShowPanel: how
       the main window shows a view the expert shows (a hidden group slides out, the keyboard goes
@@ -111,6 +119,11 @@ type
     destructor Destroy; override;
     { DeskForm.InitializeForm (SdOtaDesktop): a dockable form becomes a view }
     procedure Adopt(Form: TCustomForm);
+    { a window of the thread is being made: each dockable form that has not been adopted is
+      watched, to be adopted when it is first shown }
+    procedure WatchForms;
+    { a watched form was shown as a window of its own: adopted, its view shown in its place }
+    procedure AdoptShown(Form: TCustomForm);
     { before an arrangement is applied (Names: the views it lists): a view without a form for each
       expert view it names that is not there, for the arrangement to place }
     procedure Reserve(Names: TStrings);
@@ -133,7 +146,7 @@ type
 implementation
 
 uses
-  DockForm, SdEncoding, SdOtaDesktop;
+  DockForm, SdEncoding, SdOtaCore, SdOtaDesktop;
 
 type
   TFormAccess = class(TCustomForm);
@@ -146,6 +159,77 @@ type
   protected
     procedure Hook(var Message: TMessage); override;
   end;
+
+  { a dockable form not adopted when it was made, until it is first shown }
+  TLateFormHook = class(TUIWindowHook)
+  private
+    FDone: Boolean;
+    procedure AdoptLate(Shown: Boolean);
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+var
+  { the views of the expert windows, while the CBT hook watches the thread's new windows }
+  WatchViews: TSdExpertViews;
+  WatchHook: HHOOK;
+
+function WatchCbtProc(Code: Integer; W: WPARAM; L: LPARAM): LRESULT; stdcall;
+begin
+  if (Code = HCBT_CREATEWND) and (WatchViews <> nil) then
+    try
+      WatchViews.WatchForms;
+    except
+      OtaCaught('expert windows watched', False);
+    end;
+  Result := CallNextHookEx(WatchHook, Code, W, L);
+end;
+
+{ Showing a form: Visible set (CM_VISIBLECHANGED), then - its window made if it has none -
+  Showing (CM_SHOWINGCHANGED), whose handler shows the window. A form with a window is adopted
+  before CM_VISIBLECHANGED goes on, which then passes through the hook of its view (Adopt's),
+  and shows as a child of the view; a form whose window was made by its showing has been watched
+  only since then, and is adopted once that window is shown. }
+procedure TLateFormHook.Hook(var Message: TMessage);
+var
+  F: TCustomForm;
+begin
+  F := TCustomForm(FControl);
+  { a modal form stays a window of its own }
+  if FDone or (WatchViews = nil) or (F.Parent <> nil) or (fsModal in F.FormState) then
+  begin
+    FOldProc(Message);
+    Exit;
+  end;
+  case Message.Msg of
+    CM_VISIBLECHANGED:
+      if Message.WParam <> 0 then
+      begin
+        AdoptLate(False);
+        F.WindowProc(Message);
+        Exit;
+      end;
+    CM_SHOWINGCHANGED:
+      begin
+        FOldProc(Message);
+        if F.Showing then AdoptLate(True);
+        Exit;
+      end;
+  end;
+  FOldProc(Message);
+end;
+
+{ the form adopted once: before it shows, or - Shown - its view shown in its place }
+procedure TLateFormHook.AdoptLate(Shown: Boolean);
+begin
+  FDone := True;
+  try
+    if Shown then WatchViews.AdoptShown(TCustomForm(FControl))
+    else WatchViews.Adopt(TCustomForm(FControl));
+  except
+    OtaCaught('expert window ' + FControl.Name, False);
+  end;
+end;
 
 procedure TExpertFormHook.Hook(var Message: TMessage);
 begin
@@ -222,10 +306,13 @@ begin
   TExpertFormHook(FHook).FView := Self;
   FSyncing := True;
   try
-    TFormAccess(Form).BorderStyle := bsNone;
     { a form with a parent is not moved to another monitor when it is shown }
     TFormAccess(Form).DefaultMonitor := dmDesktop;
+    { the parent first: a form that has a window loses it there (TCustomForm.SetParent) and, its
+      view hidden, makes none for its border style - the other way round it would show as a
+      window of its own again when it is visible already (TLateFormHook) }
     Form.Parent := Self;
+    TFormAccess(Form).BorderStyle := bsNone;
     Form.Align := alClient;
   finally
     FSyncing := False;
@@ -363,12 +450,48 @@ begin
   FArea := AArea;
   FShowPanel := AShowPanel;
   FViews := TList.Create;
+  WatchViews := Self;
+  WatchHook := SetWindowsHookEx(WH_CBT, @WatchCbtProc, 0, GetCurrentThreadId);
 end;
 
 destructor TSdExpertViews.Destroy;
 begin
+  StopWatching;
   FViews.Free;
   inherited;
+end;
+
+procedure TSdExpertViews.StopWatching;
+begin
+  if WatchViews = Self then WatchViews := nil;
+  if WatchHook <> 0 then UnhookWindowsHookEx(WatchHook);
+  WatchHook := 0;
+end;
+
+procedure TSdExpertViews.WatchForms;
+var
+  I: Integer;
+  F: TCustomForm;
+begin
+  if FClosing then Exit;
+  for I := 0 to Screen.CustomFormCount - 1 do
+  begin
+    F := Screen.CustomForms[I];
+    { a form of an expert being unloaded may be gone while the screen still lists it }
+    if not UIObjectAlive(F) then Continue;
+    { an adopted form has its view as its parent, a watched one its TLateFormHook }
+    if (F.Parent = nil) and (F is TDockableForm) and ([csLoading, csDestroying] * F.ComponentState = []) and
+      (UIFindHook(F, TLateFormHook) = nil) then
+      TLateFormHook.Create(F, True);
+  end;
+end;
+
+procedure TSdExpertViews.AdoptShown(Form: TCustomForm);
+var
+  V: TSdExpertView;
+begin
+  V := AdoptForm(Form);
+  if V <> nil then V.FormVisibleChanged;
 end;
 
 function TSdExpertViews.GetView(Index: Integer): TSdExpertView;
@@ -411,17 +534,23 @@ begin
 end;
 
 procedure TSdExpertViews.Adopt(Form: TCustomForm);
+begin
+  AdoptForm(Form);
+end;
+
+{ the view the form fills; nil: not adopted (the end, not a dockable form) }
+function TSdExpertViews.AdoptForm(Form: TCustomForm): TSdExpertView;
 var
   N: string;
-  V: TSdExpertView;
 begin
+  Result := nil;
   if FClosing or not (Form is TDockableForm) then Exit;
   if Form.Name <> '' then N := ExpertViewPrefix + Form.Name
   else N := ExpertViewPrefix + Form.ClassName;
-  V := Find(N);
-  if V = nil then V := NewView(N, Form.Caption)
-  else V.Release;
-  V.Take(Form);
+  Result := Find(N);
+  if Result = nil then Result := NewView(N, Form.Caption)
+  else Result.Release;
+  Result.Take(Form);
 end;
 
 { the form name in the name of an expert's view (Expert.<the form's name>); '' for another view's }
@@ -493,6 +622,7 @@ var
   I: Integer;
 begin
   FClosing := True;
+  StopWatching;
   for I := 0 to FViews.Count - 1 do Views[I].Release;
 end;
 
@@ -512,25 +642,14 @@ begin
   end;
 end;
 
-{ a child window of another thread (a window that thread made inside one of the IDE's) is left out:
-  a message sent to it would wait for that thread }
-function NotifyChildWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
-begin
-  if GetWindowThreadProcessId(Wnd, nil) = GetCurrentThreadId then
-    SendMessage(Wnd, EditorOptionsMessage, 0, 0);
-  Result := True;
-end;
-
-function NotifyTopWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+procedure NotifyWindow(Wnd: HWND; Data: Pointer);
 begin
   SendMessage(Wnd, EditorOptionsMessage, 0, 0);
-  EnumChildWindows(Wnd, @NotifyChildWindow, 0);
-  Result := True;
 end;
 
 procedure NotifyEditorOptionsChanged;
 begin
-  EnumThreadWindows(GetCurrentThreadId, @NotifyTopWindow, 0);
+  UIEachThreadWindow(NotifyWindow, nil);
 end;
 
 initialization

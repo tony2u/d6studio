@@ -191,7 +191,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 type
   TWinControlAccess = class(TWinControl);

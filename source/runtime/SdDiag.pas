@@ -260,6 +260,19 @@ function FileVersionOf(const FileName: string): string;
 { the monitors, one a line: "1920 x 1080 at (0, 0), 144 dpi (150 %), primary" }
 function MonitorsDescription: string;
 
+type
+  TErrorReportProc = procedure(const Context, Text: string; E: TObject);
+
+var
+  { the program's error log, when it keeps one (D7 Studio's error.log); nil: errors reported go nowhere
+    (a console test, a program D7 Studio built) }
+  ErrorReportProc: TErrorReportProc = nil;
+
+{ An error caught and not raised again, into the program's error log (ErrorReportProc): E, or without
+  E and Text the exception being handled; Text describes an error that has no exception. Every place
+  that catches an error it does not expect reports it here. }
+procedure ReportCaughtError(const Context: string; E: TObject = nil; const Text: string = '');
+
 implementation
 
 uses
@@ -1281,6 +1294,17 @@ function MonitorsDescription: string;
 begin
   Result := '';
   EnumDisplayMonitors(0, nil, @MonitorLine, LPARAM(@Result));
+end;
+
+procedure ReportCaughtError(const Context: string; E: TObject; const Text: string);
+begin
+  if not Assigned(ErrorReportProc) then Exit;
+  if (E = nil) and (Text = '') then E := ExceptObject;
+  try
+    ErrorReportProc(Context, Text, E);
+  except
+    { the log never adds an error of its own }
+  end;
 end;
 
 initialization

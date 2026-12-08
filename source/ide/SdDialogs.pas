@@ -261,6 +261,8 @@ procedure BuildConfigsDialog(AOwner: TComponent; Project: TSdProject);
 procedure OptionsNotSaved(Form: TCustomForm; E: Exception);
 { the question before D6 Studio's default layout replaces the one on screen (True: OK) }
 function ConfirmResetLayout(Wnd: HWND): Boolean;
+{ the question before the layout on screen replaces the saved desktop Name (True: OK) }
+function ConfirmUpdateDesktop(Wnd: HWND; const Name: string): Boolean;
 procedure ConfigureToolsDialog(AOwner: TComponent);
 function FindErrorDialog(AOwner: TComponent; var Address: string): Boolean;
 function BrowseSymbolDialog(AOwner: TComponent; var Symbol: string): Boolean;
@@ -402,7 +404,8 @@ function PageNameFree(Form: TForm; Pages: TStrings; const Name: string; Index: I
   chosen (else the first row), the row chosen after OK into Index }
 function RunListDialog(D: TForm; List: TListBox; Items: TStrings; var Index: Integer): Boolean;
 { a row of a dialog that it does not ask for: Row's controls (nil ones skipped) hidden, the
-  controls below the first one's top moved up by Height, the dialog as much lower }
+  controls whose top lies at or below the row's lowest edge moved up by Height, the dialog as much
+  lower - a label 3 px below its box's top stays with its own row }
 procedure HideDialogRow(Form: TForm; const Row: array of TControl; Height: Integer);
 { the dialogs of the Resources view and its editors. NewImageDialog: the
   sizes and colours of new images (Sizes and Bits shown first; OfferScale: empty or Scale - the
@@ -532,6 +535,12 @@ function ConfirmResetLayout(Wnd: HWND): Boolean;
 begin
   Result := MessageBox(Wnd, 'Replace the layout with D6 Studio''s default layout, now and at the next start? ' +
     'The Default Layout and Debug Layout desktops are restored; your own desktops are kept.', 'Confirm',
+    MB_OKCANCEL or MB_ICONQUESTION) = IDOK;
+end;
+
+function ConfirmUpdateDesktop(Wnd: HWND; const Name: string): Boolean;
+begin
+  Result := MessageBox(Wnd, PChar(Format('Save the layout on screen into the desktop ''%s''?', [Name])), 'Confirm',
     MB_OKCANCEL or MB_ICONQUESTION) = IDOK;
 end;
 
@@ -1369,18 +1378,18 @@ end;
 
 procedure HideDialogRow(Form: TForm; const Row: array of TControl; Height: Integer);
 var
-  I, Top: Integer;
+  I, Bottom: Integer;
 begin
-  Top := MaxInt;
+  Bottom := -1;
   for I := 0 to High(Row) do
     if Row[I] <> nil then
     begin
-      if Top = MaxInt then Top := Row[I].Top;
+      if Row[I].Top + Row[I].Height > Bottom then Bottom := Row[I].Top + Row[I].Height;
       Row[I].Visible := False;
     end;
-  if Top = MaxInt then Exit;
+  if Bottom < 0 then Exit;
   for I := 0 to Form.ControlCount - 1 do
-    if Form.Controls[I].Top > Top then Form.Controls[I].Top := Form.Controls[I].Top - Height;
+    if Form.Controls[I].Top >= Bottom then Form.Controls[I].Top := Form.Controls[I].Top - Height;
   Form.ClientHeight := Form.ClientHeight - Height;
 end;
 

@@ -20,7 +20,7 @@ uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus, W11
   W11Status, W11Pickers, W11Collections, W11Layout, W11Dialogs, W11Charts, W11Color, W11Tokens, W11Flyouts,
   W11Shell, W11Panels, W11Media, W11DataGrid, W11TextInput, W11DateRange, W11Paging, W11StatusBar, W11Split,
   W11Commands, W11FontPicker, W11Masked, W11Duration, W11TreeList, W11Timeline, W11PropertyGrid, W11Accordion,
-  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, W11Paint, W11Search, W11Sample, StdCtrls, ComCtrls,
+  W11Feedback, W11Metrics, W11Glyphs, W11Adaptive, W11Paint, W11Search, W11Sample, W11Toasts, StdCtrls, ComCtrls,
   ExtCtrls;
 
 type
@@ -523,6 +523,12 @@ type
     JumpList1: TW11JumpList;
     GlyphImageList1: TW11GlyphImageList;
     AdaptiveTrigger1: TW11AdaptiveTrigger;
+    btnSysNote: TW11Button;
+    btnSysProgress: TW11Button;
+    tbSysNote: TW11TextBlock;
+    SystemNotification1: TW11SystemNotification;
+    SystemNotification2: TW11SystemNotification;
+    tmSysProgress: TTimer;
     btnJumpList: TW11Button;
     tbJumpList: TW11TextBlock;
     PageStandard: TW11Card;
@@ -632,6 +638,12 @@ type
     procedure SampleChipChange(Sender: TObject);
     procedure SampleChipClose(Sender: TObject; var Hide: Boolean);
     procedure btnSampleBackClick(Sender: TObject);
+    procedure btnSysNoteClick(Sender: TObject);
+    procedure btnSysProgressClick(Sender: TObject);
+    procedure SystemNotification1Click(Sender: TObject; const Arguments, Input: string);
+    procedure SystemNotification1ButtonClick(Sender: TObject; Button: TW11ToastButton; const Input: string);
+    procedure SystemNotification2ButtonClick(Sender: TObject; Button: TW11ToastButton; const Input: string);
+    procedure tmSysProgressTimer(Sender: TObject);
   private
     FClicks: Integer;
     FTabs: Integer;
@@ -1263,6 +1275,65 @@ end;
 procedure TW11DemoForm.tsComposeChange(Sender: TObject);
 begin
   W11Window1.ComposeStandardControls := tsCompose.IsOn;
+end;
+
+procedure TW11DemoForm.btnSysNoteClick(Sender: TObject);
+begin
+  if SystemNotification1.Show then
+    tbSysNote.Caption := 'Reply in the notification, or click it'
+  else
+    tbSysNote.Caption := Format('The notification was not shown ($%.8x)', [SystemNotification1.LastResult]);
+end;
+
+procedure TW11DemoForm.SystemNotification1Click(Sender: TObject; const Arguments, Input: string);
+begin
+  tbSysNote.Caption := 'The notification was clicked';
+end;
+
+procedure TW11DemoForm.SystemNotification1ButtonClick(Sender: TObject; Button: TW11ToastButton;
+  const Input: string);
+begin
+  if Button.Index = 0 then
+    tbSysNote.Caption := Format('Replied: %s', [Input])
+  else
+    tbSysNote.Caption := 'Marked as read';
+end;
+
+procedure TW11DemoForm.btnSysProgressClick(Sender: TObject);
+begin
+  tmSysProgress.Enabled := False;
+  SystemNotification2.Progress.Value := 0;
+  SystemNotification2.Progress.Status := 'Downloading...';
+  if SystemNotification2.Show then
+  begin
+    tmSysProgress.Enabled := True;
+    tbSysNote.Caption := 'The bar moves in the notification';
+  end
+  else
+    tbSysNote.Caption := Format('The notification was not shown ($%.8x)', [SystemNotification2.LastResult]);
+end;
+
+procedure TW11DemoForm.tmSysProgressTimer(Sender: TObject);
+var
+  P: TW11ToastProgress;
+begin
+  { each change of the progress updates the notification shown }
+  P := SystemNotification2.Progress;
+  P.Value := P.Value + 5;
+  if P.Value >= 100 then
+  begin
+    tmSysProgress.Enabled := False;
+    P.Status := 'Done';
+    tbSysNote.Caption := 'Downloaded';
+  end;
+end;
+
+procedure TW11DemoForm.SystemNotification2ButtonClick(Sender: TObject; Button: TW11ToastButton;
+  const Input: string);
+begin
+  tmSysProgress.Enabled := False;
+  SystemNotification2.Hide;
+  tbSysNote.Caption := 'The download was cancelled';
 end;
 
 end.

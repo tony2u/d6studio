@@ -134,6 +134,7 @@ type
     { a package that does not load or register: into error.log - E with its stack when the error is
       an exception -, and to OnLog as "Context: Text" }
     procedure LogError(const Context, Text: string; E: Exception);
+    procedure FreeGroupOf(E: TPackageEntry; const Base: string);
     procedure CallRegister(Module: HMODULE; const PackageName: string);
     procedure ReadPaletteSettings(Cfg: TStrings);
     procedure WritePaletteSettings(const Text: string);
@@ -277,7 +278,7 @@ procedure InstallIdeHooks;
 implementation
 
 uses
-  SysConst, ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop, SdDiag;
+  SysConst, ExtCtrls, SdIcons, SdSettings, SdDelphiDir, SdCrashLog, Utf8Mode, SdOtaDesktop, SdDiag, SdUI;
 
 const
   { units whose Register procedure needs Borland IDE services }
@@ -548,6 +549,7 @@ begin
         nkDesignerClosed: N.DesignerClosed(D, False);
       end;
     except
+      ReportCaughtError('design notifier of a package');
     end;
 end;
 
@@ -669,12 +671,19 @@ begin
 end;
 
 procedure TDesignHost.LogError(const Context, Text: string; E: Exception);
-var
-  Where: string;
 begin
-  Where := 'design package ' + Context;
-  if E <> nil then LogException(E, Where, ErrorLogFile) else LogMessage(Where, Text, ErrorLogFile);
+  ReportCaughtError('design package ' + Context, E, Text);
   Log(Context + ': ' + Text);
+end;
+
+{ the editors the entry's package registered go (its editor group); a failure is logged }
+procedure TDesignHost.FreeGroupOf(E: TPackageEntry; const Base: string);
+begin
+  try
+    FreeEditorGroup(E.Group);
+  except
+    on Ex: Exception do LogError(Base, 'its editors were not released (' + Ex.Message + ')', Ex);
+  end;
 end;
 
 procedure InstallIdeHooks;
@@ -1462,50 +1471,58 @@ begin
     Log(Base + ': IDE expert - loaded with the main window');
     Exit;
   end;
-  HookDialogs;
   try
-    E.Module := SafeLoadLibrary(FileName);
-    if E.Module = 0 then
-      E.Error := SysErrorMessage(GetLastError)
-    else
-      try
-        { UTF-8 mode: the package and the ones it brought along draw their text through the
-          RTL's UTF-8 shims, as SysUtils.LoadPackage would set them (Utf8Mode) }
-        InstallUtf8ShimsForModules;
-        RedirectExeName;
+    HookDialogs;
+    try
+      E.Module := SafeLoadLibrary(FileName);
+      if E.Module = 0 then
+        E.Error := SysErrorMessage(GetLastError)
+      else
+      begin
+        { the package's editor group and module are current from before its units initialise
+          until its Register procedures have run: what a unit's initialization registers (a custom
+          module, a property editor, components) is the package's and goes when it is unloaded -
+          not the run-time package its class lives in or the group of the package loaded before }
+        FCurModule := E.Module;
+        E.Group := NewEditorGroup;
         try
-          InitializePackage(E.Module);
-        finally
-          { the IDE core, which this package may have brought along, has set its own }
-          InstallIdeHooks;
-        end;
-      except
-        on Ex: Exception do
-        begin
-          E.Error := Ex.Message;
-          if IsDuplicateUnitError(Ex) then
+          { UTF-8 mode: the package and the ones it brought along draw their text through the
+            RTL's UTF-8 shims, as SysUtils.LoadPackage would set them (Utf8Mode) }
+          InstallUtf8ShimsForModules;
+          RedirectExeName;
+          try
+            InitializePackage(E.Module);
+          finally
+            { the IDE core, which this package may have brought along, has set its own }
+            InstallIdeHooks;
+          end;
+        except
+          on Ex: Exception do
           begin
-            { refused before any of its units ran (a second copy of a run-time package that is
-              loaded already, from another folder): nothing points into it, and kept it would
-              stand in for that package when later ones are loaded }
-            FreeLibrary(E.Module);
-            E.Module := 0;
-          end
-          else
-            { the module stays mapped on purpose: units that did initialise may have left
-              pointers into it behind }
-            LogError(Base, 'its initialization failed (' + Ex.Message + ')', Ex);
+            E.Error := Ex.Message;
+            if IsDuplicateUnitError(Ex) then
+            begin
+              { refused before any of its units ran (a second copy of a run-time package that is
+                loaded already, from another folder): nothing points into it, and kept it would
+                stand in for that package when later ones are loaded }
+              FreeLibrary(E.Module);
+              E.Module := 0;
+              FreeGroupOf(E, Base);
+              E.Group := 0;
+            end
+            else
+              { the module stays mapped on purpose: units that did initialise may have left
+                pointers into it behind }
+              LogError(Base, 'its initialization failed (' + Ex.Message + ')', Ex);
+          end;
         end;
       end;
-  finally
-    UnhookDialogs;
-  end;
-  if E.Module = 0 then
-    LogError(Base, 'cannot be loaded (' + E.Error + '): ' + FileName, nil);
-  if (E.Module = 0) or (E.Error <> '') then Exit;
-  FCurModule := E.Module;
-  E.Group := NewEditorGroup;
-  try
+    finally
+      UnhookDialogs;
+    end;
+    if E.Module = 0 then
+      LogError(Base, 'cannot be loaded (' + E.Error + '): ' + FileName, nil);
+    if (E.Module = 0) or (E.Error <> '') then Exit;
     CallRegister(E.Module, Base);
   finally
     FCurModule := 0;
@@ -1518,6 +1535,7 @@ begin
     try
       DesignEnvironment.PackagesInstalled.Send(Self);
     except
+      ReportCaughtError('design package ' + Base + ' installed, a listener');
     end;
   PaletteChanged;
   if Assigned(OtaPackageChanged) then OtaPackageChanged(FileName, True);
@@ -1723,12 +1741,11 @@ end;
   while a form that is open contains one of its components or another package is built on it. }
 function TDesignHost.UnloadEntry(E: TPackageEntry; var Error: string): Boolean;
 var
-  I, J: Integer;
+  I: Integer;
   Item: TPaletteItem;
   Other: TPackageEntry;
   M: HMODULE;
   Base: string;
-  Wins: TList;
 begin
   Result := True;
   Error := '';
@@ -1757,26 +1774,10 @@ begin
     try
       DesignEnvironment.PackagesUninstalling.Send(Self);
     except
+      ReportCaughtError('design package ' + Base + ' uninstalling, a listener');
     end;
-  { design windows whose class lives in the package - found first: freeing one may free others
-    (an editor its own windows), so each is freed only while the screen still has it }
-  Wins := TList.Create;
-  try
-    for I := 0 to Screen.CustomFormCount - 1 do
-      if HMODULE(FindClassHInstance(Screen.CustomForms[I].ClassType)) = M then Wins.Add(Screen.CustomForms[I]);
-    for I := Wins.Count - 1 downto 0 do
-      try
-        for J := 0 to Screen.CustomFormCount - 1 do
-          if Screen.CustomForms[J] = Wins[I] then
-          begin
-            Screen.CustomForms[J].Free;
-            Break;
-          end;
-      except
-      end;
-  finally
-    Wins.Free;
-  end;
+  { its design windows, before its palette and editors go }
+  UIFreeModuleForms(M, 'design package ' + Base + ', its design window freed');
   { the component templates of its classes go along (their class goes) - while its palette items
     are there to tell its classes }
   for I := FTemplates.Count - 1 downto 0 do
@@ -1801,10 +1802,7 @@ begin
   ArrangePalette;
   PaletteChanged(True);
   { property, component and selection editors of the package, its custom modules }
-  try
-    FreeEditorGroup(E.Group);
-  except
-  end;
+  FreeGroupOf(E, Base);
   for I := FCustomModules.Count - 1 downto 0 do
     if (TCustomModuleEntry(FCustomModules[I]).Module = M) or (TCustomModuleEntry(FCustomModules[I]).Group = E.Group) then
     begin
@@ -1816,13 +1814,14 @@ begin
     try
       OtaPackageUnloading(M);
     except
-      on Ex: Exception do Log(Format('%s: %s while its wizards were released', [Base, Ex.Message]));
+      on Ex: Exception do LogError(Base, 'its wizards were not released (' + Ex.Message + ')', Ex);
     end;
-  { finalization sections, class registrations (module unload procedures), the module }
+  { finalization sections, class registrations (module unload procedures), the module; then the
+    windows that still lead into it }
   try
-    UnloadPackage(M);
+    UIUnloadModule(M, True);
   except
-    on Ex: Exception do Log(Format('%s: %s while unloading', [Base, Ex.Message]));
+    on Ex: Exception do LogError(Base, 'its finalization failed while it was unloaded (' + Ex.Message + ')', Ex);
   end;
   E.Module := 0;
   E.Loaded := False;
@@ -1849,9 +1848,10 @@ begin
       E := TPackageEntry(FPackages[I]);
       if not E.Loaded or (Modules.IndexOf(Pointer(E.Module)) < 0) then Continue;
       try
+        { a refusal (a package another one still loaded is built on) is no error at exit }
         if not UnloadEntry(E, Err) then Log(Err);
       except
-        on Ex: Exception do Log(Format('%s: %s while unloading at exit', [ExtractFileName(E.FileName), Ex.Message]));
+        on Ex: Exception do LogError(ExtractFileName(E.FileName), 'not unloaded at exit (' + Ex.Message + ')', Ex);
       end;
     end;
   finally
@@ -2142,14 +2142,18 @@ begin
 end;
 
 { As Delphi 7: the bitmap named after the class - in the module that registered it, or in any
-  loaded package; a class without one shows the default component image (the bitmap of an
-  ancestor is not used) }
+  loaded package -, else the nearest ancestor's the same way; an ancestor TCustomX without one
+  also lends TX's (TCustomImageList: TImageList's), as the published class of a VCL base has the
+  image its descendants resemble; a class none of whose ancestors has one shows the default
+  component image }
 function TDesignHost.ComponentBitmap(AClass: TClass): TBitmap;
+const
+  CustomPrefix = 'TCustom';
 var
-  I, J: Integer;
-  ResName: string;
+  I: Integer;
+  ResName, CName: string;
   H: HBITMAP;
-  M: HMODULE;
+  C: TClass;
   Item: TPaletteItem;
 
   function TryModule(Module: HMODULE): Boolean;
@@ -2158,6 +2162,18 @@ var
     if Module = 0 then Exit;
     if FindResource(Module, PChar(ResName), RT_BITMAP) = 0 then Exit;
     H := LoadBitmap(Module, PChar(ResName));
+    Result := H <> 0;
+  end;
+
+  function TryName(const AName: string): Boolean;
+  var
+    J: Integer;
+  begin
+    ResName := UpperCase(AName);
+    Item := FindItem(AName);
+    if (Item = nil) or not TryModule(Item.Module) then
+      for J := 0 to FPackages.Count - 1 do
+        if TryModule(TPackageEntry(FPackages[J]).Module) then Break;
     Result := H <> 0;
   end;
 
@@ -2170,14 +2186,16 @@ begin
   else
   begin
     H := 0;
-    ResName := UpperCase(AClass.ClassName);
-    Item := FindItem(AClass.ClassName);
-    if (Item = nil) or not TryModule(Item.Module) then
-      for J := 0 to FPackages.Count - 1 do
-      begin
-        M := TPackageEntry(FPackages[J]).Module;
-        if TryModule(M) then Break;
-      end;
+    { each class its own TBitmap, also when it is an ancestor's image: ForgetBitmap frees it }
+    C := AClass;
+    while (H = 0) and (C <> nil) and (C <> TComponent) do
+    begin
+      CName := C.ClassName;
+      if not TryName(CName) and (Length(CName) > Length(CustomPrefix))
+        and SameText(Copy(CName, 1, Length(CustomPrefix)), CustomPrefix) then
+        TryName('T' + Copy(CName, Length(CustomPrefix) + 1, MaxInt));
+      C := C.ClassParent;
+    end;
     if H <> 0 then
     begin
       Result := TBitmap.Create;

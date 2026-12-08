@@ -270,7 +270,7 @@ procedure W11UseStyledHints(Enable: Boolean);
 
 implementation
 
-uses SysUtils, DwmApi, ShellScaling;
+uses SysUtils, DwmApi, ShellScaling, W11Compat;
 
 type
   { The smoke over the owner while a content dialog shows: a layered window

@@ -605,7 +605,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 326
         Top = 145
         Width = 303
-        Height = 133
+        Height = 155
         Caption = ' Memory sizes '
         TabOrder = 3
         object lkLabel1: TLabel
@@ -658,7 +658,7 @@ object ProjOptionsFrame: TProjOptionsFrame
         Left = 9
         Top = 145
         Width = 303
-        Height = 133
+        Height = 155
         Caption = ' EXE and DLL options '
         TabOrder = 1
         object cbExtDebug: TCheckBox
@@ -702,6 +702,14 @@ object ProjOptionsFrame: TProjOptionsFrame
           Height = 19
           Caption = 'Report unhand&led exceptions'
           TabOrder = 4
+        end
+        object chkEncRoom: TCheckBox
+          Left = 9
+          Top = 128
+          Width = 287
+          Height = 19
+          Caption = 'Reser&ve room for Edit and Continue'
+          TabOrder = 5
         end
       end
       object lkGroupBox7: TGroupBox
@@ -794,7 +802,7 @@ object ProjOptionsFrame: TProjOptionsFrame
       end
       object lkGroupBox14: TGroupBox
         Left = 9
-        Top = 284
+        Top = 306
         Width = 620
         Height = 53
         Caption = ' Description '

@@ -90,6 +90,8 @@ type
 
 implementation
 
+uses W11Compat;
+
 { ---- TW11Accordion ---- }
 
 constructor TW11Accordion.Create(AOwner: TComponent);

@@ -97,7 +97,7 @@ function W11FontDrawsName(const FontName: string): Boolean;
 
 implementation
 
-uses SysUtils, Utf8Mode;
+uses SysUtils;
 
 var
   InstalledFonts: TStringList;
@@ -131,7 +131,7 @@ begin
     Exit;
   end;
   Result := True;
-  W := CodePageToWide(FontName, CP_ACP);
+  W := W11Wide(FontName);
   if W <> '' then
   begin
     FillChar(LF, SizeOf(LF), 0);
@@ -166,7 +166,7 @@ var
 begin
   Result := 1;
   if LogFont.elfLogFont.lfFaceName[0] = '@' then Exit;
-  Name := WideToCodePage(PWideChar(@LogFont.elfLogFont.lfFaceName[0]), CP_ACP);
+  Name := W11Str(PWideChar(@LogFont.elfLogFont.lfFaceName[0]));
   if (Name <> '') and (TStringList(Data).IndexOf(Name) < 0) then
     TStringList(Data).Add(Name);
 end;
@@ -199,7 +199,7 @@ function TW11FontList.ItemFont(Index: Integer): TW11FontSpec;
 var
   Name: string;
 begin
-  Name := WideToCodePage(Items[Index].Text, CP_ACP);
+  Name := W11Str(Items[Index].Text);
   { a symbol font's name in the body font, as Windows' font lists show it }
   if W11FontDrawsName(Name) then
     Result := W11FontSpec(Name, TextFont(txBody).Height + 1, FW_NORMAL)

@@ -24,7 +24,12 @@ uses
   W11DemoMain in 'W11DemoMain.pas' {W11DemoForm};
 
 begin
+  { the main form's taskbar button: the modernized VCL's variable, RAD Studio's Application property (Win64) }
+{$IFDEF UNICODE}
+  Application.MainFormOnTaskbar := True;
+{$ELSE}
   MainFormOnTaskbar := True;
+{$ENDIF}
   Application.Initialize;
   Application.Title := 'Windows 11 Components';
   Application.CreateForm(TW11DemoForm, W11DemoForm);

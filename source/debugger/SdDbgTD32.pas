@@ -452,6 +452,9 @@ type
     function FindGlobal(const Name: string; PreferModule: Integer; OnlyModule: Boolean;
       out Sym: TTDSymbol; out ModIdx: Integer): Boolean;
     function FindGlobalAddr(const UnitName, Name: string; out RVA: Cardinal): Boolean;
+    { the variables and typed constants of module ModIdx's own level - its interface's and its implementation's -, a
+      line each in their order: name, #9, RVA (8 hexadecimal digits), #9, the type's name }
+    procedure ModuleVariables(ModIdx: Integer; List: TStrings);
     function FindUDT(const Name: string; PreferModule: Integer; out TypeIdx: Cardinal): Boolean;
 
     { types }
@@ -2117,6 +2120,30 @@ begin
 end;
 
 { module level symbols }
+
+procedure TTD32Info.ModuleVariables(ModIdx: Integer; List: TStrings);
+var
+  P, EndP, Len, Guard: Integer;
+  T: Word;
+begin
+  List.Clear;
+  if (ModIdx < 0) or (ModIdx >= Length(FModules)) or (FModules[ModIdx].SymOfs = 0) or
+     (FModules[ModIdx].DataOfs = 0) then
+    Exit;
+  P := FModules[ModIdx].DataOfs;
+  EndP := FModules[ModIdx].SymOfs + FModules[ModIdx].SymSize;
+  Guard := 0;
+  while (P + 4 <= EndP) and (Guard < 4000000) do
+  begin
+    Inc(Guard);
+    Len := RW(P);
+    if Len < 2 then Break;
+    T := RW(P + 2);
+    if (T = S_LDATA32) or (T = S_GDATA32) then
+      List.Add(NameStr(RD(P + 16)) + #9 + IntToHex(SegOfsToRVA(RW(P + 8), RD(P + 4)), 8) + #9 + TypeName(RD(P + 12)));
+    Inc(P, Len + 2);
+  end;
+end;
 
 procedure TTD32Info.BuildModuleGlobs(ModIdx: Integer);
 var

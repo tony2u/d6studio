@@ -87,7 +87,7 @@ implementation
 
 uses
   Registry, Forms, SdOtaCore, SdOtaModules, SdOtaLegacyModules, SdSettings,
-  SdDelphiDir, SdDesignHost, SdEditorPage, SdProject, SdProjectGroup, SdFileNames, Utf8Mode;
+  SdDelphiDir, SdDesignHost, SdEditorPage, SdProject, SdProjectGroup, SdFileNames, Utf8Mode, SdUI;
 
 type
   { ToolServices: one object, never freed by an expert (Delphi's TToolServices; the version control
@@ -1766,7 +1766,7 @@ begin
       OtaCaught('TIVCSClient released', False);
     end;
   Client := nil;
-  if Module <> 0 then FreeLibrary(Module);
+  if Module <> 0 then UIUnloadModule(Module, False);
   { not freed: the DLL may have kept it (Delphi's TVCSInterface lived until its end) }
   Tools := nil;
   inherited;

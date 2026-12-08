@@ -43,6 +43,8 @@ requires
   vcl;
 
 contains
+  W11Compat in 'W11Compat.pas',
+  W11IconPaths in 'W11IconPaths.pas',
   W11Paint in 'W11Paint.pas',
   W11Gdip in 'W11Gdip.pas',
   W11D2D in 'W11D2D.pas',
@@ -91,6 +93,7 @@ contains
   W11PropertyGrid in 'W11PropertyGrid.pas',
   W11Accordion in 'W11Accordion.pas',
   W11Feedback in 'W11Feedback.pas',
-  W11Metrics in 'W11Metrics.pas';
+  W11Metrics in 'W11Metrics.pas',
+  W11Toasts in 'W11Toasts.pas';
 
 end.

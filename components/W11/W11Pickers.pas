@@ -351,6 +351,8 @@ function W11LocaleFirstDay: Integer;
 
 implementation
 
+uses W11Compat;
+
 type
   { the protected members of a host control, for the calendar that paints in it }
   TW11HostAccess = class(TW11Control);

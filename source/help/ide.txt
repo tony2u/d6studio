@@ -170,7 +170,7 @@ Setup shows D6 Studio's license first. Its Components page lists what it install
 | Git | The Git expert, in the same way. See [[git_expert]]. |
 | Windows 11 components | The Windows 11 components on four palette pages, their units on the library path, and the W11Demo gallery in `Demos`. See [[w11_components]]. |
 
-The Shortcuts page offers a Start menu group (D6 Studio, its documents and Uninstall D6 Studio) and a desktop shortcut. The File associations page opens `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`, `.rc` and `.tlb` files with D6 Studio; each is off by default.
+The Shortcuts page offers a Start menu group (D6 Studio, its documents and Uninstall D6 Studio) and a desktop shortcut. The File associations page opens `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`, `.rc` and `.tlb` files with D6 Studio; each is off by default. The associations are made for the user who installs, and each file type keeps the icon Explorer showed for it, or gets D6 Studio's when it had none. A program chosen for a file type in Explorer's Open with stays in force. Uninstalling D6 Studio, or leaving a file type out when Setup runs again, puts back the program the file type opened with before.
 
 The experts and packages Setup installs are registered with Delphi 6, so both D6 Studio and Delphi 6's own IDE load them.
 
@@ -385,6 +385,7 @@ A desktop is an arrangement of the views - docked, auto-hidden and floating - sa
 
 # Where the desktops are
 - **The title bar.** A box on the main window's title bar, left of its Minimize button, shows the desktop on screen, or (none). A click drops down its menu: the saved desktops, the one shown checked - choose one to load it -, then the commands Desktops (the [[desktops_dialog|Desktops dialog box]]), Save Desktop, Delete, Set Debug Desktop and Reset Layout. The box goes while the title bar has no room for it beside the window's title. The box looks and works like the window's Minimize and Maximize buttons: it is as tall as they are, the title bar shows through it, it is shaded while the pointer rests on it and while it is pressed, and its menu opens when the mouse button is released over it.
+- **The Save Current Desktop button.** Right of the box, between it and the Minimize button, a button with an arrow into a tray saves the arrangement on screen into the desktop the box shows, after a question. It is dimmed while the box shows (none).
 - **View|Desktops** has the same commands.
 
 # The commands
@@ -393,6 +394,7 @@ A desktop is an arrangement of the views - docked, auto-hidden and floating - sa
 |---|---|
 | Desktops | Opens the Desktops dialog box. |
 | Save Desktop | Saves the arrangement on screen under the name you type or choose, in the [[desktop_save_dialog|Save Desktop dialog box]]. |
+| Save Current Desktop | Saves the arrangement on screen into the desktop shown, after a question - as Update in the Desktops dialog box. Available while a saved desktop is shown; the title bar's menu and the button beside the box have it. |
 | Delete | Deletes the desktops you select in the [[desktop_delete_dialog|Delete Saved Desktop dialog box]]. While no desktop is saved, it does nothing. |
 | Set Debug Desktop | Chooses the desktop shown while the debugger runs, in the [[desktop_save_dialog|Select debug desktop dialog box]]. |
 | Reset Layout | Shows the Default Layout desktop, D6 Studio's default arrangement of the views, and makes it the current desktop, after a question. The IDE starts with it from then on too, unless Autosave Desktop saves another arrangement or you load a desktop. The Default Layout and Debug Layout desktops are put back as D6 Studio made them; your own desktops are kept. |

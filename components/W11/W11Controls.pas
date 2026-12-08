@@ -65,12 +65,15 @@ const
     backdrop shows through the form's client area (the controls must leave
     their background transparent), W11BackdropTitleBar when the client area
     reaches into the title bar, W11BackdropAccentTitle when the title bar is to
-    show Windows' accent colour (TW11Window.AccentTitleBar). 0 without a
-    TW11Window. }
+    show Windows' accent colour (TW11Window.AccentTitleBar), W11BackdropTitleNative
+    when the client area is to reach into the title bar but Windows cannot extend the
+    frame (no DWM composition: Windows XP, Vista and 7 without Aero) - the window keeps
+    Windows' own title bar. 0 without a TW11Window. }
   CM_W11QUERYBACKDROP = CM_BASE + $0712;
   W11BackdropClient = 1;
   W11BackdropTitleBar = 2;
   W11BackdropAccentTitle = 4;
+  W11BackdropTitleNative = 8;
 
   { No part. }
   W11NoPart = -1;
@@ -136,7 +139,13 @@ type
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure Paint; override;
+    { a new scale: the metrics scaled (ScaleMetrics). RAD Studio's VCL scales a control for a DPI change through
+      the overload that takes isDpiChange - the one of two arguments only calls it }
+{$IFDEF UNICODE}
+    procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
+{$ELSE}
     procedure ChangeScale(M, D: Integer); override;
+{$ENDIF}
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -379,7 +388,7 @@ function W11GroundPassColor: TW11Color;
 
 implementation
 
-uses SysUtils, Math, DwmApi;
+uses SysUtils, Math, DwmApi, W11Compat;
 
 type
   TWinControlAccess = class(TWinControl);
@@ -1066,12 +1075,21 @@ begin
   Result := Value * Dpi / 96;
 end;
 
+{$IFDEF UNICODE}
+procedure TW11Control.ChangeScale(M, D: Integer; isDpiChange: Boolean);
+begin
+  inherited ChangeScale(M, D, isDpiChange);
+  if M <> D then
+    ScaleMetrics(M, D);
+end;
+{$ELSE}
 procedure TW11Control.ChangeScale(M, D: Integer);
 begin
   inherited ChangeScale(M, D);
   if M <> D then
     ScaleMetrics(M, D);
 end;
+{$ENDIF}
 
 procedure TW11Control.ScaleMetrics(M, D: Integer);
 begin

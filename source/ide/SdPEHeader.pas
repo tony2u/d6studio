@@ -40,6 +40,14 @@ function TD32Section(const B: string; out Base: Integer): Integer;
   room for one more }
 function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
 
+{ an empty section Name of Size bytes - uninitialized (no bytes in the file), executable and readable - added to
+  a program's bytes B as AddProgramSection adds one: room in the running image for code written into it later,
+  inside the image, so that Windows' exception dispatcher accepts the handlers there }
+function AddProgramRoom(var B: string; const Name: string; Size: Cardinal; out At: Integer): Boolean;
+
+{ the section Name of the program's bytes B: its RVA and its size in memory; False when it has none }
+function FindProgramSection(const B, Name: string; out Rva, Size: Cardinal): Boolean;
+
 { the offset of a program's data directories in its bytes - after a 32-bit optional header's 96 bytes, a 64-bit
   one's 112 -, the count of them in the 4 bytes before; 0: neither }
 function PEDirectories(const B: string; PE: Integer): Integer;
@@ -147,9 +155,13 @@ begin
   end;
 end;
 
-function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
 const
-  Characteristics = $40000040;         // initialized data, readable
+  IMAGE_SCN_CNT_UNINITIALIZED_DATA_ = $00000080;
+  IMAGE_SCN_MEM_EXECUTE_ = $20000000;
+
+{ Data's bytes in the file (none for an uninitialized section, Data ''), VSize in memory }
+function AddSection(var B: string; const Name, Data: string; VSize, Characteristics: Cardinal;
+  out At: Integer): Boolean;
 var
   PE, Opt, N, Sec, NewHdr, Dbg, Base, I, Dirs, Dir, DirOfs, E: Integer;
   FA, SA, VA, Raw, RawLen, VLen, DVA, DRaw, DirRVA, DirSize, First: Cardinal;
@@ -164,7 +176,7 @@ begin
   Result := False;
   At := MaxInt;
   PE := PEOffset(B);
-  if (PE = 0) or (Data = '') then Exit;
+  if (PE = 0) or (VSize = 0) then Exit;
   Opt := PE + 24;
   Dirs := PEDirectories(B, PE);
   if (Dirs = 0) or (Length(B) < Dirs + 7 * 8) or (PEDWord(B, Dirs - 4) < 7) then Exit;
@@ -185,14 +197,18 @@ begin
   if (Copy(B, NewHdr + 1, 8) <> StringOfChar(#0, 8)) or (PEDWord(B, NewHdr + 8) <> 0) or
      (PEDWord(B, NewHdr + 16) <> 0) then Exit;
   RawLen := AlignUp(Length(Data), FA);
-  VLen := AlignUp(Length(Data), SA);
+  VLen := AlignUp(VSize, SA);
   Dbg := TD32Section(B, Base);
   if Dbg = 0 then
   begin
-    { after the last section }
+    { after the last section; an uninitialized one adds no bytes to the file }
     VA := PEDWord(B, Opt + 56);
-    Raw := AlignUp(Length(B), FA);
-    B := B + StringOfChar(#0, Raw - Cardinal(Length(B))) + Data + StringOfChar(#0, RawLen - Cardinal(Length(Data)));
+    if RawLen = 0 then Raw := 0
+    else
+    begin
+      Raw := AlignUp(Length(B), FA);
+      B := B + StringOfChar(#0, Raw - Cardinal(Length(B))) + Data + StringOfChar(#0, RawLen - Cardinal(Length(Data)));
+    end;
   end
   else
   begin
@@ -226,16 +242,53 @@ begin
   end;
   Hdr := Copy(Name, 1, 8) + StringOfChar(#0, 40);
   Move(Hdr[1], B[NewHdr + 1], 40);
-  SetPEDWord(B, NewHdr + 8, Length(Data));
+  SetPEDWord(B, NewHdr + 8, VSize);
   SetPEDWord(B, NewHdr + 12, VA);
   SetPEDWord(B, NewHdr + 16, RawLen);
-  SetPEDWord(B, NewHdr + 20, Raw);
+  if RawLen <> 0 then SetPEDWord(B, NewHdr + 20, Raw);
   SetPEDWord(B, NewHdr + 36, Characteristics);
   SetPEWord(B, PE + 6, N + 1);
   SetPEDWord(B, Opt + 56, PEDWord(B, Opt + 56) + VLen);       // SizeOfImage
-  SetPEDWord(B, Opt + 8, PEDWord(B, Opt + 8) + RawLen);        // SizeOfInitializedData
-  At := Raw;
+  if Characteristics and IMAGE_SCN_CNT_UNINITIALIZED_DATA_ <> 0 then
+    SetPEDWord(B, Opt + 12, PEDWord(B, Opt + 12) + VLen)       // SizeOfUninitializedData
+  else
+    SetPEDWord(B, Opt + 8, PEDWord(B, Opt + 8) + RawLen);      // SizeOfInitializedData
+  { the bytes after the headers changed from the new section's data on, or from the moved TD32 section's debug
+    directory on }
+  if (RawLen <> 0) or (Dbg <> 0) then At := Raw;
   Result := True;
+end;
+
+function AddProgramSection(var B: string; const Name, Data: string; out At: Integer): Boolean;
+begin
+  At := MaxInt;
+  Result := (Data <> '') and AddSection(B, Name, Data, Length(Data), $40000040, At);   // initialized data, readable
+end;
+
+function AddProgramRoom(var B: string; const Name: string; Size: Cardinal; out At: Integer): Boolean;
+begin
+  Result := AddSection(B, Name, '', Size, IMAGE_SCN_CNT_UNINITIALIZED_DATA_ or IMAGE_SCN_MEM_EXECUTE_ or $40000000,
+    At);
+end;
+
+function FindProgramSection(const B, Name: string; out Rva, Size: Cardinal): Boolean;
+var
+  PE, Sec, I: Integer;
+begin
+  Result := False;
+  Rva := 0;
+  Size := 0;
+  PE := PEOffset(B);
+  if PE = 0 then Exit;
+  Sec := PE + 24 + PEWord(B, PE + 20);
+  for I := 0 to PEWord(B, PE + 6) - 1 do
+    if (Sec + 40 * (I + 1) <= Length(B)) and (PChar(Copy(B, Sec + 40 * I + 1, 8)) = Copy(Name, 1, 8)) then
+    begin
+      Size := PEDWord(B, Sec + 40 * I + 8);
+      Rva := PEDWord(B, Sec + 40 * I + 12);
+      Result := True;
+      Exit;
+    end;
 end;
 
 procedure SetPEChecksum(var Data: string; PE: Integer);

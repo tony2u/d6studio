@@ -78,6 +78,7 @@ A second bar under the page bar, shown only in the design view, holds the compon
 - Click a button to choose its component; its button stays pressed. Then click on the form to place it there. Hold Shift while you click on the form to place several; click the pressed button again to choose none.
 - Double-click a button to put the component into the selected container.
 - When the buttons do not fit, the arrows at the right end scroll them, and so does the mouse wheel over the bar. Point at a button for the component's name.
+- The categories can be tabs above the buttons instead of the list: click a tab to show its components. When the tabs do not fit, the arrows at their right end and the mouse wheel scroll them; the tab of the category shown is always brought into view, and a click on the first tab shown brings the one before it into view too. The *Favourites* tab is always the first, empty until you add a favourite; when D7 Studio starts with it chosen, it shows the next tab while it is empty. *Categories shown as* on the Designer page of Environment Options, or the bar's menu, chooses the list or the tabs.
 
 The components you add from the bar count as used in the Components view: they are bold there and sorted by its *Last Used First* and *Most Used First* orders.
 
@@ -88,7 +89,9 @@ Right-click the bar for its menu:
 | Add to Form | Puts the component you right-clicked into the selected container. |
 | Add to Favourites | Adds that component to the Favourites category, or takes it out of it. |
 | Category | Shows another category; the one shown is checked. |
-| Hide Palette Bar | Hides the bar. Check *Show palette bar* on the Designer page of Environment Options to show it again. |
+| Categories as a List | Shows the categories as the list at the left of the bar. |
+| Categories as Tabs | Shows the categories as tabs above the buttons. The way in use is checked. |
+| Hide Palette Bar | Hides the bar and displays the Components view in its place. Check *Show palette bar* on the Designer page of Environment Options to show the bar again. |
 | Configure Palette... | Opens the Palette page of Environment Options, which arranges the categories and their components. |
 | Properties | Opens the Designer page of Environment Options. |
 
@@ -107,6 +110,8 @@ The controls move and change size live under the mouse, not as outlines; while y
 # Paste
 
 Paste is all or nothing: text that cannot be read changes nothing, and the message says why and on which line. A pasted event keeps its handler only when the unit has a method of that name.
+
+Pasted controls keep the positions they had where they were copied. When they would lie outside the container you paste into, they move inside it together, as little as needed and onto the grid, so that none of them is out of sight.
 
 # Any character in captions and strings
 
@@ -610,9 +615,11 @@ The pages are those of Delphi 6, and D6 Studio's own options sit on the page tha
 | [[prj_versioninfo]] | The version information of the program. |
 | [[prj_packages]] | Design packages and runtime packages. |
 
-Check *Default* below the pages to make the options the default of new projects. Without a project open, Options on the Project menu edits the default options (*Default Project Options*): the Compiler, Compiler Messages, Linker, Directories/Conditionals and Packages pages, with *Default* checked and unavailable.
+Check *Default* below the pages to make the options the default of new projects. Without a project open, Options on the Project menu edits the default options (*Default Project Options*): the Application, Compiler, Compiler Messages, Linker, Directories/Conditionals and Packages pages, with *Default* checked and unavailable. On the Application page the title, help file and icon are unavailable there, as they belong to a project.
 
 The options are kept in the project's `.dof` file with Delphi 6's keys, so Delphi 6 reads them; D6 Studio's own options are in a section of their own there.
+
+As in Delphi 7, OK changes the project's options but writes no file: the project is modified. Its options are written - into the `.dof` and `.cfg` files, a new icon and changed version information into its `.res` file - when you save the project: File|Save All, or Save on the project's context menu in the Project Manager. A compile uses the options as they are, and puts the new icon and version information into the `.res` file. When you close the project, the project group or D7 Studio with options not saved, D7 Studio asks whether to save the changes to the project; No leaves the options as the `.dof` file has them. The same holds for Run|Parameters and the build configurations. The default options are written at once.
 
 @topic prj_forms
 @title Forms
@@ -736,12 +743,12 @@ The choices are written into the project's options, so that the compiler gets th
 @topic prj_linker
 @title Linker
 @where Project|Options
-@keywords Linker page, Project Options; map file; Modern program header; DEP; ASLR; stack size; image base
-@see project_options; modern_header
+@keywords Linker page, Project Options; map file; Modern program header; DEP; ASLR; stack size; image base; Reserve room for Edit and Continue
+@see project_options; modern_header; edit_continue
 @link project_options Project options
 @f1 TProjOptionsFrame.tsLinker
 
-Use the Linker page of Project Options to set what the linker writes besides the program file and how the program file is laid out. *Modern program header* and *Report unhandled exceptions* are D6 Studio's own; the other options are those of Delphi 6.
+Use the Linker page of Project Options to set what the linker writes besides the program file and how the program file is laid out. *Modern program header*, *Report unhandled exceptions* and *Reserve room for Edit and Continue* are D6 Studio's own; the other options are those of Delphi 6.
 
 # Map file
 
@@ -773,6 +780,7 @@ A map file is a text file beside the program that lists where the code of each u
 | Include remote debug symbols | A `.rsm` file of symbols is written beside the program, for Delphi 6's remote debugger. D6 Studio's remote debugging reads the debug information of the program here and does not need it. |
 | Modern program header (DEP, ASLR) | Gives a Win32 program a current program header after it is linked: Windows version 6.0, DEP, ASLR, terminal-server aware and its checksum. On by default. See [[modern_header]]. |
 | Report unhandled exceptions | A program, Win32 or Win64, writes a report of an exception nothing handled - its stacks with routines and source lines, its modules, the system - beside itself and shows the error. Off by default. See [[exception_reports]]. |
+| Reserve room for Edit and Continue | A Win32 program built by Run, and a package or library whenever it is compiled, gets room for code you change while the program runs: Run\\|Apply Code Changes writes the new code there. The room is reserved in memory; the file does not grow. A package or library gets its debug information with it, kept apart as a program's. On by default, off in a Release build configuration. See [[edit_continue]]. |
 
 # Memory sizes
 
@@ -846,7 +854,7 @@ Use the Version Info page of Project Options to give the program file a version 
 | Locale ID | The language the texts are written in. |
 | Key, Value | The texts of the version resource: CompanyName, FileDescription, FileVersion, InternalName, LegalCopyright, LegalTrademarks, OriginalFilename, ProductName, ProductVersion and Comments. Click a value to type it. |
 
-D6 Studio reads the version information of the project's `.res` when the dialog opens, so a version an expert changed is what the page shows. FileVersion follows the numbers when you edit them. OK writes the `.res` only when the version information changed.
+D6 Studio reads the version information of the project's `.res` when the dialog opens, so a version an expert changed is what the page shows. FileVersion follows the numbers when you edit them. The version information goes into the `.res` file only when it changed, when you save or compile the project (see [[project_options]]).
 
 Right-click the list of keys for *Add Key...*, *Rename Key...* and *Delete Key*. A name another key has is refused, and the last key stays.
 
@@ -1049,6 +1057,13 @@ Delphi 6 has no 64-bit compiler, so a Win64 program is built against RAD Studio'
 
 The units the modernized RTL/VCL adds and RAD Studio does not have - `Utf8Mode`, `WindowsEx`, `BCrypt`, `PowrProf`, `Nsapi`, `ModernMan`, `ModernManUtf8` and `FastMM4` - are compiled for Win64 too, from the sources in Delphi 6's `Source` folder. So are the units it adds that RAD Studio has a unit of the same name of - `DwmApi`, `ShellScaling`, `ShLwApi`, `UserEnv`, `WinSock2` and `WtsApi32`: a Win64 program that uses `WinSock2` gets the same unit as a Win32 one, while RAD Studio's own units keep theirs (`Winapi.Winsock2`). The Windows API declarations the modernized RTL adds to `CommCtrl`, `CommDlg`, `Messages`, `ShellAPI`, `ShlObj`, `UxTheme` and `WinSvc` that RAD Studio's units lack are in `WindowsEx` for a Win64 build: add `WindowsEx` after those units to the uses clause, and the same source compiles for both platforms. The folders of the Win64 library and the unit scope names are set on the [[env_library]] page.
 
+Delphi 7's compiled units and packages cannot be used by dcc64, Borland's or a third party's:
+- **Runtime packages.** With *Build with runtime packages* on the Packages page, every package of the list must exist for Win64 under that name. Delphi 7's default list names several that RAD Studio does not have - `indy`, `bdertl`, `vcldbx`, `visualclx`, `visualdbclx`, `dss`, `websnap`, `webdsnap`, IntraWeb's and Rave Reports' -, and the compile stops with `E2202 Required package 'indy' not found`. For Win64, turn the option off or keep only packages RAD Studio has (`rtl`, `vcl`, `vclx`, `dbrtl`, `vcldb`, `adortl`, `xmlrtl` ...). The list belongs to the [[build_configurations|build configuration]], so a Win64 configuration can have its own.
+- **Components.** A component on a Win64 form needs its units compiled by dcc64: its sources on the Win64 library path, or a Win64 build of its run-time package. A component that comes only as Delphi 7 DCUs cannot be used. CLX, the BDE, QuickReport, Rave Reports and IntraWeb 5 have no Win64 version; Indy, TeeChart, IBX and dbExpress are RAD Studio's own versions, with its unit names and interfaces.
+- **Design packages** stay 32-bit: D7 Studio designs forms with Delphi 7's. A package built for Win64 is for Win64 programs only; install a design package from its Win32 build.
+
+`AnsiString`, `PAnsiChar`, `AnsiChar`, `ShortString` and `WideString` keep their meaning on both compilers; `string`, `Char` and `PChar` become UTF-16 for Win64, and an `AnsiString` passed where the VCL or the RTL takes a `string` is converted, losing the characters its code page lacks. A Win32 program in the UTF-8 code page keeps UTF-8 in its `AnsiString`s, which RAD Studio would read in the system code page: declare such text `UTF8String`, an `AnsiString` in Delphi 7 and UTF-8 in RAD Studio, right on both.
+
 @topic build_configurations
 @title Build configurations
 @keywords build configurations; configurations, build; Debug configuration; Release configuration; Build Configuration command; Build All Configurations command; Project Manager, build configurations; output folders, configurations; status bar, build configuration; New projects get Debug and Release configurations
@@ -1096,7 +1111,7 @@ Build All Configurations builds the project in each of its configurations, the a
 
 Use the Configuration Manager to add, activate, rename and delete the build configurations of a project. To open it for the active project, choose Project|Configuration Manager; for any project of the group, right-click it in the Project Manager and choose Configuration Manager. Its caption names the project.
 
-**Build configurations** lists every configuration of the project. The active one is bold and marked (active), and is chosen when the dialog box opens. The line under the list names the active configuration. The commands beside the list act on the configuration chosen, and every change is saved into the project's `.dof` file at once:
+**Build configurations** lists every configuration of the project. The active one is bold and marked (active), and is chosen when the dialog box opens. The line under the list names the active configuration. The commands beside the list act on the configuration chosen. Every change modifies the project, and is written into its `.dof` file when you save the project (see [[project_options]]):
 
 | Button | Description |
 |---|---|
@@ -1110,7 +1125,7 @@ Use the Configuration Manager to add, activate, rename and delete the build conf
 
 When you delete every configuration but Default, the project is as it was before it had configurations.
 
-When the project's options cannot be saved - its `.dof` file is read-only, say - a message says why. D6 Studio keeps the change and writes it the next time it saves the project's options.
+When the project's options cannot be saved - its `.dof` file is read-only, say - a message says why when you save the project. D6 Studio keeps the changes and writes them the next time it saves the project's options.
 @topic path_list_editor
 @title Path list editor
 @keywords path list editor; search path, editing; Edit as text (path list); Make Relative command; Make Absolute command; Delete Invalid Paths command
@@ -1259,6 +1274,7 @@ Use the Designer page of Environment Options to set the form designer's grid, sn
 | Show non-visual components | Shows the tiles of the non-visual components on the forms. Hide Non-Visual Components on the designer's page bar switches it. |
 | New controls: ParentBackground off | A control you add to a form - from the Components view, by a drop, a component editor or an expert - gets its *ParentBackground* property set to False, if it has one. Under themes it then paints its own *Color* instead of its parent's background. Pasted components and forms that are opened keep their value. On by default. |
 | Show palette bar | Shows the palette bar, the bar of a category's components above the form being designed (see [[form_designer]]). *Hide Palette Bar* in the bar's menu turns it off. On by default. |
+| Categories shown as | How the palette bar shows its categories: *Drop-down list* at the left of its buttons, or *Tabs* above them (the default). The bar's menu switches it too. Available only while *Show palette bar* is on. |
 
 # Module creation options
 

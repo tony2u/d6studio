@@ -254,7 +254,7 @@ type
 
 implementation
 
-uses SysUtils, StdCtrls, W11Edits, W11Lists, W11Pickers, W11Color;
+uses SysUtils, StdCtrls, W11Compat, W11Edits, W11Lists, W11Pickers, W11Color;
 
 const
   WM_W11ENDEDIT = WM_APP + $0711;

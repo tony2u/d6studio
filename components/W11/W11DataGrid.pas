@@ -274,7 +274,7 @@ type
 
 implementation
 
-uses SysUtils, W11Collections;
+uses SysUtils, W11Collections, W11Compat;
 
 type
   { the cell editor: a text box that hands Enter, Esc and the lost focus to the grid }

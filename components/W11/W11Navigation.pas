@@ -486,6 +486,8 @@ type
   end;
 implementation
 
+uses W11Compat;
+
 { ---- TW11Item ---- }
 
 constructor TW11Item.Create(Collection: TCollection);

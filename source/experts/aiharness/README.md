@@ -643,6 +643,9 @@ run_tests). It compiles against Delphi 6's own units alone, and what differs the
   file shown at the line: Delphi 6's Tools API cannot set one while no program runs, nor take one out.
 - `compile_project` compiles with copies of the run-time packages' `.dcp` files (above): once
   Delphi 6's IDE has compiled with them, it keeps the originals open.
+- `form_add_component` and the undo of a deleted component use the form's class group (VCL or CLX)
+  while they work: Delphi 6's IDE switches the group only when a designer becomes the active window,
+  and with the other group active a VCL form's classes (`TButton`, `TLabel`) are not found.
 
 Builds from before 2026-11-24 do not work there: files open in the editor read as empty
 (`read_file`, `edit_file`, `search_code` and `compile_project` go wrong), and the tool bar shows only

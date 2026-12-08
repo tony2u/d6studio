@@ -58,7 +58,6 @@ type
     FReplace, FEditOnly: Boolean;
     FLibChanged: Boolean;            // a pattern saved, deleted or imported
     procedure FillNames;
-    procedure HideRows(Controls: array of TControl; Below: Integer; Gap: Integer);
     function PatternValid(NeedName: Boolean): Boolean;
   public
     class function Execute(AOwner: TComponent; var Opts: TStructSearchRec; Lib: TStructLibrary;
@@ -98,17 +97,6 @@ begin
   cbName.Text := S;
   btnDelete.Enabled := FLib.Count > 0;
   btnExport.Enabled := FLib.Count > 0;
-end;
-
-{ Controls hidden; what lies below Below moves up by Gap, the dialog shrinks by it }
-procedure TStructSearchDlg.HideRows(Controls: array of TControl; Below: Integer; Gap: Integer);
-var
-  I: Integer;
-begin
-  for I := 0 to High(Controls) do Controls[I].Visible := False;
-  for I := 0 to ControlCount - 1 do
-    if Self.Controls[I].Top > Below then Self.Controls[I].Top := Self.Controls[I].Top - Gap;
-  ClientHeight := ClientHeight - Gap;
 end;
 
 { the pattern compiles, the replacement names only its placeholders; NeedName: a name to save it under }
@@ -260,9 +248,10 @@ begin
     begin
       { the name, pattern, replacement and message only: no library buttons, no place }
       D.Caption := 'Edit Pattern';
-      D.HideRows([D.btnSave, D.btnDelete, D.btnImport, D.btnExport], D.cbName.Top, D.edMessage.Top - D.btnSave.Top);
+      HideDialogRow(D, [D.btnSave, D.btnDelete, D.btnImport, D.btnExport],
+        D.edMessage.Top - (D.cbName.Top + D.cbName.Height + 8));
       Gap := D.edFolder.Top + D.edFolder.Height - (D.edMessage.Top + D.edMessage.Height);
-      D.HideRows([D.gbWhere, D.edFolder, D.lblFolder], D.edMessage.Top, Gap);
+      HideDialogRow(D, [D.gbWhere, D.edFolder, D.lblFolder], Gap);
     end
     else
     begin
@@ -272,7 +261,7 @@ begin
         D.btnOK.Caption := 'Replace';
       end
       else
-        D.HideRows([D.lblReplace, D.memReplace], D.memPattern.Top, D.memReplace.Top - D.memPattern.Top);
+        HideDialogRow(D, [D.lblReplace, D.memReplace], D.memReplace.Top - D.memPattern.Top);
       case Opts.Where of
         1: D.rbGroup.Checked := True;
         2: D.rbOpenFiles.Checked := True;

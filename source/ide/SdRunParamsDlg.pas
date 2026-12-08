@@ -201,6 +201,7 @@ var
   I: Integer;
   L: TStringList;
   R: Integer;
+  Old: string;
 begin
   Result := rpCancel;
   if Project = nil then
@@ -217,6 +218,7 @@ begin
     R := D.ShowModal;
     if R in [mrOk, mrYes] then
     begin
+      Old := Project.OptionsText;
       SaveComboTable(D, Project, ComboKeys);
       SaveCheckTable(D, Project, CheckKeys);
       D.FVars.GetOverrides(L);
@@ -226,7 +228,7 @@ begin
         for I := 0 to L.Count - 1 do
           Project.Dof.WriteString(RunEnvSection, L.Names[I], ValueFromIndex(L, I));
       end;
-      Project.SaveOptions;
+      if Project.OptionsText <> Old then Project.OptionsChanged;
       if R = mrYes then
         Result := rpLoad
       else

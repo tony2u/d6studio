@@ -76,6 +76,10 @@ type
     FUnits: TObjectList;
     FUnitFiles, FUnitNames: TTextMap;        // FUnits by file and by name (the first of each): FindUnit, FindUnitByName
     FDof: TMemIniFile;
+    FOptionsModified: Boolean;               // FDof changed since it was read or written (OptionsChanged)
+    FNewIcon: TMemoryStream;                 // an icon for the .res, not written yet (IconChanged); nil none
+    FIconChanges: Integer;                   // ... counted: IconKey
+    FVersionPending: Boolean;                // the version options changed, the .res not yet (VersionChanged)
     FLibPrefix, FLibSuffix: string;          // {$LIBPREFIX}/{$LIBSUFFIX} of a package
     FDescription: string;                    // {$DESCRIPTION} of a package
     FRunOnly: Boolean;                       // {$RUNONLY}
@@ -89,6 +93,8 @@ type
     { a folder option of Directories/Conditionals as the compiler needs it: $(DELPHI), $(NAME)
       ... expanded (Delphi expands them when it writes the .cfg; dcc32 does not know them) }
     function DirOpt(const Key: string): string;
+    { the .dof read (the default options for a project without one); nothing modified, nothing pending }
+    procedure ReadOptions;
   public
     constructor Create;
     destructor Destroy; override;
@@ -105,10 +111,35 @@ type
     { the units and resource scripts of the project source - Source: the editor's text of it, in
       its encoding E (a code page's text is its bytes); the file names become D6 Studio's text }
     procedure ParseSource(const Source: string; const E: TSdEncoding);
-    { the .dof (safely: the old one stays when the write fails) and the .cfg. SaveOptions,
-      SaveAsDefaults and WriteCfg raise EInOutError (the file and the reason) when a file cannot
-      be written - nothing is lost silently }
+    { the .dof (safely: the old one stays when the write fails), the .cfg and what the .res waits for
+      (WriteResChanges); the options are not modified afterwards. SaveOptions, SaveAsDefaults and
+      WriteCfg raise EInOutError (the file and the reason) when a file cannot be written - nothing is
+      lost silently }
     procedure SaveOptions;
+    { the options were changed in memory (Project Options, Run Parameters, the build configurations,
+      an expert): the project is modified, as Delphi 7's - Save writes them, closing asks about them,
+      a compile takes them as they are. The default options are no project's: written at once }
+    procedure OptionsChanged;
+    { a record the IDE keeps in the .dof to follow the files on the disk (the version the .res has, the
+      configuration a folder's units were built with): written at once while the options are not
+      modified, else with them - never options the user has not saved. Raises EInOutError }
+    procedure RecordChanged;
+    { the options as the .dof on the disk has them again, the changes let go (a project closed without
+      saving them); the .cfg follows when a compile wrote it from them }
+    procedure DiscardOptions;
+    { Project Options' icon and version information: the .res takes them with the options
+      (SaveOptions) or at a compile (WriteResChanges), as Delphi 7 writes it }
+    procedure IconChanged(Ico: TStream);
+    procedure VersionChanged;
+    procedure WriteResChanges;
+    { the project's icon as an .ico file into Ico: the one not written yet (IconChanged), else MAINICON
+      of its .res; False: none. IconKey changes with it }
+    function ReadIcon(Ico: TStream): Boolean;
+    function IconKey: string;
+    { all the options as one text: what tells whether a dialog changed them }
+    function OptionsText: string;
+    property OptionsModified: Boolean read FOptionsModified;
+    property VersionPending: Boolean read FVersionPending;
     { the options for dcc32 in <project>.cfg; a scratch build (TSdScratchBuild) writes its own
       (CfgFile) with an explicit output folder and ExtraDirs searched for include files and
       resources first. A .cfg that already says this is not written again (it may be read-only).
@@ -193,6 +224,10 @@ type
     { Project | Options | Linker: exception reports - the compile links their units into the program
       (TSdScratchBuild.LinkExceptionReports); off by default; a program only (Win32 or Win64), not a library or package }
     function ExceptionReports: Boolean;
+    { Project | Options | Linker: room for Edit and Continue - a Run's compile of a program, any compile of a package or
+      library, adds the empty section SdDbgPatch.PatchRoomName of PatchRoomSize bytes to the module and keeps its detailed
+      map beside its TD32 information (DebugMapFile); on by default, off in a Release configuration; Win32 only }
+    function EncRoom: Boolean;
     { Project | Options | Application: Target Windows is Windows XP or later - the modern header
       gets version 5.1 instead of 6.0; a Win32 program only }
     function WindowsXP: Boolean;
@@ -223,7 +258,8 @@ type
     function OptInt(const Section, Key: string; Default: Integer): Integer;
     { the conditional defines of Directories/Conditionals, a line each (trimmed, no empty one) }
     function Conditionals: string;
-    { Define among the conditional defines, the options saved; False when it was there already }
+    { Define among the conditional defines, the options changed (OptionsChanged); False when it was there
+      already }
     function AddConditional(const Define: string): Boolean;
     procedure SetOptStr(const Section, Key, Value: string);
     procedure SetOptInt(const Section, Key: string; Value: Integer);
@@ -287,6 +323,9 @@ type
     FFinishMajor, FFinishMinor: Word;   // ... its header's version (0: the header stays)
     FFinishMoveDebug: Boolean;     // ... Run's debug information moved out
     FFinishMap: string;            // ... the detailed map whose symbol table it gets ('' none)
+    FFinishRoom: Boolean;          // ... the room for Edit and Continue added
+    FFinishRunMap: string;         // ... the detailed map kept as its DebugMapFile ('' none) ...
+    FFinishDropMap: Boolean;       // ... and taken from beside it
     FEventCommands: array[TSdBuildEvent] of string;   // CommandsNextRun: each build event's commands, a line each ...
     FEventDir: string;                 // ... and their folder
     FJob: THandle;                 // the job of the command RunCommands runs (0 none)
@@ -304,9 +343,10 @@ type
     destructor Destroy; override;
     { without -Q in Args dcc32 reports its position continuously (OnProgress) }
     function Run(const Dcc32, Args, WorkDir, SearchPath: string): Boolean;
-    { the next Run only: when it succeeds, FinishProgram(Exe, Major, Minor, MoveDebug, SymbolMap) before it
-      returns - part of the compile, so the progress dialog stays until the program is finished }
-    procedure FinishNextRun(const Exe: string; Major, Minor: Word; MoveDebug: Boolean; const SymbolMap: string);
+    { the next Run only: when it succeeds, FinishProgram(Exe, Major, Minor, MoveDebug, SymbolMap, Room, RunMap,
+      DropMap) before it returns - part of the compile, so the progress dialog stays until the program is finished }
+    procedure FinishNextRun(const Exe: string; Major, Minor: Word; MoveDebug: Boolean; const SymbolMap: string;
+      Room: Boolean = False; const RunMap: string = ''; DropMap: Boolean = False);
     { what D6 Studio found about the sources it gives dcc32: Lines (as dcc32 writes its
       messages, with full file names) are the first messages of the next Run }
     procedure Note(Lines: TStrings);
@@ -661,21 +701,26 @@ function ManifestMisses(Dpi: TSdDpiAwareness; Utf8: Boolean; Level: TSdExecution
   the same link time into every program), '' when there is none. }
 function MoveDebugInfo(const ExeName: string): Boolean;
 function DebugInfoFile(const ExeName: string): string;
+{ the detailed map of a program built with room for Edit and Continue (TSdProject.EncRoom), kept beside its TD32
+  information under the same name, for the program exactly as it is now; '' when there is none }
+function DebugMapFile(const ExeName: string): string;
 { the same in ExeName's bytes B (the block written, B cut short; the file stays as it is) }
 function CutDebugInfo(const ExeName: string; var B: string): Boolean;
 { what is done to a program the linker wrote, in one pass over the file (read once, only its header
   and what changed at its end written back): its header modernized (ModernizeHeader with Major.Minor;
   Major 0: not), the symbol table of the detailed map SymbolMap added as a section ('' none: exception
-  reports, SdDiag.ModuleSymbol), and Run's debug information moved out (MoveDebug) }
+  reports, SdDiag.ModuleSymbol), the room for Edit and Continue added (Room: SdDbgPatch.PatchRoomName), Run's
+  debug information moved out (MoveDebug), and the detailed map RunMap kept as the program's DebugMapFile ('' none;
+  DropMap: taken from beside the program, which was not asked to have one) }
 function FinishProgram(const ExeName: string; Major, Minor: Word; MoveDebug: Boolean;
-  const SymbolMap: string): Boolean;
+  const SymbolMap: string; Room: Boolean = False; const RunMap: string = ''; DropMap: Boolean = False): Boolean;
 { Project Options | Application | Icon: the icon group MAINICON of a project's .res, replaced
   by the images of an .ico stream (other resources stay) / written to Ico as an .ico file }
 function SetProjectIcon(const ResFile: string; Ico: TStream): Boolean;
 function ProjectIcon(const ResFile: string; Ico: TStream): Boolean;
-{ the icon the program of ProjectFile gets, as an .ico file's bytes: MAINICON of its .res, else the
-  icon a new project's .res is given (ProjectFile '': that one) }
-function ProgramIconOf(const ProjectFile: string): string;
+{ the icon the program of Project gets, as an .ico file's bytes: its icon (TSdProject.ReadIcon), else
+  the icon a new project's .res is given (Project nil: that one) }
+function ProgramIconOf(Project: TSdProject): string;
 { the Resources view: a 32-bit resource file (one the view may write);
   the manifest D6 Studio writes for Project | Options; the text of a new manifest of the project's
   own - what the options would give (at least the visual styles), without D6 Studio's mark }
@@ -684,14 +729,14 @@ function IsIdeManifest(const Data: string): Boolean;
 function OwnManifestText(Project: TSdProject): string;
 { Project Options | Version Info: puts the version resource into the project's .res (or takes it
   out when "Include version information" is off). AutoIncrement (a compile): the build number
-  goes up first when the option asks for it, and the .dof is written; otherwise a compile keeps
+  goes up first when the option asks for it (TSdProject.RecordChanged); otherwise a compile keeps
   the version resource the .res has (an expert may have changed it) and only adds one that is
   missing. Raises EInOutError when the .dof or the .res cannot be written. }
 function UpdateVersionInfo(Project: TSdProject; AutoIncrement: Boolean): Boolean;
 { the other way: the version resource of the project's .res (as an expert changed it) into the
   options - Version Info's numbers, flags, locale and keys - while the project includes version
-  information; the .dof is written when anything differs (True). Raises EInOutError when the
-  .dof cannot be written. }
+  information and none waits for the .res (TSdProject.VersionPending); True when anything differed
+  (TSdProject.RecordChanged). Raises EInOutError when the .dof cannot be written. }
 function VersionInfoFromRes(Project: TSdProject): Boolean;
 { the version options as one text: what tells whether Project Options changed them }
 function VersionOptionsText(Project: TSdProject): string;
@@ -709,12 +754,15 @@ function Dcc32Utf8Exe: string;
 { the folder of its 64-bit run-time packages (rtl290.bpl ...) }
 function Win64PackageDir: string;
 { Environment Options | Library's library path of a platform, expanded: Delphi 7's for Win32, the Win64 one's
-  (RAD Studio's macros) for Win64, then ModernWin64Dir }
+  (RAD Studio's macros) for Win64, then ModernWin64Dir and W11Win64Dir }
 function LibraryPathFor(Platform: TSdPlatform): string;
 { the modernized RTL/VCL's own units for Win64 builds - those RAD Studio has none of (Utf8Mode, WindowsEx, FastMM4 ...),
   which compile with dcc64 too: copied from the installed Delphi 7's Source and Lib, where Setup's patch puts them, into
   D6 Studio's data (LocalDataDir's Win64), a file again when it changed there; '' when Delphi 7 has none of them }
 function ModernWin64Dir: string;
+{ the Windows 11 components' units for Win64 builds, which D7 Studio's Setup installs into Delphi 7's
+  Components\W11\Win64 beside their Win32 ones (on Delphi 7's library path); '' when they are not there }
+function W11Win64Dir: string;
 { the root folder of that RAD Studio, with its backslash; RadStudioVersion: its registration's version ('23.0');
   '' = none. A Community Edition or a trial is none: its compilers refuse the command line }
 function RadStudioRoot: string;
@@ -753,6 +801,7 @@ const
   ModernHeaderKey = 'ModernHeader';
   ReportLeaksKey = 'ReportMemoryLeaks';
   ExceptReportsKey = 'ExceptionReports';
+  EncRoomKey = 'EncRoom';
   DpiKey = 'DpiAwareness';
   PlatformKey = 'Platform';
   UnitScopesKey = 'UnitScopes';
@@ -841,7 +890,7 @@ implementation
 
 uses
   Registry, StrUtils, SdFormSrc, SdDelphiDir, SdSettings, SdEnvOptions,
-  SdDebuggerOptions, SdPasLex, SdPEHeader, SdResImage, SdDbgTD32, SdDiag;
+  SdDebuggerOptions, SdPasLex, SdPEHeader, SdResImage, SdDbgTD32, SdDbgPatch, SdDiag;
 
 const
   CRLF = #13#10;
@@ -1084,7 +1133,7 @@ begin
   Result := TResourceStream.Create(HInstance, 'DEFAULTICON', RT_RCDATA);
 end;
 
-function ProgramIconOf(const ProjectFile: string): string;
+function ProgramIconOf(Project: TSdProject): string;
 var
   S: TStream;
   Found: Boolean;
@@ -1093,7 +1142,7 @@ begin
   try
     { a .res that cannot be read, or not as a 32-bit resource file, gives the default icon }
     try
-      Found := (ProjectFile <> '') and ProjectIcon(ChangeFileExt(ProjectFile, '.res'), S);
+      Found := (Project <> nil) and not Project.IsDefaults and Project.ReadIcon(S);
     except
       on Exception do Found := False;
     end;
@@ -1266,7 +1315,7 @@ begin
       Project.SetOptInt('Version Info', 'Build', Project.OptInt('Version Info', 'Build', 0) + 1);
       if Project.Dof.ValueExists(VersionKeysSection, 'FileVersion') then
         Project.Dof.WriteString(VersionKeysSection, 'FileVersion', VersionString(Project));
-      WriteSystemIniFile(Project.Dof);      // raises when the .dof cannot be written
+      Project.RecordChanged;                // raises when the .dof cannot be written
     end;
   end;
   ResFile := ChangeFileExt(Project.FileName, '.res');
@@ -1377,7 +1426,7 @@ var
 begin
   Result := False;
   Changed := False;
-  if (Project = nil) or Project.IsDefaults or (Project.Dof = nil) or
+  if (Project = nil) or Project.IsDefaults or (Project.Dof = nil) or Project.VersionPending or
     (Project.OptInt('Version Info', 'IncludeVerInfo', 0) = 0) then Exit;
   ResFile := ChangeFileExt(Project.FileName, '.res');
   if not FileExists(ResFile) or not ReadRes(ReadFileU(ResFile), Items) then Exit;
@@ -1457,7 +1506,7 @@ begin
         Project.Dof.WriteString(VersionKeysSection, Keys.Names[I], ValueFromIndex(Keys, I));
       Changed := True;
     end;
-    if Changed then WriteSystemIniFile(Project.Dof);
+    if Changed then Project.RecordChanged;
     Result := Changed;
   finally
     Old.Free;
@@ -1796,6 +1845,50 @@ begin
   Result := Stem + IntToHex(ContentHash(B), 8) + '.tds';
   if not FileExists(Result) then Result := '';
 end;
+
+function DebugMapFile(const ExeName: string): string;
+var
+  B, Stem: string;
+  SR: TSearchRec;
+begin
+  Result := '';
+  Stem := DebugInfoDir + DebugInfoStem(ExeName) + '-';
+  if FindFirst(Stem + '*.map', faAnyFile, SR) <> 0 then Exit;
+  FindClose(SR);
+  try
+    B := ReadFileU(ExeName);
+  except
+    Exit;
+  end;
+  if PEOffset(B) = 0 then Exit;
+  Result := Stem + IntToHex(ContentHash(B), 8) + '.map';
+  if not FileExists(Result) then Result := '';
+end;
+
+{ the detailed map Map kept as the DebugMapFile of the program whose bytes are B now - the only one of the
+  program's -, taken from where the linker wrote it when Drop }
+procedure KeepDebugMap(const ExeName, B, Map: string; Drop: Boolean);
+var
+  Stem: string;
+  SR: TSearchRec;
+begin
+  try
+    ForceDirectories(DebugInfoDir);
+    Stem := DebugInfoStem(ExeName) + '-';
+    if FindFirst(DebugInfoDir + Stem + '*.map', faAnyFile, SR) = 0 then
+    begin
+      repeat
+        DeleteFile(DebugInfoDir + SR.Name);
+      until FindNext(SR) <> 0;
+      FindClose(SR);
+    end;
+    if not FileExistsU(Map) then Exit;
+    WriteFileU(DebugInfoDir + Stem + IntToHex(ContentHash(B), 8) + '.map', ReadFileU(Map));
+    if Drop then DeleteFileU(Map);
+  except
+    on E: EInOutError do ;
+  end;
+end;
 function CutDebugInfo(const ExeName: string; var B: string): Boolean;
 var
   Stem, Block: string;
@@ -1875,11 +1968,11 @@ begin
 end;
 
 function FinishProgram(const ExeName: string; Major, Minor: Word; MoveDebug: Boolean;
-  const SymbolMap: string): Boolean;
+  const SymbolMap: string; Room: Boolean; const RunMap: string; DropMap: Boolean): Boolean;
 var
   H: THandle;
   B, Symbols: string;
-  PE, Changed: Integer;
+  PE, Changed, At: Integer;
   Header: Boolean;
 begin
   Result := False;
@@ -1893,6 +1986,11 @@ begin
       Changed := MaxInt;
       Header := (Major <> 0) and ModernizeHeader(B, Major, Minor);
       if (Symbols <> '') and AddProgramSection(B, SymSectionName, Symbols, Changed) then Result := True;
+      if Room and AddProgramRoom(B, PatchRoomName, PatchRoomSize, At) then
+      begin
+        if At < Changed then Changed := At;
+        Result := True;
+      end;
       { a modern header's checksum, or one the linker wrote, right for the bytes as they are }
       if Header or (Result and (PEDWord(B, PE + 24 + 64) <> 0)) then
       begin
@@ -1905,6 +2003,7 @@ begin
     finally
       CloseHandle(H);
     end;
+    if RunMap <> '' then KeepDebugMap(ExeName, B, RunMap, DropMap);
   except
     Result := False;
   end;
@@ -2275,6 +2374,7 @@ end;
 destructor TSdProject.Destroy;
 begin
   FDof.Free;
+  FNewIcon.Free;
   FUnits.Free;
   FUnitFiles.Free;
   FUnitNames.Free;
@@ -2367,19 +2467,28 @@ begin
   end;
 end;
 
-procedure TSdProject.Load(const AFileName: string);
+procedure TSdProject.ReadOptions;
 var
   New: Boolean;
+begin
+  FreeAndNil(FDof);
+  FOptionsModified := False;
+  FreeAndNil(FNewIcon);
+  FVersionPending := False;
+  New := not FileExists(ChangeFileExt(FFileName, '.dof'));
+  FDof := OpenSystemIniFile(ChangeFileExt(FFileName, '.dof'));
+  { a project without options starts with the default ones (Project Options | Default) }
+  if New then CopyOptions(DefaultOptions, FDof);
+end;
+
+procedure TSdProject.Load(const AFileName: string);
+var
   Bytes: string;
   E: TSdEncoding;
 begin
   FFileName := ExpandFileName(AFileName);
   FRenamedFrom := '';
-  FreeAndNil(FDof);
-  New := not FileExists(ChangeFileExt(FFileName, '.dof'));
-  FDof := OpenSystemIniFile(ChangeFileExt(FFileName, '.dof'));
-  { a project without options starts with the default ones (Project Options | Default) }
-  if New then CopyOptions(DefaultOptions, FDof);
+  ReadOptions;
   { the project source as the editor opens it: the encoding chosen for the file, else the
     detected one }
   Bytes := ReadFileU(FFileName);
@@ -2905,6 +3014,11 @@ begin
   Result := (OptInt(ThemeSection, ExceptReportsKey, 0) <> 0) and not IsLibrary and not IsPackage;
 end;
 
+function TSdProject.EncRoom: Boolean;
+begin
+  Result := (OptInt(ThemeSection, EncRoomKey, 1) <> 0) and (Platform = spWin32);
+end;
+
 function TSdProject.WindowsXP: Boolean;
 begin
   Result := (TargetWindows = twWindowsXP) and (Platform = spWin32) and not IsLibrary and
@@ -3004,6 +3118,9 @@ begin
     Modern := ModernWin64Dir;
     if (Result <> '') and (Modern <> '') then Result := Result + ';';
     Result := Result + Modern;
+    Modern := W11Win64Dir;
+    if (Result <> '') and (Modern <> '') then Result := Result + ';';
+    Result := Result + Modern;
   end
   else
     Result := ExpandPathMacros(EnvOptions.LibraryPath);
@@ -3052,6 +3169,15 @@ begin
   for I := Low(ModernWin64Files) to High(ModernWin64Files) do
     RefreshCopy(DelphiRoot + ModernWin64Files[I], Dir + ExtractFileName(ModernWin64Files[I]));
   Result := FolderArg(Dir);
+end;
+
+function W11Win64Dir: string;
+begin
+  Result := DelphiRoot + 'Components\W11\Win64';
+  if DirectoryExists(Result) then
+    Result := FolderArg(Result)
+  else
+    Result := '';
 end;
 
 function TSdProject.UnitScopes: string;
@@ -3189,7 +3315,7 @@ begin
     S := Trim(OptStr('Directories', 'Conditionals', ''));
     if S <> '' then S := S + ';';
     SetOptStr('Directories', 'Conditionals', S + Define);
-    SaveOptions;
+    OptionsChanged;
   finally
     L.Free;
   end;
@@ -3273,6 +3399,103 @@ begin
     if FileExists(ChangeFileExt(FRenamedFrom, '.res')) and not FileExists(ChangeFileExt(FFileName, '.res')) then
       CopyFile(PChar(ChangeFileExt(FRenamedFrom, '.res')), PChar(ChangeFileExt(FFileName, '.res')), True);
     FRenamedFrom := '';
+  end;
+  FOptionsModified := False;
+  WriteResChanges;
+end;
+
+procedure TSdProject.OptionsChanged;
+begin
+  if FDof = nil then Exit;
+  if IsDefaults then SaveOptions
+  else FOptionsModified := True;
+end;
+
+procedure TSdProject.RecordChanged;
+begin
+  if (FDof <> nil) and not FOptionsModified then WriteSystemIniFile(FDof);
+end;
+
+procedure TSdProject.DiscardOptions;
+begin
+  if (FDof = nil) or IsDefaults or not (FOptionsModified or (FNewIcon <> nil) or FVersionPending) then Exit;
+  ReadOptions;
+  { a .cfg that says this already is not written again }
+  try
+    WriteCfg;
+  except
+    on EInOutError do ;
+  end;
+end;
+
+procedure TSdProject.IconChanged(Ico: TStream);
+begin
+  if FNewIcon = nil then FNewIcon := TMemoryStream.Create;
+  FNewIcon.Clear;
+  FNewIcon.CopyFrom(Ico, 0);
+  Inc(FIconChanges);
+end;
+
+procedure TSdProject.VersionChanged;
+begin
+  FVersionPending := True;
+end;
+
+{ the icon first: a version resource written after it is not lost with the old icon's group. Each change
+  goes before it is written, so that one which cannot be written stops no later save }
+procedure TSdProject.WriteResChanges;
+var
+  Ico: TMemoryStream;
+begin
+  if IsDefaults then Exit;
+  if FNewIcon <> nil then
+  begin
+    Ico := FNewIcon;
+    FNewIcon := nil;
+    try
+      Ico.Position := 0;
+      SetProjectIcon(ChangeFileExt(FFileName, '.res'), Ico);
+    finally
+      Ico.Free;
+    end;
+  end;
+  if FVersionPending then
+  begin
+    FVersionPending := False;
+    UpdateVersionInfo(Self, False);
+  end;
+end;
+
+function TSdProject.ReadIcon(Ico: TStream): Boolean;
+begin
+  Result := FNewIcon <> nil;
+  if Result then
+  begin
+    Ico.Size := 0;
+    Ico.CopyFrom(FNewIcon, 0);
+    Ico.Position := 0;
+  end
+  else
+    Result := ProjectIcon(ChangeFileExt(FFileName, '.res'), Ico);
+end;
+
+function TSdProject.IconKey: string;
+begin
+  Result := FileStampKey(ChangeFileExt(FFileName, '.res')) + '|' + IntToStr(FIconChanges);
+end;
+
+function TSdProject.OptionsText: string;
+var
+  L: TStringList;
+begin
+  Result := '';
+  if FDof = nil then Exit;
+  L := TStringList.Create;
+  try
+    FDof.GetStrings(L);
+    Result := L.Text;
+  finally
+    L.Free;
   end;
 end;
 
@@ -4167,13 +4390,16 @@ begin
 end;
 
 procedure TSdCompiler.FinishNextRun(const Exe: string; Major, Minor: Word; MoveDebug: Boolean;
-  const SymbolMap: string);
+  const SymbolMap: string; Room: Boolean; const RunMap: string; DropMap: Boolean);
 begin
   FFinishExe := Exe;
   FFinishMajor := Major;
   FFinishMinor := Minor;
   FFinishMoveDebug := MoveDebug;
   FFinishMap := SymbolMap;
+  FFinishRoom := Room;
+  FFinishRunMap := RunMap;
+  FFinishDropMap := DropMap;
 end;
 
 function TSdCompiler.Run(const Dcc32, Args, WorkDir, SearchPath: string): Boolean;
@@ -4277,8 +4503,10 @@ begin
   P := Pos(' lines, ', FSummary);
   if P > 1 then FTotalLines := StrToIntDef(Trim(Copy(FSummary, 1, P - 1)), FTotalLines);
   Result := (FExitCode = 0) and (FErrors = 0) and not FCancelled;
-  if Result and (Exe <> '') and ((FFinishMajor <> 0) or FFinishMoveDebug or (FFinishMap <> '')) then
-    FinishProgram(Exe, FFinishMajor, FFinishMinor, FFinishMoveDebug, FFinishMap);
+  if Result and (Exe <> '') and ((FFinishMajor <> 0) or FFinishMoveDebug or (FFinishMap <> '') or FFinishRoom or
+    (FFinishRunMap <> '')) then
+    FinishProgram(Exe, FFinishMajor, FFinishMinor, FFinishMoveDebug, FFinishMap, FFinishRoom, FFinishRunMap,
+      FFinishDropMap);
   { the post-build commands: on the finished program, their lines after the compiler's messages }
   if Result then Result := RunEvent(bePostBuild, After, SearchPath);
 end;
@@ -5642,4 +5870,5 @@ end;
 initialization
   { the debugger, the test runs and the crash log find Run's debug information where MoveDebugInfo keeps it }
   TD32SideFile := DebugInfoFile;
+  MapSideFile := DebugMapFile;
 end.

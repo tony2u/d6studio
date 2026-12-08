@@ -298,7 +298,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 326
         Top = 9
         Width = 303
-        Height = 205
+        Height = 230
         Caption = ' Options '
         TabOrder = 2
         object cbShowComponentCaptions: TCheckBox
@@ -375,6 +375,28 @@ object EnvOptionsFrame: TEnvOptionsFrame
           TabStop = False
           Caption = '&Show palette bar'
           TabOrder = 7
+          OnClick = SubOptionsClick
+        end
+        object lbPaletteCategories: TLabel
+          Left = 28
+          Top = 200
+          Width = 117
+          Height = 15
+          Caption = 'Categories s&hown as:'
+          FocusControl = cxPaletteCategories
+        end
+        object cxPaletteCategories: TComboBox
+          Left = 154
+          Top = 197
+          Width = 140
+          Height = 23
+          Hint = 'The palette bar'#39's categories: a drop-down list beside its components, or tabs above them'
+          Style = csDropDownList
+          ItemHeight = 15
+          TabOrder = 8
+          Items.Strings = (
+            'Drop-down list'
+            'Tabs')
         end
       end
       object GridOptions: TGroupBox
@@ -469,7 +491,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
         Left = 9
         Top = 144
         Width = 303
-        Height = 70
+        Height = 95
         Caption = ' Module creation options '
         TabOrder = 1
         object cbDFMsAsText: TCheckBox
@@ -492,7 +514,7 @@ object EnvOptionsFrame: TEnvOptionsFrame
       end
       object SnapLineOptions: TGroupBox
         Left = 9
-        Top = 220
+        Top = 245
         Width = 620
         Height = 98
         Caption = ' Snap lines '

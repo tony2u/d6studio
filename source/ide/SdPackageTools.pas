@@ -196,7 +196,7 @@ begin
   if Dirs <> P.SearchPathList then
   begin
     P.SetOptStr('Directories', 'SearchPath', Dirs);
-    P.SaveOptions;
+    P.OptionsChanged;
   end;
 end;
 

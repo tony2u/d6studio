@@ -57,7 +57,6 @@ type
     procedure btnOKClick(Sender: TObject);
   private
     FReplace: Boolean;
-    procedure HideAction;
   public
     class function Execute(AOwner: TComponent; var Opts: TFindInFormsRec): Boolean;
   end;
@@ -79,22 +78,6 @@ procedure TFindInFormsDlg.FormCreate(Sender: TObject);
 begin
   UIPrepareForm(Self);
   PathBox(edFolder, True);
-end;
-
-{ Find in Forms: no action's rows; the dialog ends above them }
-procedure TFindInFormsDlg.HideAction;
-var
-  D: Integer;
-begin
-  D := pnlFooter.Top - (edFolder.Top + edFolder.Height + 12);
-  lblAction.Visible := False;
-  cbAction.Visible := False;
-  lblTarget.Visible := False;
-  edTarget.Visible := False;
-  lblNewValue.Visible := False;
-  edNewValue.Visible := False;
-  pnlFooter.Top := pnlFooter.Top - D;
-  ClientHeight := ClientHeight - D;
 end;
 
 { the action's rows: what its target is, a new value only for Set }
@@ -148,7 +131,9 @@ begin
       D.cbActionChange(nil);
     end
     else
-      D.HideAction;
+      { Find in Forms: no action's rows; the dialog ends above them }
+      HideDialogRow(D, [D.lblAction, D.cbAction, D.lblTarget, D.edTarget, D.lblNewValue, D.edNewValue],
+        D.pnlFooter.Top - (D.edFolder.Top + D.edFolder.Height + 12));
     D.edClass.Text := Opts.ClassMask;
     D.chkDescendants.Checked := Opts.Descendants;
     D.edName.Text := Opts.NameMask;

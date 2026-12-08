@@ -202,6 +202,8 @@ procedure W11SeverityColors(const Pal: TW11Palette; Severity: TW11InfoSeverity; 
 
 implementation
 
+uses W11Compat;
+
 type
   TW11HeaderAccess = class(TW11Control);
 

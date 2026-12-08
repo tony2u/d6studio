@@ -624,10 +624,12 @@ var
   C: TComponent;
 begin
   F := Screen.ActiveCustomForm;
-  if F <> nil then
+  { a form or component of an expert being unloaded may be gone while the IDE still holds it }
+  if (F <> nil) and UIObjectAlive(F) then
     for I := 0 to F.ComponentCount - 1 do
     begin
       C := F.Components[I];
+      if not UIObjectAlive(C) then Continue;
       if (C is TButton) and (StripHotkey(TButton(C).Caption) = CodeEditorCommand) then
         TButton(C).Enabled := False
       else if (C is TMenuItem) and (StripHotkey(TMenuItem(C).Caption) = CodeEditorCommand) then
@@ -1654,7 +1656,7 @@ begin
       begin
         PackageUnloading(M);            // what it registered goes before its code
         TerminateDll(OldTerm, Term, Files[I]);
-        FreeLibrary(M);
+        UIUnloadModule(M, False);
         Continue;
       end;
       X := TSdExpertDll.Create;
@@ -4567,13 +4569,14 @@ begin
   Services.FDebugger.Shutdown;
   HostIsReady := False;
   { the experts' DLLs unloaded last (Delphi 7's FreeLibrary after their terminate procedures),
-    when nothing of theirs is called any more: what they left registered is dropped first }
+    when nothing of theirs is called any more: what they left registered is dropped first, the
+    windows still hooked by one mended after it (another expert's unload sends them messages) }
   for I := Experts.Count - 1 downto 0 do
   begin
     X := TSdExpertDll(Experts[I]);
     try
       PackageUnloading(X.Module);
-      FreeLibrary(X.Module);
+      UIUnloadModule(X.Module, False);
     except
       OtaCaught('expert ' + X.FileName + ' at exit', False);
     end;

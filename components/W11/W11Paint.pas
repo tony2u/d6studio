@@ -60,19 +60,21 @@ type
     Italic: Boolean;
   end;
 
-  TW11PathOp = (poMove, poLine, poArc, poClose);
+  TW11PathOp = (poMove, poLine, poArc, poClose, poBezier);
 
   { One step of a path. poMove and poLine: the point (X, Y). poArc: an arc of
     the ellipse round (X, Y) with radii RX, RY, from StartAngle over SweepAngle
-    degrees (0 at three o'clock, clockwise). }
+    degrees (0 at three o'clock, clockwise). poBezier: a cubic Bezier curve to
+    (X, Y) with the control points (X1, Y1) and (X2, Y2). }
   TW11PathCmd = record
     Op: TW11PathOp;
     X, Y: Single;
     RX, RY: Single;
     StartAngle, SweepAngle: Single;
+    X1, Y1, X2, Y2: Single;
   end;
 
-  { Figures of lines and elliptic arcs. A line or an arc continues the open
+  { Figures of lines, elliptic arcs and cubic Bezier curves. A line, an arc or a curve continues the open
     figure, joined to it by a line from its last point (an arc's start included,
     as GDI+ joins them); without an open figure it begins one. CloseFigure closes
     the figure with a line to its first point. Filled with the even-odd rule. }
@@ -88,6 +90,8 @@ type
     procedure MoveTo(X, Y: Single);
     procedure LineTo(X, Y: Single);
     procedure ArcTo(CX, CY, RX, RY, StartAngle, SweepAngle: Single);
+    { A cubic Bezier curve from the figure's last point to (X, Y), its control points (X1, Y1) and (X2, Y2). }
+    procedure BezierTo(X1, Y1, X2, Y2, X, Y: Single);
     procedure CloseFigure;
     { This path becomes Source moved by (DX, DY). }
     procedure Assign(Source: TW11Path; DX, DY: Single);
@@ -233,7 +237,8 @@ type
     procedure FillGraphic(Graphic: TGraphic; const R: TRect; Round: Boolean; Radius: Single = 0);
     { Icon (an HICON with an alpha channel) stretched into R. }
     procedure DrawIcon(Icon: HICON; const R: TRect);
-    { A glyph of the icon font, centred in R, Size pixels high. }
+    { A glyph of the icon font, centred in R, Size pixels high; where Windows has no icon font (before
+      Windows 10) its shape of W11IconPaths, filled. }
     procedure Glyph(Code: Word; const R: TRect; Size: Integer; Color: TW11Color);
     { The pixel at (X, Y) of the bitmap, premultiplied. }
     function Pixel(X, Y: Integer): TW11Color;
@@ -292,6 +297,9 @@ function ArgbOverPremultiplied(Pixel, Bottom: TW11Color): TW11Color;
 function W11TextFontName: string;
 function W11DisplayFontName: string;
 function W11IconFontName: string;
+{ True when Windows has an icon font (Segoe Fluent Icons or Segoe MDL2 Assets: Windows 10 and later); else the
+  painters fill the glyphs' shapes of W11IconPaths. }
+function W11IconFontInstalled: Boolean;
 function W11FontSpec(const Name: string; Height, Weight: Integer): TW11FontSpec;
 function W11FontSpecOf(Font: TFont): TW11FontSpec;
 function W11SameFontSpec(const A, B: TW11FontSpec): Boolean;
@@ -319,12 +327,17 @@ function W11RoundRectCoverage(PX, PY: Single; const R: TRect; Radius: Single): S
 { A box blur of Radius over the W x H bytes of A (an alpha mask), along rows then columns. }
 procedure W11BoxBlur(var A: array of Byte; W, H, Radius: Integer);
 
-{ An ANSI string of the program (UTF-8 in UTF-8 mode) as UTF-16. }
+{ An ANSI string of the program (UTF-8 in UTF-8 mode) as UTF-16 - with RAD Studio's compiler (UNICODE) the
+  string as it is. }
 function W11Wide(const S: string): WideString;
+{ ... and back: UTF-16 as a string of the program. }
+function W11Str(const W: WideString): string;
+{ The address of pixel Index (4 bytes each) of the pixels at Bits - 64-bit addresses too. }
+function W11PixelPtr(Bits: Pointer; Index: Integer): PCardinal;
 
 implementation
 
-uses SysUtils, Utf8Mode, Math, W11Gdip, W11D2D;
+uses SysUtils, {$IFNDEF UNICODE}Utf8Mode, {$ENDIF}Math, W11Gdip, W11D2D, W11IconPaths, W11Compat;
 
 { ---- colours ---- }
 
@@ -474,6 +487,19 @@ begin
   Result := PickFont(IconFontName, 'Segoe Fluent Icons', 'Segoe MDL2 Assets');
 end;
 
+var
+  IconFontState: Integer = 0;   { 0 not looked for, 1 installed, 2 none }
+
+function W11IconFontInstalled: Boolean;
+begin
+  if IconFontState = 0 then
+    if W11FontInstalled('Segoe Fluent Icons') or W11FontInstalled('Segoe MDL2 Assets') then
+      IconFontState := 1
+    else
+      IconFontState := 2;
+  Result := IconFontState = 1;
+end;
+
 function W11FontSpec(const Name: string; Height, Weight: Integer): TW11FontSpec;
 begin
   Result.Name := Name;
@@ -512,7 +538,25 @@ end;
 
 function W11Wide(const S: string): WideString;
 begin
+{$IFDEF UNICODE}
+  Result := S;
+{$ELSE}
   Result := CodePageToWide(S, CP_ACP);
+{$ENDIF}
+end;
+
+function W11Str(const W: WideString): string;
+begin
+{$IFDEF UNICODE}
+  Result := W;
+{$ELSE}
+  Result := WideToCodePage(W, CP_ACP);
+{$ENDIF}
+end;
+
+function W11PixelPtr(Bits: Pointer; Index: Integer): PCardinal;
+begin
+  Result := PCardinal(NativeUInt(Bits) + NativeUInt(Index) * 4);
 end;
 
 { ---- engines ---- }
@@ -638,6 +682,15 @@ begin
   Add(poArc, CX, CY, RX, RY, StartAngle, SweepAngle);
 end;
 
+procedure TW11Path.BezierTo(X1, Y1, X2, Y2, X, Y: Single);
+begin
+  Add(poBezier, X, Y, 0, 0, 0, 0);
+  FCmds[FCount - 1].X1 := X1;
+  FCmds[FCount - 1].Y1 := Y1;
+  FCmds[FCount - 1].X2 := X2;
+  FCmds[FCount - 1].Y2 := Y2;
+end;
+
 procedure TW11Path.CloseFigure;
 begin
   Add(poClose, 0, 0, 0, 0, 0, 0);
@@ -656,6 +709,13 @@ begin
     begin
       FCmds[I].X := FCmds[I].X + DX;
       FCmds[I].Y := FCmds[I].Y + DY;
+    end;
+    if FCmds[I].Op = poBezier then
+    begin
+      FCmds[I].X1 := FCmds[I].X1 + DX;
+      FCmds[I].Y1 := FCmds[I].Y1 + DY;
+      FCmds[I].X2 := FCmds[I].X2 + DX;
+      FCmds[I].Y2 := FCmds[I].Y2 + DY;
     end;
   end;
   FCount := Source.FCount;
@@ -1033,6 +1093,68 @@ begin
   Result := FEngine.TextSize(S, Font, MaxWidth);
 end;
 
+{ The figures of Data (W11IconPathData's) filled into Painter, the 20 x 20 box at (X0, Y0) K pixels a unit: each
+  path by itself. }
+procedure FillIconPaths(Painter: TW11Painter; const Data: string; X0, Y0, K: Single; Color: TW11Color);
+var
+  Path: TW11Path;
+  I, N, Count: Integer;
+  Op: Char;
+  V: array[0..5] of Single;
+
+  function Number: Single;
+  var
+    Neg: Boolean;
+    Value: Integer;
+  begin
+    while (I <= Length(Data)) and (Data[I] = ' ') do Inc(I);
+    Neg := (I <= Length(Data)) and (Data[I] = '-');
+    if Neg then Inc(I);
+    Value := 0;
+    while (I <= Length(Data)) and (Data[I] >= '0') and (Data[I] <= '9') do
+    begin
+      Value := Value * 10 + Ord(Data[I]) - Ord('0');
+      Inc(I);
+    end;
+    if Neg then Value := -Value;
+    Result := Value / 100 * K;
+  end;
+
+begin
+  Path := TW11Path.Create;
+  try
+    I := 1;
+    while I <= Length(Data) do
+    begin
+      Op := Data[I];
+      Inc(I);
+      case Op of
+        'M', 'L': Count := 2;
+        'C': Count := 6;
+      else
+        Count := 0;
+      end;
+      for N := 0 to Count - 1 do
+        if N mod 2 = 0 then V[N] := X0 + Number else V[N] := Y0 + Number;
+      case Op of
+        'M': Path.MoveTo(V[0], V[1]);
+        'L': Path.LineTo(V[0], V[1]);
+        'C': Path.BezierTo(V[0], V[1], V[2], V[3], V[4], V[5]);
+        'Z': Path.CloseFigure;
+        '|':
+          begin
+            Painter.FillPath(Path, Color);
+            Path.Clear;
+          end;
+      end;
+    end;
+    if Path.Count > 0 then
+      Painter.FillPath(Path, Color);
+  finally
+    Path.Free;
+  end;
+end;
+
 procedure TW11Painter.Glyph(Code: Word; const R: TRect; Size: Integer; Color: TW11Color);
 var
   S: WideString;
@@ -1040,6 +1162,13 @@ var
   CX, CY, Half: Integer;
 begin
   if Code = 0 then Exit;
+  if not W11IconFontInstalled then
+  begin
+    { the shape in a box of Size pixels, centred in R as the font's glyph is }
+    FillIconPaths(Self, W11IconPathData(Code), (R.Left + R.Right - Size) / 2, (R.Top + R.Bottom - Size) / 2,
+      Size / 20, Color);
+    Exit;
+  end;
   SetLength(S, 1);
   S[1] := WideChar(Code);
   { text is clipped to its layout box, and a glyph's advance can be wider than Size (the folder):
@@ -1116,7 +1245,7 @@ begin
   Result := 0;
   if (FBits = nil) or (X < 0) or (Y < 0) or (X >= FWidth) or (Y >= FHeight) then Exit;
   FEngine.Flush;
-  Result := PCardinal(Cardinal(FBits) + Cardinal((Y * FWidth + X) * 4))^;
+  Result := W11PixelPtr(FBits, Y * FWidth + X)^;
 end;
 
 { Blends the opaque colour Argb (its alpha ignored) with Coverage 0..1 over the
@@ -1139,7 +1268,7 @@ begin
   K := Round(Coverage * 255);
   if K <= 0 then Exit;
   FEngine.Flush;
-  Px := PCardinal(Cardinal(FBits) + Cardinal((BY * FWidth + BX) * 4));
+  Px := W11PixelPtr(FBits, BY * FWidth + BX);
   if K >= 255 then
     Px^ := $FF000000 or (Argb and $00FFFFFF)
   else
@@ -1209,7 +1338,7 @@ begin
       Src := Pixels[Row * W + Col];
       SA := Src shr 24;
       if SA = 0 then Continue;
-      D := PCardinal(Cardinal(FBits) + Cardinal((DY * FWidth + DX) * 4));
+      D := W11PixelPtr(FBits, DY * FWidth + DX);
       Dst := D^;
       D^ := (Channel(24) shl 24) or (Channel(16) shl 16) or (Channel(8) shl 8) or Channel(0);
     end;

@@ -532,15 +532,21 @@ var
 implementation
 
 uses
-  SdFormSrc, SdHash;
+  SdFormSrc, SdHash, SdDiag;
 
+{ an exception code insight caught: counted, and reported - the same one again (every keystroke's
+  completion of a file it fails on) only once in a row }
 procedure NoteExc;
+var
+  Msg: string;
 begin
   Inc(CISwallowedExceptions);
   if ExceptObject is Exception then
-    CILastException := Exception(ExceptObject).ClassName + ': ' + Exception(ExceptObject).Message
+    Msg := Exception(ExceptObject).ClassName + ': ' + Exception(ExceptObject).Message
   else
-    CILastException := 'unknown exception';
+    Msg := 'unknown exception';
+  if Msg <> CILastException then ReportCaughtError('code insight');
+  CILastException := Msg;
 end;
 
 { ---------------------------------------------------------------------------- }

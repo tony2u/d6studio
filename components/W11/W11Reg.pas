@@ -31,7 +31,7 @@ uses Windows, SysUtils, Classes, TypInfo, Graphics, Controls, DesignIntf, Design
   W11Navigation, W11Containers, W11Window, W11Menus, W11Status, W11Pickers, W11Collections, W11Layout,
   W11Dialogs, W11Charts, W11Color, W11Tokens, W11Flyouts, W11Shell, W11Panels, W11Media, W11DataGrid, W11TextInput,
   W11DateRange, W11Paging, W11StatusBar, W11Split, W11Commands, W11Glyphs, W11Adaptive, W11FontPicker, W11Masked,
-  W11Duration, W11TreeList, W11Timeline, W11PropertyGrid, W11Accordion, W11Feedback, W11Metrics;
+  W11Duration, W11TreeList, W11Timeline, W11PropertyGrid, W11Accordion, W11Feedback, W11Metrics, W11Toasts;
 
 type
   { TW11Icon: the icons of W11IconNames by name, drawn in the drop-down list. }
@@ -246,7 +246,7 @@ begin
     TW11TreeList, TW11PropertyGrid, TW11Timeline]);
   { what the program tells: progress, messages, dialogs, figures }
   RegisterComponents('W11 Status', [TW11ProgressBar, TW11ProgressRing, TW11InfoBar, TW11InfoBadge,
-    TW11PersonPicture, TW11Skeleton, TW11Notification, TW11ContentDialog, TW11TeachingTip, TW11Flyout, TW11Chart,
+    TW11PersonPicture, TW11Skeleton, TW11Notification, TW11SystemNotification, TW11ContentDialog, TW11TeachingTip, TW11Flyout, TW11Chart,
     TW11Sparkline, TW11RadialGauge, TW11Stepper, TW11StatusBar, TW11BusyOverlay, TW11EmptyState, TW11MetricTile,
     TW11HeatMap]);
   { the window and what holds the controls }
@@ -272,6 +272,7 @@ begin
   RegisterComponentEditor(TW11ThumbnailButtons, TW11ItemsEditor);
   RegisterComponentEditor(TW11JumpList, TW11ItemsEditor);
   RegisterComponentEditor(TW11AdaptiveTrigger, TW11ItemsEditor);
+  RegisterComponentEditor(TW11SystemNotification, TW11ItemsEditor);
   RegisterComponentEditor(TW11Expander, TW11ExpanderEditor);
 end;
 end.

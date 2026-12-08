@@ -21,6 +21,8 @@ The integrated debugger lets you follow your program from inside D6 Studio: it s
 | Run Until Return | Runs until the current routine returns, and stops in its caller (Shift+F8). |
 | Show Execution Point | Opens the file of the line where the program stands and shows that line. |
 | Program Pause | Stops the running program wherever it is. |
+| Apply Code Changes | While the program is stopped: writes the routines you changed into the running program, which goes on with them (Alt+F10): [[edit_continue]]. |
+| Restart Routine | While the program is stopped: the routine it stands in begins again, in its newest code: [[edit_continue]]. |
 | Program Reset | Ends the program (Ctrl+F2). |
 | Detach From Program | Takes the debugger away from the program, which runs on without it. The status bar says *Process detached.* |
 | Inspect | Shows an expression in the Debug Inspector: [[debug_inspector]]. |
@@ -39,6 +41,7 @@ Choose View|Debug Windows to show them. They are tabs of the IDE's dock ([[docki
 
 # While the program is stopped
 
+- **Edit and Continue.** Change the code of its routines and go on with the new code, without starting the program again: [[edit_continue]].
 - **Values in the code.** Each line of the routine, from its `begin` to the line the program stopped on, shows the values of the variables it names at its end: [[inline_values]].
 - **Readable values.** Dates and times, colors, string lists, Variants and sets are shown in a form that says what they hold, wherever the debugger shows a value: [[debug_visualizers]].
 - **Objects and records open as a tree** in Local Variables and the Watch List, and the debug windows keep what you opened and selected from one stop to the next: [[debug_locals]], [[watch_list]].
@@ -66,6 +69,75 @@ Note: A program built with run-time packages has no debug information for the VC
 Note: Windows does not let a 32-bit program such as D6 Studio debug a 64-bit one. A project whose target platform is Win64 is debugged through D6RemoteDebugger64.exe, the 64-bit debugger, which D6 Studio starts when you run or step the program and ends with itself: breakpoints, Step Over and Trace Into, the call stack, exceptions, debug strings, Pause, Program Reset, the [[cpu_view|CPU window]] and the [[memory_leaks|Memory Leaks window]] work as for a 32-bit program, and so do watches, local variables, Evaluate/Modify and the Debug Inspector: the compiler then writes the program's debug information, which D6 Studio keeps apart from the program, as it does a 32-bit program's. A parameter the routine does not use, such as Sender in many event handlers, is shown while its register still holds it - at the routine's start, before it calls anything: the compiler keeps no copy of it.
 
 Tip: The debug windows use the fixed-size font of Tools|Environment Options, Preferences page, *User interface* group.
+
+@topic edit_continue
+@title Edit and Continue
+@where Run|Apply Code Changes
+@keywords Edit and Continue; Apply Code Changes command; Restart Routine command; code changes, applying while the program runs; changing code while debugging; Reserve room for Edit and Continue; Apply code changes before run or step option
+@see debugger; prj_linker; dbg_general
+@link prj_linker Linker page
+
+While your program is stopped under the debugger - at a breakpoint, after Program Pause, at an exception - you can change the code of its routines and go on with the new code: choose Run|Apply Code Changes (Alt+F10). D7 Studio compiles the project again from the text of the Code editor, saved or not, into a folder of its own, finds the routines whose code changed and writes them into the running program. The program goes on where it stands, with its forms, objects, files and connections as they were. The program's file and units on the disk stay as they are; the next Run builds them as always.
+
+# What changes
+
+- Every later call of a changed routine runs its new code: direct calls, virtual methods and event handlers alike.
+- A call that runs when you apply - the routine the program stopped in, and those on its call stack - finishes in its old code; their next calls run the new code. Messages names them.
+- New routines the changed code calls come along with it.
+- Messages lists the routines applied. An exception the new code raises stops the program and is handled as any other.
+- Applying again replaces what an earlier apply wrote: a routine changed twice runs its latest code.
+
+A compile error is shown in Messages as for any compile, and the program stands as it was.
+
+# Applying when you go on
+
+With **Apply code changes before run or step** checked (Tools|Debugger Options, General page; checked by default), Run, Step Over, Trace Into, Trace to Next Source Line, Run to Cursor and Run Until Return apply the code you changed first, as Apply Code Changes does, then go on. A change that cannot be applied asks whether to reset the program, build it again and run it; No lets the program go on with the code it has.
+
+# Debugging the new code
+
+The debugger knows the new code as the old:
+
+- Breakpoints on the lines of a changed routine stop in its new code - its old code is no longer called. A routine's mark in the gutter, the Apply Code Changes image on its first line, shows that the program runs its new code.
+- The call stack names the new code's routines and lines, the CPU window shows its source lines; local variables, watches and Evaluate/Modify show its values.
+- Step Over and Trace Into go through the new code line by line, and Trace Into goes from a call into the changed routine's new code.
+
+The marks go when you add or remove lines in the file, until the next apply, and when the program ends.
+
+# Restart Routine
+
+A call that stands in a changed routine when you apply finishes in its old code. Run|Restart Routine makes it begin again in the new code: the routine the program stands in starts over from its beginning, with its parameters as they are now, and the program stops at its first line. Its stack, the exception frames it set up and the registers it keeps are put back as they were when it was called. Restart Routine also restarts a routine that has not changed.
+
+It cannot restart a routine compiled with optimization (Project|Options, Compiler page), which keeps its parameters in registers it has changed since, a routine without a stack frame, or one the program stands at an exception in. What the routine changed outside its own variables - fields, global variables, files - stays changed; strings and other managed values it held are not freed.
+
+# What cannot be applied
+
+D7 Studio refuses a change it cannot apply, and the program stays as it was. Messages says why, and D7 Studio offers to reset the program, build it again and run it. It cannot apply:
+
+- a change of a unit's global variables or typed constants: one added, removed, moved or of another type. A variable no code uses is left out by the linker and does not count;
+- a change of a routine's parameters or result;
+- a change of a class's fields or virtual methods;
+- a unit added to the program or taken out of it;
+- a change of a unit's initialization or finalization section;
+- a change of a routine too short to be redirected to its new code, such as an empty method or a one-line function compiled with optimization.
+
+While a thread of the program stands inside the first instruction of a changed routine - after a step in the CPU window -, the change is refused until the thread steps on: Messages says so.
+
+A change of the program's main block - the `begin ... end` of the project file - takes effect at the next Run; Messages says so.
+
+# What the program needs
+
+- **Reserve room for Edit and Continue** checked when it was built (Project|Options, Linker page): on by default, off in a Release build configuration. The program then has room for the new code inside its image in memory, a megabyte; the file on the disk does not grow. When the room is full, reset and run the program.
+- A Win32 program: not a Win64 program. A program built with run-time packages can have its code changed too, and so can a program you debug on another computer (see [[remote_debugging]]).
+
+# Packages and DLLs of the project group
+
+The code of a package or DLL of the project group that the program has loaded can be changed as well: Apply Code Changes builds again, each into a folder of its own, the packages and DLLs whose units you changed, and the program when a unit of its own changed, and writes their changed routines into the modules the program has loaded. Messages names the module after each routine. A package or DLL needs **Reserve room for Edit and Continue** in its own project options; a package or DLL gets the room, and its debug information, whenever it is compiled - it is not run by itself. When the compiler builds a package of the group again while it builds a program that uses it (its sources on the search path), D7 Studio gives it its room again, or compiles it again with its own options. A package or DLL the program has not loaded keeps its file on the disk: its change takes effect when the program loads it after a compile.
+
+When the changes of one package, DLL or the program cannot be applied, those of the others are applied all the same; only the refused one keeps its code.
+
+A package or DLL the program frees and loads again runs the code of its file once more: apply your changes again while it is loaded.
+
+Note: While you debug a package or DLL through a host application (Run|Parameters), its code changes are not applied: open the host's project group with the package or DLL in it and run the host.
 
 @topic inline_values
 @title Inline values
@@ -281,9 +353,9 @@ The Options dialog box also holds Environment, Editor and Formatter Options; OK 
 @topic dbg_general
 @title General
 @where Tools|Debugger Options
-@keywords General page (Debugger Options); Show values inline option; Value length option; Debug DCU Path; Debug Symbols Search Path
+@keywords General page (Debugger Options); Show values inline option; Value length option; Apply code changes before run or step option; Debug DCU Path; Debug Symbols Search Path
 @f1 TDebuggerOptionsFrame.tsGeneral
-@see debugger_options; inline_values
+@see debugger_options; inline_values; edit_continue
 @link debugger_options Debugger Options
 
 Use the General page of the Debugger Options to set how the IDE behaves while a program runs under the debugger, where the debugger finds sources and debug units, and whether it shows values in the code.
@@ -299,6 +371,7 @@ Use the General page of the Debugger Options to set how the IDE behaves while a 
 | Debug spawned processes | Puts the processes your program starts under the debugger too. Their start, exit and debug strings go to the Event Log; their exceptions go back to them. |
 | Show values inline | While the program is stopped, shows the values of the variables at the ends of the lines ([[inline_values]]). Checked by default. |
 | Value length | The number of characters of each inline value (at least 10); a longer value is cut with `...`. |
+| Apply code changes before run or step | While the program is stopped and you have changed its code, Run and the step commands first apply the changes to it ([[edit_continue]]). Checked by default. |
 
 # Paths
 
@@ -1145,6 +1218,7 @@ Setup installs them unless you leave them out on its Components page:
 
 - the packages in Delphi 7's `Projects\Bpl`, the design-time package among the installed packages of D6 Studio and Delphi 7;
 - their units in Delphi 7's `Components\W11`, which Setup adds to the library path;
+- for Win64 programs, their run-time package in `Projects\Bpl\Win64` and its units in `Components\W11\Win64`, which every Win64 build of D7 Studio finds;
 - their gallery, W11Demo, in Delphi 7's `Demos\W11Demo`: open `W11Demo.dpr` and run it to see every control.
 
 The components are on four pages of the Components view (and of Delphi 7's palette):
@@ -1153,12 +1227,12 @@ The components are on four pages of the Components view (and of Delphi 7's palet
 |---|---|
 | W11 Input | Buttons, check boxes, toggles, sliders, colors, text boxes, dates and times. |
 | W11 Collections | Lists, grids, trees, navigation, command and menu bars, the popup menu. |
-| W11 Status | Progress, info bars, badges, notifications, dialogs, teaching tips, flyouts, charts. |
+| W11 Status | Progress, info bars, badges, notifications in the form and Windows' own, dialogs, teaching tips, flyouts, charts. |
 | W11 Layout | The window, title bar and theme, task bar and tray, cards, expanders, settings cards, scroll viewers, split views, panels, images. |
 
 To start a Windows 11 form, drop a **TW11Window** (W11 Layout) on the form: at run time the form gets the backdrop and a title bar in the theme's mode. The W11Demo shows how its pages are built.
 
-Note: The components need Delphi 7 patched by D6 Studio's Setup ([[modern_rtl]]) and look complete on Windows 11; Windows 10 shows the controls and themes without the backdrop. Their sources and documentation, with how to write controls of your own, are in the `components\W11` folder of D6 Studio's public repository on GitHub.
+Note: The components need Delphi 6 patched by D6 Studio's Setup ([[modern_rtl]]) and look complete on Windows 11; earlier Windows, down to Windows XP, shows the controls and themes without the backdrop - before Windows 10 their icons drawn as shapes of the same design, and without Aero under Windows' own title bar. Their sources and documentation, with how to write controls of your own, are in the `components\W11` folder of D6 Studio's public repository on GitHub.
 
 @topic configure_tools
 @title Tool Options dialog box

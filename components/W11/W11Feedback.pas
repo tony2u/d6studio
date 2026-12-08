@@ -363,7 +363,7 @@ begin
           C := 0
         else
         begin
-          C := PCardinal(Cardinal(Bits) + Cardinal((SY * W + SX) * 4))^;
+          C := W11PixelPtr(Bits, SY * W + SX)^;
           { GDI leaves the alpha at 0: what it drew is opaque; a pixel with no
             colour and no alpha is a backdrop's and stays transparent }
           if (C shr 24 = 0) and (C and $FFFFFF <> 0) then

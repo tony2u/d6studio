@@ -155,7 +155,9 @@ type
     iiDrawWidth, iiWidth1, iiWidth2, iiWidth3, iiWidth4, iiWidth5, iiWidth6, iiWidth7, iiWidth8, iiShapeOutlined,
     iiShapeOutlinedFilled, iiShapeFilled, iiSelOpaque, iiSelTransparent,
     { the desktops' menu: Save Desktop, Delete (a desktop) }
-    iiDesktopSave, iiDesktopDelete);
+    iiDesktopSave, iiDesktopDelete,
+    { Run | Apply Code Changes (Edit and Continue), Run | Restart Routine }
+    iiApplyCodeChanges, iiRestartRoutine);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the

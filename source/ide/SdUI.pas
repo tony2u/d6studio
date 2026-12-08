@@ -149,8 +149,10 @@ procedure UIRepaintOnWidth(Control: TWinControl);
 { a flat line under a control and Padding pixels of space below the line (the tool bar), Margin
   pixels of space around its client area (above the line too) - in its
   non-client area, so its layout and automatic size stay as they are. (A tool bar's BorderWidth
-  is no margin: the VCL counts it twice, TWinControl's and TToolWindow's - the buttons were cut.) }
-procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer = 0);
+  is no margin: the VCL counts it twice, TWinControl's and TToolWindow's - the buttons were cut.)
+  SideMargin, TopMargin: the space left and right of the client area, above it, instead (-1: Margin) }
+procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer = 0; SideMargin: Integer = -1;
+  TopMargin: Integer = -1);
 { ... the line above it, Padding pixels of space above the line (a status line under a page) }
 procedure UITopBorder(Control: TWinControl; Padding: Integer; Margin: Integer = 0);
 { a control's non-client area calculated again (WM_NCCALCSIZE) and painted, at once if it has a window - after a
@@ -235,6 +237,9 @@ function UIPaneCaptionHeight: Integer;      // a docked view's title bar and the
 { the height of Font's text (tmHeight), measured on the screen: no window is needed for it (a
   list's rows before the list has one) }
 function UIFontHeight(Font: TFont): Integer;
+{ the face of Windows' icon font (Windows 11: Segoe Fluent Icons, 10: Segoe MDL2 Assets), '' without
+  one; looked up once }
+function UIIconFontFace: string;
 
 type
   TUINonClientFont = (ncCaption, ncSmallCaption, ncMenu, ncStatus, ncMessage);
@@ -302,6 +307,31 @@ type
 
 { Control's hook of the class AClass (or of one derived from it); nil when it has none }
 function UIFindHook(Control: TWinControl; AClass: TUIWindowHookClass): TUIWindowHook;
+
+{ every window of the calling thread: each top-level window, then its child windows of the same
+  thread (a child of another thread is left out: a message sent to it would wait for that thread) }
+type
+  TUIWindowVisit = procedure(Wnd: HWND; Data: Pointer);
+procedure UIEachThreadWindow(Visit: TUIWindowVisit; Data: Pointer);
+
+{ Obj is there to be used: its memory and its class's are readable and its class is a class. An
+  object an unloaded module made or owns may have neither - the module's memory manager gave the memory
+  back, its classes went with its code - while the IDE still holds it (a form, a window, a component). }
+function UIObjectAlive(Obj: TObject): Boolean;
+
+{ The forms of Module's classes freed while its code is there, before it is unloaded: what they own
+  (another expert's components too) goes with them - a module that leaves a form behind would have
+  its memory go with the module and its components point to an owner that is gone. Found first, then
+  each freed while the screen still has it (freeing one may free others); a failure is reported with
+  Context. }
+procedure UIFreeModuleForms(Module: HMODULE; const Context: string);
+
+{ Unloads a module whose code has run in the IDE - a package (UnloadPackage) or a DLL (FreeLibrary)
+  -: its forms freed first (UIFreeModuleForms), then the module, then the windows that still lead to
+  code or objects that are gone are mended, so that no message calls them: a dead link of a control's
+  hook chain is cut out, and a window whose control is gone has its messages go to DefWindowProc. An
+  exception its finalization lets go is logged, not shown. }
+procedure UIUnloadModule(Module: HMODULE; Package: Boolean);
 
 { --- a drop-down list drawn as a header's text -----------------------------------------------------
   TUIHeaderCombo hooks a combo box (csDropDownList) and paints its closed box as the text of what it lies on:
@@ -420,9 +450,14 @@ procedure UIFreezeRedraw(Container: TWinControl; Freeze: Boolean; PaintNow: Bool
   UIBeginSwap and UIEndSwap nothing of the container reaches the screen, the old windows stay
   there whole; after the command the container is drawn, children and all, in one piece (through
   one buffer). Shown window by window, the parts of a new page not drawn yet showed the old page
-  for up to 35 ms (the design view: the stage, then the form, then each control) }
+  for up to 35 ms (the design view: the stage, then the form, then each control). Swaps nest: a
+  swap inside another (a page's view changed while its page comes up) ends with the outer one }
 procedure UIBeginSwap(Container: TWinControl);
 procedure UIEndSwap(Container: TWinControl);
+{ a swap of Container (UIBeginSwap) for as long as the result is held: UIEndSwap when it is
+  released - at the end of the routine that holds it, an exception too, or when set to nil. nil for
+  no container }
+function UISwapping(Container: TWinControl): IInterface;
 { between UIBeginSwap and UIEndSwap of Container: Companion, a window outside it that changes with
   the swap (the file tabs above the centre's pages), reaches the screen neither before the container,
   and is drawn in the same paint as it - a closed file's tab and its page go together }
@@ -450,6 +485,12 @@ function UISeparatorColor(Back: TColor): TColor;
 { a strip's scroll arrow: a solid triangle in Color pointing Dir, centred on (CX, CY), D (at least 2) half its
   base - the Components view's letter bar, the designer's palette bar }
 procedure UIDrawArrow(C: TCanvas; CX, CY, D: Integer; Dir: TUIArrowDir; Color: TColor);
+const
+  UIScrollArrowWidth = 16;           // a strip's scroll arrow: the palette bar's buttons', a tab strip's (tfScroll)
+{ a strip's scroll arrow in R: its flat button in State while it scrolls and the arrow in the text colour, the arrow grey
+  (no button) while nothing lies beyond it; Back: pointing left, else right }
+procedure UIDrawScrollArrow(C: TCanvas; const R: TRect; Back, Scrolls: Boolean; State: TUIButtonState;
+  Ground: TColor);
 
 { --- drawing primitives --------------------------------------------------------------------- }
 
@@ -564,10 +605,12 @@ function UIIsDark(Color: TColor): Boolean;
 { a tint of the selection colour on Back: the inspector's selected row, a list's selection while
   the list has not the focus }
 function UISelectionTint(Back: TColor): TColor;
+{ OpenEdges: a chosen tab's edges drawn without their line, besides the one towards its view (the accent goes with
+  its outer edge) }
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
   Side: TUITabSide; CloseBox: Boolean = False; CloseState: TUIButtonState = bsNormal;
   Images: TCustomImageList = nil; ImageIndex: Integer = -1; TextColor: TColor = clNone;
-  BackColor: TColor = clNone);
+  BackColor: TColor = clNone; OpenEdges: TUIEdges = []);
 { a tab's edge that faces its view, for a strip at Side of it: the strip's side seen from the view, turned round }
 function UITowardsView(Side: TUITabSide): TUITabSide;
 { one edge of R's 1 px frame (UIFrame with the others open) }
@@ -798,7 +841,7 @@ var
 implementation
 
 uses
-  MultiMon, ExtCtrls, CheckLst, ShellAPI, ActnList, SdEncoding, SdResImage, SdSettings, SdHelp;
+  MultiMon, ExtCtrls, CheckLst, ShellAPI, ActnList, SdEncoding, SdResImage, SdSettings, SdHelp, SdDiag;
 
 procedure InstallTestGuard; forward;
 
@@ -1927,6 +1970,217 @@ begin
   Result := nil;
 end;
 
+type
+  TWindowVisitParam = record
+    Visit: TUIWindowVisit;
+    Data: Pointer;
+  end;
+  PWindowVisitParam = ^TWindowVisitParam;
+
+function VisitChildWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+begin
+  if GetWindowThreadProcessId(Wnd, nil) = GetCurrentThreadId then
+    PWindowVisitParam(Param).Visit(Wnd, PWindowVisitParam(Param).Data);
+  Result := True;
+end;
+
+function VisitTopWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+begin
+  PWindowVisitParam(Param).Visit(Wnd, PWindowVisitParam(Param).Data);
+  EnumChildWindows(Wnd, @VisitChildWindow, Param);
+  Result := True;
+end;
+
+procedure UIEachThreadWindow(Visit: TUIWindowVisit; Data: Pointer);
+var
+  P: TWindowVisitParam;
+begin
+  P.Visit := Visit;
+  P.Data := Data;
+  EnumThreadWindows(GetCurrentThreadId, @VisitTopWindow, LPARAM(@P));
+end;
+
+{ The regions VirtualQuery reported during one walk of the windows (UIUnloadModule's mending), so that
+  the checks of thousands of components and hooks take a system call per region, not per address. On
+  only while nothing frees memory; a region's answer holds for every address inside it. }
+type
+  TRegionAnswer = record
+    First, Last: Cardinal;
+    Readable: Boolean;
+  end;
+
+var
+  RegionCacheOn: Boolean;
+  RegionCache: array[0..63] of TRegionAnswer;
+  RegionCacheCount, RegionCacheNext: Integer;
+
+procedure RegionCacheStart;
+begin
+  RegionCacheCount := 0;
+  RegionCacheNext := 0;
+  RegionCacheOn := True;
+end;
+
+procedure RegionCacheStop;
+begin
+  RegionCacheOn := False;
+  RegionCacheCount := 0;
+end;
+
+{ Size bytes at P committed and readable }
+function Readable(P: Pointer; Size: Cardinal): Boolean;
+
+  function At(A: Cardinal): Boolean;
+  var
+    M: TMemoryBasicInformation;
+    I: Integer;
+  begin
+    Result := False;
+    if A < $10000 then Exit;
+    if RegionCacheOn then
+      for I := 0 to RegionCacheCount - 1 do
+        if (A >= RegionCache[I].First) and (A <= RegionCache[I].Last) then
+        begin
+          Result := RegionCache[I].Readable;
+          Exit;
+        end;
+    if VirtualQuery(Pointer(A), M, SizeOf(M)) <> SizeOf(M) then Exit;
+    Result := (M.State = MEM_COMMIT) and (M.Protect and (PAGE_NOACCESS or PAGE_GUARD) = 0) and (M.Protect <> 0);
+    if RegionCacheOn and (M.RegionSize > 0) then
+    begin
+      RegionCache[RegionCacheNext].First := Cardinal(M.BaseAddress);
+      RegionCache[RegionCacheNext].Last := Cardinal(M.BaseAddress) + M.RegionSize - 1;
+      RegionCache[RegionCacheNext].Readable := Result;
+      RegionCacheNext := (RegionCacheNext + 1) mod Length(RegionCache);
+      if RegionCacheCount < Length(RegionCache) then Inc(RegionCacheCount);
+    end;
+  end;
+
+begin
+  Result := At(Cardinal(P)) and At(Cardinal(P) + Size - 1);
+end;
+
+function UIObjectAlive(Obj: TObject): Boolean;
+var
+  V: Pointer;
+begin
+  Result := False;
+  if not Readable(Obj, SizeOf(Pointer)) then Exit;
+  V := PPointer(Obj)^;
+  { the class's part before its methods, from vmtSelfPtr on, which InheritsFrom and ClassName read }
+  if not Readable(Pointer(Integer(V) + vmtSelfPtr), -vmtSelfPtr) then Exit;
+  Result := PPointer(Integer(V) + vmtSelfPtr)^ = V;
+end;
+
+{ a link of a hook chain: its code still loaded and its object (the hook) still there }
+function LinkAlive(const M: TWndMethod): Boolean;
+begin
+  Result := Readable(TMethod(M).Code, 1) and ((TMethod(M).Data = nil) or UIObjectAlive(TObject(TMethod(M).Data)));
+end;
+
+{ UIUnloadModule's mending of one window. A dead link of the control's chain is replaced with what
+  lies under it of the IDE's own - its next hook (the control's hooks in the order they were made),
+  else the control's WndProc -: what the dead hook passed its messages on to is not known. A
+  component that is gone is not looked at. Called by Windows (EnumThreadWindows): no exception
+  leaves it. }
+procedure MendWindow(Wnd: HWND; Data: Pointer);
+var
+  C: TWinControl;
+  Comp: TComponent;
+  H: TUIWindowHook;
+  Below: TWndMethod;
+  I: Integer;
+begin
+  try
+    C := FindControl(Wnd);
+    if C = nil then Exit;
+    if not UIObjectAlive(C) then
+    begin
+      if IsWindowUnicode(Wnd) then SetWindowLongW(Wnd, GWL_WNDPROC, Longint(@DefWindowProcW))
+      else SetWindowLongA(Wnd, GWL_WNDPROC, Longint(@DefWindowProcA));
+      Exit;
+    end;
+    Below := TWinControlAccess(C).WndProc;
+    for I := 0 to C.ComponentCount - 1 do
+    begin
+      Comp := C.Components[I];
+      if not UIObjectAlive(Comp) or not (Comp is TUIWindowHook) then Continue;
+      H := TUIWindowHook(Comp);
+      if not Assigned(H.FOldProc) then Continue;
+      if not LinkAlive(H.FOldProc) then H.FOldProc := Below;
+      Below := H.Hook;
+    end;
+    if not LinkAlive(C.WindowProc) then C.WindowProc := Below;
+  except
+    { the report allocates and frees memory: the regions found so far may no longer hold }
+    RegionCacheStop;
+    ReportCaughtError('a window mended after a module was unloaded');
+  end;
+end;
+
+{ System's ExceptProc while a module is unloaded: an exception its finalization lets go goes into
+  the log instead of SysUtils.ExceptHandler's box; the finalization ends with Halt as there }
+procedure UnloadExceptHandler(ExceptObject: TObject; ExceptAddr: Pointer);
+begin
+  ReportCaughtError('the finalization of a module being unloaded', ExceptObject);
+  Halt(1);
+end;
+
+procedure UIFreeModuleForms(Module: HMODULE; const Context: string);
+var
+  Found: TList;
+  F: TCustomForm;
+  I, J: Integer;
+begin
+  Found := TList.Create;
+  try
+    for I := 0 to Screen.CustomFormCount - 1 do
+    begin
+      F := Screen.CustomForms[I];
+      if UIObjectAlive(F) and (HMODULE(FindClassHInstance(F.ClassType)) = Module) then Found.Add(F);
+    end;
+    for I := Found.Count - 1 downto 0 do
+      try
+        for J := 0 to Screen.CustomFormCount - 1 do
+          if Screen.CustomForms[J] = Found[I] then
+          begin
+            Screen.CustomForms[J].Free;
+            Break;
+          end;
+      except
+        ReportCaughtError(Context);
+      end;
+  finally
+    Found.Free;
+  end;
+end;
+
+procedure UIUnloadModule(Module: HMODULE; Package: Boolean);
+var
+  OldExceptProc: Pointer;
+  Name: array[0..MAX_PATH] of Char;
+begin
+  UIFreeModuleForms(Module, 'a form of a module being unloaded, freed');
+  OldExceptProc := ExceptProc;
+  ExceptProc := @UnloadExceptHandler;
+  try
+    if Package then UnloadPackage(Module)
+    else FreeLibrary(Module);
+  finally
+    ExceptProc := OldExceptProc;
+    { a module still loaded (another load of it holds it) keeps its hooks: they are live }
+    if GetModuleFileName(Module, Name, Length(Name)) = 0 then
+    begin
+      RegionCacheStart;
+      try
+        UIEachThreadWindow(MendWindow, nil);
+      finally
+        RegionCacheStop;
+      end;
+    end;
+  end;
+end;
+
 { --- the end of a press without a change (Esc, the mouse taken away) --------------------------- }
 
 type
@@ -1974,7 +2228,9 @@ type
   private
     FTop: Boolean;                 // the line above the client area, else under it
     FPadding: Integer;             // between the line and the window's edge
-    FMargin: Integer;              // around the client area (on the line's side too)
+    FMargin: Integer;              // between the client area and the line
+    FFarMargin: Integer;           // on the client area's other side (above it for a line under it)
+    FSideMargin: Integer;          // left and right of it
   protected
     procedure Hook(var Message: TMessage); override;
   end;
@@ -1990,16 +2246,16 @@ begin
     WM_NCCALCSIZE:     { the first rectangle, in both forms of the message: the client area }
       with PRect(Message.LParam)^ do
       begin
-        Inc(Left, FMargin);
-        Dec(Right, FMargin);
+        Inc(Left, FSideMargin);
+        Dec(Right, FSideMargin);
         if FTop then
         begin
           Inc(Top, FMargin + 1 + FPadding);
-          Dec(Bottom, FMargin);
+          Dec(Bottom, FFarMargin);
         end
         else
         begin
-          Inc(Top, FMargin);
+          Inc(Top, FFarMargin);
           Dec(Bottom, FMargin + 1 + FPadding);
         end;
       end;
@@ -2014,8 +2270,9 @@ begin
           if FTop then Line := FPadding else Line := R.Bottom - 1 - FPadding;
           SaveDC(DC);
           try
-            if FTop then ExcludeClipRect(DC, FMargin, Line + 1 + FMargin, R.Right - FMargin, R.Bottom - FMargin)
-            else ExcludeClipRect(DC, FMargin, FMargin, R.Right - FMargin, Line - FMargin);
+            if FTop then
+              ExcludeClipRect(DC, FSideMargin, Line + 1 + FMargin, R.Right - FSideMargin, R.Bottom - FFarMargin)
+            else ExcludeClipRect(DC, FSideMargin, FFarMargin, R.Right - FSideMargin, Line - FMargin);
             UIFill(DC, R, TControlAccess(FControl).Color);
             FillRect(DC, Rect(R.Left, Line, R.Right, Line + 1), GetSysColorBrush(COLOR_BTNSHADOW));
           finally
@@ -2035,7 +2292,7 @@ begin
       SWP_NOZORDER or SWP_NOACTIVATE);
 end;
 
-procedure EdgeLine(Control: TWinControl; Top: Boolean; Padding, Margin: Integer);
+procedure EdgeLine(Control: TWinControl; Top: Boolean; Padding, Margin, SideMargin, FarMargin: Integer);
 var
   E: TEdgeLine;
 begin
@@ -2044,17 +2301,22 @@ begin
   E.FTop := Top;
   E.FPadding := Padding;
   E.FMargin := Margin;
+  if SideMargin < 0 then SideMargin := Margin;
+  E.FSideMargin := SideMargin;
+  if FarMargin < 0 then FarMargin := Margin;
+  E.FFarMargin := FarMargin;
   UIFrameChanged(Control);
 end;
 
-procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer);
+procedure UIBottomBorder(Control: TWinControl; Padding: Integer; Margin: Integer; SideMargin: Integer;
+  TopMargin: Integer);
 begin
-  EdgeLine(Control, False, Padding, Margin);
+  EdgeLine(Control, False, Padding, Margin, SideMargin, TopMargin);
 end;
 
 procedure UITopBorder(Control: TWinControl; Padding: Integer; Margin: Integer);
 begin
-  EdgeLine(Control, True, Padding, Margin);
+  EdgeLine(Control, True, Padding, Margin, -1, -1);
 end;
 
 procedure UIPageBar(Bar: TWinControl);
@@ -3235,6 +3497,33 @@ begin
   end;
 end;
 
+{ A modal dialog's Esc pressed in a control that keeps Esc for itself (DLGC_WANTALLKEYS: a multi-line memo, the code
+  editor) goes to the dialog as it does from any other control - its Cancel or Close button. CM_CHILDKEY reaches the
+  form before the control acts on the key; a dialog without such a button leaves the key to the control. }
+type
+  TEscapeCancel = class(TUIWindowHook)
+  protected
+    procedure Hook(var Message: TMessage); override;
+  end;
+
+procedure TEscapeCancel.Hook(var Message: TMessage);
+var
+  Child: TWinControl;
+begin
+  if (Message.Msg = CM_CHILDKEY) and (Message.WParam = VK_ESCAPE) and
+    (fsModal in TCustomForm(FControl).FormState) then
+  begin
+    Child := TWinControl(Message.LParam);
+    if (Child <> nil) and (Child.Perform(WM_GETDLGCODE, 0, 0) and DLGC_WANTALLKEYS <> 0) and
+      (FControl.Perform(CM_DIALOGKEY, VK_ESCAPE, 0) <> 0) then
+    begin
+      Message.Result := 1;
+      Exit;
+    end;
+  end;
+  FOldProc(Message);
+end;
+
 procedure UIPrepareForm(AForm: TCustomForm);
 begin
   NeedMetrics;
@@ -3249,6 +3538,7 @@ begin
   if not UILayoutPass then UIContrastLines(AForm);
   { not for a layout pass: an OnClick of another object than the form cannot be written }
   if not UILayoutPass then PrepareHelpButton(AForm);
+  if not UILayoutPass and (UIFindHook(AForm, TEscapeCancel) = nil) then TEscapeCancel.Create(AForm, True);
   PrepareRoot(AForm);
 end;
 
@@ -3406,6 +3696,7 @@ type
   TSwapPaint = class(TUIWindowHook)
   protected
     FPending: Boolean;
+    FDepth: Integer;                 // UIBeginSwap's not ended yet: only the outermost freezes and ends
     FCompanions: array of HWND;      // held with the container (UISwapCompanion)
     procedure Hook(var Message: TMessage); override;
     { the companions drawn again: at once (Paint), else at their next paint }
@@ -3497,9 +3788,14 @@ begin
 end;
 
 procedure UIBeginSwap(Container: TWinControl);
+var
+  S: TSwapPaint;
 begin
   if not Container.HandleAllocated or not Container.Showing then Exit;
-  if UIFindHook(Container, TSwapPaint) = nil then TSwapPaint.Create(Container, True);
+  S := TSwapPaint(UIFindHook(Container, TSwapPaint));
+  if S = nil then S := TSwapPaint.Create(Container, True);
+  Inc(S.FDepth);
+  if S.FDepth > 1 then Exit;
   SetWindowLong(Container.Handle, GWL_EXSTYLE, GetWindowLong(Container.Handle, GWL_EXSTYLE) or WS_EX_COMPOSITED);
   UIFreezeRedraw(Container, True);
 end;
@@ -3509,6 +3805,15 @@ var
   S: TSwapPaint;
 begin
   S := TSwapPaint(UIFindHook(Container, TSwapPaint));
+  if S <> nil then
+  begin
+    if S.FDepth > 1 then
+    begin
+      Dec(S.FDepth);
+      Exit;
+    end;
+    S.FDepth := 0;
+  end;
   if not Container.HandleAllocated or not Container.Showing then
   begin
     { no paint of the swap comes: the companions paint as they would }
@@ -3523,6 +3828,35 @@ begin
   end;
 end;
 
+type
+  TSwapScope = class(TInterfacedObject)
+  private
+    FContainer: TWinControl;
+  public
+    constructor Create(Container: TWinControl);
+    destructor Destroy; override;
+  end;
+
+constructor TSwapScope.Create(Container: TWinControl);
+begin
+  inherited Create;
+  FContainer := Container;
+  UIBeginSwap(Container);
+end;
+
+destructor TSwapScope.Destroy;
+begin
+  UIEndSwap(FContainer);
+  inherited;
+end;
+
+function UISwapping(Container: TWinControl): IInterface;
+begin
+  if Container = nil then
+    Result := nil
+  else
+    Result := TSwapScope.Create(Container);
+end;
 
 procedure UISwapCompanion(Container, Companion: TWinControl);
 var
@@ -3896,6 +4230,23 @@ begin
     uaLeft: C.Polygon([Point(CX + D div 2, CY - D), Point(CX + D div 2, CY + D), Point(CX - D div 2 - 1, CY)]);
     uaRight: C.Polygon([Point(CX - D div 2, CY - D), Point(CX - D div 2, CY + D), Point(CX + D div 2 + 1, CY)]);
   end;
+end;
+
+procedure UIDrawScrollArrow(C: TCanvas; const R: TRect; Back, Scrolls: Boolean; State: TUIButtonState;
+  Ground: TColor);
+const
+  Dirs: array[Boolean] of TUIArrowDir = (uaRight, uaLeft);
+var
+  Ink: TColor;
+begin
+  if Scrolls then
+  begin
+    UIDrawFlatButton(C.Handle, R, State, Ground);
+    Ink := clBtnText;
+  end
+  else
+    Ink := clGrayText;
+  UIDrawArrow(C, (R.Left + R.Right) div 2, (R.Top + R.Bottom) div 2, (R.Right - R.Left) div 4, Dirs[Back], Ink);
 end;
 
 procedure UIFill(DC: HDC; const R: TRect; Color: TColor);
@@ -4790,7 +5141,7 @@ end;
   its view has the keyboard or not. }
 procedure UIDrawTab(DC: HDC; const R: TRect; const Text: WideString; State: TUIButtonState;
   Side: TUITabSide; CloseBox: Boolean; CloseState: TUIButtonState;
-  Images: TCustomImageList; ImageIndex: Integer; TextColor: TColor; BackColor: TColor);
+  Images: TCustomImageList; ImageIndex: Integer; TextColor: TColor; BackColor: TColor; OpenEdges: TUIEdges);
 const
   FLAGS = DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS;
 var
@@ -4892,11 +5243,11 @@ begin
     PlgBlt(DC, P, MemDC, 0, 0, L, T, 0, 0, 0);
   end;
   { the views' flat line along its three outer edges; the edge towards its view stays open - there
-    the view's frame meets it -; its outer edge the accent }
+    the view's frame meets it -, and OpenEdges; its outer edge the accent, unless it is open }
   if State = bsChecked then
   begin
-    UIFrame(DC, R, clBtnShadow, [UITowardsView(Side)]);
-    UIDrawTabAccent(DC, R, Side);
+    UIFrame(DC, R, clBtnShadow, [UITowardsView(Side)] + OpenEdges);
+    if not (Side in OpenEdges) then UIDrawTabAccent(DC, R, Side);
   end;
   { a caption's close box: the cross alone in the title's colour, the red square under the pointer }
   if CloseBox and (CloseState <> bsDisabled) then UIDrawCloseBox(DC, UITabCloseRect(R), CloseState, Fore);
@@ -5485,41 +5836,55 @@ begin
 end;
 
 var
+  IconFace: string;            // UIIconFontFace's answer ...
+  IconFaceKnown: Boolean;      // ... once looked up
   CheckFont: HFONT;            // the icon font of the menus' check marks (0: not made yet)
-  CheckFontMissing: Boolean;   // ... neither of Windows' icon fonts is there
 
-{ Windows' icon font (Windows 11: Segoe Fluent Icons, 10: Segoe MDL2 Assets), 0 without one }
-function MenuCheckFont: HFONT;
+function UIIconFontFace: string;
 const
   Faces: array[0..1] of string = ('Segoe Fluent Icons', 'Segoe MDL2 Assets');
-  CLEARTYPE_QUALITY = 5;
 var
   I: Integer;
   DC: HDC;
+  F: HFONT;
   Old: HGDIOBJ;
   Face: array[0..LF_FACESIZE] of Char;
 begin
-  if (CheckFont = 0) and not CheckFontMissing then
+  if not IconFaceKnown then
   begin
+    IconFaceKnown := True;
     DC := GetDC(0);
     try
       for I := Low(Faces) to High(Faces) do
       begin
-        CheckFont := CreateFont(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, PChar(Faces[I]));
+        F := CreateFont(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+          CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, PChar(Faces[I]));
         { Windows gives another font when the face is not there }
-        Old := SelectObject(DC, CheckFont);
+        Old := SelectObject(DC, F);
         GetTextFace(DC, SizeOf(Face), Face);
         SelectObject(DC, Old);
-        if SameText(Face, Faces[I]) then Break;
-        DeleteObject(CheckFont);
-        CheckFont := 0;
+        DeleteObject(F);
+        if SameText(Face, Faces[I]) then
+        begin
+          IconFace := Faces[I];
+          Break;
+        end;
       end;
     finally
       ReleaseDC(0, DC);
     end;
-    CheckFontMissing := CheckFont = 0;
   end;
+  Result := IconFace;
+end;
+
+{ Windows' icon font for the menus' check marks, 0 without one }
+function MenuCheckFont: HFONT;
+const
+  CLEARTYPE_QUALITY = 5;
+begin
+  if (CheckFont = 0) and (UIIconFontFace <> '') then
+    CheckFont := CreateFont(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+      CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, PChar(UIIconFontFace));
   Result := CheckFont;
 end;
 

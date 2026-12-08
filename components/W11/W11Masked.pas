@@ -119,7 +119,7 @@ type
 
 implementation
 
-uses SysUtils, Clipbrd;
+uses SysUtils, Clipbrd, W11Compat;
 
 type
   TW11MaskedAccess = class(TW11MaskedTextBox);
@@ -190,9 +190,9 @@ end;
 function TW11MaskedTextBox.Accepts(Kind: TW11MaskSlotKind; C: Char): Boolean;
 begin
   case Kind of
-    mkDigit: Result := C in ['0'..'9'];
-    mkLetter: Result := C in ['A'..'Z', 'a'..'z'];
-    mkAlphaNumeric: Result := C in ['0'..'9', 'A'..'Z', 'a'..'z'];
+    mkDigit: Result := CharInSet(C, ['0'..'9']);
+    mkLetter: Result := CharInSet(C, ['A'..'Z', 'a'..'z']);
+    mkAlphaNumeric: Result := CharInSet(C, ['0'..'9', 'A'..'Z', 'a'..'z']);
   else
     Result := False;
   end;
@@ -229,7 +229,7 @@ begin
       FSlots[N].Literal := C;
     end;
     if FSlots[N].Kind <> mkLiteral then
-      FSlots[N].Required := C in ['0', 'L', 'A'];
+      FSlots[N].Required := CharInSet(C, ['0', 'L', 'A']);
     Inc(I);
   end;
   if csLoading in ComponentState then Exit;

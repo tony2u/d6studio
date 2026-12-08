@@ -89,7 +89,7 @@ function DesignerRename(D: TFormDesigner; Component: Boolean; const OldName, New
 implementation
 
 uses
-  Windows, SysUtils, Controls, SdMain, SdUI, SdDfmText, SdSettings, SdFileNames, SdEncoding, SdDialogs, SdProject,
+  Windows, SysUtils, Controls, SdMain, SdUI, SdDfmText, SdSettings, SdDiag, SdFileNames, SdEncoding, SdDialogs, SdProject,
   SdProjectGroup, SdFormSrc, SdHistory, SdDelphiDir, SdSciEdit, SdUnitGraph, SdOtaModules, SdRefactorGen, SdRefactorClean,
   SdRefactorMove, SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdInputDlg, SdListDlg;
 
@@ -967,7 +967,11 @@ begin
             end;
           end;
         except
-          on Ex: Exception do Problems := Problems + #13#10 + ExtractFileName(F) + ': ' + Ex.Message;
+          on Ex: Exception do
+          begin
+            ReportCaughtError('refactoring applied to ' + ExtractFileName(F), Ex);
+            Problems := Problems + #13#10 + ExtractFileName(F) + ': ' + Ex.Message;
+          end;
         end;
       end;
       { a project's source changed: its units as it names them now; then the files renamed }

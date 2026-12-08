@@ -17,7 +17,7 @@ unit SdResTools;
 interface
 
 uses
-  Windows, Classes, Controls, ComCtrls, Forms, SdDock, SdResources, SdResPage, SdResourceViewFrame;
+  Windows, SysUtils, Classes, Controls, ComCtrls, Forms, SdDock, SdResources, SdResPage, SdResourceViewFrame;
 
 type
   TSdResTools = class
@@ -32,6 +32,8 @@ type
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     { after a command: the view again with Key's resource chosen }
     procedure Done(const Key: string);
+    { a command that failed: E in a box titled Title, and in error.log unless it is the user's file's (Report) }
+    procedure Failed(E: Exception; const Title: string; Report: Boolean = True);
     function MakePage(R: TSdResources; It: TSdResItem; Hex: Boolean; Language: Integer): TSdResPage;
     function OpenNewStringTable(R: TSdResources; Language: Integer): TSdResPage;
     procedure AddResource(Kind: TSdResKind);
@@ -68,7 +70,7 @@ type
 implementation
 
 uses
-  SysUtils, Graphics, ToolsAPI, SdMain, SdSettings, SdFileNames, SdDialogs, SdProject, SdResImage, SdOtaModules;
+  Graphics, ToolsAPI, SdMain, SdSettings, SdDiag, SdFileNames, SdDialogs, SdProject, SdResImage, SdOtaModules;
 
 constructor TSdResTools.Create(Main: TForm);
 begin
@@ -178,6 +180,12 @@ procedure TSdResTools.Done(const Key: string);
 begin
   Refresh(Key);
   UpdateActions;
+end;
+
+procedure TSdResTools.Failed(E: Exception; const Title: string; Report: Boolean);
+begin
+  if Report then ReportCaughtError('resources: ' + Title, E);
+  MessageBox(FMain.Handle, PChar(E.Message), PChar(Title), MB_OK or MB_ICONERROR);
 end;
 
 function TSdResTools.ResourcesOf(const ProjectFile: string; out Own: Boolean): TSdResources;
@@ -291,8 +299,7 @@ begin
     App.UpdateProgramIcons;
     Result := True;
   except
-    on E: Exception do
-      MessageBox(App.Handle, PChar(E.Message), PChar(P.Title), MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, P.Title);
   end;
   if Own then R.Free;
   App.UpdatePageTab(P);
@@ -412,8 +419,7 @@ begin
         end;
     end;
   except
-    on E: Exception do
-      MessageBox(FMain.Handle, PChar(E.Message), 'Resources', MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, 'Resources');
   end;
   Done(Key);
 end;
@@ -432,8 +438,7 @@ begin
   try
     Key := R.Import(FileName, ReadFileU(FileName));
   except
-    on E: Exception do
-      MessageBox(FMain.Handle, PChar(E.Message), 'Import Resource', MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, 'Import Resource', False);
   end;
   Done(Key);
 end;
@@ -469,8 +474,7 @@ begin
   try
     OpenPage(R, It, Hex);
   except
-    on E: Exception do
-      MessageBox(FMain.Handle, PChar(E.Message), PChar(Title), MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, Title);
   end;
 end;
 
@@ -514,8 +518,9 @@ begin
   try
     if It.Kind = rkVersion then
     begin
+      { the .res changes at once: the options follow it as a record (RecordChanged) }
       Prj.SetOptInt('Version Info', 'IncludeVerInfo', 0);
-      Prj.SaveOptions;
+      Prj.RecordChanged;
       UpdateVersionInfo(Prj, False);
     end
     else
@@ -526,13 +531,12 @@ begin
         if Prj.TargetWindows = twWindows10Utf8 then Prj.SetTargetWindows(twVista);
         Prj.SetDpiAwareness(daUnaware);
         Prj.SetExecutionLevel(elAsInvoker);
-        Prj.SaveOptions;
+        Prj.RecordChanged;
       end;
       R.Delete(It);
     end;
   except
-    on E: Exception do
-      MessageBox(App.Handle, PChar(E.Message), 'Resources', MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, 'Resources');
   end;
   Page := FindPage(R.ProjectFile, Key);
   if Page <> nil then App.CloseDoc(Page, False);
@@ -600,8 +604,7 @@ begin
   try
     Key := R.Rename(It, T, N, Lang);
   except
-    on E: Exception do
-      MessageBox(FMain.Handle, PChar(E.Message), 'Resources', MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, 'Resources');
   end;
   Done(Key);
   { its page has its new name }
@@ -631,8 +634,7 @@ begin
       [UpperCase(Copy(Ext, 2, MaxInt)), Ext, Ext]), FileName, bfSave, Copy(Ext, 2, MaxInt)) then Exit;
     WriteFileU(FileName, Bytes);
   except
-    on E: Exception do
-      MessageBox(FMain.Handle, PChar(E.Message), 'Export', MB_OK or MB_ICONERROR);
+    on E: Exception do Failed(E, 'Export', False);
   end;
 end;
 

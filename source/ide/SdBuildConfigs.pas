@@ -58,8 +58,7 @@ function FindBuildConfig(P: TSdProject; const Name: string): string;
 { what is wrong with a configuration's name ('' nothing): the input dialogs' check }
 function BuildConfigNameError(const Name: string): string;
 { Name becomes P's active configuration: its options are the project's from now on. The changes
-  below save the options (.dof and .cfg: TSdProject.SaveOptions, which raises when they cannot be
-  written) }
+  below modify the project (TSdProject.OptionsChanged): its .dof and .cfg are written when it is saved }
 procedure ActivateBuildConfig(P: TSdProject; const Name: string);
 { a new configuration Name with the options of From, as Preset makes them; the active one stays.
   OwnFolders: its output and unit output folders are its own - From's folders with their part that is
@@ -107,8 +106,8 @@ type
 const
   { Compiler and Compiler Messages, Linker, Directories/Conditionals, Build Events - and D6 Studio's
     options of those pages: Use Debug DCUs, the unit scope names, Report memory leaks on exit, Modern program header, Report
-    unhandled exceptions, the C++ object files' namespaces and symbols }
-  ConfigKeys: array[0..10] of TConfigKey = (
+    unhandled exceptions, Reserve room for Edit and Continue, the C++ object files' namespaces and symbols }
+  ConfigKeys: array[0..11] of TConfigKey = (
     (Section: 'Compiler'; Key: ''),
     (Section: 'Linker'; Key: ''),
     (Section: 'Directories'; Key: ''),
@@ -118,11 +117,12 @@ const
     (Section: ThemeSection; Key: ReportLeaksKey),
     (Section: ThemeSection; Key: ModernHeaderKey),
     (Section: ThemeSection; Key: ExceptReportsKey),
+    (Section: ThemeSection; Key: EncRoomKey),
     (Section: ThemeSection; Key: 'ObjNamespaces'),
     (Section: ThemeSection; Key: 'ObjExportAll'));
 
   { the switches the presets set: <section>/<key>, then the value for debugging and for a release }
-  PresetKeys: array[0..8] of array[0..2] of string = (
+  PresetKeys: array[0..9] of array[0..2] of string = (
     ('Compiler/O', '0', '1'),               // optimization
     ('Compiler/W', '1', '0'),               // stack frames
     ('Compiler/D', '1', '0'),               // debug information
@@ -131,7 +131,8 @@ const
     ('Compiler/C', '1', '0'),               // assertions
     ('Linker/DebugInfo', '0', '0'),         // TD32 debug information in the program
     ('Linker/RemoteSymbols', '0', '0'),
-    (ThemeSection + '/DebugDCUs', '', '0'));
+    (ThemeSection + '/DebugDCUs', '', '0'),
+    (ThemeSection + '/' + EncRoomKey, '1', '0'));    // room for Edit and Continue
   PresetDefines: array[cpDebug..cpRelease] of string = ('DEBUG', 'RELEASE');
   ConditionalsKey = 'Directories/Conditionals';
 
@@ -457,7 +458,7 @@ begin
   finally
     L.Free;
   end;
-  P.SaveOptions;
+  P.OptionsChanged;
 end;
 
 procedure AddBuildConfig(P: TSdProject; const Name, From: string; Preset: TSdConfigPreset; OwnFolders: Boolean);
@@ -483,7 +484,7 @@ begin
     L.Free;
     Names.Free;
   end;
-  P.SaveOptions;
+  P.OptionsChanged;
 end;
 
 procedure RenameBuildConfig(P: TSdProject; const OldName, NewName: string);
@@ -520,7 +521,7 @@ begin
     L.Free;
     Names.Free;
   end;
-  P.SaveOptions;
+  P.OptionsChanged;
 end;
 
 { the records of the folders that hold a deleted configuration's units stay: a configuration that uses
@@ -542,7 +543,7 @@ begin
   finally
     Names.Free;
   end;
-  P.SaveOptions;
+  P.OptionsChanged;
 end;
 
 { a folder nobody has compiled into under a configuration holds no units of another one }
@@ -556,9 +557,10 @@ begin
   Result := (S <> '') and not SameText(S, ActiveBuildConfig(P));
 end;
 
-{ the .dof alone is written: SaveOptions would write the .cfg again too - in the system code page, where
-  the compile that just ended gave the UTF-8 compiler its own. A .dof that cannot be written now keeps
-  the old record on the disk: the first compile after the project is opened again builds again }
+{ the .dof alone is written (TSdProject.RecordChanged; with the options when they are modified): SaveOptions
+  would write the .cfg again too - in the system code page, where the compile that just ended gave the
+  UTF-8 compiler its own. A .dof that cannot be written now keeps the old record on the disk: the first
+  compile after the project is opened again builds again }
 procedure BuildConfigBuilt(P: TSdProject);
 var
   Active: string;
@@ -569,7 +571,7 @@ begin
   P.Dof.WriteString(ListSection, BuiltKeyOf(P), Active);
   DropDefaultAlone(P);
   try
-    WriteSystemIniFile(P.Dof);
+    P.RecordChanged;
   except
     on EInOutError do ;
   end;

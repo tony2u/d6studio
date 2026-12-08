@@ -119,6 +119,8 @@ type
 
 implementation
 
+uses W11Compat;
+
 const
   { sizes at 96 DPI, given to Scale }
   ChipHeight = 32;

@@ -42,8 +42,6 @@ type
     btnCancel: TButton;
     btnHelp: TButton;
     procedure FormCreate(Sender: TObject);
-  private
-    procedure HideReplace;
   public
     class function Execute(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
   end;
@@ -64,19 +62,6 @@ begin
   PathBox(edDirectory, True);
 end;
 
-{ Find in Files: no replacement's row; what lies below it moves up into its place }
-procedure TFindInFilesDlg.HideReplace;
-var
-  I, D: Integer;
-begin
-  D := edReplace.Top - edFind.Top;
-  lblReplace.Visible := False;
-  edReplace.Visible := False;
-  for I := 0 to ControlCount - 1 do
-    if Controls[I].Top > edReplace.Top then Controls[I].Top := Controls[I].Top - D;
-  ClientHeight := ClientHeight - D;
-end;
-
 class function TFindInFilesDlg.Execute(AOwner: TComponent; var Opts: TFindInFilesRec): Boolean;
 var
   D: TFindInFilesDlg;
@@ -90,7 +75,8 @@ begin
       D.edReplace.Text := Opts.ReplaceText;
     end
     else
-      D.HideReplace;
+      { Find in Files: no replacement's row; what lies below it moves up into its place }
+      HideDialogRow(D, [D.lblReplace, D.edReplace], D.edReplace.Top - D.edFind.Top);
     D.edFind.Text := Opts.FindText;
     D.chkCase.Checked := Opts.MatchCase;
     D.chkWholeWord.Checked := Opts.WholeWord;

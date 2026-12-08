@@ -137,6 +137,8 @@ type
 
 implementation
 
+uses W11Compat;
+
 const
   PartLineUp = 1;
   PartLineDown = 2;

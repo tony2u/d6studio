@@ -183,6 +183,44 @@ begin
   if Supports(FE, INTAFormEditor, N) then Result := N.FormDesigner;
 end;
 
+type
+  { the class group of a form (VCL or CLX) active while the object lives, the one active before given back when it
+    goes. Classes are found by name only in the active group, and Delphi 7's IDE changes the group only when a
+    designer becomes the active window: a form the designer does not show active may find the other group's classes,
+    or none (TButton, TLabel under CLX's) - the designer's CreateComponent and the reader alike }
+  TClassGroupUse = class(TInterfacedObject)
+  private
+    FOld: TPersistentClass;
+    FChanged: Boolean;
+  public
+    constructor Create(Root: TComponent);
+    destructor Destroy; override;
+  end;
+
+constructor TClassGroupUse.Create(Root: TComponent);
+var
+  Group: TPersistentClass;
+begin
+  inherited Create;
+  if Root = nil then Exit;
+  Group := ClassGroupOf(Root);
+  if Group = nil then Exit;
+  FOld := ActivateClassGroup(Group);
+  FChanged := (FOld <> nil) and (FOld <> Group);
+end;
+
+destructor TClassGroupUse.Destroy;
+begin
+  if FChanged then ActivateClassGroup(FOld);
+  inherited Destroy;
+end;
+
+{ Root's class group active until the result is released (the end of the routine that holds it) }
+function UseClassGroupOf(Root: TComponent): IUnknown;
+begin
+  Result := TClassGroupUse.Create(Root);
+end;
+
 { the component called Name on the form ('' and the form's own name: the form) }
 function ComponentOf(Root: TComponent; const Name: string): TComponent;
 begin
@@ -1128,10 +1166,13 @@ var
   Props: TJson;
   I: Integer;
   Info: PPropInfo;
+  Group: IUnknown;
 begin
   Props := Input.Obj('properties');
+  if (Props = nil) or not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then Exit;
+  Group := UseClassGroupOf(Root);
   Cls := GetClass(Utf8ToIde(Input.Str('class_name')));
-  if (Props = nil) or (Cls = nil) or not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then Exit;
+  if Cls = nil then Exit;
   for I := 0 to Props.Count - 1 do
   begin
     Info := GetPropInfo(Cls, Utf8ToIde(Props.Name(I)));
@@ -1198,12 +1239,14 @@ var
   I: Integer;
   Target: TPersistent;
   Info: PPropInfo;
+  Group: IUnknown;
 begin
   if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
+  Group := UseClassGroupOf(Root);
   if Parent = Root then Container := FE.GetRootComponent else Container := FE.FindComponent(Parent.Name);
   if Container = nil then
   begin
@@ -1411,12 +1454,14 @@ var
   Target: TPersistent;
   Info: PPropInfo;
   Errors: string;
+  Group: IUnknown;
 begin
   if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
     Res.Fail(Problem);
     Exit;
   end;
+  Group := UseClassGroupOf(Root);
   Text := Utf8ToIde(Input.Str('text'));
   Txt := TMemoryStream.Create;
   Bin := TMemoryStream.Create;

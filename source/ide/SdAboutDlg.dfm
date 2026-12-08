@@ -110,7 +110,10 @@ object AboutDlg: TAboutDlg
         'lib license; the Fastcode Libraries, under the Mozilla Public Lic' +
         'ense 1.1); its icons, made from JetBrains'#39' IntelliJ Platform ic' +
         'ons (Copyright JetBrains s.r.o. and contributors), under the Apa' +
-        'che License, Version 2.0 (THIRD-PARTY-NOTICES.md); Microsoft'#39's W' +
+        'che License, Version 2.0 (THIRD-PARTY-NOTICES.md); the Windows 1' +
+        '1 components'#39' icon shapes, made from Microsoft'#39's Fluent UI System' +
+        ' Icons (Copyright Microsoft Corporation), under the MIT License (' +
+        'THIRD-PARTY-NOTICES.md); Microsoft'#39's W' +
         'indows Help program (WinHlp32), which Setup installs, under Micr' +
         'osoft'#39's terms. Delphi and Borland are trademarks of their owners' +
         ' (today Embarcadero Technologies, Inc.). D6 Studio is not affili' +

@@ -120,6 +120,14 @@ object DebuggerOptionsFrame: TDebuggerOptionsFrame
           TabOrder = 8
           Text = '40'
         end
+        object cbApplyOnRun: TCheckBox
+          Left = 394
+          Top = 110
+          Width = 222
+          Height = 19
+          Caption = 'Apply code changes be&fore run or step'
+          TabOrder = 9
+        end
       end
       object gbPath: TGroupBox
         Left = 9

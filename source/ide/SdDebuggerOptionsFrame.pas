@@ -36,6 +36,7 @@ type
     cbInlineValues: TCheckBox;
     lbInlineValueLength: TLabel;
     ecInlineValueLength: TEdit;
+    cbApplyOnRun: TCheckBox;
     gbPath: TGroupBox;
     dgLabel1: TLabel;
     lbDebugDcu: TLabel;
@@ -180,6 +181,7 @@ begin
     cbCOMCrossProcess.Checked := FOpts.COMCrossProcess;
     cbInlineValues.Checked := FOpts.InlineValues;
     ecInlineValueLength.Text := IntToStr(FOpts.InlineValueLength);
+  cbApplyOnRun.Checked := FOpts.ApplyOnRun;
     ddDebugSymbolSearchPath.Text := FOpts.SymbolPath;
     ddDebugDCUPath.Text := FOpts.DCUPath;
     cbShowInherited.Checked := FOpts.InspShowInherited;
@@ -227,6 +229,7 @@ begin
   FOpts.DebugSpawned := cbDebugSpawnedProcesses.Checked;
   FOpts.COMCrossProcess := cbCOMCrossProcess.Checked;
   FOpts.InlineValues := cbInlineValues.Checked;
+  FOpts.ApplyOnRun := cbApplyOnRun.Checked;
   FOpts.InlineValueLength := ValidInlineValueLength(StrToIntDef(ecInlineValueLength.Text, FOpts.InlineValueLength));
   FOpts.SymbolPath := Trim(ddDebugSymbolSearchPath.Text);
   FOpts.DCUPath := Trim(ddDebugDCUPath.Text);

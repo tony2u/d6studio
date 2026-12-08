@@ -53,7 +53,8 @@ unit SdDbgEngine;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval, SdDbgModules, SdDbgLeaks, SdDbgHeap, SdDbgTarget;
+  Windows, Messages, SysUtils, Classes, SdDbgTD32, SdDbgDisasm, SdDbgEval, SdDbgModules, SdDbgLeaks, SdDbgHeap, SdDbgTarget,
+  SdDbgPatch;
 
 const
   { ms: a call of the program's code (CallCode) is given up after it, its thread held }
@@ -324,6 +325,8 @@ type
     FShowWindowCmd: Integer;
     FExeName, FParams, FWorkDir: string;
     FExeInfo: TTD32Info;
+    FExeBase: TDbgAddr;              // where the program's image is loaded (0: not yet)
+    FPatches: TPatchTables;          // Edit and Continue: what the program's modules have had applied
     FTarget: TDbgTarget;             // the machine the program runs on: every call of the debug API
     FRemoteExe: string;              // the program's path on another machine ('' FExeName)
     FModuleDirs: TStringList;        // where the files of another machine's modules are looked for here
@@ -392,6 +395,11 @@ type
     procedure HeapAtBreakIn(T: TDbgThread);
     procedure QueueHeap(Snap: TDbgHeapSnapshot; const Error: string);
     procedure QueueBPsChanged;
+    { Edit and Continue's patcher (TEnginePatchProcess): an export of a loaded module, the threads' places, a JMP
+      over a routine's entry with the breakpoints there kept out of its bytes after the first }
+    function PatchExport(const Dll, Name: string): Cardinal;
+    function PatchThreads: TPatchThreads;
+    function PatchJump(Addr: Cardinal; const Jmp; Size: Integer): Boolean;
     procedure QueueError(const Where: string; E: Exception);
     procedure ReportError(E: Exception);
     function GetSourceDirs: TStrings;
@@ -753,12 +761,24 @@ type
       OnTrigger the thread that hit it): its condition, its pass counted, its actions; whether it
       stops the program (the Open Tools API's DefaultTrigger) }
     function DefaultTrigger(BreakpointId: Cardinal): Boolean;
+    { Edit and Continue (dsPaused, a 32-bit program built with room for it): the routines of the shadow build NewExe
+      (its detailed map NewMap) that differ from the code of the module ModulePath ('' the program; a package or DLL
+      the program has loaded, by its path) written into it - SdDbgPatch. Report: what was applied, or why nothing was
+      (False) }
+    function ApplyCodeChanges(const ModulePath, NewExe, NewMap: string; Report: TPatchReport): Boolean;
+    { Restart Routine (dsPaused, a 32-bit program): the routine of the stopped thread's top frame begins again - its
+      newest code (Edit and Continue's) -, its stack, the registers it keeps and its register parameters as its frame
+      holds them now, the exception frames it set up taken out; reported as a step's stop. False: Error says why (an
+      optimized routine, one without a stack frame, a stop at an exception, its first line not run yet) }
+    function RestartRoutine(out Error: string): Boolean;
+    { what the session's program has had applied (cleared when it ends) }
+    property Patches: TPatchTables read FPatches;
   end;
 
 implementation
 
 uses
-  WindowsEx, SdFileNames, SdEncoding;
+  WindowsEx, SdFileNames, SdEncoding, SdDiag;
 
 { an x86 thread's CONTEXT record inside Ctx (its FPU's registers) }
 function X86Context(var Ctx: TDbgContext): PContext;
@@ -827,6 +847,7 @@ type
     function InfoCount: Integer; override;
     function GetInfo(Index: Integer; out Info: TTD32Info; out Base: TDbgAddr): Boolean; override;
     function InfoByAddr(Addr: TDbgAddr; out Info: TTD32Info; out Base: TDbgAddr): Boolean; override;
+    function DataInfoByAddr(Addr: TDbgAddr; out Info: TTD32Info; out Base: TDbgAddr): Boolean; override;
     function AddrToSymbol(Addr: TDbgAddr): string; override;
     function CallScratch: TDbgAddr; override;
     function CallCode(Addr: TDbgAddr; const Regs, Stack: array of Int64; XmmMask: Integer; out EAX, EDX: Cardinal;
@@ -1059,8 +1080,26 @@ begin
   end;
 end;
 
-{ below the thread's stack pointer, far enough for what the stopped code still keeps there; the
-  call's own stack starts below it (DoCall) }
+{ the code Edit and Continue copied (an overlay): its data is the program module's }
+function TEngineHost.DataInfoByAddr(Addr: TDbgAddr; out Info: TTD32Info; out Base: TDbgAddr): Boolean;
+var
+  M: TDbgModule;
+begin
+  M := FDbg.ModuleByAddr(Addr);
+  if (M <> nil) and (M.OverlayOf <> nil) then M := M.OverlayOf;
+  Result := (M <> nil) and (M.Info <> nil);
+  if Result then
+  begin
+    Info := M.Info;
+    Base := M.Base;
+  end
+  else
+  begin
+    Info := nil;
+    Base := 0;
+  end;
+end;
+
 function TEngineHost.CallScratch: TDbgAddr;
 var
   Ctx: TDbgContext;
@@ -1123,6 +1162,7 @@ begin
   FChildren := TList.Create;
   FThreads := TList.Create;
   FBreakpoints := TList.Create;
+  FPatches := TPatchTables.Create;
   FLocs := TList.Create;
   FLeakLogs := TStringList.Create;
   FStopOnDelphi := True;
@@ -1169,6 +1209,7 @@ begin
   FChildren.Free;
   FTarget.Free;
   FModuleDirs.Free;
+  FPatches.Free;
   CloseHandle(FStartEvent);
   CloseHandle(FCallDone);
   CloseHandle(FCmdEvent);
@@ -2090,7 +2131,11 @@ begin
     try
       Snap := ReadHeapSnapshot(Buf, HeapClassName, LocationOf);
     except
-      on X: Exception do Error := X.Message;
+      on X: Exception do
+      begin
+        ReportCaughtError('debugger, a heap snapshot read', X);
+        Error := X.Message;
+      end;
     end;
   finally
     Unlock;
@@ -2135,6 +2180,331 @@ begin
   end;
 end;
 
+{ ---------------------------------------------------------------- Edit and Continue }
+
+type
+  { the patcher's view of the program the debugger holds }
+  TEnginePatchProcess = class(TPatchProcess)
+  private
+    FDbg: TDebugger;
+    FBase: Cardinal;               // the module patched
+  public
+    constructor Create(Dbg: TDebugger; Base: Cardinal);
+    function ImageBase: Cardinal; override;
+    function ReadMem(Addr: Cardinal; var Buf; Size: Integer): Boolean; override;
+    function WriteCode(Addr: Cardinal; const Buf; Size: Integer): Boolean; override;
+    function WriteJump(Addr: Cardinal; const Jmp; Size: Integer): Boolean; override;
+    function ExportAddr(const Dll, Name: string): Cardinal; override;
+    function Threads: TPatchThreads; override;
+  end;
+
+constructor TEnginePatchProcess.Create(Dbg: TDebugger; Base: Cardinal);
+begin
+  inherited Create;
+  FDbg := Dbg;
+  FBase := Base;
+end;
+
+function TEnginePatchProcess.ImageBase: Cardinal;
+begin
+  Result := FBase;
+end;
+
+function TEnginePatchProcess.ReadMem(Addr: Cardinal; var Buf; Size: Integer): Boolean;
+begin
+  Result := FDbg.ReadMemory(Addr, Buf, Size);
+end;
+
+function TEnginePatchProcess.WriteCode(Addr: Cardinal; const Buf; Size: Integer): Boolean;
+begin
+  Result := FDbg.FTarget.WriteCode(Addr, Buf, Size);
+end;
+
+function TEnginePatchProcess.WriteJump(Addr: Cardinal; const Jmp; Size: Integer): Boolean;
+begin
+  Result := FDbg.PatchJump(Addr, Jmp, Size);
+end;
+
+function TEnginePatchProcess.ExportAddr(const Dll, Name: string): Cardinal;
+begin
+  Result := FDbg.PatchExport(Dll, Name);
+end;
+
+function TEnginePatchProcess.Threads: TPatchThreads;
+begin
+  Result := FDbg.PatchThreads;
+end;
+
+function TDebugger.PatchExport(const Dll, Name: string): Cardinal;
+var
+  I: Integer;
+  M: TDbgModule;
+begin
+  Result := 0;
+  if (Name = '') or (Name[1] = '#') then Exit;
+  M := nil;
+  Lock;
+  try
+    for I := 0 to FModules.Count - 1 do
+      if SameText(ExtractFileName(TDbgModule(FModules[I]).Path), Dll) then
+      begin
+        M := FModules[I];
+        Break;
+      end;
+  finally
+    Unlock;
+  end;
+  if M <> nil then Result := Cardinal(FindExport(M, Name));
+end;
+
+function TDebugger.PatchThreads: TPatchThreads;
+var
+  I, N: Integer;
+  Ctx: TDbgContext;
+begin
+  SetLength(Result, FThreads.Count);
+  N := 0;
+  for I := 0 to FThreads.Count - 1 do
+  begin
+    FillChar(Ctx, SizeOf(Ctx), 0);
+    Ctx.ContextFlags := CONTEXT_CONTROL;
+    if not FTarget.GetContext(TDbgThread(FThreads[I]).ThreadId, Ctx) then Continue;
+    Result[N].Id := TDbgThread(FThreads[I]).ThreadId;
+    Result[N].Eip := Cardinal(Ctx.Ip);
+    Result[N].Esp := Cardinal(Ctx.Sp);
+    Inc(N);
+  end;
+  SetLength(Result, N);
+end;
+
+function TDebugger.PatchJump(Addr: Cardinal; const Jmp; Size: Integer): Boolean;
+var
+  Tmp: array of Byte;
+begin
+  SetLength(Tmp, Size);
+  Move(Jmp, Tmp[0], Size);
+  Lock;
+  try
+    { no breakpoint in the jump: its routine's breakpoints go to the new code (ApplyCodeChanges resolves them again) }
+    RemoveLocsInRange(Addr, Addr + Cardinal(Size));
+    Result := FTarget.WriteCode(Addr, Tmp[0], Size);
+  finally
+    Unlock;
+  end;
+  QueueBPsChanged;
+end;
+
+function TDebugger.RestartRoutine(out Error: string): Boolean;
+var
+  T: TDbgThread;
+  Ctx: TDbgContext;
+  M: TDbgModule;
+  PI, I: Integer;
+  Entry, EBP, V, Rec, Next, Target: Cardinal;
+  Syms: TTDSymbolArray;
+  Code: array[0..95] of Byte;
+  P: TPatchPrologue;
+  Frames: TFrameExArray;
+  Idx: Integer;
+  E: TQueuedEvent;
+  F: TDbgFrame;
+
+  function Dw(Addr: Cardinal): Cardinal;
+  begin
+    if not ReadMemory(Addr, Result, 4) then Result := 0;
+  end;
+
+begin
+  Result := False;
+  Error := '';
+  T := FCurThread;
+  if (FState <> dsPaused) or (T = nil) or not GetCtx(T, Ctx) then
+  begin
+    Error := 'The program does not stand.';
+    Exit;
+  end;
+  if FPtrSize <> 4 then
+  begin
+    Error := 'A routine of a 64-bit program cannot be restarted.';
+    Exit;
+  end;
+  if FStopIsException and (FStopExcThreadId = T.ThreadId) then
+  begin
+    Error := 'The program stands at an exception: step or run on first.';
+    Exit;
+  end;
+  M := ModuleByAddr(Ctx.Ip);
+  if (M = nil) or (M.Info = nil) then PI := -1 else PI := M.Info.ProcByAddr(Cardinal(Ctx.Ip - M.Base));
+  if PI < 0 then
+  begin
+    Error := 'The program stands in code without debug information.';
+    Exit;
+  end;
+  { an optimized routine keeps its parameters in registers, which it has changed since }
+  if M.Info.GetProcSymbols(PI, Syms) then
+    for I := 0 to High(Syms) do
+      if (Syms[I].Kind = S_REGISTER) or (Length(Syms[I].Ranges) > 0) then
+      begin
+        Error := 'An optimized routine cannot be restarted: its parameters are no longer where they came.';
+        Exit;
+      end;
+  Entry := Cardinal(M.Base) + M.Info.Procs[PI]^.Start;
+  FillChar(Code, SizeOf(Code), 0);
+  ReadMemory(Entry, Code, SizeOf(Code));
+  FPatches.CodeAsBuilt(Entry, Code);
+  if not ReadPrologue(Code, P) then
+  begin
+    Error := 'A routine without a stack frame cannot be restarted.';
+    Exit;
+  end;
+  if Cardinal(Ctx.Ip) < Entry + Cardinal(P.Size) then
+  begin
+    Error := 'The routine has only begun: step to its first line first.';
+    Exit;
+  end;
+  EBP := Cardinal(Ctx.Fp);
+  { its register parameters and the registers it keeps, as its frame holds them }
+  for I := 0 to High(P.Params) do
+  begin
+    V := Dw(EBP + Cardinal(P.Params[I].Ofs));
+    case P.Params[I].Reg of
+      0: Ctx.Ax := V;
+      1: Ctx.Cx := V;
+      2: Ctx.Dx := V;
+    end;
+  end;
+  for I := 0 to High(P.Saved) do
+  begin
+    V := Dw(EBP + Cardinal(P.Saved[I].Ofs));
+    case P.Saved[I].Reg of
+      3: Ctx.Bx := V;
+      6: Ctx.Si := V;
+      7: Ctx.Di := V;
+    end;
+  end;
+  { the exception frames it set up (on its stack, below its return address) taken out of the thread's chain }
+  Rec := Dw(Cardinal(T.TLB));
+  while (Rec <> $FFFFFFFF) and (Rec <> 0) and (Rec < EBP + 4) do
+  begin
+    Next := Dw(Rec);
+    if Next = Rec then Break;
+    Rec := Next;
+  end;
+  if not WriteMemRaw(T.TLB, Rec, 4) then
+  begin
+    Error := 'The thread''s exception frames cannot be written.';
+    Exit;
+  end;
+  { the call as it came: its return address on top, the caller's EBP, the routine's newest code }
+  Ctx.Fp := Dw(EBP);
+  Ctx.Sp := EBP + 4;
+  { through the jumps over entries to the code they lead to }
+  Target := FPatches.NewestEntry(Entry);
+  for I := 1 to 4 do
+  begin
+    if not FPatches.IsJump(Target) or not ReadMemory(Target, Code, 5) or (Code[0] <> $E9) then Break;
+    Move(Code[1], V, 4);
+    Target := Target + 5 + V;
+  end;
+  Ctx.Ip := Target;
+  if not SetCtx(T, Ctx) then
+  begin
+    Error := 'The thread''s registers cannot be written.';
+    Exit;
+  end;
+  T.AtBP := 0;
+  ForgetFrames;
+  { a step's stop at the routine's beginning: the IDE shows it as any }
+  Frames := CurFrames;
+  Idx := FirstSourceFrame(Frames);
+  if Idx < 0 then Idx := 0;
+  if Length(Frames) > 0 then F := FrameToPublic(Frames[Idx], Idx) else LocationOf(Ctx.Ip, F);
+  E := TQueuedEvent.Create;
+  E.Kind := evStop;
+  E.Reason := srStep;
+  E.Frame := F;
+  E.Msg := '';
+  Lock;
+  try
+    Inc(FStopSeq);
+    Inc(FStandCount);
+    E.Seq := FStopSeq;
+    FStopFrameIndex := Idx;
+    FCurrentFrame := Idx;
+  finally
+    Unlock;
+  end;
+  Enqueue(E);
+  Result := True;
+end;
+
+function TDebugger.ApplyCodeChanges(const ModulePath, NewExe, NewMap: string; Report: TPatchReport): Boolean;
+var
+  P: TEnginePatchProcess;
+  N, I: Integer;
+  Host, Named: TDbgModule;
+  Table: TPatchTable;
+  OldFile: string;
+begin
+  Result := False;
+  Report.Clear;
+  Host := nil;
+  Named := nil;
+  OldFile := FExeName;
+  if ModulePath = '' then
+  begin
+    if FExeBase <> 0 then Host := ModuleByAddr(FExeBase);
+  end
+  else
+  begin
+    Lock;
+    try
+      for I := 0 to FModules.Count - 1 do
+        if SameText(TDbgModule(FModules[I]).Path, ModulePath) then Host := FModules[I];
+      if (Host = nil) and FTarget.IsRemote then
+        for I := 0 to FModules.Count - 1 do
+          if SameText(ExtractFileName(TDbgModule(FModules[I]).Path), ExtractFileName(ModulePath)) then
+            Named := FModules[I];
+    finally
+      Unlock;
+    end;
+    { another machine's module has its path there: the one of that name, when it is the build of ModulePath (its image
+      read outside the lock) }
+    if (Named <> nil) and ImageMatches(Named.Base, ModulePath) then Host := Named;
+    OldFile := ModulePath;
+  end;
+  if FState <> dsPaused then Report.Refused.Add('the program does not stand')
+  else if FPtrSize <> 4 then Report.Refused.Add('the code of a 64-bit program cannot be changed while it runs')
+  else if Host = nil then
+    Report.Refused.Add(Format('%s is not loaded by the program', [ExtractFileName(OldFile)]))
+  else
+  begin
+    Table := FPatches.ForModule(Cardinal(Host.Base), True);
+    N := Length(Table.Copies);
+    P := TEnginePatchProcess.Create(Self, Cardinal(Host.Base));
+    try
+      Result := ApplyPatch(Table, P, OldFile, NewExe, NewMap, Report);
+    finally
+      P.Free;
+    end;
+    { the new copies: their names, lines and frames from their shadow build (overlays of the module), the breakpoints
+      of the routines changed in their newest code }
+    if Length(Table.Copies) > N then
+    begin
+      for I := N to High(Table.Copies) do
+        with Table.Copies[I] do
+          AddOverlay(Host, Addr, Addr + Size, TDbgAddr(Addr) - NewStart, TPatchImage(Table.Images[Build]).TD);
+      ForgetFrames;
+      Lock;
+      try
+        ResolveAllBPs;
+      finally
+        Unlock;
+      end;
+      QueueBPsChanged;
+    end;
+  end;
+end;
 procedure TDebugger.TakeHeapSnapshot;
 var
   Snap: TDbgHeapSnapshot;
@@ -2285,7 +2655,7 @@ end;
 function TDebugger.LineAddrs(const FileName: string; Line: Integer; out Addrs: TDbgAddrArray): Boolean;
 var
   Pass, I, S, K, N: Integer;
-  Mods: TList;
+  Mods, Over: TList;
   M: TDbgModule;
   A: TCardinalArray;
   Name, CompName: string;
@@ -2295,10 +2665,13 @@ begin
   Name := ExtractFileName(FileName);
   CompName := ExtractFileName(CompilerPath(FileName));
   Mods := TList.Create;
+  Over := TList.Create;
   try
     Lock;
     try
       Mods.Assign(FModules);
+      { Edit and Continue's copies, by the file's name: a shadow build may have compiled a copy of an unsaved file }
+      for I := 0 to OverlayCount - 1 do Over.Add(Overlay(I));
     finally
       Unlock;
     end;
@@ -2321,7 +2694,31 @@ begin
       Result := N > 0;
       if Result then Break;
     end;
+    for I := 0 to Over.Count - 1 do
+    begin
+      M := TDbgModule(Over[I]);
+      for S := 0 to M.Info.SrcCount - 1 do
+        if MatchSource(M, S, FileName, Name, CompName, False) and M.Info.LineToAddrs(S, Line, A) then
+          for K := 0 to High(A) do
+            if (M.Base + A[K] >= M.ExecLo[0]) and (M.Base + A[K] < M.ExecHi[0]) then
+            begin
+              SetLength(Addrs, N + 1);
+              Addrs[N] := M.Base + A[K];
+              Inc(N);
+            end;
+    end;
+    { not in the code of a routine changed since: no call reaches it }
+    K := 0;
+    for I := 0 to N - 1 do
+      if not FPatches.IsReplaced(Cardinal(Addrs[I])) then
+      begin
+        Addrs[K] := Addrs[I];
+        Inc(K);
+      end;
+    SetLength(Addrs, K);
+    Result := K > 0;
   finally
+    Over.Free;
     Mods.Free;
   end;
 end;
@@ -2501,6 +2898,8 @@ procedure TDebugger.PlaceBP(BP: TDbgBreakpoint; Addr: TDbgAddr);
 var
   Loc: TBPLoc;
 begin
+  { not inside a JMP Edit and Continue wrote over a routine's entry }
+  if FPatches.InJump(Cardinal(Addr)) then Exit;
   Loc := GetLoc(Addr);
   if Loc.UserBPs.IndexOf(BP) < 0 then Loc.UserBPs.Add(BP);
   UpdateLoc(Loc);
@@ -3320,7 +3719,8 @@ begin
   if FStep.InCall then
   begin
     FStep.InCall := False;
-    if not HasLineAbs(EIP) then
+    { a routine Edit and Continue changed: its entry jumps on to its newest code }
+    if not HasLineAbs(EIP) or FPatches.IsJump(Cardinal(EIP)) then
     begin
       // the called routine has no line numbers: follow jump thunks, otherwise run to the return
       if (FStep.ThunkHops < 4) and IsThunkInstr(EIP) then
@@ -3775,6 +4175,8 @@ begin
     FCurThread := nil;
     ForgetFrames;
     FStep.Active := False;
+    FPatches.Clear;
+    FExeBase := 0;
     FTarget.ReleaseProcess;
   finally
     Unlock;
@@ -4537,6 +4939,7 @@ begin
           M := AddModule(DE.CreateProcessInfo.lpBaseOfImage, Path, FExeInfo, False)
         else
           M := AddModule(DE.CreateProcessInfo.lpBaseOfImage, Path, nil, False);
+        FExeBase := DE.CreateProcessInfo.lpBaseOfImage;
         PrepareModule(M);
         Lock;
         try
@@ -4651,6 +5054,15 @@ begin
           QueueLog(lkModule, Format('Module Unload: %s. Process %s (%d)', [M.Name, ExeBaseName, FProcessId]));
           if M.Info <> nil then QueueBPsChanged;
           RemoveModule(P);
+          if FPtrSize = 4 then
+          begin
+            Lock;
+            try
+              FPatches.DropModule(Cardinal(P));
+            finally
+              Unlock;
+            end;
+          end;
         end;
       end;
     OUTPUT_DEBUG_STRING_EVENT:
@@ -5780,7 +6192,7 @@ begin
   except
     on E: Exception do
     begin
-      Error := E.Message;
+      Error := EvalFault(E);
       Result := False;
     end;
   end;
@@ -5855,7 +6267,7 @@ begin
   except
     on E: Exception do
     begin
-      Error := E.Message;
+      Error := EvalFault(E);
       Result := False;
     end;
   end;
@@ -5884,7 +6296,7 @@ begin
   except
     on E: Exception do
     begin
-      Error := E.Message;
+      Error := EvalFault(E);
       Result := False;
     end;
   end;
@@ -5912,7 +6324,7 @@ begin
   except
     on E: Exception do
     begin
-      Error := E.Message;
+      Error := EvalFault(E);
       Result := False;
     end;
   end;

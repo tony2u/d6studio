@@ -339,7 +339,7 @@ type
   end;
 implementation
 
-uses SysUtils, Forms, UxTheme, Utf8Mode;
+uses SysUtils, Forms, UxTheme, W11Compat;
 
 const
   EM_SETCUEBANNER = $1501;
@@ -534,7 +534,7 @@ begin
       W := W11Wide(FPlaceholderText)
     else
       W := '';
-    SendMessageW(FEdit.Handle, EM_SETCUEBANNER, 1, Longint(PWideChar(W)));
+    SendMessageW(FEdit.Handle, EM_SETCUEBANNER, 1, LPARAM(PWideChar(W)));
   end;
   Invalidate;
 end;
@@ -975,7 +975,7 @@ end;
 
 procedure TW11NumberBox.EditKeyPress(var Key: Char);
 begin
-  if not (Key in [#8, '0'..'9', '-', '+', 'e', 'E', DecimalSeparator]) and (Key >= ' ') then
+  if not (CharInSet(Key, [#8, '0'..'9', '-', '+', 'e', 'E']) or (Key = DecimalSeparator)) and (Key >= ' ') then
     Key := #0;
 end;
 

@@ -94,6 +94,21 @@ type
     Left, Top, Right, Bottom: Single;
   end;
 
+  { D2D1_POINT_2F and D2D1_SIZE_U, which the methods take by value: a record of 8 bytes, which Win32 passes on the stack
+    and Win64 in one register, as C does - not two numbers, which Win64 would pass in two }
+  TD2D1Point2F = packed record
+    X, Y: Single;
+  end;
+
+  TD2D1SizeU = packed record
+    Width, Height: Cardinal;
+  end;
+
+  { D2D1_BEZIER_SEGMENT: a cubic Bezier curve's two control points and its end }
+  TD2D1BezierSegment = packed record
+    Point1, Point2, Point3: TD2D1Point2F;
+  end;
+
   TD2D1Matrix3x2F = packed record
     M11, M12, M21, M22, M31, M32: Single;
   end;
@@ -212,7 +227,7 @@ type
     ['{2CD9069E-12E2-11DC-9FED-001143A055F9}']
     procedure SetFillMode(FillMode: Cardinal); stdcall;
     procedure _SetSegmentFlags; stdcall;
-    procedure BeginFigure(X, Y: Single; FigureBegin: Cardinal); stdcall;
+    procedure BeginFigure(StartPoint: TD2D1Point2F; FigureBegin: Cardinal); stdcall;
     procedure _AddLines; stdcall;
     procedure _AddBeziers; stdcall;
     procedure EndFigure(FigureEnd: Cardinal); stdcall;
@@ -221,8 +236,8 @@ type
 
   ID2D1GeometrySink = interface(ID2D1SimplifiedGeometrySink)
     ['{2CD9069F-12E2-11DC-9FED-001143A055F9}']
-    procedure AddLine(X, Y: Single); stdcall;
-    procedure _AddBezier; stdcall;
+    procedure AddLine(Point: TD2D1Point2F); stdcall;
+    procedure AddBezier(const Bezier: TD2D1BezierSegment); stdcall;
     procedure _AddQuadraticBezier; stdcall;
     procedure _AddQuadraticBeziers; stdcall;
     procedure AddArc(const Arc: TD2D1ArcSegment); stdcall;
@@ -294,8 +309,7 @@ type
 
   ID2D1RenderTarget = interface(ID2D1Resource)
     ['{2CD90694-12E2-11DC-9FED-001143A055F9}']
-    { D2D1_SIZE_U by value: its two UINT32 }
-    function CreateBitmap(Width, Height: Cardinal; SrcData: Pointer; Pitch: Cardinal;
+    function CreateBitmap(Size: TD2D1SizeU; SrcData: Pointer; Pitch: Cardinal;
       const Properties: TD2D1BitmapProperties; out Bitmap: ID2D1Bitmap): HResult; stdcall;
     procedure _CreateBitmapFromWicBitmap; stdcall;
     procedure _CreateSharedBitmap; stdcall;
@@ -310,7 +324,7 @@ type
     { Size: a PD2D1SizeF, nil for a layer that grows with what it holds }
     function CreateLayer(Size: Pointer; out Layer: ID2D1Layer): HResult; stdcall;
     procedure _CreateMesh; stdcall;
-    procedure DrawLine(X0, Y0, X1, Y1: Single; const Brush: ID2D1Brush; StrokeWidth: Single;
+    procedure DrawLine(Point0, Point1: TD2D1Point2F; const Brush: ID2D1Brush; StrokeWidth: Single;
       const StrokeStyle: ID2D1StrokeStyle); stdcall;
     procedure _DrawRectangle; stdcall;
     procedure FillRectangle(const Rect: TD2D1RectF; const Brush: ID2D1Brush); stdcall;
@@ -326,7 +340,7 @@ type
     procedure _FillOpacityMask; stdcall;
     procedure _DrawBitmap; stdcall;
     procedure _DrawText; stdcall;
-    procedure DrawTextLayout(X, Y: Single; const Layout: IDWriteTextLayout; const Brush: ID2D1Brush;
+    procedure DrawTextLayout(Origin: TD2D1Point2F; const Layout: IDWriteTextLayout; const Brush: ID2D1Brush;
       Options: Cardinal); stdcall;
     procedure _DrawGlyphRun; stdcall;
     procedure SetTransform(const Transform: TD2D1Matrix3x2F); stdcall;
@@ -562,9 +576,10 @@ function DWriteFactory: IDWriteFactory;
 function DWriteColorFonts: Boolean;
 
 { The x87 control word with every floating-point exception masked, and the
-  previous one: Direct2D and DirectWrite compute with NaN and infinities that
-  Delphi's default control word would raise as exceptions. Every call into
-  them lies between FpuMask and FpuRestore. }
+  previous one (64-bit code: SSE's MXCSR, which it computes with): Direct2D and
+  DirectWrite compute with NaN and infinities that Delphi's default control word
+  would raise as exceptions. Every call into them lies between FpuMask and
+  FpuRestore. }
 function FpuMask: Word;
 procedure FpuRestore(Saved: Word);
 
@@ -580,6 +595,29 @@ var
   WriteFactory: IDWriteFactory;
   ColorFonts: Boolean;
 
+function D2DPoint(X, Y: Single): TD2D1Point2F;
+begin
+  Result.X := X;
+  Result.Y := Y;
+end;
+
+function D2DSize(Width, Height: Cardinal): TD2D1SizeU;
+begin
+  Result.Width := Width;
+  Result.Height := Height;
+end;
+
+{$IFDEF CPUX64}
+const
+  MxcsrMasks = $1F80;     { the six exceptions' masks }
+  MxcsrFlags = $003F;     { the exceptions flagged }
+
+function FpuMask: Word;
+begin
+  Result := Word(GetMXCSR);
+  SetMXCSR((Result or MxcsrMasks) and not MxcsrFlags);
+end;
+{$ELSE}
 function FpuMask: Word;
 var
   CW, Masked: Word;
@@ -594,15 +632,20 @@ begin
   end;
   Result := CW;
 end;
+{$ENDIF}
 
 procedure FpuRestore(Saved: Word);
 begin
   { the exceptions flagged while they were masked would be raised by the next
     floating-point instruction once they are not }
+{$IFDEF CPUX64}
+  SetMXCSR(Saved and not MxcsrFlags);
+{$ELSE}
   asm
     FNCLEX
     FLDCW Saved
   end;
+{$ENDIF}
 end;
 
 function D2DReady: Boolean;
@@ -773,6 +816,7 @@ var
   Cur, P: TW11PointF;
   HasCur, InFigure: Boolean;
   Arc: TD2D1ArcSegment;
+  Bezier: TD2D1BezierSegment;
 begin
   Result := nil;
   if (Path = nil) or (Path.Count = 0) or (Factory = nil) then Exit;
@@ -798,12 +842,12 @@ begin
           if not InFigure then
           begin
             if HasCur then
-              Sink.BeginFigure(Cur.X, Cur.Y, D2D1_FIGURE_BEGIN_FILLED)
+              Sink.BeginFigure(D2DPoint(Cur.X, Cur.Y), D2D1_FIGURE_BEGIN_FILLED)
             else
-              Sink.BeginFigure(C.X, C.Y, D2D1_FIGURE_BEGIN_FILLED);
+              Sink.BeginFigure(D2DPoint(C.X, C.Y), D2D1_FIGURE_BEGIN_FILLED);
             InFigure := True;
           end;
-          Sink.AddLine(C.X, C.Y);
+          Sink.AddLine(D2DPoint(C.X, C.Y));
           Cur.X := C.X;
           Cur.Y := C.Y;
           HasCur := True;
@@ -812,16 +856,16 @@ begin
         begin
           P := W11EllipsePoint(C.X, C.Y, C.RX, C.RY, C.StartAngle);
           if InFigure then
-            Sink.AddLine(P.X, P.Y)
+            Sink.AddLine(D2DPoint(P.X, P.Y))
           else
           begin
             if HasCur then
             begin
-              Sink.BeginFigure(Cur.X, Cur.Y, D2D1_FIGURE_BEGIN_FILLED);
-              Sink.AddLine(P.X, P.Y);
+              Sink.BeginFigure(D2DPoint(Cur.X, Cur.Y), D2D1_FIGURE_BEGIN_FILLED);
+              Sink.AddLine(D2DPoint(P.X, P.Y));
             end
             else
-              Sink.BeginFigure(P.X, P.Y, D2D1_FIGURE_BEGIN_FILLED);
+              Sink.BeginFigure(D2DPoint(P.X, P.Y), D2D1_FIGURE_BEGIN_FILLED);
             InFigure := True;
           end;
           { pieces of 90 degrees at most: an arc segment between two points is ambiguous at 180 }
@@ -843,6 +887,24 @@ begin
             Sink.AddArc(Arc);
           end;
           Cur := P;
+          HasCur := True;
+        end;
+      poBezier:
+        begin
+          if not InFigure then
+          begin
+            if HasCur then
+              Sink.BeginFigure(D2DPoint(Cur.X, Cur.Y), D2D1_FIGURE_BEGIN_FILLED)
+            else
+              Sink.BeginFigure(D2DPoint(C.X1, C.Y1), D2D1_FIGURE_BEGIN_FILLED);
+            InFigure := True;
+          end;
+          Bezier.Point1 := D2DPoint(C.X1, C.Y1);
+          Bezier.Point2 := D2DPoint(C.X2, C.Y2);
+          Bezier.Point3 := D2DPoint(C.X, C.Y);
+          Sink.AddBezier(Bezier);
+          Cur.X := C.X;
+          Cur.Y := C.Y;
           HasCur := True;
         end;
       poClose:
@@ -1252,7 +1314,7 @@ begin
     Props.PixelFormat.AlphaMode := D2D1_ALPHA_MODE_IGNORE;
     Props.DpiX := 96;
     Props.DpiY := 96;
-    if Failed(Target.CreateBitmap(W, H, @Pixels[0], W * 4, Props, Bmp)) then Exit;
+    if Failed(Target.CreateBitmap(D2DSize(W, H), @Pixels[0], W * 4, Props, Bmp)) then Exit;
     BrushProps.ExtendModeX := D2D1_EXTEND_MODE_CLAMP;
     BrushProps.ExtendModeY := D2D1_EXTEND_MODE_CLAMP;
     BrushProps.InterpolationMode := D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
@@ -1349,7 +1411,7 @@ begin
     Options := D2D1_DRAW_TEXT_OPTIONS_CLIP;
     if DWriteColorFonts then
       Options := Options or D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
-    Target.DrawTextLayout(R.Left, R.Top, L, Brush, Options);
+    Target.DrawTextLayout(D2DPoint(R.Left, R.Top), L, Brush, Options);
   finally
     FpuRestore(CW);
   end;

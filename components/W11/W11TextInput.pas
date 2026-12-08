@@ -172,7 +172,7 @@ type
 
 implementation
 
-uses Forms;
+uses Forms, W11Compat;
 
 type
   { The inner edit of a text area: several lines. }
@@ -205,7 +205,7 @@ begin
   Result := S;
   if (Length(Result) >= 2) and (Copy(Result, Length(Result) - 1, 2) = #13#10) then
     SetLength(Result, Length(Result) - 2)
-  else if (Result <> '') and (Result[Length(Result)] in [#10, #13]) then
+  else if (Result <> '') and CharInSet(Result[Length(Result)], [#10, #13]) then
     SetLength(Result, Length(Result) - 1);
 end;
 
@@ -247,7 +247,7 @@ begin
         P := TW11Painter.Create(R.Right, R.Bottom);
         try
           P.Clear(ColorToArgb(Color));
-          SendMessage(Handle, EM_GETRECT, 0, Longint(@R));
+          SendMessage(Handle, EM_GETRECT, 0, LPARAM(@R));
           Area.PaintPlaceholder(P, R, W11Wide(Area.PlaceholderText));
           P.Draw(DC, 0, 0);
         finally

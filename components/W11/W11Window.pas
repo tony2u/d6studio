@@ -61,6 +61,7 @@ type
     FBackdrop: TW11Backdrop;
     FBackdropActive: Boolean;
     FExtendTitleBar: Boolean;
+    FTitleExtended: Boolean;
     FTitleBarHeight: Integer;
     FCorners: TW11Corners;
     FCaptionColor: TColor;
@@ -84,6 +85,7 @@ type
     procedure FormAfter(var Msg: TMessage; var Handled: Boolean);
     procedure Hook;
     procedure UpdateSpacer;
+    procedure UpdateTitleExtended;
     procedure Unhook;
     procedure CMW11ThemeChanged(var Msg: TMessage); message CM_W11THEMECHANGED;
   protected
@@ -139,7 +141,9 @@ type
 
   { The title bar of a form whose TW11Window extends into it: the form's icon
     and caption (or Caption, Subtitle), clear of the caption buttons. It holds
-    controls (a search box ...); where it shows nothing it moves the window. }
+    controls (a search box ...); where it shows nothing it moves the window.
+    Where Windows cannot extend the frame (no DWM composition) the window keeps
+    Windows' title bar: this bar then shows only its controls, on the theme's ground. }
   TW11TitleBar = class(TW11CustomPanel)
   private
     FSubtitle: string;
@@ -171,7 +175,7 @@ type
 
 implementation
 
-uses SysUtils, DwmApi, UxTheme, ShellScaling;
+uses SysUtils, DwmApi, UxTheme, ShellScaling, W11Compat;
 
 type
   { The band at the top of a maximized form whose client area reaches into the title bar: the
@@ -231,6 +235,17 @@ begin
   W11ListenWindow(FForm, FormBefore);
   W11ListenWindow(FForm, FormAfter, True);
   FHooked := True;
+  UpdateTitleExtended;
+end;
+
+{ The client area reaches into the title bar where ExtendTitleBar asks and Windows can extend the frame - DWM
+  composes the window, always from Windows 8 on; not on Windows XP, nor on Vista and 7 without Aero. There the
+  window keeps Windows' own title bar with its caption buttons, which DWM would draw in the extended frame. }
+procedure TW11Window.UpdateTitleExtended;
+var
+  On: BOOL;
+begin
+  FTitleExtended := FExtendTitleBar and Succeeded(DwmIsCompositionEnabled(On)) and On;
 end;
 
 procedure TW11Window.Unhook;
@@ -261,7 +276,7 @@ var
   H: Integer;
 begin
   if not Active or not FForm.HandleAllocated then Exit;
-  Zoomed := FExtendTitleBar and IsZoomed(FForm.Handle);
+  Zoomed := FTitleExtended and IsZoomed(FForm.Handle);
   if Zoomed and (FSpacer = nil) then
   begin
     FSpacer := TW11FrameSpacer.Create(Self);
@@ -347,7 +362,7 @@ begin
     M.cyTopHeight := -1;
     M.cyBottomHeight := -1;
   end
-  else if FExtendTitleBar then
+  else if FTitleExtended then
     M.cyTopHeight := CaptionBandHeight;
   DwmExtendFrameIntoClientArea(FForm.Handle, M);
 end;
@@ -374,13 +389,14 @@ var
 
 begin
   H := FForm.Handle;
+  UpdateTitleExtended;
   SetWindowDarkMode(H, W11ThemeManager.IsDark);
   SetWindowCornerPreference(H, CornerPref[FCorners]);
   V := BackdropType[FBackdrop];
   { Windows before 11 22H2 refuses the attribute: no backdrop then }
   FBackdropActive := Succeeded(DwmSetWindowAttribute(H, DWMWA_SYSTEMBACKDROP_TYPE, @V, SizeOf(V))) and
     (FBackdrop <> wbNone);
-  if (FCaptionColor = clDefault) and FExtendTitleBar and (FAccentTitleBar = atIgnore) then
+  if (FCaptionColor = clDefault) and FTitleExtended and (FAccentTitleBar = atIgnore) then
   begin
     { the caption strip DWM keeps behind the client area for the caption buttons: no colour of its
       own (the accent, with "Show accent colour on title bars"), so that the bar shows the backdrop;
@@ -414,7 +430,7 @@ var
   CR: TRect;
   Cmd: Integer;
 begin
-  if FExtendTitleBar and FForm.HandleAllocated and
+  if FTitleExtended and FForm.HandleAllocated and
     DwmDefWindowProc(FForm.Handle, Msg.Msg, Msg.WParam, Msg.LParam, R) then
   begin
     { the caption buttons, which DWM draws in the extended frame }
@@ -423,7 +439,7 @@ begin
     Exit;
   end;
   { a caption button that CaptionButtonAt found (DWM did not): the click runs its command on release }
-  if FExtendTitleBar and ((Msg.Msg = WM_NCLBUTTONDOWN) or (Msg.Msg = WM_NCLBUTTONDBLCLK) or
+  if FTitleExtended and ((Msg.Msg = WM_NCLBUTTONDOWN) or (Msg.Msg = WM_NCLBUTTONDBLCLK) or
     (Msg.Msg = WM_NCLBUTTONUP)) and ((Msg.WParam = HTMINBUTTON) or (Msg.WParam = HTMAXBUTTON) or
     (Msg.WParam = HTCLOSE)) then
   begin
@@ -446,7 +462,8 @@ begin
       begin
         Msg.Result := 0;
         if FBackdropActive then Msg.Result := Msg.Result or W11BackdropClient;
-        if FExtendTitleBar then Msg.Result := Msg.Result or W11BackdropTitleBar;
+        if FTitleExtended then Msg.Result := Msg.Result or W11BackdropTitleBar;
+        if FExtendTitleBar and not FTitleExtended then Msg.Result := Msg.Result or W11BackdropTitleNative;
         if AccentTitle then Msg.Result := Msg.Result or W11BackdropAccentTitle;
         Handled := True;
       end;
@@ -466,7 +483,7 @@ begin
       end;
     WM_NCCALCSIZE:
       { the client area will keep the window's top edge (FormAfter): no caption }
-      if FExtendTitleBar and (Msg.WParam <> 0) then
+      if FTitleExtended and (Msg.WParam <> 0) then
         FNCTop := PNCCalcSizeParams(Msg.LParam).rgrc[0].Top;
   end;
 end;
@@ -477,7 +494,7 @@ var
 begin
   case Msg.Msg of
     WM_NCCALCSIZE:
-      if FExtendTitleBar and (Msg.WParam <> 0) then
+      if FTitleExtended and (Msg.WParam <> 0) then
       begin
         { the client area keeps the window's top edge, maximized too: DWM then finds its caption
           buttons there (hover, press, click); the spacer keeps the controls below the band of the
@@ -488,9 +505,9 @@ begin
     WM_SIZE:
       UpdateSpacer;
     WM_NCHITTEST:
-      if FExtendTitleBar and (CaptionButtonAt(Point(TWMNCHitTest(Msg).XPos, TWMNCHitTest(Msg).YPos)) <> 0) then
+      if FTitleExtended and (CaptionButtonAt(Point(TWMNCHitTest(Msg).XPos, TWMNCHitTest(Msg).YPos)) <> 0) then
         Msg.Result := CaptionButtonAt(Point(TWMNCHitTest(Msg).XPos, TWMNCHitTest(Msg).YPos))
-      else if FExtendTitleBar and (Msg.Result = HTCLIENT) then
+      else if FTitleExtended and (Msg.Result = HTCLIENT) then
       begin
         P := FForm.ScreenToClient(Point(TWMNCHitTest(Msg).XPos, TWMNCHitTest(Msg).YPos));
         if not IsZoomed(FForm.Handle) and (P.Y < FrameThickness) then
@@ -505,7 +522,20 @@ begin
         ExtendFrame;
         RedrawWindow(FForm.Handle, nil, 0, RDW_INVALIDATE or RDW_ALLCHILDREN);
       end;
+    { RAD Studio's form answers it with its GlassFrame's margins - none -, which would take the extended
+      frame away }
+    WM_DWMNCRENDERINGCHANGED:
+      ExtendFrame;
+    { Aero turned on or off (Vista, 7): the title bar extended or Windows' own, the frame extended again
+      (RAD Studio's form takes it away here too) }
+    WM_DWMCOMPOSITIONCHANGED:
+      ApplyWindowAttributes;
+    { a new DPI, the form scaled for it: the modernized VCL's message after it, RAD Studio's form's own }
+{$IFDEF UNICODE}
+    WM_DPICHANGED:
+{$ELSE}
     CM_DPICHANGED:
+{$ENDIF}
       ExtendFrame;
   end;
 end;
@@ -545,6 +575,7 @@ end;
 procedure TW11Window.SetExtendTitleBar(Value: Boolean);
 begin
   FExtendTitleBar := Value;
+  UpdateTitleExtended;
   if Active and FForm.HandleAllocated then ApplyWindowAttributes;
 end;
 
@@ -586,7 +617,7 @@ end;
 
 function TW11Window.AccentTitle: Boolean;
 begin
-  Result := FExtendTitleBar and (FAccentTitleBar = atFollow) and W11SystemAccentTitleBars;
+  Result := FTitleExtended and (FAccentTitleBar = atFollow) and W11SystemAccentTitleBars;
 end;
 
 { ---- TW11TitleBar ---- }
@@ -699,6 +730,8 @@ var
   Color, SubColor: TW11Color;
   S: WideString;
 begin
+  { Windows' own title bar shows the icon and the title: the window cannot reach into it }
+  if TitleBarFlags(Self) and W11BackdropTitleNative <> 0 then Exit;
   Form := GetParentForm(Self);
   X := Scale(16);
   if FShowIcon then

@@ -54,6 +54,8 @@ type
       cut to InlineValueLength characters }
     InlineValues: Boolean;
     InlineValueLength: Integer;
+    { Edit and Continue: Run and the steps apply the code changed while the program stands first }
+    ApplyOnRun: Boolean;
     { Visualizers: the ones the views show values with }
     Visualizers: array[TDbgVisualizer] of Boolean;
     { Event Log }
@@ -229,6 +231,7 @@ begin
   O.InspSortByName := False;
   O.InlineValues := True;
   O.InlineValueLength := 40;
+  O.ApplyOnRun := True;
   for V := Low(V) to High(V) do O.Visualizers[V] := True;
   O.LogClearOnRun := False;
   O.LogUnlimited := False;
@@ -280,6 +283,7 @@ begin
     OptBool('Inspector Sort By Name', O.InspSortByName),
     OptBool('Show Values Inline', O.InlineValues),
     OptInt('Inline Value Length', O.InlineValueLength),
+    OptBool('Apply Code Changes On Run', O.ApplyOnRun),
     OptBool('Clear Log On Run', O.LogClearOnRun),
     OptBool('Unlimited Log', O.LogUnlimited),
     OptBool('Log Process Info', O.LogProcessInfo),

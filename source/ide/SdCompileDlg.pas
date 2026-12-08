@@ -16,7 +16,7 @@ unit SdCompileDlg;
       Compiling:  Unit1.pas                     ->  Done:  Compiled.  /  There are errors.
       [ Current line:          123 ] [ Total lines:        4567 ]
       [ Hints:     0 ] [ Warnings:     0 ] [ Errors:          0 ]
-                                                [  Cancel  ]  ->  [  Close  ]
+                                                [  Cancel  ]  ->  [   OK   ]
 
   The compiler runs inside the modal loop of the dialog. A compile is the whole IDE's, so the
   dialog is centred on the main window (Position = poMainFormCenter) also when it was started
@@ -78,7 +78,7 @@ type
   public
     { Runs the compiler behind the dialog. AutoClose: the dialog closes by itself after a
       successful compile (Run; any compile with Environment Options | Preferences | Auto close
-      on successful compile); otherwise it waits for Close. Returns the compiler's result. }
+      on successful compile); otherwise it waits for OK. Returns the compiler's result. }
     { Suffix: shown after the project's file, which is shortened to leave room for it (the compile's platform
       and configuration) }
     class function Execute(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix, Dcc32,
@@ -170,7 +170,7 @@ begin
   ShowProgress;
   lblAction.Caption := 'Done:';
   if FSuccess then lblFile.Caption := 'Compiled.' else lblFile.Caption := 'There are errors.';
-  btnAction.Caption := 'Close';
+  btnAction.Caption := 'OK';
   if FAutoClose and FSuccess then ModalResult := mrOk;
 end;
 

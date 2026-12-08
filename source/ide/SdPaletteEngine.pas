@@ -93,6 +93,8 @@ type
     procedure GetItems(const Category: string; Into: TList);
 
     function IsFavourite(Item: TPaletteItem): Boolean;
+    { one of the favourites is offered: the Favourites have components }
+    function FavouriteOffered: Boolean;
     procedure ToggleFavourite(Item: TPaletteItem);
     { a face's Add to Form and Add to / Remove from Favourites for Item (nil: none chosen): named for it, Add enabled
       while it can be added (CanAdd), Favourite while there is one }
@@ -323,27 +325,9 @@ begin
 end;
 
 function TSdPaletteEngine.GetCategories(Into: TStrings; const Shown: string): Boolean;
-var
-  I: Integer;
-  L: TList;
 begin
   GetPages(Into);
-  Result := SameText(Shown, FavouritesName);
-  if not Result and (FFavourites.Count > 0) then
-  begin
-    L := TList.Create;
-    try
-      GetItems('', L);
-      for I := 0 to L.Count - 1 do
-        if IsFavourite(TPaletteItem(L[I])) then
-        begin
-          Result := True;
-          Break;
-        end;
-    finally
-      L.Free;
-    end;
-  end;
+  Result := SameText(Shown, FavouritesName) or FavouriteOffered;
   if Result and (Into.IndexOf(FavouritesName) < 0) then Into.Insert(0, FavouritesName);
 end;
 
@@ -390,6 +374,21 @@ end;
 function TSdPaletteEngine.IsFavourite(Item: TPaletteItem): Boolean;
 begin
   Result := (Item <> nil) and (FFavourites.IndexOf(ItemTitle(Item)) >= 0);
+end;
+
+function TSdPaletteEngine.FavouriteOffered: Boolean;
+var
+  L: TList;
+begin
+  Result := False;
+  if FFavourites.Count = 0 then Exit;
+  L := TList.Create;
+  try
+    GetItems(FavouritesName, L);
+    Result := L.Count > 0;
+  finally
+    L.Free;
+  end;
 end;
 
 procedure TSdPaletteEngine.ToggleFavourite(Item: TPaletteItem);

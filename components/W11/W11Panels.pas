@@ -377,7 +377,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 type
   TControlAccess = class(TControl);

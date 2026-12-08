@@ -30,6 +30,17 @@ uses
   Windows, Messages, Classes, Controls, SdUI;
 
 type
+  { an item that places what it holds itself (the palette bar: its box in the row of its buttons, its tabs above
+    them): the bar makes the boxes it holds BoxRowHeight high, not its own height, and then lets it place them
+    (PlaceChildren) instead of putting them in the middle of its height. It lies across the bar's whole width and from
+    its top - the bar leaves no margin left and right of it nor above it, it keeps PageBarMargin there itself (its tabs
+    go on to the page's frame and up to the line above) }
+  ISdPageBarLayout = interface
+    ['{81ABBA91-5D1C-43C5-97B4-404942DD0EDF}']
+    function BoxRowHeight: Integer;
+    procedure PlaceChildren;
+  end;
+
   TSdPageBar = class(TSdControl)
   private
     FItems: TList;                // what it shows, left to right
@@ -37,6 +48,7 @@ type
     FSeps: array of Integer;      // the left edges of the separators between them
     FSepHeight: Integer;          // ... their height: the tallest tool bar's buttons
     FInner: Integer;              // the client area's height (the margins and the line are not)
+    FSides: Integer;              // the margin left, right and above it: none for an ISdPageBarLayout item
     function Lent(C: TControl): Boolean;
     procedure ReleaseLent;
     procedure WMDestroy(var Message: TWMDestroy); message WM_DESTROY;
@@ -58,7 +70,13 @@ type
     procedure Arrange(const Items: array of TControl; Stretch: TControl);
     { test mode: shown|class@left,top widthxheight;... (client coordinates) }
     function TestText: string;
+    { its ground, and the ground Arrange gives what it holds: UIBarColor, else the page's own }
+    property Color;
   end;
+
+const
+  { the space the bar leaves round what it holds; an ISdPageBarLayout item keeps it left, right and above itself }
+  PageBarMargin = 2;
 
 { the width a bar takes on a page's bar: a tool bar's buttons, another control's own width }
 function PageBarItemWidth(C: TControl): Integer;
@@ -70,7 +88,7 @@ uses
 
 const
   SepWidth = 8;                   // a tool bar separator's (TToolButton, tbsSeparator)
-  Margin = 2;                     // around what the bar holds (UIPageBar's)
+  Margin = PageBarMargin;         // around what the bar holds (UIPageBar's)
 
 type
   TControlAccess = class(TControl);
@@ -145,15 +163,16 @@ begin
   ShowHint := True;
   { as high as an edit (the boxes it may hold), the margins and the line around it }
   FInner := UIEditHeight;
+  FSides := Margin;
   UIBottomBorder(Self, 0, Margin);
-  Height := FInner + 2 * Margin + 1;
+  Height := FInner + FSides + Margin + 1;
 end;
 
 { the client area's width - also before the window is made, when ClientWidth does not know the
   margins yet }
 function TSdPageBar.InnerWidth: Integer;
 begin
-  if HandleAllocated then Result := ClientWidth else Result := Width - 2 * Margin;
+  if HandleAllocated then Result := ClientWidth else Result := Width - 2 * FSides;
 end;
 
 destructor TSdPageBar.Destroy;
@@ -224,19 +243,29 @@ end;
 
 procedure TSdPageBar.Arrange(const Items: array of TControl; Stretch: TControl);
 var
-  I, Need: Integer;
+  I, Need, Sides: Integer;
   C: TControl;
   Wanted: TList;
+  Own: ISdPageBarLayout;
 begin
   Wanted := TList.Create;
   try
     Need := UIEditHeight;
+    Sides := Margin;
     for I := Low(Items) to High(Items) do
       if (Items[I] <> nil) and (Wanted.IndexOf(Items[I]) < 0) then
       begin
         Wanted.Add(Items[I]);
         if Items[I].Constraints.MinHeight > Need then Need := Items[I].Constraints.MinHeight;
+        if Supports(Items[I], ISdPageBarLayout) then Sides := 0;
       end;
+    { no margin left and right of an item that keeps it itself, nor above it; only when it differs: the frame is made
+      again }
+    if Sides <> FSides then
+    begin
+      FSides := Sides;
+      UIBottomBorder(Self, 0, Margin, FSides, FSides);
+    end;
     { a bar of icons takes the row's height: one pixel more where that leaves an odd spare round its icons, which
       would put them off the buttons' centre (UIEvenToolButtons) }
     for I := 0 to Wanted.Count - 1 do
@@ -246,11 +275,8 @@ begin
         Odd(Need - TToolBar(C).Images.Height) then Inc(Need);
     end;
     { only when it differs: a new height aligns the page again }
-    if Need <> FInner then
-    begin
-      FInner := Need;
-      Height := FInner + 2 * Margin + 1;
-    end;
+    FInner := Need;
+    if Height <> FInner + FSides + Margin + 1 then Height := FInner + FSides + Margin + 1;
     { what it shows no more: hidden }
     for I := 0 to ControlCount - 1 do
     begin
@@ -270,7 +296,8 @@ begin
         and that goes up through the page, the centre and the dock to the form - at every caret move,
         as the page bar is arranged again then }
       if C.Align <> alNone then C.Align := alNone;
-      if TControlAccess(C).Color <> UIBarColor then TControlAccess(C).Color := UIBarColor;
+      { on the bar's own ground (UIBarColor, the palette bar's clMenu) }
+      if TControlAccess(C).Color <> Color then TControlAccess(C).Color := Color;
       if C is TToolBar then
       begin
         { its buttons as high as the bar's client area - the edits' height, the boxes it may hold -:
@@ -286,8 +313,16 @@ begin
         { a strip (a form, a panel) as high as the bar's client area, what it holds in its middle - its boxes
           as high as it }
         C.Height := FInner;
-        FitBoxes(C, FInner);
-        if C is TWinControl then UICentreChildren(TWinControl(C), FInner);
+        if Supports(C, ISdPageBarLayout, Own) then
+        begin
+          FitBoxes(C, Own.BoxRowHeight);
+          Own.PlaceChildren;
+        end
+        else
+        begin
+          FitBoxes(C, FInner);
+          if C is TWinControl then UICentreChildren(TWinControl(C), FInner);
+        end;
       end;
       FItems.Add(C);
     end;

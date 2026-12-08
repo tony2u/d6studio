@@ -1723,9 +1723,13 @@ begin
   FModified := State;
 end;
 
+{ also the project's options changed in the IDE and not saved (TSdProject.OptionsModified) }
 function TSdOtaProjectOptions.GetModifiedState: Boolean;
+var
+  P: TSdProject;
 begin
-  Result := FModified;
+  P := Project;
+  Result := FModified or ((P <> nil) and P.OptionsModified);
 end;
 
 { ---------------------------------------------------------------- TSdOtaModuleManager }

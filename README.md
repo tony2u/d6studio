@@ -62,13 +62,16 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
     the Project Manager; pre-build and post-build commands with macros.
   - **Win64**: 64-bit programs built with RAD Studio's 64-bit compiler, then run, debugged, profiled and
     tested from the IDE as 32-bit ones are, with 64-bit checks in the editor; `d6build` builds them too.
+    Within the limits [source/README.md](source/README.md#win64-programs) lists: Delphi 6's packages
+    and components that come only as Delphi 6 DCUs do not carry over.
   - **Data Explorer**: your database connections and those of your forms - ADO, dbExpress, InterBase
     Express and the BDE - with their tables, fields and procedures; SQL files run on them, their rows in a Query
     Results view; a table, field or procedure dragged onto a form brings its components along.
   - **Exception reports**: the unhandled exceptions of the programs it builds reported with every
     thread's stack down to the routine and source line, the modules and the system, linked in at the
     compile without touching the sources.
-  - **Debugger**: remote debugging of programs on other computers down to Windows XP; the values of
+  - **Debugger**: Edit and Continue - code changed while the program stands applied to it, which goes
+    on with the new code and its state; remote debugging of programs on other computers down to Windows XP; the values of
     a stop at the lines' ends; visualizers for dates, colours, string lists, Variants, sets, lists
     and collections, streams and files, components and controls, event handlers, exceptions,
     interfaces, fonts and pictures, threads, window handles and messages, tree and list items,
@@ -105,10 +108,12 @@ checks its SHA-256 and starts it. Uninstalling D6 Studio gives Delphi 6 its own 
   load, and programs start on Windows XP unless they opt into the newer features.
 - **Windows 11 components**: VCL controls for programs with the look of a native Windows 11
   application - buttons, text fields, pickers, lists, trees, grids, a navigation pane, menus, command
-  bars, dialogs, cards, charts and more, drawn as WinUI 3 draws them, crisp at every scale - with the
-  window's Mica backdrop and title bar and light and dark themes that follow Windows. Setup installs
-  them into the patched Delphi 6 - the packages on four palette pages, the units on the library path,
-  the gallery in its `Demos` -; their sources are in `components\W11\`.
+  bars, dialogs, Windows' own notifications, cards, charts and more, drawn as WinUI 3 draws them, crisp at every scale - with the
+  window's Mica backdrop and title bar and light and dark themes that follow Windows; they run on
+  Windows XP and later, the backdrop on Windows 11. Setup installs them into the patched Delphi 6 - the
+  packages on four palette pages, the units on the library path, the gallery in its `Demos` -, and for
+  Win64 programs their run-time package and units built with RAD Studio's dcc64; their sources are in
+  `components\W11\`.
 
 Setup's Components page lists the two experts and the Windows 11 components, each on by default.
 
@@ -271,7 +276,7 @@ name. Text entered through an IME (Chinese, Japanese, Korean) arrives as typed, 
 
 | Document | For |
 |---|---|
-| [source/README.md](source/README.md) | Installing D6 Studio, what Setup changes, the modernized RTL/VCL in your programs, the IDE |
+| [source/README.md](source/README.md) | Installing D6 Studio, what Setup changes, the modernized RTL/VCL in your programs, Win64 programs, the IDE |
 | [source/FEATURES.md](source/FEATURES.md) | What D6 Studio's IDE has that Delphi 6's IDE does not, area by area |
 | [source/D6BUILD.md](source/D6BUILD.md) | d6build, the command-line build for build servers: its options, tests and reports, with pipeline examples |
 | [RELEASE-NOTES.md](RELEASE-NOTES.md) | The release notes: what changed in each version - the IDE, its experts, the modernized RTL/VCL and Setup |

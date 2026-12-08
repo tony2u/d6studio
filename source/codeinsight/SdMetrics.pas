@@ -217,7 +217,7 @@ function MetricsHtml(Root: TMetricNode; const Settings: TMetricSettings; Ids: TM
 implementation
 
 uses
-  SdHash;
+  SdHash, SdDiag;
 
 { ---------------------------------------------------------------------------- }
 { TMetricNode }
@@ -1353,6 +1353,7 @@ begin
     except
       on E: Exception do
       begin
+        ReportCaughtError('Metrics: ' + ExtractFileName(FileName) + ' analysed', E);
         Inc(Errors);
         LastError := FileName + ': ' + E.ClassName + ': ' + E.Message;
         if P.UnitNode <> nil then P.UnitNode.Hint := 'could not be analysed: ' + E.Message;

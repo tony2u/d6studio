@@ -1,13 +1,16 @@
 # Windows 11 Components for Delphi 6
 
-102 components that give a Delphi 6 program the look of a native Windows 11 application: the
+103 components that give a Delphi 6 program the look of a native Windows 11 application: the
 window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent colour,
 and controls drawn as WinUI 3 draws them - buttons, menus, check boxes, toggle switches, text fields,
 pickers, lists, trees, a data grid, a property grid, sliders, ratings, progress, a navigation pane,
 tabs, breadcrumbs, a command bar, dialogs, teaching tips, charts, cards, settings cards, expanders,
-scroll viewers, split views and info bars - and the task bar's progress, buttons and jump list.
+scroll viewers, split views and info bars - the task bar's progress, buttons and jump list, and Windows' own
+notifications.
+They work in Win32 and Win64 programs, on Windows XP and later: Windows 11 shows them complete, earlier
+versions without the backdrop (section 1).
 
-They are ordinary windowed VCL controls (no WinRT, no XAML, nothing to deploy), painted with Direct2D
+They are ordinary windowed VCL controls (no XAML, nothing to deploy), painted with Direct2D
 and DirectWrite - GDI+ where Windows lacks them - in antialiased shapes and grayscale-antialiased
 text, crisp at every scale with per-monitor DPI.
 
@@ -36,10 +39,17 @@ Contents:
 * **Delphi 6 patched with the modernized RTL/VCL** (D6 Studio's Setup, or `patch.ps1` of its patch:
   see `MODERNIZATION.md`). The components use units the patch adds - `DwmApi`, `ShellScaling`,
   `Utf8Mode` - and its per-monitor DPI scaling of the VCL. A stock Delphi 6 cannot compile them.
+* **For Win64 programs: RAD Studio's dcc64** (Delphi XE2 or later, a licensed edition that compiles from the command
+  line), with which D6 Studio builds Win64 programs. The run-time package compiles with it too, against RAD Studio's
+  RTL and VCL and the modernized units it lacks (`DwmApi`, `ShellScaling`, `WindowsEx` ...: the patch's `Source`).
 * **Windows 11** for everything; Windows 10 shows the controls and the themes but no backdrop and
   no rounded window corners (the attributes are simply refused). Direct2D and DirectWrite, which
   draw the controls, are part of Windows 7 and later (Vista with its Platform Update); without them
-  the controls draw with GDI+, part of every Windows since XP (section 7, "Drawing engines").
+  the controls draw with GDI+, part of every Windows since XP (section 7, "Drawing engines"). They run on Windows
+  XP, Vista, 7 and 8 as well, without the backdrop: where Windows has no icon font (before
+  Windows 10) the icons are drawn as shapes of the same design (section 7, "Icons without an icon font"), and where
+  DWM does not compose the window (XP; Vista and 7 without Aero) `ExtendTitleBar` leaves Windows' own title bar in
+  place (section 6). Build such a program for Windows XP (D7 Studio's *Target Windows: XP or later*).
 * A program built with them should carry the modern manifest - `ModernManUtf8` (or `ModernMan`)
   first in its `uses` clause, or D6 Studio's default manifest - for Common Controls 6 (the text
   fields' placeholder), per-monitor DPI awareness, and the layered windows of the VCL's own controls
@@ -51,7 +61,7 @@ The source lies in this folder:
 
 | File | What it is |
 |---|---|
-| `W11Components.dpk` | the run-time package: every unit below except `W11Reg` |
+| `W11Components.dpk` | the run-time package: every unit below except `W11Reg`; for Win32 (Delphi 7) and Win64 (RAD Studio's dcc64) |
 | `dclW11Components.dpk` | the design-time package: `W11Reg` (palette pages, editors); requires `W11Components` |
 | `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, drawn from the icon font |
 | `demo\` | W11Demo, the gallery (section 3) |
@@ -63,6 +73,12 @@ files in Delphi 6's `Components\W11`, which Setup adds to Delphi 6's library pat
 Delphi 6's `Demos\W11Demo`. The four palette pages are there at the next start of D6 Studio or
 Delphi 6, and programs compile against the components with or without run-time packages. Leaving
 them out of a later update, or uninstalling D6 Studio, takes all of it out again.
+
+For Win64 programs Setup installs the run-time package built by RAD Studio's dcc64 as well: `W11Components.bpl`
+and `W11Components.dcp` in Delphi 6's `Projects\Bpl\Win64` - D6 Studio's folder of Win64 packages - and the units
+in `Components\W11\Win64`, which every Win64 build of D6 Studio finds, as it finds the modernized RTL/VCL's units.
+A `.dcu` is bound to the compiler that made it: these suit the RAD Studio version Setup was built with. With another
+version, build the package yourself (below). The design-time package stays Win32 only: the IDE is a 32-bit program.
 
 To build them yourself, open the two `.dpk` files in D6 Studio or Delphi 6 and compile them (**Project |
 Compile**), the run-time package first: the design-time package needs its `W11Components.dcp`. By
@@ -81,6 +97,12 @@ To install what you built (Setup does it for its own build):
 
 A program can also take the units without the packages: add this folder to the project's search
 path, as the demo does.
+
+For Win64, compile `W11Components.dpk` with dcc64: the unit scopes
+`System;System.Win;Winapi;Vcl;Vcl.Imaging`, and the folder of the modernized units RAD Studio lacks (`DwmApi`,
+`ShellScaling`, `ShLwApi`, `Utf8Mode`, `WindowsEx` from the patch's `Source\Rtl\Win`) on its unit path. Compile a
+copy of the sources without the `.cfg` files Delphi 7 writes beside them: dcc64 reads them, and they name Delphi
+7's `Lib`. The demo builds for Win64 the same way.
 
 ## 3. Using the components
 
@@ -127,7 +149,7 @@ height then is the body text's.
 | **TW11TitleBar** | the title bar of a form whose TW11Window extends into it: icon, title, subtitle; holds controls (a search box); where it shows nothing it moves the window | `Caption` (empty: the form's), `Subtitle`, `ShowIcon`, `Padding` |
 | **TW11Theme** | the program's theme mode, accent colour and drawing engine; non-visual | `Mode` (`tmSystem`, `tmLight`, `tmDark`), `AccentColor` (`clDefault`: Windows'), `RenderEngine` (`reAuto`, `reGdiPlus`, `reDirect2D`), `OnChange`, `OnCustomizePalette` |
 | **TW11TaskbarProgress** | the progress and an overlay icon on the program's task bar button (`ITaskbarList3`); non-visual | `State` (`tpsNone`, `tpsIndeterminate`, `tpsNormal`, `tpsError`, `tpsPaused`), `Position`, `Max`, `OverlayIcon` (a glyph), `OverlayDescription` |
-| **TW11TrayIcon** | an icon in the notification area with a hint, a menu and balloons; non-visual | `Visible`, `Icon` (empty: the program's), `Hint`, `PopupMenu` (a `TW11PopupMenu` shows as a Windows 11 menu), `MinimizeToTray`, `ShowBalloon`, `OnClick`, `OnDblClick`, `OnBalloonClick` |
+| **TW11TrayIcon** | an icon in the notification area with a hint, a menu and balloons; non-visual | `Visible`, `Icon` (empty: the program's), `Hint`, `PopupMenu` (a `TW11PopupMenu` shows as a Windows 11 menu), `MinimizeToTray`, `ShowBalloon`, `OnClick`, `OnDblClick`, `OnBalloonClick`, `OnBalloonClosed` |
 | **TW11ThumbnailButtons** | up to seven buttons under the task bar thumbnail (play, pause, next ...): icon-font glyphs in the task bar's colour, tooltips, disabled or hidden ones; non-visual | `Buttons` (`Icon`, `Hint`, `Enabled`, `Visible`, `DismissOnClick`, `Tag`, `OnClick`), `OnButtonClick`; `Apply` |
 | **TW11JumpList** | the program's jump list on the task bar and the Start menu: tasks (command lines of the program, separators), categories of one's own, the Recent / Frequent files Windows keeps; non-visual | `Tasks` (`Title`, `Arguments`, `Description`, `Path`, `IconFile`, `IconIndex`, `Separator`), `Categories` (`Title`, `Items`), `ShowRecent`, `ShowFrequent`, `AppUserModelID`, `AutoApply`; `Apply`, `Clear`, `AddToRecent` |
 
@@ -234,6 +256,7 @@ Item**. An item's `Page` (any control) shows while the item is selected.
 | **TW11PersonPicture** | a round picture, else initials, else a contact glyph | `Picture`, `DisplayName` (its initials), `Initials`, `Badge` |
 | **TW11StatusBar** | panels at the foot of a window, as in Notepad: a line above, caption-size text, dividers; a panel holds text and an icon, a progress bar, or a control placed on the bar | `Panels` (`Style`: `spText`, `spProgress`, `spControl`; `Text`, `Icon`, `Alignment`, `Width`, `AutoSize`, `Spring`, `Control`, `Position`, `Max`, `Indeterminate`, `Hint`), `SimplePanel`, `SimpleText`, `ShowSeparators`, `ShowTopLine`, `OnPanelClick` |
 | **TW11Notification** | notices that slide in at a corner of the form, stack and close themselves (an info bar each); non-visual | `Title`, `Message`, `Severity`, `Icon`, `ActionCaption` + `OnAction`, `Duration` (0: until closed), `Position`, `MaxVisible`, `BarWidth`, `OnClosed`; `Show`, `ShowNotice` |
+| **TW11SystemNotification** | Windows' own notifications (toasts) that pop up at the corner of the screen and stay in Notification Center: texts, pictures, up to five buttons, a text box or a choice, a progress bar updated in place, sounds and scenarios (reminder, alarm, call, urgent); the events come on the main thread while the program runs; before Windows 10 a balloon of the notification area instead; non-visual | `Title`, `Message`, `Detail`, `Attribution`, `LogoFile` (`LogoCircle`), `HeroImageFile`, `ImageFile`, `Arguments`, `Buttons` (`Caption`, `Arguments`, `ImageFile`, `NextToInput`, `Tag`, `OnClick`), `Input` (`tinNone`, `tinText`, `tinChoice`), `InputTitle`, `InputPlaceholder`, `Choices`, `DefaultChoice`, `Progress` (`Visible`, `Title`, `Value` - -1: indeterminate -, `ValueText`, `Status`), `Scenario`, `Sound`, `LongDuration`, `SuppressPopup`, `ExpiresAfter`, `Tag`, `Group`, `AppUserModelID`, `AppName`, `AppIconFile`, `ActivateOnClick`, `FallbackToBalloon`, `TrayIcon`, `OnClick`, `OnButtonClick`, `OnDismissed`, `OnFailed`; `Show`, `Hide`, `Remove`, `ClearAll`, `UpdateProgress`, `Setting`, `UnregisterApp`, `Supported` |
 | **TW11Skeleton** | placeholder shapes with a shimmer that sweeps over them while content loads | `Kind` (`skText`, `skRectangle`, `skCircle`, `skListRows`), `Lines`, `Animate` |
 | **TW11BusyOverlay** | covers a control (or the form's client area) while work runs: what it covers dimmed, a card with a progress ring, a message and an optional Cancel button; the mouse and the keyboard stay off the covered controls; non-visual | `Target`, `Message`, `Progress` (-1: turning, 0 .. 100), `ShowCancel`, `CancelCaption`, `OnCancel` (Esc too); `Show`, `Hide`, `Active` |
 | **TW11EmptyState** | the "nothing here yet" view: a large glyph, a title, a line of text that wraps and an action button, centred | `Icon`, `Title`, `Text`, `ActionCaption` (empty: no button), `OnAction` (a click, Enter, Space) |
@@ -294,7 +317,8 @@ another swaps places with it). A viewbox scales the fonts of controls with `Syst
 `Icon` properties take a glyph of **Segoe Fluent Icons** (Segoe MDL2 Assets before Windows 11).
 The Object Inspector lists the icons of `W11IconNames` by name, each drawn beside its name; any
 other glyph can be typed as its hexadecimal code (`E710`). In code use the constants of
-`W11Visuals` (`icoAdd`, `icoSettings`, `icoHome` ...).
+`W11Visuals` (`icoAdd`, `icoSettings`, `icoHome` ...). Before Windows 10, which has neither font, the
+icons of `W11IconNames` and the others the components and W11Demo use are drawn as shapes (section 7).
 
 | Component | What it does | Main properties and events |
 |---|---|---|
@@ -370,7 +394,10 @@ form simply has the solid background.
 **ExtendTitleBar.** The client area starts at the window's top edge; Windows draws the caption
 buttons over it, and the band at the top - the height of the TW11TitleBar on the form, else
 `TitleBarHeight` - moves and maximizes the window. Controls placed on the title bar (a search box)
-get the mouse as usual.
+get the mouse as usual. Where Windows cannot extend the frame - DWM composes no window on Windows XP, nor on Vista
+and 7 without Aero - it would draw no caption buttons there: the window then keeps Windows' own title bar, and a
+TW11TitleBar shows only the controls it holds, on the theme's ground (`CM_W11QUERYBACKDROP` answers
+`W11BackdropTitleNative`). Aero turned on or off while the program runs switches between the two.
 
 **AccentTitleBar.** Windows' setting *Show accent colour on title bars and window borders* would paint the
 caption strip that DWM keeps behind such a bar (as high as a standard caption) in the accent colour, under
@@ -385,7 +412,9 @@ Units, from the bottom up:
 
 | Unit | What it holds |
 |---|---|
-| `W11Paint` | **TW11Painter** (a 32-bit premultiplied bitmap drawn through an engine: rounded rectangles, ellipses, arcs, lines, polygons, text, glyphs, icons, images, pictures in shapes; pixels written one by one - `BlendPixel`, `DrawPixels` - for gradients and shadows, ring sectors - `FillSector` - for slices and gauges, dashed borders), `W11RoundRectCoverage`, `W11BoxBlur`, ARGB colour helpers, the Windows 11 fonts, text measurement, `Flatten` / `TakeAlpha` (a drawing composed over a colour; the alpha of a GDI drawing from a pass over black and one over white); **TW11PaintEngine** (what an engine does: fill and stroke paths and rectangles, clip to them, draw and measure text), **TW11Path** (lines and elliptic arcs), `W11RenderEngine` / `W11SetRenderEngine` (the engine of the painters made from then on) |
+| `W11Compat` | the names the components use that only one of the two VCLs has: for RAD Studio's (Win64) the modernized VCL's - a control's DPI, values scaled for it, the place of a drop-down list, a monitor's work area, `MainFormOnTaskbar`, `DecimalSeparator` -, for Delphi 7's RAD Studio's `NativeInt`, `NativeUInt` and `CharInSet`; `LocaleFormatSettings` for both. The other differences - a control's DPI change, the form's DPI message, the image list's sizes, the FPU's masks - are under `UNICODE` or `CPUX64` where they are |
+| `W11Paint` | **TW11Painter** (a 32-bit premultiplied bitmap drawn through an engine: rounded rectangles, ellipses, arcs, lines, polygons, text, glyphs, icons, images, pictures in shapes; pixels written one by one - `BlendPixel`, `DrawPixels` - for gradients and shadows, ring sectors - `FillSector` - for slices and gauges, dashed borders), `W11RoundRectCoverage`, `W11BoxBlur`, ARGB colour helpers, the Windows 11 fonts, text measurement, `Flatten` / `TakeAlpha` (a drawing composed over a colour; the alpha of a GDI drawing from a pass over black and one over white); **TW11PaintEngine** (what an engine does: fill and stroke paths and rectangles, clip to them, draw and measure text), **TW11Path** (lines, elliptic arcs and cubic Bezier curves), `W11RenderEngine` / `W11SetRenderEngine` (the engine of the painters made from then on) |
+| `W11IconPaths` | the icons' shapes where Windows has no icon font: `W11IconPathData`, a glyph code's figures, made from Microsoft's Fluent UI System Icons (MIT License; the license is in `W11IconPaths.inc`, which holds them) |
 | `W11Gdip` | **TW11GdipEngine**, the GDI+ engine, and the part of GDI+'s flat API it uses, bound at first use |
 | `W11D2D` | **TW11D2DEngine**, the Direct2D engine (DirectWrite's text), and the part of Direct2D and DirectWrite it uses, bound at first use |
 | `W11Theme` | the palette, the accent ramp, the type ramp, **TW11ThemeManager**, **TW11Theme** |
@@ -415,6 +444,7 @@ Units, from the bottom up:
 | `W11Panels` | TW11SurfacePanel, **TW11LayoutPanel** (a panel that places its children), TW11StackPanel, TW11WrapPanel, TW11DockPanel, TW11UniformGrid, TW11Grid, TW11HeaderedContent, TW11Viewbox |
 | `W11Media` | TW11Image, TW11ShadowPanel |
 | `W11Shell` | TW11TaskbarProgress, TW11ThumbButton(s), TW11ThumbnailButtons, TW11JumpTask(s), TW11JumpCategory(ies), TW11JumpList, TW11TrayIcon, TW11DropArea (files from Explorer through `IDropTarget`), `W11GlyphIcon` |
+| `W11Toasts` | TW11ToastButton(s), TW11ToastProgress, **TW11SystemNotification** (Windows' toasts through WinRT's `ToastNotificationManager`, its interfaces declared in the unit and `combase.dll` bound at first use; the program's AppUserModelID registered under `HKCU\Software\Classes\AppUserModelId`) |
 | `W11TextInput` | TW11TextArea, TW11TextAreaLines, TW11HotkeyBox |
 | `W11DateRange` | TW11RangeCalendarFlyout, TW11DateRangePicker |
 | `W11Paging` | TW11Pager, TW11ChipGroup, TW11Stepper |
@@ -513,7 +543,7 @@ TCustomImageList > TW11GlyphImageList
 TComponent
   TW11Window, TW11Theme, TW11Animation, TW11ContentDialog, TW11TeachingTip, TW11Flyout,
   TW11Notification, TW11TaskbarProgress, TW11TrayIcon, TW11CommandPalette, TW11BusyOverlay,
-  TW11ThumbnailButtons, TW11JumpList, TW11AdaptiveTrigger, TW11BackdropComposer
+  TW11ThumbnailButtons, TW11JumpList, TW11AdaptiveTrigger, TW11BackdropComposer, TW11SystemNotification
 ```
 
 Each class does one thing and the classes under it reuse it: a new kind of check needs only its
@@ -542,6 +572,14 @@ An engine of your own derives from `TW11PaintEngine` (unit `W11Paint`) and overr
 method: the painter gives it rectangles, `TW11Path`s and text in the bitmap's coordinates (it keeps the
 origin, the clips and `Save` / `Restore` itself) and flushes it before anything touches the pixels.
 `TW11GdipEngine` is the smallest complete one to read.
+
+### Icons without an icon font
+
+The icons are glyphs of Segoe Fluent Icons (Windows 11) or Segoe MDL2 Assets (Windows 10). Where Windows has
+neither (`W11IconFontInstalled` False: Windows before 10), `TW11Painter.Glyph` fills the glyph's shape from
+`W11IconPaths` instead, at the font glyph's size and place: Microsoft's Fluent UI System Icons, the design Windows
+11's own icons follow, one for each code of `W11IconNames`, the pager's and the notification's, and the codes W11Demo
+uses. Both engines fill them. A code not in the table draws nothing there.
 
 ## 8. Writing controls of your own
 
@@ -715,6 +753,7 @@ Visual effects; `Loop` still runs).
 | a form owned by another that takes the keyboard (a flyout with edits, a small dialog) | `TW11OwnedForm` (`CreateOwned(OwnerForm)`) | the usual form methods; rounded corners and a shadow come with it |
 | a designed control shown in a flyout or dialog for a while | `TW11ContentLoan` | - (`Lend` to the window's surface, `GiveBack` when it closes; freeing the loan gives it back too) |
 | a tray icon with another menu or icon | `TW11TrayIcon` | `DoContextMenu`, `IconHandle`, `DoClick` |
+| system notifications of another layout (a header, a second group of texts), other reactions, or another way on older Windows | `TW11SystemNotification` | `BuildXml` (the toast schema's XML; keep the ids it documents for the buttons, the input and the progress bar), `DoClick`, `DoButtonClick`, `DoDismissed`, `DoFailed`, `ActivateProgram`, `ShowFallback`, `RegisterApp` |
 | a gauge of another look (a half circle, a battery) | `TW11RadialGauge` | `GaugeRect`, `PaintTrack`, `PaintNeedle`, `PaintValue`, `ValueAt`; `StartAngle` / `SweepAngle` for the arc |
 | a pie of another kind (a ring per series, labels on the slices) | `TW11CustomChart` | `PaintPie`, `SliceColor`, `SliceCaption`, `SliceAt` |
 | a text field whose inner edit is another window (several lines, every key) | `TW11CustomEditHost` | `InnerEditClass` (a `TW11InnerEdit` descendant with its `CreateParams` / `WndProc`) |
@@ -851,5 +890,13 @@ Rules the components keep, and yours should too:
 * The VCL's own controls on a backdrop: what stays as GDI draws it is in section 6 (a track bar's
   ticks, Windows' light look); a control that paints into its own window only (an ActiveX control)
   is best left out of the composition (`TW11BackdropComposer.Composes`).
+* Before Windows 10 a glyph code that is not in `W11IconPaths` (section 7) draws nothing: the icons of
+  `W11IconNames` and the components' own are there, any other code is not.
+* In Win64 programs a `TW11GlyphImageList` holds one size, drawn for its form's DPI when it is built: RAD Studio's
+  image list has no images for other scales, so on a monitor of another scale its images keep their size in pixels.
+* A system notification's events reach the program while it runs: a toast left in Notification Center by a program that
+  has ended does nothing when it is clicked (Windows would need a COM server of the program's to start it). Windows
+  shows the toasts of a program that is not packaged under its AppUserModelID, which the component registers in the
+  user's registry at its first `Show` (`UnregisterApp` takes it away, an uninstaller should too).
 * `TW11PopupMenu` shows items' glyphs (`OnGetIcon`) or images (`Images`); an item's own `Bitmap`
   is not drawn.

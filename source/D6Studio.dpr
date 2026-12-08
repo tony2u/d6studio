@@ -96,6 +96,7 @@ uses
   SdDbgRemote in 'debugger\SdDbgRemote.pas',
   SdRemoteDeploy in 'ide\SdRemoteDeploy.pas',
   SdDbgEngine in 'debugger\SdDbgEngine.pas',
+  SdDbgPatch in 'debugger\SdDbgPatch.pas',
   SdDbgEval in 'debugger\SdDbgEval.pas',
   SdDbgModules in 'debugger\SdDbgModules.pas',
   SdProfile in 'debugger\SdProfile.pas',
@@ -286,6 +287,7 @@ uses
   SdFormTools in 'ide\SdFormTools.pas',
   SdStructTools in 'ide\SdStructTools.pas',
   SdRunTools in 'ide\SdRunTools.pas',
+  SdEncTools in 'ide\SdEncTools.pas',
   SdNewTestDlg in 'ide\SdNewTestDlg.pas' {NewTestDlg},
   SdLeaksView in 'ide\SdLeaksView.pas' {LeaksView},
   SdHeapView in 'ide\SdHeapView.pas' {HeapView},
@@ -393,6 +395,21 @@ begin
       'D6 Studio', MB_OK or MB_ICONERROR);
 end;
 
+function HideTopWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+begin
+  if IsWindowVisible(Wnd) then
+    ShowWindow(Wnd, SW_HIDE);
+  Result := True;
+end;
+
+{ The close is agreed and the files are saved: the IDE's windows - the main window, floating views, design windows -
+  go at once, before the experts and their packages are unloaded, so that nothing paints while they end. Windows'
+  own calls, not the VCL's Hide: the forms keep their Visible, which an expert may save as it ends. }
+procedure HideIdeWindows;
+begin
+  EnumThreadWindows(GetCurrentThreadId, @HideTopWindow, 0);
+end;
+
 procedure StartupError(E: Exception);
 begin
   TSplashForm.Finish;
@@ -455,7 +472,7 @@ begin
     { the start-up screen, as Delphi 7's, while the packages load and the main window is made }
     TSplashForm.Start;
     DesignHost.LoadInstalledPackages;
-    TSplashForm.Status('Creating the main window...');
+    TSplashForm.Status('Creating the main window');
     Application.CreateForm(TAppBuilder, MainForm);
     { Delphi's edit window as experts find it past the Open Tools API, before the first expert is
       loaded (SdOtaEditWindow): the editor's menus move to it }
@@ -464,7 +481,7 @@ begin
     { the experts' DLLs once the main window is Application.MainForm, then the IDE experts among
       the packages: they put their menus into the main window as they register (the Open Tools
       API) }
-    TSplashForm.Status('Loading experts...');
+    TSplashForm.Status('Loading experts');
     { what experts put on the start-up screen, laid out after each (SdSplash) }
     OtaExpertLoaded := SplashExpertsAdded;
     OtaLoadExperts;

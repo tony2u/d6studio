@@ -108,7 +108,7 @@ type
 
 implementation
 
-uses SysUtils;
+uses SysUtils, W11Compat;
 
 { ---- helpers that work on a painter's pixels ---- }
 
