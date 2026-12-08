@@ -241,6 +241,7 @@ var
   E: TEditorElement;
   K, Fore, Back, V, Name: string;
   Lines: TStringList;
+  Same: Boolean;
 begin
   if not DelphiKeyExists('Editor\Highlight') then
   begin
@@ -278,6 +279,18 @@ begin
     Say(Format('Delphi 6''s colours are D6 Studio''s theme %s', [Name]))
   else
   begin
+    { Delphi 6's colours are the editor's own defaults - nothing was set there: no theme of them
+      (a theme with no colours would leave the editor without syntax colours) }
+    DefaultColors(B);
+    Same := True;
+    for E := Low(E) to High(E) do
+      if (C[E].Fore <> B[E].Fore) or (C[E].Back <> B[E].Back) or (C[E].Bold <> B[E].Bold) or
+        (C[E].Italic <> B[E].Italic) or (C[E].Underline <> B[E].Underline) then Same := False;
+    if Same then
+    begin
+      Say('Delphi 6 has no colours of its own to import');
+      Exit;
+    end;
     Name := Delphi7ThemeName;
     Lines := TStringList.Create;
     try
