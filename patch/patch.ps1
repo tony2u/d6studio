@@ -348,7 +348,7 @@ try {
     if (-not $path) { $problems.Add("$name.bpl: Delphi 6's is not in $systemX86"); continue }
     $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
     $version = '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart
-    { a package with no version information at all: Update 2's vcl60 and the others carry none }
+    # a package with no version information at all: Update 2's vcl60 and the others carry none
     if (($v.CompanyName -eq '') -and ($version -eq '0.0.0.0')) { continue }
     if ($v.CompanyName -ne 'Borland Software Corporation') { $problems.Add("${path}: version $version, not Borland's") }
     elseif ($version -notin $update2[$name]) { $problems.Add("${path}: version $version, Update 2's is " + ($update2[$name] -join ' or ')) }
