@@ -18142,6 +18142,26 @@ end;
 
 { ---------------------------------------------------------------- action handlers: file }
 
+{ a file's name without its folder and extension: byte by byte, as UTF-8 and the system code page keep
+  '\' (0x5C) only as a separator - ExtractFileName walks a CJK string by ByteType and splits it wrong }
+function PathNameNoExt(const Path: string): string;
+var
+  I: Integer;
+begin
+  Result := Path;
+  for I := Length(Result) downto 1 do
+    if Result[I] = '\' then
+    begin
+      Result := Copy(Result, I + 1, MaxInt);
+      Break;
+    end;
+  for I := Length(Result) downto 1 do
+    if Result[I] = '.' then
+    begin
+      Result := Copy(Result, 1, I - 1);
+      Break;
+    end;
+end;
 { The file of a new project, asked as Delphi does (Save Project As): the name must be an
   identifier, then the group before is closed - not when the project joins it (Add New Project:
   FNewProjectMode), nor when a new package opens beside it (File | New | Package). }
@@ -18154,7 +18174,7 @@ begin
     FileName := 'Project1.dpr';
   if not AskSaveName('New ' + Kind + ' - Save Project As', ProjectFilter(Ext = 'dpk'), Ext, FileName) then
     Exit;
-  ProjName := ChangeFileExt(ExtractFileName(FileName), '');
+  ProjName := PathNameNoExt(FileName);
   if IsUnicodePath(FileName) then
     MessageBox(Handle, 'The folder of a project must have a name Delphi 7 can use (the characters of ' +
       'the system code page, or a drive with short names).', AppTitle, MB_OK or MB_ICONERROR)
@@ -18209,7 +18229,7 @@ var
   E: TSdEncoding;
 begin
   Dir := ExtractFilePath(FileName);
-  ProjName := ChangeFileExt(ExtractFileName(FileName), '');
+  ProjName := PathNameNoExt(FileName);
   { never over a unit the folder has already (Unit1.pas of another project) }
   UnitName := UniqueUnitName('Unit', Dir);
   FormName := 'Form1';
@@ -22570,3 +22590,4 @@ begin
 end;
 
 end.
+
