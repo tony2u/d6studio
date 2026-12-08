@@ -257,6 +257,23 @@ carries `System.HeapSnapshotProc`, which the memory manager - and `FastMM4` in F
 its allocated blocks for the debugger. The optional experts remain in the shared sources but are not
 installed by this setup.
 
+### What 1.9 adds
+
+D6 Studio now carries **d7studio 1.9.0.0**'s IDE changes as well, with 1.8.1.0, 1.8.1.1 and 1.8.1.2:
+**Edit and Continue** (*Run | Apply Code Changes* changes the routines whose code changed while the
+program stands, *Run | Restart Routine* begins the current routine again, and *Project | Options |
+Linker | Reserve room for Edit and Continue* keeps the room they are written into); the **Windows 11
+components** at 1.9 (Windows' own notifications, the icons' shapes before Windows 10, the Win64
+run-time package); the palette bar's **categories as tabs**; the title bar's *Save Current Desktop*
+button; **project options rewritten like the project's files** (*Save* / *Save All*, the `.res`
+rebuilt, asked about on close - a compile uses the unsaved values); *Default Project Options*'
+Application page; **file associations** that keep the icon Explorer showed for a type; an unloaded
+expert's hooks taken off the IDE's windows; `ShowMessage` and `MessageDlg` **centered on the active
+form** (the RTL/VCL patch).
+
+The IDE, `d6build`, the experts and the Windows 11 components were rebuilt; the modernized RTL/VCL
+carries the new `Dialogs.pas` (the load gate reports no regressions).
+
 ### What 1.8.0 adds
 
 **Win64 programs, end to end.** With *Project | Options | Application | Target platform* on Win64, D6 Studio
