@@ -11,6 +11,19 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.0.1] - 2026-12-08
+
+### Fixed
+
+- **A newer release is offered at every start until it is installed**: the automatic update check
+  recorded its once-a-day check even when it found one, so a start later the same day did not ask
+  again. The check is left undone while there is something newer to install.
+- **The Samples page's components have their palette icons again**: a design-time package
+  registers a component whose image is in the run-time package it requires (`TCCalendar` and the
+  gauges in `bcbsmp60.bpl`, FastNet's in `nmfast60.bpl`, the ActiveX host's in
+  `bcb2kaxserver60.bpl`). The palette looked for the image in the design package's module alone;
+  it looks in the class's module too.
+
 ## [1.9.0.0] - 2026-12-08
 
 ### Added

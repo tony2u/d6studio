@@ -120,23 +120,28 @@ begin
     if C.Manual then CheckFailed(C.Error);
     Exit;
   end;
-  if not C.Manual then UpdateCheckDone;
   if C.HasRelease and IsNewerRelease(C.Release) then
   begin
     FRelease := C.Release;
-    { Help | Check for Updates answers at once; the automatic check waits until Idle finds D6 Studio active and free }
+    { Help | Check for Updates answers at once; the automatic check waits until Idle finds D6 Studio active and free.
+      The check is not marked done: a release still to install is looked for again at the next start, so its
+      dialog comes back until the release is installed }
     if C.Manual then PostMessage(FMain.Handle, WM_SDSHOWUPDATE, 0, 0)
     else FFound := True;
   end
-  else if C.Manual then
+  else
   begin
-    { nothing newer: the running version is the latest release's, or a build newer than it }
-    if not C.HasRelease then Msg := 'No release of D6 Studio with a setup was found.'
-    else if CompareVersions(CurrentVersion, C.Release.Version) > 0 then
-      Msg := Format('This D6 Studio (%s) is newer than the latest release (%s).', [CurrentVersion, C.Release.Version])
-    else
-      Msg := Format('You have the latest version of D6 Studio (%s).', [CurrentVersion]);
-    MessageBox(FMain.Handle, PChar(Msg), AppTitle, MB_OK or MB_ICONINFORMATION);
+    if not C.Manual then UpdateCheckDone;
+    if C.Manual then
+    begin
+      { nothing newer: the running version is the latest release's, or a build newer than it }
+      if not C.HasRelease then Msg := 'No release of D6 Studio with a setup was found.'
+      else if CompareVersions(CurrentVersion, C.Release.Version) > 0 then
+        Msg := Format('This D6 Studio (%s) is newer than the latest release (%s).', [CurrentVersion, C.Release.Version])
+      else
+        Msg := Format('You have the latest version of D6 Studio (%s).', [CurrentVersion]);
+      MessageBox(FMain.Handle, PChar(Msg), AppTitle, MB_OK or MB_ICONINFORMATION);
+    end;
   end;
 end;
 

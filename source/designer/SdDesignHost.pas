@@ -2165,13 +2165,22 @@ var
     Result := H <> 0;
   end;
 
-  function TryName(const AName: string): Boolean;
+  function TryName(AOwner: TClass; const AName: string): Boolean;
   var
     J: Integer;
+    M: HMODULE;
   begin
     ResName := UpperCase(AName);
     Item := FindItem(AName);
-    if (Item = nil) or not TryModule(Item.Module) then
+    Result := (Item <> nil) and TryModule(Item.Module);
+    if not Result and (AOwner <> nil) then
+    begin
+      { a design package's components often live in the run-time package it requires, and
+        their images are there: the samples' in bcbsmp60.bpl, FastNet's in nmfast60.bpl }
+      M := HMODULE(FindClassHInstance(AOwner));
+      if (M <> 0) and ((Item = nil) or (M <> Item.Module)) then Result := TryModule(M);
+    end;
+    if not Result then
       for J := 0 to FPackages.Count - 1 do
         if TryModule(TPackageEntry(FPackages[J]).Module) then Break;
     Result := H <> 0;
@@ -2191,9 +2200,9 @@ begin
     while (H = 0) and (C <> nil) and (C <> TComponent) do
     begin
       CName := C.ClassName;
-      if not TryName(CName) and (Length(CName) > Length(CustomPrefix))
+      if not TryName(C, CName) and (Length(CName) > Length(CustomPrefix))
         and SameText(Copy(CName, 1, Length(CustomPrefix)), CustomPrefix) then
-        TryName('T' + Copy(CName, Length(CustomPrefix) + 1, MaxInt));
+        TryName(C, 'T' + Copy(CName, Length(CustomPrefix) + 1, MaxInt));
       C := C.ClassParent;
     end;
     if H <> 0 then
