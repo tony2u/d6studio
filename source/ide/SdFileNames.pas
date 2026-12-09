@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,7 @@ unit SdFileNames;
 
 { D6 Studio - file names outside the system code page.
 
-  Delphi 7's RTL and VCL take file names in the process's code page - D6 Studio's is UTF-8 (UTF-8
+  Delphi 6's RTL and VCL take file names in the process's code page - D6 Studio's is UTF-8 (UTF-8
   mode, its manifest): every name is usable as it is. Outside UTF-8 mode, a file whose name has
   characters the code page lacks (Greek on a Western system, Chinese, ...) gets a "usable" name:
 
@@ -119,7 +120,7 @@ procedure WriteFileU(const Path, Data: string);
   GetLastError }
 function RenameFileU(const Path, NewPath: string): Boolean;
 function DeleteFileU(const Path: string): Boolean;
-{ the file as it is becomes <name>.~<ext>: Delphi 7's backup of a file before it is saved }
+{ the file as it is becomes <name>.~<ext>: Delphi 6's backup of a file before it is saved }
 procedure BackupFileU(const Path: string);
 { the folder Path and those above it made where they are missing; False when one cannot be made }
 function ForceDirectoriesU(const Path: string): Boolean;
@@ -144,7 +145,7 @@ function TempFolder: string;
 procedure RemoveTree(const Dir: string);
 { a file can be made in the folder Dir: a probe file made and deleted again. False also when Dir is
   not there. Under Program Files without administrator rights it is False: D6 Studio's manifest
-  asks for no file virtualization, which redirects Delphi 7's own writes there }
+  asks for no file virtualization, which redirects Delphi 6's own writes there }
 function DirWritable(const Dir: string): Boolean;
 { an Explorer window on the folder of FileName with the file selected (a folder: the folder itself) }
 procedure ShowInExplorer(const FileName: string);

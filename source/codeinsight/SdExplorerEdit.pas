@@ -4,16 +4,17 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdExplorerEdit;
 
-{ D6 Studio - what the Code Explorer's New and Rename write into a unit's text (as Delphi 7
+{ D6 Studio - what the Code Explorer's New and Rename write into a unit's text (as Delphi 6
   writes them: a new field, method, property or uses entry; a renamed field, method, property
   or class). Each
   function takes the parser's picture of the text (TUnitInfo, its Source the text) and gives the
-  text changed, or the reason why it cannot. Where Delphi 7 writes something that does not compile
+  text changed, or the reason why it cannot. Where Delphi 6 writes something that does not compile
   or moves the user's text (a property's write that repeats its read, a new section in the middle of
   another, a member put between a line's ";" and its comment), the text is written as Delphi means
   it. New text takes the line ends of the unit. }

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -137,8 +138,11 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
-  { a creator's text: none - the IDE's default text for the creator's type }
-  TAiProjectCreator = class(TInterfacedObject, IOTACreator, IOTAProjectCreator, IOTAProjectCreator50)
+  { a creator's text: none - the IDE's default text for the creator's type. RAD Studio: Delphi's personality, the VCL for
+    an application, Win32 and Win64 - without them a new project got RAD Studio's defaults (the manifest, version
+    information, unit scope names) for Win64 alone, and its Win32 program no manifest }
+  TAiProjectCreator = class(TInterfacedObject, IOTACreator, IOTAProjectCreator, IOTAProjectCreator50
+    {$IFDEF UNICODE}, IOTAProjectCreator80, IOTAProjectCreator160{$ENDIF})
   private
     FKind: string;
     FFileName: string;
@@ -159,6 +163,13 @@ type
     procedure NewProjectResource(const Project: IOTAProject);
     function NewProjectSource(const ProjectName: string): IOTAFile;
     procedure NewDefaultProjectModule(const Project: IOTAProject);
+    {$IFDEF UNICODE}
+    function GetProjectPersonality: string;
+    function GetFrameworkType: string;
+    function GetPlatforms: TArray<string>;
+    function GetPreferredPlatform: string;
+    procedure SetInitialOptions(const NewProject: IOTAProject);
+    {$ENDIF}
   end;
 
   TAiModuleCreator = class(TInterfacedObject, IOTACreator, IOTAModuleCreator)
@@ -296,7 +307,7 @@ end;
 { the source editor of a project's file; nil when the IDE gives none }
 function ProjectSourceEditor(P: IOTAProject): IOTASourceEditor;
 begin
-  Result := SourceEditorOf(P, P.FileName);
+  Result := SourceEditorOf(P, KitProjectFile(P));
 end;
 
 { ---------------------------------------------------------------- creators }
@@ -322,6 +333,33 @@ procedure TAiProjectCreator.NewDefaultModule; begin end;
 function TAiProjectCreator.NewOptionSource(const ProjectName: string): IOTAFile; begin Result := nil; end;
 procedure TAiProjectCreator.NewProjectResource(const Project: IOTAProject); begin end;
 function TAiProjectCreator.NewProjectSource(const ProjectName: string): IOTAFile; begin Result := nil; end;
+{$IFDEF UNICODE}
+function TAiProjectCreator.GetProjectPersonality: string; begin Result := sDelphiPersonality; end;
+
+function TAiProjectCreator.GetFrameworkType: string;
+begin
+  if FKind = sApplication then Result := sFrameworkTypeVCL else Result := sFrameworkTypeNone;
+end;
+
+function TAiProjectCreator.GetPlatforms: TArray<string>;
+begin
+  SetLength(Result, 2);
+  Result[0] := 'Win32';
+  Result[1] := 'Win64';
+end;
+
+{ the IDE's own platform: the 64-bit IDE's new project is a Win64 one }
+function TAiProjectCreator.GetPreferredPlatform: string;
+begin
+  {$IFDEF WIN64}
+  Result := 'Win64';
+  {$ELSE}
+  Result := 'Win32';
+  {$ENDIF}
+end;
+
+procedure TAiProjectCreator.SetInitialOptions(const NewProject: IOTAProject); begin end;
+{$ENDIF}
 
 { the main form, a module of the project }
 procedure TAiProjectCreator.NewDefaultProjectModule(const Project: IOTAProject);
@@ -330,6 +368,39 @@ begin
     ModuleServices.CreateModule(TAiModuleCreator.Create(FFormUnit, '', 'Form', Project, True));
 end;
 
+{$IFDEF UNICODE}
+{ a form of an open module is called Name }
+function FormNameUsed(const Name: string): Boolean;
+var
+  S: IOTAModuleServices;
+  I: Integer;
+  FE: IOTAFormEditor;
+  N: INTAComponent;
+begin
+  Result := True;
+  S := ModuleServices;
+  for I := 0 to S.ModuleCount - 1 do
+  begin
+    FE := FormEditorOf(S.Modules[I]);
+    if (FE <> nil) and Supports(FE.GetRootComponent, INTAComponent, N) and (N.GetComponent <> nil) and
+      SameText(N.GetComponent.Name, Name) then Exit;
+  end;
+  Result := False;
+end;
+
+{ the first of Ancestor1, Ancestor2 ... that no open form is called }
+function FreeFormName(const Ancestor: string): string;
+var
+  K: Integer;
+begin
+  K := 1;
+  repeat
+    Result := Ancestor + IntToStr(K);
+    Inc(K);
+  until not FormNameUsed(Result);
+end;
+{$ENDIF}
+
 constructor TAiModuleCreator.Create(const AFileName, AFormName, AAncestor: string; const AOwner: IOTAModule;
   AMainForm: Boolean);
 begin
@@ -337,6 +408,11 @@ begin
   FFileName := AFileName;
   FFormName := AFormName;
   FAncestor := AAncestor;
+  {$IFDEF UNICODE}
+  { RAD Studio names a form, data module or frame without a name after its ancestor's class (TForm = class(TForm)):
+    it gets the next free name, as Delphi 6 gives it }
+  if (FFormName = '') and (FAncestor <> '') then FFormName := FreeFormName(FAncestor);
+  {$ENDIF}
   FOwner := AOwner;
   FMainForm := AMainForm;
 end;
@@ -358,9 +434,41 @@ function TAiModuleCreator.GetMainForm: Boolean; begin Result := FMainForm; end;
 function TAiModuleCreator.GetShowForm: Boolean; begin Result := FAncestor <> ''; end;
 function TAiModuleCreator.GetShowSource: Boolean; begin Result := True; end;
 function TAiModuleCreator.NewFormFile(const FormIdent, AncestorIdent: string): IOTAFile; begin Result := nil; end;
+{$IFDEF UNICODE}
+{ RAD Studio's text of a new unit: a unit alone, or the class of a form, data module or frame (AncestorIdent: Form,
+  DataModule, Frame) - its File | New's }
+function RadModuleSource(const ModuleIdent, FormIdent, AncestorIdent: string): string;
+const
+  NL = #13#10;
+var
+  UsesList: string;
+begin
+  if AncestorIdent = '' then
+  begin
+    Result := 'unit ' + ModuleIdent + ';' + NL + NL + 'interface' + NL + NL + 'implementation' + NL + NL + 'end.' + NL;
+    Exit;
+  end;
+  if SameText(AncestorIdent, 'DataModule') then UsesList := 'System.SysUtils, System.Classes'
+  else UsesList := 'Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,' +
+    NL + '  Vcl.Controls, Vcl.Forms, Vcl.Dialogs';
+  Result := 'unit ' + ModuleIdent + ';' + NL + NL + 'interface' + NL + NL + 'uses' + NL + '  ' + UsesList + ';' + NL + NL +
+    'type' + NL + '  T' + FormIdent + ' = class(T' + AncestorIdent + ')' + NL + '  private' + NL +
+    '    { Private declarations }' + NL + '  public' + NL + '    { Public declarations }' + NL + '  end;' + NL + NL;
+  { a frame has no variable of its own }
+  if not SameText(AncestorIdent, 'Frame') then
+    Result := Result + 'var' + NL + '  ' + FormIdent + ': T' + FormIdent + ';' + NL + NL;
+  Result := Result + 'implementation' + NL + NL + '{$R *.dfm}' + NL + NL + 'end.' + NL;
+end;
+{$ENDIF}
+
+{ the IDE's own text (nil) in Delphi 6; RAD Studio writes none for a creator that gives none - it refuses a unit and
+  declares no class of a form -, so it gets its File | New's }
 function TAiModuleCreator.NewImplSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
 begin
   Result := nil;
+  {$IFDEF UNICODE}
+  Result := KitSourceFile(RadModuleSource(ModuleIdent, FormIdent, AncestorIdent));
+  {$ENDIF}
 end;
 function TAiModuleCreator.NewIntfSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
 begin
@@ -411,7 +519,7 @@ begin
     Exit;
   end;
   M := FindModuleOf(F);
-  if Supports(M, IOTAProject, P) then
+  if KitAsProject(M, P) then
   begin
     G := ProjectGroup;
     if (G <> nil) and (ActiveProject <> P) then G.ActiveProject := P;
@@ -431,8 +539,8 @@ begin
   NewGroup := not Input.Bool('add_to_group', False) or SameText(ExtractFileExt(F), '.bpg');
   (BorlandIDEServices as IOTAActionServices).OpenProject(F, NewGroup);
   P := ActiveProject;
-  if (P <> nil) and (SameText(P.FileName, F) or SameText(ExtractFileExt(F), '.bpg')) then
-    Res.Ok(Format('Opened %s. The active project is %s (%d files).', [IdeToUtf8(F), IdeToUtf8(P.FileName),
+  if (P <> nil) and (SameText(KitProjectFile(P), F) or SameText(ExtractFileExt(F), '.bpg')) then
+    Res.Ok(Format('Opened %s. The active project is %s (%d files).', [IdeToUtf8(F), IdeToUtf8(KitProjectFile(P)),
       P.GetModuleCount + 1]), 'opened')
   else
     Res.Fail(IdeToUtf8(F) + ' was not opened: the developer may have cancelled closing the project open before.');
@@ -477,7 +585,7 @@ begin
   Change.IsAction := True;
   if (ProjectGroup <> nil) and (ProjectGroup.FileName <> '') then
     Change.Title := 'Close the project group ' + ExtractFileName(ProjectGroup.FileName)
-  else Change.Title := 'Close ' + ExtractFileName(ActiveProject.FileName);
+  else Change.Title := 'Close ' + ExtractFileName(KitProjectFile(ActiveProject));
   Changed := TStringList.Create;
   try
     ModifiedFiles(Changed);
@@ -495,8 +603,22 @@ var
   I: Integer;
   M: IOTAModule;
   Discard: Boolean;
+  {$IFDEF UNICODE}
+  G: IOTAProjectGroup;
+  {$ENDIF}
 begin
   Discard := Input.Bool('discard_changes', False);
+  {$IFDEF UNICODE}
+  { RAD Studio asks to save a group it made for a new project and that was never saved (Delphi 6 does not): its
+    projects are closed first, asking as ever, then the group without asking }
+  G := ProjectGroup;
+  if (G <> nil) and not FileExists(G.FileName) then
+  begin
+    for I := G.ProjectCount - 1 downto 0 do
+      if not G.Projects[I].CloseModule(Discard) then Break;
+    if G.ProjectCount = 0 then G.CloseModule(True);
+  end;
+  {$ENDIF}
   { the group first, then what stays active (a package beside it) }
   for I := 1 to 20 do
   begin
@@ -506,7 +628,7 @@ begin
   end;
   if ActiveProject = nil then Res.Ok('The projects are closed. No project is open.', 'closed')
   else Res.Fail('The projects were not all closed: the developer may have cancelled. The active project is ' +
-    IdeToUtf8(ActiveProject.FileName) + '.');
+    IdeToUtf8(KitProjectFile(ActiveProject)) + '.');
 end;
 
 { ---------------------------------------------------------------- new_project, new_module }
@@ -571,7 +693,7 @@ begin
     if Missing <> '' then
       Text := Text + 'Not on disk yet (the IDE writes a project''s .res and options when it builds or saves the ' +
         'project):'#10 + Missing;
-    if ActiveProject <> nil then Text := Text + 'The active project is ' + IdeToUtf8(ActiveProject.FileName) + '.';
+    if ActiveProject <> nil then Text := Text + 'The active project is ' + IdeToUtf8(KitProjectFile(ActiveProject)) + '.';
     Res.Ok(Text, Format('%d files', [Made.Count]));
   finally
     Made.Free;
@@ -653,9 +775,9 @@ begin
     Exit;
   end;
   Files.Add(F);
-  { a console application's source links no .res (Delphi 7's) }
+  { a console application's source links no .res (Delphi 6's) }
   if Kind <> 'console' then Files.Add(ChangeFileExt(F, '.res'));
-  Files.Add(ChangeFileExt(F, '.dof'));
+  Files.Add(KitProjectOptionsFile(F));
   if (Kind = 'application') and Input.Bool('main_form', True) then
   begin
     Files.Add(FreeUnitFile(ExtractFilePath(F)));
@@ -664,6 +786,130 @@ begin
   Result := True;
 end;
 
+{$IFDEF UNICODE}
+{ V as 2 and 4 bytes, least significant first (strings of bytes) }
+function ResWord(V: Integer): string;
+begin
+  Result := Char(V and $FF) + Char((V shr 8) and $FF);
+end;
+
+function ResDWord(V: Cardinal): string;
+begin
+  Result := ResWord(V and $FFFF) + ResWord(V shr 16);
+end;
+
+{ a resource's type or name in its header: a number as $FFFF and the number, else the name in UTF-16 and a 0 }
+function ResId(Id: Integer; const Name: string): string;
+var
+  I: Integer;
+begin
+  if Name = '' then
+  begin
+    Result := ResWord($FFFF) + ResWord(Id);
+    Exit;
+  end;
+  Result := '';
+  for I := 1 to Length(Name) do Result := Result + ResWord(Ord(Name[I]));
+  Result := Result + ResWord(0);
+end;
+
+{ an entry of a .res file (a string of bytes): Data of the type ResType (a number) under the number Id or the name Name,
+  with the memory flags Flags, its header and its data each filled to whole double words }
+function ResEntry(ResType, Id: Integer; const Name, Data: string; Flags: Integer = $0030): string;
+var
+  Head: string;
+begin
+  Head := ResId(ResType, '') + ResId(Id, Name);
+  while Length(Head) mod 4 <> 0 do Head := Head + #0;
+  { the data version, the memory flags ($0030: moveable, pure), the language (neutral), the version, the
+    characteristics }
+  Head := Head + ResDWord(0) + ResWord(Flags) + ResWord(0) + ResDWord(0) + ResDWord(0);
+  Result := ResDWord(Length(Data)) + ResDWord(8 + Length(Head)) + Head + Data;
+  while Length(Result) mod 4 <> 0 do Result := Result + #0;
+end;
+
+{ the icon file Ico (a string of bytes) as its images (RT_ICON, numbered from 1) and their group (RT_GROUP_ICON) Name;
+  '' when it is no icon file }
+function ResIcons(const Ico, Name: string): string;
+
+  function W(At: Integer): Integer;
+  begin
+    Result := Ord(Ico[At]) or (Ord(Ico[At + 1]) shl 8);
+  end;
+
+  function D(At: Integer): Cardinal;
+  begin
+    Result := Cardinal(W(At)) or (Cardinal(W(At + 2)) shl 16);
+  end;
+
+var
+  N, I, E: Integer;
+  Group: string;
+begin
+  Result := '';
+  if (Length(Ico) < 6) or (W(3) <> 1) then Exit;
+  N := W(5);
+  if Length(Ico) < 6 + 16 * N then Exit;
+  Group := ResWord(0) + ResWord(1) + ResWord(N);
+  for I := 0 to N - 1 do
+  begin
+    E := 7 + 16 * I;
+    if Integer(D(E + 12)) + Integer(D(E + 8)) > Length(Ico) then
+    begin
+      Result := '';
+      Exit;
+    end;
+    Result := Result + ResEntry(3, I + 1, '', Copy(Ico, D(E + 12) + 1, D(E + 8)));
+    { width, height, colours, reserved, planes, bits, size - then the image's number in place of its offset }
+    Group := Group + Copy(Ico, E, 12) + ResWord(I + 1);
+  end;
+  Result := Result + ResEntry(14, 0, Name, Group);
+end;
+
+{ the file Name of RAD Studio's bin folder (a string of bytes); '' when it has none }
+function RadBinFile(const Name: string): string;
+var
+  F: string;
+begin
+  F := ExpandIdeMacros('$(BDS)\bin\' + Name);
+  if FileExists(F) then Result := ReadFileBytes(F) else Result := '';
+end;
+
+{ the manifest RAD Studio gives a new VCL application, from its template (Manifest_File of the .dproj): Windows'
+  common controls 6 (the visual styles), run as the user, per-monitor DPI awareness; '' without the template }
+function RadAppManifest: string;
+begin
+  Result := RadBinFile('default_app.manifest');
+  if Result = '' then Exit;
+  Result := StringReplace(Result, '<DEFAULT>', '', []);
+  Result := StringReplace(Result, '$(dependency)', '<dependency><dependentAssembly><assemblyIdentity type="win32" ' +
+    'name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" ' +
+    'publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>', []);
+  Result := StringReplace(Result, '$(trustInfo)', '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security>' +
+    '<requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges>' +
+    '</security></trustInfo>', []);
+  Result := StringReplace(Result, '$(asmv3_application)', '<asmv3:application><asmv3:windowsSettings>' +
+    '<dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>' +
+    '<dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>' +
+    '</asmv3:windowsSettings></asmv3:application>', []);
+end;
+
+{ a new project's .res (a string of bytes): its header of 32 bytes - an empty entry -, then for an application the
+  resources RAD Studio's own wizard gives one: its manifest (visual styles) and its main icon, MAINICON. RAD Studio
+  writes them only at its wizard's creation, and replaces them with its own when it writes the project's resources }
+function NewProjectResFile(Application: Boolean): string;
+var
+  Manifest, Icon: string;
+begin
+  { the empty entry that makes it a 32-bit resource file: all 0 but its header's size }
+  Result := ResEntry(0, 0, '', '', 0);
+  if not Application then Exit;
+  Manifest := RadAppManifest;
+  if Manifest <> '' then Result := Result + ResEntry(24, 1, '', Manifest);
+  Icon := RadBinFile('delphi_PROJECTICON.ico');
+  if Icon <> '' then Result := Result + ResIcons(Icon, 'MAINICON');
+end;
+{$ENDIF}
 function TNewProjectTool.Create_(Input: TJson; Files: TStrings): IOTAModule;
 const
   Kinds: array[0..3] of string = ('application', 'console', 'library', 'package');
@@ -682,6 +928,12 @@ begin
   if Input.Bool('add_to_group', False) then Owner := ProjectGroup;
   ForceDirectories(ExtractFilePath(Files[0]));
   Result := ModuleServices.CreateModule(TAiProjectCreator.Create(CreatorType, Files[0], FormUnit, Owner));
+  {$IFDEF UNICODE}
+  { RAD Studio writes a new project's .res at its own wizard's creation only: the harness's, so that its source's
+    $R *.res compiles and an application has its manifest and icon (NewProjectResFile) }
+  if (Result <> nil) and (Kind <> 'console') and not FileExists(ChangeFileExt(Files[0], '.res')) then
+    WriteFileBytes(ChangeFileExt(Files[0], '.res'), NewProjectResFile(Kind = 'application'));
+  {$ENDIF}
 end;
 
 const
@@ -750,12 +1002,14 @@ end;
 function TNewModuleTool.Create_(Input: TJson; Files: TStrings): IOTAModule;
 var
   Owner: IOTAModule;
+  FormName, Ancestor: string;
 begin
   Owner := nil;
   if Input.Bool('add_to_project', True) then Owner := ActiveProject;
   ForceDirectories(ExtractFilePath(Files[0]));
-  Result := ModuleServices.CreateModule(TAiModuleCreator.Create(Files[0], ArgIde(Input, 'form_name'),
-    ModuleAncestors[KindOfModule(Input)], Owner, False));
+  FormName := ArgIde(Input, 'form_name');
+  Ancestor := ModuleAncestors[KindOfModule(Input)];
+  Result := ModuleServices.CreateModule(TAiModuleCreator.Create(Files[0], FormName, Ancestor, Owner, False));
 end;
 
 { ---------------------------------------------------------------- add_project_resource }
@@ -800,11 +1054,11 @@ begin
   E := ProjectSourceEditor(P);
   if E = nil then
   begin
-    Problem := 'The IDE gives no editor of ' + IdeToUtf8(P.FileName) + '.';
+    Problem := 'The IDE gives no editor of ' + IdeToUtf8(KitProjectFile(P)) + '.';
     Exit;
   end;
   Place := ProjectResPlace(EditorText(E), Linked);
-  if Linked then Problem := IdeToUtf8(ExtractFileName(P.FileName)) + ' links its .res already.'
+  if Linked then Problem := IdeToUtf8(ExtractFileName(KitProjectFile(P))) + ' links its .res already.'
   else if Place = 0 then Problem := 'The project file has no header (program X;) to put {$R *.res} after.'
   else Result := True;
 end;
@@ -822,9 +1076,9 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
-  Change.FileName := P.FileName;
-  Change.Title := Format('Link %s, line %d of %s', [ExtractFileName(ChangeFileExt(P.FileName, '.res')),
-    LineOfPos(EditorText(E), Place), DisplayPath(P.FileName)]);
+  Change.FileName := KitProjectFile(P);
+  Change.Title := Format('Link %s, line %d of %s', [ExtractFileName(ChangeFileExt(KitProjectFile(P), '.res')),
+    LineOfPos(EditorText(E), Place), DisplayPath(KitProjectFile(P))]);
   Change.After := '{$R *.res}';
   Change.Notes := 'The project is saved; the IDE writes the .res.';
 end;
@@ -843,9 +1097,9 @@ begin
   end;
   ReplaceText(E, Place - 1, Place - 1, #13#10'{$R *.res}'#13#10);
   P.Save(False, True);
-  ResFile := ChangeFileExt(P.FileName, '.res');
+  ResFile := ChangeFileExt(KitProjectFile(P), '.res');
   Text := Format('%s links its resource file now ({$R *.res} after its uses clause), and it is saved.',
-    [IdeToUtf8(P.FileName)]);
+    [IdeToUtf8(KitProjectFile(P))]);
   if FileExists(ResFile) then Text := Text + ' ' + IdeToUtf8(ResFile) + ' is there.'
   else Text := Text + ' The IDE writes ' + IdeToUtf8(ResFile) + ' when it builds the project (build_project).';
   Res.Ok(Text, 'linked');
@@ -862,7 +1116,7 @@ function TRemoveFromProjectTool.Description: string;
 begin
   Result := 'Takes a file out of a project (the active one by default) as the Project Manager''s Remove does: a ' +
     'unit leaves the project file''s uses clause (and its form the forms created at start-up). The file stays on ' +
-    'disk: delete_file deletes it. The IDE may ask the developer to confirm, as Delphi 7 does. The user is asked ' +
+    'disk: delete_file deletes it. The IDE may ask the developer to confirm, as Delphi 6 does. The user is asked ' +
     'to approve it.';
 end;
 
@@ -883,7 +1137,7 @@ begin
     Exit;
   end;
   if not ProjectHasFile(P, F) then
-    Problem := Format('%s is not one of the files of %s.', [IdeToUtf8(F), IdeToUtf8(ExtractFileName(P.FileName))])
+    Problem := Format('%s is not one of the files of %s.', [IdeToUtf8(F), IdeToUtf8(ExtractFileName(KitProjectFile(P)))])
   else Result := True;
 end;
 
@@ -899,8 +1153,8 @@ begin
     Exit;
   end;
   Change.IsAction := True;
-  Change.FileName := P.FileName;
-  Change.Title := Format('Remove %s from %s', [DisplayPath(F), ExtractFileName(P.FileName)]);
+  Change.FileName := KitProjectFile(P);
+  Change.Title := Format('Remove %s from %s', [DisplayPath(F), ExtractFileName(KitProjectFile(P))]);
   Change.After := F;
   Change.Notes := 'The file stays on disk.';
 end;
@@ -920,7 +1174,7 @@ begin
     Res.Fail(IdeToUtf8(F) + ' is still in the project: the developer may have said no.')
   else
     Res.Ok(Format('Removed %s from %s. The file is still on disk; units that name it in their uses clauses do ' +
-      'not compile without it on the search path.', [IdeToUtf8(F), IdeToUtf8(P.FileName)]), 'removed');
+      'not compile without it on the search path.', [IdeToUtf8(F), IdeToUtf8(KitProjectFile(P))]), 'removed');
 end;
 
 { ---------------------------------------------------------------- delete_file }
@@ -962,7 +1216,7 @@ begin
     P := ProjectHolding(F);
     if P <> nil then
       Problem := Format('%s is a file of %s: take it out first (remove_from_project).', [IdeToUtf8(F),
-        IdeToUtf8(ExtractFileName(P.FileName))])
+        IdeToUtf8(ExtractFileName(KitProjectFile(P)))])
     else
     begin
       FilesOf(F, Files);
@@ -1127,7 +1381,7 @@ begin
     { the old files: their text is under the new name now }
     DeleteFiles(Old, False, Failed);
     Problem := Format('Renamed %s to %s and saved it', [IdeToUtf8(F), IdeToUtf8(NewF)]);
-    if P <> nil then Problem := Problem + '; ' + IdeToUtf8(ExtractFileName(P.FileName)) + ' names it so now';
+    if P <> nil then Problem := Problem + '; ' + IdeToUtf8(ExtractFileName(KitProjectFile(P))) + ' names it so now';
     Problem := Problem + '.';
     if IsUnitFile(F) then
       Problem := Problem + ' Units that use ' + IdeToUtf8(ChangeFileExt(ExtractFileName(F), '')) +

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDebuggerOptionsFrame;
 
-{ D6 Studio - Tools | Debugger Options: Delphi 7's dialog,
+{ D6 Studio - Tools | Debugger Options: Delphi 6's dialog,
   its pages as Delphi's: General, Event Log,
   Language Exceptions, OS Exceptions, and Integrated debugging below them (Footer). The values are
   SdDebuggerOptions'; the section edits a copy and gives it back with OK. A frame: the section

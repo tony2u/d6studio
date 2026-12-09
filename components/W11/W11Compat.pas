@@ -9,7 +9,7 @@
 
 unit W11Compat;
 
-{ The Windows 11 components on two VCLs: the modernized Delphi 7's (Win32 programs, dcc32) and RAD Studio's (Win64
+{ The Windows 11 components on two VCLs: the modernized Delphi 6's (Win32 programs, dcc32) and RAD Studio's (Win64
   programs, its dcc64 - UNICODE defined, string a UTF-16 string). The modernized VCL has names RAD Studio's lacks;
   for RAD Studio this unit makes them from what it has, as the modernized VCL defines them:
   * a control's DPI and values scaled for it (GetControlDpi - RAD Studio's CurrentPPI -, ScaleForDpi, ScaleDpiValue,
@@ -18,7 +18,7 @@ unit W11Compat;
   * the main form's taskbar button (MainFormOnTaskbar: Application's), the notification area's record
     (TNotifyIconData4W: ShellAPI's TNotifyIconDataW), an action's class (TContainedAction: System.Actions'), the
     decimal separator (FormatSettings').
-  For Delphi 7 it adds RAD Studio's NativeInt and NativeUInt - an integer as wide as a pointer, for an address or an
+  For Delphi 6 it adds RAD Studio's NativeInt and NativeUInt - an integer as wide as a pointer, for an address or an
   object kept in an integer - and CharInSet, its SysUtils function: a character in a set without the compiler's
   warning that a WideChar is cut to a byte there. A unit uses it after the VCL's units. The differences of the two
   VCLs that are not names - the DPI change a control is told of (TW11Control.ChangeScale), the form's DPI message

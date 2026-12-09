@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -16,15 +17,15 @@ unit SdOtaDebug;
     when an expert asks (IOTASourceBreakpoint / IOTAAddressBreakpoint) and kept with its notifiers
     while the breakpoint exists; the engine's Id finds the breakpoint again. Experts are told
     BreakpointAdded / BreakpointDeleted (IOTADebuggerNotifier) when the IDE's list changes; a
-    breakpoint's notifiers are not told Verified, as Delphi 7 tells them none (measured).
+    breakpoint's notifiers are not told Verified, as Delphi 6 tells them none (measured).
   * A breakpoint's notifiers decide its hits first (Trigger: the engine asks the IDE before its
     own processing, the program standing - DefaultTrigger, EvaluateExpression and the threads work
-    then) and may take over its properties dialog (Edit). The pass count is Delphi 7's: the passes
+    then) and may take over its properties dialog (Edit). The pass count is Delphi 6's: the passes
     since the last stop.
   * A session of the debugger is one IOTAProcess (ProcessCreated / ProcessDestroyed); its threads
     are IOTAThread - evaluate, modify, call stack, context - while the program is paused, and the
     IDE's own thread and frame are put back after an expert looked at another thread. The process's
-    state goes to its current thread's notifiers as Delphi 7 sends it (Debug.TProcess.
+    state goes to its current thread's notifiers as Delphi 6 sends it (Debug.TProcess.
     SetProcessState): once per change - nrRunning, nrStopped, nrException at an exception, nrFault
     and nrStopped at one the program did not handle. The process's notifiers hear the threads and
     the modules that came and went, found at each stop, and their end with the session's. An object
@@ -68,7 +69,7 @@ type
     procedure Hook;
     { the IDE ends: the notifiers still registered are told Destroyed }
     procedure Shutdown;
-    { IOTADebuggerServices: Delphi 6's revision - the same methods as Delphi 7's
+    { IOTADebuggerServices: Delphi 6's revision - the same methods as Delphi 6's
       IOTADebuggerServices60 }
     function AddNotifier(const Notifier: IOTADebuggerNotifier): Integer;
     procedure AttachProcess(Pid: Integer; const RemoteHost: string = '');
@@ -441,7 +442,7 @@ begin
   Result := (Dbg = nil) or Dbg.DefaultTrigger(FId);
 end;
 
-{ The pass count is Delphi 7's (Debug.TBaseBreakpoint): CurPassCount the passes since the last stop
+{ The pass count is Delphi 6's (Debug.TBaseBreakpoint): CurPassCount the passes since the last stop
   (the engine's HitCount, counted by its debug thread - read and written under its lock);
   DecPassCount takes one off, True when none is left; ResetPassCount makes it 0. }
 function TSdOtaBreakpoint.DecPassCount: Boolean;
@@ -832,7 +833,7 @@ begin
 end;
 
 { a value as a number: the variable's bytes when it has four at most, else its text read as a
-  number (True: 1) - not given as ResultVal, which Delphi 7 leaves 0 }
+  number (True: 1) - not given as ResultVal, which Delphi 6 leaves 0 }
 function TSdOtaThread.ValueOf(const V: TDbgVar): LongWord;
 begin
   Result := 0;
@@ -853,7 +854,7 @@ begin
 end;
 
 { in this thread, with the evaluator's format specifiers ('h', 'd', 'c', 'p', 's': Delphi's of
-  the Watch List); ResultVal 0, as Delphi 7's (measured: an Integer field's too) }
+  the Watch List); ResultVal 0, as Delphi 6's (measured: an Integer field's too) }
 function TSdOtaThread.Evaluate(const ExprStr: string; ResultStr: PChar; ResultStrSize: LongWord;
   out CanModify: Boolean; AllowSideEffects: Boolean; FormatSpecifiers: PChar;
   out ResultAddr: LongWord; out ResultSize, ResultVal: LongWord): TOTAEvaluateResult;
@@ -897,7 +898,7 @@ begin
 end;
 
 { the expression Evaluate evaluated last gets ValueStr - with calls when it was evaluated so;
-  ResultVal 0, as Delphi 7's (measured) }
+  ResultVal 0, as Delphi 6's (measured) }
 function TSdOtaThread.Modify(const ValueStr: string; ResultStr: PChar; ResultSize: LongWord;
   out ResultVal: Integer): TOTAEvaluateResult;
 var
@@ -968,7 +969,7 @@ begin
   if Frames(F) then Result := F[0].Line;
 end;
 
-{ Delphi 7's x86 CONTEXT: an x86 thread's as it is; an x64 thread's (a Win64 session) has none to give - zeros }
+{ Delphi 6's x86 CONTEXT: an x86 thread's as it is; an x64 thread's (a Win64 session) has none to give - zeros }
 function TSdOtaThread.GetContext: TContext;
 var
   C: TDbgContext;
@@ -1267,7 +1268,7 @@ begin
     T.Notifiers.Each(IOTAThreadNotifier, ThreadNotifyOne, Pointer(Ord(Reason)), 'IOTAThreadNotifier.ThreadNotify');
 end;
 
-{ Delphi 7's thread notifications (Debug.TProcess.SetProcessState, TThread.DoNotifyThreadState):
+{ Delphi 6's thread notifications (Debug.TProcess.SetProcessState, TThread.DoNotifyThreadState):
   once per change of the process's state, to its current thread only. A stop is told when the IDE
   shows it; a step is over before its run is seen, so its nrRunning comes with the stop. }
 procedure TSdOtaProcess.StateChanged;
@@ -1700,7 +1701,7 @@ begin
       B := D.Breakpoints[I];
       K := FBPIds.IndexOf(Pointer(B.Id));
       { verified in the process, or no longer: IOTABreakpointNotifier.Verified is not told (VerifiedOne),
-        as Delphi 7 tells it no expert's notifier (measured) }
+        as Delphi 6 tells it no expert's notifier (measured) }
       if K < 0 then EachNotifier(dnBreakpointAdded, nil, Wrap(B));
     end;
     { deleted ones: told with the wrapper an expert may hold, which answers empty from now on }
@@ -1749,7 +1750,7 @@ begin
   if OtaHost <> nil then OtaHost.DebugAttach(Pid, RemoteHost);
 end;
 
-{ Delphi 7's (measured): the program stops at its main block's begin; the expert runs it on }
+{ Delphi 6's (measured): the program stops at its main block's begin; the expert runs it on }
 procedure TSdOtaDebuggerServices.CreateProcess(const ExeName, Args: string; const RemoteHost: string);
 begin
   if OtaHost <> nil then OtaHost.DebugRun(ExeName, Args, RemoteHost);

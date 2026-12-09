@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDebugInspector;
 
-{ D6 Studio - Delphi 7's Debug Inspector as a view (Run | Inspect):
+{ D6 Studio - Delphi 6's Debug Inspector as a view (Run | Inspect):
   the expression, what it holds, its Data / Methods / Properties. }
 
 interface

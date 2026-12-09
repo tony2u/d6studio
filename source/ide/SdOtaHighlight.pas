@@ -4,20 +4,21 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaHighlight;
 
 { D6 Studio - the syntax highlighters of the Open Tools API: IOTAHighlightServices,
-  as Delphi 7 has them.
+  as Delphi 6 has them.
 
   * Two lists, as Delphi's: the active highlighters - the indexes the service takes and gives are
     positions in it - and the dormant ones, removed but kept with their ID. AddHighlighter of an
     ID that is dormant revives its entry (at the end of the active list); RemoveHighlighter tells
     the highlighter Destroyed and makes its entry dormant - the later positions move down, as in
     Delphi (an expert that removes by an index it was given long ago may remove another's).
-  * Ten built-in entries with Delphi 7's IDs in its order - None, Pascal, C/C++, IDL, HTML/XML,
+  * Ten built-in entries with Delphi 6's IDs in its order - None, Pascal, C/C++, IDL, HTML/XML,
     C#, SQL, PHP, JavaScript, INI File (the names D6 Studio's Source Options show where it has
     them) -: objects whose Tokenize makes every byte plain text (SyntaxOff) and whose line class is
     0, as Delphi's own are (its editor kernel colours those languages). They change no lexer of
@@ -98,7 +99,7 @@ type
     destructor Destroy; override;
   end;
 
-  { one of Delphi 7's own highlighters: its editor kernel colours the language, the object
+  { one of Delphi 6's own highlighters: its editor kernel colours the language, the object
     itself tokenizes nothing }
   TSdBuiltinHighlighter = class(TNotifierObject, IOTANotifier, IOTAHighlighter)
   private
@@ -118,7 +119,7 @@ type
   end;
 
 const
-  { Delphi 7's (Edprocs.InitEdGlobalData, then PHP, JavaScript and INI through AddHighlighter);
+  { Delphi 6's (Edprocs.InitEdGlobalData, then PHP, JavaScript and INI through AddHighlighter);
     the names of the ones D6 Studio's Source Options list are its own (C++, HTML) }
   Builtins: array[0..9] of TBuiltin = (
     (ID: 'Borland.Highlighter.None'; Name: 'None'),

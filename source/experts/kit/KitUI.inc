@@ -4,15 +4,15 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 { The look of the IDE experts' windows (source\experts\kit: the AI harness's unit AiUI, the Git expert's
   GitUI), after D6 Studio's views: the view's ground clBtnFace with
   its tool bar inside the content's flat 1 px frame in clBtnShadow, tool buttons with a square box
-  in a tint of the accent colour, the IDE's fonts and icons, the status line at the foot of D7
-  Studio's view. D6 Studio's own routines (SdUI) are in its EXE and the experts also load in Delphi
-  7's IDE, so they are written here again for them.
+  in a tint of the accent colour, the IDE's fonts and icons, the status line at the foot of D6
+  Studio's view. D6 Studio's own routines (SdUI) are in its EXE and the experts also load in Delphi$16's IDE, so they are written here again for them.
   - TKitWindowHook: a control's window procedure taken over, given back when the hook goes;
   - KitFlatToolBar: a tool bar drawn as D6 Studio's; KitLayoutBarLabel: a label in its row;
     KitCommandIcons: the commands' images - the IDE's, else glyphs of the icon font;
@@ -33,7 +33,7 @@
   - TKitRichView: Rich Edit 4.1 (Msftedit.dll), read only, Unicode text appended in formats, links in it.
   The unit (interface: uses Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
   StdCtrls, ComCtrls, ImgList, CommCtrl, RichEdit, Menus, ActnList; implementation: uses ExtCtrls,
-  ToolsAPI and the expert's text unit of KitText.inc) includes this file in its interface with
+  TypInfo, Themes, ToolsAPI and the expert's text unit of KitText.inc) includes this file in its interface with
   KIT_INTERFACE defined and again in its implementation. }
 
 {$IFDEF KIT_INTERFACE}
@@ -41,6 +41,9 @@
 const
   { TKitRichView to itself: the end followed once a new size has settled }
   KitFollowEndMessage = WM_APP + $4B1;
+  { a TPanel's Tag in a .dfm: the panel lies on an edit's ground (clWindow), and RAD Studio's theme gives it and the
+    tool bars on it the edit's colour, not the style's panel colour (KitThemeForm) }
+  KitEditGround = $4B4547;
 
 type
   TKitWindowHook = class(TComponent)
@@ -73,6 +76,7 @@ type
   TKitNewTextBox = class(TCustomControl)
   private
     FHot: Boolean;
+    FGround: TColor;
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMMouseWheel(var Message: TMessage); message WM_MOUSEWHEEL;
     procedure CMMouseEnter(var Message: TMessage); message CM_MOUSEENTER;
@@ -83,13 +87,22 @@ type
     constructor Create(AOwner: TComponent); override;
     { the size of the caption in the font }
     procedure FitSize;
+    { the box for View, in View's parent: View's font, ACaption, on AGround, its size for the caption }
+    procedure Prepare(View: TControl; const ACaption: string; AGround: TColor);
+    { centred over View's client area, its foot a third of its height above Bottom (View's client coordinates) }
+    procedure PlaceOver(View: TControl; Bottom: Integer);
+    { the ground it lies on (its owner's colour; a TKitRichView's own is taken as it is) }
+    property Ground: TColor read FGround write FGround;
     property OnClick;
   end;
 
-  { text appended in the code font (Mono): its characters, its size against the code font's }
-  TKitCodeRun = record
+  { text appended (AddText): its characters, whether it is in the code font (Mono) and its size against that font's,
+    its colours as they were given - the code font and the theme's colours are applied to it again when they change }
+  TKitTextRun = record
     Start, Stop: Integer;
     SizeDelta: Integer;
+    Mono: Boolean;
+    Color, Back: TColor;
   end;
 
   { text of a TKitRichView that opens something when it is clicked (AddLink): its characters and what it opens }
@@ -99,6 +112,8 @@ type
   end;
 
   TKitLinkEvent = procedure(Sender: TObject; const Target: string) of object;
+  { a TKitRichView's step that formats its text again (the code font, the colours) }
+  TKitReformatStep = procedure of object;
 
   TKitRichView = class(TWinControl)
   private
@@ -106,10 +121,10 @@ type
     FLastChar: WideChar;      // the last character appended: #13 or #0 start a paragraph
     FCodeFontName: string;
     FCodeFontSize: Integer;
-    FCodeRuns: array of TKitCodeRun;
-    FCodeRunCount: Integer;
+    FRuns: array of TKitTextRun;
+    FRunCount: Integer;
     FCodeRunsStale: Boolean;  // the code font changed without a window: the runs take it in CreateWnd
-    FSaved: string;           // the text as RTF while the window is made again
+    FSaved: {$IFDEF UNICODE}RawByteString{$ELSE}string{$ENDIF};  // the text as RTF while the window is made again
     FSavedBottom: Boolean;    // the reader's place while the text is laid out again (SavePlace): the bottom,
     FSavedTop: Integer;       // else the character at the top of the text rectangle
     FSavedTopY: Integer;      // and its line's top, from the rectangle's top (0 or less)
@@ -150,8 +165,12 @@ type
     procedure FitNewTextBox;
     procedure MoveNewTextBox;
     procedure NewTextBoxClick(Sender: TObject);
-    procedure AddCodeRun(Start, Stop, SizeDelta: Integer);
+    procedure AddRun(Start, Stop: Integer; const Fmt: TKitTextFormat);
+    procedure FormatRange(Start, Stop: Integer; const CF: TCharFormat2W);
+    procedure SetRunColors(var CF: TCharFormat2W; Color, Back: TColor);
     procedure FormatCodeRuns;
+    procedure FormatColors;
+    procedure Reformat(Step: TKitReformatStep);
     procedure SetCodeFontName(const Value: string);
     procedure SetCodeFontSize(Value: Integer);
     procedure SetFramed(Value: Boolean);
@@ -208,8 +227,38 @@ type
     property Visible;
   end;
 
+{ RAD Studio's IDE theme (light, dark ...) over the experts' forms; Delphi 6's IDE and D6 Studio have none, and these
+  change nothing there. KitThemed: RAD Studio's theming is on; KitColor: C as the theme paints it (a system colour
+  mapped, any other as it is) - a canvas's colours take it, as a canvas maps no system colour itself; KitRGB: its
+  RGB, as ColorToRGB; KitThemeForm: the form's class registered with the theming services and the theme applied (its
+  controls' colours, the lines of its TShapes), again on a change of the theme while it is open. KitUseIdeFont calls
+  it: every expert's form is themed }
+function KitThemed: Boolean;
+function KitColor(C: TColor): TColor;
+function KitRGB(C: TColor): Longint;
+procedure KitThemeForm(Form: TCustomForm);
+
 function KitBlend(A, B: TColor; Percent: Integer): TColor;   // Percent of A, the rest of B
+{ C in the colours of the theme now: a blend KitBlend made (under another theme too) blended again; any other colour
+  as it is }
+function KitThemeColor(C: TColor): TColor;
+{ the brightness (0..255) of the colour R G B }
+function KitLuminance(R, G, B: Integer): Integer;
+{ RAD Studio's theme gives the views a dark ground (its icons in IntelliJ's dark variants); False in an IDE without themes }
+function KitDarkTheme: Boolean;
+{ a DIB section of 32 bits, Width x Height, top-down, and its pixels }
+function KitNewDib(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
 function KitAccent: TColor;                                   // text in the accent colour
+{ R of DC filled with Color in the theme's colours (KitRGB) }
+procedure KitFillRect(DC: HDC; const R: TRect; Color: TColor);
+{ R's outline, 1 px, in Color (the theme's) }
+procedure KitFrameRect(DC: HDC; const R: TRect; Color: TColor);
+{ the accent box of D6 Studio's tool buttons in R, on Ground: light under the pointer, Strong when pressed or checked }
+procedure KitDrawAccent(DC: HDC; const R: TRect; Ground: TColor; Strong: Boolean);
+{ lines through Pts in Color (the theme's), Width pixels wide }
+procedure KitDrawLines(DC: HDC; Pts: array of TPoint; Color: TColor; Width: Integer);
+{ a chevron in the square of side S at X, Y: right (closed) or down (open, a drop-down's) }
+procedure KitDrawChevron(DC: HDC; X, Y, S: Integer; Down: Boolean; Color: TColor; Width: Integer);
 function KitFormat(Color: TColor): TKitTextFormat;             // a plain format of that colour
 
 { Bar drawn in D6 Studio's style: no erase, double-buffered, the box of a button under the
@@ -239,6 +288,18 @@ procedure KitSplitGap(Control: TControl);
   Row inside the view's frame (KitFrameBar), the frame round Body - the control under the row, which holds the
   sections - (KitFlatFrame) and the gaps between the sections (KitSplitGap) }
 procedure KitFrameView(Row: TWinControl; Bar: TToolBar; Body: TWinControl; const Gaps: array of TControl);
+{ the size Form's .dfm gives it (Width and Height, else ClientWidth and ClientHeight), at Form's DPI in RAD Studio; False
+  when it has no .dfm or none of them }
+function KitDesignSize(Form: TCustomForm; out Width, Height: Integer): Boolean;
+{ RAD Studio: a view it has no place saved for comes floating in the screen's top-left corner at 209 x 121 (its
+  desktop's default): the view at its designed size, centred on the IDE's main window. A place RAD Studio saved, and
+  every view in Delphi 6's IDE and D6 Studio, stay as they are. KitFrameView calls it }
+procedure KitPlaceNewView(Form: TCustomForm);
+{ Width x Height centred on the IDE's main window, inside its monitor's work area (smaller where it does not fit) }
+function KitCentredOnIde(Width, Height: Integer): TRect;
+{ what of Form does not follow RAD Studio's theme now - its style (StyleName) another theme's, a tool bar not in the
+  theme's colour -, one line each; '' when it all does, and in an IDE without themes }
+function KitThemeMisses(Form: TCustomForm): string;
 
 { List's horizontal range Width pixels (LB_SETHORIZONTALEXTENT), set now and again whenever the list
   gets a new window: the VCL makes a control's window again when the control, or a form that holds
@@ -277,12 +338,20 @@ procedure KitCueText(Memo: TCustomMemo; const Cue: string);
 
 { the width of W in C's font }
 function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
+{ W on the clipboard as Unicode text (Wnd: the clipboard's owner); False when the clipboard could not be opened }
+function KitSetClipboardText(Wnd: HWND; const W: WideString): Boolean;
+{ S as a menu item's or a button's caption: an ampersand in it shown, not taken as the accelerator's mark }
+function KitMenuCaption(const S: string): string;
+
+const
+  { the code editor's font where the IDE names none, and in place of a bitmap font }
+  DesignCodeFont = 'Consolas';
 
 { a dialog in the IDE's font (KitUseIdeFont); its edits and combo boxes keep the theme's frame, which
   shows the focus, as the IDE's own dialogs do (KitFlatEdit is for the views' boxes); its flat lines in
   cl3DLight in clBtnShadow while Windows' high contrast is on; Esc in a multi-line memo of a modal one
   presses its Cancel button, as in any other control; centred on the IDE's main window, or on that window's
-  monitor when the window is smaller than the dialog (Delphi 7's main window is a bar) }
+  monitor when the window is smaller than the dialog (Delphi 6's main window is a bar) }
 procedure KitPrepareDialog(Form: TCustomForm);
 { a section of a dialog: its heading in the accent colour, its flat rule from 8 px after the heading
   to where the rule ends in the .dfm }
@@ -353,6 +422,11 @@ procedure KitDrawDiffLine(C: TCanvas; const R: TRect; Kind: Integer; const Text:
 { the item of Items called Name, in any submenu (the IDE's main menu: experts find their places by
   Delphi's names); nil when there is none }
 function KitFindMenuItem(Items: TMenuItem; const Name: string): TMenuItem;
+{ Menu below its tool button Button (its PopupComponent), as a drop-down button's arrow shows it }
+procedure KitDropMenu(Menu: TPopupMenu; Button: TToolButton);
+{ the height of Bar's buttons as the tool bar makes them (its window made): the highest; ButtonHeight without buttons.
+  A row sized by it does not cut them where a form laid out for a small UI font (Delphi 6's) made the row lower }
+function KitToolButtonsHeight(Bar: TToolBar): Integer;
 
 { an expert's action in the IDE's action list (INTAServices.ActionList), which its menus and the IDE's
   key and tool bar customizing show: AName its component name, ImageIndex in the IDE's image list
@@ -365,7 +439,7 @@ type
     so in any form (the code editor's EditorLocalMenu of every edit window, the Messages view's
     MsgViewPopupMenu ...). With a caption they are a submenu of it, else items of their own after a
     separator. Put there at once, when a file is opened (an IDE notifier: it may bring an edit window)
-    and when a window comes (a timer counts the forms: Delphi 7's View | New Edit Window opens one and
+    and when a window comes (a timer counts the forms: Delphi 6's View | New Edit Window opens one and
     no file), taken away when the object goes. Each item is owned
     by its menu, so it goes with a window that goes first; forms being designed are left alone (the
     items would be saved into their form file). }
@@ -409,15 +483,334 @@ type
 
 { ---------------------------------------------------------------- colours }
 
+{ ---------------------------------------------------------------- RAD Studio's theme }
+
+{$IFDEF UNICODE}
+type
+  { an image list made from a bitmap resource (KitBitmapImages), made again when the theme changes }
+  TKitIconSet = class
+  public
+    Images: TCustomImageList;
+    ResName: string;
+    Cells: array of Integer;
+    Grey: Boolean;
+  end;
+
+  { the forms themed (KitThemeForm) and the image lists of the icons, forgotten as they go }
+  TKitThemedForms = class(TComponent)
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  public
+    Forms: TList;
+    IconSets: TList;
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+  end;
+
+  { the theme changed: the open forms themed again }
+  TKitThemeNotifier = class(TNotifierObject, INTAIDEThemingServicesNotifier)
+  public
+    procedure ChangingTheme;
+    procedure ChangedTheme;
+  end;
+
+var
+  ThemedForms: TKitThemedForms;
+  ThemeNotifier: Integer = -1;
+
+function ThemingServices(out TS: IOTAIDEThemingServices): Boolean;
+begin
+  Result := (BorlandIDEServices <> nil) and Supports(BorlandIDEServices, IOTAIDEThemingServices, TS) and
+    TS.IDEThemingEnabled;
+end;
+
+constructor TKitThemedForms.Create(AOwner: TComponent);
+begin
+  inherited;
+  Forms := TList.Create;
+  IconSets := TList.Create;
+end;
+
+destructor TKitThemedForms.Destroy;
+var
+  I: Integer;
+begin
+  Forms.Free;
+  if IconSets <> nil then
+    for I := 0 to IconSets.Count - 1 do TObject(IconSets[I]).Free;
+  IconSets.Free;
+  inherited;
+end;
+
+procedure TKitThemedForms.Notification(AComponent: TComponent; Operation: TOperation);
+var
+  I: Integer;
+begin
+  inherited;
+  if Operation <> opRemove then Exit;
+  if Forms <> nil then Forms.Remove(AComponent);
+  if IconSets <> nil then
+    for I := IconSets.Count - 1 downto 0 do
+      if TKitIconSet(IconSets[I]).Images = AComponent then
+      begin
+        TObject(IconSets[I]).Free;
+        IconSets.Delete(I);
+      end;
+end;
+
+function KitThemedForms: TKitThemedForms;
+begin
+  if ThemedForms = nil then ThemedForms := TKitThemedForms.Create(nil);
+  Result := ThemedForms;
+end;
+{$ENDIF}
+
+{ IntelliJ's colours of its light icons and of their dark variants, as its *_dark.svg files have them }
+const
+  DarkIconColors: array[0..23, 0..1] of Cardinal = (
+    ($6C707E, $CED0D6), ($3574F0, $548AF7), ($EBECF0, $43454A), ($DB3B4B, $DB5C5C), ($208A3C, $57965C),
+    ($EDF3FF, $25324D), ($F2FCF3, $253627), ($E66D17, $C77D55), ($FFF7F7, $402929), ($E55765, $DB5C5C),
+    ($FFAF0F, $F2C55C), ($A8ADBD, $868A91), ($FFF4EB, $45322B), ($E7EFFD, $25324D), ($834DF0, $B589EC),
+    ($4682FA, $548AF7), ($55A76A, $57965C), ($369650, $57965C), ($818594, $9DA0A8), ($C27D04, $D6AE58),
+    ($FAF5FF, $2F2936), ($FFFAEB, $3D3223), ($313547, $F0F1F2), ($C9CCD6, $5A5D63));
+
+{ a pixel of an icon (straight alpha, $AARRGGBB) in the colour IntelliJ's dark variant gives it: the nearest colour of
+  the table when it lies near (a colour blended or rounded on its way into the bitmap), else as it is }
+function DarkIconPixel(P: Cardinal): Cardinal;
+var
+  I, Best, D, BestD: Integer;
+  C: Cardinal;
+begin
+  Best := -1;
+  BestD := 25;
+  for I := 0 to High(DarkIconColors) do
+  begin
+    C := DarkIconColors[I, 0];
+    D := Abs(Integer((P shr 16) and $FF) - Integer((C shr 16) and $FF)) +
+      Abs(Integer((P shr 8) and $FF) - Integer((C shr 8) and $FF)) + Abs(Integer(P and $FF) - Integer(C and $FF));
+    if D < BestD then
+    begin
+      Best := I;
+      BestD := D;
+    end;
+  end;
+  if Best < 0 then Result := P
+  else Result := P and $FF000000 or DarkIconColors[Best, 1];
+end;
+
+{$IFDEF UNICODE}
+{ Images to be made again from ResName's Cells when the theme changes }
+procedure RememberIconSet(Images: TCustomImageList; const ResName: string; const Cells: array of Integer;
+  Grey: Boolean);
+var
+  I: Integer;
+  S: TKitIconSet;
+begin
+  S := nil;
+  for I := 0 to KitThemedForms.IconSets.Count - 1 do
+    if TKitIconSet(KitThemedForms.IconSets[I]).Images = Images then S := KitThemedForms.IconSets[I];
+  if S = nil then
+  begin
+    S := TKitIconSet.Create;
+    S.Images := Images;
+    KitThemedForms.IconSets.Add(S);
+    Images.FreeNotification(KitThemedForms);
+  end;
+  S.ResName := ResName;
+  SetLength(S.Cells, Length(Cells));
+  for I := 0 to High(Cells) do S.Cells[I] := Cells[I];
+  S.Grey := Grey;
+end;
+{$ENDIF}
+
+function KitThemed: Boolean;
+{$IFDEF UNICODE}
+var
+  TS: IOTAIDEThemingServices;
+{$ENDIF}
+begin
+  {$IFDEF UNICODE}
+  Result := ThemingServices(TS);
+  {$ELSE}
+  Result := False;
+  {$ENDIF}
+end;
+
+function KitColor(C: TColor): TColor;
+{$IFDEF UNICODE}
+var
+  TS: IOTAIDEThemingServices;
+{$ENDIF}
+begin
+  Result := C;
+  {$IFDEF UNICODE}
+  if ThemingServices(TS) and (TS.StyleServices <> nil) then Result := TS.StyleServices.GetSystemColor(C);
+  {$ENDIF}
+end;
+
+function KitRGB(C: TColor): Longint;
+begin
+  Result := ColorToRGB(KitColor(C));
+end;
+
+function KitLuminance(R, G, B: Integer): Integer;
+begin
+  Result := (30 * R + 59 * G + 11 * B) div 100;
+end;
+
+function KitDarkTheme: Boolean;
+var
+  C: Longint;
+begin
+  Result := KitThemed;
+  if Result then
+  begin
+    C := KitRGB(clBtnFace);
+    Result := KitLuminance(GetRValue(C), GetGValue(C), GetBValue(C)) < 128;
+  end;
+end;
+
+{$IFDEF UNICODE}
+{ the theme over Form: the style of the IDE's theme (its StyleName: ApplyTheme sets it when a form is made, not when the
+  theme changes), its controls (ApplyTheme), the lines of its shapes (a TShape paints with its canvas: its system
+  colours kept in its Tag, mapped each time), the panels that pad an edit in the edit's colour and the controls of the
+  kit that keep a colour of their own (CM_SYSCOLORCHANGE), then all of it painted again }
+{ C lies on a panel the AI harness's composer marks with the Tag KitEditGround: the edit's colour }
+function OnEditGround(C: TControl): Boolean;
+begin
+  Result := (C.Parent is TPanel) and (C.Parent.Tag = KitEditGround);
+end;
+
+procedure ApplyKitTheme(TS: IOTAIDEThemingServices; Form: TCustomForm);
+var
+  I: Integer;
+  S: TShape;
+  P: TPanel;
+  Bar: TToolBar;
+begin
+  if (TS.StyleServices <> nil) and IsPublishedProp(Form, 'StyleName') then
+    SetStrProp(Form, 'StyleName', TS.StyleServices.Name);
+  { a tool bar as before any theme: ApplyTheme gives it a gradient in its theme's colours (DrawingStyle,
+    GradientStartColor ...) and its Color, values which it leaves when the theme changes }
+  for I := 0 to Form.ComponentCount - 1 do
+    if Form.Components[I] is TToolBar then
+    begin
+      TToolBar(Form.Components[I]).DrawingStyle := ComCtrls.dsNormal;
+      TToolBar(Form.Components[I]).Color := clBtnFace;
+    end;
+  TS.ApplyTheme(Form);
+  for I := 0 to Form.ComponentCount - 1 do
+    if Form.Components[I] is TShape then
+    begin
+      S := TShape(Form.Components[I]);
+      if S.Tag = 0 then S.Tag := NativeInt(S.Pen.Color) xor $40000000;
+      S.Pen.Color := KitColor(TColor(S.Tag xor $40000000));
+    end
+    else if (Form.Components[I] is TPanel) and (TS.StyleServices <> nil) then
+    begin
+      { a panel round one edit filling it, BorderWidth its padding, and a panel whose Tag is KitEditGround (the AI
+        harness's composer round its input box): in the edit's colour - styled, it would paint the style's panel
+        colour, a band round the edit }
+      P := TPanel(Form.Components[I]);
+      if ((P.BorderWidth > 0) and (P.ControlCount = 1) and (P.Controls[0] is TCustomEdit) and
+        (P.Controls[0].Align = alClient)) or (P.Tag = KitEditGround) then
+      begin
+        P.StyleElements := P.StyleElements - [seClient];
+        P.Color := TS.StyleServices.GetStyleColor(scEdit);
+      end;
+    end
+    else if (Form.Components[I] is TToolBar) and (TS.StyleServices <> nil) and OnEditGround(TToolBar(Form.Components[I])) then
+    begin
+      { a tool bar on a panel of KitEditGround: the edit's colour too }
+      Bar := TToolBar(Form.Components[I]);
+      Bar.StyleElements := Bar.StyleElements - [seClient];
+      Bar.Color := TS.StyleServices.GetStyleColor(scEdit);
+    end;
+  { the controls' style hooks take the form's style again }
+  Form.Perform(CM_STYLECHANGED, 0, 0);
+  Form.Perform(CM_SYSCOLORCHANGE, 0, 0);
+  if Form.HandleAllocated then
+    RedrawWindow(Form.Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN);
+end;
+
+procedure TKitThemeNotifier.ChangingTheme;
+begin
+end;
+
+procedure TKitThemeNotifier.ChangedTheme;
+var
+  TS: IOTAIDEThemingServices;
+  I: Integer;
+begin
+  if (ThemedForms = nil) or not ThemingServices(TS) then Exit;
+  for I := 0 to ThemedForms.IconSets.Count - 1 do
+    with TKitIconSet(ThemedForms.IconSets[I]) do KitBitmapImages(Images, ResName, Cells, Grey);
+  for I := 0 to ThemedForms.Forms.Count - 1 do ApplyKitTheme(TS, TCustomForm(ThemedForms.Forms[I]));
+end;
+{$ENDIF}
+
+procedure KitThemeForm(Form: TCustomForm);
+{$IFDEF UNICODE}
+var
+  TS: IOTAIDEThemingServices;
+{$ENDIF}
+begin
+  {$IFDEF UNICODE}
+  if (Form = nil) or not ThemingServices(TS) then Exit;
+  TS.RegisterFormClass(TCustomFormClass(Form.ClassType));
+  if KitThemedForms.Forms.IndexOf(Form) < 0 then
+  begin
+    ThemedForms.Forms.Add(Form);
+    Form.FreeNotification(ThemedForms);
+  end;
+  if ThemeNotifier < 0 then ThemeNotifier := TS.AddNotifier(TKitThemeNotifier.Create);
+  ApplyKitTheme(TS, Form);
+  {$ENDIF}
+end;
+type
+  { a colour KitBlend made and what it made it of }
+  TKitBlendOf = record
+    Color, A, B: TColor;
+    Percent: Integer;
+  end;
+
+var
+  { every blend made, under each theme: a few for each colour of the experts' }
+  Blends: array of TKitBlendOf;
+  BlendCount: Integer;
+
 function KitBlend(A, B: TColor; Percent: Integer): TColor;
 var
   CA, CB: COLORREF;
+  I: Integer;
 begin
-  CA := ColorToRGB(A);
-  CB := ColorToRGB(B);
+  CA := KitRGB(A);
+  CB := KitRGB(B);
   Result := RGB((GetRValue(CA) * Percent + GetRValue(CB) * (100 - Percent)) div 100,
     (GetGValue(CA) * Percent + GetGValue(CB) * (100 - Percent)) div 100,
     (GetBValue(CA) * Percent + GetBValue(CB) * (100 - Percent)) div 100);
+  for I := 0 to BlendCount - 1 do
+    if (Blends[I].Color = Result) and (Blends[I].A = A) and (Blends[I].B = B) and (Blends[I].Percent = Percent) then
+      Exit;
+  if BlendCount = Length(Blends) then SetLength(Blends, BlendCount * 2 + 16);
+  Blends[BlendCount].Color := Result;
+  Blends[BlendCount].A := A;
+  Blends[BlendCount].B := B;
+  Blends[BlendCount].Percent := Percent;
+  Inc(BlendCount);
+end;
+
+function KitThemeColor(C: TColor): TColor;
+var
+  I: Integer;
+begin
+  Result := C;
+  for I := 0 to BlendCount - 1 do
+    if Blends[I].Color = C then
+    begin
+      Result := KitBlend(Blends[I].A, Blends[I].B, Blends[I].Percent);
+      Exit;
+    end;
 end;
 
 function KitAccent: TColor;
@@ -432,12 +825,21 @@ begin
   Result.Back := clNone;
 end;
 
-procedure FillRectColor(DC: HDC; const R: TRect; Color: TColor);
+procedure KitFillRect(DC: HDC; const R: TRect; Color: TColor);
 var
   B: HBRUSH;
 begin
-  B := CreateSolidBrush(ColorToRGB(Color));
+  B := CreateSolidBrush(KitRGB(Color));
   Windows.FillRect(DC, R, B);
+  DeleteObject(B);
+end;
+
+procedure KitFrameRect(DC: HDC; const R: TRect; Color: TColor);
+var
+  B: HBRUSH;
+begin
+  B := CreateSolidBrush(KitRGB(Color));
+  FrameRect(DC, R, B);
   DeleteObject(B);
 end;
 
@@ -484,7 +886,10 @@ end;
 
 const
   TBSTYLE_EX_DOUBLEBUFFER = $00000080;
-  { comctl32 6: no button background (not in Delphi 7's CommCtrl, which has TBCDRF_NOEDGES and
+  { the rectangle of a drop-down button's arrow (comctl32 6; not in Delphi 6's CommCtrl) }
+  TB_GETITEMDROPDOWNRECT = WM_USER + 103;
+
+  { comctl32 6: no button background (not in Delphi 6's CommCtrl, which has TBCDRF_NOEDGES and
     TBCDRF_NOOFFSET; $00020000 is TBCDRF_HILITEHOTTRACK, with which comctl32 5 fills a hot button
     black) }
   TBCDRF_NOBACKGROUND = $00400000;
@@ -499,46 +904,114 @@ type
 
 { the accent box of D6 Studio's tool buttons: square, a tint of the accent colour on Ground (light
   under the pointer, Strong when pressed or checked) in a 1 px edge of the accent colour darkened }
-procedure DrawAccent(DC: HDC; const R: TRect; Ground: TColor; Strong: Boolean);
+procedure KitDrawAccent(DC: HDC; const R: TRect; Ground: TColor; Strong: Boolean);
 const
   Tint: array[Boolean] of Integer = (12, 25);
 begin
-  FillRectColor(DC, R, KitBlend(clHighlight, clBtnText, 70));
-  FillRectColor(DC, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom - 1), KitBlend(clHighlight, Ground, Tint[Strong]));
+  KitFillRect(DC, R, KitBlend(clHighlight, clBtnText, 70));
+  KitFillRect(DC, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom - 1), KitBlend(clHighlight, Ground, Tint[Strong]));
 end;
 
-{ the caption of the button whose command is Command, centred in R in the bar's font: clGrayText
-  when disabled; the accelerator underlined only while the keyboard cues show. False: no such button }
+procedure KitDrawLines(DC: HDC; Pts: array of TPoint; Color: TColor; Width: Integer);
+var
+  Pen, OldPen: HPEN;
+begin
+  Pen := CreatePen(PS_SOLID, Width, KitRGB(Color));
+  OldPen := SelectObject(DC, Pen);
+  Polyline(DC, Pts[0], Length(Pts));
+  SelectObject(DC, OldPen);
+  DeleteObject(Pen);
+end;
+
+procedure KitDrawChevron(DC: HDC; X, Y, S: Integer; Down: Boolean; Color: TColor; Width: Integer);
+var
+  C, H: Integer;
+begin
+  C := S div 2;
+  H := S div 5;
+  if H < 2 then H := 2;
+  if Down then
+    KitDrawLines(DC, [Point(X + C - H * 2, Y + C - H), Point(X + C, Y + C + H), Point(X + C + H * 2 + 1, Y + C - H - 1)],
+      Color, Width)
+  else
+    KitDrawLines(DC, [Point(X + C - H, Y + C - H * 2), Point(X + C + H, Y + C), Point(X + C - H - 1, Y + C + H * 2 + 1)],
+      Color, Width);
+end;
+
+{ the caption of the button whose command is Command, centred in R in the bar's font, a drop-down's arrow a chevron
+  beside it: clGrayText when disabled; the accelerator underlined only while the keyboard cues show. False - the tool
+  bar's own drawing - for no such button, an item with an image or without text }
 function TToolBarLook.DrawCaption(DC: HDC; const R: TRect; Command: Integer; State: UINT): Boolean;
 const
   CDIS_SHOWKEYBOARDCUES = $0200;
 var
   Bar: TToolBar;
-  I: Integer;
-  S: string;
-  RR: TRect;
+  Info: TTBButtonInfoW;
+  Buf: array[0..255] of WideChar;
+  InfoA: TTBButtonInfoA;
+  BufA: array[0..511] of AnsiChar;
+  Text: WideString;
+  RR, DropRect: TRect;
   Flags: UINT;
   OldFont: HGDIOBJ;
+  Color: TColor;
+  H, Index: Integer;
+  TM: TTextMetric;
 begin
   Result := False;
   Bar := TToolBar(Control);
-  for I := 0 to Bar.ButtonCount - 1 do
-    if Bar.Buttons[I].Index = Command then
+  { the item as the tool bar has it, by the command id the custom draw gives - its text, image and style: the VCL's
+    buttons may not be matched to the items yet while the bar is made (a first start) }
+  FillChar(Info, SizeOf(Info), 0);
+  FillChar(Buf, SizeOf(Buf), 0);
+  Info.cbSize := SizeOf(Info);
+  Info.dwMask := TBIF_IMAGE or TBIF_STYLE or TBIF_TEXT;
+  Info.pszText := @Buf[0];
+  Info.cchText := Length(Buf) - 1;
+  Index := Bar.Perform(TB_GETBUTTONINFOW, Command, LPARAM(@Info));
+  if Index < 0 then Exit;
+  { an item with an image: the tool bar's own drawing }
+  if (Bar.Images <> nil) and (Info.iImage >= 0) then Exit;
+  Text := PWideChar(@Buf[0]);
+  { comctl32 5 (Delphi 6's IDE) gives an ANSI bar's text only in its code page }
+  if Text = '' then
+  begin
+    FillChar(InfoA, SizeOf(InfoA), 0);
+    FillChar(BufA, SizeOf(BufA), 0);
+    InfoA.cbSize := SizeOf(InfoA);
+    InfoA.dwMask := TBIF_TEXT;
+    InfoA.pszText := @BufA[0];
+    InfoA.cchText := Length(BufA) - 1;
+    if Bar.Perform(TB_GETBUTTONINFOA, Command, LPARAM(@InfoA)) >= 0 then
+      Text := CodePageToWide(string(PAnsiChar(@BufA[0])), CP_ACP);
+  end;
+  { no text found: the tool bar's own drawing, never an empty button }
+  if Text = '' then Exit;
+  RR := R;
+  if State and CDIS_DISABLED <> 0 then Color := clGrayText else Color := clBtnText;
+  { a drop-down button: its caption left of the arrow's part (the tool bar's own, comctl32 6; else as wide as the text
+    is high), the arrow a chevron there - the default drawing, skipped, would have drawn it }
+  { the DC of the item's custom draw has the system font: the bar's own is chosen }
+  OldFont := SelectObject(DC, Bar.Font.Handle);
+  if Info.fsStyle and TBSTYLE_DROPDOWN <> 0 then
+  begin
+    if (GetComCtlVersion < ComCtlVersionIE6) or (Bar.Perform(TB_GETITEMDROPDOWNRECT, Index, LPARAM(@DropRect)) = 0) then
     begin
-      S := Bar.Buttons[I].Caption;
-      RR := R;
-      { the DC of the item's custom draw has the system font: the bar's own is chosen }
-      OldFont := SelectObject(DC, Bar.Font.Handle);
-      SetBkMode(DC, TRANSPARENT);
-      if State and CDIS_DISABLED <> 0 then SetTextColor(DC, ColorToRGB(clGrayText))
-      else SetTextColor(DC, ColorToRGB(clBtnText));
-      Flags := DT_CENTER or DT_VCENTER or DT_SINGLELINE;
-      if State and CDIS_SHOWKEYBOARDCUES = 0 then Flags := Flags or DT_HIDEPREFIX;
-      DrawText(DC, PChar(S), Length(S), RR, Flags);
-      SelectObject(DC, OldFont);
-      Result := True;
-      Exit;
+      GetTextMetrics(DC, TM);
+      DropRect := Rect(R.Right - TM.tmHeight, R.Top, R.Right, R.Bottom);
     end;
+    RR.Right := DropRect.Left;
+    H := (DropRect.Right - DropRect.Left) * 2 div 3;
+    KitDrawChevron(DC, DropRect.Left + (DropRect.Right - DropRect.Left - H) div 2,
+      R.Top + (R.Bottom - R.Top - H) div 2, H, True, Color, 1);
+  end;
+  SetBkMode(DC, TRANSPARENT);
+  SetTextColor(DC, KitRGB(Color));
+  Flags := DT_CENTER or DT_VCENTER or DT_SINGLELINE;
+  if State and CDIS_SHOWKEYBOARDCUES = 0 then Flags := Flags or DT_HIDEPREFIX;
+  DrawTextW(DC, PWideChar(Text), Length(Text), RR, Flags);
+  SelectObject(DC, OldFont);
+  Result := True;
 end;
 
 procedure TToolBarLook.Hook(var Message: TMessage);
@@ -562,7 +1035,7 @@ begin
     case CD^.nmcd.dwDrawStage of
       CDDS_PREPAINT:
         begin
-          FillRectColor(CD^.nmcd.hdc, CD^.nmcd.rc, TToolBar(Control).Color);
+          KitFillRect(CD^.nmcd.hdc, CD^.nmcd.rc, TToolBar(Control).Color);
           Message.Result := CDRF_NOTIFYITEMDRAW;
         end;
       CDDS_ITEMPREPAINT:
@@ -570,12 +1043,13 @@ begin
           S := CD^.nmcd.uItemState;
           Ground := TToolBar(Control).Color;
           if S and CDIS_DISABLED = 0 then
-            if S and (CDIS_SELECTED or CDIS_CHECKED) <> 0 then DrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, True)
-            else if S and CDIS_HOT <> 0 then DrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, False);
+            if S and (CDIS_SELECTED or CDIS_CHECKED) <> 0 then KitDrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, True)
+            else if S and CDIS_HOT <> 0 then KitDrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, False);
           Message.Result := CDRF_DODEFAULT or TBCDRF_NOBACKGROUND or TBCDRF_NOEDGES or TBCDRF_NOOFFSET;
-          { a caption without an image is drawn here: the tool bar draws a disabled one etched and
-            2 px further right and down, so it moved as the button was enabled and disabled }
-          if TToolBar(Control).ShowCaptions and (TToolBar(Control).Images = nil) and
+          { a caption without an image is drawn here, centred in its button: the tool bar draws a disabled one etched
+            and 2 px further right and down, so it moved as the button was enabled and disabled - also on a bar with
+            images, whose buttons are then as high as an icon's (the AI harness's composer) }
+          if TToolBar(Control).ShowCaptions and
             DrawCaption(CD^.nmcd.hdc, CD^.nmcd.rc, Integer(CD^.nmcd.dwItemSpec), S) then
             Message.Result := CDRF_SKIPDEFAULT;
         end;
@@ -590,7 +1064,7 @@ end;
 procedure KitFlatToolBar(Bar: TToolBar);
 begin
   if FindHook(Bar, TToolBarLook) = nil then TToolBarLook.Create(Bar);
-  { comctl32 5 (Delphi 7's IDE) draws a flat bar's image on a square of the button face, over the box
+  { comctl32 5 (Delphi 6's IDE) draws a flat bar's image on a square of the button face, over the box
     of a button under the pointer, unless the bar is TBSTYLE_TRANSPARENT; comctl32 6 needs no such style
     (TBCDRF_NOBACKGROUND) }
   if GetComCtlVersion < ComCtlVersionIE6 then Bar.Transparent := True;
@@ -621,15 +1095,12 @@ procedure KitPaintFrame(Wnd: HWND);
 var
   DC: HDC;
   R: TRect;
-  B: HBRUSH;
 begin
   DC := GetWindowDC(Wnd);
   try
     GetWindowRect(Wnd, R);
     OffsetRect(R, -R.Left, -R.Top);
-    B := CreateSolidBrush(ColorToRGB(clBtnShadow));
-    FrameRect(DC, R, B);
-    DeleteObject(B);
+    KitFrameRect(DC, R, clBtnShadow);
   finally
     ReleaseDC(Wnd, DC);
   end;
@@ -691,13 +1162,10 @@ procedure TEditFrameLook.Hook(var Message: TMessage);
   procedure PaintCombo(DC: HDC);
   var
     W, H: Integer;
-    B: HBRUSH;
   begin
     W := Control.Width;
     H := Control.Height;
-    B := CreateSolidBrush(ColorToRGB(clBtnShadow));
-    FrameRect(DC, Rect(0, 0, W, H), B);
-    DeleteObject(B);
+    KitFrameRect(DC, Rect(0, 0, W, H), clBtnShadow);
     SetPixel(DC, 1, 1, GetPixel(DC, 2, 1));
     SetPixel(DC, W - 2, 1, GetPixel(DC, W - 3, 1));
     SetPixel(DC, 1, H - 2, GetPixel(DC, 2, H - 2));
@@ -707,7 +1175,6 @@ procedure TEditFrameLook.Hook(var Message: TMessage);
 var
   DC: HDC;
   R: TRect;
-  B: HBRUSH;
 begin
   CallOld(Message);
   if not Control.HandleAllocated then Exit;
@@ -731,13 +1198,9 @@ begin
     DC := GetWindowDC(Control.Handle);
     try
       R := Rect(0, 0, Control.Width, Control.Height);
-      B := CreateSolidBrush(ColorToRGB(clBtnShadow));
-      FrameRect(DC, R, B);
-      DeleteObject(B);
+      KitFrameRect(DC, R, clBtnShadow);
       InflateRect(R, -1, -1);
-      B := CreateSolidBrush(ColorToRGB(TControlAccess(Control).Color));
-      FrameRect(DC, R, B);
-      DeleteObject(B);
+      KitFrameRect(DC, R, TControlAccess(Control).Color);
     finally
       ReleaseDC(Control.Handle, DC);
     end;
@@ -774,10 +1237,10 @@ begin
   DC := GetWindowDC(C.Handle);
   try
     ExcludeClipRect(DC, R.Left + 1 + BarSpace, R.Top + 1 + BarSpace, R.Right - 1 - BarSpace, R.Bottom);
-    FillRectColor(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
-    FillRectColor(DC, Rect(R.Left, R.Top + 1, R.Left + 1, R.Bottom), clBtnShadow);
-    FillRectColor(DC, Rect(R.Right - 1, R.Top + 1, R.Right, R.Bottom), clBtnShadow);
-    FillRectColor(DC, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom), TControlAccess(C).Color);
+    KitFillRect(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
+    KitFillRect(DC, Rect(R.Left, R.Top + 1, R.Left + 1, R.Bottom), clBtnShadow);
+    KitFillRect(DC, Rect(R.Right - 1, R.Top + 1, R.Right, R.Bottom), clBtnShadow);
+    KitFillRect(DC, Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Bottom), TControlAccess(C).Color);
   finally
     ReleaseDC(C.Handle, DC);
   end;
@@ -840,16 +1303,16 @@ begin
   C := TGraphicControl(Sender);
   DC := TGraphicControlAccess(C).Canvas.Handle;
   R := C.ClientRect;
-  FillRectColor(DC, R, clBtnFace);
+  KitFillRect(DC, R, clBtnFace);
   if C.Align in [alLeft, alRight] then
   begin
-    FillRectColor(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), clBtnShadow);
-    FillRectColor(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), clBtnShadow);
+    KitFillRect(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), clBtnShadow);
+    KitFillRect(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), clBtnShadow);
   end
   else
   begin
-    FillRectColor(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
-    FillRectColor(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), clBtnShadow);
+    KitFillRect(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), clBtnShadow);
+    KitFillRect(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), clBtnShadow);
   end;
 end;
 
@@ -872,6 +1335,140 @@ begin
   KitFrameBar(Row, Bar);
   KitFlatFrame(Body);
   for I := 0 to High(Gaps) do KitSplitGap(Gaps[I]);
+  KitPlaceNewView(GetParentForm(Row));
+end;
+
+function KitThemeMisses(Form: TCustomForm): string;
+{$IFDEF UNICODE}
+var
+  TS: IOTAIDEThemingServices;
+  I: Integer;
+  Bar: TToolBar;
+  Face, Want: Longint;
+{$ENDIF}
+begin
+  Result := '';
+  {$IFDEF UNICODE}
+  if (Form = nil) or not ThemingServices(TS) or (TS.StyleServices = nil) then Exit;
+  if IsPublishedProp(Form, 'StyleName') and (GetStrProp(Form, 'StyleName') <> TS.StyleServices.Name) then
+    Result := Result + Format('its style %s, not %s'#10, [GetStrProp(Form, 'StyleName'), TS.StyleServices.Name]);
+  Face := KitRGB(clBtnFace);
+  for I := 0 to Form.ComponentCount - 1 do
+    if Form.Components[I] is TToolBar then
+    begin
+      Bar := TToolBar(Form.Components[I]);
+      { a bar on a panel of KitEditGround: in the edit's colour }
+      if OnEditGround(Bar) then
+        Want := ColorToRGB(TS.StyleServices.GetStyleColor(scEdit))
+      else Want := Face;
+      if ((Bar.DrawingStyle = ComCtrls.dsGradient) and ((ColorToRGB(Bar.GradientStartColor) <> Want) or
+        (ColorToRGB(Bar.GradientEndColor) <> Want))) or (KitRGB(Bar.Color) <> Want) then
+        Result := Result + Format('the tool bar %s not in %.6x'#10, [Bar.Name, Want]);
+    end;
+  {$ENDIF}
+end;
+
+function KitDesignSize(Form: TCustomForm; out Width, Height: Integer): Boolean;
+var
+  Res: TResourceStream;
+  Text: TMemoryStream;
+  A: AnsiString;
+  L: TStringList;
+  I, P, CW, CH: Integer;
+  S, Name: string;
+  {$IFDEF UNICODE}
+  PPI: Integer;
+  {$ENDIF}
+begin
+  Result := False;
+  Width := 0;
+  Height := 0;
+  CW := 0;
+  CH := 0;
+  {$IFDEF UNICODE}
+  PPI := 96;
+  {$ENDIF}
+  if Form = nil then Exit;
+  { the form's .dfm: a resource of its class's name in its class's module }
+  Name := Form.ClassName;
+  if FindResource(FindClassHInstance(Form.ClassType), PChar(Name), RT_RCDATA) = 0 then Exit;
+  Res := TResourceStream.Create(FindClassHInstance(Form.ClassType), Name, RT_RCDATA);
+  Text := TMemoryStream.Create;
+  L := TStringList.Create;
+  try
+    ObjectBinaryToText(Res, Text);
+    SetString(A, PAnsiChar(Text.Memory), Text.Size);
+    L.Text := string(A);
+    { the root's own properties: up to its first child }
+    for I := 1 to L.Count - 1 do
+    begin
+      S := Trim(L[I]);
+      if (Pos('object ', S) = 1) or (Pos('inherited ', S) = 1) or (Pos('inline ', S) = 1) then Break;
+      P := Pos(' = ', S);
+      if P = 0 then Continue;
+      Name := Copy(S, 1, P - 1);
+      if Name = 'Width' then Width := StrToIntDef(Copy(S, P + 3, MaxInt), 0)
+      else if Name = 'Height' then Height := StrToIntDef(Copy(S, P + 3, MaxInt), 0)
+      else if Name = 'ClientWidth' then CW := StrToIntDef(Copy(S, P + 3, MaxInt), 0)
+      else if Name = 'ClientHeight' then CH := StrToIntDef(Copy(S, P + 3, MaxInt), 0)
+      {$IFDEF UNICODE}
+      else if Name = 'PixelsPerInch' then PPI := StrToIntDef(Copy(S, P + 3, MaxInt), 96)
+      {$ENDIF};
+    end;
+  finally
+    L.Free;
+    Text.Free;
+    Res.Free;
+  end;
+  if Width <= 0 then Width := CW;
+  if Height <= 0 then Height := CH;
+  Result := (Width > 0) and (Height > 0);
+  {$IFDEF UNICODE}
+  if Result and (PPI > 0) then
+  begin
+    Width := MulDiv(Width, Form.CurrentPPI, PPI);
+    Height := MulDiv(Height, Form.CurrentPPI, PPI);
+  end;
+  {$ENDIF}
+end;
+
+function KitCentredOnIde(Width, Height: Integer): TRect;
+var
+  Main: TForm;
+  Area: TRect;
+begin
+  Main := Application.MainForm;
+  if Main = nil then
+  begin
+    Result := Rect(0, 0, Width, Height);
+    Exit;
+  end;
+  Area := Screen.MonitorFromRect(Main.BoundsRect).WorkareaRect;
+  if Width > Area.Right - Area.Left then Width := Area.Right - Area.Left;
+  if Height > Area.Bottom - Area.Top then Height := Area.Bottom - Area.Top;
+  Result.Left := Main.Left + (Main.Width - Width) div 2;
+  Result.Top := Main.Top + (Main.Height - Height) div 2;
+  if Result.Left > Area.Right - Width then Result.Left := Area.Right - Width;
+  if Result.Left < Area.Left then Result.Left := Area.Left;
+  if Result.Top > Area.Bottom - Height then Result.Top := Area.Bottom - Height;
+  if Result.Top < Area.Top then Result.Top := Area.Top;
+  Result.Right := Result.Left + Width;
+  Result.Bottom := Result.Top + Height;
+end;
+
+procedure KitPlaceNewView(Form: TCustomForm);
+{$IFDEF UNICODE}
+var
+  W, H: Integer;
+{$ENDIF}
+begin
+  {$IFDEF UNICODE}
+  if (Form = nil) or not Form.Floating or not KitDesignSize(Form, W, H) then Exit;
+  { RAD Studio's default (209 x 121), never a size the user made: smaller than the view in both directions, less than
+    half of it in one }
+  if (Form.Width >= W) or (Form.Height >= H) or ((Form.Width * 2 >= W) and (Form.Height * 2 >= H)) then Exit;
+  Form.BoundsRect := KitCentredOnIde(W, H);
+  {$ENDIF}
 end;
 
 { ---------------------------------------------------------------- the IDE's fonts }
@@ -879,7 +1476,6 @@ end;
 const
   DesignFontName = 'Segoe UI';
   DesignFontHeight = -12;
-  DesignCodeFont = 'Consolas';
 
 procedure KitIdeFont(Font: TFont);
 begin
@@ -1062,6 +1658,7 @@ begin
     Heights.Free;
     Ide.Free;
   end;
+  KitThemeForm(Form);
 end;
 
 { ---------------------------------------------------------------- the IDE's icons }
@@ -1145,29 +1742,29 @@ begin
   DeleteObject(Bmp);
 end;
 
-{ a 16 x 16 DIB section of 32 bits, top-down, and its pixels }
-function NewIconDib(out Bits: PCardinal): HBITMAP;
+function KitNewDib(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
 var
   BI: TBitmapInfo;
 begin
   FillChar(BI, SizeOf(BI), 0);
   BI.bmiHeader.biSize := SizeOf(BI.bmiHeader);
-  BI.bmiHeader.biWidth := 16;
-  BI.bmiHeader.biHeight := -16;
+  BI.bmiHeader.biWidth := Width;
+  BI.bmiHeader.biHeight := -Height;
   BI.bmiHeader.biPlanes := 1;
   BI.bmiHeader.biBitCount := 32;
   BI.bmiHeader.biCompression := BI_RGB;
   Result := CreateDIBSection(0, BI, DIB_RGB_COLORS, Pointer(Bits), 0, 0);
 end;
 
-{ a pixel of the colour R G B of alpha A (of 255) as an image list takes it: with alpha
-  premultiplied, as comctl32 6 blends it; else opaque, blended onto Ground (an RGB colour), and
-  GlyphKey where the image hardly covers it (Cover: its alpha before a disabled image's was made
-  fainter - the mask keeps its shape) }
+{ a pixel of the colour R G B of alpha A (of 255) as an image list takes it: with its alpha straight -
+  comctl32 6's image list multiplies by the alpha itself as it draws (as D6 Studio's SdIcons measured: a
+  pixel premultiplied here came out multiplied twice, every soft edge too dark); else opaque, blended onto
+  Ground (an RGB colour), and GlyphKey where the image hardly covers it (Cover: its alpha before a
+  disabled image's was made fainter - the mask keeps its shape) }
 function ListPixel(A, Cover, R, G, B, Ground: Cardinal; Alpha: Boolean): Cardinal;
 begin
   if Alpha then
-    Result := A shl 24 or (R * A div 255) shl 16 or (G * A div 255) shl 8 or (B * A div 255)
+    Result := A shl 24 or R shl 16 or G shl 8 or B
   else if Cover < GlyphKeyCoverage then
     Result := GlyphKey
   else
@@ -1189,7 +1786,7 @@ var
   C, G: Cardinal;
 begin
   DC := CreateCompatibleDC(0);
-  Result := NewIconDib(Bits);
+  Result := KitNewDib(16, 16, Bits);
   Old := SelectObject(DC, Result);
   SelectObject(DC, Font);
   FillChar(Bits^, 16 * 16 * 4, 0);
@@ -1199,8 +1796,8 @@ begin
   W := WideChar(Code);
   DrawTextW(DC, @W, 1, R, DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_NOCLIP);
   GdiFlush;
-  C := ColorToRGB(Color);
-  G := ColorToRGB(Ground);
+  C := KitRGB(Color);
+  G := KitRGB(Ground);
   P := Bits;
   for I := 1 to 16 * 16 do
   begin
@@ -1248,7 +1845,7 @@ type
 function ResourceCells(const ResName: string; out Pixels: TKitCellPixels): Integer;
 var
   Res: HRSRC;
-  P: PChar;
+  P: PAnsiChar;
   Info: PBitmapInfoHeader;
   Row: PCardinal;
   N, X, Y, I: Integer;
@@ -1280,15 +1877,45 @@ begin
 end;
 
 { a pixel (straight alpha, $AARRGGBB) of a disabled image as Visual Studio greys it - its
-  ImageThemingUtilities.GrayscaleDIBits with ImageLibrary.DefaultGrayscaleBiasColor #40FFFFFF, as D7
+  ImageThemingUtilities.GrayscaleDIBits with ImageLibrary.DefaultGrayscaleBiasColor #40FFFFFF, as D6
   Studio's SdUI.UIGreyPixel: the luminance 0.30 R + 0.59 G + 0.11 B in every channel, a quarter of
-  the alpha }
-function GreyPixel(P: Cardinal): Cardinal;
+  the alpha; on a dark ground (Dark) half of it, which a quarter would all but hide }
+function GreyPixel(P: Cardinal; Dark: Boolean): Cardinal;
 var
   L: Cardinal;
 begin
   L := (30 * ((P shr 16) and $FF) + 59 * ((P shr 8) and $FF) + 11 * (P and $FF)) * 255 div 25600;
-  Result := ((P shr 24) div 4) shl 24 or L shl 16 or L shl 8 or L;
+  if Dark then Result := ((P shr 24) div 2) shl 24
+  else Result := ((P shr 24) div 4) shl 24;
+  Result := Result or L shl 16 or L shl 8 or L;
+end;
+
+{ the cells of the icons of the theme: in a dark theme the resource ResName + 'DARK' (the icons drawn from IntelliJ's
+  dark variants) when the module has it with as many cells; else ResName's, Mapped True when
+  their pixels are to be recoloured for a dark theme (DarkIconPixel) }
+function ThemeCells(const ResName: string; Dark: Boolean; out Pixels: TKitCellPixels; out Mapped: Boolean): Integer;
+var
+  DarkPixels: TKitCellPixels;
+begin
+  Result := ResourceCells(ResName, Pixels);
+  Mapped := Dark;
+  if Dark and (Result > 0) and (ResourceCells(ResName + 'DARK', DarkPixels) = Result) then
+  begin
+    Pixels := DarkPixels;
+    Mapped := False;
+  end;
+end;
+
+{ a pixel of a cell (straight alpha, $AARRGGBB) as an image list takes it (ListPixel): recoloured for a dark theme
+  (Mapped), greyed for a disabled image (Grey; Dark: on a dark ground) }
+function CellPixel(P, Ground: Cardinal; Mapped, Grey, Dark, Alpha: Boolean): Cardinal;
+var
+  Cover: Cardinal;
+begin
+  Cover := P shr 24;
+  if Mapped then P := DarkIconPixel(P);
+  if Grey then P := GreyPixel(P, Dark);
+  Result := ListPixel(P shr 24, Cover, (P shr 16) and $FF, (P shr 8) and $FF, P and $FF, Ground, Alpha);
 end;
 
 function KitBitmapImages(Images: TCustomImageList; const ResName: string; const Cells: array of Integer;
@@ -1300,25 +1927,27 @@ var
   List: HIMAGELIST;
   Bmp: HBITMAP;
   Bits: PCardinal;
-  P, Cover, Ground: Cardinal;
+  Ground: Cardinal;
+  Dark, Mapped: Boolean;
 begin
-  N := ResourceCells(ResName, Pixels);
+  Dark := KitDarkTheme;
+  N := ThemeCells(ResName, Dark, Pixels, Mapped);
   Result := N > 0;
   for I := 0 to High(Cells) do
     if (Cells[I] < 0) or (Cells[I] >= N) then Result := False;
   if not Result then Exit;
   Alpha := ListAlpha;
-  Ground := ColorToRGB(clBtnFace);
+  Ground := KitRGB(clBtnFace);
+  {$IFDEF UNICODE}
+  RememberIconSet(Images, ResName, Cells, Grey);
+  {$ENDIF}
   List := NewIconList(Length(Cells), Alpha);
   for I := 0 to High(Cells) do
   begin
-    Bmp := NewIconDib(Bits);
+    Bmp := KitNewDib(16, 16, Bits);
     for J := 0 to 255 do
     begin
-      P := Pixels[Cells[I] * 256 + J];
-      Cover := P shr 24;
-      if Grey then P := GreyPixel(P);
-      Bits^ := ListPixel(P shr 24, Cover, (P shr 16) and $FF, (P shr 8) and $FF, P and $FF, Ground, Alpha);
+      Bits^ := CellPixel(Pixels[Cells[I] * 256 + J], Ground, Mapped, Grey, Dark, Alpha);
       Inc(Bits);
     end;
     AddIconBitmap(List, Bmp, Alpha);
@@ -1332,16 +1961,17 @@ var
   Pixels: TKitCellPixels;
   Bmp: TBitmap;
   Alpha: Boolean;
-  Ground, P, A: Cardinal;
+  Ground, P: Cardinal;
   Row: PCardinal;
   X, Y: Integer;
+  Mapped: Boolean;
 begin
   Result := -1;
-  if (Cell < 0) or (Cell >= ResourceCells(ResName, Pixels)) then Exit;
+  if (Cell < 0) or (Cell >= ThemeCells(ResName, KitDarkTheme, Pixels, Mapped)) then Exit;
   try
     if not Supports(BorlandIDEServices, INTAServices, S) or (S.ImageList = nil) then Exit;
     Alpha := ListAlpha;
-    Ground := ColorToRGB(clBtnFace);
+    Ground := KitRGB(clBtnFace);
     Bmp := TBitmap.Create;
     try
       Bmp.PixelFormat := pf32bit;
@@ -1353,10 +1983,8 @@ begin
         for X := 0 to 15 do
         begin
           P := Pixels[Cell * 256 + Y * 16 + X];
-          A := P shr 24;
-          if A = 0 then Row^ := GlyphKey
-          else if Alpha then Row^ := P
-          else Row^ := ListPixel(A, A, (P shr 16) and $FF, (P shr 8) and $FF, P and $FF, Ground, False);
+          if P shr 24 = 0 then Row^ := GlyphKey
+          else Row^ := CellPixel(P, Ground, Mapped, False, False, Alpha);
           Inc(Row);
         end;
       end;
@@ -1403,12 +2031,12 @@ begin
   end
   else if (Message.Msg = WM_PAINT) and (GetWindowTextLength(Control.Handle) = 0) then
   begin
-    Control.Perform(EM_GETRECT, 0, Integer(@R));
+    Control.Perform(EM_GETRECT, 0, LPARAM(@R));
     DC := GetDC(Control.Handle);
     try
       OldFont := SelectObject(DC, TCustomMemo(Control).Perform(WM_GETFONT, 0, 0));
       SetBkMode(DC, TRANSPARENT);
-      SetTextColor(DC, ColorToRGB(clGrayText));
+      SetTextColor(DC, KitRGB(clGrayText));
       DrawText(DC, PChar(FCue), Length(FCue), R, DT_LEFT or DT_TOP or DT_NOPREFIX or DT_WORDBREAK);
       SelectObject(DC, OldFont);
     finally
@@ -1442,6 +2070,7 @@ begin
   Cursor := crHandPoint;
   TabStop := False;
   Visible := False;
+  FGround := clWindow;
 end;
 
 { 8 px, the arrow in a square of the text's height, 4 px, the caption, 10 px; the text's height
@@ -1455,6 +2084,28 @@ begin
   SetBounds(Left, Top, 8 + H + 4 + Canvas.TextWidth(Caption) + 10, H + 8);
 end;
 
+type
+  TKitControlAccess = class(TControl);   // a control's Font
+
+procedure TKitNewTextBox.Prepare(View: TControl; const ACaption: string; AGround: TColor);
+begin
+  if View.Parent = nil then Exit;
+  if Parent <> View.Parent then Parent := View.Parent;
+  Font := TKitControlAccess(View).Font;
+  Caption := ACaption;
+  FGround := AGround;
+  FitSize;
+end;
+
+procedure TKitNewTextBox.PlaceOver(View: TControl; Bottom: Integer);
+var
+  P: TPoint;
+begin
+  if Parent = nil then Exit;
+  P := Parent.ScreenToClient(View.ClientOrigin);
+  SetBounds(P.X + (View.ClientWidth - Width) div 2, P.Y + Bottom - Height - Height div 3, Width, Height);
+end;
+
 procedure TKitNewTextBox.Paint;
 var
   R: TRect;
@@ -1464,8 +2115,8 @@ var
   Ground: TColor;
 begin
   R := ClientRect;
-  if Owner is TKitRichView then Ground := TKitRichView(Owner).Color else Ground := clWindow;
-  DrawAccent(Canvas.Handle, R, Ground, FHot);
+  if Owner is TKitRichView then Ground := TKitRichView(Owner).Color else Ground := FGround;
+  KitDrawAccent(Canvas.Handle, R, Ground, FHot);
   Canvas.Font := Font;
   H := Canvas.TextHeight('Ag');
   Y := (R.Bottom - H) div 2;
@@ -1569,11 +2220,11 @@ end;
 type
   PRtfBuffer = ^TRtfBuffer;
   TRtfBuffer = record
-    Data: string;
+    Data: {$IFDEF UNICODE}RawByteString{$ELSE}string{$ENDIF};    // RTF: bytes
     Pos: Integer;            // read so far (streaming in)
   end;
 
-function RtfOut(dwCookie: Longint; pbBuff: PByte; cb: Longint; var pcb: Longint): Longint; stdcall;
+function RtfOut(dwCookie: LPARAM; pbBuff: PByte; cb: Longint; var pcb: Longint): Longint; stdcall;
 var
   B: PRtfBuffer;
   L: Integer;
@@ -1581,12 +2232,12 @@ begin
   B := PRtfBuffer(dwCookie);
   L := Length(B^.Data);
   SetLength(B^.Data, L + cb);
-  if cb > 0 then Move(pbBuff^, B^.Data[L + 1], cb);
+  if cb > 0 then Move(pbBuff^, PAnsiChar(Pointer(B^.Data))[L], cb);
   pcb := cb;
   Result := 0;
 end;
 
-function RtfIn(dwCookie: Longint; pbBuff: PByte; cb: Longint; var pcb: Longint): Longint; stdcall;
+function RtfIn(dwCookie: LPARAM; pbBuff: PByte; cb: Longint; var pcb: Longint): Longint; stdcall;
 var
   B: PRtfBuffer;
   N: Integer;
@@ -1594,7 +2245,7 @@ begin
   B := PRtfBuffer(dwCookie);
   N := Length(B^.Data) - B^.Pos;
   if N > cb then N := cb;
-  if N > 0 then Move(B^.Data[B^.Pos + 1], pbBuff^, N);
+  if N > 0 then Move(PAnsiChar(Pointer(B^.Data))[B^.Pos], pbBuff^, N);
   Inc(B^.Pos, N);
   pcb := N;
   Result := 0;
@@ -1608,12 +2259,12 @@ var
   P: TPoint;
 begin
   FSavedBottom := FEndPending or AtBottom;
-  Perform(EM_GETRECT, 0, Integer(@R));
+  Perform(EM_GETRECT, 0, LPARAM(@R));
   P := R.TopLeft;
-  FSavedTop := Perform(EM_CHARFROMPOS, 0, Integer(@P));
+  FSavedTop := Perform(EM_CHARFROMPOS, 0, LPARAM(@P));
   P.X := 0;
   P.Y := 0;
-  Perform(EM_POSFROMCHAR, Integer(@P), FSavedTop);
+  Perform(EM_POSFROMCHAR, LPARAM(@P), FSavedTop);
   FSavedTopY := P.Y - R.Top;
 end;
 
@@ -1629,14 +2280,14 @@ begin
     Exit;
   end;
   LayOutAll;
-  Perform(EM_GETRECT, 0, Integer(@R));
-  Perform(EM_GETSCROLLPOS_, 0, Integer(@S));
+  Perform(EM_GETRECT, 0, LPARAM(@R));
+  Perform(EM_GETSCROLLPOS_, 0, LPARAM(@S));
   P.X := 0;
   P.Y := 0;
-  Perform(EM_POSFROMCHAR, Integer(@P), FSavedTop);
+  Perform(EM_POSFROMCHAR, LPARAM(@P), FSavedTop);
   S.X := 0;
   Inc(S.Y, P.Y - R.Top - FSavedTopY);
-  Perform(EM_SETSCROLLPOS_, 0, Integer(@S));
+  Perform(EM_SETSCROLLPOS_, 0, LPARAM(@S));
 end;
 
 { A change of the text or its layout (AddText, Clear, CreateWnd, SetCodeFont) sets the place itself:
@@ -1700,17 +2351,17 @@ begin
     begin
       FCodeFontName := Name;
       FCodeFontSize := Size;
-      if FCodeRunCount > 0 then FCodeRunsStale := True;
+      if FRunCount > 0 then FCodeRunsStale := True;
     end;
     if FSaved <> '' then
     begin
       B.Data := FSaved;
       B.Pos := 0;
       FSaved := '';
-      ES.dwCookie := Longint(@B);
+      ES.dwCookie := LPARAM(@B);
       ES.dwError := 0;
       ES.pfnCallback := @RtfIn;
-      Perform(EM_STREAMIN, SF_RTF, Longint(@ES));
+      Perform(EM_STREAMIN, SF_RTF, LPARAM(@ES));
       if FCodeRunsStale then FormatCodeRuns;
       FCodeRunsStale := False;
       RestorePlace;
@@ -1732,10 +2383,10 @@ begin
     SavePlace;
     B.Data := '';
     B.Pos := 0;
-    ES.dwCookie := Longint(@B);
+    ES.dwCookie := LPARAM(@B);
     ES.dwError := 0;
     ES.pfnCallback := @RtfOut;
-    Perform(EM_STREAMOUT, SF_RTF, Longint(@ES));
+    Perform(EM_STREAMOUT, SF_RTF, LPARAM(@ES));
     FSaved := B.Data;
   end;
   inherited;
@@ -1774,7 +2425,7 @@ begin
   Fill[1] := False;
   if Message.DC = 0 then
   begin
-    Perform(EM_GETRECT, 0, Integer(@R));
+    Perform(EM_GETRECT, 0, LPARAM(@R));
     Bands[0] := Rect(0, 0, ClientWidth, R.Top);
     Bands[1] := Rect(0, R.Bottom, ClientWidth, ClientHeight);
     Rgn := CreateRectRgn(0, 0, 0, 0);
@@ -1794,7 +2445,7 @@ begin
   if Fill[0] or Fill[1] then
   begin
     DC := GetDC(Handle);
-    Brush := CreateSolidBrush(ColorToRGB(Color));
+    Brush := CreateSolidBrush(KitRGB(Color));
     try
       for I := 0 to 1 do
         if Fill[I] then FillRect(DC, Bands[I], Brush);
@@ -1807,7 +2458,7 @@ end;
 
 procedure TKitRichView.ApplyColor;
 begin
-  if HandleAllocated then Perform(EM_SETBKGNDCOLOR, 0, ColorToRGB(Color));
+  if HandleAllocated then Perform(EM_SETBKGNDCOLOR, 0, KitRGB(Color));
 end;
 
 procedure TKitRichView.ApplyPadding;
@@ -1822,7 +2473,7 @@ begin
   Dec(R.Bottom, FPadding.Bottom);
   if R.Right <= R.Left then R.Right := R.Left + 1;
   if R.Bottom <= R.Top then R.Bottom := R.Top + 1;
-  Perform(EM_SETRECT, 0, Integer(@R));
+  Perform(EM_SETRECT, 0, LPARAM(@R));
 end;
 
 { Rich Edit keeps the top line when a new width wraps the text again: a view at the bottom is taken
@@ -1893,14 +2544,14 @@ begin
   if not HandleAllocated then Exit;
   G.flags := GTL_NUMCHARS or GTL_PRECISE;
   G.codepage := CP_UNICODE;
-  Result := Perform(EM_GETTEXTLENGTHEX, Integer(@G), 0);
+  Result := Perform(EM_GETTEXTLENGTHEX, LPARAM(@G), 0);
 end;
 
 function TKitRichView.HasSelection: Boolean;
 var
   R: TCharRange;
 begin
-  Perform(EM_EXGETSEL, 0, Integer(@R));
+  Perform(EM_EXGETSEL, 0, LPARAM(@R));
   Result := R.cpMax > R.cpMin;
 end;
 
@@ -1934,21 +2585,57 @@ begin
   Perform(WM_VSCROLL, SB_BOTTOM, 0);
 end;
 
-{ text in the code font from Start to Stop, joined to the run before it when they meet in one size }
-procedure TKitRichView.AddCodeRun(Start, Stop, SizeDelta: Integer);
+{ the text appended from Start to Stop in Fmt, joined to the run before it when they meet in one format }
+procedure TKitRichView.AddRun(Start, Stop: Integer; const Fmt: TKitTextFormat);
 begin
   if Stop <= Start then Exit;
-  if (FCodeRunCount > 0) and (FCodeRuns[FCodeRunCount - 1].Stop = Start) and
-    (FCodeRuns[FCodeRunCount - 1].SizeDelta = SizeDelta) then
+  if (FRunCount > 0) and (FRuns[FRunCount - 1].Stop = Start) and (FRuns[FRunCount - 1].Mono = Fmt.Mono) and
+    (FRuns[FRunCount - 1].SizeDelta = Fmt.SizeDelta) and (FRuns[FRunCount - 1].Color = Fmt.Color) and
+    (FRuns[FRunCount - 1].Back = Fmt.Back) then
   begin
-    FCodeRuns[FCodeRunCount - 1].Stop := Stop;
+    FRuns[FRunCount - 1].Stop := Stop;
     Exit;
   end;
-  if FCodeRunCount = Length(FCodeRuns) then SetLength(FCodeRuns, FCodeRunCount * 2 + 16);
-  FCodeRuns[FCodeRunCount].Start := Start;
-  FCodeRuns[FCodeRunCount].Stop := Stop;
-  FCodeRuns[FCodeRunCount].SizeDelta := SizeDelta;
-  Inc(FCodeRunCount);
+  if FRunCount = Length(FRuns) then SetLength(FRuns, FRunCount * 2 + 16);
+  FRuns[FRunCount].Start := Start;
+  FRuns[FRunCount].Stop := Stop;
+  FRuns[FRunCount].SizeDelta := Fmt.SizeDelta;
+  FRuns[FRunCount].Mono := Fmt.Mono;
+  FRuns[FRunCount].Color := Fmt.Color;
+  FRuns[FRunCount].Back := Fmt.Back;
+  Inc(FRunCount);
+end;
+
+{ the characters from Start to Stop in CF (what its mask names); the selection is the caller's to keep }
+procedure TKitRichView.FormatRange(Start, Stop: Integer; const CF: TCharFormat2W);
+var
+  Sel: TCharRange;
+begin
+  Sel.cpMin := Start;
+  Sel.cpMax := Stop;
+  Perform(EM_EXSETSEL, 0, LPARAM(@Sel));
+  Perform(EM_SETCHARFORMAT, SCF_SELECTION, LPARAM(@CF));
+end;
+
+{ a format's colours in CF, in the theme's colours now: Color (clDefault: the view's font's), Back (clNone: the view's
+  ground) }
+procedure TKitRichView.SetRunColors(var CF: TCharFormat2W; Color, Back: TColor);
+begin
+  CF.dwMask := CF.dwMask or CFM_COLOR or CFM_BACKCOLOR;
+  if Color = clDefault then Color := Font.Color;
+  CF.crTextColor := KitRGB(KitThemeColor(Color));
+  if Back = clNone then CF.dwEffects := CF.dwEffects or CFE_AUTOBACKCOLOR
+  else CF.crBackColor := KitRGB(KitThemeColor(Back));
+end;
+
+{ a link's format in CF: the accent colour, underlined }
+procedure LinkFormat(var CF: TCharFormat2W);
+begin
+  FillChar(CF, SizeOf(CF), 0);
+  CF.cbSize := SizeOf(CF);
+  CF.dwMask := CFM_COLOR or CFM_UNDERLINE;
+  CF.dwEffects := CFE_UNDERLINE;
+  CF.crTextColor := KitRGB(KitAccent);
 end;
 
 { a character format's face and size: Name, Size points (CFM_FACE, CFM_SIZE, CFM_CHARSET in its mask) }
@@ -1963,47 +2650,72 @@ end;
 procedure TKitRichView.FormatCodeRuns;
 var
   I: Integer;
-  Sel, OldSel: TCharRange;
+  OldSel: TCharRange;
   CF: TCharFormat2W;
 begin
-  Perform(EM_EXGETSEL, 0, Integer(@OldSel));
+  Perform(EM_EXGETSEL, 0, LPARAM(@OldSel));
   FillChar(CF, SizeOf(CF), 0);
   CF.cbSize := SizeOf(CF);
   CF.dwMask := CFM_FACE or CFM_SIZE or CFM_CHARSET;
-  for I := 0 to FCodeRunCount - 1 do
+  for I := 0 to FRunCount - 1 do
+    if FRuns[I].Mono then
+    begin
+      SetCharFace(CF, FCodeFontName, FCodeFontSize + FRuns[I].SizeDelta);
+      FormatRange(FRuns[I].Start, FRuns[I].Stop, CF);
+    end;
+  Perform(EM_EXSETSEL, 0, LPARAM(@OldSel));
+end;
+
+{ the runs and the links in the theme's colours now (it changed: KitThemeForm); the selection kept }
+procedure TKitRichView.FormatColors;
+var
+  I: Integer;
+  OldSel: TCharRange;
+  CF: TCharFormat2W;
+begin
+  Perform(EM_EXGETSEL, 0, LPARAM(@OldSel));
+  for I := 0 to FRunCount - 1 do
   begin
-    Sel.cpMin := FCodeRuns[I].Start;
-    Sel.cpMax := FCodeRuns[I].Stop;
-    Perform(EM_EXSETSEL, 0, Integer(@Sel));
-    SetCharFace(CF, FCodeFontName, FCodeFontSize + FCodeRuns[I].SizeDelta);
-    Perform(EM_SETCHARFORMAT, SCF_SELECTION, Integer(@CF));
+    FillChar(CF, SizeOf(CF), 0);
+    CF.cbSize := SizeOf(CF);
+    SetRunColors(CF, FRuns[I].Color, FRuns[I].Back);
+    FormatRange(FRuns[I].Start, FRuns[I].Stop, CF);
   end;
-  Perform(EM_EXSETSEL, 0, Integer(@OldSel));
+  LinkFormat(CF);
+  for I := 0 to FLinkCount - 1 do FormatRange(FLinks[I].Start, FLinks[I].Stop, CF);
+  Perform(EM_EXSETSEL, 0, LPARAM(@OldSel));
+end;
+
+{ the text there formatted again by Step and laid out again with the drawing off, then drawn once at the reader's
+  place }
+procedure TKitRichView.Reformat(Step: TKitReformatStep);
+var
+  Frozen: Boolean;
+begin
+  SavePlace;
+  Frozen := BeginChange(True);
+  try
+    Step;
+    RestorePlace;
+  finally
+    EndChange(Frozen, 0);
+  end;
 end;
 
 { The text there is laid out again in the new font: with the drawing off, then drawn once at the
   reader's place. Without a window (made again) the runs take the font in CreateWnd }
 procedure TKitRichView.SetCodeFont(const Name: string; Size: Integer);
-var
-  Frozen: Boolean;
 begin
   if (Name = FCodeFontName) and (Size = FCodeFontSize) then Exit;
   FCodeFontName := Name;
   FCodeFontSize := Size;
-  if FCodeRunCount = 0 then Exit;
+  if FRunCount = 0 then Exit;
   if not HandleAllocated then
   begin
     FCodeRunsStale := True;
     Exit;
   end;
-  SavePlace;
-  Frozen := BeginChange(True);
-  try
-    FormatCodeRuns;
-    RestorePlace;
-  finally
-    EndChange(Frozen, 0);
-  end;
+  Reformat(FormatCodeRuns);
 end;
 
 procedure TKitRichView.SetCodeFontName(const Value: string);
@@ -2028,6 +2740,12 @@ begin
     SetCodeFont(Name, Size);
   end;
   inherited WndProc(Message);
+  { RAD Studio's theme changed (KitThemeForm): its ground and its text's colours again }
+  if (Message.Msg = CM_SYSCOLORCHANGE) and HandleAllocated then
+  begin
+    ApplyColor;
+    if FRunCount + FLinkCount > 0 then Reformat(FormatColors);
+  end;
   { at the bottom again (scrolled there, Ctrl+End, the box clicked, the text cleared): nothing new
     below the reader's place any more. Not while the text and the place change (FChanging), nor while
     the window goes. The check is two calls, while the box shows only }
@@ -2066,24 +2784,14 @@ end;
 { the box in the view's parent, in the view's font, its size for the caption }
 procedure TKitRichView.FitNewTextBox;
 begin
-  if (FNewTextBox = nil) or (Parent = nil) then Exit;
-  if FNewTextBox.Parent <> Parent then FNewTextBox.Parent := Parent;
-  FNewTextBox.Font := Font;
-  FNewTextBox.Caption := FNewTextCaption;
-  FNewTextBox.FitSize;
+  if FNewTextBox <> nil then FNewTextBox.Prepare(Self, FNewTextCaption, Color);
 end;
 
 { the box centred over the view's text, above its foot by a third of its height and the padding }
 procedure TKitRichView.MoveNewTextBox;
-var
-  P: TPoint;
 begin
-  if (FNewTextBox = nil) or (FNewTextBox.Parent = nil) or not HandleAllocated or
-    (csDestroying in ComponentState) then Exit;
-  P := FNewTextBox.Parent.ScreenToClient(ClientOrigin);
-  FNewTextBox.SetBounds(P.X + (ClientWidth - FNewTextBox.Width) div 2,
-    P.Y + ClientHeight - FPadding.Bottom - FNewTextBox.Height - FNewTextBox.Height div 3,
-    FNewTextBox.Width, FNewTextBox.Height);
+  if (FNewTextBox = nil) or not HandleAllocated or (csDestroying in ComponentState) then Exit;
+  FNewTextBox.PlaceOver(Self, ClientHeight - FPadding.Bottom);
 end;
 
 procedure TKitRichView.NewTextBoxClick(Sender: TObject);
@@ -2120,29 +2828,25 @@ begin
     EM_POSFROMCHAR gives the top of a character's line, also on a line of mixed sizes. }
   EndPos.X := 0;
   EndPos.Y := 0;
-  if not Bottom then Perform(EM_POSFROMCHAR, Integer(@EndPos), N);
+  if not Bottom then Perform(EM_POSFROMCHAR, LPARAM(@EndPos), N);
   Frozen := BeginChange(not Bottom);
   try
-    Perform(EM_GETSCROLLPOS_, 0, Integer(@Pos));
-    Perform(EM_EXGETSEL, 0, Integer(@OldSel));
+    Perform(EM_GETSCROLLPOS_, 0, LPARAM(@Pos));
+    Perform(EM_EXGETSEL, 0, LPARAM(@OldSel));
     Sel.cpMin := N;
     Sel.cpMax := N;
-    Perform(EM_EXSETSEL, 0, Integer(@Sel));
+    Perform(EM_EXSETSEL, 0, LPARAM(@Sel));
     { the format of the insertion point: the text inserted takes it - not underlined, which the insertion point
       after a link (AddLink) would be }
     FillChar(CF, SizeOf(CF), 0);
     CF.cbSize := SizeOf(CF);
-    CF.dwMask := CFM_COLOR or CFM_BACKCOLOR or CFM_BOLD or CFM_ITALIC or CFM_UNDERLINE or CFM_FACE or CFM_SIZE or
-      CFM_CHARSET;
-    if Fmt.Color = clDefault then CF.crTextColor := ColorToRGB(Font.Color)
-    else CF.crTextColor := ColorToRGB(Fmt.Color);
-    if Fmt.Back = clNone then CF.dwEffects := CF.dwEffects or CFE_AUTOBACKCOLOR
-    else CF.crBackColor := ColorToRGB(Fmt.Back);
+    CF.dwMask := CFM_BOLD or CFM_ITALIC or CFM_UNDERLINE or CFM_FACE or CFM_SIZE or CFM_CHARSET;
+    SetRunColors(CF, Fmt.Color, Fmt.Back);
     if Fmt.Bold then CF.dwEffects := CF.dwEffects or CFE_BOLD;
     if Fmt.Italic then CF.dwEffects := CF.dwEffects or CFE_ITALIC;
     if Fmt.Mono then SetCharFace(CF, FCodeFontName, FCodeFontSize + Fmt.SizeDelta)
     else SetCharFace(CF, Font.Name, Font.Size + Fmt.SizeDelta);
-    Perform(EM_SETCHARFORMAT, SCF_SELECTION, Integer(@CF));
+    Perform(EM_SETCHARFORMAT, SCF_SELECTION, LPARAM(@CF));
     { the paragraph's format is its first text's: a mark or inline code later in the line keeps it }
     if (N = 0) or (FLastChar = #13) then
     begin
@@ -2151,24 +2855,24 @@ begin
       PF.dwMask := PFM_STARTINDENT or PFM_SPACEBEFORE;
       PF.dxStartIndent := Fmt.Indent * TwipsPerPixel;
       PF.dySpaceBefore := Fmt.SpaceBefore * TwipsPerPixel;
-      Perform(EM_SETPARAFORMAT, 0, Integer(@PF));
+      Perform(EM_SETPARAFORMAT, 0, LPARAM(@PF));
     end;
     FLastChar := Text[Length(Text)];
     ST.flags := ST_SELECTION;
     ST.codepage := CP_UNICODE;
-    Perform(EM_SETTEXTEX, Integer(@ST), Integer(PWideChar(Text)));
+    Perform(EM_SETTEXTEX, LPARAM(@ST), LPARAM(PWideChar(Text)));
     Len := TextLength;
-    if Fmt.Mono then AddCodeRun(N, Len, Fmt.SizeDelta);
+    AddRun(N, Len, Fmt);
     { the reader's selection and place }
-    if OldSel.cpMax > OldSel.cpMin then Perform(EM_EXSETSEL, 0, Integer(@OldSel))
+    if OldSel.cpMax > OldSel.cpMin then Perform(EM_EXSETSEL, 0, LPARAM(@OldSel))
     else
     begin
       Sel.cpMin := Len;
       Sel.cpMax := Len;
-      Perform(EM_EXSETSEL, 0, Integer(@Sel));
+      Perform(EM_EXSETSEL, 0, LPARAM(@Sel));
     end;
     if Bottom then ScrollToEnd
-    else Perform(EM_SETSCROLLPOS_, 0, Integer(@Pos));
+    else Perform(EM_SETSCROLLPOS_, 0, LPARAM(@Pos));
   finally
     EndChange(Frozen, EndPos.Y);
   end;
@@ -2182,7 +2886,7 @@ var
 begin
   FLastChar := #0;
   FSaved := '';
-  FCodeRunCount := 0;
+  FRunCount := 0;
   FCodeRunsStale := False;
   FLinkCount := 0;
   FDownLink := -1;
@@ -2194,7 +2898,7 @@ begin
   ST.codepage := CP_UNICODE;
   BeginChange(False);
   try
-    Perform(EM_SETTEXTEX, Integer(@ST), Integer(@W));
+    Perform(EM_SETTEXTEX, LPARAM(@ST), LPARAM(@W));
   finally
     EndChange(False, 0);
   end;
@@ -2212,7 +2916,7 @@ begin
   if not HandleAllocated then Exit;
   Sel.cpMin := 0;
   Sel.cpMax := -1;
-  Perform(EM_EXSETSEL, 0, Integer(@Sel));
+  Perform(EM_EXSETSEL, 0, LPARAM(@Sel));
 end;
 
 { the link over the character CharIndex (a binary search of the sorted links); -1 where there is none }
@@ -2262,17 +2966,17 @@ begin
   Result := -1;
   if (FLinkCount = 0) or not HandleAllocated then Exit;
   P := Point(X, Y);
-  C := Perform(EM_CHARFROMPOS, 0, Integer(@P));
+  C := Perform(EM_CHARFROMPOS, 0, LPARAM(@P));
   if C < 0 then Exit;
   Q := Point(0, 0);
-  Perform(EM_POSFROMCHAR, Integer(@Q), C);
+  Perform(EM_POSFROMCHAR, LPARAM(@Q), C);
   if X < Q.X then
   begin
     if C = 0 then Exit;
     Line := Perform(EM_EXLINEFROMCHAR, 0, C);
     Dec(C);
     if Perform(EM_EXLINEFROMCHAR, 0, C) <> Line then Exit;
-    Perform(EM_POSFROMCHAR, Integer(@Q), C);
+    Perform(EM_POSFROMCHAR, LPARAM(@Q), C);
   end;
   if Y < Q.Y then Exit;
   Result := LinkIndex(C);
@@ -2284,7 +2988,7 @@ procedure TKitRichView.AddLink(Start, Stop: Integer; const Target: string);
 var
   I, J: Integer;
   Frozen: Boolean;
-  OldSel, Sel: TCharRange;
+  OldSel: TCharRange;
   Pos, Top: TPoint;
   CF: TCharFormat2W;
 begin
@@ -2302,22 +3006,15 @@ begin
   FLinks[I].Stop := Stop;
   FLinks[I].Target := Target;
   Top := Point(0, 0);
-  Perform(EM_POSFROMCHAR, Integer(@Top), Start);
+  Perform(EM_POSFROMCHAR, LPARAM(@Top), Start);
   Frozen := BeginChange(True);
   try
-    Perform(EM_GETSCROLLPOS_, 0, Integer(@Pos));
-    Perform(EM_EXGETSEL, 0, Integer(@OldSel));
-    Sel.cpMin := Start;
-    Sel.cpMax := Stop;
-    Perform(EM_EXSETSEL, 0, Integer(@Sel));
-    FillChar(CF, SizeOf(CF), 0);
-    CF.cbSize := SizeOf(CF);
-    CF.dwMask := CFM_COLOR or CFM_UNDERLINE;
-    CF.dwEffects := CFE_UNDERLINE;
-    CF.crTextColor := ColorToRGB(KitAccent);
-    Perform(EM_SETCHARFORMAT, SCF_SELECTION, Integer(@CF));
-    Perform(EM_EXSETSEL, 0, Integer(@OldSel));
-    Perform(EM_SETSCROLLPOS_, 0, Integer(@Pos));
+    Perform(EM_GETSCROLLPOS_, 0, LPARAM(@Pos));
+    Perform(EM_EXGETSEL, 0, LPARAM(@OldSel));
+    LinkFormat(CF);
+    FormatRange(Start, Stop, CF);
+    Perform(EM_EXSETSEL, 0, LPARAM(@OldSel));
+    Perform(EM_SETSCROLLPOS_, 0, LPARAM(@Pos));
   finally
     EndChange(Frozen, Top.Y);
   end;
@@ -2377,6 +3074,34 @@ begin
   if GetTextExtentPoint32W(C.Handle, PWideChar(W), Length(W), Size) then Result := Size.cx;
 end;
 
+function KitMenuCaption(const S: string): string;
+begin
+  Result := StringReplace(S, '&', '&&', [rfReplaceAll]);
+end;
+
+function KitSetClipboardText(Wnd: HWND; const W: WideString): Boolean;
+var
+  H: HGLOBAL;
+  P: Pointer;
+  N: Integer;
+begin
+  Result := OpenClipboard(Wnd);
+  if not Result then Exit;
+  try
+    EmptyClipboard;
+    N := (Length(W) + 1) * SizeOf(WideChar);
+    H := GlobalAlloc(GMEM_MOVEABLE, N);
+    if H = 0 then Exit;
+    P := GlobalLock(H);
+    if Length(W) > 0 then Move(W[1], P^, Length(W) * SizeOf(WideChar));
+    PWideChar(P)[Length(W)] := #0;
+    GlobalUnlock(H);
+    SetClipboardData(CF_UNICODETEXT, H);
+  finally
+    CloseClipboard;
+  end;
+end;
+
 { A modal dialog's Esc pressed in a control that keeps Esc for itself (DLGC_WANTALLKEYS: a multi-line memo) goes to
   the dialog as it does from any other control - its Cancel button. CM_CHILDKEY reaches the form before the control
   acts on the key; a dialog without such a button leaves the key to the control. }
@@ -2407,7 +3132,7 @@ end;
 type
   TKitFormAccess = class(TCustomForm);
 
-{ a dialog centred on a form (poMainFormCenter, poOwnerFormCenter) that is smaller than it - Delphi 7's main window
+{ a dialog centred on a form (poMainFormCenter, poOwnerFormCenter) that is smaller than it - Delphi 6's main window
   is a bar across the top of the screen, and the VCL would put the dialog at the screen's top edge - is centred on
   that form's monitor's work area instead }
 procedure KitPlaceDialog(Form: TCustomForm);
@@ -2544,7 +3269,7 @@ var
   I: Integer;
   Name: string;
   Optional, Found: Boolean;
-  A: TContainedAction;
+  A: TBasicAction;
 begin
   Ide := KitIdeImages;
   Found := Ide <> nil;
@@ -2587,7 +3312,7 @@ begin
       (SendMessage(Form.Parent.Handle, ExpertStatusMessage, 0, 0) <> 0)
   else
     Result := (Form.Parent <> nil) and Form.Parent.HandleAllocated and
-      (SendMessage(Form.Parent.Handle, ExpertStatusMessage, 1, Integer(PWideChar(W))) <> 0);
+      (SendMessage(Form.Parent.Handle, ExpertStatusMessage, 1, LPARAM(PWideChar(W))) <> 0);
 end;
 
 { ---------------------------------------------------------------- the keyboard }
@@ -2617,8 +3342,8 @@ begin
         MarkColor := KitBlend(clGreen, clWindowText, 80);
       end;
   else
-    Ground := clWindow;
-    MarkColor := clGrayText;
+    Ground := KitColor(clWindow);
+    MarkColor := KitColor(clGrayText);
   end;
 end;
 
@@ -2642,12 +3367,35 @@ begin
   DrawTextW(C.Handle, @Mark, 1, RR, DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
   RR := R;
   Inc(RR.Left, MarkWidth);
-  if Kind = KitDiffSame then C.Font.Color := clGrayText else C.Font.Color := clWindowText;
+  if Kind = KitDiffSame then C.Font.Color := KitColor(clGrayText) else C.Font.Color := KitColor(clWindowText);
   if Text <> '' then
     DrawTextW(C.Handle, PWideChar(Text), Length(Text), RR, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
 end;
 
 { ---------------------------------------------------------------- menus }
+
+function KitToolButtonsHeight(Bar: TToolBar): Integer;
+var
+  I: Integer;
+  R: TRect;
+begin
+  Bar.HandleNeeded;
+  Result := 0;
+  { the tool bar's own rectangles: the VCL's buttons may not have taken a size it changed }
+  for I := 0 to Bar.ButtonCount - 1 do
+    if (Bar.Buttons[I].Style <> tbsSeparator) and (Bar.Perform(TB_GETITEMRECT, I, LPARAM(@R)) <> 0) and
+      (R.Bottom - R.Top > Result) then Result := R.Bottom - R.Top;
+  if Result = 0 then Result := Bar.ButtonHeight;
+end;
+
+procedure KitDropMenu(Menu: TPopupMenu; Button: TToolButton);
+var
+  P: TPoint;
+begin
+  P := Button.ClientToScreen(Point(0, Button.Height));
+  Menu.PopupComponent := Button;
+  Menu.Popup(P.X, P.Y);
+end;
 
 function KitFindMenuItem(Items: TMenuItem; const Name: string): TMenuItem;
 var
@@ -2758,7 +3506,9 @@ begin
       M := Screen.Forms[I].FindComponent(FMenuNames[K]);
       if not (M is TPopupMenu) then Continue;
       Menu := TPopupMenu(M);
-      if Menu.FindComponent(FName + 'Sep') <> nil then Continue;
+      { there already: RAD Studio's code editor takes the separator out of its menu and keeps the items }
+      if (Menu.FindComponent(FName + 'Sep') <> nil) or (Menu.FindComponent(FName) <> nil) or
+        (Menu.FindComponent(FName + '0') <> nil) then Continue;
       Item := TMenuItem.Create(Menu);
       Item.Name := FName + 'Sep';
       Item.Caption := '-';
@@ -2783,7 +3533,7 @@ begin
   end;
 end;
 
-{ a window came or went (Delphi 7's View | New Edit Window opens a window and no file) }
+{ a window came or went (Delphi 6's View | New Edit Window opens a window and no file) }
 procedure TKitLocalMenu.TimerTick(Sender: TObject);
 begin
   if Screen.FormCount <> FFormCount then Install;
@@ -2864,5 +3614,11 @@ initialization
 finalization
   { the windows of the class are gone with the package's forms }
   if MsftEdit <> 0 then FreeLibrary(MsftEdit);
+  {$IFDEF UNICODE}
+  if (ThemeNotifier >= 0) and (BorlandIDEServices <> nil) and
+    Supports(BorlandIDEServices, IOTAIDEThemingServices) then
+    (BorlandIDEServices as IOTAIDEThemingServices).RemoveNotifier(ThemeNotifier);
+  FreeAndNil(ThemedForms);
+  {$ENDIF}
 
 {$ENDIF}

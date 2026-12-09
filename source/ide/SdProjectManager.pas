@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdProjectManager;
 
 { D6 Studio - the Project Manager view: the project group, its projects, their units and
-  resource scripts, and the packages a package requires - after the group, as Delphi 7 shows them,
+  resource scripts, and the packages a package requires - after the group, as Delphi 6 shows them,
   the packages open beside it (its unbound packages); Delphi's tool bar (New, Remove, Activate -
   not its projects box; laid out by the dock: TSdDockPanel.ToolBar) and the local menu of its
   nodes. A view made once (TSdView: its tool bar, tree, menu and actions in the .dfm), docked by
@@ -101,7 +102,7 @@ type
     destructor Destroy; override;
     procedure Clear;
     { the group's projects in its order, then the packages beside the group as nodes of their own
-      named as Delphi 7 names them - the active project in bold - with their units, resource
+      named as Delphi 6 names them - the active project in bold - with their units, resource
       scripts and required packages; open nodes stay open and the chosen node stays chosen }
     procedure ShowGroup(Active: TSdProject);
     { the active project's node in bold again: a new window of the tree (its group floated or
@@ -278,7 +279,7 @@ end;
 
 procedure TProjectManagerView.ShowGroup(Active: TSdProject);
 const
-  { Delphi 7's images: every project's (an application, a library), a package's }
+  { Delphi 6's images: every project's (an application, a library), a package's }
   ProjectIcons: array[Boolean] of TSdIcon = (iiPmProject, iiPmPackage);   // by IsPackageFile
 var
   Sel, N, G: TTreeNode;
@@ -343,7 +344,7 @@ var
 begin
   Opened := TStringList.Create;
   Known := TStringList.Create;
-  { a project's units and a package's required packages by name, as Delphi 7's Project Manager
+  { a project's units and a package's required packages by name, as Delphi 6's Project Manager
     lists them (the project keeps the order of its uses / requires clause) }
   ByName := TStringList.Create;
   ByName.Sorted := True;
@@ -390,7 +391,7 @@ begin
       FTreeGroupCount := FGroup.Count;
       G.Expand(False);
     end;
-    { the packages beside the group: named by their files alone, as Delphi 7 names its unbound
+    { the packages beside the group: named by their files alone, as Delphi 6 names its unbound
       packages }
     for I := 0 to FGroup.BesideCount - 1 do
       AddProject(nil, FGroup.AllFile(FGroup.Count + I), FGroup.Beside(I).Name, FGroup.Beside(I));

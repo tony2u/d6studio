@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -15,8 +15,8 @@ unit OtaDemoTestCodeInsight;
   WM_KEYDOWN, WM_CHAR, as the VCL hands them on; Ctrl in the thread's key state), a Ctrl+click,
   the editor's dwell notification.
 
-  * The managers: Delphi 7's markup manager first, then the Pascal one ('Borland.CodeInsight.Pascal':
-    D7 Studio's own code insight); AddCodeInsightManager of a known IDString gives its index and adds
+  * The managers: Delphi 6's markup manager first, then the Pascal one ('Borland.CodeInsight.Pascal':
+    D6 Studio's own code insight); AddCodeInsightManager of a known IDString gives its index and adds
     nothing; a removed manager goes, the later ones one index down.
   * SetQueryContext: the edit view and the manager it sets, no viewer, no InsertText.
   * The list: Delphi's sequence of calls, the viewer (rows - kept after the list closes -, a row
@@ -24,14 +24,14 @@ unit OtaDemoTestCodeInsight;
     draws, the close key), the manager's drawing, a key that accepts (Enter, ';'), Esc, a filter
     that follows typing, CancelCodeInsightProcessing (no Done), multi-select rows (Space).
   * The parameters: Delphi's sequence, the anchor, ParameterCodeInsightParamIndex as the caret
-    moves (D7 Studio's: Delphi 7 did not ask for them on a desktop of its own).
+    moves (D6 Studio's: Delphi 6 did not ask for them on a desktop of its own).
   * The delay of a '.': EditorTokenValidChars(True), PreValidateCodeInsight, InvokeCodeCompletion
     with itAuto.
   * Browse (Ctrl+click): GotoDefinition at the identifier clicked - the line shown; one it cannot
-    find: "Unable to locate file" in the status bar. The hint of a word (GetHintText): shown in D7
+    find: "Unable to locate file" in the status bar. The hint of a word (GetHintText): shown in D6
     Studio's code tip (its window of the class TSdCodeTip), gone when the dwell ends.
   * The Pascal manager switched off: no list in a Pascal unit; on again: the list.
-  * D7 Studio's own list is Delphi's code completion window as experts find it: FindWindow of the
+  * D6 Studio's own list is Delphi's code completion window as experts find it: FindWindow of the
     class TCodeCompleteListView named KibitzWindow, visible while the list is open. }
 
 interface
@@ -287,7 +287,7 @@ begin
 end;
 
 { the code completion window of the IDE (Delphi's TCodeCompleteListView, KibitzWindow) shown - the
-  viewer keeps its rows after the list closes in Delphi 7 (measured) }
+  viewer keeps its rows after the list closes in Delphi 6 (measured) }
 function KibitzWindow: HWND;
 begin
   Result := OwnShownWindow('TCodeCompleteListView', 'KibitzWindow');
@@ -338,7 +338,7 @@ begin
   Svc.GetCurrentCodeInsightManager(Result);
 end;
 
-{ C1: D7 Studio's own code insight is Delphi's Pascal manager, index 0 }
+{ C1: D6 Studio's own code insight is Delphi's Pascal manager, index 0 }
 procedure TCITests.Managers;
 var
   M: IOTACodeInsightManager;
@@ -448,7 +448,7 @@ begin
   Svc.GetViewer(V);
   if not Check(V <> nil, 'the viewer') then Exit;
   ExpectInt('the viewer''s rows: Red', V.ItemCount, 1);
-  { a row is chosen only when the expert's FindSymIndex finds the typed text (Delphi 7's, measured) }
+  { a row is chosen only when the expert's FindSymIndex finds the typed text (Delphi 6's, measured) }
   ExpectInt('GetSelectedIndex: no row - FindSymIndex finds no "Re"', V.SelectedIndex, -1);
   Check(not V.Selected[0], 'GetSelected(0): not chosen');
   ExpectInt('the list window has no row chosen either (LB_GETCURSEL)', SendMessage(KibitzWindow, LB_GETCURSEL, 0, 0), -1);
@@ -468,7 +468,7 @@ begin
   Svc.GetViewer(V);
   if not Check(V <> nil, 'the viewer') then Exit;
   ExpectInt('the typed text found: its row chosen', V.SelectedIndex, 0);
-  { a list whose rows the expert draws has no text of them: no string, no valid selection (Delphi 7's,
+  { a list whose rows the expert draws has no text of them: no string, no valid selection (Delphi 6's,
     measured) }
   Expect('GetSelectedString of a list the expert draws: none', V.SelectedString, '');
   Check(not V.IsValidSelection, 'GetIsValidSelection: False');
@@ -556,7 +556,7 @@ end;
 
 procedure TCITests.ParamIndex;
 begin
-  { Delphi 7 asked for neither in its runs on a desktop of their own: D7 Studio's order }
+  { Delphi 6 asked for neither in its runs on a desktop of their own: D6 Studio's order }
   if not D6StudioOnly('the parameter hint''s anchor and index (not measured in Delphi 6)') then Exit;
   InOrder(['HandlesFile', 'AllowCodeInsight(#1)', 'GetCodeInsightType(#1', 'InvokeParameterCodeInsight(itManual) -> True',
     'GetParameterList', 'ParamList.GetParamDelimiter', 'ParamList.GetProcedureCount', 'ParamList.GetProcedureParamsText(0)',
@@ -655,7 +655,7 @@ begin
   Check(Pos('Unable to locate file', StatusText) > 0, '... "Unable to locate file" in the status bar', StatusText);
 end;
 
-{ D7 Studio's code tip of the IDE's process (a window of the class TSdCodeTip, owned by the
+{ D6 Studio's code tip of the IDE's process (a window of the class TSdCodeTip, owned by the
   program's window): 0 when it is not shown }
 function ShownCodeTip: HWND;
 begin
@@ -685,7 +685,7 @@ begin
   Check(ShownCodeTip = 0, '... gone when the dwell ends');
 end;
 
-{ a multi-select list (GetMultiSelect True): Delphi 7's list box of extended selection - Space and the
+{ a multi-select list (GetMultiSelect True): Delphi 6's list box of extended selection - Space and the
   arrows choose one row, Ctrl+Space toggles one }
 procedure TCITests.MultiStart;
 begin
@@ -704,14 +704,14 @@ begin
   Key(VK_DOWN, [], #0);
   Key(VK_SPACE, [], ' ');
   Key(VK_RETURN, [], #13);
-  { a list box of extended selection (Delphi 7's, measured): Space chose the first row, Down the
+  { a list box of extended selection (Delphi 6's, measured): Space chose the first row, Down the
     second alone, Space kept it }
   Check(CICallIndex('Done(True) selected 1', FMark) >= 0, 'Space, Down, Space: Done sees the second row alone chosen');
   Check(CICallIndex('OnEditorKey( )', FMark) < 0, 'Space chose rows, it was no key of the list');
   DemoMultiSelect := False;
 end;
 
-{ C10: D7 Studio's own list in a Pascal unit - none while the Pascal manager is off }
+{ C10: D6 Studio's own list in a Pascal unit - none while the Pascal manager is off }
 procedure TCITests.PascalStart;
 var
   S: TStringList;
@@ -754,7 +754,7 @@ var
   V: IOTACodeInsightViewer;
 begin
   Svc.GetViewer(V);
-  { its first row chosen; the viewer's string only for the typed text's row (Delphi 7's, measured) }
+  { its first row chosen; the viewer's string only for the typed text's row (Delphi 6's, measured) }
   if V <> nil then ExpectInt('its first row chosen', V.SelectedIndex, 0);
   if V <> nil then Expect('... no string: "WriteD" is a part of the name', V.SelectedString, '');
   { the window an expert looks for to know that the IDE's list is open (CnWizards' input helper:
@@ -802,7 +802,7 @@ begin
     Check(SL.FindSymIndex('writedemo', Idx) and (Idx = 0), 'FindSymIndex in any case');
     Check(M.GotoDefinition(F, L, 0) and SameText(F, FUnit) and (L = 7), 'GotoDefinition of the row: the unit''s line 7',
       Format('%s %d', [F, L]));
-    { Delphi 7's Pascal manager gave no hint and kept its rows after Clear in its runs }
+    { Delphi 6's Pascal manager gave no hint and kept its rows after Clear in its runs }
     H := M.GetHintText(14, 5);
     if D6StudioOnly('GetHintText of the Pascal manager (Delphi 6''s gave none in its runs)') then
       Check(Pos('WriteDemo', H) > 0, 'GetHintText of a call of it', H);
@@ -824,7 +824,7 @@ begin
   (BorlandIDEServices as IOTAActionServices).OpenFile(FFile);
 end;
 
-{ C11: a removed manager goes from the list - the later ones one index down (Delphi 7's,
+{ C11: a removed manager goes from the list - the later ones one index down (Delphi 6's,
   measured); the list of one shown stays while another goes, closes when it goes }
 procedure TCITests.RemoveStart;
 var
@@ -852,7 +852,7 @@ begin
   Check(ListOpen, 'the later manager''s list stays');
   Svc.RemoveCodeInsightManager(FIndex);
   FDemoB := nil;
-  { D7 Studio closes the list of a removed manager, on purpose; Delphi 7's stays open }
+  { D6 Studio closes the list of a removed manager, on purpose; Delphi 6's stays open }
   if D6StudioOnly('the list of a removed manager closes (Delphi 6''s stays open)') then
     Check(not ListOpen, 'the manager of the list removed: the list closed')
   else

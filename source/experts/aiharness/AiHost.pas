@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -42,6 +43,8 @@ function SelectedProvider: TAiProvider;
 function NewBackend: TAiBackend;
 { the tools of the harness }
 function NewTools: TAiToolList;
+{ the tools of a sub-agent (AiAgents): the harness's but run_agents and ask_user }
+function NewAgentTools: TAiToolList;
 { the system prompt for the active project: with its instruction files (Files, may be nil: their
   names) }
 function ProjectSystemPrompt(Files: TStrings): string;
@@ -62,7 +65,7 @@ implementation
 
 uses
   ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
-  AiProjectTools, AiDebugTools, AiGitTools, AiStudioTools;
+  AiProjectTools, AiDebugTools, AiGitTools, AiStudioTools, AiAgents;
 
 type
   { a file's text as the IDE has it: its editor buffer, else the disk }
@@ -133,6 +136,13 @@ end;
 
 function NewTools: TAiToolList;
 begin
+  Result := NewAgentTools;
+  AddAgentTools(Result);
+  AddChatTools(Result);
+end;
+
+function NewAgentTools: TAiToolList;
+begin
   Result := TAiToolList.Create;
   AddCodeTools(Result);
   AddCompileTools(Result);
@@ -141,7 +151,7 @@ begin
   AddProjectTools(Result);
   AddDebugTools(Result);
   AddGitTools(Result);
-  { D6 Studio's own: none in Delphi 7's IDE }
+  { D6 Studio's own: none in Delphi 6's IDE }
   AddStudioTools(Result);
 end;
 
@@ -151,7 +161,7 @@ var
   F: string;
 begin
   P := ActiveProject;
-  if P <> nil then F := P.FileName else F := '';
+  if P <> nil then F := KitProjectFile(P) else F := '';
   Result := SystemPrompt(IdeName, ProjectInstructions(F, Files));
 end;
 

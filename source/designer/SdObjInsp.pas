@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,12 +12,12 @@ unit SdObjInsp;
 
 { D6 Studio - Object Inspector.
 
-  A Delphi 7 style two-column property grid over the IProperty interface of the Borland
+  A Delphi 6 style two-column property grid over the IProperty interface of the Borland
   design-time library: every value, drop-down list, sub-property and dialog comes from the
   property editors registered by the loaded design packages; the properties are arranged by
   name or under the property categories of the IDE (PropertyCategories).
 
-  The layout and every pixel of the rows follow the Delphi 7 inspector:
+  The layout and every pixel of the rows follow the Delphi 6 inspector:
   instance box, 2 px, a tab control that is only as high as its tabs plus 5 px, and the list
   inside a 1 px lowered bevel. }
 
@@ -1565,7 +1566,7 @@ begin
   if Keep < 0 then
   begin
     { the selection lacks the kept property: it waits for a selection that has it, and meanwhile
-      Caption, Text, Name or the first row is selected, as in Delphi 7's inspector }
+      Caption, Text, Name or the first row is selected, as in Delphi 6's inspector }
     FWaitName[FEvents] := KeepName;
     Keep := FindRow('Caption');
     if Keep < 0 then Keep := FindRow('Text');
@@ -1777,7 +1778,7 @@ end;
 
 { a WideString row's value in Unicode, past Borland's editor (it converts with the user's locale);
   at the top level to every selected component that has the
-  property. Always the PPropInfo overload: Delphi 7's SetWideStrProp by name hands the value to
+  property. Always the PPropInfo overload: Delphi 6's SetWideStrProp by name hands the value to
   SetStrProp - through an AnsiString in the user's locale (e-acute came back as e, Greek stayed) }
 procedure TPropGrid.SetRowWide(Index: Integer; const W: WideString);
 var
@@ -1830,7 +1831,7 @@ begin
 end;
 
 { Whether a row's property holds its default value (the value is shown in the
-  normal font, not bold, under Bold non-default). Delphi 7 asks IProperty70 for
+  normal font, not bold, under Bold non-default). Delphi 6 asks IProperty70 for
   it; Delphi 6's IProperty has no such method and nothing else can tell, so a
   value here always counts as the default - Bold non-default never bolds. }
 function TPropGrid.RowIsDefault(Row: TInspRow): Boolean;
@@ -2414,7 +2415,7 @@ begin
   Result := FBoldFont;
 end;
 
-{ One row, laid out as the Delphi 7 inspector's (R is 16 px high), drawn flat - no classic
+{ One row, laid out as the Delphi 6 inspector's (R is 16 px high), drawn flat - no classic
   ridged edges:
 
     x = 2 + 10 * level   expand box, 9 x 9, 3 px below the row top
@@ -3010,7 +3011,7 @@ end;
 
 { ---------------------------------------------------------------- TObjectInspector }
 
-{ The form of the Delphi 7 inspector, top to bottom:
+{ The form of the Delphi 6 inspector, top to bottom:
 
     instance box       text height + 8 (21)                        full width
     gap                2

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -13,7 +13,7 @@ unit OtaDemoTestKeys;
   the area posts to the code editor and the IDE's message loop takes, as it takes the keyboard's,
   with Ctrl, Shift and Alt in the thread's key state (no key of the real keyboard is involved).
 
-  Checked as Delphi 7 does it (measured in its IDE): an expert's binding takes its key from the IDE's
+  Checked as Delphi 6 does it (measured in its IDE): an expert's binding takes its key from the IDE's
   key mapping - after krNextProc or krUnhandled Ctrl+Y and Ctrl+N do nothing -, krHandled keeps it;
   a binding goes before a menu's shortcut (Ctrl+Alt+M: View | Debug Windows | Modules); a sequence
   of the experts' does not break the IDE's own chords that begin with the same key (Ctrl+K 1 still
@@ -328,7 +328,7 @@ begin
 end;
 
 { krNextProc after the last binding of the key: the IDE's key mapping does not run - the expert's
-  binding took Ctrl+Y from it (Delphi 7's, measured) }
+  binding took Ctrl+Y from it (Delphi 6's, measured) }
 procedure TKeyTests.NextProc;
 var
   N: Integer;
@@ -374,12 +374,12 @@ begin
   ExpectInt('two keys of three: not yet', FThreeCalls, 0);
   Key(Ord('L'), [ssCtrl, ssAlt]);
   ExpectInt('a sequence of three keys', FThreeCalls, 1);
-  { Delphi 7 eats the key after a sequence of three: it reaches no binding (measured) }
+  { Delphi 6 eats the key after a sequence of three: it reaches no binding (measured) }
   Key(Ord('H'), [ssCtrl, ssAlt]);
   ExpectInt('the key after it (Delphi 6: eaten)', FShiftCalls, IdeValue(0, 1));
 end;
 
-{ kfImplicitShift binds no Shift form of a letter (Delphi 7's: measured) }
+{ kfImplicitShift binds no Shift form of a letter (Delphi 6's: measured) }
 procedure TKeyTests.ImplicitShift;
 var
   Before: Integer;
@@ -399,8 +399,8 @@ begin
   Buffer.TopView.Position.Move(7, 1);
   Before := Line(7);
   Key(Ord('N'), [ssCtrl]);
-  { Delphi 7 calls it twice: as the VCL hands the key to the editor and as the window gets it
-    (measured); D7 Studio once }
+  { Delphi 6 calls it twice: as the VCL hands the key to the editor and as the window gets it
+    (measured); D6 Studio once }
   ExpectInt('Ctrl+N reached the expert''s binding (Delphi 6: twice)', FUnhCalls, IdeValue(2, 1));
   Expect('after krUnhandled the IDE''s Ctrl+N did not run: the line is unchanged', Line(7), Before);
 end;
@@ -422,8 +422,8 @@ begin
   ExpectInt('the older binding was called after it', FOlderCalls, 1);
 end;
 
-{ the key again, the IDE idle in between: D7 Studio has taken the removed binding's keys away;
-  Delphi 7 keeps them until its keyboard is rebuilt (measured) }
+{ the key again, the IDE idle in between: D6 Studio has taken the removed binding's keys away;
+  Delphi 6 keeps them until its keyboard is rebuilt (measured) }
 procedure TKeyTests.RemovedLater;
 begin
   Key(Ord('Q'), [ssCtrl, ssAlt]);
@@ -432,7 +432,7 @@ begin
 end;
 
 { mcClipCopy: the editor's window's WM_COPY runs the expert's procedure, the Edit menu's Copy and the
-  editor's Ctrl+Insert do not (Delphi 7's, measured) }
+  editor's Ctrl+Insert do not (Delphi 6's, measured) }
 procedure TKeyTests.MenuCommand;
 var
   A: TContainedAction;
@@ -449,7 +449,7 @@ begin
 end;
 
 { a pushed keyboard: its binding has its key; a typed character is typed - its default procedure
-  gets none (Delphi 7's, measured) }
+  gets none (Delphi 6's, measured) }
 procedure TKeyTests.DefaultProc;
 var
   K: IOTAKeyboardServices;

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdProjectGroup;
 
-{ D6 Studio - project groups: Delphi 7's .bpg, a makefile. The
+{ D6 Studio - project groups: Delphi 6's .bpg, a makefile. The
   targets of PROJECTS are the group's projects in their order, each made from its project file:
 
     PROJECTS = Project1.exe Package1.bpl

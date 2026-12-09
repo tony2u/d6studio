@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -43,11 +44,16 @@ type
     procedure EditButtonClick(Sender: TObject);
   private
     procedure LayoutButtons;
+  protected
+    procedure Loaded; override;
   public
     { Kind: what Allow all allows. Reason: UTF-8. The user's own text: Change.Edited, EditText }
     class function Execute(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
       out Reason: string): TAiApproval;
   end;
+
+{ the user's answer of the dialog's result }
+function ApprovalOf(ModalResult: Integer): TAiApproval;
 
 implementation
 
@@ -56,6 +62,23 @@ implementation
 uses
   Menus, AiText, AiUI;
 
+{ Allow all's result set here: a .dfm keeps a ModalResult as its number, and mrAll is 8 in Delphi 6 but 12 in RAD Studio,
+  where 8 is mrClose - an Allow all there came back as a denial }
+procedure TAiApproveDialog.Loaded;
+begin
+  inherited;
+  AllowAllButton.ModalResult := mrAll;
+end;
+
+function ApprovalOf(ModalResult: Integer): TAiApproval;
+begin
+  case ModalResult of
+    mrYes: Result := aaAllow;
+    mrAll: Result := aaAllowAll;
+  else
+    Result := aaDeny;
+  end;
+end;
 
 procedure TAiApproveDialog.DiffListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
   State: TOwnerDrawState);
@@ -129,12 +152,7 @@ begin
     if Change.Notes <> '' then Notes := Change.Notes + Counts + '  (' + Tool.Name + ')'
     else Notes := 'The assistant asks to use ' + Tool.Name + '.' + Counts;
     D.NotesLabel.Caption := Notes;
-    case D.ShowModal of
-      mrYes: Result := aaAllow;
-      mrAll: Result := aaAllowAll;
-    else
-      Result := aaDeny;
-    end;
+    Result := ApprovalOf(D.ShowModal);
     Reason := IdeToUtf8(Trim(D.ReasonEdit.Text));
     Typed := D.EditMemo.Text;
     if (Result <> aaDeny) and (Change.EditName <> '') and (Typed <> Shown) then

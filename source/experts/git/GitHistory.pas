@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -153,7 +154,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, Clipbrd, GitText, GitUI, GitIde, GitViews, GitDiff, GitBranchDlg;
+  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews, GitDiff, GitBranchDlg;
 
 const
   { the commands' images (GitIcons.bmp's cells), in the order of the actions' ImageIndex in the .dfm }
@@ -401,7 +402,7 @@ end;
 procedure TGitHistoryView.CommitListCustomDrawItem(Sender: TCustomListView; Item: TListItem;
   State: TCustomDrawState; var DefaultDraw: Boolean);
 begin
-  if Item.Index >= FCommits.Count then Sender.Canvas.Font.Color := clGrayText;
+  if Item.Index >= FCommits.Count then Sender.Canvas.Font.Color := KitColor(clGrayText);
   DefaultDraw := True;
 end;
 
@@ -452,7 +453,7 @@ begin
     FInfoId := Task.Text;
     { the message first - the list has the author and the date -, then the commit's details }
     FMessage := Task.Info;
-    S := Task.Info + #10#10 + 'Commit ' + Task.Text + #10 + Task.Text2 + '  ' + #$C2#$B7 + '  ' +
+    S := Task.Info + #10#10 + 'Commit ' + Task.Text + #10 + Task.Text2 + '  ' + #$00C2#$00B7 + '  ' +
       GitTimeText(Task.Time);
     if Task.Bytes <> '' then S := S + #10 + Task.Bytes;
     InfoMemo.Text := Utf8ToIde(NormalizeNewLines(S, #13#10));
@@ -538,7 +539,7 @@ end;
 
 procedure TGitHistoryView.aCopyIdExecute(Sender: TObject);
 begin
-  if SelectedCommit <> nil then Clipboard.AsText := SelectedCommit.Id;
+  if SelectedCommit <> nil then KitSetClipboardText(Handle, WideString(SelectedCommit.Id));
 end;
 
 procedure TGitHistoryView.aCopyMessageExecute(Sender: TObject);
@@ -548,8 +549,8 @@ begin
   C := SelectedCommit;
   if C = nil then Exit;
   { the whole message when it shows below, else the subject }
-  if (C.Id = FInfoId) and (FMessage <> '') then Clipboard.AsText := Utf8ToIde(NormalizeNewLines(FMessage, #13#10))
-  else Clipboard.AsText := Utf8ToIde(C.Subject);
+  if (C.Id = FInfoId) and (FMessage <> '') then KitSetClipboardText(Handle, Utf8ToWide(NormalizeNewLines(FMessage, #13#10)))
+  else KitSetClipboardText(Handle, Utf8ToWide(C.Subject));
 end;
 
 { a commit's changes: of the file whose history is shown - under its name in that commit -, else all

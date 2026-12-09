@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaServices;
 
-{ D6 Studio - the Open Tools API's services: BorlandIDEServices, as Delphi 7's IDE
+{ D6 Studio - the Open Tools API's services: BorlandIDEServices, as Delphi 6's IDE
   gives it to the packages and DLLs that extend it.
 
   * The root object answers IBorlandIDEServices; every service is an aggregated object of its own
@@ -24,7 +25,7 @@ unit SdOtaServices;
   * Wizards: what a package registers (RegisterPackageWizard - SdDesignHost passes it on) and
     what a DLL expert registers through its entry point INITWIZARD0001 (Delphi 1-3's experts,
     INITEXPERT0017 and RegisterLibraryExpert: SdOtaLegacy - as wizards too); the DLLs are named in
-    Delphi 7's registry key, which D6 Studio shares: Wizards and Experts (SdSettings.ExpertFiles).
+    Delphi 6's registry key, which D6 Studio shares: Wizards and Experts (SdSettings.ExpertFiles).
     IOTAMenuWizard: an item of the Help menu (an action of WizardActions); IOTARepositoryWizard:
     an item of File | New | Other. A package that is unloaded takes its wizards, notifiers and key
     bindings with it (OtaPackageUnloading), before its code goes.
@@ -63,7 +64,7 @@ procedure InstallIDEServices;
 { the main window is there (OtaHost set): the messages view taken, the menu wizards' items made }
 procedure OtaHostReady(View: TSdMessageView);
 { the main window is Application.MainForm (its CreateForm returned): Delphi 1-3's version control
-  manager and the experts' DLLs load - as in Delphi 7, whose experts look for the main form while
+  manager and the experts' DLLs load - as in Delphi 6, whose experts look for the main form while
   they start (GExperts asserts it) }
 procedure OtaLoadExperts;
 type
@@ -107,7 +108,7 @@ function OtaDebugText: string;
   '+' (closed) or '-' (open) before its text }
 procedure OtaMessageRows(List: TListBox; Rows: TStrings);
 { Control is a list of the Messages view whose selected row is an expert's message: F1 there is
-  the message's own help (its ShowHelp, as in Delphi 7), not the IDE's }
+  the message's own help (its ShowHelp, as in Delphi 6), not the IDE's }
 function OtaMessageHasOwnHelp(Control: TWinControl): Boolean;
 { the IDE's keystroke macro (Edit | Record Macro, Play Macro - Delphi's record of the keyboard
   services): Record starts and stops it, Play plays it in the active code editor; the state of
@@ -574,9 +575,9 @@ begin
   FServices.Add(FToDo);
   FCodeInsight := TSdOtaCodeInsightServices.Create(Self);
   FServices.Add(FCodeInsight);
-  { D6 Studio's own services for its experts (IKitStudioServices), beside Delphi 7's }
+  { D6 Studio's own services for its experts (IKitStudioServices), beside Delphi 6's }
   FServices.Add(TSdOtaStudio.Create(Self));
-  { kept, not offered: Delphi 7's BorlandIDEServices has no IOTAToolsFilter }
+  { kept, not offered: Delphi 6's BorlandIDEServices has no IOTAToolsFilter }
   FToolsFilter := TSdOtaToolsFilter.Create(Self);
   FOldActiveFormChange := Screen.OnActiveFormChange;
   Screen.OnActiveFormChange := ActiveFormChange;
@@ -662,8 +663,8 @@ begin
   FNotifiers.Remove(Index);
 end;
 
-{ Delphi 7's key, which D6 Studio shares - an expert's settings are the same in both IDEs -, with the
-  backslash in front that Delphi 7's has (measured) }
+{ Delphi 6's key, which D6 Studio shares - an expert's settings are the same in both IDEs -, with the
+  backslash in front that Delphi 6's has (measured) }
 function TSdOtaGeneral.GetBaseRegistryKey: string;
 begin
   Result := '\' + DelphiRegKey;
@@ -707,7 +708,7 @@ end;
 { ---------------------------------------------------------------- environment options }
 
 const
-  { Delphi 7's environment options as its IDE lists them (measured: GetOptionNames, in its order),
+  { Delphi 6's environment options as its IDE lists them (measured: GetOptionNames, in its order),
     "Name:kind" - b a Boolean, its value the string '-1' or '0'; e an enumeration, the string of
     its number; f a flag of the Color page's element (Whitespace: Plain text here), -1 or 0 as a
     number; n an enumeration as a number; i a number; s a string. The last are the Pascal file
@@ -764,10 +765,10 @@ const
     'SourceOptionName:s SyntaxHighlighterID:s SourceOptionIDString:s';
 
   { the options D6 Studio keeps: Delphi's name; the kind letter of each (p a path that may hold
-    $(DELPHI), d the Code Insight delay - tenths of a second, as Delphi 7's slider has it, t the
+    $(DELPHI), d the Code Insight delay - tenths of a second, as Delphi 6's slider has it, t the
     completion list's ground in the editor theme: no field) in EnvKinds; where it is: EnvField.
     RootDir and BinDir are D6 Studio's names of before, the Object Inspector's colours and
-    InsightBGColor later Delphis' - none of them in Delphi 7's list: they answer as they are. }
+    InsightBGColor later Delphis' - none of them in Delphi 6's list: they answer as they are. }
   EnvNames: array[0..73] of string = ('LibraryPath', 'BrowsingPath', 'PackageDPLOutput', 'PackageDCPOutput',
     'RepositoryDir', 'AutoSaveEditorFiles', 'AutoSaveDesktop', 'AutoDragDocking', 'WarnOnPackageRebuild',
     'MinimizeOnRun', 'ShowCompilerProgress', 'ShowDesignerHints', 'ShowExtendedControlHints',
@@ -949,7 +950,7 @@ begin
 end;
 
 const
-  { Delphi 7's Source Options of its environment list: the Pascal file type's, and their kinds }
+  { Delphi 6's Source Options of its environment list: the Pascal file type's, and their kinds }
   SourceOptNames: array[0..14] of string = ('UseTabCharacter', 'SmartTab', 'OptimalFill',
     'BackspaceUnindents', 'KeepTrailingBlanks', 'SyntaxHighlight', 'TabStops', 'ShowTabCharacter',
     'ShowSpaceCharacter', 'FileExtensions', 'AutoIndent', 'BlockIndent', 'SourceOptionName',
@@ -1056,8 +1057,8 @@ begin
   if OtaHost <> nil then OtaHost.ExecuteAction('ToolsOptionsCommand');
 end;
 
-{ in Delphi 7's form of its kind (measured; EnvOptionList) - an option D6 Studio keeps no value of
-  has its kind's empty one; a name Delphi 7 does not list answers as D6 Studio keeps it }
+{ in Delphi 6's form of its kind (measured; EnvOptionList) - an option D6 Studio keeps no value of
+  has its kind's empty one; a name Delphi 6 does not list answers as D6 Studio keeps it }
 function TSdOtaEnvOptions.GetOptionValue(const ValueName: string): Variant;
 var
   Raw: Variant;
@@ -1239,7 +1240,7 @@ begin
   OtaExecuteWizard(FWizard);
 end;
 
-{ the state and the caption whenever the Help menu drops down (Delphi 7's UpdateMenuItems): a menu
+{ the state and the caption whenever the Help menu drops down (Delphi 6's UpdateMenuItems): a menu
   wizard's text may say what it does now }
 procedure TSdWizardAction.DoUpdate(Sender: TObject);
 var
@@ -1277,9 +1278,9 @@ begin
 end;
 
 const
-  { Delphi 7's hidden line of the Help menu after which the experts' and wizards' items go }
+  { Delphi 6's hidden line of the Help menu after which the experts' and wizards' items go }
   WizardAnchorName = 'HelpProgGuideSeparater';
-  { the help context of the experts' and wizards' items in Delphi 7 }
+  { the help context of the experts' and wizards' items in Delphi 6 }
   WizardHelpContext = 4520;
 
 { the line the items follow: the menu's HelpProgGuideSeparater (shown while it has items), else a
@@ -1309,7 +1310,7 @@ begin
   Result := FSeparator;
 end;
 
-{ a menu wizard's item in the Help menu, in Delphi 7's order: Delphi 1-3's experts above the menu
+{ a menu wizard's item in the Help menu, in Delphi 6's order: Delphi 1-3's experts above the menu
   wizards, the newest of each on top; named after its ID when that makes a free component name }
 procedure TSdOtaWizards.Install(const W: IOTAWizard);
 var
@@ -1396,7 +1397,7 @@ begin
     if Supports(FWizards[I], IOTAWizard, W) then Install(W);
 end;
 
-{ Delphi 7's manager of experts and wizards refuses a wizard without a name and one whose ID an
+{ Delphi 6's manager of experts and wizards refuses a wizard without a name and one whose ID an
   expert or a wizard has already (CompareText) }
 function TSdOtaWizards.AddWizard(const AWizard: IOTAWizard): Integer;
 var
@@ -1418,7 +1419,7 @@ end;
 { its menu item first; the list then holds the last reference, which RemoveTold lets go of in its
   guard (the entry read into a variable: FWizards[Index] passed on as an argument would be a
   hidden temporary holding a reference until this routine returns) }
-{ an expert's own RemoveWizard: taken out and released, not told Destroyed - Delphi 7's (measured) }
+{ an expert's own RemoveWizard: taken out and released, not told Destroyed - Delphi 6's (measured) }
 procedure TSdOtaWizards.RemoveWizard(Index: Integer);
 begin
   DropWizard(Index, False);
@@ -1594,7 +1595,7 @@ begin
   end;
 end;
 
-{ Delphi 7's LoadExpertLib for each DLL: Delphi 1-3's entry point INITEXPERT0017 first, then the
+{ Delphi 6's LoadExpertLib for each DLL: Delphi 1-3's entry point INITEXPERT0017 first, then the
   Open Tools API's INITWIZARD0001 - a DLL may have both. One that fails - an entry point returns
   False or raises, or it has neither - loses what it registered, its terminate procedures run, it
   is unloaded; why is logged (error.log), and the next DLL goes on. }
@@ -1693,7 +1694,7 @@ begin
   Result := FFileSystems.Add(FileSystem);
 end;
 
-{ Delphi 7's (measured): taken out of the list, the later ones one index down; a bad index raises
+{ Delphi 6's (measured): taken out of the list, the later ones one index down; a bad index raises
   EListError }
 procedure TSdOtaModuleServices.RemoveFileSystem(Index: Integer);
 begin
@@ -1715,7 +1716,7 @@ begin
     end;
 end;
 
-{ Delphi 7's (measured): an ID no file system has raises "Unable to locate file system, '<ID>'" }
+{ Delphi 6's (measured): an ID no file system has raises "Unable to locate file system, '<ID>'" }
 function TSdOtaModuleServices.FindFileSystem(const Name: string): IOTAFileSystem;
 begin
   Result := FileSystemOf(Name);
@@ -1737,7 +1738,7 @@ begin
   Result := OtaModules.FindFormModule(FormName);
 end;
 
-{ Delphi 7's FindModule (measured): the module of the name it has, in any case - none for the name
+{ Delphi 6's FindModule (measured): the module of the name it has, in any case - none for the name
   written with forward slashes or as its 8.3 name; a unit whose form is shown as text gives the
   text's module }
 function TSdOtaModuleServices.FindModule(const FileName: string): IOTAModule;
@@ -1872,7 +1873,7 @@ begin
   begin
     FileName := C.GetImplFileName;
     if FileName = '' then Exit;
-    { Delphi 7's (measured): the file is not read - the creator's text is the module's, else a unit
+    { Delphi 6's (measured): the file is not read - the creator's text is the module's, else a unit
       creator's the IDE's new unit, a text creator's none; another creator's reads it }
     UnitIdent := ChangeFileExt(ExtractFileName(FileName), '');
     Kind := C.GetCreatorType;
@@ -1906,7 +1907,7 @@ begin
   UnitIdent := ChangeFileExt(ExtractFileName(FileName), '');
   { a data module's or a frame's creator gets their text, any other ancestor a form's. Without a form
     name, a creator that names its file gets the unit's name and the ancestor's (MyUnit.pas: MyUnitForm,
-    MyUnitDataModule, MyUnitFrame), as Delphi 7 names it; one without a file a new name (DataModule2) }
+    MyUnitDataModule, MyUnitFrame), as Delphi 6 names it; one without a file a new name (DataModule2) }
   Ancestor := C.GetAncestorName;
   IsDataModule := SameText(Ancestor, 'DataModule');
   IsFrame := SameText(Ancestor, 'Frame');
@@ -2061,7 +2062,7 @@ begin
 end;
 
 { as Delphi's CallDefaultOpenProc opens it: a project, a package or a project group in a group of
-  its own - the open group closed first, as Delphi 7's does (measured in its IDE: File | Open alone
+  its own - the open group closed first, as Delphi 6's does (measured in its IDE: File | Open alone
   opens a package beside the group) -, a type library in its view, any other file as a page }
 function TSdOtaModuleServices.OpenFile(const FileName: string): Boolean;
 begin
@@ -3354,7 +3355,7 @@ end;
 { a binding's Index-th key is Key - with Delphi's implicit forms, for its last key only: the last key
   of a sequence with or without Ctrl (kfImplicitModifier: <Ctrl+K><Ctrl+B> = <Ctrl+K><B>); the keypad's
   keys come as the other ones (kfImplicitKeypad needs nothing). kfImplicitShift binds no key with
-  Shift: Delphi 7's does not (measured; it binds the key code's lower case, no key a letter gives) }
+  Shift: Delphi 6's does not (measured; it binds the key code's lower case, no key a letter gives) }
 function TSdOtaKeyboard.Matches(B: TSdKeyBind; Index: Integer; Key: TShortCut): Boolean;
 var
   K: TShortCut;
@@ -3502,7 +3503,7 @@ begin
   for I := 0 to High(Chain) do
     if Chain[I] = B.Id then
     begin
-      { after the last expert's binding the IDE's key mapping (Delphi 7's, measured 2026-12-03) }
+      { after the last expert's binding the IDE's key mapping (Delphi 6's, measured 2026-12-03) }
       if I < High(Chain) then Rec.Next := Chain[I + 1] else Rec.Next := IdeNext;
       Break;
     end;
@@ -3585,7 +3586,7 @@ begin
   Result := (Shift * [ssCtrl, ssAlt] = []) and (MapVirtualKey(Key, 2) <> 0);
 end;
 
-{ SdSciEdit's key hook, as Delphi 7's editor takes a key (measured 2026-12-03): the experts' bindings
+{ SdSciEdit's key hook, as Delphi 6's editor takes a key (measured 2026-12-03): the experts' bindings
   first, in Delphi's order (KeyChain), krUnhandled and krNextProc handing it on to the next one,
   krHandled ending it; after the last one's krNextProc the IDE's key mapping runs the key (khPassOn),
   after its krUnhandled the key goes on as if no expert bound it (khNone: the key mapping, then a
@@ -3593,7 +3594,7 @@ end;
   length; a first key the key mapping begins a chord with goes on to it as well, so that the IDE's
   own sequences keep working; inside the IDE's chord only an expert's sequence of the same first key
   goes on. A key no binding has goes to the keyboard's default procedure - not a typed character, a
-  key of the IDE's key mapping or a menu's shortcut: Delphi 7 gave it none of these. }
+  key of the IDE's key mapping or a menu's shortcut: Delphi 6 gave it none of these. }
 function TSdOtaKeyboard.EditorKey(Ed: TSciEdit; Key: Word; Shift: TShiftState; InChord: Boolean): TSciKeyHookResult;
 var
   SC: TShortCut;
@@ -3684,7 +3685,7 @@ begin
   { a keystroke macro that records takes the command by its name - not one a key of the editor
     runs: the key is in the macro }
   if Recording and (FInKey = 0) then OwnRecord(FRecord).AppendCommand(Cmd);
-  { the clipboard commands are the editor's own (EditorMenuCommand): Delphi 7's Edit menu runs no
+  { the clipboard commands are the editor's own (EditorMenuCommand): Delphi 6's Edit menu runs no
     expert's procedure for them (measured) }
   if SameText(Cmd, mcClipCut) or SameText(Cmd, mcClipCopy) or SameText(Cmd, mcClipPaste) or
     SameText(Cmd, mcClipClear) then Exit;
@@ -3701,7 +3702,7 @@ begin
 end;
 
 { a clipboard message of the code editor's window (WM_COPY ...): an expert's procedure for it
-  (AddMenuCommand) runs instead - krHandled: the command itself does not (Delphi 7's, measured: its
+  (AddMenuCommand) runs instead - krHandled: the command itself does not (Delphi 6's, measured: its
   Edit menu and the editor's Ctrl+Insert run none) }
 function TSdOtaKeyboard.EditorMenuCommand(Ed: TSciEdit; const Command: string): Boolean;
 var
@@ -4039,7 +4040,7 @@ begin
   FPlayback := ARecord;
 end;
 
-{ ... the record keys go into; nil clears it (Delphi 7 clears the playback instead) }
+{ ... the record keys go into; nil clears it (Delphi 6 clears the playback instead) }
 procedure TSdOtaKeyboard.SetRecordObject(const ARecord: IOTARecord);
 var
   R, Cur: TSdOtaRecord;
@@ -4064,7 +4065,7 @@ begin
   if I >= 0 then FKeyboards.Delete(I);
 end;
 
-{ the keyboard pushed before - the editor's own by Delphi 7's name, 'Editor' (measured) }
+{ the keyboard pushed before - the editor's own by Delphi 6's name, 'Editor' (measured) }
 function TSdOtaKeyboard.PushKeyboard(const Keyboard: string): string;
 begin
   if FKeyboards.Count > 0 then Result := FKeyboards[FKeyboards.Count - 1] else Result := 'Editor';
@@ -4325,7 +4326,7 @@ var
 begin
   { Delphi's kibitz manager hears the compile (Cominout.EvBeforeCompile): code insight ends }
   if Services <> nil then Services.FCodeInsight.Cancel;
-  { Delphi 1-3's add-in notifiers before the IDE notifiers (Delphi 7's compile); they may change
+  { Delphi 1-3's add-in notifiers before the IDE notifiers (Delphi 6's compile); they may change
     the project's resources (TIResourceFile), written below }
   Result := LegacyCompile(True, False);
   Supports(OtaModules.ModuleIntf(ProjectFile), IOTAProject, P);
@@ -4496,12 +4497,12 @@ end;
 procedure OtaLoadExperts;
 begin
   if (Services = nil) or not HostIsReady then Exit;
-  { Delphi 7's order: the version control manager, then the experts' DLLs }
+  { Delphi 6's order: the version control manager, then the experts' DLLs }
   LegacyHostReady;
   LoadExperts;
 end;
 
-{ The IDE ends, as Delphi 7's does: the wizards (and Delphi 1-3's experts) told Destroyed and
+{ The IDE ends, as Delphi 6's does: the wizards (and Delphi 1-3's experts) told Destroyed and
   released, the DLL experts terminated, the version control manager unloaded, the experts'
   packages unloaded (their finalization runs; Borland's other design packages stay), what is still
   registered with the services told Destroyed, the experts' DLLs unloaded. }
@@ -4537,7 +4538,7 @@ begin
       before it unloads the experts: what they put on it - GExperts adds a component as its
       wizards end - is freed while their code is loaded, packages and DLLs (SdOtaEditWindow) }
     DestroyEditWindow;
-    { Delphi 1-3's version control manager released and unloaded (Delphi 7: before the experts) }
+    { Delphi 1-3's version control manager released and unloaded (Delphi 6: before the experts) }
     LegacyShutdown;
     { the To-Do List's notifiers told Destroyed, its managers and the experts' items released, the
       code insight managers too - while the experts' packages are still there }
@@ -4568,7 +4569,7 @@ begin
   Services.FKeyboard.FBindings.DestroyAll('IOTAKeyboardBinding');
   Services.FDebugger.Shutdown;
   HostIsReady := False;
-  { the experts' DLLs unloaded last (Delphi 7's FreeLibrary after their terminate procedures),
+  { the experts' DLLs unloaded last (Delphi 6's FreeLibrary after their terminate procedures),
     when nothing of theirs is called any more: what they left registered is dropped first, the
     windows still hooked by one mended after it (another expert's unload sends them messages) }
   for I := Experts.Count - 1 downto 0 do

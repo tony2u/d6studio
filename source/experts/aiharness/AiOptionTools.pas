@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -91,7 +92,7 @@ end;
   holds none }
 function ListOf(const V: Variant): TStrings;
 var
-  P: Integer;
+  P: KitNativeInt;
 begin
   Result := nil;
   try
@@ -281,7 +282,7 @@ begin
     B.Add('No project is open: there are no project options.');
     Exit;
   end;
-  B.Add('Project options of ' + P.FileName + ' (Project | Options):');
+  B.Add('Project options of ' + KitProjectFile(P) + ' (Project | Options):');
   AddOptions(B, ProjectOptionsOf(P), ProjectGroups, ListAll, CompilerGroup);
 end;
 
@@ -349,7 +350,7 @@ begin
     begin
       PO := ProjectOptionsOf(P);
       OptionNames(PO, PNames);
-      B.Add('Project: ' + P.FileName);
+      B.Add('Project: ' + KitProjectFile(P));
     end;
     if Env then
     begin
@@ -505,7 +506,7 @@ begin
   finally
     Names.Free;
   end;
-  if not (Kind in [tkInteger, tkInt64, tkEnumeration, tkChar, tkString, tkLString, tkWString]) then
+  if not (Kind in [tkInteger, tkInt64, tkEnumeration, tkChar, tkString, tkLString, tkWString{$IFDEF UNICODE}, tkUString{$ENDIF}]) then
   begin
     Problem := Name + ' is a list or a set: set_project_option sets numbers, True / False and text only.';
     Exit;
@@ -551,7 +552,7 @@ begin
   Result := False;
   Problem := '';
   V := Unassigned;
-  if Kind in [tkChar, tkString, tkLString, tkWString] then
+  if Kind in [tkChar, tkString, tkLString, tkWString{$IFDEF UNICODE}, tkUString{$ENDIF}] then
   begin
     V := Text;
     Result := True;
@@ -623,8 +624,8 @@ begin
     Res.Fail(IdeToUtf8(Problem));
     Exit;
   end;
-  Change.FileName := P.FileName;
-  Change.Title := Format('Set the project option %s of %s', [N, ExtractFileName(P.FileName)]);
+  Change.FileName := KitProjectFile(P);
+  Change.Title := Format('Set the project option %s of %s', [N, ExtractFileName(KitProjectFile(P))]);
   Change.Before := N + ' = ' + ValueText(Old, Kind);
   Change.After := N + ' = ' + ValueText(V, Kind);
   Result := True;
@@ -634,7 +635,7 @@ procedure TSetProjectOptionTool.Execute(Context: TAiToolContext; Input: TJson; R
 var
   P: IOTAProject;
   O: IOTAProjectOptions;
-  N, Problem, Was, Now: string;
+  N, Problem, Was, Now, Inherits, OldOwn: string;
   Kind: TTypeKind;
   Old, V: Variant;
   U: TJson;
@@ -657,23 +658,39 @@ begin
       Exit;
     end;
   end;
-  if not SameValueText(Now, ValueText(V, Kind)) then
+  Inherits := '';
+  {$IFDEF UNICODE}
+  { RAD Studio reads a list back with what the active configuration inherits after the values set (Defines: the set
+    ones, then the base configuration's) }
+  if (Kind <> tkClass) and not SameValueText(Now, ValueText(V, Kind)) then
+    if RawValue(V) = '' then Inherits := Now
+    else if KitStartsWith(Now, RawValue(V) + ';') then Inherits := Copy(Now, Length(RawValue(V)) + 2, MaxInt);
+  {$ENDIF}
+  if (Inherits = '') and not SameValueText(Now, ValueText(V, Kind)) then
   begin
     Res.Fail(IdeToUtf8(Format('The IDE kept %s = %s.', [N, Now])));
     Exit;
   end;
+  { the value to put back: the option's own, without what the configuration inherits (RAD Studio read it with that) }
+  OldOwn := RawValue(Old);
+  if Inherits <> '' then
+    if OldOwn = Inherits then OldOwn := ''
+    else if KitStartsWith(Copy(OldOwn, Length(OldOwn) - Length(Inherits), MaxInt), ';' + Inherits) then
+      OldOwn := Copy(OldOwn, 1, Length(OldOwn) - Length(Inherits) - 1);
   { the call that puts the value back, for Changes }
   U := TJson.NewObject;
   try
-    U.PutStr('project', IdeToUtf8(P.FileName));
+    U.PutStr('project', IdeToUtf8(KitProjectFile(P)));
     U.PutStr('name', IdeToUtf8(N));
-    U.PutStr('value', IdeToUtf8(RawValue(Old)));
+    U.PutStr('value', IdeToUtf8(OldOwn));
     Context.AddUndo(Name, U);
   finally
     U.Free;
   end;
-  Res.Ok(IdeToUtf8(Format('%s of %s is now %s (it was %s). D6 Studio writes the project''s options at once; ' +
-    'Delphi 6 when the project is saved (File | Save All).', [N, ExtractFileName(P.FileName), Now, Was])), 'set');
+  if Inherits <> '' then Inherits := ' - with what its build configuration inherits: ' + Inherits;
+  Res.Ok(IdeToUtf8(Format('%s of %s is now %s (it was %s)%s. D6 Studio writes the project''s options at once; ' +
+    'Delphi 6 and RAD Studio when the project is saved (File | Save All).',
+    [N, ExtractFileName(KitProjectFile(P)), Now, Was, Inherits])), 'set');
 end;
 
 end.

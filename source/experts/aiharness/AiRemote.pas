@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -485,7 +486,10 @@ var
   Attempt, Wait: Integer;
   ErrType, ErrMsg, Hint: string;
 begin
+  { Delphi 6 sees no result on every path (W1035); RAD Studio sees it is never read so (H2077) }
+  {$IFNDEF UNICODE}
   Result := nil;
+  {$ENDIF}
   Resp := TAiHttpResponse.Create;
   try
     Attempt := 0;

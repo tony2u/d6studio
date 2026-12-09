@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDfmConvert;
 
 { Form files between their binary and their text form, without the designer: the strings beyond ASCII
-  of a form written as WideStrings, as Delphi 7 writes them, so that a form file stays ASCII and reads
+  of a form written as WideStrings, as Delphi 6 writes them, so that a form file stays ASCII and reads
   the same in every code page. The designer, the editor's pages, the Open Tools API and the compiles
   (the UTF-8 compiler's copies of the forms) share them. }
 
@@ -25,7 +26,7 @@ function DfmBinaryToText(const Data: string): string;
 function DfmTextAndHeader(const Data: string; out Text, FormName, FormClass: string): Boolean;
 { the text of a form as a binary .dfm (Delphi's resource form: what it writes for binary forms) }
 function DfmTextToBinary(const Text: string): string;
-{ ... the binary stream alone (TPF0 ...: a component of a template, Delphi 7's delphi.dct), its
+{ ... the binary stream alone (TPF0 ...: a component of a template, Delphi 6's delphi.dct), its
   strings beyond ASCII as WideStrings }
 function DfmTextToStream(const Text: string): string;
 { the text of a form's binary stream Bin (from its signature on), its strings beyond ASCII as
@@ -48,8 +49,8 @@ type
   has characters beyond ASCII as a WideString. D6 Studio's text is UTF-8 (UTF-8 mode),
   and the VCL writes such a string as its bytes (TWriter.WriteString sees no difference between it
   and its UTF-8); Delphi's writer (ObjectBinaryToText) writes a WideString in Delphi's Unicode
-  notation, #954#945... - as Delphi 7 writes a form with characters beyond ASCII. The form file
-  stays ASCII; Delphi 7, dcc32 and programs in any
+  notation, #954#945... - as Delphi 6 writes a form with characters beyond ASCII. The form file
+  stays ASCII; Delphi 6, dcc32 and programs in any
   code page read it. }
 procedure StringsToWide(Input, Output: TStream);
 var
@@ -214,7 +215,7 @@ end;
   the VCL's ObjectTextToResource would write them as UTF-8 bytes in UTF-8 mode), after the
   resource header that names the root's class, as ObjectTextToResource writes it. Written into a
   memory stream: FixupResourceHeader writes the size back into the header, and a TStringStream
-  would cut the form off there (Delphi 7's TStringStream.Write sets the string's length to the
+  would cut the form off there (Delphi 6's TStringStream.Write sets the string's length to the
   end of each write) }
 function DfmTextToStream(const Text: string): string;
 var

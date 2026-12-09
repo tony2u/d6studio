@@ -21,7 +21,7 @@ Under a file's page, tabs switch between its views. A page with only one view sh
 | Preview | A Markdown file rendered as a document. See [[markdown_preview]]. |
 | History | The versions D6 Studio has kept of the file, compared with the text now. See [[history_tab]]. |
 
-F12 goes from the Diagram, Preview or History tab back to the code; on a unit with a form it switches between the code and the form, as in Delphi 7.
+F12 goes from the Diagram, Preview or History tab back to the code; on a unit with a form it switches between the code and the form, as in Delphi 6.
 
 # The page bar
 
@@ -97,7 +97,7 @@ While the Code editor has the keyboard, the status bar shows the caret's line an
 
 While the program you debug is stopped, the values of the variables a line names can stand at the end of the line; see [[debugger]].
 
-Note: F1 in the Code editor is Topic Search: it looks the word at the caret up in the language and VCL reference installed with Delphi 7, not in this help.
+Note: F1 in the Code editor is Topic Search: it looks the word at the caret up in the language and VCL reference installed with Delphi 6, not in this help.
 
 @topic code_insight_editor
 @title Code Insight in the Code editor
@@ -166,7 +166,7 @@ The tip of a name shows its declaration coloured as the Code editor colours code
 With **Show comments in tips** on, the tip of a name, a tip beside the chosen item of the completion list and the parameter hint also show the comment that describes the declaration:
 
 - `///` lines right above it, read as an XML documentation comment: its summary, the remarks, the result and the parameters (the parameter hint shows the current parameter's);
-- else the comment right above the declaration - `//` lines or a comment in braces, at most one empty line between (as Delphi 7's own units write them);
+- else the comment right above the declaration - `//` lines or a comment in braces, at most one empty line between (as Delphi 6's own units write them);
 - or a comment after the declaration on its own line.
 
 A routine without such a comment at its declaration shows the one at its implementation, and the other way round.
@@ -193,7 +193,7 @@ Choose Search|Go to Symbol (Ctrl+T) to go to the declaration of a type, routine,
 
 Type part of the name. The list matches the way names are written: `TMF` or `TMaFo` find `TMainForm`, `MF` finds `MainForm`. The best matches come first, those in the letter case you typed before the others. Each row shows the kind's icon, the class a member belongs to, and the file and line. An empty box lists the symbols you went to before. Press Enter or click a row to go there; Esc closes the list.
 
-Note: In the Default key mapping, Delphi 7's Ctrl+T deleted the word at the right of the caret. Use Ctrl+Del for that.
+Note: In the Default key mapping, Delphi 6's Ctrl+T deleted the word at the right of the caret. Use Ctrl+Del for that.
 
 @topic peek_definition
 @title Search|Peek Definition
@@ -210,7 +210,7 @@ The lines after the caret's line move down to make room, and the window scrolls 
 | Click the file name in the window's header | Opens the file in its own page at that place. |
 | Alt+F12 inside the window | Peeks the name at the window's caret in the same place. |
 
-Note: On a form, Alt+F12 keeps its Delphi 7 meaning: View as Text and View as Form.
+Note: On a form, Alt+F12 keeps its Delphi 6 meaning: View as Text and View as Form.
 
 @topic code_lens
 @title Code Lens
@@ -252,7 +252,7 @@ Note: The option is unavailable when the editor's Scintilla.dll is not the one S
 
 Error Insight checks the unit, program or package in the Code editor a second after you stop typing, and marks its errors before you compile:
 
-- syntax errors, in the words of Delphi 7's compiler;
+- syntax errors, in the words of Delphi 6's compiler;
 - undeclared identifiers, and members that the type before the dot does not have;
 - methods and routines declared without an implementation, and implementations whose heading differs from the declaration.
 
@@ -381,7 +381,7 @@ The misspelled words are listed in the [[search_results]] window, each as File(l
 
 In a unit without errors, D6 Studio draws faded what nothing uses:
 
-- units of the uses clauses that nothing needs (not Delphi 7's own units: its RTL, VCL and packages);
+- units of the uses clauses that nothing needs (not Delphi 6's own units: its RTL, VCL and packages);
 - local variables that are never used, or only assigned;
 - private fields, methods and properties that nothing in the unit names;
 - routines of the implementation that nothing calls.
@@ -414,7 +414,7 @@ Turn the navigation bar on or off with **Navigation bar** on the Display page of
 @keywords minimap; scroll bar, minimap; code, overview
 @see code_editor; ed_display; sticky_scroll
 
-The minimap lies between the code and the vertical scroll bar: the file in miniature, in its colours. A box shows the lines in view; the minimap also shows the caret's line, the selection, search matches and errors.
+The minimap lies between the code and the vertical scroll bar: the file in miniature, in its colours. A box shows the lines in view; the minimap also shows the caret's line, the selection and search matches. A line with an error or a warning has a band in its colour, its error or warning drawn in the full colour; when the entire file is squeezed into the minimap, a row is marked when any of the lines it stands for has one.
 
 - The box moves like a scroll bar's thumb: at the top of the minimap at the start of the file, at its bottom at the end. Drag it to scroll; dragging it from the top of the minimap to its bottom goes through the whole file.
 - Click beside the box to bring that line into the middle of the view, then drag on from there.
@@ -599,7 +599,7 @@ Each file in D6 Studio keeps its own encoding: UTF-8, UTF-8 with a byte order ma
 
 When D6 Studio opens a file, it reads a byte order mark; else text that is valid UTF-8 beyond plain ASCII is UTF-8; else the file is in the system code page - the code page of Windows for programs that are not Unicode. An encoding you choose for a file is remembered and wins over this.
 
-New files are written in the system code page, as Delphi 7 writes them.
+New files are written in the system code page, as Delphi 6 writes them.
 
 # Changing the encoding
 
@@ -610,10 +610,10 @@ Both list the system code page, UTF-8, UTF-8 with BOM, UTF-16 LE and BE, and the
 
 # What the compiler gets
 
-Delphi 7's compiler reads code-page text only. When you compile, D6 Studio gives it a copy of each source in the code page the program uses, and leaves your files as they are:
+Delphi 6's compiler reads code-page text only. When you compile, D6 Studio gives it a copy of each source in the code page the program uses, and leaves your files as they are:
 
 - for a program for Windows 10 1903 or later (the default Target Windows), its sources go to the compiler in UTF-8, so its strings may hold any character;
-- for a program for Windows Vista or XP, they go in the system code page. A character the code page lacks is compiled as Delphi 7 would compile it, and a warning on its line in Messages says so.
+- for a program for Windows Vista or XP, they go in the system code page. A character the code page lacks is compiled as Delphi 6 would compile it, and a warning on its line in Messages says so.
 
 See [[target_windows]].
 
@@ -760,7 +760,7 @@ Double-click a message, or press Enter, to go to its line. F1 on a message an ex
 @see unit_dependencies; code_editor; page_bar_zoom
 @f1 TSdDiagramView
 
-The Diagram tab of every unit, program and package draws its classes, interfaces and records as UML boxes, with lines to their ancestors and to the interfaces they implement. (Delphi 7's Diagram page showed a module's components instead.)
+The Diagram tab of every unit, program and package draws its classes, interfaces and records as UML boxes, with lines to their ancestors and to the interfaces they implement. (Delphi 6's Diagram page showed a module's components instead.)
 
 Each box has a head with its name and, while it is open, its fields, methods and properties with their declarations. Every box starts closed. An ancestor declared in another unit is a grey box with its name only. The diagram shows the unit's text as it is when you show the tab, unsaved changes included.
 
@@ -1040,7 +1040,7 @@ Use the Color page of Editor Options to choose and change the colour theme of th
 
 # Themes
 
-D6 Studio has three built-in themes: Light (the default), Dark and Classic (Delphi 7's colours). A built-in theme never changes: your first change to one makes a theme of your own from it, named like "Dark (custom)", which is then in use.
+D6 Studio has three built-in themes: Light (the default), Dark and Classic (Delphi 6's colours). A built-in theme never changes: your first change to one makes a theme of your own from it, named like "Dark (custom)", which is then in use.
 
 | Option | Description |
 |---|---|
@@ -1072,7 +1072,7 @@ An element left at Default follows the theme: a new Plain text background change
 
 The names by kind are coloured as code insight resolves them. When a file opens, the lines in view are coloured first and the rest of the file in small steps while you work, so the whole unit has its colours without being scrolled through. After you edit, a moment after you stop typing, the lines in view are coloured again, and the other lines as you scroll to them. A name code insight does not know keeps the Identifier colour.
 
-Note: The Classic theme colours every name as an identifier, as Delphi 7 does. Tools|Import Delphi 7 Settings brings Delphi 7's own colours in as a theme.
+Note: The Classic theme colours every name as an identifier, as Delphi 6 does. Tools|Import Delphi 6 Settings brings Delphi 6's own colours in as a theme.
 
 @topic ed_codeinsight
 @title Code Insight
@@ -1247,11 +1247,11 @@ Use the Win64 tab of Editor Options' Inspections page to choose the warnings of 
 
 | Check box | When checked |
 |---|---|
-| A pointer, object or PChar cast to Integer, Cardinal or DWORD, and back | Warns of `Integer(Obj)`, `Cardinal(P)`, `Integer(PChar(S))`, which cut a 64-bit pointer to 32 bits, and of `Pointer(I)` or `TObject(I)` of a 32-bit integer. Not of an integer kept in a list's item, a node's `Data` or a component's `Tag` and read back. The quick fix casts to `INT_PTR` or `UINT_PTR`, which Delphi 7's modernized Windows unit and RAD Studio's both have. |
+| A pointer, object or PChar cast to Integer, Cardinal or DWORD, and back | Warns of `Integer(Obj)`, `Cardinal(P)`, `Integer(PChar(S))`, which cut a 64-bit pointer to 32 bits, and of `Pointer(I)` or `TObject(I)` of a 32-bit integer. Not of an integer kept in a list's item, a node's `Data` or a component's `Tag` and read back. The quick fix casts to `INT_PTR` or `UINT_PTR`, which Delphi 6's modernized Windows unit and RAD Studio's both have. |
 | SetWindowLong / GetWindowLong with GWL_WNDPROC, GWL_USERDATA, DWL_* ... (not *Ptr) | Warns of the 32-bit window and class functions with an index that reads or writes a pointer. The quick fix calls `SetWindowLongPtr` with `GWLP_WNDPROC` and so on, and adds `WindowsEx` to the uses clause when needed. |
 | Assembler: an asm block inside a Pascal routine, an x86 assembler routine | Warns of an `asm` block inside a routine, which dcc64 refuses, and of a routine written in x86 assembler. A routine that names the 64-bit registers is taken as x64 code. |
 | Bytes of a string counted by Length; SizeOf(Char) taken as 1 | Warns of `Move`, `FillChar`, `BlockRead`, a stream's `Read` and `Write` sized by `Length(S)` of a `string`, which has two bytes a character in a 64-bit program, and of `SizeOf(Char) = 1`. The quick fix multiplies by `SizeOf(Char)`, right with both compilers. An `AnsiString` stays bytes and is not warned of. |
-| Extended in a record (10 bytes in Delphi 7, 8 for Win64); Set8087CW | Warns of an `Extended` field, which changes the record's layout, and of `Set8087CW` and `Get8087CW`, which do nothing in a 64-bit program. |
+| Extended in a record (10 bytes in Delphi 6, 8 for Win64); Set8087CW | Warns of an `Extended` field, which changes the record's layout, and of `Set8087CW` and `Get8087CW`, which do nothing in a 64-bit program. |
 | A routine or value of the modernized RTL/VCL that RAD Studio does not have | Warns of a name such as `ScaleForDpi`, `GetControlDpi` or `PerMonitorDpiScaling`, which a Win64 build does not find, and names what RAD Studio has in its place. |
 
 @topic code_templates_dialog
@@ -1279,7 +1279,7 @@ A code template is a piece of code you insert by its short name: type the name, 
 | OK | Keeps the changes. |
 | Cancel | Forgets every change made in the dialog box, the code too. |
 
-The templates are stored in Delphi 7's template file, so Delphi 7's own IDE offers the same templates, and a change in either IDE shows in both.
+The templates are stored in Delphi 6's template file, so Delphi 6's own IDE offers the same templates, and a change in either IDE shows in both.
 
 # Inserting a template
 

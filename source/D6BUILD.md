@@ -1,6 +1,6 @@
 # d6build - building Delphi 6 projects on a build server
 
-`d6build.exe` builds a Delphi 6 project or project group from the command line exactly as D7
+`d6build.exe` builds a Delphi 6 project or project group from the command line exactly as D6
 Studio's IDE builds it, runs its DUnit tests, measures their code coverage and writes the results in
 the formats build servers read. D6 Studio's Setup installs it into Delphi 6's `Bin`, beside
 `dcc32.exe`, together with this file.

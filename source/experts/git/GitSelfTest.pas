@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -33,7 +34,7 @@ procedure StopGitSelfTest;
 implementation
 
 uses
-  Windows, Messages, SysUtils, Classes, Forms, ExtCtrls, Menus, ActnList, TypInfo, ToolsAPI, GitText, GitCore,
+  Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, Menus, ActnList, TypInfo, ToolsAPI, GitText, GitCore,
   GitHost, GitIde, GitUI, GitChanges, GitHistory, GitDiff, GitBranchDlg, GitStashDlg, GitSettingsDlg;
 
 type
@@ -43,10 +44,7 @@ type
     FLastError: string;
     { the IDE's messages go on until no git command has run for a while }
     procedure WaitIdle(TimeoutMs: Cardinal = 30000);
-    { the IDE's messages go on for Ms (a timer of the host's has to fire first) }
-    procedure Pause(Ms: Cardinal);
     function Host: TGitHost;
-    function IdeAction(const Name: string): TContainedAction;
     function FindChange(const Path: string; out C: TGitChange): Boolean;
     procedure RunChecks;
   protected
@@ -165,21 +163,6 @@ begin
   Result := GitHostInstance;
 end;
 
-function TGitSelfTest.IdeAction(const Name: string): TContainedAction;
-var
-  L: TCustomActionList;
-  I: Integer;
-begin
-  Result := nil;
-  L := (BorlandIDEServices as INTAServices).ActionList;
-  for I := 0 to L.ActionCount - 1 do
-    if SameText(L.Actions[I].Name, Name) then
-    begin
-      Result := L.Actions[I];
-      Exit;
-    end;
-end;
-
 function TGitSelfTest.FindChange(const Path: string; out C: TGitChange): Boolean;
 var
   I: Integer;
@@ -227,23 +210,27 @@ begin
   end;
 end;
 
-{ Delphi 7's IDE writes a unit's diagram (.ddp) beside it as it saves the unit: the test's repository
-  leaves those out, as a Delphi project's ignore list does (.git\info\exclude: no file of its own) }
-procedure ExcludeDiagrams(const Dir: string);
+{ the files an IDE writes beside the project's own: the test's repository leaves those out, as a Delphi project's
+  ignore list does (.git\info\exclude: no file of its own) - Delphi 6's a unit's diagram (.ddp) and the backups (.~pas)
+  as it saves the unit, RAD Studio's its local history (__history, __recovery) and the project's settings of this
+  machine (.local, .identcache) }
+procedure ExcludeIdeFiles(const Dir: string);
+const
+  Patterns: array[0..5] of string = ('*.ddp', '*.~*', '__history/', '__recovery/', '*.local', '*.identcache');
 var
   L: TStringList;
   F: string;
+  I, N: Integer;
 begin
   F := Dir + '.git\info\exclude';
   if not DirectoryExists(ExtractFilePath(F)) then Exit;
   L := TStringList.Create;
   try
     if FileExists(F) then L.LoadFromFile(F);
-    if L.IndexOf('*.ddp') < 0 then
-    begin
-      L.Add('*.ddp');
-      L.SaveToFile(F);
-    end;
+    N := L.Count;
+    for I := Low(Patterns) to High(Patterns) do
+      if L.IndexOf(Patterns[I]) < 0 then L.Add(Patterns[I]);
+    if L.Count <> N then L.SaveToFile(F);
   finally
     L.Free;
   end;
@@ -257,13 +244,13 @@ var
   M: IOTAModule;
   I, Row: Integer;
   Text, Main, UnitFile, Other, FormFile: string;
-  A: TContainedAction;
+  A: TBasicAction;
   Found: Boolean;
   F: TComponent;
 begin
   Say('START');
   UnitFile := FDir + 'Unit1.pas';
-  ExcludeDiagrams(FDir);
+  ExcludeIdeFiles(FDir);
   (BorlandIDEServices as IOTAActionServices).OpenProject(FDir + 'Project1.dpr', True);
   WaitIdle;
   Check(ActiveProject <> nil, 'the scratch project is open');
@@ -282,7 +269,7 @@ begin
   Check(FindChange('Unit1.pas', C) and C.Untracked, 'Unit1.pas is untracked');
   Check(Host.Status.CountUntracked >= 3, 'the untracked files', IntToStr(Host.Status.CountUntracked));
   Check(V.RowIndex(ggUntracked, '') >= 0, 'the Untracked Files group');
-  { the status line: in D6 Studio's view's strip, in an IDE without one (Delphi 7's) the view's own }
+  { the status line: in D6 Studio's view's strip, in an IDE without one (Delphi 6's) the view's own }
   Check(V.StatusPanel.Visible = not KitViewStatus(V, V.StatusLabel.Caption),
     'the status line is the view''s strip in D6 Studio, else its own', V.StatusLabel.Caption);
   Check(not V.EmptyPanel.Visible and V.ChangesList.Visible, 'the list shows');
@@ -340,7 +327,7 @@ begin
   { the editor's commands on text that is not saved }
   Text := EditorText(E);
   ReplaceText(E, Pos(#10, Text), Pos(#10, Text), '// not saved'#13#10);
-  A := IdeAction('GitEditorDiffCommand');
+  A := KitIdeAction('GitEditorDiffCommand');
   Check(A <> nil, 'the editor''s Diff with HEAD');
   if A <> nil then
   begin
@@ -350,7 +337,7 @@ begin
     Check((GitDiffForm.Mode = gmDiff) and (GitDiffForm.Diff.Added = 2), 'Diff with HEAD has the unsaved line',
       IntToStr(GitDiffForm.Diff.Added));
   end;
-  A := IdeAction('GitEditorBlameCommand');
+  A := KitIdeAction('GitEditorBlameCommand');
   Check(A <> nil, 'the editor''s Blame');
   if A <> nil then
   begin
@@ -427,8 +414,8 @@ begin
   Check(not FileExists(FDir + 'scratch.txt'), 'the untracked file is deleted');
 
   { the menus }
-  Check(IdeAction('GitShowCommand') <> nil, 'View | Git');
-  Check(IdeAction('GitHistoryCommand') <> nil, 'View | Git History');
+  Check(KitIdeAction('GitShowCommand') <> nil, 'View | Git');
+  Check(KitIdeAction('GitHistoryCommand') <> nil, 'View | Git History');
   Found := False;
   for I := 0 to Screen.FormCount - 1 do
   begin
@@ -444,20 +431,23 @@ begin
   Check(FLastError <> '', 'a failure of git is reported');
 
   { another project, in a folder of no repository, then the first one again: the view follows. The
-    unit's editor and module are let go first: Delphi 7's IDE reports a module closed while an
+    unit's editor and module are let go first: Delphi 6's IDE reports a module closed while an
     expert holds them (a dangling reference count) }
   E := nil;
   M := nil;
+  { RAD Studio makes a .dproj of a project of Delphi 6's when it opens it, and asks whether to save that project when
+    another one is opened: not saved }
+  Expect('Save changes to project', mrNo);
   Other := ExtractFilePath(ExcludeTrailingPathDelimiter(FDir)) + 'other\';
   ForceDirectories(Other);
   WriteFileW(CodePageToWide(Other + 'Other.dpr', CP_ACP), 'program Other;'#13#10#13#10'begin'#13#10'end.'#13#10);
   (BorlandIDEServices as IOTAActionServices).OpenProject(Other + 'Other.dpr', True);
-  Pause(700);
+  KitPause(700);
   WaitIdle;
   Check(Host.Repo = nil, 'another project: no repository', Host.ProjectFolder);
   Check(V.EmptyPanel.Visible and not V.ChangesList.Visible, 'the view says so');
   (BorlandIDEServices as IOTAActionServices).OpenProject(FDir + 'Project1.dpr', True);
-  Pause(700);
+  KitPause(700);
   WaitIdle;
   Check((Host.Repo <> nil) and V.ChangesList.Visible, 'the first project again: its repository');
 
@@ -470,30 +460,25 @@ begin
   Text := ReadFileW(CodePageToWide(FormFile, CP_ACP));
   WriteFileW(CodePageToWide(FormFile, CP_ACP), StringReplace(Text, 'Caption = ''Form1''',
     'Caption = ''Changed on disk''', []));
-  (BorlandIDEServices as IOTAActionServices).ReloadFile(UnitFile);
+  KitReloadModule(FindModuleOf(UnitFile));
   Check(FormCaption(UnitFile) = 'Changed on disk', 'the IDE has the form changed on disk', FormCaption(UnitFile));
   Host.Refresh;
   WaitIdle;
   Row := V.RowIndex(ggChanges, 'Unit1.dfm');
   Check(Row >= 0, 'the form alone is a change');
   if Row < 0 then Exit;
+  { RAD Studio reads a form again only when its file's date differs from the one it read, in DOS time (2 s steps):
+    the discard comes later than that }
+  KitPause(2100);
   V.SelectRow(Row);
   V.aDiscard.Execute;
   WaitIdle;
   Check(not FindChange('Unit1.dfm', C), 'the form discarded');
   Check(FormCaption(UnitFile) = 'Form1', 'the IDE read the discarded form again', FormCaption(UnitFile));
-end;
 
-procedure TGitSelfTest.Pause(Ms: Cardinal);
-var
-  Start: Cardinal;
-begin
-  Start := GetTickCount;
-  while GetTickCount - Start < Ms do
-  begin
-    Application.ProcessMessages;
-    Sleep(15);
-  end;
+  { RAD Studio: the views opened where it had no place for them, then its theme switched and back }
+  CheckNewViewPlaces([V, GitHistoryForm, GitDiffForm]);
+  CheckThemeSwitch([V, GitHistoryForm, GitDiffForm]);
 end;
 
 end.

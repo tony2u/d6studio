@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPasLex;
 
-// D6 Studio - Delphi 7 Pascal tokenizer.
+// D6 Studio - Delphi 6 Pascal tokenizer.
 // Allocation-free scanning, conditional compilation ($IFDEF .. $IF),
 // include files, optional comment tokens (raw mode for source editing).
 
@@ -146,7 +147,7 @@ type
     function TokenText: string;
     function TokenIs(const UpperS: string): Boolean;
     { a symbol defined; -NAME takes one of the compiler's own away (MSWINDOWS, WIN32, VER150, CPU386,
-      CONDITIONALEXPRESSIONS: Delphi 7's) }
+      CONDITIONALEXPRESSIONS: Delphi 6's) }
     procedure AddDefine(const S: string);
     procedure AddDefines(List: TStrings);
     property ProcessDirectives: Boolean read FProcessDirectives write FProcessDirectives;
@@ -512,7 +513,7 @@ begin
   inherited Destroy;
 end;
 
-{ the defined symbols: the compiler's own (Delphi 7 on Windows) and those added - made at their
+{ the defined symbols: the compiler's own (Delphi 6 on Windows) and those added - made at their
   first use, as a lexer that does not process directives needs none }
 function TPasLexer.Defines: TStringList;
 begin

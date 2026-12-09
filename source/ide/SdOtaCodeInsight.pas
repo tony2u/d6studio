@@ -4,13 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaCodeInsight;
 
-{ D6 Studio - code insight of the Open Tools API: IOTACodeInsightServices, Delphi
-  7's kibitz manager (coreide70's Codcmplt) over D6 Studio's editor pages.
+{ D6 Studio - code insight of the Open Tools API: IOTACodeInsightServices, Delphi$16's kibitz manager (coreide70's Codcmplt) over D6 Studio's editor pages.
 
   * The managers: index 0 is D6 Studio's own code insight as Delphi's Pascal manager
     (TSdPascalCIManager, 'Borland.CodeInsight.Pascal'); experts add theirs. The manager of a file
@@ -58,7 +58,7 @@ type
   TSdOtaCodeInsightServices = class(TAggregatedObject, IOTACodeInsightServices60, IOTACodeInsightServices)
   private
     FManagers: TSdNotifierList;          // IOTACodeInsightManager by index (a package's that went: a hole)
-    FHtml: IOTACodeInsightManager;       // Delphi 7's markup manager (TSdHtmlCIManager), index 0 at the start
+    FHtml: IOTACodeInsightManager;       // Delphi 6's markup manager (TSdHtmlCIManager), index 0 at the start
     FBuiltIn: IOTACodeInsightManager;    // D6 Studio's own (TSdPascalCIManager), index 1 at the start
     FBuiltInObj: TObject;
     FRemoved: IOTACodeInsightManager;    // what a removed manager's index gives
@@ -89,7 +89,7 @@ type
     FParamShown: Boolean;
     FReinvoke: Boolean;                  // the parameters are asked for again after the timer
     FCaret, FVersion: Integer;           // the caret and the text the session saw last
-    FViewerMade: Boolean;                // a list has been shown: the viewer is there (Delphi 7's GetViewer)
+    FViewerMade: Boolean;                // a list has been shown: the viewer is there (Delphi 6's GetViewer)
     FLastCount: Integer;                 // the rows of the list shown last - its viewer keeps them
     function Wnd: HWND;
     procedure WndProc(var Message: TMessage);
@@ -227,7 +227,7 @@ type
     procedure Done(Accepted: Boolean; out DisplayParams: Boolean);
   end;
 
-  { Delphi 7's first manager, for markup files (Borland.CodeInsight.HTML, "Markup Language";
+  { Delphi 6's first manager, for markup files (Borland.CodeInsight.HTML, "Markup Language";
     measured): D6 Studio has no code insight of theirs - it offers nothing }
   TSdHtmlCIManager = class(TSdRemovedCIManager, IOTACodeInsightManager)
   private
@@ -830,7 +830,7 @@ begin
 end;
 
 { Delphi's filter: SetFilter, the rows, the row the expert's FindSymIndex finds chosen,
-  else none (Delphi 7's, measured: its list then has no row selected) }
+  else none (Delphi 6's, measured: its list then has no row selected) }
 procedure TSdOtaCodeInsightServices.Filter(const Text: string; out Count, Selected: Integer);
 var
   Idx: Integer;
@@ -1188,7 +1188,7 @@ begin
           Cancel;
           Exit;
         end;
-        { a multi-select list is Delphi 7's list box of extended selection (measured): Space and the
+        { a multi-select list is Delphi 6's list box of extended selection (measured): Space and the
           arrows choose one row, Ctrl+Space toggles a row; another list eats Ctrl+Space }
         if (Key = VK_SPACE) and FMultiSelect and (Shift * [ssShift, ssAlt] = []) then
         begin
@@ -1318,7 +1318,7 @@ begin
   if B <> nil then EditView := B.GetTopView;
 end;
 
-{ none under a query context, and none until a list has been shown (Delphi 7's, measured) }
+{ none under a query context, and none until a list has been shown (Delphi 6's, measured) }
 procedure TSdOtaCodeInsightServices.GetViewer(out Viewer: IOTACodeInsightViewer);
 begin
   if OwnListShown then FViewerMade := True;
@@ -1380,7 +1380,7 @@ begin
   Result := FManagers.Add(ACodeInsightManager);
 end;
 
-{ Delphi 7's (measured): taken out of the list - the later managers one index down; a bad index:
+{ Delphi 6's (measured): taken out of the list - the later managers one index down; a bad index:
   nothing. The manager's session ends (no Done) }
 procedure TSdOtaCodeInsightServices.RemoveCodeInsightManager(Index: Integer);
 begin
@@ -1612,7 +1612,7 @@ begin
     CIServices.OwnListShown);
 end;
 
-{ the rows of the list shown - after it closed those it had last: Delphi 7's viewer keeps them
+{ the rows of the list shown - after it closed those it had last: Delphi 6's viewer keeps them
   (measured) }
 function TSdCIViewer.GetItemCount: Integer;
 begin
@@ -1632,9 +1632,9 @@ begin
   Result := ListUp and ((Index = CompletionPopup.ItemIndex) or CIServices.Marked(Index));
 end;
 
-{ the row an expert's viewer sees chosen (Delphi 7's, measured): text typed, its exact match - none
+{ the row an expert's viewer sees chosen (Delphi 6's, measured): text typed, its exact match - none
   else -, no text, the row chosen; none of a list whose rows the expert draws
-  (INTACustomDrawCodeInsightViewer: Delphi 7's list has no text of theirs). Own: D6 Studio's own list;
+  (INTACustomDrawCodeInsightViewer: Delphi 6's list has no text of theirs). Own: D6 Studio's own list;
   -1: none }
 function TSdCIViewer.ChosenRow(out Own: Boolean): Integer;
 var
@@ -1655,8 +1655,8 @@ begin
   else Result := CompletionPopup.ItemIndex;
 end;
 
-{ as Delphi 7's: the chosen row's text (ChosenRow) - of D6 Studio's own list the typed text's
-  row only, as Delphi 7's own list gives none for a part of a name (measured) }
+{ as Delphi 6's: the chosen row's text (ChosenRow) - of D6 Studio's own list the typed text's
+  row only, as Delphi 6's own list gives none for a part of a name (measured) }
 function TSdCIViewer.GetSelectedString: string;
 var
   I: Integer;
@@ -1685,7 +1685,7 @@ begin
   if (CIServices <> nil) and (CIServices.FPage <> nil) then Result := CIServices.FCloseKey else Result := #0;
 end;
 
-{ as Delphi 7's: a row chosen (ChosenRow) }
+{ as Delphi 6's: a row chosen (ChosenRow) }
 function TSdCIViewer.GetIsValidSelection: Boolean;
 var
   Own: Boolean;

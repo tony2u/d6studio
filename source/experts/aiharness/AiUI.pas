@@ -4,14 +4,15 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit AiUI;
 
 { The look of the AI harness's windows, after D6 Studio's views: flat frames and tool bars, the
-  IDE's fonts, Visual Studio's images, the view's status line, the transcript's rich text -
-  ..\kit\KitUI.inc, shared with the other experts. }
+  IDE's fonts, IntelliJ's images, the view's status line - ..\kit\KitUI.inc, shared with the other experts (the
+  transcript is AiBlocks'). }
 
 interface
 
@@ -37,7 +38,7 @@ procedure ShowDiff(List: TListBox; const Before, After: string; Context: Integer
 implementation
 
 uses
-  IniFiles, ExtCtrls, ToolsAPI, AiText, AiChats;
+  IniFiles, ExtCtrls, TypInfo, Themes, ToolsAPI, AiText, AiChats;
 
 const
   DiffMarkWidth = 18;          // the column of the marks, before the text

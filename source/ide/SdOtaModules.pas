@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaModules;
 
 { D6 Studio - the modules of the Open Tools API: the open files, the project and
-  the project group as Delphi 7's IOTAModule, with their editors.
+  the project group as Delphi 6's IOTAModule, with their editors.
 
   * A module is a file the IDE has open: a page (a unit with its form, a text file), a project of
     the group, the group itself. TSdOtaModuleManager (OtaModules) makes one object per file when
@@ -187,7 +188,7 @@ type
     procedure SetActiveProject(const AProject: IOTAProject);
   end;
 
-  { the library of the Type Library view: as Delphi 7's
+  { the library of the Type Library view: as Delphi 6's
     (measured), one editor, the source editor of the library's unit in the library's folder
     (Library_TLB.pas) - its "buffer of the generated unit": the importer's text, not modified, made
     a page when an expert reads or shows it (a page of that file open already is the editor's) -,
@@ -279,7 +280,7 @@ type
     procedure PageClosing(Page: TEditorPage);
     procedure ModuleClosed(const FileName: string);
     procedure PageActivated(Page: TEditorPage);
-    { the designer of Page came up - or a desktop opened its form in the designer, as Delphi 7 tells the form
+    { the designer of Page came up - or a desktop opened its form in the designer, as Delphi 6 tells the form
       notifiers of every form its desktop shows: FormActivated of its module's form notifiers, once until another
       page's designer does }
     procedure DesignShown(Page: TEditorPage);
@@ -444,7 +445,7 @@ begin
   if OtaHost = nil then Result := nil else Result := OtaHost.FindPage(FileName);
 end;
 
-{ the buffer of a page. A form shown as text (View as Text) is a module of its own, as in Delphi 7
+{ the buffer of a page. A form shown as text (View as Text) is a module of its own, as in Delphi 6
   (measured), and its unit has none while it is: Delphi closes the unit's module then }
 function OtaPageBuffer(Page: TEditorPage): IOTAEditBuffer;
 var
@@ -678,7 +679,7 @@ begin
   if P <> nil then Result := P.FileSystem else Result := '';
 end;
 
-(* the text of a unit as Delphi 7's code manager reads it (Pasmgr.TPascalCodeManager.
+(* the text of a unit as Delphi 6's code manager reads it (Pasmgr.TPascalCodeManager.
    GetAdditionalFileExt): after the directive {$R *.dfm} or {$R *.xfm} each comment {*.ext} names an
    extension (with its dot; each once) - comments and strings elsewhere are no such comment *)
 procedure AdditionalFileExts(const Source: string; Exts: TStrings);
@@ -843,7 +844,7 @@ begin
 end;
 
 { ForceSave: written even when nothing changed. The pages of its additional files that are
-  modified are written with it, as Delphi 7's module writes its files (a creator's new ones) }
+  modified are written with it, as Delphi 6's module writes its files (a creator's new ones) }
 function TSdOtaModule.Save(ChangeName, ForceSave: Boolean): Boolean;
 var
   P, A: TEditorPage;
@@ -860,7 +861,7 @@ begin
   end;
 end;
 
-{ Delphi 7's (measured): renamed, nothing written - the module is modified, Save writes it there }
+{ Delphi 6's (measured): renamed, nothing written - the module is modified, Save writes it there }
 procedure TSdOtaModule.SetFileName(const AFileName: string);
 var
   P: TEditorPage;
@@ -995,7 +996,7 @@ begin
   OtaModules.FlushResources;
 end;
 
-{ a project of the group or beside it: renamed, nothing written (Delphi 7's: measured) - its entry,
+{ a project of the group or beside it: renamed, nothing written (Delphi 6's: measured) - its entry,
   its source's page and its module follow; Save writes the source, its options and its .res there }
 procedure TSdOtaProject.SetFileName(const AFileName: string);
 var
@@ -1086,7 +1087,7 @@ begin
   if P <> nil then OtaHost.ProjectAddFileTo(P, AFileName);
 end;
 
-{ Delphi 7's RemoveFile (measured): it asks first, then closes the unit's module - also one another
+{ Delphi 6's RemoveFile (measured): it asks first, then closes the unit's module - also one another
   project has; a modified one asks whether to save it }
 procedure TSdOtaProject.RemoveFile(const AFileName: string);
 var
@@ -1167,7 +1168,7 @@ begin
   if G <> nil then Result := G.Projects.Count;
 end;
 
-{ a closed project's place gives the group's first project, as Delphi 7's does (measured: its
+{ a closed project's place gives the group's first project, as Delphi 6's does (measured: its
   ProjectCount counts the closed one, its Projects gives none of its own) }
 function TSdOtaProjectGroup.GetProject(Index: Integer): IOTAProject;
 var
@@ -1188,7 +1189,7 @@ begin
   if AProject <> nil then OtaHost.RemoveGroupProject(AProject.FileName);
 end;
 
-{ Delphi 7's SetActiveProject (measured): a project of the group - the active one again, the IDE
+{ Delphi 6's SetActiveProject (measured): a project of the group - the active one again, the IDE
   notifiers are told once more; a package beside the group it does not take (the Project Manager's
   Activate does) }
 procedure TSdOtaProjectGroup.SetActiveProject(const AProject: IOTAProject);
@@ -1285,7 +1286,7 @@ begin
   if (Index = 0) and (U <> '') then Result := EditorOf(U);
 end;
 
-{ Delphi 7's: none (the library's editor is not the source editor) }
+{ Delphi 6's: none (the library's editor is not the source editor) }
 function TSdOtaTypeLibModule.GetCurrentEditor: IOTAEditor;
 begin
   Result := nil;
@@ -1399,7 +1400,7 @@ type
   end;
 
 const
-  { Delphi 7's option names, as its IOTAProjectOptions.GetOptionNames gives them - the published
+  { Delphi 6's option names, as its IOTAProjectOptions.GetOptionNames gives them - the published
     properties of coreide70's OptIntf.TCompilerOptions, VerInf.TVersionInfo and delphide70's
     PasProjOpts.TProjOptsManager, in that order -, and where the .dof keeps them:
     "Name=kind|section|key|default". Kinds: s switch (Byte), w warning (Byte), i number, t string,
@@ -1755,7 +1756,7 @@ begin
 end;
 
 { the project group's module: its file, or its name when it has none yet; none for the empty group
-  Close All leaves - no project, no file -, as Delphi 7 lists no module then (measured) }
+  Close All leaves - no project, no file -, as Delphi 6 lists no module then (measured) }
 function TSdOtaModuleManager.GroupKey: string;
 var
   G: TSdProjectGroup;
@@ -2197,7 +2198,7 @@ begin
 end;
 
 { a module's page closes, or a unit's module goes while its page stays - its form shown as text,
-  which Delphi 7 opens as a module of its own as it closes the unit's (measured): the editor
+  which Delphi 6 opens as a module of its own as it closes the unit's (measured): the editor
   notifiers are told the view goes, the module goes; a project's source page closes, the project
   stays }
 procedure TSdOtaModuleManager.ModuleClosed(const FileName: string);

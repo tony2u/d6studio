@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -153,7 +154,7 @@ type
     { the control inside the view that gets the keyboard when the view is focused (default: the
       first control in the view's tab order, or the view itself when it has none) }
     property FocusControl: TWinControl read FFocusControl write FFocusControl;
-    { a status line at the foot of the view (the Project Manager's: Delphi 7's Status Bar) and
+    { a status line at the foot of the view (the Project Manager's: Delphi 6's Status Bar) and
       what it says }
     property ShowStatus: Boolean read FShowStatus write SetShowStatus;
     property StatusText: string read FStatusText write SetStatusText;

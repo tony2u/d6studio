@@ -63,6 +63,16 @@ These are not covered by the MIT License above; each keeps its own license.
   Microsoft's software, under Microsoft's terms.
 
 
+Credits
+-------
+
+With thanks to Arnaud Bouchez's Enhanced Run-Time Library for Delphi 7
+(Synopse) and Andreas Hausladen's VCLFixPack, which showed which Delphi 6 bugs
+the modernized RTL/VCL should fix and which of its routines to speed up. None
+of their code is included: each of those fixes and speed-ups is written anew
+against Delphi 6 Update 1's sources.
+
+
 Delphi 6
 --------
 

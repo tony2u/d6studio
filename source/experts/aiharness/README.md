@@ -4,7 +4,8 @@ An AI assistant for the Delphi 6 IDE, built as an Open Tools API expert (a desig
 It works with the code open in the IDE: it reads and searches it, edits it in the editor, compiles
 it, and changes forms in the designer. It opens, makes, builds and runs projects, and debugs their
 programs with the IDE's debugger. It uses only Delphi 6's standard ToolsAPI, so it loads in
-D6 Studio and in Delphi 6's own IDE.
+D6 Studio and in Delphi 6's own IDE; the same sources also build for RAD Studio's IDE, 32-bit and 64-bit ("In RAD
+Studio's IDE" below).
 
 The model backend is abstract (`TAiBackend`). The backends:
 - **Claude**, through Anthropic's Messages API;
@@ -20,7 +21,7 @@ The model backend is abstract (`TAiBackend`). The backends:
    `brcc32 AiIcons.rc` in the package's folder first.
 2. D6 Studio's Setup does this already: it installs `AiHarness.bpl` into Delphi 6's `Projects\Bpl` and lists
    it in `D6Studio.ini`, where D6 Studio loads it.
-3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows. In D7
+3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows. In D6
    Studio a button at the end of the tool bar, after a separator, opens it too (not in Delphi 6's IDE, which
    saves its tool bars' buttons and would show it blank at its next start).
 4. **Settings...** in the window. **Provider** chooses the backend (so does the box at the right end
@@ -151,24 +152,50 @@ The format (`"format": 1`; a list of another format is not read):
 ## Using it
 
 - **The window looks like the IDE's own views** (in D6 Studio: its floating and docked panels).
-  Its tool bar - New Chat, Stop, Continue, Copy, Settings - sits on the view's grey ground and
-  shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used), with the provider's text at the
-  row's right end. One flat 1 px frame runs from the tool bar round the conversation and the input box below it; the two have no frames of their own and lie on either side of a grey strip between two lines, which
-  moves them. The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
-  input box are in the code editor's font and size, the rest in the IDE's font (its Editor Options; in D6 Studio a
-  change there shows at once, also in the text already in the transcript).
-- **The provider's text** at the right end of the tool bar shows the provider and model of the next
-  message (`Claude (Anthropic API) · claude-opus-5-5`), in grey as the Git expert's bar texts; a click
-  on it opens the provider menu: the providers, each with the model of its settings, the one in use
-  checked, then *Settings...*. The next message goes to the one you choose, with the whole
-  conversation; the transcript says which provider and model answer from there on, and what is
-  missing (an API key). The choice is saved, as Settings' Provider. The text cannot be clicked while
-  the assistant works; a provider chosen in Settings meanwhile is taken at the next message.
-- Type a message. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. There is no Send button.
+  Its tool bar - New Chat, Chats, Changes, Settings, each with its caption beside its icon - sits on the view's grey
+  ground and shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used). One flat 1 px frame runs from the
+  tool bar round the conversation and the composer below it; the two have no frames of their own and lie on either
+  side of a grey strip between two lines, which moves them.
+- **The composer**: the input box, without a frame of its own, and under it, after a 1 px line along the whole width, a
+  row in the IDE's font - the mode of the next messages (**Agent** / **Ask**), the model they go to (the providers), the
+  effort they go with (**Effort: high** ...: the levels of the provider, as Settings' *Effort*; hidden for a provider
+  without levels), separated by lines, each a button that drops its menu under it; then **Attach** (a file dialog:
+  pictures go with the next message, other files are named with `@`, as dropped ones) and **Send**, which is **Stop**
+  - all of them as high, the row as high as them (`FitComposerRow`: a form laid out for a small UI font lowers it) -
+  while the assistant works (their visibility set where the work starts and ends: the VCL updates an action only for a
+  visible control). Its row's panels carry the kit's
+  `KitEditGround` tag, so RAD Studio's theme gives them the edit's colour. The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
+  input box are in the code editor's font - one font name for all their text, headings larger, the small lines smaller
+  -, the rest in the IDE's font (its Editor Options; in D6 Studio a change there shows at once, also in the text already
+  in the transcript).
+- **The transcript is a view of blocks** (the experts' kit's `TKitBlockView`, `..\kit\KitBlocks.inc`, painted by
+  itself with GDI, so it is the same in Delphi 6's IDE, D6 Studio and RAD Studio's): your messages in shaded cards; the
+  answer's Markdown - headings, **bold**, `inline code`, lists whose lines hang after their mark -; a code block in a box
+  with its language and **Copy** / **Insert at Cursor** (the code into the code editor, in place of its selection, else
+  at its cursor; an edit the IDE can undo); the reasoning folded into one line, *Thought for 8 s*, that opens on it; the
+  calls that read, one after the other, folded into one line - *Read 3 files, searched twice, ran 1 tool* - that opens
+  on each call, its outcome and the places its result lists, and each call on the start of its result (30 lines); a
+  change (a call that asks first) as a line of its own, opened on its lines - removed on red, added on green, two lines
+  around them - with its counts (`+3 −1`); notes in grey italics; errors beside a red bar. A message's actions show while
+  the pointer is over it: **Copy**, and on your messages **Edit** (Edit and Resend from it) and **Retry** (the same,
+  sent again at once). Text is selected with the mouse across blocks and copied (Ctrl+C, Ctrl+A, the menu). While the
+  assistant works a strip at the transcript's foot shows a spinner, what it does (*Thinking*, *Writing*, *Running
+  read_file*, *Waiting for your approval*), the seconds and *Esc to stop*. After a turn that stopped short a
+  **Continue** button follows it; after an answer in Ask mode **Go Ahead**. A new chat shows D6 Studio's repository as a link after its title (a click opens it in the browser), the provider and
+  model of its first message, what to do - sub-agents mentioned - and seven commands to begin with (`/explain`, `/fix`, `/review`,
+  `/document`, `/tests`, `/fix-errors`, `/agents` as *Review the project with sub-agents*). The colours are the theme's when painted (RAD Studio's dark theme too).
+- **The model button** of the composer shows the model of the next message, its hint the provider and model
+  (`Claude (Anthropic API) · claude-opus-5-5`); its menu lists the providers, each with the model of its settings, the
+  one in use checked, then *Settings...*. The next message goes to the one you choose, with the whole conversation; the
+  transcript says which provider and model answer from there on, and what is missing (an API key). The choice is saved,
+  as Settings' Provider. It cannot be used while the assistant works; a provider chosen in Settings meanwhile is taken
+  at the next message.
+- Type a message. **Enter** sends it, as the composer's **Send**; **Ctrl+Enter** or **Shift+Enter** starts a new line.
 - **Slash commands.** A message that begins with `/name` sends the command's prompt, with what follows the
   name as its arguments. Typing `/` lists the commands under the box (Up / Down, Enter takes one, Esc closes
   the list). Built in: `/explain`, `/fix`, `/review`, `/document`, `/tests` (the selection, else the routine at
-  the cursor) and `/fix-errors` (compile the active project and fix its errors). Commands of your own are
+  the cursor), `/fix-errors` (compile the active project and fix its errors) and `/agents` (the work after it split among
+  sub-agents with `run_agents`; without it, a review of the active project's units, shared out among them). Commands of your own are
   Markdown files whose name is the command's: the project's in `.d7ai\commands\` of its folder and of every
   folder above it, yours in `%LOCALAPPDATA%\D7AiHarness\Commands\`. A later one of a name takes the place of
   an earlier: built in, yours, the outermost folder's ... the project's own folder's. A file may begin with a
@@ -195,16 +222,16 @@ The format (`"format": 1`; a list of another format is not read):
     `:12:5` after it; not a URL's path or a network path. A path is taken against the active project's folder, a
     name alone is looked for among the active project's files and the open ones. The answer is linked a line at a
     time as it streams in, a name coming in pieces.
-  A reopened chat's transcript gets its links too. The kit's `TKitRichView.AddLink` / `OnLinkClick`; the agent's
+  A reopened chat's transcript gets its links too. The kit's `TKitLayout.AddLink` / `TKitBlockView.OnLinkClick`; the agent's
   `aeToolStarted` / `aeToolFinished` events carry the call's input and the whole result (`TAiEvent.Data`).
-- **Ask mode** (the eye on the tool bar; the status line says `Ask mode`): only the tools that read run - a
+- **Ask mode** (the composer's mode, *Ask*, or the transcript's menu; the status line says `Ask mode`): only the tools that read run - a
   call of another goes back to the model unrun, and each message tells it so - and the assistant explains,
   answers and plans. **Go Ahead** leaves Ask mode and sends "Go ahead: carry out what you proposed." A saved
   chat keeps its mode.
 - **From the IDE's menus.** The code editor's local menu has an **AI Assistant** submenu in every edit window:
   *Explain*, *Fix*, *Review*, *Document* and *Write Tests* send the built-in commands, *Ask About the
-  Selection* shows the window. The Messages view's local menu has **Fix with AI Assistant**, as the tool bar's
-  **Fix Compile Errors** does: the command `/fix-errors`.
+  Selection* shows the window. The Messages view's local menu has **Fix with AI Assistant**, as a new chat has *Fix the
+  project's compile errors* among its suggestions: the command `/fix-errors`.
 - Each message carries the IDE's state at that moment: the active project, the file in the code
   editor with the cursor's line and column, and the selected text. So "this", "here" and "the
   selection" mean what you see.
@@ -221,36 +248,57 @@ The format (`"format": 1`; a list of another format is not read):
   them go in (the rest is cut with a note, for `read_file`). The system prompt changes only when the
   files or the active project do, so the prompt cache keeps it otherwise. The transcript says which
   files the assistant follows, at the first message and whenever they change.
-- The transcript shows each turn under a heading, **You** or **Assistant**. The answer's Markdown is
-  formatted as it streams in: code blocks and `inline code` in the editor's font on a shaded
-  ground, **bold**, headings and list items. The model's reasoning is grey and italic; notes (a
-  retry, a summary) are grey italic lines, errors red. Select and copy the text with the mouse,
-  Ctrl+C or the transcript's menu (Copy, Select All, New Chat).
+- The answer's Markdown is formatted as it streams in (the blocks above). Select and copy the text with the mouse,
+  Ctrl+C or the transcript's menu (Copy, Select All, New Chat, Continue ...).
 - At the bottom, the transcript follows the answer as it streams in. Scrolled up, it stays where
   you are, without flicker. When text arrives below your place, a **New lines** box appears over
   the transcript's foot. Click it (or scroll to the bottom, or press Ctrl+End) and the transcript
   goes to the end and follows the answer again. Docking, floating or resizing the view keeps
   your place: at the bottom it keeps following, scrolled up the same line stays at the top.
-- The assistant works with its tools (below). The transcript shows each tool call in grey
-  (`鈥?read_file  Unit1.pas`) and its outcome below it: `鉁?lines 1-120 of 300`, or a red `鉁昤 and
-  the error.
-- **Every change is shown before it is made**, and so is every build and every run of the program.
-  The dialog shows what changes as one list of lines: the lines that stay in grey, the ones that go
-  on a red ground (`-`), the ones that come on a green ground (`+`), and how many lines it adds,
-  removes or replaces. For an action - a build, a run, a step of the debugger, closing the projects
-  - it shows what the action does and on what. Then you choose:
+- The assistant works with its tools (below). The transcript shows each tool call as a line - its state (a spinner
+  while it runs, a green check, a red cross), the tool, what it works on and its outcome (`read_file Unit1.pas · lines
+  1-120 of 300`) -, the calls that read folded into one line, a change opened on its lines.
+- **Each change the assistant made shows its lines in the transcript** once it is made: what the approval showed,
+  with two lines around them (at most 400), kept with the chat (`TAiBlock.Diff`, made by `AiChats.ChangeDiffText` - a
+  reopened chat shows them too) and never sent to a model.
+- **Every change is shown before it is made**, and so is every build and every run of the program - **in the
+  transcript**, in the row of the call (`TAiChatWindow.ApproveInline`): the row opens on what will change, as one list of
+  lines - the lines that stay in grey, the ones that go on a red ground (`-`), the ones that come on a green ground
+  (`+`) -, or for an action (a build, a run, a step of the debugger, closing the projects) on what it does and on what,
+  with its notes; the work strip says *Waiting for your approval*. Then you choose, in the row:
   - **Allow**;
-  - **Allow all** of its kind, for the rest of the chat: edits (text, forms, options, saves), file
+  - **Allow All** of its kind, for the rest of the chat: edits (text, forms, options, saves), file
     changes (new projects and modules, removing, deleting, renaming, closing), builds and runs, or
     debugger steps. The button names the kind, and the transcript says what is allowed from then on;
-  - **Deny**, optionally with a reason that goes to the assistant.
+  - **Deny** - the text in the input box, if there is any, goes to the assistant as the reason, and the box is emptied.
+    **Stop** or **Esc** denies it too;
+  - **Edit Text...** (for an edit, an insert or a new file): the approval dialog, which shows the text the assistant
+    proposes in a box where you can change it; Allow then makes the change with your text, and the assistant is told
+    what was applied. **Show Changes** goes back to the lines.
 
-  **Edit Text** (for an edit, an insert or a new file) shows the text the assistant proposes in a box
-  where you can change it; Allow then makes the change with your text, and the assistant is told
-  what was applied. **Show Changes** goes back to the lines.
-
+  The answer is waited for as a modal dialog waits for its own (a message loop in the main thread, the worker waiting
+  in its `Synchronize`). The dialog alone asks where the transcript does not show the call (a session the window
+  does not show, the window hidden).
   Reading and searching never ask, nor do opening a project, the debugger's state, breakpoints,
   pausing the program and an evaluation that calls no code in it.
+- **Questions** (`ask_user`): when it cannot go on well without your choice - between approaches, names, what to do
+  first -, the assistant asks in the row of its call: the question, a button per answer (the one it recommends first) - side by side when they fit on one line, else one under the other -
+  and **Other**, which takes what you wrote in the message box as your answer (the box is emptied; with an empty box it
+  only puts the cursor there). The work strip says *Waiting for your answer*; **Stop** or **Esc** ends the turn instead.
+  It waits as an approval does (`TAiChatWindow.WaitForAnswer`, which both use; the tool's `TAiToolContext.Ask` reaches
+  the window through the chat's approver, `TAiApprover.Ask`). Sub-agents have no such tool: nobody would answer them.
+- **Sub-agents** (`run_agents`, `AiAgents`): the assistant can hand one to four independent tasks - searching or
+  reviewing several parts of the project, changes to separate files - to sub-agents that work at the same time. Each is
+  a session of its own (`TAiSession`) with a new backend of the chat's provider and model (`TAiBackend.NewOfKind`), the
+  chat's system prompt and settings (Ask mode, what Allow All allowed, the tool-round limit, the compile after its
+  changes, the cost limit) and every tool but
+  `run_agents`; its task is the only message it gets, and only its last answer comes back, as the call's result, so its
+  reading takes no room in the chat's context. The transcript shows each agent as a row under the call's, its calls
+  under it; **its changes are asked about in its call's row** as the assistant's are (the window's approver told the
+  agent's number, `TAiApprover.Agent`), recorded in the chat's checkpoints - Changes puts them back -, and its tokens
+  count to the chat's: the status line's figures and cost as they come in, and the cost limit, which weighs the chat's
+  and all its agents' requests together before each request of any of them (`TAiSession.ShareCost`). Stop stops them all. The call waits in the chat's worker thread while they work, so the main
+  thread stays free for their events and questions.
 - **Edits go into the editor buffer.** The file opens if needed. You can undo an edit, and nothing
   is saved unless you allow `save_files`. When its work is done and compiles, the assistant saves the
   files it changed itself (you approve it) rather than leaving *File | Save All* to you: it leaves
@@ -275,7 +323,7 @@ The format (`"format": 1`; a list of another format is not read):
   stops checking that turn. Not in Ask mode.
 - **The cost limit**: before each request the chat's rough cost is weighed against Settings' *Cost limit per
   chat*; once reached, the turn stops and says so, and **Continue** lets the chat cost as much again.
-- **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert) or a picture file dropped on it
+- **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert), a picture file dropped on it or chosen with **Attach**
   (PNG, JPEG, GIF, BMP) goes with the next message, for a model that sees pictures; another file dropped on
   the box is named with `@`. Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
   through GDI+). `form_screenshot` gives the model a picture of the designed form.
@@ -291,17 +339,14 @@ The format (`"format": 1`; a list of another format is not read):
   transcript drawn again, the next message with the whole conversation, to the provider of the
   settings. **Delete This Chat** deletes the one shown and starts a new one; **Open Chats Folder**
   shows the folder.
-- **Stop**, or **Esc** in the window (the input box, the transcript, Send), ends the assistant's
+- **Stop** (the composer's, in Send's place while the assistant works), or **Esc** in the window (the input box, the transcript), ends the assistant's
   work. **Continue** sends the conversation again after an error, a stop, a declined answer, the
   tool-round limit or the cost limit. **New Chat** starts over.
-- The status line shows the effort the next message goes with (`effort high`: the provider's *Effort*
-  in Settings; nothing for a provider without levels) and counts the tokens of the chat (`1,800 in, 110
-  out, 2,400 cached`). It also shows
-  a rough cost and how full the model's context window is after the last answer (`context 1%`: the
-  last request's prompt and its answer). The cost comes from list prices that can change (Claude,
-  OpenAI), or from what OpenRouter reports for each request; the local servers' models show none. In D6 Studio
-  it is the status line at the foot of the view, as the Project Manager's. In Delphi 6 the window
-  has a status line of its own, with a meter of the context window; its hint gives the numbers
+- The status line counts the tokens of the chat (`1,800 in, 110 out, 2,400 cached`), how full the model's context
+  window is after the last answer (`context 1%`: the last request's prompt and its answer) and, last, a rough cost. The
+  cost comes from list prices that can change (Claude, OpenAI), or from what OpenRouter reports for each request; the
+  local servers' models show none. In D6 Studio it is the status line at the foot of the view, as the Project
+  Manager's; in Delphi 6's IDE and RAD Studio the window has a status line of its own. Its hint gives the numbers
   (`12,345 of 1,000,000 tokens`). At 80% the transcript says once what comes next.
 - **Long chats are summarized.** When a request's prompt reaches *Summarize at* tokens, the model
   first summarizes the conversation so far, then answers. The transcript shows
@@ -323,6 +368,9 @@ The format (`"format": 1`; a list of another format is not read):
 
 | Tool | What it does | Asks first |
 |---|---|---|
+| `update_todos` | The task list of a piece of work of several steps - each step pending, in progress or completed, the whole list at each call -, which the window shows above the composer under a line, folded to its title (how many are done) until the user opens it (`ShowTodos`; a reopened chat shows its last list); runs in Ask mode too | no |
+| `ask_user` | Asks you a question with two to four answers to click (the one it recommends first) and Other for an answer of your own written in the message box; the answer is its result. Not a sub-agent's tool | no |
+| `run_agents` | Hands one to four independent tasks to sub-agents that work at the same time (above, "Sub-agents"); the result is each one's report. Not a sub-agent's own tool | no (their changes ask) |
 | `get_ide_state` | The project group, active project, open files (unsaved ones marked), the code editor's file, cursor and selection, the form shown | no |
 | `list_project_files` | The files of a project, units with their forms | no |
 | `read_file` | A text file with line numbers, in parts of up to 2000 lines; an open file from its editor buffer | no |
@@ -409,7 +457,11 @@ the project's run parameters; the debugger's commands are the Open Tools API's (
 `Pause`, `Terminate`). The debugger answers at once and runs on: the tool waits in the worker thread,
 asking the debugger's state in the main thread every 100 ms, until the program stops, ends or the
 time given runs out. A stop is told from the state before the command by where it stopped, or by a
-run seen in between. Then it reports the state as `debug_state` does: the line, the source around it,
+run seen in between; after a step the line it was on counts only at the end of the time given, as RAD Studio's
+64-bit IDE goes on reporting the old stop for a while (before then only another line of source counts, once two polls
+agree on it), and the result then says the step may not have ended. A step's result also says the line it began at.
+RAD Studio's 64-bit IDE now and then does not take a step's command (after an evaluation): a step still stopped at its
+line after 5 seconds, never seen running, is given once more, and the result says so. Then it reports the state as `debug_state` does: the line, the source around it,
 the call stack (25 frames), the threads, and the IDE's exception notification while it is shown.
 
 **Projects and files.** `new_project` and `new_module` hand the IDE creators that give no text of
@@ -427,6 +479,7 @@ projects.
 | `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread; the proxy of the environment variables, Windows or netsh, its login), a parser of server-sent events |
 | `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first, `ApprovalKind`: what Allow all allows, `ChangedFiles`: the files Changes can put back), `TAiSettings` |
 | `AiAgent` | `TAiSession`, the agent loop in a worker thread: approvals by kind, the user's own text, the checkpoints of the files changed, the cap on a round's results, Ask mode (`ReadOnly`: `TAiTool.ReadsOnly`), the compile after a turn's changes (`CheckCode`: `TAiTool.ChangesCode`, `ChecksCode`, `TAiToolResult.Problems`), the cost limit |
+| `AiAgents` | Sub-agents: `run_agents`, the sessions it starts, their events and approvals passed on to the chat's, their reports |
 | `AiChats` | The checkpoints of a chat's changes (each file's text before a turn's first change and after its last), the chats on disk (JSON, with an index), the conversation as JSON, the line diff of the review |
 | `AiRegex` | The regular expressions of `search_code`: a parser, a Thompson automaton, a Pike machine |
 | `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information |
@@ -651,6 +704,37 @@ Builds from before 2026-11-24 do not work there: files open in the editor read a
 (`read_file`, `edit_file`, `search_code` and `compile_project` go wrong), and the tool bar shows only
 New Chat, Stop and Continue. If you use an older `AiHarness.bpl` in Delphi 6, build and install it
 again.
+
+## In RAD Studio's IDE
+
+The same sources build for RAD Studio's IDE, its 32-bit and its 64-bit one (RAD Studio 13 was tested), with the same
+tools but those of D6 Studio's own services, as in Delphi 6's IDE. DXTools' setup, on the
+[releases](https://github.com/iznoguuud/d7studio/releases/latest) page, installs it ready built into both IDEs of the
+RAD Studio version it names. To build it yourself, compile `AiHarness.dpk` with RAD Studio's compiler
+for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and install the
+`.bpl` in that IDE (Component | Install Packages). The units use Delphi 6's unit names: the unit scope names must give
+them RAD Studio's (`Winapi`, `System.Win`, `System`, `Vcl`, `Vcl.Imaging`; the default of a new project of RAD
+Studio's). Delete an `AiHarness.cfg` that Delphi 6's IDE wrote beside the package: RAD Studio's compiler reads it and
+finds Delphi 6's units. Compile `AiIcons.rc` into `AiIcons.res` first. What differs there:
+- `compile_project` compiles the scratch copy with RAD Studio's dcc32 or dcc64 - the project's platform, Windows 32-bit
+  or 64-bit - and the options of the project's active build configuration: RAD Studio keeps no `.cfg`, and its Tools
+  API hands an expert no compiler messages. A project that is not open is compiled for Windows 32-bit.
+- A project is its `.dproj` there: the tools name its source (`.dpr`, `.dpk`), as in Delphi 6. A project of
+  Delphi 6's that RAD Studio opens gets a `.dproj`; RAD Studio asks whether to give it the VCL framework when one of
+  its units uses the VCL.
+- `new_project` makes a project of RAD Studio's own kind - Delphi, the VCL for an application, Win32 and Win64 - and
+  writes its `.res` with what RAD Studio's wizard gives an application, its manifest (visual styles, per-monitor DPI)
+  and its icon; RAD Studio replaces them with its own when it writes the project's resources. `close_project` closes a project group RAD Studio made for a new project, and never saved, without
+  asking to save it.
+- `form_screenshot` shows the form's designer for a moment and takes its picture from the screen, then shows again the
+  editor that was shown: a designed form that is not shown draws its buttons without their captions there.
+- `run_program` and the tools that name the built program find it where the active configuration puts it (its output
+  folder, `.\$(Platform)\$(Config)` for a new project of RAD Studio's).
+- `set_project_option` sets the option in the active build configuration; what that configuration inherits (`Defines`
+  from the base configuration) comes after the values set when the option is read back.
+- The assistant's window and the dialogs take RAD Studio's theme, light or dark, and take it again when it changes,
+  the transcript's colours too; the tool bar's icons are drawn in IntelliJ's dark colours on a dark theme. The first time
+  the window opens (RAD Studio has no place saved for it) it comes at its own size, centred on the IDE.
 
 ## Limits
 

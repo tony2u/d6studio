@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdListEditDlg;
 
-{ D6 Studio - Delphi 7's ordered list editor (built on its
+{ D6 Studio - Delphi 6's ordered list editor (built on its
   Creation Order dialog): the entries of a ';' separated option - search paths, conditional
   defines, unit aliases - in their order. Paths that do not exist are greyed and can be deleted
   in one go; a path can be chosen with "...", dropped from Explorer, made relative to the project's folder (or
@@ -73,7 +74,7 @@ type
   private
     FPaths: Boolean;
     FBaseDir: string;
-    FExpand: TSdPathExpander;    // the entries' macros expanded (nil: Delphi 7's)
+    FExpand: TSdPathExpander;    // the entries' macros expanded (nil: Delphi 6's)
     FChecked: TStringList;       // the entries looked at (sorted), Objects: non-nil for a folder that exists
     function Valid(const S: string): Boolean;
     { the text box's lines (not blank) into the list }
@@ -333,7 +334,7 @@ begin
       D.Constraints.MinHeight := D.Constraints.MinHeight - (D.RelativeButton.Top - D.ReplaceButton.Top);
       D.ClientHeight := D.ClientHeight - (D.RelativeButton.Top - D.ReplaceButton.Top);
     end;
-    { split at ';' only (DelimitedText of Delphi 7 also splits at blanks: "Program Files") }
+    { split at ';' only (DelimitedText of Delphi 6 also splits at blanks: "Program Files") }
     L.Text := StringReplace(Value, ';', #13#10, [rfReplaceAll]);
     for I := 0 to L.Count - 1 do
       if Trim(L[I]) <> '' then D.CreationList.Items.Add(Trim(L[I]));

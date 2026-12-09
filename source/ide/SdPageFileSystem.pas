@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -21,7 +22,7 @@ type
   public
     { the file's bytes and its age (the stream's modify time, 0 without one); an error raises }
     procedure Read(const FileName: string; out Bytes: string; out Age: Integer); virtual; abstract;
-    { the bytes written as Delphi 7 writes a buffer through a file system - a temporary file, the
+    { the bytes written as Delphi 6 writes a buffer through a file system - a temporary file, the
       backup kept (Backup), the file replaced by the temporary one; an error raises with
       Delphi's message }
     procedure Write(const FileName, Bytes: string; Backup: Boolean); virtual; abstract;

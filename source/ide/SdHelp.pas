@@ -4,14 +4,15 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdHelp;
 
-{ D6 Studio's help: D6Studio.hlp, a WinHelp file in Delphi 7's Help folder - its Help Topics and
-  index D6 Studio's topics alone, its contents file including Delphi 7's link lists so that links
-  reach Delphi 7's topics -, and F1 in the IDE's dialogs, Options pages and views.
+{ D6 Studio's help: D6Studio.hlp, a WinHelp file in Delphi 6's Help folder - its Help Topics and
+  index D6 Studio's topics alone, its contents file including Delphi 6's link lists so that links
+  reach Delphi 6's topics -, and F1 in the IDE's dialogs, Options pages and views.
 
   F1 finds a key for the control that has the keyboard, walking up from it through its parents:
   - a form, frame or control that implements ISdHelpKey gives its own (the Options dialog: the
@@ -22,8 +23,8 @@ unit SdHelp;
     ("TAppBuilder.ErrorList");
   - any control: its class ("TFindInFilesDlg", "TProjectManagerView").
   The first key the help map knows decides (SdHelpMap.inc, generated with the help file from its
-  topics): a topic of D6Studio.hlp (its context number), a keyword of Delphi 7's help (the dialogs
-  that are Delphi 7's), or "the IDE's own F1" (the code editor's topic search), which ends the
+  topics): a topic of D6Studio.hlp (its context number), a keyword of Delphi 6's help (the dialogs
+  that are Delphi 6's), or "the IDE's own F1" (the code editor's topic search), which ends the
   walk unanswered. }
 
 interface
@@ -46,11 +47,11 @@ type
 
   THelpTarget = (htNone, htTopic, htDelphiKeyword, htIdeOwn);
 
-{ D6Studio.hlp: in Delphi 7's Help folder (Setup installs it there), else in Help beside the EXE;
+{ D6Studio.hlp: in Delphi 6's Help folder (Setup installs it there), else in Help beside the EXE;
   '' when neither has it }
 function HelpFileName(const DelphiRoot: string): string;
 
-{ the help F1 gives for a control: a topic's context number, or a keyword of Delphi 7's help;
+{ the help F1 gives for a control: a topic's context number, or a keyword of Delphi 6's help;
   htIdeOwn where F1 is the IDE's own command, htNone where the map knows no key of the walk }
 function HelpTargetFor(Control: TControl; var Context: Integer; var Keyword: string): THelpTarget;
 
@@ -66,21 +67,20 @@ var
 procedure ShowHelpFor(Control: TWinControl);
 procedure ShowHelpAt(Wnd: HWND);
 
-{ WinHelp's macro that shows the index entry Keyword of a file the contents file links (Delphi
-  7's help files): KLink, as the topics' links into Delphi 7's help }
+{ WinHelp's macro that shows the index entry Keyword of a file the contents file links (Delphi$16's help files): KLink, as the topics' links into Delphi 6's help }
 function KeywordMacro(const Keyword: string): string;
 
 const
-  { Delphi 7's help files about its language and what relates to it - the language, the compiler's
+  { Delphi 6's help files about its language and what relates to it - the language, the compiler's
     messages, options and directives, the RTL/VCL reference, the developer's guides -, in its Help
     folder: the Help menu opens each (an action's Tag is its index), Topic Search looks words up in
-    them. D6 Studio opens the files of the installed Delphi 7 and copies nothing of them }
+    them. D6 Studio opens the files of the installed Delphi 6 and copies nothing of them }
   LanguageHelpCount = 10;
   LanguageHelpFiles: array[1..LanguageHelpCount] of string = (
     'd7dlr.hlp', 'd7derrs.hlp', 'd7dopts.hlp', 'd7vcl.hlp', 'd7ref.hlp',
     'd7prog.hlp', 'd7dbd.hlp', 'd7dap.hlp', 'd7cw.hlp', 'd7com.hlp');
 
-{ the language help file of HelpDir (Delphi 7's Help folder, with a trailing backslash) whose index
+{ the language help file of HelpDir (Delphi 6's Help folder, with a trailing backslash) whose index
   has Word, in Topic Search's order - the language, the VCL and object references, the compiler's
   options and messages, the guides -; else the first whose index has an entry beginning with Word;
   '' when none has (the files' indexes are read once, when first needed) }

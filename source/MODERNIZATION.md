@@ -26,7 +26,7 @@ shipped (below). Uninstalling D6 Studio gives Delphi 6 its own files back.
   the patch links as they are: some routines of Borland's packages (in `FMTBcd`, `TypInfo`,
   `ComObj` ...) therefore differ from the patched packages' in register use and instruction choice,
   not in what they do. A `TPanel` keeps its own `Color` under the visual styles, as in Delphi 6;
-  a panel that should take its parent's background, as Delphi 7's VCL makes it, calls
+  a panel that should take its parent's background, as Delphi 6's VCL makes it, calls
   `SdVclTheme.SetParentBackground(Panel, True)`.
 - **Only the differences are shipped.** The installer carries none of Borland's RTL/VCL files: each
   modernized package, DCU, DCP and source that replaces one of Delphi 6's is made on the target
@@ -227,7 +227,7 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - Checked against the Windows SDK 10.0.26100 (record sizes, field offsets and constants with a
   32-bit MSVC build; parameter counts) and the 32-bit DLLs of Windows 11 (every export).
 - **For 64-bit builds too.** A program built for Win64 with RAD Studio's dcc64 (D6 Studio's *Target platform* Win64)
-  uses RAD Studio's RTL and VCL, and Delphi 7's unit names find RAD Studio's units (`CommCtrl` is `Winapi.CommCtrl`).
+  uses RAD Studio's RTL and VCL, and Delphi 6's unit names find RAD Studio's units (`CommCtrl` is `Winapi.CommCtrl`).
   The new units RAD Studio has none of compile with dcc64 as well: `Utf8Mode`, `WindowsEx`, `BCrypt`, `PowrProf`,
   `Nsapi`, `ModernMan`, `ModernManUtf8` and the `FastMM4` unit. So do the new units RAD Studio has a unit of the same
   name of - `DwmApi`, `ShellScaling`, `ShLwApi`, `UserEnv`, `WinSock2`, `WtsApi32` -, which a 64-bit build takes before
@@ -245,9 +245,9 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - `System` has Delphi 2006's memory manager declarations (`GetMemoryManagerState`,
   `RegisterExpectedMemoryLeak` ...).
 - The `FastMM4` unit is FastMM4 in FullDebugMode; `FastMM_FullDebugMode.dll` gives its stack
-  traces, `FastMM_FullDebugMode64.dll` a Win64 program's (both in Delphi 7's `Bin`: a program run elsewhere needs
+  traces, `FastMM_FullDebugMode64.dll` a Win64 program's (both in Delphi 6's `Bin`: a program run elsewhere needs
   its DLL beside it). Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
-  that name through temporary strings in Delphi 7 and ended the program with runtime error 203.
+  that name through temporary strings in Delphi 6 and ended the program with runtime error 203.
 - `borlndmm.dll` is a FastMM4 memory manager for `ShareMem`, with every export of Borland's.
 - The memory manager, and the `FastMM4` unit in FullDebugMode, can list every block they have allocated for a debugger
   (`System.HeapSnapshotProc`): D6 Studio's heap snapshots. A program built before the patch had it has none. A Win64
@@ -344,3 +344,15 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   message (`ControlOfs...`) gets no answer; the window property `FindControl` reads is unchanged.
 - The Fastcode string routines read the 4 bytes that hold a string's terminator, as Delphi 2006's
   do; `StrLen` reads within the 16-byte block of the terminator. None reads into the next page.
+
+## Credits
+
+- **FastMM4** (Copyright Pierre le Riche / Professional Software Development; Mozilla Public
+  License 1.1 or GNU LGPL 2.1) is the memory manager.
+- **The Fastcode project** gives the faster string and memory routines: FastMove (Copyright John
+  O'Harrow; zlib license) and the Fastcode Libraries (the Fastcode project and its contributors;
+  Mozilla Public License 1.1). Their sources come with the patch, each with its license notice.
+- **Synopse's Enhanced Run-Time Library for Delphi 7** (Arnaud Bouchez) and **VCLFixPack**
+  (Andreas Hausladen) showed which Delphi 6 bugs to fix and which RTL routines to speed up. Their
+  code is not included: each of those fixes and speed-ups is written anew against Delphi 6
+  Update 1's sources. With thanks to both.

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -96,7 +97,7 @@ function DfmQuote(const S: WideString): string;
 function DfmDecode(const Raw: string): WideString;
 { a value that is a name: an identifier, or identifiers joined by dots (Form1.Button1) - a property's path too }
 function DfmIsName(const S: string): Boolean;
-{ the IDE's text (UTF-8) in UTF-16; text that is no UTF-8 in the system code page (a form Delphi 7 wrote) }
+{ the IDE's text (UTF-8) in UTF-16; text that is no UTF-8 in the system code page (a form Delphi 6 wrote) }
 function DfmTextWide(const S: string): WideString;
 
 { the header of a form text's first object - object, inherited or inline Name: TClass, the white space before it
@@ -151,7 +152,7 @@ begin
   if IsValidUtf8(S) then Result := UTF8Decode(S)
   else
   begin
-    { a text Delphi 7 wrote: the system code page's }
+    { a text Delphi 6 wrote: the system code page's }
     N := MultiByteToWideChar(SystemLegacyCodePage, 0, PChar(S), Length(S), nil, 0);
     SetLength(Result, N);
     if N > 0 then MultiByteToWideChar(SystemLegacyCodePage, 0, PChar(S), Length(S), PWideChar(Result), N);

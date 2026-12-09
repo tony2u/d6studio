@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdCompInfoDlg;
 
-{ D6 Studio - Delphi 7's Information dialog, Project |
+{ D6 Studio - Delphi 6's Information dialog, Project |
   Information for <project>: what the last compile reported (lines, code and data size), the
   stack size of the options, the size of the file and the run-time packages it uses. }
 

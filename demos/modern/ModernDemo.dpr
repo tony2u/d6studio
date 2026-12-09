@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 program ModernDemo;
 
-{ A tour of the modernized Delphi 7 RTL/VCL. Start reading in DemoMain.pas; README.md of this
+{ A tour of the modernized Delphi 6 RTL/VCL. Start reading in DemoMain.pas; README.md of this
   folder says what to try.
 
   ModernManUtf8, first in the uses clause, links the application manifest that turns the new

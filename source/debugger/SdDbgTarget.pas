@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -355,7 +356,7 @@ uses
   TlHelp32, WindowsEx;
 
 type
-  { the count ReadProcessMemory and WriteProcessMemory give back: a DWORD in Delphi 7's Windows, a SIZE_T in RAD
+  { the count ReadProcessMemory and WriteProcessMemory give back: a DWORD in Delphi 6's Windows, a SIZE_T in RAD
     Studio's }
   TBytesDone = {$IFDEF UNICODE}SIZE_T{$ELSE}DWORD{$ENDIF};
 

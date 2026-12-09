@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdCpuView;
 
-{ D6 Studio - Delphi 7's CPU window as a view (View | Debug Windows | CPU): the disassembly (each source
+{ D6 Studio - Delphi 6's CPU window as a view (View | Debug Windows | CPU): the disassembly (each source
   line above its code, the execution point marked), the
   registers (changed ones in red), the flags, a memory dump and the machine stack of a stopped
   process - a 64-bit program's with its 64-bit registers, R8 - R15 and 16-digit addresses; empty while it runs.

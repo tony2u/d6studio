@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdVarLists;
 
-{ D6 Studio - the two lists of Delphi 7's environment variable frame: "System variables" and
+{ D6 Studio - the two lists of Delphi 6's environment variable frame: "System variables" and
   "User overrides", with its commands Add Override, New, Edit, Delete. Used by Environment
   Options | Environment Variables and Run | Parameters | Environment Block. }
 

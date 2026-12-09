@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdTransEditDlg;
 
-{ D6 Studio - Delphi 7's Tool Properties, Configure Tools | Add /
+{ D6 Studio - Delphi 6's Tool Properties, Configure Tools | Add /
   Edit: title, program, working directory and parameters of a program of the Tools menu; Macros
   shows the macros of the parameters (SdMain.ExpandTransferMacros), Insert puts one in. }
 
@@ -20,7 +21,7 @@ uses
   ActnList, SdEnvOptions;
 
 type
-  { the form and its controls keep Delphi 7's names, the class does not: an expert that enhances Delphi's
+  { the form and its controls keep Delphi 6's names, the class does not: an expert that enhances Delphi's
     dialog by its class name finds controls and handlers this one lays out otherwise - its buttons in the
     band at the foot, no Help button, Macros an action - and fails }
   TToolPropertiesDlg = class(TForm)

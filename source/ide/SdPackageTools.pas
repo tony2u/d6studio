@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPackageTools;
 
 { D6 Studio - the packages' work for the main window: a package's .bpl installed and uninstalled (SdDesignHost), a
-  unit or a required package added to a package's source, and Delphi 7's package editors - one view of the dock for
+  unit or a required package added to a package's source, and Delphi 6's package editors - one view of the dock for
   each open package (SdPackageViewFrame), made when a package first needs one and kept hidden for the next when it
   goes, their tree's handlers and commands. The main form (SdMain's TAppBuilder) owns one TSdPackageTools. }
 
@@ -74,7 +75,7 @@ type
 { the form of a unit: the object its .dfm (text or binary) declares, '' without one }
 function UnitFormName(const PasFile: string): string;
 { the folder of PackageFile can be written (its .dpk, .dof, .cfg): else said, naming the folder - under Program Files
-  it takes administrator rights, which Delphi 7 itself works around through Windows' file virtualization }
+  it takes administrator rights, which Delphi 6 itself works around through Windows' file virtualization }
 function PackageFolderWritable(Wnd: HWND; const PackageFile: string): Boolean;
 
 implementation
@@ -121,7 +122,7 @@ begin
   NewView('PackageEditor');
 end;
 
-{ (a design package is a 32-bit Delphi 7 package: a Win64 build never is one) }
+{ (a design package is a 32-bit Delphi 6 package: a Win64 build never is one) }
 function TSdPackageTools.Installed(P: TSdProject): TPackageEntry;
 begin
   Result := nil;
@@ -236,7 +237,7 @@ begin
   end;
 end;
 
-{ a package editor (Delphi 7's window of a package): a view of the dock named AName - PackageEditor, PackageEditor2
+{ a package editor (Delphi 6's window of a package): a view of the dock named AName - PackageEditor, PackageEditor2
   ..., the name an arrangement keeps its place by -, floating at first as Delphi's window, hidden until a package
   takes it (ViewOf); its status line shows the chosen item's file }
 function TSdPackageTools.NewView(const AName: string): TSdPackageView;

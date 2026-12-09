@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -149,7 +150,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, Clipbrd, GitText, GitUI, GitIde, GitViews;
+  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews;
 
 const
   { the commands' images (GitIcons.bmp's cells), in the order of the actions' ImageIndex in the .dfm }
@@ -522,13 +523,13 @@ begin
   if FMode = gmBlame then
   begin
     B := FBlame[Index];
-    if Sel then Ground := clHighlight
+    if Sel then Ground := KitColor(clHighlight)
     else if B.Commit.Uncommitted then Ground := KitBlend(clHighlight, clWindow, 8)
     else Ground := clWindow;
     C.Brush.Color := Ground;
     C.FillRect(Rect);
-    if Sel then Fore := clHighlightText else Fore := clWindowText;
-    if Sel then Num := clHighlightText else Num := clGrayText;
+    if Sel then Fore := KitColor(clHighlightText) else Fore := KitColor(clWindowText);
+    if Sel then Num := KitColor(clHighlightText) else Num := KitColor(clGrayText);
     if B.First then
     begin
       { a run's first line: a rule above it, the commit, its author and date }
@@ -551,27 +552,27 @@ begin
   case L.Kind of
     gdFile:
       begin
-        if Sel then C.Brush.Color := clHighlight else C.Brush.Color := clBtnFace;
+        if Sel then C.Brush.Color := KitColor(clHighlight) else C.Brush.Color := KitColor(clBtnFace);
         C.FillRect(Rect);
         C.Font.Style := [fsBold];
-        if Sel then Fore := clHighlightText else Fore := clBtnText;
+        if Sel then Fore := KitColor(clHighlightText) else Fore := KitColor(clBtnText);
         Text(FTexts[Index], 6, Fore, False, 0);
         C.Font.Style := [];
       end;
     gdNote:
       begin
-        if Sel then C.Brush.Color := clHighlight else C.Brush.Color := clWindow;
+        if Sel then C.Brush.Color := KitColor(clHighlight) else C.Brush.Color := KitColor(clWindow);
         C.FillRect(Rect);
         C.Font.Style := [fsItalic];
-        if Sel then Fore := clHighlightText else Fore := clGrayText;
+        if Sel then Fore := KitColor(clHighlightText) else Fore := KitColor(clGrayText);
         Text(FTexts[Index], 2 * FNumWidth + FMarkWidth, Fore, False, 0);
         C.Font.Style := [];
       end;
     gdHunk:
       begin
-        if Sel then C.Brush.Color := clHighlight else C.Brush.Color := KitBlend(clHighlight, clWindow, 10);
+        if Sel then C.Brush.Color := KitColor(clHighlight) else C.Brush.Color := KitBlend(clHighlight, clWindow, 10);
         C.FillRect(Rect);
-        if Sel then Fore := clHighlightText else Fore := KitAccent;
+        if Sel then Fore := KitColor(clHighlightText) else Fore := KitAccent;
         Text(FTexts[Index], 2 * FNumWidth + FMarkWidth, Fore, False, 0);
       end;
   else
@@ -584,10 +585,10 @@ begin
     R := Rect;
     if Sel then
     begin
-      C.Brush.Color := clHighlight;
+      C.Brush.Color := KitColor(clHighlight);
       C.FillRect(R);
-      Fore := clHighlightText;
-      Num := clHighlightText;
+      Fore := KitColor(clHighlightText);
+      Num := KitColor(clHighlightText);
       Text(NumText(L.OldLine), 0, Num, True, FNumWidth - 6);
       Text(NumText(L.NewLine), FNumWidth, Num, True, 2 * FNumWidth - 6);
       if Kind = KitDiffRemoved then S := '-' else if Kind = KitDiffAdded then S := '+' else S := ' ';
@@ -600,8 +601,8 @@ begin
       KitDiffColors(Kind, Ground, Num);
       C.Brush.Color := Ground;
       C.FillRect(Classes.Rect(R.Left, R.Top, R.Left + 2 * FNumWidth, R.Bottom));
-      Text(NumText(L.OldLine), 0, clGrayText, True, FNumWidth - 6);
-      Text(NumText(L.NewLine), FNumWidth, clGrayText, True, 2 * FNumWidth - 6);
+      Text(NumText(L.OldLine), 0, KitColor(clGrayText), True, FNumWidth - 6);
+      Text(NumText(L.NewLine), FNumWidth, KitColor(clGrayText), True, 2 * FNumWidth - 6);
       R.Left := R.Left + 2 * FNumWidth;
       KitDrawDiffLine(C, R, Kind, FTexts[Index], FMarkWidth);
     end;
@@ -723,7 +724,7 @@ var
   I: Integer;
 begin
   I := DiffList.ItemIndex;
-  if (I >= 0) and (I < Length(FTexts)) then Clipboard.AsText := WideToCodePage(FTexts[I], CP_ACP);
+  if (I >= 0) and (I < Length(FTexts)) then KitSetClipboardText(Handle, FTexts[I]);
 end;
 
 procedure TGitDiffView.DiffListDblClick(Sender: TObject);

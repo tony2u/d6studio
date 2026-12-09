@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -11,7 +11,7 @@ program W11Demo;
 
 { The gallery of the Windows 11 components (the folder above). build.ps1 builds
   it; in the IDE, add .. to the project's search path (not needed where
-  D7 Studio's Setup installed the demo: the units are on the library path). Start
+  D6 Studio's Setup installed the demo: the units are on the library path). Start
   reading in W11DemoMain.pas.
 
   ModernManUtf8, first in the uses clause, links the manifest that gives the

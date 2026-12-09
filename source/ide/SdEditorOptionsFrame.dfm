@@ -1651,7 +1651,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
               Top = 98
               Width = 574
               Height = 19
-              Caption = '&Extended in a record (10 bytes in Delphi 7, 8 for Win64); Set8087CW'
+              Caption = '&Extended in a record (10 bytes in Delphi 6, 8 for Win64); Set8087CW'
               TabOrder = 4
             end
             object cbInspWin64Missing: TCheckBox

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdNewCompDlg;
 
-{ D6 Studio - Delphi 7's New Component,
+{ D6 Studio - Delphi 6's New Component,
   Component | New Component: ancestor type, class name, palette page, unit file
   name, search path; OK writes the unit, Install... writes it and installs it into a package
   (Component | Install Component). }
@@ -80,7 +81,7 @@ type
 var
   NewCompDlg: TNewCompDlg;
 
-{ the source of a new component unit, as Delphi 7 writes it (UsesList: ', ' separated) }
+{ the source of a new component unit, as Delphi 6 writes it (UsesList: ', ' separated) }
 function NewComponentSource(const UnitName, NewClass, Ancestor, Page, UsesList: string): string;
 
 implementation

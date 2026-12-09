@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -22,12 +23,15 @@ unit AiCompletion;
 
 interface
 
+{$I ..\kit\KitCompiler.inc}
+
 uses
   Windows, Messages, SysUtils, Classes, Controls, StdCtrls, Forms;
 
 type
   { Trigger: '/' or '@'; Word: what follows it up to the caret; Values: what each choice puts in place
-    of Word (the trigger stays); Shown: what the list shows of it (as many) }
+    of Word (the trigger stays); Shown: what the list shows of it (as many) - a tab before a second column, which the
+    list lines up }
   TAiCompletionFill = procedure(Trigger: Char; const Word: string; Values, Shown: TStrings) of object;
 
   TAiCompletionList = class
@@ -56,6 +60,10 @@ type
     property OnFill: TAiCompletionFill read FOnFill write FOnFill;
   end;
 
+{ each row's text after a tab in one column, after the first column's longest text (the list's font is the code
+  editor's, whose characters are equally wide) }
+procedure AlignColumns(Rows: TStrings);
+
 implementation
 
 uses
@@ -64,6 +72,33 @@ uses
 const
   { the rows the list shows at most }
   MaxRows = 8;
+  { the spaces between the first column's longest text and the second column }
+  ColumnGap = 3;
+
+procedure AlignColumns(Rows: TStrings);
+var
+  I, P, Most: Integer;
+  S: string;
+begin
+  Most := 0;
+  for I := 0 to Rows.Count - 1 do
+  begin
+    P := Pos(#9, Rows[I]);
+    if P - 1 > Most then Most := P - 1;
+  end;
+  if Most = 0 then Exit;
+  Rows.BeginUpdate;
+  try
+    for I := 0 to Rows.Count - 1 do
+    begin
+      S := Rows[I];
+      P := Pos(#9, S);
+      if P > 0 then Rows[I] := Copy(S, 1, P - 1) + StringOfChar(' ', Most - (P - 1) + ColumnGap) + Copy(S, P + 1, MaxInt);
+    end;
+  finally
+    Rows.EndUpdate;
+  end;
+end;
 
 constructor TAiCompletionList.Create(AMemo: TMemo; AParent: TWinControl);
 begin
@@ -158,6 +193,7 @@ begin
   finally
     Shown.Free;
   end;
+  AlignColumns(FList.Items);
   FList.ItemIndex := 0;
   { the memo's font of now: the editor's font may have changed }
   FList.Font := FMemo.Font;

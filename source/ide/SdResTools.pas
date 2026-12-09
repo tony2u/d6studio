@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -478,7 +479,7 @@ begin
   end;
 end;
 
-{ Delete, asked first. The version information is taken out by switching Project | Options | Version Info off, D7
+{ Delete, asked first. The version information is taken out by switching Project | Options | Version Info off, D6
   Studio's manifest by switching off what it is for - else the next compile would write them again. The resource's
   page closes with it }
 procedure TSdResTools.DeleteResource;

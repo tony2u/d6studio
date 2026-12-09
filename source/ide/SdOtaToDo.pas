@@ -4,20 +4,21 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaToDo;
 
-{ D6 Studio - the To-Do List of the Open Tools API: IOTAToDoServices as Delphi 7
+{ D6 Studio - the To-Do List of the Open Tools API: IOTAToDoServices as Delphi 6
   has them, over D6 Studio's To-Do List (SdTodo; the view is the main window's).
 
-  * The experts' managers (IOTAToDoManager) and notifiers are lists as Delphi 7's: a removed one
+  * The experts' managers (IOTAToDoManager) and notifiers are lists as Delphi 6's: a removed one
     takes the later ones one index down, and an index out of range raises EListError.
   * The managers' items are collected - each manager's GetItemCount once, then GetItem for every
     index - when the list is refreshed (the view shown, UpdateList, RemoveManager, a pause in
     typing while the view shows, the active project changed, an action on an expert's item), as
-    Delphi 7's only once its window was made: before the view was first shown nothing is asked:
+    Delphi 6's only once its window was made: before the view was first shown nothing is asked:
     what an item says (GetText, GetPriority, GetChecked, GetKind ...) is read then into an item of
     D6 Studio's list (TSdTodoItem.Ext), and the view, its sort, filters, hints and Copy As use
     that. Only the actions (Open, Edit, Delete, the check box, a double click), their enabled
@@ -27,9 +28,9 @@ unit SdOtaToDo;
     own item is an INTAToDoItem over a copy of it (TSdOtaOwnTodoItem: Delphi's TSourceToDoItem /
     TProjectToDoItem). Out of range GetItem raises EListError, as Delphi's.
   * The active project changed: the items collected again. IOTAToDoManager.ProjectChanged is not
-    called, as Delphi 7 calls it on no expert's manager (it asks for a private interface): the
+    called, as Delphi 6 calls it on no expert's manager (it asks for a private interface): the
     method ProjectChanged below, which would call it, is not used. The notifiers are told Destroyed when the IDE ends;
-    Modified is never sent (Delphi 7 sends it nowhere either).
+    Modified is never sent (Delphi 6 sends it nowhere either).
   * An UpdateList while the managers are asked (from a GetItem, a ProjectChanged) asks them once
     more after the round, three rounds at most. }
 
@@ -53,7 +54,7 @@ type
       caller owns them }
     procedure Collect(Items: TList);
     { the managers told IOTAToDoManager.ProjectChanged, their items collected again (not called:
-      Delphi 7 tells no expert's manager) }
+      Delphi 6 tells no expert's manager) }
     procedure ProjectChanged;
     { a package goes: its managers, notifiers and items }
     procedure DropModule(Module: HMODULE);
@@ -309,7 +310,7 @@ begin
   else Result := OtaHost.TodoList.Count;
 end;
 
-{ Delphi 7's: taken out of the list, the later managers one index down, a bad index raises
+{ Delphi 6's: taken out of the list, the later managers one index down, a bad index raises
   EListError; its items go with the collection that follows }
 procedure TSdOtaToDoServices.RemoveManager(Index: Integer);
 begin

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDesktopDeleteDlg;
 
-{ D6 Studio - Delphi 7's Delete Saved Desktop, View |
+{ D6 Studio - Delphi 6's Delete Saved Desktop, View |
   Desktops | Delete: the saved desktops, several may be selected; Delete removes the selected
   ones. Its command is an action (Delete enabled while one is selected; the .dfm's button was
   disabled for good, and the list was not the unit's - xListBox1 - which crashed it). }

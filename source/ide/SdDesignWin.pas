@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -29,7 +30,7 @@ unit SdDesignWin;
   * A window is shown only while its form is (OnShown: the design view of its page). In Delphi the code editor is a window of its own that covers
     them; here, in front of the main window, they stayed over the code, and choosing in one
     brought its form back (IDesigner.Activate: "give focus to the form designer window and bring
-    it to the front", Delphi 7's help) - so going to the code left an action list editor open,
+    it to the front", Delphi 6's help) - so going to the code left an action list editor open,
     and choosing in it switched back to the design. They are hidden and
     shown again as Delphi hides them while it debugs: their own IDesignWindow.WindowHide /
     WindowShow; they stay open.

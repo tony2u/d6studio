@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdAttachDlg;
 
-{ D6 Studio - Run | Attach to Process: Delphi 7's dialog, with the computer to choose.
+{ D6 Studio - Run | Attach to Process: Delphi 6's dialog, with the computer to choose.
   Computer: this computer, the computers of D6 Studio Remote Debugger reached before
   (SdSettings.RemoteMachinesHistory), the active project's remote host, or a name typed - read when one is
   chosen, on Enter, when the box is left and on Refresh; the one of the last attach comes back. Find asks the

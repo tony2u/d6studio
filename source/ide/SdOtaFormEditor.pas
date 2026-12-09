@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -283,8 +284,8 @@ begin
   Result := Wrap(D.AddComponent(Cls, Parent, X, Y, W, H));
 end;
 
-{ the form as Delphi 7's form editor gives it (GetFormResource): in its file's format - its text for
-  a text form file (measured in Delphi 7's IDE), else the binary form file (the resource header
+{ the form as Delphi 6's form editor gives it (GetFormResource): in its file's format - its text for
+  a text form file (measured in Delphi 6's IDE), else the binary form file (the resource header
   before the TPF0 stream) }
 function FormResource(Page: TEditorPage): string;
 begin
@@ -373,7 +374,7 @@ begin
   if (P <> nil) and (Module <> nil) and (GetPropInfo(FInstance, P^.Name) <> P) then Result := Module;
 end;
 
-{ The properties as Delphi 7 lists them: the class's published ones in its order. A custom module's
+{ The properties as Delphi 6 lists them: the class's published ones in its order. A custom module's
   root lists its module class's, those the host form represents taken from the host. Made once for
   the component (FProps): an expert's loop over the properties by index asks for each one. }
 function TSdOtaComponent.Props: Integer;
@@ -505,7 +506,7 @@ begin
 end;
 
 { a property's value into the caller's variable of the property's type - a short string's into a
-  string (AnsiString), as Delphi 7 gives it (measured) }
+  string (AnsiString), as Delphi 6 gives it (measured) }
 function TSdOtaComponent.ReadProp(P: PPropInfo; var Value): Boolean;
 var
   Obj: TObject;
@@ -578,7 +579,7 @@ begin
         else
           SetFloatProp(Obj, P, Extended(Value));
         end;
-      { a short string's from a string (AnsiString), as Delphi 7 takes it (measured); SetStrProp
+      { a short string's from a string (AnsiString), as Delphi 6 takes it (measured); SetStrProp
         keeps its first n characters }
       TypInfo.tkString, tkLString: SetStrProp(Obj, P, string(Value));
       tkWString: SetWideStrProp(Obj, P, WideString(Value));

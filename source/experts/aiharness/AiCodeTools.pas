@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,8 @@ unit AiCodeTools;
 
 { The harness's tools for code, through the Open Tools API:
     reading:  get_ide_state, list_project_files, read_file, search_code, list_folder, open_file;
-    changing: edit_file, insert_text, create_file, save_files (each previewed and approved).
+    changing: edit_file, insert_text, create_file, save_files (each previewed and approved);
+    planning: update_todos - the model's task list of a piece of work, which the chat window shows above its input box.
   A file open in the IDE is read from its editor buffer, unsaved changes included; other files
   from disk. Changes go into the editor buffer through an undoable writer (the file is opened
   first when needed), so the developer sees them and can undo them; only save_files writes the
@@ -20,11 +22,29 @@ unit AiCodeTools;
 
 interface
 
+{$I ..\kit\KitCompiler.inc}
+
 uses
-  AiCore;
+  AiCore, AiJson;
+
+const
+  { the tool whose calls the chat window shows as its task list }
+  TodoToolName = 'update_todos';
+  { a task's states in update_todos' input }
+  TodoPending = 'pending';
+  TodoInProgress = 'in_progress';
+  TodoCompleted = 'completed';
+  { the tool with which the assistant asks the user a question to click an answer to }
+  AskToolName = 'ask_user';
 
 { the code tools, added to List }
 procedure AddCodeTools(List: TAiToolList);
+{ the tools only the chat's assistant has, not its sub-agents (ask_user: nobody answers a sub-agent), added to List }
+procedure AddChatTools(List: TAiToolList);
+{ the counts of update_todos' Input: its tasks and those done }
+procedure CountTodos(Input: TJson; out Total, Done: Integer);
+{ how far update_todos' Input is: '2 of 5 done' }
+function TodoProgress(Input: TJson): string;
 { the lines Offset .. Offset + Limit - 1 of the text file F (an IDE string; an open file from its editor buffer)
   as read_file gives them: a line that names the file, where it was read and which lines, the lines numbered,
   and how to read on. Text: that (UTF-8), Summary: its short line; False with Text the problem when F is no text
@@ -34,7 +54,7 @@ function ReadFileExcerpt(const F: string; Offset, Limit: Integer; out Text, Summ
 implementation
 
 uses
-  Windows, SysUtils, Classes, Masks, ToolsAPI, AiJson, AiText, AiIde, AiRegex;
+  Windows, SysUtils, Classes, Masks, ToolsAPI, AiText, AiIde, AiRegex;
 
 const
   DefaultReadLines = 2000;
@@ -138,8 +158,35 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
+type
+  TTodoTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function RunsInMainThread: Boolean; override;
+    function Summarize(Input: TJson): string; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  { no summary (the base's): its row shows the question }
+  TAskTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function RunsInMainThread: Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+procedure AddChatTools(List: TAiToolList);
+begin
+  List.Add(TAskTool.Create);
+end;
+
 procedure AddCodeTools(List: TAiToolList);
 begin
+  List.Add(TTodoTool.Create);
   List.Add(TIdeStateTool.Create);
   List.Add(TProjectFilesTool.Create);
   List.Add(TReadFileTool.Create);
@@ -213,7 +260,7 @@ begin
       begin
         P := G.Projects[I];
         if P = Active then Mark := ' (active)' else Mark := '';
-        B.Add('  ' + P.FileName + Mark);
+        B.Add('  ' + KitProjectFile(P) + Mark);
       end;
     end;
     if Active <> nil then B.Add('Active project: ' + Active.FileName)
@@ -283,7 +330,7 @@ begin
   if not ProjectArgOrFail(Input, Res, P) then Exit;
   B := TStringList.Create;
   try
-    B.Add('Project: ' + P.FileName);
+    B.Add('Project: ' + KitProjectFile(P));
     for I := 0 to P.GetModuleCount - 1 do
     begin
       MI := P.GetModule(I);
@@ -714,6 +761,182 @@ begin
     Dirs.Free;
     Files.Free;
   end;
+end;
+
+{ ---------------------------------------------------------------- ask_user }
+
+const
+  MinAnswers = 2;
+  MaxAnswers = 4;
+
+function TAskTool.Name: string;
+begin
+  Result := AskToolName;
+end;
+
+function TAskTool.Description: string;
+begin
+  Result := Format('Asks the user a question whose answer decides how you go on, with %d to %d answers to click - the ' +
+    'one you recommend first; the user may also write an answer of their own. Use it instead of asking in your ' +
+    'answer when you cannot go on well without the user''s choice: between approaches, names, what to change first. ' +
+    'Not for what you can find out yourself, and not to ask leave for a change: changes are approved anyway.',
+    [MinAnswers, MaxAnswers]);
+end;
+
+procedure TAskTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'question', 'string', 'The question, one or two sentences that stand alone.', True);
+  SchemaArray(Schema, 'answers', 'string', Format('%d to %d short answers, the recommended one first.',
+    [MinAnswers, MaxAnswers]), True);
+end;
+
+function TAskTool.RunsInMainThread: Boolean;
+begin
+  Result := False;
+end;
+
+
+procedure TAskTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  L: TJson;
+  Answers: TStringList;
+  Question, Answer: string;
+  I: Integer;
+  Own: Boolean;
+begin
+  Question := Trim(Input.Str('question'));
+  L := Input.Arr('answers');
+  if (Question = '') or (L = nil) or (L.Count < MinAnswers) or (L.Count > MaxAnswers) then
+  begin
+    Res.Fail(Format('Give a question and %d to %d answers.', [MinAnswers, MaxAnswers]));
+    Exit;
+  end;
+  Answers := TStringList.Create;
+  try
+    for I := 0 to L.Count - 1 do
+    begin
+      Answer := Trim(L.Item(I).AsString);
+      if Answer = '' then
+      begin
+        Res.Fail(Format('Answer %d is empty.', [I + 1]));
+        Exit;
+      end;
+      Answers.Add(Answer);
+    end;
+    if Context.Ask(Question, Answers, Answer, Own) then
+    begin
+      { the question kept with the answer: the transcript's folded row and a saved chat show what was asked }
+      if Own then Res.Ok(Question + #10'The user answered in their own words: ' + Answer, 'answered')
+      else Res.Ok(Question + #10'The user chose: ' + Answer, TruncateUtf8(Answer, 60));
+    end
+    else if Context.Cancelled then Res.Fail('The user stopped the assistant instead of answering.')
+    else Res.Fail('Nobody can answer here: decide yourself, and say in your answer what you decided and why.');
+  finally
+    Answers.Free;
+  end;
+end;
+
+{ ---------------------------------------------------------------- update_todos }
+
+function TTodoTool.Name: string;
+begin
+  Result := TodoToolName;
+end;
+
+function TTodoTool.Description: string;
+begin
+  Result := 'Keeps the task list of a piece of work that takes several steps; the user sees it above the message ' +
+    'box. Call it with the whole list whenever it changes: at the start of such work (its steps pending), when you ' +
+    'begin a step (in_progress - one at a time) and as soon as a step is done (completed); add steps you find on ' +
+    'the way. Not for a question or a single small change.';
+end;
+
+procedure TTodoTool.DefineInput(Schema: TJson);
+var
+  Items, Props, P, L: TJson;
+begin
+  SchemaArray(Schema, 'todos', 'object', 'The whole task list, in its order.', True);
+  Items := Schema.Obj('properties').Obj('todos').Obj('items');
+  Props := Items.PutObject('properties');
+  P := Props.PutObject('content');
+  P.PutStr('type', 'string');
+  P.PutStr('description', 'The step, a short imperative sentence.');
+  P := Props.PutObject('status');
+  P.PutStr('type', 'string');
+  L := P.PutArray('enum');
+  L.AddString(TodoPending);
+  L.AddString(TodoInProgress);
+  L.AddString(TodoCompleted);
+  L := Items.PutArray('required');
+  L.AddString('content');
+  L.AddString('status');
+end;
+function TTodoTool.RunsInMainThread: Boolean;
+begin
+  Result := False;
+end;
+
+procedure CountTodos(Input: TJson; out Total, Done: Integer);
+var
+  L: TJson;
+  I: Integer;
+begin
+  Total := 0;
+  Done := 0;
+  if Input = nil then Exit;
+  L := Input.Arr('todos');
+  if L = nil then Exit;
+  for I := 0 to L.Count - 1 do
+    if L.Item(I).IsObject then
+    begin
+      Inc(Total);
+      if L.Item(I).Str('status') = TodoCompleted then Inc(Done);
+    end;
+end;
+
+function TodoProgress(Input: TJson): string;
+var
+  Total, Done: Integer;
+begin
+  CountTodos(Input, Total, Done);
+  Result := Format('%d of %d done', [Done, Total]);
+end;
+
+function TTodoTool.Summarize(Input: TJson): string;
+begin
+  Result := TodoProgress(Input);
+end;
+
+procedure TTodoTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  L, T: TJson;
+  I, Total, Done, Running: Integer;
+  S, Current: string;
+begin
+  L := Input.Arr('todos');
+  Running := 0;
+  Current := '';
+  for I := 0 to L.Count - 1 do
+  begin
+    T := L.Item(I);
+    S := T.Str('status');
+    if not T.IsObject or (Trim(T.Str('content')) = '') or
+      ((S <> TodoPending) and (S <> TodoInProgress) and (S <> TodoCompleted)) then
+    begin
+      Res.Fail(Format('Task %d needs a content and a status (pending, in_progress or completed).', [I + 1]));
+      Exit;
+    end;
+    if S = TodoInProgress then
+    begin
+      Inc(Running);
+      Current := T.Str('content');
+    end;
+  end;
+  CountTodos(Input, Total, Done);
+  S := Format('The task list has %d tasks, %d done.', [Total, Done]);
+  if Current <> '' then S := S + ' In progress: ' + Current;
+  if Running > 1 then S := S + ' Keep one task in progress at a time.';
+  Res.Ok(S, TodoProgress(Input));
 end;
 
 { ---------------------------------------------------------------- open_file }
@@ -1176,7 +1399,7 @@ begin
       Res.Fail('No project is open to add the file to.');
       Exit;
     end;
-    Change.Notes := 'The file is added to ' + ExtractFileName(ActiveProject.FileName) + '.';
+    Change.Notes := 'The file is added to ' + ExtractFileName(KitProjectFile(ActiveProject)) + '.';
   end;
   Result := True;
 end;
@@ -1217,8 +1440,8 @@ begin
       Added := False;
       for I := 0 to P.GetModuleCount - 1 do
         if SameText(P.GetModule(I).FileName, F) then Added := True;
-      if Added then Note := Note + ' Added to ' + IdeToUtf8(ExtractFileName(P.FileName)) + '.'
-      else Note := Note + ' It was not added to ' + IdeToUtf8(ExtractFileName(P.FileName)) +
+      if Added then Note := Note + ' Added to ' + IdeToUtf8(ExtractFileName(KitProjectFile(P))) + '.'
+      else Note := Note + ' It was not added to ' + IdeToUtf8(ExtractFileName(KitProjectFile(P))) +
         ': a project takes units (.pas) and resource scripts (.rc); include files are found through the paths.';
     end;
   end;

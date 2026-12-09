@@ -4,18 +4,19 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaDesktop;
 
 { D6 Studio - the IDE's side of designide's desktop units, DeskUtil and DeskForm. Their forms call the
-  IDE through procedure variables that Delphi 7's IDE sets
+  IDE through procedure variables that Delphi 6's IDE sets
   (coreide70's unit Desktop). An expert's window derived from TDockableForm reads its Dockable
   setting through DeskUtil.IDEIniFile in its FormCreate and clears its instance variable through
   DeskUtil.GetFieldAddress in its FormDestroy, both called without a check: left nil, the window
   failed while it was made, and the expert with it.
-  * IDEIniFile: Delphi 7's registry key, which D6 Studio shares, as an ini file (Delphi's:
+  * IDEIniFile: Delphi 6's registry key, which D6 Studio shares, as an ini file (Delphi's:
     AppIniFile) - the key IOTAServices.GetBaseRegistryKey names.
   * Register / Unregister / GetFieldAddress: the global variable that holds a desktop form, by the
     form's instance name (the third argument of RegisterDesktopFormClass).
@@ -35,7 +36,7 @@ unit SdOtaDesktop;
   Not set, as Delphi's Desktop unit does not set them either: DeskForm.GetDockable, RegisterMenu,
   UnregisterMenu (designide checks them).
   The IDE core's own variable of the main window, coreide70's Ideintf.BorlandIDE, gets a stand-in once
-  coreide70.bpl is loaded (InstallBorlandIDE): Delphi 7's delphi32.exe sets it to its TBorlandIDE, and
+  coreide70.bpl is loaded (InstallBorlandIDE): Delphi 6's delphi32.exe sets it to its TBorlandIDE, and
   the Translation Environment (dclite70) calls it without a check - its Translation Tools Options and
   the commands that close the files first read nil there. }
 
@@ -62,7 +63,7 @@ function DeskMakeForm(const FormName: string): TCustomForm;
 { test mode: 'fields=name,... created=n shown=n sent=created,shown' }
 function DeskDebugText: string;
 { DeskUtil's and DeskForm's procedure variables set to D6 Studio's (above): at start-up, and again
-  after a module loaded (SdDesignHost.InstallIdeHooks) - Delphi 7's IDE core, which a package may
+  after a module loaded (SdDesignHost.InstallIdeHooks) - Delphi 6's IDE core, which a package may
   bring along, sets its own as it initializes; and that core's Ideintf.BorlandIDE once it is there }
 procedure InstallDeskHooks;
 
@@ -272,8 +273,8 @@ end;
 
 type
   { coreide70's Ideintf.BorlandIDE, the interface delphi32.exe's TBorlandIDE gives the IDE's packages: its
-    methods to +$34, each with the stack arguments of Delphi 7's (+$0C and +$10 one, the others none), so
-    that a call returns as it would there. Delphi 7's has more; no package D6 Studio loads calls them. }
+    methods to +$34, each with the stack arguments of Delphi 6's (+$0C and +$10 one, the others none), so
+    that a call returns as it would there. Delphi 6's has more; no package D6 Studio loads calls them. }
   IBorlandIDE = interface(IUnknown)
     ['{94E8CFB7-D95E-11D1-AB02-00C04FB16FB3}']
     procedure Method0C(A, B: Integer; C: Boolean);
@@ -283,13 +284,13 @@ type
     { +$1C: File | Close All; True when everything closed (ITE's CloseAll) }
     function CloseAll: Boolean;
     function Method20: Integer;
-    { +$24, before the Translation Tools Options dialog: Delphi 7's brings another of its top-level
+    { +$24, before the Translation Tools Options dialog: Delphi 6's brings another of its top-level
       windows forward while the main window or a dock form is active }
     procedure BeforeDialog;
     procedure Method28(A, B: Integer);
     procedure Method2C;
     procedure Method30;
-    { +$34, after it: empty in Delphi 7 }
+    { +$34, after it: empty in Delphi 6 }
     procedure AfterDialog;
   end;
 
@@ -452,7 +453,7 @@ begin
   if Result = '' then Result := N;
 end;
 
-{ designide keeps the entries of unloaded packages (Delphi 7 has no UnregisterDesktopFormClass), and
+{ designide keeps the entries of unloaded packages (Delphi 6 has no UnregisterDesktopFormClass), and
   a package loaded again adds its classes once more: the entries are read from the last, and an
   entry's class only when the variable of its instance name is known (DeskDropModule forgets those
   of a package that goes) and lies in the class's module }

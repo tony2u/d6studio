@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -41,7 +42,7 @@ type
   end;
   TDbgVarArray = array of TDbgVar;
 
-  { the debugger visualizers: values shown in a form that says more than Delphi 7's text -
+  { the debugger visualizers: values shown in a form that says more than Delphi 6's text -
     dvDateTime a date and time (a TDateTime whose type the IDE knows, a Variant's varDate, a
     TFileTime, a TSystemTime), dvColor a TColor by its name, dvStrings a TStrings' lines (and their
     objects), dvVariant a Variant's type and a variant array's elements as its rows, dvSet a set's
@@ -389,7 +390,7 @@ type
     { methods and properties read by a method may be called (Evaluate/Modify, breakpoint conditions,
       the inspector, a watch with Allow Function Calls - not hints) }
     property AllowCalls: Boolean read FAllowCalls write FAllowCalls;
-    { the visualizers the values are shown with (none: Delphi 7's text); a format specifier
+    { the visualizers the values are shown with (none: Delphi 6's text); a format specifier
       (expr,x) shows its value without them }
     property Visualizers: TDbgVisualizers read FVisualizers write FVisualizers;
     function Modify(const Expr, NewValue: string; out Error: string): Boolean;
@@ -416,7 +417,7 @@ function ReadClassNameAt(Read: TDbgReadMem; NamePtr: TEvAddr): string;
 function VmtSelfOffset64(Read: TDbgReadMem; VMT: TEvAddr): Integer;
 
 { UTF-16 text of the debuggee in the code page the IDE's ANSI windows show (UTF-8: D6 Studio runs
-  in UTF-8 mode; Delphi 7 would convert with the user locale's code page). }
+  in UTF-8 mode; Delphi 6 would convert with the user locale's code page). }
 function WideToAnsi(const W: WideString): string;
 { the bytes of an ANSI string of the debuggee as the IDE shows text: as they are when they are
   UTF-8 (a program in UTF-8 mode - D6 Studio's default for programs), else read in the system code
@@ -489,7 +490,7 @@ const
   MAX_ARRAY_DISPLAY = 32;
   MAX_CHILDREN = 1000;
   MAX_FORMAT_DEPTH = 3;
-  { the class's name and its parent in its VMT: Delphi 7's offsets, a 64-bit program's (RAD Studio's) }
+  { the class's name and its parent in its VMT: Delphi 6's offsets, a 64-bit program's (RAD Studio's) }
   vmtClassName = -44;
   vmtParent = -36;
   vmtClassName64 = -112;
@@ -1137,7 +1138,7 @@ const
     (Vis: dvWindows; Name: 'HWND'; Kind: ivWindow),
     (Vis: dvSettings; Name: 'HKEY'; Kind: ivKey));
 
-  { the records the visualizers show by their type's name: Delphi 7 names some by the Windows SDK's
+  { the records the visualizers show by their type's name: Delphi 6 names some by the Windows SDK's
     structure (tagSIZE, _FILETIME), others by their own (TRect) }
   RecViews: array[0..13] of TRecView = (
     (Vis: dvGeometry; Name: 'TRect'; Size: 16; Kind: rvRect),
@@ -1642,7 +1643,7 @@ begin
   Result := FHost.ReadMem(Addr, V, FPtr);
 end;
 
-{ Delphi 7's fixed offsets; a 64-bit program's RTL moves them with its version: its vmtSelfPtr found below the VMT
+{ Delphi 6's fixed offsets; a 64-bit program's RTL moves them with its version: its vmtSelfPtr found below the VMT
   (VmtSelfOffset64), the class name 64 bytes above it, the parent 80 }
 function TDbgEvaluator.VmtOffset(VMT: TEvAddr; Parent: Boolean): Integer;
 begin
@@ -3062,7 +3063,7 @@ begin
         Result := MemValue(V.Info, V.Base, P, T.ElemType);
       end;
     { a dynamic array as itself: the visualizers' "FList^[i]" reads a list whose items are a pointer to an array
-      (Delphi 7's TList, TStringList) and one whose items are a dynamic array (RAD Studio's) alike }
+      (Delphi 6's TList, TStringList) and one whose items are a dynamic array (RAD Studio's) alike }
     tkDynArray:
       Result := V;
   else
@@ -4539,7 +4540,7 @@ begin
     S := TrimRight(RenderTemplate(V, ObjViews[View].Text, View, Count, Depth));
     Result := True;
   except
-    // any exception: garbage of an object not made yet can make the RTL fail - Delphi 7's text then
+    // any exception: garbage of an object not made yet can make the RTL fail - Delphi 6's text then
     Result := False;
   end;
 end;
@@ -4629,7 +4630,7 @@ begin
 end;
 
 { the visualizers' text of the object V (ObjViews): the first entry that shows it and whose template can be
-  read; False: Delphi 7's text }
+  read; False: Delphi 6's text }
 function TDbgEvaluator.ObjectText(const V: TEvValue; Depth: Integer; out S: string): Boolean;
 var
   View, Count: Integer;
@@ -4872,7 +4873,7 @@ begin
 end;
 
 { the visualizers' text of the record V of type T (RecViews): a TRect's corners and size, a TPoint, a
-  TSize, a TGUID, a TFileTime's or a TSystemTime's date and time, a window message; False: Delphi 7's text }
+  TSize, a TGUID, a TFileTime's or a TSystemTime's date and time, a window message; False: Delphi 6's text }
 function TDbgEvaluator.RecordText(const V: TEvValue; const T: TTDTypeInfo; out S: string): Boolean;
 var
   Name: string;

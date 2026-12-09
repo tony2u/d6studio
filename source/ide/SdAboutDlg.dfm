@@ -115,7 +115,11 @@ object AboutDlg: TAboutDlg
         ' Icons (Copyright Microsoft Corporation), under the MIT License (' +
         'THIRD-PARTY-NOTICES.md); Microsoft'#39's W' +
         'indows Help program (WinHlp32), which Setup installs, under Micr' +
-        'osoft'#39's terms. Delphi and Borland are trademarks of their owners' +
+        'osoft'#39's terms. With thanks to Arnaud Bouchez'#39's Enhanced Run-Ti' +
+        'me Library for Delphi 7 (Synopse) and Andreas Hausladen'#39's VCLFix' +
+        'Pack, which showed which Delphi 6 bugs the modernized RTL/VCL fi' +
+        'xes and which routines it speeds up; none of their code is inclu' +
+        'ded. Delphi and Borland are trademarks of their owners' +
         ' (today Embarcadero Technologies, Inc.). D6 Studio is not affili' +
         'ated with, endorsed or sponsored by them, and contains none of B' +
         'orland'#39's files.')

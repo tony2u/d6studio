@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,7 @@ unit SdTypeLib;
 
 { D6 Studio - COM type libraries: the registered libraries and
   ActiveX controls (HKCR\TypeLib, HKCR\CLSID\...\Control), and the Pascal unit of a library as
-  Delphi 7's importer writes it (Project | Import Type Library, Component | Import ActiveX
+  Delphi 6's importer writes it (Project | Import Type Library, Component | Import ActiveX
   Control, the Text of the Type Library view): <Library>_TLB.pas with the GUIDs, enumerations,
   interfaces and their dispinterfaces, records, unions and aliases, the CoClass creators and the
   component wrappers - TOleControl for a control, TOleServer for any other CoClass. A library
@@ -89,7 +90,7 @@ uses
   Registry, ComObj, Variants, SdEncoding, SdFileNames;
 
 const
-  VT_RECORD = 36;           // (not in Delphi 7's ActiveX)
+  VT_RECORD = 36;           // (not in Delphi 6's ActiveX)
   StdOleLib: TGUID = '{00020430-0000-0000-C000-000000000046}';
 
   { names a library's identifier may not take in its unit: Pascal's reserved words, the types
@@ -432,7 +433,7 @@ begin
   if T.Level <= 0 then Result := T.Name else Result := 'Pointer';
 end;
 
-{ a type a dispinterface can hold (an automation type; Delphi 7 refuses Shortint and Word there,
+{ a type a dispinterface can hold (an automation type; Delphi 6 refuses Shortint and Word there,
   measured) }
 function AutoType(const T: TTLType): Boolean;
 begin
@@ -536,7 +537,7 @@ begin
 end;
 
 { an interface reference as type T: "as" for an interface, a cast of the IDispatch for a
-  dispinterface (Delphi 7 has no "as" for those) }
+  dispinterface (Delphi 6 has no "as" for those) }
 function AsIntf(const Expr: string; const T: TTLType; const Name: string): string;
 begin
   if T.Disp then Result := Format('%s(IDispatch(%s))', [Name, Expr])

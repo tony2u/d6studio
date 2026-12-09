@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -539,7 +540,7 @@ type
     procedure BringSelectedToFront;
     procedure SendSelectedToBack;
     procedure EditComponent(C: TComponent);
-    { the commands the designer's context menu offers for the selection, as Delphi 7's designer
+    { the commands the designer's context menu offers for the selection, as Delphi 6's designer
       does: the verbs of the component editor (one component selected), then those of the
       selection editors registered for the selection's class (RegisterSelectionEditor). Result:
       how many of them (the first) are the component editor's }
@@ -892,7 +893,7 @@ type
 
   TCompCaption = class;
 
-  { The tile of a non-visual component, as Delphi 7 draws it: 28 x 28, clBtnFace, a raised
+  { The tile of a non-visual component, as Delphi 6 draws it: 28 x 28, clBtnFace, a raised
     1 px bevel (clBtnHighlight on the top and left, clBtnShadow on the right and bottom; the
     top-right corner is highlight, the bottom-left one shadow) and the 24 x 24 palette bitmap
     at 2, 2. With "Show component captions" the component name stands under it. }
@@ -1175,9 +1176,9 @@ begin
 end;
 
 { Dfm with "Position = poDesigned" among the properties of its root when it has no Position line.
-  Delphi 7's TForm has poDesigned as the default of Position and its writer leaves the property
+  Delphi 6's TForm has poDesigned as the default of Position and its writer leaves the property
   out; RAD Studio's VCL (Delphi 2010 and later: dcc64, Win64) creates a form as poDefaultPosOnly,
-  so such a form opens where Windows places it, not at its Left and Top. Delphi 7 reads the line
+  so such a form opens where Windows places it, not at its Left and Top. Delphi 6 reads the line
   as its default. It goes where the writer puts the property: after the root's published
   properties that come before Position, before the later ones (the events) and the defined ones
   (PixelsPerInch, TextHeight - PixelsPerInch is published, but not stored). }
@@ -1467,7 +1468,7 @@ begin
   try
     Bar := BarRect;
     { the menu bar of the visual style (white on Windows 10/11, not COLOR_MENUBAR): a part of
-      Windows Vista's MENU class, which Delphi 7's element list does not name - by number,
+      Windows Vista's MENU class, which Delphi 6's element list does not name - by number,
       through the VCL's theme of the class }
     if ThemeServices.ThemesEnabled then
     begin
@@ -1622,7 +1623,7 @@ begin
 end;
 
 { The frame the form will have in the running program, shown in the designer, so that BorderStyle
-  and BorderIcons show at once (Delphi 7 itself always shows the sizeable frame with all three
+  and BorderIcons show at once (Delphi 6 itself always shows the sizeable frame with all three
   buttons at design time): the
   caption buttons and the icon of BorderIcons, a tool window's small caption with only the
   close button, a dialog's frame without icon, no frame for bsNone - as TCustomForm.CreateParams
@@ -3581,7 +3582,7 @@ begin
   finally
     Bin.Free;
   end;
-  { a form's poDesigned written although it is Delphi 7's default (WithDesignedPosition); an
+  { a form's poDesigned written although it is Delphi 6's default (WithDesignedPosition); an
     inherited form writes Position only where it differs from its ancestor's, whose text has it }
   if (FHostKind = hkForm) and (FModule = nil) and (FAncestorRoot = nil) and (FForm <> nil) and
     (FForm.Position = poDesigned) and not FForm.IsControl then
@@ -4112,7 +4113,7 @@ begin
   end;
 end;
 
-{ Delphi 7's refusal of a new component on a placed frame }
+{ Delphi 6's refusal of a new component on a placed frame }
 procedure RefuseFrameAdd;
 begin
   MessageBox(GetActiveWindow, 'New components cannot be added to frame instances.', 'Error',
@@ -4386,7 +4387,7 @@ begin
     At := DesignPos(C);
     Icon.SetBounds(At.X, At.Y, IconSize, IconSize);
     Icon.SetVisible(True);
-    { the name: centred under the tile, 2 px below it (Delphi 7, "Show component captions") }
+    { the name: centred under the tile, 2 px below it (Delphi 6, "Show component captions") }
     if DesignEnv.ShowCaptions and (C.Name <> '') then
     begin
       if Icon.FCaption = nil then
@@ -7591,7 +7592,7 @@ begin
   end;
 end;
 
-{ the editors whose verbs the context menu shows, made for the selection as Delphi 7's designer
+{ the editors whose verbs the context menu shows, made for the selection as Delphi 6's designer
   makes them for its menu: the component editor of the one component selected, and the
   selection editors registered for the selection's class (designide's list) but Delphi's Edit
   and Control submenus }
@@ -8698,7 +8699,7 @@ end;
 { As Delphi's designer: the compiled VCL class the designed root derives from, not the designed
   class (TForm1). Borland's TMethodProperty.GetFormMethodName names the root's handlers after
   it - FormCreate, DataModuleCreate, FrameResize, ServiceCreate (a custom module's class), as
-  Delphi 7 writes them. }
+  Delphi 6 writes them. }
 function TFormDesigner.GetRootClassName: string;
 const
   KindClass: array[THostKind] of string = ('TForm', 'TDataModule', 'TFrame');

@@ -4,24 +4,25 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit AiWizard;
 
 { The AI harness as an IDE expert (a design-time package; install AiHarness.bpl with Component |
-  Install Packages). It adds View | AI Assistant, after Window List (Delphi 7's item
+  Install Packages). It adds View | AI Assistant, after Window List (Delphi 6's item
   ViewWindowListItem in ViewsMenu, found by name as experts find their places), its action with the
   window's image added to the IDE's image list (ChatWindowImage) - also a button at the end of the
   standard tool bar, after a separator (the kit's TKitToolButtons) -, and the dockable
   window of TAiChatWindow, registered with the IDE's desktop. The code editor's local menu gets an AI
   Assistant submenu (the kit's TKitLocalMenu, in every edit window): Explain, Fix, Review, Document and Write
   Tests send the built-in slash commands (AiCommands) for the selection or the routine at the cursor, Ask
-  About the Selection shows the window; the Messages view's menu (Delphi 7's MsgViewPopupMenu, D6 Studio's
+  About the Selection shows the window; the Messages view's menu (Delphi 6's MsgViewPopupMenu, D6 Studio's
   MsgPopup) gets Fix with AI Assistant, the command fix-errors. With the environment variable
   AIHARNESS_SELFTEST_LOG set it also adds Tools | AI Harness Self-Test (AiSelfTest), and with
   AIHARNESS_SELFTEST_START set too it starts the self-test by itself once the IDE's main window has
-  been shown for a while - in Delphi 7's IDE, whose menus a script cannot reach. Removing the
+  been shown for a while - in Delphi 6's and RAD Studio's IDEs, whose menus a script cannot reach. Removing the
   package takes all of it away (the destructor). }
 
 interface
@@ -48,9 +49,7 @@ type
     FActions: TList;            // the actions of the local menus
     FEditorMenu: TKitLocalMenu;
     FMessagesMenu: TKitLocalMenu;
-    FStartTimer: TTimer;
-    FStartTicks: Integer;
-    FReadyTicks: Integer;
+    FStarter: TKitStarter;      // the self-test started by itself (AIHARNESS_SELFTEST_START)
     function NewAction(const ACaption, AName: string; Handler: TNotifyEvent): TAction;
     function MenuAction(const ACaption, AName: string; Handler, Update: TNotifyEvent): TAction;
     procedure EditorUpdate(Sender: TObject);
@@ -63,7 +62,6 @@ type
     procedure FixErrors(Sender: TObject);
     procedure ShowWindow(Sender: TObject);
     procedure SelfTest(Sender: TObject);
-    procedure StartTick(Sender: TObject);
   public
     constructor Create;
     destructor Destroy; override;
@@ -118,36 +116,16 @@ begin
     if Parent <> nil then Parent.Add(FTestItem) else NTA.MainMenu.Items.Add(FTestItem);
     if GetEnvironmentVariable('AIHARNESS_SELFTEST_START') <> '' then
     begin
-      FStartTimer := TTimer.Create(nil);
-      FStartTimer.Interval := 1000;
-      FStartTimer.OnTimer := StartTick;
+      FStarter := TKitStarter.Create(StartSelfTest);
     end;
   end;
-end;
-
-{ the self-test started once the IDE's main window has been visible for four seconds (at most a
-  minute after the package loaded): the IDE has opened its desktop by then }
-procedure TAiExpert.StartTick(Sender: TObject);
-var
-  Menu: TMainMenu;
-begin
-  Inc(FStartTicks);
-  Menu := nil;
-  try
-    Menu := (BorlandIDEServices as INTAServices).MainMenu;
-  except
-  end;
-  if (Menu <> nil) and (Menu.Owner is TCustomForm) and TCustomForm(Menu.Owner).Visible then Inc(FReadyTicks);
-  if (FReadyTicks < 4) and (FStartTicks < 60) then Exit;
-  FStartTimer.Enabled := False;
-  StartSelfTest;
 end;
 
 destructor TAiExpert.Destroy;
 var
   I: Integer;
 begin
-  FreeAndNil(FStartTimer);
+  FreeAndNil(FStarter);
   StopSelfTest;
   FreeAndNil(FToolButtons);
   FreeAndNil(FMessagesMenu);

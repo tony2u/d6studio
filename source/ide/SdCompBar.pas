@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -26,10 +27,10 @@ unit SdCompBar;
     components' names begin with, a click filters the list by one, a second click clears it; when they do not
     fit, the bar scrolls (its arrows, the wheel);
   * the list: icon and name of each component (the category below the name unless hidden) -
-    Delphi 7's Frames tool among them, first on Standard (the owner inserts a frame for it)
+    Delphi 6's Frames tool among them, first on Standard (the owner inserts a frame for it)
     - in the order of the sort mode. Two looks: the
     classic one (the default) and the current one (the icon as it is, the UI font). The classic one,
-    Component Bar's own (on clBtnFace in clBtnText, the icon on Delphi 7's raised 28 x 28
+    Component Bar's own (on clBtnFace in clBtnText, the icon on Delphi 6's raised 28 x 28
     tile, the category in Small Fonts, the components added from the view before in bold).
 
   What is typed in the list is the filter, over every category (as Component Bar's: the category
@@ -1749,7 +1750,7 @@ end;
   of the selection draws the rows straight on the screen (not through the list's double
   buffer), and filling the row before drawing the icon made the icon flicker. Both looks are
   Component Bar's rows, the category (unless hidden) in Small Fonts under the name: the classic
-  one on clBtnFace with the icon on Delphi 7's raised tile, the current one in the window's
+  one on clBtnFace with the icon on Delphi 6's raised tile, the current one in the window's
   colours with the icon where the tile's lies, without it. In both the name of a component added from the view before is bold,
   the star at the row's right end is lit for a favourite, else greyed, and a name or category too long
   for the row ends in "..." (before the star). }

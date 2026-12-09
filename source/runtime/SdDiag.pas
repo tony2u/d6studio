@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -264,8 +265,8 @@ type
   TErrorReportProc = procedure(const Context, Text: string; E: TObject);
 
 var
-  { the program's error log, when it keeps one (D7 Studio's error.log); nil: errors reported go nowhere
-    (a console test, a program D7 Studio built) }
+  { the program's error log, when it keeps one (D6 Studio's error.log); nil: errors reported go nowhere
+    (a console test, a program D6 Studio built) }
   ErrorReportProc: TErrorReportProc = nil;
 
 { An error caught and not raised again, into the program's error log (ErrorReportProc): E, or without

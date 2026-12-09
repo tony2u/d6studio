@@ -313,8 +313,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   for byte. The status bar shows the encoding; _File ▸Reopen with Encoding_ reads the file in
   another one, _File ▸Convert to Encoding_ saves it in another one. Find and Find in Files work in
   every encoding. Delphi 6's editor knows the system code page only.
-- **Colour themes** (_Tools ▸Editor Options ▸Color_): Light (the default), Dark, Classic (Delphi
-  7's colours) and themes of your own, made from any of them and imported or exported as
+- **Colour themes** (_Tools ▸Editor Options ▸Color_): Light (the default), Dark, Classic (Delphi$16's colours) and themes of your own, made from any of them and imported or exported as
   `*.d6theme` files. A theme colours the text, the gutter and margins, the highlights, the
   debugger's lines and the completion list, shown at once in a live sample. An element left at
   _Default_ follows the theme, so a new background is one change.
@@ -346,7 +345,8 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   caret, breakpoints, bookmarks, the execution point and errors.
 - **A minimap** beside the scroll bar: the file in miniature in its colours (the large minimap draws
   its characters from the editor's font), the lines in view in a
-  box, the caret's line, the selection, search matches and errors. The box moves like a scroll bar's
+  box, the caret's line, the selection and search matches; the lines with errors or warnings are marked
+  in their colour, even where the entire file is squeezed into it. The box moves like a scroll bar's
   thumb - the minimap's height stands for the whole file -, a click beside it jumps there, and the pointer over it shows the code around that line in a tip (_Editor Options ▸
   Display ▸ Scroll bars ▸ Minimap_: _Enabled + preview_, _Enabled_ without the tip, or _Disabled_). It
   can scroll with the view (the default) or show the entire file, squeezed to its height (_Layout_
@@ -512,8 +512,7 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **Tips that look like code.** The tip of a name shows its declaration coloured as code, with its
   unit and line; the parameter hint marks the current parameter on a highlighted box.
 - **Comments as documentation.** The tip of a name, a tip beside the completion list's chosen item and
-  the parameter hint show the comment that describes the declaration: the comment just above it (Delphi
-  7's own units included), one after it on its line, or a `///` XML doc comment - its summary, the
+  the parameter hint show the comment that describes the declaration: the comment just above it (Delphi$16's own units included), one after it on its line, or a `///` XML doc comment - its summary, the
   result, and the parameters, the parameter hint the current one's (_Editor Options ▸ Code Insight ▸
   Show comments in tips_). The tip shows the comment's paragraphs wrapped to the declaration's width,
   its lists with bullets, and its tables as they are, in the code editor's font.
@@ -940,8 +939,8 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
 - **An expert manager** (_Tools ▸Environment Options ▸Experts_): the DLL experts in a list - check one to
   load it, uncheck it to keep it without loading, and see whether each one is loaded, failed to load, loads at
   the next start or has lost its file. _Add..._ (or drop DLLs on the list) takes only real experts, _Remove_
-  takes one off the list and leaves its file, _Move Up_ / _Move Down_ set the order they load in. Delphi 6's
-  IDE follows the same list. Delphi 6 has no such page: its experts are registry entries.
+  takes one off the list and leaves its file, _Move Up_ / _Move Down_ set the order they load in. A change
+  applies at the next start, and D6 Studio offers to restart at once. Delphi 6's IDE follows the same list. Delphi 6 has no such page: its experts are registry entries.
 - **Experts' windows dock** like D6 Studio's own views - tabs, auto hide, floating groups -, and
   desktops keep them and open them again.
 - **Unloading is safe.** When an expert package is unloaded or rebuilt, D6 Studio first drops the
@@ -953,17 +952,19 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
   `D6Studio.ExpertViewStatus` shows an expert's text in its view's status line.
 - **An AI assistant** (View ▸ AI Assistant), a chat that works with your projects in the IDE: it reads and
   searches the code, edits it in the editor, compiles it, changes forms, makes, builds and runs projects and
-  debugs their programs. It asks before every change, build and run - allowed one by one or by kind for the
+  debugs their programs. It asks before every change, build and run, right in the conversation - allowed one by one or by kind for the
   chat, its proposed text changed first if you like -, and after its changes it compiles the project and fixes
   what does not compile. Claude, OpenAI, OpenRouter, any OpenAI-compatible service, or a model on your own
   computer (Ollama, LM Studio). Slash commands, built in and your own; files handed to it with `@`; an Ask
   mode that only explains and plans; *Explain*, *Fix*, *Review*, *Document* and *Write Tests* in the code
   editor's menu and *Fix with AI Assistant* in the Messages view's. It uses code insight and Error Insight to find declarations, references and errors, proposes renames in the
   Refactorings view, runs your DUnit tests in the Test Explorer, sets event handlers, sees the designed form
-  and pictures you paste, reads the project's Git history. Its chats are saved and reopened - a message edited and
+  and pictures you paste, reads the project's Git history, asks you questions with answers to click when it needs
+  your choice, and hands independent tasks to up to four sub-agents
+  that work at the same time, their changes asked about as its own. Its chats are saved and reopened - a message edited and
   sent again, or the chat forked, in a new one -, the files, forms and options it changed reviewed and put back
   (Changes), its cost kept under a limit you set. The files its conversation names - a tool's file, search hits,
-  errors, the files of its answers - are links that open the file in the editor at their line. It follows the
+  errors, the files of its answers - are links that open the file in the editor at their line; each change shows its lines in the conversation, a code block has Copy and Insert at Cursor, the tools that only read fold into one line, while it works a line at its foot says what it does, and longer work keeps a task list above the message box; under the box are the mode, the model, the effort, Attach and Send. It follows the
   project's `AGENTS.md` and `CLAUDE.md`.
 - **Git** (View ▸ Git, View ▸ Git History): the changes, history, diffs and blame of the project's repository.
 - Both are packages that Setup installs and D6 Studio loads (Component ▸ Install Packages turns them off); they

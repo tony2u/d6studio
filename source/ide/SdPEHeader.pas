@@ -4,16 +4,17 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPEHeader;
 
-{ D6 Studio - the PE header of a program Delphi 7's linker wrote.
+{ D6 Studio - the PE header of a program Delphi 6's linker wrote.
 
   The linker writes a header for Windows NT 4: operating system and subsystem version 4.0, no
   DLL characteristics. Windows treats a program of a subsystem before 6.0 as one of before Vista
-  (its frame metrics without the padded border, ...), and Delphi 7 has no directive for the
+  (its frame metrics without the padded border, ...), and Delphi 6 has no directive for the
   version (SetPESubsysVersion came with Delphi XE2). ModernizeProgramHeader gives a program
   what programs of today have (a project
   option, on by default). }
@@ -60,7 +61,7 @@ procedure SetPEChecksum(var Data: string; PE: Integer);
 { a 32-bit program's header: operating system and subsystem version Major.Minor - 6.0 (Windows
   Vista) by default; 5.1 for a program that must start on Windows XP, whose loader refuses a
   subsystem newer than itself -, NX compatible (DEP), dynamic base (ASLR - only with its
-  relocation table, which Delphi 7 keeps), terminal-server aware; its checksum refreshed. Large
+  relocation table, which Delphi 6 keeps), terminal-server aware; its checksum refreshed. Large
   address aware stays as it is. False: not a 32-bit program, or the file cannot be read or
   written. }
 function ModernizeProgramHeader(const ExeName: string; Major: Word = 6; Minor: Word = 0): Boolean;
@@ -186,7 +187,7 @@ begin
   FA := PEDWord(B, Opt + 36);
   if (N = 0) or (SA = 0) or (FA = 0) then Exit;
   { room for one more section header: within the headers, before the first section's data, unused -
-    zeros, or the empty header Delphi 7's linker leaves after the last section (no name, no size: the
+    zeros, or the empty header Delphi 6's linker leaves after the last section (no name, no size: the
     slot of the TD32 section when it links one) }
   NewHdr := Sec + 40 * N;
   First := PEDWord(B, Opt + 60);

@@ -4,16 +4,17 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDebuggerOptions;
 
-{ D6 Studio - the debugger's options (Tools | Debugger Options): Delphi 7's pages General, Event Log,
+{ D6 Studio - the debugger's options (Tools | Debugger Options): Delphi 6's pages General, Event Log,
   Language Exceptions, OS Exceptions and
   Integrated debugging. Kept in [Debugger] and its sections of the settings; what they lack
-  comes from the user's Delphi 7 (HKCU\Software\Borland\Delphi\7.0\Debugging, Delphi's names)
-  and else from Delphi 7's defaults. }
+  comes from the user's Delphi 6 (HKCU\Software\Borland\Delphi\7.0\Debugging, Delphi's names)
+  and else from Delphi 6's defaults. }
 
 interface
 

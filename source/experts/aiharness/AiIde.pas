@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -17,7 +18,7 @@ unit AiIde;
 interface
 
 uses
-  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, ActnList, ToolsAPI, AiText, AiJson, AiCore;
+  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, Menus, ActnList, ToolsAPI, AiText, AiJson, AiCore;
 
 {$DEFINE KIT_INTERFACE}
 {$I ..\kit\KitIde.inc}
@@ -59,8 +60,28 @@ function DelphiRootFolder: string;
 function DelphiBinFolder: string;
 { S with $(DELPHI) - Delphi's folder - and any other $(NAME) - an environment variable - expanded }
 function ExpandIdeMacros(const S: string): string;
-{ the IDE's library path (Environment Options), $(DELPHI) and $(variables) expanded }
+{ the IDE's library path (Environment Options), $(DELPHI) and $(variables) expanded; RAD Studio's of the active
+  project's platform (Win32 without one) }
 function IdeLibraryPath: string;
+{ the platform a project builds for (RAD Studio's active one: Win32, Win64 ...; Win32 in Delphi 6) and its build
+  configuration (RAD Studio's active one: Debug, Release ...; '' in Delphi 6) }
+function ProjectPlatform(P: IOTAProject): string;
+function ProjectConfig(P: IOTAProject): string;
+{ S with $(Platform) and $(Config) - a build's - and the IDE's macros expanded (ExpandIdeMacros) }
+function ExpandBuildMacros(const S, Platform, Config: string): string;
+{$IFDEF UNICODE}
+{ RAD Studio: the value of P's option Name in its configuration Config for Platform, its macros expanded; '' when it
+  has none }
+function RadOptionValue(P: IOTAProject; const Platform, Config, Name: string): string;
+{$ENDIF}
+{ the IDE's library path for Platform, expanded (Delphi 6's one library path for Win32) }
+function IdeLibraryPathFor(const Platform: string): string;
+{ the command-line compiler of Platform: Delphi 6's dcc32; RAD Studio's dcc32 (Win32) or dcc64 (Win64); '' for another
+  platform }
+function CompilerExe(const Platform: string): string;
+{ the folder of the compiled units of the compiler's own library for Platform: Delphi 6's Lib, RAD Studio's
+  lib\<platform>\release }
+function CompilerLibFolder(const Platform: string): string;
 
 { the options of the IDE and of a project; nil when the IDE gives none }
 function EnvironmentOptions: IOTAEnvironmentOptions;
@@ -75,14 +96,10 @@ function ProjectOutputFile(P: IOTAProject): string;
 { the process the IDE's debugger runs (its current one); nil when it runs none }
 function DebugProcess: IOTAProcess;
 
-{ the IDE's action Name - Delphi 7's component names, which D6 Studio's actions have too
-  (RunRunCommand ...); nil when the IDE has none of that name }
-function IdeAction(const Name: string): TContainedAction;
-
 implementation
 
 uses
-  Variants, AiCompileCore;
+  Variants, Messages, StdCtrls, ComCtrls, CommCtrl, ImgList, AiCompileCore, AiUI;
 
 {$I ..\kit\KitIde.inc}
 
@@ -91,7 +108,7 @@ var
   P: IOTAProject;
 begin
   P := ActiveProject;
-  Result := (P = nil) or not SameText(P.FileName, FileName);
+  Result := (P = nil) or not SameText(KitProjectFile(P), FileName);
 end;
 
 function FindProject(const NameOrFile: string): IOTAProject;
@@ -113,16 +130,16 @@ begin
     for I := 0 to G.ProjectCount - 1 do
     begin
       P := G.Projects[I];
-      if SameText(P.FileName, N) or SameText(ExtractFileName(P.FileName), N) or
-        SameText(ChangeFileExt(ExtractFileName(P.FileName), ''), N) or SameText(P.FileName, ResolvePath(N)) then
+      if SameText(KitProjectFile(P), N) or SameText(ExtractFileName(KitProjectFile(P)), N) or
+        SameText(ChangeFileExt(ExtractFileName(KitProjectFile(P)), ''), N) or SameText(KitProjectFile(P), ResolvePath(N)) then
       begin
         Result := P;
         Exit;
       end;
     end;
   P := ActiveProject;
-  if (P <> nil) and (SameText(ChangeFileExt(ExtractFileName(P.FileName), ''), ChangeFileExt(ExtractFileName(N), '')) or
-    SameText(P.FileName, ResolvePath(N))) then Result := P;
+  if (P <> nil) and (SameText(ChangeFileExt(ExtractFileName(KitProjectFile(P)), ''), ChangeFileExt(ExtractFileName(N), '')) or
+    SameText(KitProjectFile(P), ResolvePath(N))) then Result := P;
 end;
 
 function ProjectArg(Input: TJson; const Name: string; out P: IOTAProject; out Problem: string): Boolean;
@@ -228,7 +245,19 @@ begin
     while (Q <= Length(Result)) and (Result[Q] <> ')') do Inc(Q);
     if Q > Length(Result) then Break;
     Name := Copy(Result, P + 2, Q - P - 2);
-    if SameText(Name, 'DELPHI') then Value := Root else Value := GetEnvironmentVariable(Name);
+    if SameText(Name, 'DELPHI') then Value := Root
+    {$IFDEF UNICODE}
+    { RAD Studio's own: its process's environment has them too, as the IDE gives them to the tools it runs }
+    else if SameText(Name, 'BDS') then Value := Root
+    else if SameText(Name, 'BDSLIB') and (GetEnvironmentVariable(Name) = '') then Value := Root + '\lib'
+    else if SameText(Name, 'BDSINCLUDE') and (GetEnvironmentVariable(Name) = '') then Value := Root + '\include'
+    else if SameText(Name, 'BDSBIN') and (GetEnvironmentVariable(Name) = '') then Value := Root + '\bin'
+    else if SameText(Name, 'BDSCOMMONDIR') and (GetEnvironmentVariable(Name) = '') then
+      Value := GetEnvironmentVariable('PUBLIC') + '\Documents\Embarcadero\Studio\' + ExtractFileName(Root)
+    else if SameText(Name, 'BDSUSERDIR') and (GetEnvironmentVariable(Name) = '') then
+      Value := GetEnvironmentVariable('USERPROFILE') + '\Documents\Embarcadero\Studio\' + ExtractFileName(Root)
+    {$ENDIF}
+    else Value := GetEnvironmentVariable(Name);
     Result := Copy(Result, 1, P - 1) + Value + Copy(Result, Q + 1, MaxInt);
     P := PosFrom('$(', Result, P + Length(Value));
   end;
@@ -236,9 +265,98 @@ end;
 
 function IdeLibraryPath: string;
 begin
+  {$IFDEF UNICODE}
+  Result := IdeLibraryPathFor(ProjectPlatform(ActiveProject));
+  {$ELSE}
   Result := ExpandIdeMacros(OptionText(EnvironmentOptions, 'LibraryPath'));
+  {$ENDIF}
 end;
 
+function ProjectPlatform(P: IOTAProject): string;
+begin
+  Result := '';
+  {$IFDEF UNICODE}
+  if P <> nil then
+    try
+      Result := P.CurrentPlatform;
+    except
+      Result := '';
+    end;
+  {$ENDIF}
+  if Result = '' then Result := 'Win32';
+end;
+
+function ProjectConfig(P: IOTAProject): string;
+{$IFDEF UNICODE}
+var
+  C: IOTAProjectOptionsConfigurations;
+{$ENDIF}
+begin
+  Result := '';
+  {$IFDEF UNICODE}
+  if (P <> nil) and Supports(P.ProjectOptions, IOTAProjectOptionsConfigurations, C) and (C.ActiveConfiguration <> nil) then
+    Result := C.ActiveConfiguration.Name;
+  {$ENDIF}
+end;
+
+function ExpandBuildMacros(const S, Platform, Config: string): string;
+begin
+  Result := StringReplace(S, '$(Platform)', Platform, [rfReplaceAll, rfIgnoreCase]);
+  Result := StringReplace(Result, '$(Config)', Config, [rfReplaceAll, rfIgnoreCase]);
+  Result := ExpandIdeMacros(Result);
+end;
+
+{$IFDEF UNICODE}
+function RadOptionValue(P: IOTAProject; const Platform, Config, Name: string): string;
+var
+  Configs: IOTAProjectOptionsConfigurations;
+  C, PC: IOTABuildConfiguration;
+begin
+  Result := '';
+  if (P = nil) or not Supports(P.ProjectOptions, IOTAProjectOptionsConfigurations, Configs) then Exit;
+  C := Configs.ActiveConfiguration;
+  if C = nil then Exit;
+  PC := C.PlatformConfiguration[Platform];
+  if PC <> nil then C := PC;
+  try
+    Result := ExpandBuildMacros(C.GetValue(Name, True), Platform, Config);
+  except
+    Result := '';
+  end;
+end;
+{$ENDIF}
+
+function IdeLibraryPathFor(const Platform: string): string;
+begin
+  {$IFDEF UNICODE}
+  { RAD Studio keeps a library path per platform under its key: Library\<platform>, Search Path }
+  Result := ExpandBuildMacros(KitReadRegString(KitIdeRegKey('Library\' + Platform, ''), 'Search Path', ''), Platform, '');
+  {$ELSE}
+  Result := ExpandIdeMacros(OptionText(EnvironmentOptions, 'LibraryPath'));
+  {$ENDIF}
+end;
+
+function CompilerExe(const Platform: string): string;
+begin
+  {$IFDEF UNICODE}
+  Result := IncludeTrailingPathDelimiter((BorlandIDEServices as IOTAServices).GetRootDirectory) + 'bin\';
+  if SameText(Platform, 'Win32') then Result := Result + 'dcc32.exe'
+  else if SameText(Platform, 'Win64') then Result := Result + 'dcc64.exe'
+  else Result := '';
+  {$ELSE}
+  Result := DelphiBinFolder + 'dcc32.exe';
+  {$ENDIF}
+end;
+
+function CompilerLibFolder(const Platform: string): string;
+begin
+  {$IFDEF UNICODE}
+  Result := IncludeTrailingPathDelimiter((BorlandIDEServices as IOTAServices).GetRootDirectory) + 'lib\' +
+    LowerCase(Platform) + '\release';
+  {$ELSE}
+  Result := ExtractFilePath(ExcludeTrailingPathDelimiter(DelphiBinFolder)) + 'Lib';
+  {$ENDIF}
+end;
 function EnvironmentOptions: IOTAEnvironmentOptions;
 begin
   try
@@ -294,9 +412,13 @@ var
 begin
   Result := '';
   if P = nil then Exit;
-  if SameText(ExtractFileExt(P.FileName), '.dpk') then
+  if SameText(ExtractFileExt(KitProjectFile(P)), '.dpk') then
   begin
     Ext := '.bpl';
+    {$IFDEF UNICODE}
+    Dir := RadOptionValue(P, ProjectPlatform(P), ProjectConfig(P), 'DCC_BplOutput');
+    if Dir = '' then
+    {$ENDIF}
     Dir := OptionText(ProjectOptionsOf(P), 'PkgDllDir');
     if Dir = '' then Dir := OptionText(EnvironmentOptions, 'PackageDPLOutput');
   end
@@ -304,16 +426,21 @@ begin
   begin
     Text := '';
     try
-      Text := ReadFileUtf8(P.FileName, FromEditor, Modified);
+      Text := ReadFileUtf8(KitProjectFile(P), FromEditor, Modified);
     except
       on Exception do ;
     end;
     if ProjectWord(Text) = 'library' then Ext := '.dll' else Ext := '.exe';
+    { RAD Studio: the active configuration's output folder (.\$(Platform)\$(Config) for a new project) }
+    {$IFDEF UNICODE}
+    Dir := RadOptionValue(P, ProjectPlatform(P), ProjectConfig(P), 'DCC_ExeOutput');
+    if Dir = '' then
+    {$ENDIF}
     Dir := OptionText(ProjectOptionsOf(P), 'OutputDir');
   end;
   Dir := ExpandIdeMacros(Dir);
   if Dir = '' then Dir := ProjectFolder(P) else Dir := KitPathAgainst(ProjectFolder(P), Dir);
-  Result := ExpandFileName(IncludeTrailingPathDelimiter(Dir) + ChangeFileExt(ExtractFileName(P.FileName), Ext));
+  Result := ExpandFileName(IncludeTrailingPathDelimiter(Dir) + ChangeFileExt(ExtractFileName(KitProjectFile(P)), Ext));
 end;
 
 function DebugProcess: IOTAProcess;
@@ -326,32 +453,12 @@ begin
   if Result = nil then Result := D.Processes[0];
 end;
 
-function IdeAction(const Name: string): TContainedAction;
-var
-  L: TCustomActionList;
-  I: Integer;
-begin
-  Result := nil;
-  try
-    L := (BorlandIDEServices as INTAServices).ActionList;
-  except
-    Exit;
-  end;
-  if L = nil then Exit;
-  for I := 0 to L.ActionCount - 1 do
-    if SameText(L.Actions[I].Name, Name) then
-    begin
-      Result := L.Actions[I];
-      Exit;
-    end;
-end;
-
 function DelphiRootFolder: string;
 var
   M: array[0..MAX_PATH] of Char;
   Dir: string;
 begin
-  { Delphi 7's IOTAServices had GetRootDirectory; Delphi 6's has not, so the registry's
+  { Delphi 6's IOTAServices had GetRootDirectory; Delphi 6's has not, so the registry's
     RootDir (the IDE's own key), else the IDE's EXE in <Delphi>\Bin }
   Result := ExcludeTrailingPathDelimiter(DelphiRootFromRegistry);
   if Result <> '' then Exit;

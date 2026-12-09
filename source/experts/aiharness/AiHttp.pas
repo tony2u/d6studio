@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -13,7 +14,7 @@ unit AiHttp;
   (TAiWinHttpClient), plus a parser of server-sent events (TAiSseParser) for streamed
   responses.
 
-  WinHTTP is declared here (Delphi 7 has no unit for it). It uses the system's TLS (TLS 1.2 and
+  WinHTTP is declared here (Delphi 6 has no unit for it). It uses the system's TLS (TLS 1.2 and
   1.3 on Windows 10 and 11). A request runs synchronously in the calling thread - the harness
   calls it from its worker thread - and Cancel, from any thread, closes the request handle, which
   makes the blocked WinHTTP call return.
@@ -27,6 +28,8 @@ unit AiHttp;
   WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY reads neither the variables nor the machine's proxy. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   Windows, SysUtils, Classes, SyncObjs, AiText;
@@ -219,7 +222,7 @@ function WinHttpOpenRequest(hConnect: Pointer; pwszVerb, pwszObjectName, pwszVer
 function WinHttpAddRequestHeaders(hRequest: Pointer; pwszHeaders: PWideChar; dwHeadersLength: DWORD;
   dwModifiers: DWORD): BOOL; stdcall; external winhttp;
 function WinHttpSendRequest(hRequest: Pointer; pwszHeaders: PWideChar; dwHeadersLength: DWORD;
-  lpOptional: Pointer; dwOptionalLength, dwTotalLength: DWORD; dwContext: DWORD): BOOL; stdcall; external winhttp;
+  lpOptional: Pointer; dwOptionalLength, dwTotalLength: DWORD; dwContext: KitNativeUInt): BOOL; stdcall; external winhttp;
 function WinHttpReceiveResponse(hRequest: Pointer; lpReserved: Pointer): BOOL; stdcall; external winhttp;
 function WinHttpQueryHeaders(hRequest: Pointer; dwInfoLevel: DWORD; pwszName: PWideChar;
   lpBuffer: Pointer; var lpdwBufferLength: DWORD; lpdwIndex: Pointer): BOOL; stdcall; external winhttp;
@@ -748,7 +751,8 @@ var
   Connect, Req: Pointer;
   Flags, Protocols, Size, Read, Status, Avail: DWORD;
   W, WVerb, WProxy, WBypass: WideString;
-  Buf: array[0..16383] of Char;
+  Buf: array[0..16383] of AnsiChar;   // bytes
+  Raw: KitBytes;
   Streaming: Boolean;
   Collected: TKitStringBuilder;
   P: TAiHttpProxy;
@@ -847,8 +851,9 @@ begin
       end;
       Logins := 0;
       repeat
-        if Body <> '' then
-          Check(WinHttpSendRequest(CurRequest, nil, 0, PChar(Body), Length(Body), Length(Body), 0), 'Sending the request')
+        Raw := KitNarrow(Body);
+        if Raw <> '' then
+          Check(WinHttpSendRequest(CurRequest, nil, 0, PAnsiChar(Raw), Length(Raw), Length(Raw), 0), 'Sending the request')
         else
           Check(WinHttpSendRequest(CurRequest, nil, 0, nil, 0, 0, 0), 'Sending the request');
         Check(WinHttpReceiveResponse(CurRequest, nil), 'Receiving the response');
@@ -897,10 +902,10 @@ begin
           if Read = 0 then Break;
           if Streaming then
           begin
-            SetString(Chunk, Buf, Read);
+            Chunk := KitWidenBuf(@Buf, Read);
             OnData(Chunk);
           end
-          else Collected.Append(Buf, Read);
+          else Collected.AppendBytes(@Buf, Read);
         until False;
         Response.Body := Collected.Text;
       finally

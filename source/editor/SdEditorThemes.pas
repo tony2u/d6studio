@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -12,9 +13,9 @@ unit SdEditorThemes;
 { D6 Studio - the code editor's colour themes (Editor Options | Color):
   the elements a theme colours, in groups (Pascal, Editor, Highlighting,
   Debugger, Code Insight); D6 Studio's built-in themes Light, Dark and Classic; the text a theme
-  is kept as - a section of the settings or of a theme file -; and Delphi 7's colours (the 28
+  is kept as - a section of the settings or of a theme file -; and Delphi 6's colours (the 28
   elements of its Color page) as a theme's: the settings of earlier versions of D6 Studio and
-  Tools | Import Delphi 7 Settings.
+  Tools | Import Delphi 6 Settings.
 
   A colour clDefault is the element's Default: SdEditorOptions.ElementFore / ElementBack work it
   out from the theme (the plain text's colours, D6 Studio's Light or Dark for such a ground). A
@@ -69,7 +70,7 @@ type
   end;
   TEditorThemes = array of TEditorTheme;
 
-  { the elements of Delphi 7's Color page, in its order: the keys of its Editor\Highlight (and of
+  { the elements of Delphi 6's Color page, in its order: the keys of its Editor\Highlight (and of
     D6 Studio's [Editor Highlight] before themes) }
   TDelphiElement = (deWhitespace, deComment, deReservedWord, deIdentifier, deSymbol, deString,
     deNumber, deAssembler, deHotLink, dePlainText, deMarkedBlock, deSearchMatch,
@@ -77,7 +78,7 @@ type
     deRightMargin, deFloat, deOctal, deHex, deCharacter, dePreprocessor, deIllegalChar, deTags,
     deAttribNames, deAttribValues, deScripts);
 
-  { an element's values as Delphi 7 keeps them; Present: there were values }
+  { an element's values as Delphi 6 keeps them; Present: there were values }
   TDelphiColor = record
     Fore, Back: TColor;
     Bold, Italic, Underline, DefaultFore, DefaultBack: Boolean;
@@ -161,7 +162,7 @@ const
     'Disabled break', 'Invalid break', 'Error line', 'Right margin', 'Float', 'Octal', 'Hex',
     'Character', 'Preprocessor', 'Illegal Char', 'Tags', 'Attribute Names', 'Attribute Values',
     'Scripts');
-  { Delphi 7's Code Insight colours (its Code Insight key; D6 Studio's [Editor] before themes):
+  { Delphi 6's Code Insight colours (its Code Insight key; D6 Studio's [Editor] before themes):
     the completion list's kinds, and its ground }
   DelphiSymbolKeys: array[eeCompProcedure..eeCompAbstract] of string = ('ProcSymbolColor',
     'FuncSymbolColor', 'PropSymbolColor', 'VarSymbolColor', 'ConstSymbolColor',
@@ -215,11 +216,11 @@ function TextElement(const S: string): TEditorColor;
 procedure WriteThemeColors(Ini: TCustomIniFile; const Section: string; const C: TEditorColors);
 function ReadThemeColors(Ini: TCustomIniFile; const Section: string; var C: TEditorColors): TEditorElements;
 
-{ Delphi 7's factory colour of an element - what its "Use defaults for" shows }
+{ Delphi 6's factory colour of an element - what its "Use defaults for" shows }
 function DelphiDefaultColor(E: TDelphiElement; Back: Boolean): TColor;
-{ Delphi 7's colours into a theme's C: its Pascal elements, the marked block, search match, hot
+{ Delphi 6's colours into a theme's C: its Pascal elements, the marked block, search match, hot
   link, right margin and the debugger's lines ("Use defaults for": the factory colour); the
-  elements Delphi 7 has none of keep what C has - the names by kind, the flow-control words and the
+  elements Delphi 6 has none of keep what C has - the names by kind, the flow-control words and the
   user's identifiers only while Delphi's identifiers look as C's (the same RGB), else they are Default. Delphi's Pascal characters (#13)
   are its strings. Then FollowPlainText }
 procedure ColorsFromDelphi(const D: TDelphiColors; var C: TEditorColors);
@@ -254,9 +255,9 @@ type
 const
   { TColor is $00BBGGRR. Light and Dark: the light and dark palettes of today's editors (the
     names by kind as their semantic colours: types, routines, variables, constants);
-    Classic: Delphi 7's own Classic -
+    Classic: Delphi 6's own Classic -
     the bluish Borland look, every name Identifier's colour. The
-    completion list of Light and Classic is Delphi 7's (its window's colours, its Code Insight
+    completion list of Light and Classic is Delphi 6's (its window's colours, its Code Insight
     defaults) }
   Schemes: array[0..2] of TThemeScheme = (
     (Name: 'Light'; Ground: $00FFFFFF; Text: $00000000;
@@ -300,7 +301,7 @@ const
      Flow: clDefault; Custom: clDefault;
      KeywordBold: False; CommentItalic: False; FlowBold: False));
 
-  { Delphi 7's factory colours (its "Defaults"): text and ground of each element }
+  { Delphi 6's factory colours (its "Defaults"): text and ground of each element }
   DelphiFactory: array[TDelphiElement, Boolean] of TColor = (
     (clWindowText, clWindow), (clNavy, clWindow), (clWindowText, clWindow),
     (clWindowText, clWindow), (clWindowText, clWindow), (clNavy, clWindow), (clNavy, clWindow),
@@ -586,7 +587,7 @@ begin
   FollowPlainText(C);
 end;
 
-{ --- Delphi 7's colours --- }
+{ --- Delphi 6's colours --- }
 
 function DelphiDefaultColor(E: TDelphiElement; Back: Boolean): TColor;
 begin
@@ -619,7 +620,7 @@ begin
   Take(dePlainText, eePlainText);
   Take(deReservedWord, eeReservedWord);
   Take(deIdentifier, eeIdentifier);
-  { Delphi 7 colours every name as an identifier: the kinds (IdentElements) keep C's colours only while the
+  { Delphi 6 colours every name as an identifier: the kinds (IdentElements) keep C's colours only while the
     identifiers look as C's (clWindow is C's white too), else they are Default - Identifier's }
   if (ColorToRGB(PascalFore(C, eeIdentifier)) <> IdentFore) or
     (ColorToRGB(PascalBack(C, eeIdentifier)) <> IdentBack) then

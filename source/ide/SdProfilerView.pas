@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -272,7 +273,7 @@ begin
     else if Abs(D) < DeltaShown then Result := '0.0'
     else
     begin
-      { Delphi 7's Format has no '+' flag: a rise gets its sign here }
+      { Delphi 6's Format has no '+' flag: a rise gets its sign here }
       Result := Format('%.1f', [D]);
       if D > 0 then Result := '+' + Result;
     end;

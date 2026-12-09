@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 { D6 Studio's services for its own experts, beside the Open Tools API: code insight, Error Insight, the
   Rename refactoring and the Test Explorer. D6 Studio's BorlandIDEServices answers the interface
-  (Supports(BorlandIDEServices, IKitStudioServices, S)); Delphi 7's IDE does not, so an expert that uses
+  (Supports(BorlandIDEServices, IKitStudioServices, S)); Delphi 6's IDE does not, so an expert that uses
   it leaves those features out there. Both sides include this file in a unit's interface (it needs
   Classes): D6 Studio's SdOtaStudio, the AI harness's AiStudioTools. Its GUID names the interface; the
   declaration may only grow at its end.

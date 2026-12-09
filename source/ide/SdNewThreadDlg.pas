@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdNewThreadDlg;
 
-{ D6 Studio - Delphi 7's New Thread Object, File | New |
+{ D6 Studio - Delphi 6's New Thread Object, File | New |
   Other | Thread Object: the class name, and for a named thread the name the debugger shows. }
 
 interface
@@ -42,7 +43,7 @@ type
 var
   NewThreadDlg: TNewThreadDlg;
 
-{ Delphi 7's unit of a thread object (with SetName for a named thread) }
+{ Delphi 6's unit of a thread object (with SetName for a named thread) }
 function NewThreadSource(const UnitName, AClassName, ThreadName: string): string;
 
 implementation

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdAboutDlg;
 
-{ D6 Studio - Help | About, laid out as Delphi 7's About box: a picture on the left - the logo and
+{ D6 Studio - Help | About, laid out as Delphi 6's About box: a picture on the left - the logo and
   the name on the program icon's blue -; beside it the name and its line, the version, the copyright, the license and the source
   repository as a link, and under them, down to the picture's foot, the licenses of D6 Studio and of the parts
   made by others in a read-only box; in the band of the buttons Personal Note..., which shows the author's note,

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -243,7 +244,7 @@ begin
 end;
 
 { Path and name, without extension, of the files Borland's designers keep next to the IDE:
-  the menu templates are <this>.dmt - Delphi 7's Bin\delphi32, shared with it. }
+  the menu templates are <this>.dmt - Delphi 6's Bin\delphi32, shared with it. }
 function TSdDesignEnvironment.GetPathAndBaseExeName: string;
 begin
   Trace('GetPathAndBaseExeName');
@@ -256,7 +257,7 @@ begin
   Result := '';
 end;
 
-{ Registry key (HKEY_CURRENT_USER) under which design-time windows store their state: Delphi 7's,
+{ Registry key (HKEY_CURRENT_USER) under which design-time windows store their state: Delphi 6's,
   which D6 Studio shares (SdDelphiDir.DelphiRegKey). }
 function TSdDesignEnvironment.GetBaseRegKey: string;
 begin

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -42,10 +43,13 @@ function LineStartPlace(const S: WideString; out Place: TAiTextPlace): Boolean;
 
 type
   TAiMdRunEvent = procedure(const Text: WideString; Style: TAiMdStyle) of object;
+  { a fenced code block opens (Open; Info: what follows the fence, its language) or closes, between the runs }
+  TAiMdFenceEvent = procedure(Open: Boolean; const Info: WideString) of object;
 
   TAiMarkdown = class
   private
     FOnRun: TAiMdRunEvent;
+    FOnFence: TAiMdFenceEvent;
     FInBlock: Boolean;       // inside a fenced code block
     FHolding: Boolean;       // the start of a line is held back
     FHold: WideString;
@@ -69,6 +73,7 @@ type
     procedure Finish;
     procedure Reset;
     property OnRun: TAiMdRunEvent read FOnRun write FOnRun;
+    property OnFence: TAiMdFenceEvent read FOnFence write FOnFence;
     property InBlock: Boolean read FInBlock;
   end;
 
@@ -85,6 +90,17 @@ begin
   I := 1;
   while (I <= Length(S)) and (S[I] = ' ') do Inc(I);
   Result := Copy(S, I, MaxInt);
+end;
+
+{ S without the spaces at its start and end }
+function Trimmed(const S: WideString): WideString;
+var
+  N: Integer;
+begin
+  Result := LeftTrimmed(S);
+  N := Length(Result);
+  while (N > 0) and (Result[N] = ' ') do Dec(N);
+  Result := Copy(Result, 1, N);
 end;
 
 { S is the start of T }
@@ -219,8 +235,10 @@ begin
     if IsPrefix(Fence, T) then
     begin
       { a fence: the block opens or closes; the line itself is not shown }
+      FlushRun;
       FInBlock := not FInBlock;
       FHold := '';
+      if Assigned(FOnFence) then FOnFence(FInBlock, Trimmed(Copy(T, Length(Fence) + 1, MaxInt)));
       Exit;
     end;
     T := FHold;
@@ -272,6 +290,13 @@ begin
     begin
       FHolding := False;
       for I := 1 to Length(T) do Put(T[I]);
+    end
+    else if FInBlock then
+    begin
+      { a closing fence at the very end }
+      FlushRun;
+      FInBlock := False;
+      if Assigned(FOnFence) then FOnFence(False, '');
     end;
   end;
   if FStar then Emit('*', CurrentStyle);

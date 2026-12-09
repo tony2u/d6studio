@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,15 +9,15 @@
 
 library OtaDemoDll;
 
-{ D7 Studio's Open Tools API demo: an IDE expert in a DLL. The IDE calls its entry point
+{ D6 Studio's Open Tools API demo: an IDE expert in a DLL. The IDE calls its entry point
   INITWIZARD0001 (ToolsAPI.WizardEntryPoint) with BorlandIDEServices; the expert registers an
   IOTAMenuWizard (Help | OTA Demo DLL: Hello) and is told when the IDE ends (Terminate).
 
   Build it with run-time packages (rtl, vcl, designide): it then shares the IDE's memory manager,
   its VCL and its BorlandIDEServices. The IDEs build it so from OtaDemoDll.dof; dcc32 alone does
   not read a .dof (make -f OtaDemo.bpg, a command line): dcc32 -LUrtl;vcl;designide OtaDemoDll.dpr.
-  Built without them, the DLL does not register (InitWizard). Name it in D7 Studio's settings,
-  [Experts] OtaDemoDll=<its path>, or as Delphi 7 does in the registry: a string value under
+  Built without them, the DLL does not register (InitWizard). Name it in D6 Studio's settings,
+  [Experts] OtaDemoDll=<its path>, or as Delphi 6 does in the registry: a string value under
   HKEY_CURRENT_USER\Software\D6Studio\Experts. }
 
 uses
@@ -54,7 +54,7 @@ begin
 end;
 
 { a line in the Build group of the Messages view: the DLL reaches the IDE's services and its
-  main window like a package does - the main menu's items by their names, Delphi 7's (FileMenu,
+  main window like a package does - the main menu's items by their names, Delphi 6's (FileMenu,
   EditMenu ... ViewsMenu ... WindowsMenu, HelpMenu) }
 procedure TDllWizard.Execute;
 var

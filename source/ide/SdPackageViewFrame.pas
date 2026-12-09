@@ -4,17 +4,18 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPackageViewFrame;
 
-{ D6 Studio - Delphi 7's package editor as a view of the dock:
+{ D6 Studio - Delphi 6's package editor as a view of the dock:
   under its tool bar (Compile | Add, Remove | Install, Options) the package in two columns, Files
   and Path - Contains with the units of the contains clause, Requires with the packages of the
   requires clause (their .dcp where the compiler finds it). A frame inherited from the column
   tree's (SdColumnTreeFrame; SdPackageViewFrame.dfm: the columns, the tool bar), made by the main
-  form (NewPackageView) - one view for every open package, as Delphi 7 has a window for each -,
+  form (NewPackageView) - one view for every open package, as Delphi 6 has a window for each -,
   which links the buttons to its commands, gives the view its package (Project), fills it (Fill)
   and runs the commands on that package. }
 

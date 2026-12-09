@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -15,13 +16,16 @@ unit GitIde;
 interface
 
 uses
-  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, ToolsAPI, GitText;
+  Windows, SysUtils, Classes, Controls, Forms, ExtCtrls, Menus, ToolsAPI, GitText;
 
 {$DEFINE KIT_INTERFACE}
 {$I ..\kit\KitIde.inc}
 {$UNDEF KIT_INTERFACE}
 
 implementation
+
+uses
+  Messages, StdCtrls, ComCtrls, CommCtrl, ImgList, ActnList, GitUI;
 
 {$I ..\kit\KitIde.inc}
 

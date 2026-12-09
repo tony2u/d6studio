@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,7 @@ unit AiCompileCore;
 
 { The parts of the harness's compile tool that do not need the IDE: reading dcc32's messages,
   rewriting the "in" paths of a project file so that its units come from a scratch copy, the
-  scratch folder of a project and Delphi 7's folder. dcc32 itself runs through AiProcess.
+  scratch folder of a project and Delphi 6's folder. dcc32 itself runs through AiProcess.
 
   The compile tool compiles what the editor holds without saving it: the files with unsaved
   changes are written into the scratch folder, and the project file's copy names them with
@@ -19,6 +20,8 @@ unit AiCompileCore;
   stay right). }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses SdTarget,
   Windows, SysUtils, Classes, Contnrs;
@@ -81,7 +84,7 @@ function ProjectResPlace(const Source: string; out Linked: Boolean): Integer;
 { a folder of its own for the scratch builds of a project file (in %TEMP%) }
 function ScratchFolder(const ProjectFile: string): string;
 
-{ Delphi 7's folder from the registry (RootDir of Software\Borland\Delphi\7.0, the user's, else
+{ Delphi 6's folder from the registry (RootDir of Software\Borland\Delphi\7.0, the user's, else
   the machine's); '' when it is not installed }
 function DelphiRootFromRegistry: string;
 

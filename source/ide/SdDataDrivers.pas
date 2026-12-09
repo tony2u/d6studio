@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -308,7 +309,7 @@ type
   TRegFileFunc = function(DesignMode: Boolean): string;
 
   { Delphi 6's IProviderSupport has no GUID, so a dataset cannot be cast to it (`as`): its
-    methods, which Delphi 7's code reaches through that interface, are reached through a
+    methods, which Delphi 6's code reaches through that interface, are reached through a
     descendant instead - they are virtual, so the dataset's own answer runs }
   TDataSetSQL = class(TDataSet)
   public

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -17,7 +18,7 @@ unit SdDbgTD32;
 
   All addresses handed out by this unit are RVAs (relative to the image base).
 
-  Layout notes (verified against real Delphi 7 output):
+  Layout notes (verified against real Delphi 6 output):
     * header: 'FB09', DWORD offset of subsection directory (both relative to
       the header itself, which is also referenced by a trailer in the last
       8 bytes of the file: signature + distance from end of file)
@@ -1034,7 +1035,7 @@ begin
 end;
 
 { dcc64's mangled names - a type's '_ZTRN6System7TObjectE', a method's '_ZN6System7TObject4FreeE': the length-prefixed
-  parts of the unit and the names between 'N' and 'E' - as Delphi 7's TD32 names them, 'TObject' and 'TObject.Free':
+  parts of the unit and the names between 'N' and 'E' - as Delphi 6's TD32 names them, 'TObject' and 'TObject.Free':
   a type its last part, a method its last two; a global variable's or constant's '4GInt', its length before it:
   'GInt'. A name of another form (template arguments ...) stays as it is }
 function DemangledName(const S: string): string;
@@ -3503,7 +3504,7 @@ begin
                   FillChar(Pr, SizeOf(Pr), 0);
                   Pr.Start := SegOfsToRVA(1, Ofs);
                   Pr.Module := ModuleAt(Pr.Start);
-                  { a map of RAD Studio's compilers names a routine with its unit ("Unit1.TForm1.Button1Click"), Delphi 7's
+                  { a map of RAD Studio's compilers names a routine with its unit ("Unit1.TForm1.Button1Click"), Delphi 6's
                     without it: the unit is the module's (QualifiedName) }
                   if (Pr.Module >= 0) and (Length(Nm) > Length(FModules[Pr.Module].Name) + 1) and
                      (Nm[Length(FModules[Pr.Module].Name) + 1] = '.') and

@@ -1,9 +1,10 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -13,22 +14,22 @@ unit OtaDemoTestToDo;
   (OtaDemoToDo), whose items log every call they get.
 
   * AddManager collects nothing at once, nor does UpdateList before the To-Do List was first
-    shown (Delphi 7's list collects once its window was made); then UpdateList asks each
+    shown (Delphi 6's list collects once its window was made); then UpdateList asks each
     manager's GetItemCount once and GetItem for every index; GetItemCount / GetItem are the items
     the view shows - the IDE's own comments included (a TODO comment of an open unit as
-    INTAToDoItem, in Delphi 7 a moment later: its parser runs in a thread of its own) - and an
+    INTAToDoItem, in Delphi 6 a moment later: its parser runs in a thread of its own) - and an
     expert's item comes back as the expert's own object.
-  * The view (D7 Studio's To-Do List, the main form's TodoList, its local menu's actions): the
+  * The view (D6 Studio's To-Do List, the main form's TodoList, its local menu's actions): the
     experts' rows with their module, their image (DrawImage), Open / Edit / Delete enabled as the
     item says (CanShow, CanEdit, CanDelete, IsValid), the check box (SetChecked), Edit, a double
     click, Enter (Show), Delete - each followed by the list collected again; a pause in typing
     while the view shows reads the files again.
-  * The managers and notifiers are lists as Delphi 7's: a manager removed takes the later ones
+  * The managers and notifiers are lists as Delphi 6's: a manager removed takes the later ones
     one index down, an index out of range raises EListError (RemoveManager, RemoveNotifier,
     GetItem).
   * ProjectChanged is never called when another project of the group becomes the active one and
-    back (Delphi 7 calls it on no expert's manager); the items are collected again.
-  * The notifier is never sent Modified (Delphi 7's list sends it nowhere). }
+    back (Delphi 6 calls it on no expert's manager); the items are collected again.
+  * The notifier is never sent Modified (Delphi 6's list sends it nowhere). }
 
 interface
 
@@ -129,7 +130,7 @@ begin
   Step('Finish', Finish);
 end;
 
-{ an index that is stale after a failed step raises EListError (Delphi 7's lists): nothing more to do }
+{ an index that is stale after a failed step raises EListError (Delphi 6's lists): nothing more to do }
 procedure TToDoTests.Cleanup;
 begin
   if FManagerIntf <> nil then
@@ -158,7 +159,7 @@ begin
   Result := BorlandIDEServices as IOTAToDoServices;
 end;
 
-{ D7 Studio's own parts: its main form's components, else those of the view forms it owns (the
+{ D6 Studio's own parts: its main form's components, else those of the view forms it owns (the
   To-Do List's list, menu and actions are its form's, TodoListView) }
 function TToDoTests.MainComponent(const Name: string): TComponent;
 var
@@ -213,7 +214,7 @@ begin
   if C is TAction then Result := TAction(C) else Result := nil;
 end;
 
-{ the list's local menu opens: the states of its actions are set, as Delphi 7's are }
+{ the list's local menu opens: the states of its actions are set, as Delphi 6's are }
 procedure TToDoTests.MenuStates;
 var
   C: TComponent;
@@ -261,8 +262,8 @@ begin
   Result := Svc.GetItemCount > FBase;
 end;
 
-{ Delphi 7's To-Do List window was made before (View | To-Do List makes it once); D7 Studio's view
-  was not shown before the test (D7 Studio's profile of the test keeps it in a hidden tab) }
+{ Delphi 6's To-Do List window was made before (View | To-Do List makes it once); D6 Studio's view
+  was not shown before the test (D6 Studio's profile of the test keeps it in a hidden tab) }
 function TToDoTests.ToDoWindowMade: Boolean;
 var
   I: Integer;
@@ -355,7 +356,7 @@ begin
     ToDoCallCount('Notifier.Modified'), 0);
 end;
 
-{ T5: a TODO comment of an open unit, listed once the view shows (View | To-Do List) - in Delphi 7
+{ T5: a TODO comment of an open unit, listed once the view shows (View | To-Do List) - in Delphi 6
   by its parser's thread, a moment later }
 procedure TToDoTests.OwnItem;
 var
@@ -425,7 +426,7 @@ begin
   WaitFor(Logged, 'DrawImage draws the image of an expert''s row', 10);
 end;
 
-{ Delphi 7's To-Do List: Open = CanShow and IsValid, Edit = CanEdit and IsValid, Delete =
+{ Delphi 6's To-Do List: Open = CanShow and IsValid, Edit = CanEdit and IsValid, Delete =
   CanDelete }
 procedure TToDoTests.States;
 begin
@@ -454,7 +455,7 @@ begin
   if not D6StudioOnly('D6 Studio''s To-Do List view') then Exit;
   It := Row('Demo one');
   if not Check(It <> nil, 'the row "Demo one"') then Exit;
-  { the box toggled as a user toggles it from the keyboard: Space on the chosen row (D7 Studio's list
+  { the box toggled as a user toggles it from the keyboard: Space on the chosen row (D6 Studio's list
     is virtual - a row's check box shows its item, whose state the view changes) }
   View.Selected := It;
   View.ItemFocused := It;
@@ -509,7 +510,7 @@ begin
   ExpectInt('a double click: the item''s DoubleClicked', ToDoCallCount('Demo one (edited).DoubleClicked', FMark), 1);
 end;
 
-{ Enter in the list: Open - the item's Show, as in Delphi 7 }
+{ Enter in the list: Open - the item's Show, as in Delphi 6 }
 procedure TToDoTests.ShowItem;
 var
   Key: Word;
@@ -580,7 +581,7 @@ begin
   ExpectInt('the demo''s items stay', DemoItems, FDemoCount);
 end;
 
-{ T6, T7: Delphi 7's lists - a manager removed takes the later ones one index down, an index out of
+{ T6, T7: Delphi 6's lists - a manager removed takes the later ones one index down, an index out of
   range raises EListError (RemoveManager, RemoveNotifier, GetItem) }
 procedure TToDoTests.Indexes;
 var
@@ -622,7 +623,7 @@ begin
   Check(Raises(2, N), 'GetItem(GetItemCount) raises EListError');
 end;
 
-{ T8: another project of the group active - Delphi 7 tells no expert's manager ProjectChanged }
+{ T8: another project of the group active - Delphi 6 tells no expert's manager ProjectChanged }
 procedure TToDoTests.OtherProject;
 var
   S: TStringList;

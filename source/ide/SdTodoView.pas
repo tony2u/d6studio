@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdTodoView;
 
-{ D6 Studio - the To-Do List view (Delphi 7's TToDoListWindow): the items of the To-Do List
+{ D6 Studio - the To-Do List view (Delphi 6's TToDoListWindow): the items of the To-Do List
   (SdTodo's TSdTodoList, which the IDE collects) with their check boxes, the sorted column's arrow,
   the whole text of a cut cell as a hint, the local menu and the actions only that menu has. The list
   is virtual (OwnerData): its rows are the list's items shown, asked for as they are drawn (OnData;
@@ -655,7 +656,7 @@ begin
   CommandKey(Key, Shift, TodoList.IsEditing, aTodoOpen, nil, aTodoDelete);
 end;
 
-{ An item's check box clicked: Done or not, written into its comment as Delphi 7's list does - the
+{ An item's check box clicked: Done or not, written into its comment as Delphi 6's list does - the
   comment changes after the click, by the item's place (the change makes the rows anew); one that
   cannot change (a read-only file) keeps its box, which shows the item }
 procedure TTodoListView.CheckClicked(Row: Integer);

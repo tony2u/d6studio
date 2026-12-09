@@ -4,20 +4,20 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaFileSystems;
 
 { D6 Studio - an expert's file system (IOTAFileSystem, IOTAModuleServices.AddFileSystem) as the
-  file system of a page (SdPageFileSystem): the calls Delphi 7's editor buffer makes.
+  file system of a page (SdPageFileSystem): the calls Delphi 6's editor buffer makes.
 
   * Read: GetFileStream(Name, fmOpenRead or fmShareDenyNone); the bytes, the age the stream's
     modify time (IStreamModifyTime, 0 without). Read-only, the file's age and whether it is there:
     IsReadonly, FileAge, FileExists.
   * Write (Delphi's Editors.WriteEditorStream, in its order): GetTempFileName, GetBackupFileName;
-    IsReadonly of the file, then of the backup's name - asked also when no backup is kept, as Delphi
-    7 does (measured) -: a read-only file, or the backup when one is kept, raises "'x' is a read-only
+    IsReadonly of the file, then of the backup's name - asked also when no backup is kept, as Delphi$16 does (measured) -: a read-only file, or the backup when one is kept, raises "'x' is a read-only
     file"; the bytes into GetFileStream(temporary name, fmCreate), the temporary file deleted again
     when that fails; then the backup deleted and the file renamed to it (with a backup), else the
     file deleted; the temporary file renamed to the file. A rename only when its file is there; a

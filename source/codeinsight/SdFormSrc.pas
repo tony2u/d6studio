@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -126,7 +127,7 @@ procedure DprGetResScripts(const Source: string; ResFiles, RcFiles: TStrings);
   directives - $R *.res, a resource script's .res, a file of its own -, in their order, as
   written (from the project's folder; * stands for the project's name), unquoted }
 procedure DprGetResFiles(const Source: string; ResFiles: TStrings);
-{ a script into the project source, where Delphi 7 puts one: after the last script, else - a
+{ a script into the project source, where Delphi 6 puts one: after the last script, else - a
   program or library - after the uses clause, on the line before a $R that comes next ($R *.res),
   a package after its first $R (without one after the heading); one of the same .rc already there
   is True and changes nothing }

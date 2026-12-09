@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -54,7 +55,7 @@ begin
   FontH := Abs(Font.Height);
   UIPrepareForm(Self);
   Margin := pbHeart.Left;
-  { 32-bit images: the icon has alpha (Delphi 7's TImageList has no ColorDepth) }
+  { 32-bit images: the icon has alpha (Delphi 6's TImageList has no ColorDepth) }
   FHeart := TImageList.CreateSize(32, 32);
   FHeart.Handle := ImageList_Create(32, 32, ILC_COLOR32 or ILC_MASK, 0, 1);
   AddLargeIcon(FHeart.Handle, iiHeart);

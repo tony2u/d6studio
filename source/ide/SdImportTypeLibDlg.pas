@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdImportTypeLibDlg;
 
-{ D6 Studio - Project | Import Type Library and Component | Import ActiveX Control: Delphi 7's
+{ D6 Studio - Project | Import Type Library and Component | Import ActiveX Control: Delphi 6's
   Import Type Library and Import ActiveX dialogs (their controls, named as Delphi names them,
   laid out on the dialog grid), on TListDlg: its filter box and list hold the registered
   libraries or ActiveX controls (a double click is Create Unit). Under them where the chosen

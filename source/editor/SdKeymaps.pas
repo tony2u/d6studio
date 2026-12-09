@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdKeymaps;
 
 { D6 Studio - the key mappings of Editor Options | Key Mappings:
-  Delphi 7's keymapping modules - Default, IDE Classic, BRIEF Emulation, Epsilon, Visual Studio
+  Delphi 6's keymapping modules - Default, IDE Classic, BRIEF Emulation, Epsilon, Visual Studio
   Emulation, Visual Basic Emulation, New IDE Emacs - as tables of keystrokes and the editor
   commands they run. A keystroke is one key or a chord of two (Ctrl+K B: WordStar's chords take
   the second key with or without Ctrl, as Delphi does). The keys a table does not name keep their
@@ -97,7 +98,7 @@ const
     'Shift+Ctrl+K C=FoldClasses', 'Shift+Ctrl+K G=FoldSections', 'Shift+Ctrl+K N=FoldUnit',
     'Shift+Ctrl+K P=FoldNested', 'Shift+Ctrl+K R=FoldRegions', 'Shift+Ctrl+K O=FoldingOnOff');
 
-  { Delphi 7's Default keymapping: what its editor has besides the menus' shortcuts - the
+  { Delphi 6's Default keymapping: what its editor has besides the menus' shortcuts - the
     WordStar block chords, the bookmarks by chord, Ctrl+Y and Ctrl+N (its LookupKeyBinding finds
     Ctrl+N: measured). Not its Ctrl+T (delete the word at the right): that is Search | Go to Symbol's
     shortcut here; Ctrl+Del deletes the word (Scintilla's own key) }

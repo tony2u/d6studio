@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,9 +9,9 @@
 
 library OtaLegacyDll;
 
-{ D7 Studio's demo of Delphi 1-3's expert API in a DLL, built as such experts were for Delphi 2 and 3:
+{ D6 Studio's demo of Delphi 1-3's expert API in a DLL, built as such experts were for Delphi 2 and 3:
   without run-time packages, with ShareMem as its first unit. The IDE allocates from borlndmm.dll
-  as well (D7 Studio as Delphi 7), so strings go both ways - GetName, GetMenuText, the module's
+  as well (D6 Studio as Delphi 6), so strings go both ways - GetName, GetMenuText, the module's
   name and the project's name below.
 
   The IDE calls its entry point INITEXPERT0017 (ExptIntf.ExpertEntryPoint) with ToolServices; the
@@ -21,8 +21,8 @@ library OtaLegacyDll;
 
   Build it with dcc32 alone, the ToolsAPI sources on the search path (ExptIntf, ToolIntf, EditIntf
   are compiled into the DLL): dcc32 -U<Delphi>\Source\ToolsAPI OtaLegacyDll.dpr - borlndmm.dll must
-  be next to the IDE. Name it in D7 Studio's settings, [Experts] OtaLegacyDll=<its path>, or as
-  Delphi 7 does in the registry: a string value under HKEY_CURRENT_USER\Software\D6Studio\Experts. }
+  be next to the IDE. Name it in D6 Studio's settings, [Experts] OtaLegacyDll=<its path>, or as
+  Delphi 6 does in the registry: a string value under HKEY_CURRENT_USER\Software\D6Studio\Experts. }
 
 {$WARN UNIT_DEPRECATED OFF}
 {$WARN SYMBOL_DEPRECATED OFF}

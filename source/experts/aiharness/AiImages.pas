@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -12,7 +13,7 @@ unit AiImages;
 { Pictures for the models that see them: a control painted into a bitmap (the designed form), a bitmap
   (the clipboard's) or a picture file, as Base64 of a PNG - a PNG, JPEG or GIF file as it is - no larger
   than the models take (MaxSide on the long side, made smaller with halftone when larger). PNG through
-  GDI+'s flat API, which Windows has: Delphi 7 has no PNG. }
+  GDI+'s flat API, which Windows has: Delphi 6 has no PNG. }
 
 interface
 
@@ -34,6 +35,9 @@ const
 
 { C painted as it is shown (its client area, with its controls) }
 function ControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
+{ C as it is on screen: its client area cut from a picture of its top-level window as Windows shows it; False (Problem)
+  when it is not shown - a designed form's native controls in RAD Studio draw their content into no other picture }
+function ScreenControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 function BitmapImage(B: TBitmap; out Image: TAiImage; out Problem: string): Boolean;
 { a picture file: PNG, JPEG, GIF, BMP (an IDE string) }
 function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
@@ -58,9 +62,9 @@ const
   GdiPlusDll = 'gdiplus.dll';
   PngEncoder: TGUID = '{557CF406-1A04-11D3-9A73-0000F81EF32E}';
 
-function GdiplusStartup(out Token: ULONG; const Input: TGdiplusStartupInput; Output: Pointer): Integer; stdcall;
+function GdiplusStartup(out Token: KitNativeUInt; const Input: TGdiplusStartupInput; Output: Pointer): Integer; stdcall;
   external GdiPlusDll;
-procedure GdiplusShutdown(Token: ULONG); stdcall; external GdiPlusDll;
+procedure GdiplusShutdown(Token: KitNativeUInt); stdcall; external GdiPlusDll;
 function GdipCreateBitmapFromHBITMAP(Hbm: HBITMAP; Hpal: HPALETTE; out Bitmap: Pointer): Integer; stdcall;
   external GdiPlusDll;
 function GdipSaveImageToStream(Image: Pointer; Stream: IStream; ClsidEncoder: PGUID; Params: Pointer): Integer;
@@ -73,7 +77,7 @@ function GdipCreateHBITMAPFromBitmap(Bitmap: Pointer; out Hbm: HBITMAP; Backgrou
 function GdipDisposeImage(Image: Pointer): Integer; stdcall; external GdiPlusDll;
 
 var
-  GdiToken: ULONG;
+  GdiToken: KitNativeUInt;     // ULONG_PTR
   GdiStarted: Boolean;
 
 function StartGdiPlus: Boolean;
@@ -114,8 +118,8 @@ end;
   (a file's extension may say otherwise); '' for another }
 function MimeOfBytes(const Bytes: string): string;
 begin
-  if Copy(Bytes, 1, 8) = #$89'PNG'#13#10#$1A#10 then Result := 'image/png'
-  else if Copy(Bytes, 1, 3) = #$FF#$D8#$FF then Result := 'image/jpeg'
+  if Copy(Bytes, 1, 8) = #$0089'PNG'#13#10#$1A#10 then Result := 'image/png'
+  else if Copy(Bytes, 1, 3) = #$00FF#$00D8#$00FF then Result := 'image/jpeg'
   else if (Copy(Bytes, 1, 6) = 'GIF87a') or (Copy(Bytes, 1, 6) = 'GIF89a') then Result := 'image/gif'
   else Result := '';
 end;
@@ -154,7 +158,7 @@ var
   Bmp: Pointer;
   S: IStream;
   H: HGLOBAL;
-  Size: Largeint;
+  Size: {$IFDEF UNICODE}UInt64{$ELSE}Largeint{$ENDIF};
   P: Pointer;
 begin
   Result := '';
@@ -168,7 +172,7 @@ begin
     OleCheck(GetHGlobalFromStream(S, H));
     P := GlobalLock(H);
     try
-      SetString(Result, PChar(P), Integer(Size));
+      Result := KitWidenBuf(P, Integer(Size));
     finally
       GlobalUnlock(H);
     end;
@@ -222,9 +226,53 @@ begin
   end;
 end;
 
-function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
+function PrintWindow_(Wnd: HWND; DC: HDC; Flags: UINT): BOOL; stdcall; external user32 name 'PrintWindow';
+
+function ScreenControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 var
-  Img: Pointer;
+  Top: HWND;
+  R: TRect;
+  P: TPoint;
+  Whole, B: TBitmap;
+  DC: HDC;
+  Copied: Boolean;
+begin
+  Result := False;
+  Problem := 'It is not shown.';
+  if not C.HandleAllocated or not IsWindowVisible(C.Handle) then Exit;
+  Whole := TBitmap.Create;
+  B := TBitmap.Create;
+  try
+    B.PixelFormat := pf32bit;
+    B.Width := C.ClientWidth;
+    B.Height := C.ClientHeight;
+    { its pixels as Windows has them (every window is composited: its device context reads them, under other windows
+      too) }
+    DC := GetDC(C.Handle);
+    Copied := (DC <> 0) and BitBlt(B.Canvas.Handle, 0, 0, B.Width, B.Height, DC, 0, 0, SRCCOPY);
+    if DC <> 0 then ReleaseDC(C.Handle, DC);
+    if not Copied then
+    begin
+      { else its top-level window's picture (PW_RENDERFULLCONTENT), its area cut from it }
+      Top := GetAncestor(C.Handle, GA_ROOT);
+      if (Top = 0) or not GetWindowRect(Top, R) then Exit;
+      P := C.ClientToScreen(Point(0, 0));
+      Whole.PixelFormat := pf32bit;
+      Whole.Width := R.Right - R.Left;
+      Whole.Height := R.Bottom - R.Top;
+      if not PrintWindow_(Top, Whole.Canvas.Handle, 2) then Exit;
+      BitBlt(B.Canvas.Handle, 0, 0, B.Width, B.Height, Whole.Canvas.Handle, P.X - R.Left, P.Y - R.Top, SRCCOPY);
+    end;
+    B.PixelFormat := pf24bit;
+    Result := BitmapImage(B, Image, Problem);
+  finally
+    B.Free;
+    Whole.Free;
+  end;
+end;
+
+function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
+var  Img: Pointer;
   W, H: UINT;
   Hbm: HBITMAP;
   B: TBitmap;

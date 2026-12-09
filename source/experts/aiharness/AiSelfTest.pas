@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -25,6 +26,8 @@ unit AiSelfTest;
 
 interface
 
+{$I ..\kit\KitCompiler.inc}
+
 procedure StartSelfTest;
 procedure StopSelfTest;
 
@@ -33,7 +36,7 @@ implementation
 uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, StdCtrls, ToolsAPI, AiJson, AiText, AiCore, AiAgent, AiClaude,
   AiOpenAI, AiIde, AiHost, AiPrompt, AiApproveDlg, AiSettingsDlg, AiChatWin, AiChats, AiRegex, AiChangesDlg, Menus,
-  Contnrs, AiCommands, AiProcess, AiStudioTools, AiImages, AiUI;
+  Contnrs, ComCtrls, CommCtrl, AiCommands, AiProcess, AiStudioTools, AiImages, AiUI, AiBlocks, AiAgents, AiCompletion, AiCodeTools;
 
 type
   TSelfTest = class(TKitSelfTest)
@@ -54,12 +57,20 @@ type
     procedure TestSession;
     procedure TestCore;
     procedure TestChanges;
+    procedure TestApproveButtons;
     procedure TestCap;
     procedure TestEntryPoints;
     procedure TestFormChanges;
     procedure TestGitTools;
     procedure TestStudioTools;
     procedure TestTranscriptLinks;
+    procedure TestTranscriptBlocks;
+    procedure TestTranscriptTurn;
+    procedure TestInlineApproval;
+    procedure TestComposer;
+    procedure TestAgents;
+    procedure TestLiveAgents;
+    procedure TestAsk;
     { a tool called as Tool does, the call that undoes it in UndoTool / UndoInput ('' none) }
     function UndoableTool(const Name, InputJson: string; out UndoTool, UndoInput: string): Boolean;
     { the undoing call made, as Changes makes it }
@@ -67,6 +78,7 @@ type
   protected
     procedure Run; override;
     procedure PrepareForPictures; override;
+    procedure ShowViews; override;
     procedure ShowDialogs; override;
   public
     destructor Destroy; override;
@@ -84,12 +96,16 @@ type
     procedure AddUndo(const ToolName: string; Input: TJson); override;
   end;
 
-  { the script: 0 reads Unit1.pas, 1 edits it, 2 calls self_test_big; then the answer ends }
+  { the script: 0 reads Unit1.pas, 1 edits it, 2 calls self_test_big, 3 adds Button1Click to it (the front page's
+    picture of a change asked about), 4 runs two sub-agents (run_agents), 5 one sub-agent, 6 asks the user (ask_user);
+    then the answer ends }
   TScriptBackend = class(TAiBackend)
   public
     Calls: Integer;
     Mode: Integer;
+    ChildMode: Integer;       // the script of the sub-agents it makes (NewOfKind)
     class function Id: string; override;
+    function NewOfKind: TAiBackend; override;
     class function DisplayName: string; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiMessage; override;
@@ -148,6 +164,12 @@ begin
   Result := 'SelfTest';
 end;
 
+function TScriptBackend.NewOfKind: TAiBackend;
+begin
+  Result := TScriptBackend.Create(nil);
+  TScriptBackend(Result).Mode := ChildMode;
+end;
+
 class function TScriptBackend.DisplayName: string;
 begin
   Result := 'Self-test script';
@@ -169,6 +191,41 @@ begin
     B.Name := 'edit_file';
     B.InputText := '{"path":"Unit1.pas","old_text":"// AI harness self-test","new_text":' +
       '"// AI harness self-test (by the assistant)"}';
+    B.Input := TJson.Parse(B.InputText);
+    Result.Add(B);
+    Result.StopReason := asToolUse;
+  end
+  else if (Calls = 1) and (Mode = 3) then
+  begin
+    B := TAiBlock.Create(abToolCall);
+    B.Id := 'call_show';
+    B.Name := 'edit_file';
+    B.InputText := '{"path":"Unit1.pas","old_text":"{$R *.dfm}","new_text":"{$R *.dfm}\n\nprocedure TForm1.Button1Click(' +
+      'Sender: TObject);\nbegin\n  Inc(FCount);\n  Caption := Format(''Clicked %d times'', [FCount]);\nend;"}';
+    B.Input := TJson.Parse(B.InputText);
+    Result.Add(B);
+    Result.StopReason := asToolUse;
+  end
+  else if (Calls = 1) and (Mode in [4, 5]) then
+  begin
+    B := TAiBlock.Create(abToolCall);
+    B.Id := 'call_agents';
+    B.Name := 'run_agents';
+    if Mode = 4 then
+      B.InputText := '{"agents":[{"description":"Read the unit","prompt":"Read Unit1.pas."},' +
+        '{"description":"Read it too","prompt":"Read Unit1.pas as well."}]}'
+    else
+      B.InputText := '{"agents":[{"description":"Mark the unit","prompt":"Mark Unit1.pas as the assistant''s."}]}';
+    B.Input := TJson.Parse(B.InputText);
+    Result.Add(B);
+    Result.StopReason := asToolUse;
+  end
+  else if (Calls = 1) and (Mode = 6) then
+  begin
+    B := TAiBlock.Create(abToolCall);
+    B.Id := 'call_ask';
+    B.Name := AskToolName;
+    B.InputText := '{"question":"Which name should the counter have?","answers":["FCount","FClicks","FTimes"]}';
     B.Input := TJson.Parse(B.InputText);
     Result.Add(B);
     Result.StopReason := asToolUse;
@@ -214,6 +271,16 @@ procedure TScriptBackend.ResetCancel;
 begin
 end;
 
+{ a session of the scripted backend in its Mode (the session owns it), with the harness's tools }
+function ScriptSession(Mode: Integer): TAiSession;
+var
+  B: TScriptBackend;
+begin
+  B := TScriptBackend.Create(nil);
+  B.Mode := Mode;
+  Result := TAiSession.Create(B, NewTools, SystemPrompt(IdeName));
+end;
+
 function TYesApprover.Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
   out Reason: string): TAiApproval;
 begin
@@ -254,7 +321,7 @@ var
 begin
   Line := StringOfChar('x', 99) + #10;
   SetLength(S, Length(Line) * 50000);
-  for I := 0 to 49999 do Move(Line[1], S[I * Length(Line) + 1], Length(Line));
+  for I := 0 to 49999 do Move(Line[1], S[I * Length(Line) + 1], Length(Line) * SizeOf(Char));
   Res.Ok(S, 'big');
 end;
 
@@ -339,9 +406,229 @@ begin
   end;
 end;
 
+{ A chat that shows every kind of block of the transcript, written to F: the user's message, the reasoning, a row of
+  calls that read, a change with its lines, the answer's Markdown with a code block }
+procedure WriteSampleChat(const F: string);
+var
+  C: TAiConversation;
+  B: TAiBlock;
+  P: TAiCheckpoints;
+  H: TAiChatHeader;
+
+  procedure Call(const Id, Name, Input: string);
+  begin
+    B := TAiBlock.Create(abToolCall);
+    B.Id := Id;
+    B.Name := Name;
+    B.InputText := Input;
+    B.Input := TJson.Parse(Input);
+    C.Last.Add(B);
+  end;
+
+begin
+  C := TAiConversation.Create;
+  P := TAiCheckpoints.Create;
+  try
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddText('Give the form a caption, and tell me what you changed.');
+    C.Add(TAiMessage.Create(arAssistant));
+    B := TAiBlock.Create(abReasoning);
+    B.Text := 'The form is made in Unit1. I read it first and look for a caption that is set already.';
+    C.Last.Add(B);
+    Call('p0', 'update_todos', '{"todos":[{"content":"Read Unit1","status":"completed"},{"content":"Set the caption ' +
+      'in FormCreate","status":"in_progress"},{"content":"Compile the project","status":"pending"}]}');
+    Call('p1', 'read_file', '{"path":"Unit1.pas"}');
+    Call('p2', 'search_code', '{"query":"Caption"}');
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddToolResult('p0', 'The task list has 3 tasks, 1 done.', False).Summary := '1 of 3 done';
+    C.Last.AddToolResult('p1', 'unit Unit1;', False).Summary := 'lines 1-30 of 30';
+    C.Last.AddToolResult('p2', 'Unit1.dfm(5):   Caption = ''Form1''', False).Summary := '1 match';
+    C.Add(TAiMessage.Create(arAssistant));
+    Call('p3', 'edit_file', '{"path":"Unit1.pas","old_text":"begin\nend;","new_text":"begin\n  Caption := ''Hello'';\nend;"}');
+    C.Add(TAiMessage.Create(arUser));
+    B := C.Last.AddToolResult('p3', 'Edited.', False);
+    B.Summary := 'edited lines 27-29';
+    B.Diff := 'Unit1.pas'#9'Edit Unit1.pas, lines 27-29'#10' procedure TForm1.FormCreate(Sender: TObject);'#10' begin'#10 +
+      '-  { nothing yet }'#10'+  Caption := ''Hello'';'#10' end;'#10;
+    C.Add(TAiMessage.Create(arAssistant));
+    C.Last.AddText('## Done'#10'The form now sets its **caption** when it is made:'#10 +
+      '- `FormCreate` in Unit1.pas(28) sets it'#10'- nothing else changed'#10'```pascal'#10'Caption := ''Hello'';'#10 +
+      '```'#10'Compile the project to see it.');
+    H.Title := 'Sample';
+    H.Project := '';
+    H.Provider := '';
+    H.Model := '';
+    H.Created := Now;
+    H.AskMode := False;
+    WriteChat(F, H, C, P, Now);
+  finally
+    P.Free;
+    C.Free;
+  end;
+end;
+
+{ The chat of the front page's pictures, written to F: a click counter asked for, the reasoning, the task list, the
+  calls that read; with Done the change made and the answer with its code block too (without: the chat before the
+  change is asked about) }
+procedure WriteShowcaseChat(const F: string; Done: Boolean);
+const
+  Handler = 'procedure TForm1.Button1Click(Sender: TObject);'#10'begin'#10'  Inc(FCount);'#10 +
+    '  Caption := Format(''Clicked %d times'', [FCount]);'#10'end;';
+var
+  C: TAiConversation;
+  B: TAiBlock;
+  P: TAiCheckpoints;
+  H: TAiChatHeader;
+
+  procedure Call(const Id, Name, Input: string);
+  begin
+    B := TAiBlock.Create(abToolCall);
+    B.Id := Id;
+    B.Name := Name;
+    B.InputText := Input;
+    B.Input := TJson.Parse(Input);
+    C.Last.Add(B);
+  end;
+
+begin
+  C := TAiConversation.Create;
+  P := TAiCheckpoints.Create;
+  try
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddText('Make Button1 count its clicks and show the count in the form''s caption.');
+    C.Add(TAiMessage.Create(arAssistant));
+    B := TAiBlock.Create(abReasoning);
+    B.Text := 'Unit1 has TForm1 with Button1 and no click handler yet. A counter field and a handler that writes ' +
+      'the caption do it; then a compile shows that it builds.';
+    C.Last.Add(B);
+    if Done then
+      Call('s0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},{"content":' +
+        '"Add the click handler","status":"completed"},{"content":"Compile the project","status":"in_progress"}]}')
+    else
+      Call('s0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},{"content":' +
+        '"Add the click handler","status":"in_progress"},{"content":"Compile the project","status":"pending"}]}');
+    Call('s1', 'read_file', '{"path":"Unit1.pas"}');
+    Call('s2', 'read_file', '{"path":"Unit1.dfm"}');
+    Call('s3', 'search_code', '{"query":"Button1"}');
+    C.Add(TAiMessage.Create(arUser));
+    C.Last.AddToolResult('s0', 'The task list has 3 tasks.', False).Summary := '1 of 3 done';
+    C.Last.AddToolResult('s1', 'unit Unit1;', False).Summary := 'lines 1-24 of 24';
+    C.Last.AddToolResult('s2', 'object Form1: TForm1', False).Summary := 'lines 1-18 of 18';
+    C.Last.AddToolResult('s3', 'Unit1.pas(8):     Button1: TButton;', False).Summary := '2 matches';
+    if Done then
+    begin
+      C.Add(TAiMessage.Create(arAssistant));
+      Call('s4', 'edit_file', '{"path":"Unit1.pas","old_text":"{$R *.dfm}","new_text":"x"}');
+      C.Add(TAiMessage.Create(arUser));
+      B := C.Last.AddToolResult('s4', 'Edited.', False);
+      B.Summary := 'edited lines 20-26';
+      B.Diff := 'Unit1.pas'#9'Edit Unit1.pas, lines 20-26'#10' implementation'#10' '#10' {$R *.dfm}'#10'+'#10 +
+        '+procedure TForm1.Button1Click(Sender: TObject);'#10'+begin'#10'+  Inc(FCount);'#10 +
+        '+  Caption := Format(''Clicked %d times'', [FCount]);'#10'+end;'#10' '#10' end.'#10;
+      C.Add(TAiMessage.Create(arAssistant));
+      C.Last.AddText('## Done'#10'Button1 now counts its clicks:'#10'- `FCount` keeps the count'#10 +
+        '- `Button1Click` in Unit1.pas(22) writes it into the caption'#10'```pascal'#10 + Handler + #10'```'#10 +
+        'Compile and click the button to see it.');
+    end;
+    H.Title := 'Click counter';
+    H.Project := '';
+    H.Provider := '';
+    H.Model := '';
+    H.Created := Now;
+    H.AskMode := False;
+    WriteChat(F, H, C, P, Now);
+  finally
+    P.Free;
+    C.Free;
+  end;
+end;
+
+{ what a test of the transcript reports of Row: its glyph, whether it is open, its body's paragraphs, its line; else
+  the blocks' kinds }
+function RowDetail(V: TKitBlockView; Row: TKitBlock): string;
+var
+  I: Integer;
+begin
+  if Row <> nil then
+  begin
+    Result := Format('glyph %d open %d paras %d: ', [Ord(Row.Glyph), Ord(Row.Expanded), Row.Body.ParaCount]) +
+      WideToUtf8(Row.Header.Text);
+    Exit;
+  end;
+  Result := 'blocks:';
+  for I := 0 to V.BlockCount - 1 do Result := Result + ' ' + V.Blocks[I].Data;
+end;
+
+{ the block that Data names among B and its children, B first, then each child's (nil: none) }
+function FindIn(B: TKitBlock; const Data: string): TKitBlock;
+var
+  I: Integer;
+begin
+  Result := B;
+  if B.Data = Data then Exit;
+  for I := 0 to B.ChildCount - 1 do
+  begin
+    Result := FindIn(B.Children[I], Data);
+    if Result <> nil then Exit;
+  end;
+  Result := nil;
+end;
+
+{ the transcript's block that Data names (the first, a block before its children; nil: none) }
+function FindBlock(V: TKitBlockView; const Data: string): TKitBlock;
+var
+  I: Integer;
+begin
+  for I := 0 to V.BlockCount - 1 do
+  begin
+    Result := FindIn(V.Blocks[I], Data);
+    if Result <> nil then Exit;
+  end;
+  Result := nil;
+end;
+
 function Contains(const S, Sub: string): Boolean;
 begin
   Result := Pos(Sub, S) > 0;
+end;
+
+{ a click of the left button at Pt of Control, as the mouse makes it }
+procedure ClickAt(Control: TWinControl; Pt: TPoint);
+begin
+  Control.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(Pt.X, Pt.Y));
+  Control.Perform(WM_LBUTTONUP, 0, MakeLParam(Pt.X, Pt.Y));
+end;
+
+{ button Index of B clicked (ClickAt) at its middle, the view at its end first; Pt: where (-1, -1: B not shown) }
+function ClickBlockButton(V: TKitBlockView; B: TKitBlock; Index: Integer; out Pt: TPoint): Boolean;
+var
+  R, BR: TRect;
+begin
+  Pt := Point(-1, -1);
+  V.ScrollToEnd;
+  Result := V.BlockRect(B, R);
+  if not Result then Exit;
+  BR := B.ButtonRect(Index);
+  Pt := Point(R.Left + (BR.Left + BR.Right) div 2, R.Top + (BR.Top + BR.Bottom) div 2);
+  ClickAt(V, Pt);
+end;
+
+{ E's text as it was (Before), when a test changed it }
+procedure RestoreText(E: IOTASourceEditor; const Before: string);
+var
+  After: string;
+begin
+  if E = nil then Exit;
+  After := EditorText(E);
+  if After <> Before then ReplaceText(E, 0, Length(After), Before);
+end;
+
+{ the assistant's window shown, a new chat in it }
+function NewChat: TAiChatWindow;
+begin
+  ShowChatWindow;
+  AiChatWindow.aNewChat.Execute;
+  Result := AiChatWindow;
 end;
 
 procedure TSelfTest.Run;
@@ -353,13 +640,15 @@ begin
   CheckD(FileExists(Dpr), 'scratch project', Dpr);
   if not FileExists(Dpr) then Exit;
   (BorlandIDEServices as IOTAActionServices).OpenProject(Dpr, True);
-  CheckD((ActiveProject <> nil) and SameText(ActiveProject.FileName, Dpr), 'project open', Dpr);
+  CheckD((ActiveProject <> nil) and SameText(KitProjectFile(ActiveProject), Dpr), 'project open', Dpr);
   if ActiveProject = nil then Exit;
   FTools := NewTools;
-  { Delphi 7's IDE says so of a project saved with $R *.res before its .res is there, and writes it;
+  { Delphi 6's IDE says so of a project saved with $R *.res before its .res is there, and writes it;
     and its Project Manager's Remove asks once more }
   Expect('Cannot find resource file: ', mrOk);
   Expect('Confirm: Remove ', mrYes);
+  { RAD Studio asks whether to give a project of Delphi 6's (no framework) the VCL when one of its units uses it }
+  Expect('references the "Visual Component Library" framework', mrYes);
   Dpr := LowerCase(ExtractFilePath(ExcludeTrailingPathDelimiter(DelphiBinFolder)) + 'Lib');
   CheckD(Pos(Dpr, LowerCase(IdeLibraryPath)) > 0, 'the IDE''s library path holds Delphi''s Lib',
     Dpr + ' not in ' + IdeLibraryPath);
@@ -369,13 +658,25 @@ begin
   TestProjectTools;
   TestSession;
   TestCore;
+  TestApproveButtons;
   TestChanges;
+  TestTranscriptTurn;
+  TestInlineApproval;
+  TestAgents;
+  TestAsk;
+  if GetEnvironmentVariable('AIHARNESS_SELFTEST_LIVE') <> '' then TestLiveAgents;
+  TestComposer;
   TestCap;
   TestEntryPoints;
   TestFormChanges;
   TestGitTools;
   TestStudioTools;
   TestTranscriptLinks;
+  TestTranscriptBlocks;
+  { RAD Studio: the assistant's window opened where it had no place for it, then its theme switched and back }
+  ShowChatWindow;
+  CheckNewViewPlaces([AiChatWindow]);
+  CheckThemeSwitch([AiChatWindow]);
 end;
 
 { The transcript's links to files, in a chat opened in the assistant's window (written beside the scratch project,
@@ -389,7 +690,7 @@ var
   P: TAiCheckpoints;
   H: TAiChatHeader;
   F, Unit1, Lines, Detail: string;
-  V: TKitRichView;
+  V: TKitBlockView;
   I: Integer;
   Pt: TPoint;
   View: IOTAEditView;
@@ -439,8 +740,8 @@ begin
   try
     for I := 0 to V.LinkCount - 1 do
     begin
-      KitSplitFields(V.Links[I].Target, #9, Parts);
-      Detail := Detail + V.Links[I].Target + ' | ';
+      KitSplitFields(V.LinkTarget(I), #9, Parts);
+      Detail := Detail + V.LinkTarget(I) + ' | ';
       if (Parts.Count <> 3) or not SameText(Parts[0], Unit1) then Ok := False
       else Lines := Lines + Parts[1] + ' ';
     end;
@@ -449,22 +750,143 @@ begin
   end;
   CheckD(Ok and (Lines = '2 1 3 3 '), 'transcript: the links to files', Detail);
   if V.LinkCount = 0 then Exit;
-  { a click in the middle of the answer's link, its first character's line }
+  { a click on the answer's link, as the mouse makes it }
   I := V.LinkCount - 1;
   Pt := Point(0, 0);
-  V.Perform(EM_POSFROMCHAR, Integer(@Pt), V.Links[I].Start + 1);
-  V.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(Pt.X + 2, Pt.Y + 3));
-  V.Perform(WM_LBUTTONUP, 0, MakeLParam(Pt.X + 2, Pt.Y + 3));
+  CheckD(V.LinkPoint(I, Pt), 'transcript: the answer''s link is shown', Detail);
+  ClickAt(V, Pt);
   View := TopView;
   CheckD((View <> nil) and SameText(View.Buffer.FileName, Unit1) and (View.CursorPos.Line = 3),
     'transcript: a link clicked shows its file at its line',
     Format('(%d,%d) ', [Pt.X, Pt.Y]) + Detail);
 end;
 
+{ The transcript's blocks: a new chat's suggestions; a chat opened - the user's card, a row of the calls that read and
+  its summary, a change open on its lines, the code block -; Insert at Cursor clicked as the mouse clicks it, the code
+  then in the editor at its cursor (the unit's text put back afterwards) }
+procedure TSelfTest.TestTranscriptBlocks;
+const
+  Code = 'Caption := ''Hello'';';
+  { the input box's height in AiChatWin.dfm }
+  InputDesignHeight = 82;
+var
+  F, Unit1, Before, After, Detail: string;
+  V: TKitBlockView;
+  B, Tools, Change, CodeBlock: TKitBlock;
+  Pt: TPoint;
+  E: IOTASourceEditor;
+  Box: TKitNewTextBox;
+  Need, W, H: Integer;
+  R: TRect;
+begin
+  V := NewChat.Transcript;
+  B := FindBlock(V, 'welcome');
+  CheckD((V.BlockCount = 1) and (B <> nil) and (B.ButtonCount = 7), 'transcript: a new chat shows its suggestions',
+    IntToStr(V.BlockCount));
+  { the window's height the welcome needs at its first size: the window's own less the transcript's - the input box at
+    its designed height, which a saved splitter may have changed -, plus the welcome laid out as wide as the transcript
+    is then }
+  Need := 0;
+  if KitDesignSize(AiChatWindow, W, H) then
+    Need := AiChatWindow.Height - V.ClientHeight + (InputDesignHeight - AiChatWindow.InputPanel.Height) +
+      V.ContentHeightAt(V.ClientWidth + W - AiChatWindow.Width);
+  CheckD((Need > 0) and (Need <= H), 'transcript: a new chat''s welcome whole in the window''s first size',
+    Format('needs %d of %d (window %d x %d, first %d x %d, transcript %d x %d)', [Need, H, AiChatWindow.Width,
+    AiChatWindow.Height, W, H, V.ClientWidth, V.ClientHeight]));
+  Say(Format('NOTE welcome: needs %d of %d (window %d x %d, first %d x %d, transcript %d x %d)', [Need, H,
+    AiChatWindow.Width, AiChatWindow.Height, W, H, V.ClientWidth, V.ClientHeight]));
+  CheckD((V.LinkCount = 1) and (V.LinkTarget(0) = 'https://github.com/tony2u/d6studio'),
+    'transcript: a new chat links the repository', IntToStr(V.LinkCount));
+  F := FDir + 'blocks-chat.json';
+  WriteSampleChat(F);
+  AiChatWindow.OpenChat(F);
+  B := FindBlock(V, 'user');
+  Tools := FindBlock(V, 'tools');
+  Change := FindBlock(V, 'edit_file');
+  CodeBlock := FindBlock(V, 'code');
+  Detail := '';
+  if Tools <> nil then Detail := WideToUtf8(Tools.Header.Text);
+  CheckD((FindBlock(V, 'welcome') = nil) and (B <> nil) and (B.Tag = 0) and (FindBlock(V, 'thinking') <> nil),
+    'transcript: a chat opened - the user''s card, the reasoning, no suggestions', IntToStr(V.BlockCount));
+  CheckD((Tools <> nil) and (Tools.ChildCount = 3) and (Detail = 'Read 1 file, searched once, ran 1 tool') and
+    (Tools.Glyph = kyOk) and not Tools.Expanded, 'transcript: the calls that read in one row, closed', Detail);
+  CheckD((Change <> nil) and Change.Expanded and (Change.Body.ParaCount = 5) and (Change.Glyph = kyOk) and
+    (Pos('+1', WideToUtf8(Change.Header.Text)) > 0), 'transcript: a change open on its lines and their counts', '');
+  CheckD((CodeBlock <> nil) and (WideToUtf8(CodeBlock.Body.Text) = Code) and (CodeBlock.ButtonCount = 2),
+    'transcript: the code block and its buttons', '');
+  B := nil;
+  if AiChatWindow.Todos.BlockCount = 1 then B := AiChatWindow.Todos.Blocks[0];
+  CheckD(AiChatWindow.Todos.Visible and AiChatWindow.Todos.TopLine and (B <> nil) and (B.ChildCount = 1) and
+    (B.Children[0].ChildCount = 3) and (B.Children[0].Children[1].Glyph = kyRunning) and not B.Children[0].Expanded and
+    (Pos('1 of 3 done', WideToUtf8(B.Children[0].Header.Text)) > 0),
+    'transcript: the task list above the input box, under a line, closed', '');
+  { opened and closed again: it grows and shrinks upwards, above the input box }
+  if B <> nil then
+  begin
+    B.Children[0].Expanded := True;
+    B.Children[0].Changed;
+    { open: the card as far from the line above it (the view's first pixel) as from the splitter under it }
+    CheckD(AiChatWindow.Todos.BlockRect(B, R) and (R.Top - 1 = AiChatWindow.Todos.ClientHeight - R.Bottom) and
+      (AiChatWindow.Todos.Top + AiChatWindow.Todos.Height = AiChatWindow.Splitter.Top),
+      'transcript: the task list''s card evenly in its room',
+      Format('card %d..%d in %d high (%d..%d), the splitter at %d', [R.Top, R.Bottom, AiChatWindow.Todos.ClientHeight,
+      AiChatWindow.Todos.Top, AiChatWindow.Todos.Top + AiChatWindow.Todos.Height, AiChatWindow.Splitter.Top]));
+    Pt.X := AiChatWindow.Todos.Top + AiChatWindow.Todos.Height;
+    Pt.Y := AiChatWindow.Todos.Height;
+    B.Children[0].Expanded := False;
+    B.Children[0].Changed;
+    CheckD((Pt.X <= AiChatWindow.Splitter.Top) and (AiChatWindow.Todos.Top + AiChatWindow.Todos.Height <=
+      AiChatWindow.Splitter.Top) and (Pt.Y > AiChatWindow.Todos.Height),
+      'transcript: the task list opened and closed, above the input box',
+      Format('opened: bottom %d, %d high; closed: bottom %d; the splitter at %d', [Pt.X, Pt.Y,
+      AiChatWindow.Todos.Top + AiChatWindow.Todos.Height, AiChatWindow.Splitter.Top]));
+  end;
+  { text that comes while the reader is at the top: the New lines box over the transcript's foot, in the middle }
+  V.Perform(WM_VSCROLL, SB_TOP, 0);
+  B := V.Add(ksPlain);
+  B.Body.Add('more', kfText, ktText);
+  Box := V.NewTextBox;
+  Pt := Point(-1, -1);
+  if Box <> nil then Pt := V.ScreenToClient(Box.ClientToScreen(Point(0, 0)));
+  CheckD((Box <> nil) and Box.Visible and (Pt.Y > V.ClientHeight div 2) and (Pt.Y + Box.Height <= V.ClientHeight) and
+    (Abs(Pt.X + Box.Width div 2 - V.ClientWidth div 2) <= 2), 'transcript: the New lines box over its foot, centred',
+    Format('(%d,%d) in %d x %d', [Pt.X, Pt.Y, V.ClientWidth, V.ClientHeight]));
+  V.Remove(B);
+  V.ScrollToEnd;
+  AiChatWindow.aNewChat.Execute;
+  CheckD(not AiChatWindow.Todos.Visible, 'transcript: a new chat has no task list', '');
+  AiChatWindow.OpenChat(F);
+  DeleteFile(F);
+  CodeBlock := FindBlock(V, 'code');
+  if CodeBlock = nil then Exit;
+  Unit1 := FDir + 'Unit1.pas';
+  ShowFileAt(Unit1, 1, 1);
+  E := FindSourceEditor(Unit1);
+  if E = nil then Exit;
+  Before := EditorText(E);
+  ClickBlockButton(V, CodeBlock, 1, Pt);
+  After := EditorText(E);
+  CheckD(Copy(After, 1, Length(Code)) = Code, 'transcript: Insert at Cursor puts the code into the editor',
+    Format('(%d,%d) ', [Pt.X, Pt.Y]) + Copy(After, 1, 60));
+  RestoreText(E, Before);
+end;
+
 { the assistant's window, whose picture the test takes with the dialogs' }
 procedure TSelfTest.PrepareForPictures;
+var
+  F: string;
+  V: TKitBlockView;
+  Tools: TKitBlock;
 begin
+  F := FDir + 'pictures-chat.json';
+  WriteSampleChat(F);
   ShowChatWindow;
+  AiChatWindow.OpenChat(F);
+  DeleteFile(F);
+  V := AiChatWindow.Transcript;
+  Tools := FindBlock(V, 'tools');
+  if Tools <> nil then Tools.Expanded := True;
+  V.ScrollToEnd;
 end;
 
 { the change approval, with a change of the scratch project's unit, and Settings }
@@ -544,6 +966,10 @@ begin
   Check(Tool('search_code', '{"text":"TForm1","file_mask":"Proj*.dpr"}') and Has('Project1.dpr(') and
     not Has('Unit1.pas('), 'search_code with wildcards');
   Check(Tool('open_file', '{"path":"Unit1.pas","line":9}') and (FindSourceEditor(Unit1) <> nil), 'open_file');
+  Check(Tool('update_todos', '{"todos":[{"content":"Read it","status":"completed"},{"content":"Change it",' +
+    '"status":"in_progress"}]}') and Has('2 tasks, 1 done') and Has('In progress: Change it'), 'update_todos');
+  Check(not Tool('update_todos', '{"todos":[{"content":"Read it","status":"later"}]}'),
+    'update_todos: a state it does not know');
   { editing: in the buffer, not on disk }
   Check(Tool('edit_file', '{"path":"Unit1.pas","old_text":"    { Private declarations }","new_text":' +
     '"    { Private declarations }\n    FCount: Integer;"}') and Has('1 occurrence'), 'edit_file');
@@ -567,7 +993,11 @@ begin
     'edit_file error in');
   Buf := EditorText(E);
   Line := LineOfPos(Buf, Pos('FCount: Intger;', Buf));
+  { RAD Studio's compiler gives its message's code first }
   Expected := Format('Unit1.pas(%d): Error: Undeclared identifier: ''Intger''', [Line]);
+  {$IFDEF UNICODE}
+  Expected := Format('Unit1.pas(%d): Error: E2003 Undeclared identifier: ''Intger''', [Line]);
+  {$ENDIF}
   Check(Tool('compile_project', '{}') and Has('failed') and Has(Expected),
     Format('compile_project reports the error at line %d of Unit1.pas', [Line]));
   Check(Tool('edit_file', '{"path":"Unit1.pas","old_text":"FCount: Intger;","new_text":"FCount: Integer;"}'),
@@ -673,16 +1103,43 @@ end;
 { ---------------------------------------------------------------- dialogs the IDE asks }
 
 type
-  { presses a button of the IDE's next message dialog (its caption, e.g. '&Yes') while a tool waits for it }
-  TDialogAnswer = class
+  { what a timer of its own does every Interval ms - from a loop the test waits in: a message dialog's, a menu's, the
+    transcript's question; Enabled False: not before its Timer is switched on }
+  TTimedAction = class
   private
     FTimer: TTimer;
+  protected
+    procedure Tick(Sender: TObject); virtual; abstract;
+  public
+    constructor Create(Interval: Integer; Enabled: Boolean = True);
+    destructor Destroy; override;
+    property Timer: TTimer read FTimer;
+  end;
+
+  { presses a button of the IDE's next message dialog (its caption, e.g. '&Yes') while a tool waits for it }
+  TDialogAnswer = class(TTimedAction)
+  private
     FButton: string;
-    procedure Tick(Sender: TObject);
+  protected
+    procedure Tick(Sender: TObject); override;
   public
     constructor Create(const AButton: string);
-    destructor Destroy; override;
   end;
+
+constructor TTimedAction.Create(Interval: Integer; Enabled: Boolean);
+begin
+  inherited Create;
+  FTimer := TTimer.Create(nil);
+  FTimer.Enabled := Enabled;
+  FTimer.Interval := Interval;
+  FTimer.OnTimer := Tick;
+end;
+
+destructor TTimedAction.Destroy;
+begin
+  FTimer.Free;
+  inherited;
+end;
 
 var
   AnswerButton: string;
@@ -693,7 +1150,7 @@ var
   Buf: array[0..63] of Char;
 begin
   Result := True;
-  if (GetWindowText(Wnd, Buf, SizeOf(Buf)) > 0) and SameText(StrPas(Buf), AnswerButton) and IsWindowVisible(Wnd) then
+  if (GetWindowText(Wnd, Buf, Length(Buf)) > 0) and SameText(StrPas(Buf), AnswerButton) and IsWindowVisible(Wnd) then
   begin
     AnswerFound := Wnd;
     Result := False;
@@ -709,17 +1166,8 @@ end;
 
 constructor TDialogAnswer.Create(const AButton: string);
 begin
-  inherited Create;
   FButton := AButton;
-  FTimer := TTimer.Create(nil);
-  FTimer.Interval := 200;
-  FTimer.OnTimer := Tick;
-end;
-
-destructor TDialogAnswer.Destroy;
-begin
-  FTimer.Free;
-  inherited;
+  inherited Create(200);
 end;
 
 procedure TDialogAnswer.Tick(Sender: TObject);
@@ -795,7 +1243,8 @@ begin
   Check(Tool('run_program', '{"debug":true,"timeout_seconds":60}') and Has(Format('Project1.dpr(%d)', [Line])) and
     Has('Call stack'), 'run_program under the debugger stops at the breakpoint');
   Check(Tool('debug_state', '{}') and Has('is stopped') and Has('runs next'), 'debug_state');
-  Check(Tool('debug_evaluate', '{"expression":"Form1 = nil"}') and Has('= True'), 'debug_evaluate');
+  { RAD Studio's 64-bit IDE writes a Boolean in small letters }
+  Check(Tool('debug_evaluate', '{"expression":"Form1 = nil"}') and (Has('= True') or Has('= true')), 'debug_evaluate');
   Check(not Tool('debug_evaluate', '{"expression":"NoSuchName"}'), 'debug_evaluate error');
   Check(Tool('debug_control', '{"action":"step_over","timeout_seconds":30}') and Has(Format('Project1.dpr(%d)', [Line + 1])),
     'debug_control step_over');
@@ -812,6 +1261,7 @@ procedure TSelfTest.TestProjectTools;
 var
   Dpr, NewDir: string;
   A: TDialogAnswer;
+  P: IOTAProject;
 begin
   Dpr := FDir + 'Project1.dpr';
   Check(Tool('new_module', '{"path":"Unit3.pas","form_name":"Form3"}') and FileExists(FDir + 'Unit3.pas') and
@@ -856,19 +1306,30 @@ begin
   Check(Tool('new_project', '{"path":' + JPath(NewDir + 'Hello.dpr') + '}') and FileExists(NewDir + 'Hello.dpr') and
     FileExists(NewDir + 'Unit1.pas') and FileExists(NewDir + 'Unit1.dfm'), 'new_project');
   CheckD(FileExists(NewDir + 'Hello.res'), 'new_project with its .res', '');
-  CheckD((ActiveProject <> nil) and SameText(ActiveProject.FileName, NewDir + 'Hello.dpr'), 'new_project active', '');
+  CheckD((ActiveProject <> nil) and SameText(KitProjectFile(ActiveProject), NewDir + 'Hello.dpr'), 'new_project active', '');
+  { RAD Studio's project group is an IOTAProject too: never the active project, nor a project of the modules }
+  CheckD((ProjectGroup = nil) or not KitAsProject(ProjectGroup, P), 'a project group is no project', '');
   CheckD(Contains(ReadFileBytes(NewDir + 'Hello.dpr'), 'CreateForm'), 'new_project with its main form',
     ReadFileBytes(NewDir + 'Hello.dpr'));
   Check(Tool('compile_project', '{}') and Has('successfully'), 'compile_project of the new project');
+  { the program where the build puts it: RAD Studio's .\$(Platform)\$(Config) for a new project - run_program runs it }
+  CheckD(Tool('build_project', '{}') and FileExists(ProjectOutputFile(ActiveProject)),
+    'the new project''s program built where it is looked for', ProjectOutputFile(ActiveProject));
+  {$IFDEF UNICODE}
+  { RAD Studio's defaults for the platform built (Win32 in the 32-bit IDE): the program has its manifest, visual styles }
+  CheckD(FileExists(ProjectOutputFile(ActiveProject)) and Contains(ReadFileBytes(ProjectOutputFile(ActiveProject)),
+    'Microsoft.Windows.Common-Controls'), 'the new project''s program has its manifest', ProjectOutputFile(ActiveProject));
+  {$ENDIF}
   Check(not Tool('new_project', '{"path":' + JPath(NewDir + 'Hello.dpr') + '}') and Has('exists already'),
     'new_project existing');
   Check(Tool('close_project', '{}') and (ActiveProject = nil), 'close_project');
   Check(Tool('compile_project', '{"project":' + JPath(NewDir + 'Hello.dpr') + '}') and Has('successfully'),
     'compile_project of a project not open');
   Check(Tool('open_project', '{"path":' + JPath(Dpr) + '}') and (ActiveProject <> nil) and
-    SameText(ActiveProject.FileName, Dpr), 'open_project');
+    SameText(KitProjectFile(ActiveProject), Dpr), 'open_project');
   Check(Tool('open_project', '{"path":' + JPath(Dpr) + '}') and Has('open already'), 'open_project again');
 end;
+
 { a backend's request (Body): every tool, with unique names, each of the type ToolType (''
   none) with an object schema in SchemaMember, and the IDE's state first in the history
   (HistoryMember); the checks' names end with Backend }
@@ -904,20 +1365,44 @@ end;
 { a whole turn: the scripted backend calls read_file, gets its result and answers }
 
 { a session's turn run to its end, the IDE's messages and the worker's calls handled meanwhile }
-procedure WaitSession(S: TAiSession);
+procedure WaitSession(S: TAiSession; Limit: Cardinal = 20000);
 var
   Start: Cardinal;
 begin
   Start := GetTickCount;
-  while S.Busy and (GetTickCount - Start < 20000) do
+  while S.Busy and (GetTickCount - Start < Limit) do
   begin
     Application.ProcessMessages;
-    CheckSynchronize;               // Delphi 6's takes no timeout (Delphi 7's does)
+    CheckSynchronize;               // Delphi 6's takes no timeout (Delphi 6's does)
   end;
   S.DrainEvents;
 end;
 
 { what needs no IDE: the regular expressions, the line diff, a chat as JSON, the checkpoints }
+{ the text of S's first tool result: the conversation's third message's first block, after the request and the call
+  ('' when there is none) }
+function FirstResultText(S: TAiSession): string;
+begin
+  Result := '';
+  if (S.Conversation.Count >= 3) and (S.Conversation[2].Count > 0) then Result := S.Conversation[2][0].Text;
+end;
+
+{ the agent rows under a run_agents call's row that ended well and, with Child, hold a row of that call }
+function AgentRows(Call: TKitBlock; const Child: string): Integer;
+var
+  I: Integer;
+  Agent: TKitBlock;
+begin
+  Result := 0;
+  if Call = nil then Exit;
+  for I := 0 to Call.ChildCount - 1 do
+  begin
+    Agent := Call.Children[I];
+    if (Agent.Data = 'agent') and (Agent.Glyph = kyOk) and ((Child = '') or (FindIn(Agent, Child) <> nil)) then
+      Inc(Result);
+  end;
+end;
+
 procedure TSelfTest.TestCore;
 type
   TCase = record
@@ -1078,24 +1563,45 @@ begin
   end;
 end;
 
+{ the approval dialog's buttons as the user clicks them: Allow, Allow all and Deny give their answers (a ModalResult of
+  the .dfm is a number, and RAD Studio numbers mrAll otherwise than Delphi 6) }
+procedure TSelfTest.TestApproveButtons;
+var
+  D: TAiApproveDialog;
+
+  function Clicked(B: TButton): TAiApproval;
+  begin
+    D.ModalResult := mrNone;
+    B.Click;
+    Result := ApprovalOf(D.ModalResult);
+  end;
+
+begin
+  D := TAiApproveDialog.Create(nil);
+  try
+    CheckD((Clicked(D.AllowButton) = aaAllow) and (Clicked(D.AllowAllButton) = aaAllowAll) and
+      (Clicked(D.DenyButton) = aaDeny), 'the approval dialog: Allow, Allow all, Deny',
+      Format('Allow all gives %d', [D.AllowAllButton.ModalResult]));
+  finally
+    D.Free;
+  end;
+end;
+
 { an edit allowed for all edits of the chat with the user's own text, kept by the checkpoints and
   put back as it was }
 procedure TSelfTest.TestChanges;
 var
   S: TAiSession;
-  B: TScriptBackend;
   Ap: TYesApprover;
   Unit1, Text, Problem: string;
   C: TAiCheckpoint;
   E: IOTASourceEditor;
 begin
   Unit1 := FDir + 'Unit1.pas';
-  B := TScriptBackend.Create(nil);
-  B.Mode := 1;
   Ap := TYesApprover.Create;
   Ap.Answer := aaAllowAll;
   Ap.EditTo := '// AI harness self-test (by the user)';
-  S := TAiSession.Create(B, NewTools, SystemPrompt(IdeName));
+  S := ScriptSession(1);
   try
     S.Approver := Ap;
     S.Files := NewTextAccess;
@@ -1108,9 +1614,8 @@ begin
     if E <> nil then Text := EditorText(E) else Text := '';
     CheckD(Contains(Text, '(by the user)') and not Contains(Text, '(by the assistant)'), 'the user''s own text',
       Text);
-    if S.Conversation.Count >= 3 then
-      CheckD(Contains(S.Conversation[2][0].Text, 'the user changed your proposed new_text'),
-        'the model told of the user''s text', S.Conversation[2][0].Text);
+    CheckD(Contains(FirstResultText(S), 'the user changed your proposed new_text'), 'the model told of the user''s text',
+      FirstResultText(S));
     C := S.Checkpoints.FirstFrom(1, Unit1);
     CheckD((S.Checkpoints.Count = 1) and (C <> nil) and C.Existed and Contains(C.Before, '// AI harness self-test') and
       not Contains(C.Before, '(by the user)') and Contains(C.After, '(by the user)'), 'the checkpoint of the edit', '');
@@ -1163,7 +1668,7 @@ procedure TSelfTest.TestEntryPoints;
 var
   I, Menus_, Sub, Msgs: Integer;
   M: TComponent;
-  Notes: TStringList;
+  Notes, Rows: TStringList;
   L: TObjectList;
   S, Note: string;
   T: TAiTool;
@@ -1197,7 +1702,7 @@ var
 
 begin
   { the AI Assistant submenu in every edit window's local menu; Fix with AI Assistant in the Messages view's,
-    where the IDE made it (Delphi 7 makes its view when it is first shown) }
+    where the IDE made it (Delphi 6 makes its view when it is first shown) }
   Menus_ := 0;
   Sub := 0;
   Msgs := 0;
@@ -1250,6 +1755,21 @@ begin
     CheckD(Contains(S, '<command name="explain" source="built in">') and Contains(S, 'the loop') and
       Contains(Note, '/explain'), 'a slash command''s prompt', S);
     CheckD(CommandContext(L, 'no command', Note) = '', 'no slash command', Note);
+    { the list's rows: the descriptions in one column }
+    Rows := TStringList.Create;
+    try
+      Rows.Add('/fix'#9'Find bugs');
+      Rows.Add('/fix-errors'#9'Compile');
+      Rows.Add('Unit1.pas');
+      AlignColumns(Rows);
+      CheckD((Rows[0] = '/fix          Find bugs') and (Rows[1] = '/fix-errors   Compile') and (Rows[2] = 'Unit1.pas'),
+        'the command list''s descriptions in one column', Rows.Text);
+    finally
+      Rows.Free;
+    end;
+    S := CommandContext(L, '/agents check the forms', Note);
+    CheckD(Contains(S, '<command name="agents" source="built in">') and Contains(S, 'run_agents') and
+      Contains(S, 'check the forms'), '/agents: the work handed to sub-agents', S);
   finally
     L.Free;
   end;
@@ -1258,7 +1778,7 @@ begin
   if FTools = nil then FTools := NewTools;
   CheckD(ReadsOnly('read_file', '{}') and ReadsOnly('compile_project', '{}') and ReadsOnly('debug_state', '{}') and
     ReadsOnly('debug_breakpoint', '{"action":"list"}') and ReadsOnly('debug_control', '{"action":"pause"}') and
-    ReadsOnly('debug_evaluate', '{"expression":"X"}'), 'Ask mode: the tools that read', '');
+    ReadsOnly('debug_evaluate', '{"expression":"X"}') and ReadsOnly('run_agents', '{}'), 'Ask mode: the tools that read', '');
   CheckD(not ReadsOnly('edit_file', '{}') and not ReadsOnly('build_project', '{}') and not ReadsOnly('save_files', '{}') and
     not ReadsOnly('debug_breakpoint', '{"action":"add"}') and not ReadsOnly('debug_control', '{"action":"continue"}') and
     not ReadsOnly('debug_evaluate', '{"expression":"X","allow_side_effects":true}') and
@@ -1335,6 +1855,7 @@ end;
 
 procedure TSelfTest.TestFormChanges;
 var
+  ShownBefore: IOTAEditor;
   UT, UI, Unit1: string;
   E: IOTASourceEditor;
   T: TAiTool;
@@ -1343,7 +1864,6 @@ var
   Ctx: TDirectContext;
   Png, Problem: string;
   Comp: TComponent;
-  Pic: TFileStream;
   Image: TAiImage;
 begin
   if FTools = nil then FTools := NewTools;
@@ -1395,7 +1915,7 @@ begin
     'the line as it was', '');
   Check(Tool('form_delete_component', '{"path":"Unit1.pas","component":"Memo7"}'), 'the memo deleted');
   { a deleted control's references and the handlers of what it held made again }
-  { the label first: Delphi 7's IDE puts a new component into the container chosen last }
+  { the label first: Delphi 6's IDE puts a new component into the container chosen last }
   Check(Tool('form_add_component', '{"path":"Unit1.pas","class_name":"TLabel","name":"Label8"}') and
     Tool('form_add_component', '{"path":"Unit1.pas","class_name":"TPanel","name":"Panel7"}') and
     Tool('form_add_component', '{"path":"Unit1.pas","class_name":"TButton","name":"Button7","parent":"Panel7"}') and
@@ -1410,15 +1930,18 @@ begin
     '"FocusControl"}') and Has('Panel7'), 'the panel made again: the handler and the reference set again');
   Check(Tool('form_delete_component', '{"path":"Unit1.pas","component":"Label8"}') and
     Tool('form_delete_component', '{"path":"Unit1.pas","component":"Panel7"}'), 'the test''s components deleted');
-  { the form's picture: a PNG }
+  { the form's picture: a PNG; the unit shows the editor it showed before (RAD Studio shows the designer for it) }
   T := FTools.Find('form_screenshot');
   Input := TJson.Parse('{"path":"Unit1.pas"}');
   Res := TAiToolResult.Create;
   Ctx := TDirectContext.Create;
   try
+    ShownBefore := FindModuleOf(Unit1).CurrentEditor;
     T.Execute(Ctx, Input, Res);
     Png := Base64Decode(Res.ImageData);
-    CheckD(not Res.IsError and (Res.ImageMime = 'image/png') and (Copy(Png, 1, 4) = #137'PNG') and
+    CheckD((ShownBefore = nil) or ((FindModuleOf(Unit1).CurrentEditor as IUnknown) = (ShownBefore as IUnknown)),
+      'the form''s picture: the unit shows its editor of before', '');
+    CheckD(not Res.IsError and (Res.ImageMime = 'image/png') and (Copy(Png, 1, 4) = #$0089'PNG') and
       Contains(Res.Text, 'Form1'), 'the form''s picture', Res.Text);
   finally
     Ctx.Free;
@@ -1426,12 +1949,7 @@ begin
     Input.Free;
   end;
   { a PNG named .jpg goes as what its bytes are }
-  Pic := TFileStream.Create(FDir + 'shot.jpg', fmCreate);
-  try
-    if Png <> '' then Pic.WriteBuffer(Png[1], Length(Png));
-  finally
-    Pic.Free;
-  end;
+  WriteFileBytes(FDir + 'shot.jpg', Png);
   CheckD(FileImage(FDir + 'shot.jpg', Image, Problem) and (Image.Mime = 'image/png'), 'a picture''s type from its bytes',
     Image.Mime + ' ' + Problem);
 end;
@@ -1482,7 +2000,7 @@ begin
   end;
 end;
 
-{ D6 Studio's own tools (code insight, Error Insight, Rename, the Test Explorer); none in Delphi 7's IDE }
+{ D6 Studio's own tools (code insight, Error Insight, Rename, the Test Explorer); none in Delphi 6's IDE }
 procedure TSelfTest.TestStudioTools;
 var
   S: IKitStudioServices;
@@ -1536,6 +2054,500 @@ begin
     Has('1 tests: 1 passed, 0 failed'), 'run_tests: one test by the name the results give');
   Check(Tool('run_tests', '{"project":' + JPath(Place) + ',"test":"TTestSample"}') and
     Has('2 tests: 1 passed, 1 failed') and not Has('not run'), 'run_tests: a class');
+end;
+
+{ A turn of the scripted backend's (an edit of Unit1.pas, allowed) told to the assistant's window as it happens: the
+  work strip while it runs, the change's row with its lines once it is made, the suggestions gone; the unit's text put
+  back afterwards }
+procedure TSelfTest.TestTranscriptTurn;
+var
+  S: TAiSession;
+  Ap: TYesApprover;
+  V: TKitBlockView;
+  Row: TKitBlock;
+  E: IOTASourceEditor;
+  Before: string;
+  WasWorking: Boolean;
+begin
+  E := OpenSourceEditor(FDir + 'Unit1.pas');
+  if E = nil then Exit;
+  Before := EditorText(E);
+  V := NewChat.Transcript;
+  Ap := TYesApprover.Create;
+  S := ScriptSession(1);
+  try
+    S.Approver := Ap;
+    S.OnEvent := AiChatWindow.SessionEvent;
+    S.Send('Mark the unit as the assistant''s.', IdeContext);
+    { the turn's first events: the strip is there, Stop in Send's place }
+    KitPause(300);
+    WasWorking := (V.Working and AiChatWindow.StopButton.Visible and not AiChatWindow.SendButton.Visible) or not S.Busy;
+    WaitSession(S);
+    Row := FindBlock(V, 'edit_file');
+    CheckD(WasWorking and not V.Working, 'transcript: the work strip while a turn runs, gone after it', '');
+    CheckD(AiChatWindow.SendButton.Visible and not AiChatWindow.StopButton.Visible,
+      'composer: Send in its place again after a turn, not Stop', '');
+    CheckD((Row <> nil) and (Row.Glyph = kyOk) and Row.Expanded and (Row.Body.ParaCount >= 2) and
+      (Pos('+1', WideToUtf8(Row.Header.Text)) > 0) and (FindBlock(V, 'welcome') = nil),
+      'transcript: a change made in a turn shows its lines', RowDetail(V, Row));
+  finally
+    S.Free;
+    Ap.Free;
+  end;
+  RestoreText(E, Before);
+end;
+
+type
+  { Clicks button Index of the change the assistant's window asks about, once its row shows it, as the mouse clicks
+    (ApproveInline waits in a loop of its own, under the test's code: a timer of the test acts there); Seen: the row's
+    lines then. A click the row has not taken by the next tick (it moved meanwhile) is made again }
+  TInlineClicker = class(TTimedAction)
+  protected
+    procedure Tick(Sender: TObject); override;
+  public
+    Index: Integer;
+    Call: string;         // the call whose row asks ('': edit_file)
+    Clicked: Boolean;
+    Clicks: Integer;
+    OneLine: Boolean;     // the row's buttons on one line, when it was seen
+    Seen: string;
+    Picture: string;      // the view's picture of that name taken first (TKitSelfTest.ViewPicture; '' none)
+  end;
+
+procedure TInlineClicker.Tick(Sender: TObject);
+var
+  B: TKitBlock;
+  Pt: TPoint;
+begin
+  if AiChatWindow = nil then Exit;
+  if Call = '' then B := FindBlock(AiChatWindow.Transcript, 'edit_file')
+  else B := FindBlock(AiChatWindow.Transcript, Call);
+  if (B = nil) or (B.Glyph <> kyAsk) or (B.ButtonCount <= Index) then Exit;
+  Seen := WideToUtf8(B.Body.Text);
+  OneLine := B.ButtonRect(0).Top = B.ButtonRect(B.ButtonCount - 1).Top;
+  if Picture <> '' then
+  begin
+    Timer.Enabled := False;
+    AiChatWindow.Transcript.ScrollToEnd;
+    Test.ViewPicture(Picture);
+  end;
+  if ClickBlockButton(AiChatWindow.Transcript, B, Index, Pt) then
+  begin
+    Clicked := True;
+    Inc(Clicks);
+  end;
+end;
+
+{ The scripted edit of Unit1.pas asked about in the transcript (the window's approver): Allow clicked in the call's
+  row, which showed the lines first - the edit made; then Deny with a reason typed in the input box - the reason goes to
+  the model, the box emptied. The unit's text put back }
+procedure TSelfTest.TestInlineApproval;
+var
+  S: TAiSession;
+  V: TKitBlockView;
+  Row: TKitBlock;
+  E: IOTASourceEditor;
+  Clicker: TInlineClicker;
+  Before, After, Got: string;
+  Pass: Integer;
+begin
+  E := OpenSourceEditor(FDir + 'Unit1.pas');
+  if E = nil then Exit;
+  Before := EditorText(E);
+  for Pass := 0 to 1 do
+  begin
+    V := NewChat.Transcript;
+    if Pass = 1 then AiChatWindow.Input.Text := 'Not in this unit';
+    S := ScriptSession(1);
+    Clicker := TInlineClicker.Create(50);
+    try
+      if Pass = 0 then Clicker.Index := 0 else Clicker.Index := 2;
+      S.Approver := AiChatWindow.Approver;
+      S.OnEvent := AiChatWindow.SessionEvent;
+      S.Send('Mark the unit as the assistant''s.', IdeContext);
+      WaitSession(S);
+      Clicker.Timer.Enabled := False;
+      Row := FindBlock(V, 'edit_file');
+      After := EditorText(E);
+      if Pass = 0 then
+      begin
+        CheckD(Clicker.Clicked and (Pos('+ // AI harness self-test (by the assistant)', Clicker.Seen) > 0),
+          'transcript: a change asked about in its row, its lines shown', Clicker.Seen);
+        CheckD((Row <> nil) and (Row.Glyph = kyOk) and (Row.ButtonCount = 0) and (After <> Before) and
+          (Pos('(by the assistant)', After) > 0), 'transcript: Allow clicked in the row makes the change',
+          RowDetail(V, Row));
+      end
+      else
+      begin
+        Got := FirstResultText(S);
+        CheckD(Clicker.Clicked and (Pos('(by the assistant)', After) = 0) and (Pos('Not in this unit', Got) > 0) and
+          (AiChatWindow.Input.GetTextLen = 0) and (Row <> nil) and (Row.Glyph = kyFailed),
+          'transcript: Deny clicked in the row, the input box''s text the reason', Got + ' | ' + RowDetail(V, Row));
+      end;
+    finally
+      Clicker.Free;
+      S.Free;
+    end;
+    RestoreText(E, Before);
+  end;
+end;
+
+{ Sub-agents (run_agents of AiAgents): two that read Unit1.pas at the same time - each a row under the call's with its
+  own call under it, their answers the call's result -; then one that edits the unit, its change asked about in its
+  row under the agent's and allowed there - made, and in the chat's checkpoints. The unit's text put back }
+procedure TSelfTest.TestAgents;
+var
+  S: TAiSession;
+  V: TKitBlockView;
+  Call: TKitBlock;
+  E: IOTASourceEditor;
+  Clicker: TInlineClicker;
+  Before, Got: string;
+begin
+  E := OpenSourceEditor(FDir + 'Unit1.pas');
+  if E = nil then Exit;
+  Before := EditorText(E);
+  V := NewChat.Transcript;
+  S := ScriptSession(4);
+  try
+    S.Approver := AiChatWindow.Approver;
+    S.OnEvent := AiChatWindow.SessionEvent;
+    S.Send('Read the unit twice.', IdeContext);
+    WaitSession(S);
+    Got := FirstResultText(S);
+    CheckD((S.LastResult = atrDone) and (Pos('Agent 1 (Read the unit), done', Got) > 0) and
+      (Pos('Agent 2 (Read it too), done', Got) > 0) and (Pos('The unit declares TForm1.', Got) > 0),
+      'agents: two sub-agents ran, their answers the call''s result', Got);
+    Call := FindBlock(V, RunAgentsToolName);
+    CheckD((Call <> nil) and (Call.Glyph = kyOk) and (AgentRows(Call, '') = 2) and (AgentRows(Call, 'read_file') = 2),
+      'agents: each a row under the call''s, its own call under it', RowDetail(V, Call));
+    CheckD(S.TotalUsage.InputTokens > 300, 'agents: their usage counted to the chat''s',
+      IntToStr(S.TotalUsage.InputTokens));
+  finally
+    S.Free;
+  end;
+  { an agent's change, asked about in its row and allowed there }
+  V := NewChat.Transcript;
+  S := ScriptSession(5);
+  TScriptBackend(S.Backend).ChildMode := 1;
+  Clicker := TInlineClicker.Create(50);
+  try
+    Clicker.Index := 0;
+    S.Approver := AiChatWindow.Approver;
+    S.OnEvent := AiChatWindow.SessionEvent;
+    S.Files := NewTextAccess;
+    S.Send('Mark the unit through an agent.', IdeContext);
+    WaitSession(S);
+    Clicker.Timer.Enabled := False;
+    if Clicker.Clicks > 1 then Say(Format('NOTE agents: Allow clicked %d times', [Clicker.Clicks]));
+    Got := EditorText(E);
+    CheckD(Clicker.Clicked and (Pos('(by the assistant)', Got) > 0) and (S.Checkpoints.Count > 0),
+      'agents: a sub-agent''s change asked about in its row, made, in the chat''s checkpoints',
+      Format('clicks %d | ', [Clicker.Clicks]) + Clicker.Seen + ' | ' + RowDetail(V, FindBlock(V, 'agent')));
+  finally
+    Clicker.Free;
+    S.Free;
+  end;
+  RestoreText(E, Before);
+end;
+{ The assistant's question (ask_user, the scripted mode 6) in the row of its call: an answer clicked goes to the model;
+  then an answer of the user's own, written in the input box, with Other - the box emptied. The chat has the tool, a
+  sub-agent does not }
+procedure TSelfTest.TestAsk;
+var
+  S: TAiSession;
+  V: TKitBlockView;
+  Clicker: TInlineClicker;
+  L, Chat: TAiToolList;
+  Got, Detail: string;
+  Pass: Integer;
+begin
+  for Pass := 0 to 1 do
+  begin
+    V := NewChat.Transcript;
+    if Pass = 1 then AiChatWindow.Input.Text := 'FHits';
+    S := ScriptSession(6);
+    Clicker := TInlineClicker.Create(50);
+    try
+      Clicker.Call := AskToolName;
+      { the second answer, else Other (after the three answers) }
+      if Pass = 0 then Clicker.Index := 1 else Clicker.Index := 3;
+      S.Approver := AiChatWindow.Approver;
+      S.OnEvent := AiChatWindow.SessionEvent;
+      S.Send('Add a click counter.', IdeContext);
+      WaitSession(S);
+      Clicker.Timer.Enabled := False;
+      Got := FirstResultText(S);
+      Detail := Clicker.Seen + ' | ' + Got + ' | ' + RowDetail(V, FindBlock(V, AskToolName));
+      if Pass = 0 then
+        CheckD(Clicker.Clicked and (S.LastResult = atrDone) and
+          (Pos('Which name should the counter have?', Clicker.Seen) > 0) and
+          (Pos('The user chose: FClicks', Got) > 0) and Clicker.OneLine,
+          'ask_user: the question in its row, its short answers on one line, an answer clicked', Detail)
+      else
+        CheckD(Clicker.Clicked and (Pos('The user answered in their own words: FHits', Got) > 0) and
+          (AiChatWindow.Input.GetTextLen = 0), 'ask_user: an answer of the user''s own with Other', Detail);
+    finally
+      Clicker.Free;
+      S.Free;
+    end;
+  end;
+  L := NewAgentTools;
+  Chat := NewTools;
+  try
+    CheckD((Chat.Find(AskToolName) <> nil) and (L.Find(AskToolName) = nil), 'ask_user: the chat''s tool, not a sub-agent''s',
+      '');
+  finally
+    Chat.Free;
+    L.Free;
+  end;
+end;
+
+{ With AIHARNESS_SELFTEST_LIVE set: a real turn of Claude's (its key from ANTHROPIC_API_KEY, nothing saved) asked to
+  use run_agents with two sub-agents that read the project; changes are denied. The turn done, the call's row with two
+  agents that ended well, the answer naming the form's class }
+procedure TSelfTest.TestLiveAgents;
+var
+  P: TAiProvider;
+  Settings: TAiMemorySettings;
+  Denier: TYesApprover;
+  S: TAiSession;
+  V: TKitBlockView;
+  Call: TKitBlock;
+  Agents: Integer;
+  Answer: string;
+begin
+  P := FindAiProvider('Claude');
+  if P = nil then
+  begin
+    CheckD(False, 'live: Claude''s provider registered', '');
+    Exit;
+  end;
+  Settings := TAiMemorySettings.Create;
+  Denier := TYesApprover.Create;
+  Denier.Answer := aaDeny;
+  V := NewChat.Transcript;
+  S := TAiSession.Create(P.NewBackend(Settings), NewTools, SystemPrompt(IdeName));
+  try
+    S.Files := NewTextAccess;
+    S.MaxRounds := 10;
+    S.Approver := Denier;
+    S.OnEvent := AiChatWindow.SessionEvent;
+    S.Send('Use the run_agents tool once, with two sub-agents: the first reads Unit1.pas and reports the name of the ' +
+      'form class it declares, the second lists the files of the active project. Change nothing. Then answer in one ' +
+      'line with both results.', IdeContext);
+    WaitSession(S, 300000);
+    Answer := S.LastAnswer;
+    Call := FindBlock(V, RunAgentsToolName);
+    Agents := AgentRows(Call, '');
+    CheckD((S.LastResult = atrDone) and (Call <> nil) and (Agents = 2) and (Pos('TForm1', Answer) > 0),
+      'live: Claude''s turn ran two sub-agents through run_agents',
+      Format('result %d, agents %d, changes asked %d | ', [Ord(S.LastResult), Agents, Denier.Asked]) + Answer + ' | ' +
+      RowDetail(V, Call));
+    Say(Format('NOTE live: %d input and %d output tokens', [S.TotalUsage.InputTokens, S.TotalUsage.OutputTokens]));
+  finally
+    S.Free;
+    Denier.Free;
+    Settings.Free;
+  end;
+end;
+{ the note a chat opened again shows (its date, in the machine's format) taken out of V, for the pictures }
+procedure DropNote(V: TKitBlockView);
+var
+  B: TKitBlock;
+begin
+  B := FindBlock(V, 'note');
+  if B <> nil then V.Remove(B);
+end;
+
+{ The front page's pictures of the assistant's window: a change asked about in its row (the scripted edit, denied once
+  its picture is taken), an answer with its code block and the task list, the calls that read and the reasoning opened,
+  a new chat }
+{ the window's task list opened or closed, as a click does (the assistant's updates keep it so) }
+procedure ShowTodosOpen(Open: Boolean);
+var
+  B: TKitBlock;
+begin
+  B := AiChatWindow.FindTodosRow;
+  if B = nil then Exit;
+  B.Expanded := Open;
+  B.Changed;
+end;
+
+procedure TSelfTest.ShowViews;
+var
+  F: string;
+  V: TKitBlockView;
+  S: TAiSession;
+  Clicker: TInlineClicker;
+  B: TKitBlock;
+  G: IOTAProjectGroup;
+  I: Integer;
+begin
+  { the scratch project the active one again (the tests leave its test project active): the change's file is its }
+  G := ProjectGroup;
+  if G <> nil then
+    for I := 0 to G.ProjectCount - 1 do
+      if SameText(G.Projects[I].FileName, FDir + 'Project1.dpr') then G.ActiveProject := G.Projects[I];
+  F := FDir + 'showcase-chat.json';
+  ShowChatWindow;
+  V := AiChatWindow.Transcript;
+  WriteShowcaseChat(F, False);
+  AiChatWindow.OpenChat(F);
+  DropNote(V);
+  if OpenSourceEditor(FDir + 'Unit1.pas') <> nil then
+  begin
+    S := ScriptSession(3);
+    Clicker := TInlineClicker.Create(100);
+    try
+      Clicker.Index := 2;
+      Clicker.Picture := 'approve';
+      S.Approver := AiChatWindow.Approver;
+      S.OnEvent := AiChatWindow.SessionEvent;
+      S.Send('Go on.', IdeContext);
+      WaitSession(S);
+    finally
+      Clicker.Free;
+      S.Free;
+    end;
+  end;
+  DeleteFile(F);
+  { the chat done, in a file of its own (the window does not open the chat it shows again) }
+  F := FDir + 'showcase-done.json';
+  WriteShowcaseChat(F, True);
+  AiChatWindow.OpenChat(F);
+  DeleteFile(F);
+  DropNote(V);
+  ShowTodosOpen(True);
+  V.ScrollToEnd;
+  ViewPicture('code');
+  ShowTodosOpen(False);
+  B := FindBlock(V, 'tools');
+  if B <> nil then B.Expanded := True;
+  B := FindBlock(V, 'thinking');
+  if B <> nil then B.Expanded := True;
+  V.Perform(WM_VSCROLL, SB_TOP, 0);
+  ViewPicture('tools');
+  AiChatWindow.aNewChat.Execute;
+  ViewPicture('welcome');
+end;
+
+function EndMenu: BOOL; stdcall; external user32 name 'EndMenu';
+
+type
+  { closes the menu that shows, once, from the menu's own loop }
+  TMenuCloser = class(TTimedAction)
+  protected
+    procedure Tick(Sender: TObject); override;
+  end;
+
+procedure TMenuCloser.Tick(Sender: TObject);
+begin
+  TTimer(Sender).Enabled := False;
+  EndMenu;
+end;
+
+{ The composer under the input box: its row after a line; Agent and Ask switch the mode button's caption; Send and
+  Attach while the assistant waits, not Stop; the mode's and the model's buttons drop their menus under them, as a
+  click does (a timer closes them); Attach names a file that is no picture with @ in the input box }
+procedure TSelfTest.TestComposer;
+var
+  W: TAiChatWindow;
+  Closer: TMenuCloser;
+  L, Levels: TStringList;
+  Dropped, Narrow, Effort: string;
+  P: TAiProvider;
+  I, IconsH, CaptionsH, Need: Integer;
+  R: TRect;
+
+  procedure Drop(Button: TToolButton; Menu: TPopupMenu);
+  begin
+    Menu.PopupComponent := nil;
+    Closer.Timer.Enabled := True;
+    Button.Click;
+    if Menu.PopupComponent <> Button then Dropped := Dropped + Button.Name + ' ';
+  end;
+
+begin
+  W := NewChat;
+  CheckD((W.ComposerBar.Top >= W.InputPanel.Top + W.InputPanel.Height) and (W.ComposerLine.Top = 0) and
+    (W.ComposerLine.Width = W.ComposerBar.Width), 'composer: its row under the input box, a line along its top',
+    Format('%d %d %d', [W.ComposerBar.Top, W.InputPanel.Top, W.InputPanel.Height]));
+  IconsH := KitToolButtonsHeight(W.ActionBar);
+  CaptionsH := KitToolButtonsHeight(W.ModeBar);
+  CheckD((W.ActionBar.Height >= IconsH) and (W.ModeBar.Height >= CaptionsH) and (CaptionsH = IconsH),
+    'composer: its row as high as its buttons, all of them as high',
+    Format('row %d, icons %d, captions %d (bar %d, ButtonHeight %d)', [W.ActionBar.Height, IconsH, CaptionsH,
+    W.ModeBar.Height, W.ModeBar.ButtonHeight]));
+  { each caption button holds its text, the same room left and right of it (the kit draws it centred in the button) }
+  Narrow := '';
+  W.ModeBar.Canvas.Font := W.ModeBar.Font;
+  for I := 0 to W.ModeBar.ButtonCount - 1 do
+    if (W.ModeBar.Buttons[I].Style <> tbsSeparator) and W.ModeBar.Buttons[I].Visible then
+    begin
+      W.ModeBar.Perform(TB_GETITEMRECT, I, LPARAM(@R));
+      Need := W.ModeBar.Canvas.TextWidth(W.ModeBar.Buttons[I].Caption) + 4;
+      if R.Right - R.Left < Need then
+        Narrow := Narrow + Format('%s %d < %d ', [W.ModeBar.Buttons[I].Name, R.Right - R.Left, Need]);
+    end;
+  CheckD(Narrow = '', 'composer: its caption buttons hold their text', Narrow);
+  W.aAskMode.Execute;
+  W.aMode.Update;
+  CheckD((W.aMode.Caption = 'Ask') and (W.ModeButton.Caption = 'Ask'), 'composer: Ask mode on the mode''s button',
+    W.ModeButton.Caption);
+  W.aAgentMode.Execute;
+  W.aMode.Update;
+  CheckD(W.ModeButton.Caption = 'Agent', 'composer: Agent mode on the mode''s button', W.ModeButton.Caption);
+  W.aSend.Update;
+  W.aStop.Update;
+  W.aModel.Update;
+  CheckD(W.SendButton.Visible and not W.StopButton.Visible and W.AttachButton.Visible and W.aModel.Enabled and
+    (W.ModelButton.Caption <> ''), 'composer: Send, Attach and the model while the assistant waits, no Stop',
+    W.ModelButton.Caption);
+  Dropped := '';
+  Closer := TMenuCloser.Create(300, False);
+  try
+    Drop(W.ModeButton, W.ModeMenu);
+    Drop(W.ModelButton, W.ProviderMenu);
+    W.aEffort.Update;
+    if W.EffortButton.Visible then Drop(W.EffortButton, W.EffortMenu);
+  finally
+    Closer.Free;
+  end;
+  CheckD(Dropped = '', 'composer: the mode''s, the model''s and the effort''s menus drop under their buttons', Dropped);
+  { the effort: shown for a provider with levels, another chosen in its menu, then the one of before again }
+  Effort := '';
+  if W.Session <> nil then P := W.Session.Backend.Provider else P := SelectedProvider;
+  if P <> nil then Effort := P.EffortSetting(HarnessSettings);
+  Levels := TStringList.Create;
+  try
+    if P <> nil then P.BackendClass.ListEfforts(Levels);
+    CheckD(W.EffortButton.Visible = (Levels.Count > 0), 'composer: the effort''s button where the provider has levels',
+      Levels.CommaText);
+    if (Levels.Count > 1) and (W.EffortMenu.Items.Count = Levels.Count) then
+    begin
+      I := 0;
+      if SameText(Levels[0], Effort) then I := 1;
+      W.EffortMenu.Items[I].Click;
+      W.aEffort.Update;
+      CheckD((P.EffortSetting(HarnessSettings) = Levels[I]) and (Pos(Levels[I], W.EffortButton.Caption) > 0),
+        'composer: an effort chosen in its menu', W.EffortButton.Caption);
+      HarnessSettings.WriteString(P.Id + '.Effort', Effort);
+      W.aEffort.Update;
+    end;
+  finally
+    Levels.Free;
+  end;
+  W.Input.Clear;
+  L := TStringList.Create;
+  try
+    L.Add(FDir + 'Unit1.pas');
+    W.AttachFiles(L);
+  finally
+    L.Free;
+  end;
+  CheckD(Pos('@Unit1.pas', W.Input.Text) > 0, 'composer: Attach names a file with @', W.Input.Text);
+  W.Input.Clear;
 end;
 
 procedure TSelfTest.TestSession;

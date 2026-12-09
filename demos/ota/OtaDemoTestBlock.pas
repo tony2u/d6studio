@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,15 +9,15 @@
 
 unit OtaDemoTestBlock;
 
-{ The self-test's block area (OtaDemoTest): Delphi 7's block of an edit buffer - IOTAEditBlock, the
+{ The self-test's block area (OtaDemoTest): Delphi 6's block of an edit buffer - IOTAEditBlock, the
   block of IOTASourceEditor, and what IOTAEditPosition and IOTAEditView.CursorPos do to it - on a
   text file of its own, BlockTest.txt: first without Persistent blocks (Delphi's default), then with
   them, Overwrite blocks on (and once off).
 
-  The expected values are Delphi 7's (measured in its IDE), except where D7 Studio's editor
+  The expected values are Delphi 6's (measured in its IDE), except where D6 Studio's editor
   differs on purpose: a column block's right column is its edge, outside it, as the editor's
   rectangle shows it; a column block is valid whichever way its
-  corners were set, and its Starting / Ending Row and Column are its corners - Delphi 7's takes the
+  corners were set, and its Starting / Ending Row and Column are its corners - Delphi 6's takes the
   right column in, set backwards it is not valid, and they read 1 (measured: the checks expect
   each IDE's). }
 
@@ -38,7 +38,7 @@ const
     'end.';                       // 5
   { the stream block from 2,3 to 4,6 }
   T1Text = 'abc def'#13#10'x'#13#10'  ghi';
-  { the column block 2,3 - 4,6: each row's part and a line break after it - Delphi 7's takes the
+  { the column block 2,3 - 4,6: each row's part and a line break after it - Delphi 6's takes the
     right column in (measured) }
   T8Text = 'abc'#13#10#13#10'ghi'#13#10;
   T8TextD7 = 'abc '#13#10#13#10'ghi '#13#10;
@@ -551,7 +551,7 @@ begin
   ExpectInt('EndingColumn', Block.EndingColumn, 6);
   Check(Block.IsValid and Block.Visible, 'IsValid and Visible');
   Check(Buffer.BlockType = btNonInclusive, 'BlockType btNonInclusive');
-  { Delphi 7's BlockVisible: True for a marked block with Persistent blocks only (measured) }
+  { Delphi 6's BlockVisible: True for a marked block with Persistent blocks only (measured) }
   Check(Buffer.BlockVisible = FPersistent, 'BlockVisible: True with Persistent blocks only');
   ExpectChar('BlockStart', Buffer.BlockStart, 2, 2);
   ExpectChar('BlockAfter', Buffer.BlockAfter, 4, 5);
@@ -826,9 +826,9 @@ begin
   ExpectText('btNonInclusive: Text', Block.Text, 'ab');
 end;
 
-{ with Persistent blocks the ends follow the edits as Delphi 7's do (measured): text at the block's
+{ with Persistent blocks the ends follow the edits as Delphi 6's do (measured): text at the block's
   end lands after it, at its start before it. After an undoable writer's write, wherever its text
-  went, Delphi 7's block is no longer valid; D7 Studio's stays, on purpose }
+  went, Delphi 6's block is no longer valid; D6 Studio's stays, on purpose }
 procedure TBlockTests.T14;
 var
   W: IOTAEditWriter;
@@ -905,7 +905,7 @@ begin
     ExpectText(How + ': at the cursor', Line(4), '  ghiQ jkl mno');
     Check(not Block.IsValid, How + ': the block hidden');
     { InsertText leaves an empty block at the cursor that is not hidden, a key (InsertCharacter)
-      hides it: Delphi 7's BlockVisible (measured) }
+      hides it: Delphi 6's BlockVisible (measured) }
     Check(Buffer.BlockVisible = (How = 'InsertText'), How + ': BlockVisible True for InsertText only');
   end;
 end;
@@ -1045,8 +1045,8 @@ begin
     Check(not Block.IsValid, 'a cursor key collapsed the block');
 end;
 
-{ Delphi 7's positions (measured): MoveRelative by the distances - into virtual space, never across a
-  line's end -, MoveReal (Delphi 7's keeps the row), Save / Restore of the row and column,
+{ Delphi 6's positions (measured): MoveRelative by the distances - into virtual space, never across a
+  line's end -, MoveReal (Delphi 6's keeps the row), Save / Restore of the row and column,
   Tab as a move by tab stops }
 procedure TBlockTests.Positions;
 var

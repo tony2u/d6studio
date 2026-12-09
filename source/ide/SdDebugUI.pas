@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -237,7 +238,7 @@ type
     { the engine's breakpoints changed outside the views (the Open Tools API): the Breakpoints
       view filled again, OnBreakpointsChanged }
     procedure BreakpointsChanged;
-    { the commands of the Breakpoints view's menu (Delphi 7's) }
+    { the commands of the Breakpoints view's menu (Delphi 6's) }
     function SelectedBreakpoint: TDbgBreakpoint;
     procedure DeleteSelectedBreakpoint;
     procedure EditSelectedBreakpoint;       // its dialog (Properties, Enter)
@@ -262,7 +263,7 @@ type
       the rows of an item of it that is opened (its members, its elements, what it points to) }
     function TipValue(const Expr: string; out V: TDbgVar): Boolean;
     function TipChildren(const Expr: string; out Vars: TDbgVarArray): Boolean;
-    { the Watch List (Delphi 7's): Add Watch and Edit Watch open Watch Properties; the commands
+    { the Watch List (Delphi 6's): Add Watch and Edit Watch open Watch Properties; the commands
       of its menu act on the selected watches (Enable / Disable Watch, Move Watch To Group), the
       group shown (Enable / Disable / Delete All Watches, Delete Group) or the selected one (Edit
       Watch, Break When Changed) }
@@ -298,7 +299,7 @@ type
     { the Event Log's rows as high as its font needs (it draws them: Debugger Options' colours) }
     procedure LogFontChanged;
     { the watches as the values of the desktop's [Watches] (Environment Options | Preferences |
-      Desktop and symbols): Delphi 7's 'expression',format,repeat count,digits,enabled,allow
+      Desktop and symbols): Delphi 6's 'expression',format,repeat count,digits,enabled,allow
       calls,'group' - a value of an expression alone is read as well; Objects not nil: a watch
       without the visualizers (Use visualizer off) }
     procedure GetWatches(List: TStrings);
@@ -419,7 +420,7 @@ begin
 end;
 
 { Text appended to a "cannot start" message when an antivirus product took the program away:
-  freshly compiled Delphi 7 executables are a frequent false positive. }
+  freshly compiled Delphi 6 executables are a frequent false positive. }
 function BlockedExeHint(const Exe, ErrorText: string): string;
 var
   Code: Cardinal;
@@ -921,7 +922,7 @@ end;
 
 procedure TDebugController.DbgLog(Sender: TObject; Kind: TDbgLogKind; const Text: string);
 const
-  { the engine's texts follow the Delphi 7 event log; only debug strings arrive bare }
+  { the engine's texts follow the Delphi 6 event log; only debug strings arrive bare }
   Prefix: array[TDbgLogKind] of string = ('', '', '', 'ODS: ', '', '');
   { the Messages kinds of Debugger Options (exceptions are process messages, always shown) }
   Kinds: array[TDbgLogKind] of TEventKind = (ekProcess, ekThread, ekModule, ekOutput, ekProcess,
@@ -1562,7 +1563,7 @@ begin
     FOnLocation(FFrames[I].FileName, FFrames[I].Line);
 end;
 
-{ --- watches (Delphi 7's Watch List) --- }
+{ --- watches (Delphi 6's Watch List) --- }
 
 { Add Watch: Watch Properties for a new watch of the group shown (Allow Function Calls as Debugger
   Options say for new watches); it joins the group named there - a new name makes the group -,

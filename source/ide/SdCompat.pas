@@ -9,7 +9,7 @@
 
 unit SdCompat;
 
-{ D6 Studio - the Delphi 7 RTL/VCL members that Delphi 6 does not have, as
+{ D6 Studio - the Delphi 6 RTL/VCL members that Delphi 6 does not have, as
   functions of the IDE's own.
 
   The modernized RTL/VCL may only append to Delphi 6's units: a member added to
@@ -23,7 +23,7 @@ interface
 uses
   Classes;
 
-{ TStrings.ValueFromIndex[Index] of Delphi 7: the text after the first '=' of
+{ TStrings.ValueFromIndex[Index] of Delphi 6: the text after the first '=' of
   the line at Index, '' when the line has no '=' or Index is not in the list. }
 function ValueFromIndex(Strings: TStrings; Index: Integer): string;
 

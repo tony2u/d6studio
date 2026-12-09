@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -18,17 +18,16 @@ unit OtaDemoTestServices2;
      the project).
    * TypeLib: stdole2.tlb opened (IOTAActionServices.OpenFile: View | Type Library) is a module
      of its own, IOTATypeLibModule; its one editor is the source editor of its unit stdole_TLB.pas
-     in the library's folder, the import's text in memory, and it has no current editor (Delphi
-     7's); CloseModule empties the view, the module goes.
-   * ToolsFilter: BorlandIDEServices has no IOTAToolsFilter, as Delphi 7's (D7 Studio keeps the
+     in the library's folder, the import's text in memory, and it has no current editor (Delphi$16's); CloseModule empties the view, the module goes.
+   * ToolsFilter: BorlandIDEServices has no IOTAToolsFilter, as Delphi 6's (D6 Studio keeps the
      code: the steps check a filter registered, found by its name in any case, run over a tool's
      output by the expert, removed - told Destroyed - and added again, when the service is there).
-   * Speed: IOTAEditOptions' speed settings - Delphi 7's six, one list for every IOTAEditOptions,
+   * Speed: IOTAEditOptions' speed settings - Delphi 6's six, one list for every IOTAEditOptions,
      an expert's added, run by its name (SetSpeedSetting) with the options it was called on, an
      unknown name raising Delphi's exception, Delphi's BRIEF record and back (only when the test
      runs unattended: it changes the key mapping), removed again. The editor options are put
      back afterwards.
-   * Highlight: IOTAHighlightServices - Delphi 7's ten highlighters; an expert's set as the
+   * Highlight: IOTAHighlightServices - Delphi 6's ten highlighters; an expert's set as the
      highlighter of a source file type (IOTAEditOptions.SyntaxHighlighter) colours a file of the
      type in the code editor: GetAttributeAtPos gives its codes, the class of a line ends a
      comment of the line before; removed, the file is plain text (SyntaxOff), added again it is
@@ -36,7 +35,7 @@ unit OtaDemoTestServices2;
    * FileSystem: IOTAFileSystem - creators of existing files (the creator's text, else a text
      creator's empty module, a unit creator's new unit: the file is never read), a file of a file
      system in memory opened as a module (IOTACreator.GetFileSystem) with the text its creator reads
-     from it, saved through it in Delphi 7's order of calls; SetFileSystem of an unknown one raises Delphi's exception; Delphi 7's
+     from it, saved through it in Delphi 6's order of calls; SetFileSystem of an unknown one raises Delphi's exception; Delphi 6's
      RemoveFileSystem and FindFileSystem (EListError, Delphi's exception).
    * Record: IOTARecord and the keyboard services' records - Delphi's stream format, a record
      played key by key in the code editor (one undo step), a pause by an expert's key binding and
@@ -232,7 +231,7 @@ begin
   end;
 end;
 
-{ Delphi 7's (measured): a new module is written when it is saved - the unit modified, its form
+{ Delphi 6's (measured): a new module is written when it is saved - the unit modified, its form
   not, the additional files modified }
 procedure TModuleDataTests.CreateUnit;
 var
@@ -271,7 +270,7 @@ begin
   Check(Supports(M, IOTAModuleData, MD) and MD.HasObjects, 'IOTAModuleData.HasObjects: a unit with its form has them');
 end;
 
-{ IOTAModule.Save writes the unit, its form and the additional files - in Delphi 7 not the one the
+{ IOTAModule.Save writes the unit, its form and the additional files - in Delphi 6 not the one the
   creator names }
 procedure TModuleDataTests.Saved;
 var
@@ -334,11 +333,11 @@ var
 begin
   if FUnit = '' then Exit;
   P := GetActiveProject;
-  { RemoveFile asks first and closes the unit's module (Delphi 7) }
+  { RemoveFile asks first and closes the unit's module (Delphi 6) }
   ExpectBox('Remove ' + FUnit + '?', mrYes);
   if P <> nil then P.RemoveFile(FUnit);
   CloseFileModule(FUnit);
-  { D7 Studio's pages of the additional files (Delphi 7 has no modules of them) }
+  { D6 Studio's pages of the additional files (Delphi 6 has no modules of them) }
   CloseFileModule(FFolder + 'DemoAF.xyz');
   CloseFileModule(FFolder + 'DemoAF.notes.txt');
   DeleteFiles(FFolder);
@@ -407,7 +406,7 @@ begin
   Result := True;
 end;
 
-{ Delphi 7's (measured): the library's module has one editor, the unit it would generate - in
+{ Delphi 6's (measured): the library's module has one editor, the unit it would generate - in
   memory, in the library's folder, not modified -, and no current editor }
 procedure TTypeLibTests.Open;
 var
@@ -501,7 +500,7 @@ begin
   Step('Remove', Remove);
 end;
 
-{ Delphi 7's BorlandIDEServices has no IOTAToolsFilter, nor has D7 Studio's (it keeps the code, not
+{ Delphi 6's BorlandIDEServices has no IOTAToolsFilter, nor has D6 Studio's (it keeps the code, not
   the service); the steps after it check a service that is there }
 procedure TToolsFilterTests.Register;
 var
@@ -927,7 +926,7 @@ begin
   Check((O <> nil) and (O.SyntaxHighlighter = nil), 'the type''s highlighter is none while it is away');
 end;
 
-{ added again: at the end, where it was - Delphi 7's AddHighlighter gives 0 then }
+{ added again: at the end, where it was - Delphi 6's AddHighlighter gives 0 then }
 procedure THighlightTests.Revive;
 var
   HS: IOTAHighlightServices;
@@ -1046,7 +1045,7 @@ begin
   end;
 end;
 
-{ Delphi 7's creators of an existing file (measured): the file is not read - the creator's text is
+{ Delphi 6's creators of an existing file (measured): the file is not read - the creator's text is
   the module's (not modified, a file system asked IsReadonly only), else a text creator's module is
   empty and a unit creator's has the IDE's new unit }
 procedure TFileSystemTests.Existing;
@@ -1103,7 +1102,7 @@ begin
   Check(not FileExists(TestFSFile) and not FileExists(Dir + TestFSFile), 'no file of the disk');
 end;
 
-{ IsReadonly of the backup's name is asked also when no backup is kept (Delphi 7's, measured) }
+{ IsReadonly of the backup's name is asked also when no backup is kept (Delphi 6's, measured) }
 procedure TFileSystemTests.Save;
 var
   M: IOTAModule;
@@ -1159,7 +1158,7 @@ begin
   Check(M.CloseModule(True), 'closed');
 end;
 
-{ Delphi 7's (measured): an index out of range raises EListError, FindFileSystem of an ID no file
+{ Delphi 6's (measured): an index out of range raises EListError, FindFileSystem of an ID no file
   system has raises Delphi's exception }
 procedure TFileSystemTests.Remove;
 
@@ -1451,7 +1450,7 @@ end;
 
 { Record Macro and the keys of the code editor: the IDE's record of the keyboard services - the
   characters typed, then (next step) a menu command and a key that types none. Record and Play are
-  the editor's keys Ctrl+Shift+R and Ctrl+Shift+P, Delphi 7's and D7 Studio's }
+  the editor's keys Ctrl+Shift+R and Ctrl+Shift+P, Delphi 6's and D6 Studio's }
 procedure TRecordTests.IdeRecord;
 var
   K: IOTAKeyboardServices;
@@ -1522,7 +1521,7 @@ begin
   PostKey(Wnd, Ord('P'), [ssCtrl, ssShift]);
   Pump(300);
   { h and i typed at the caret - before the "h", where the recorded Left put it -, Edit | Delete
-    without a block does nothing (Delphi 7 types the command's name) }
+    without a block does nothing (Delphi 6 types the command's name) }
   Expect('Play Macro typed it again at the caret', BufferLine(FFile, 3), IdeText('hi' + mcClipClear + 'h', 'hih'));
 end;
 
@@ -1691,7 +1690,7 @@ initialization
   RegisterTestArea(TSpeedTests, 93);
   RegisterTestArea(THighlightTests, 94);
   RegisterTestArea(TFileSystemTests, 95);
-  { before TypeLib (91): once a type library has been opened in Delphi 7's IDE, its keystroke
+  { before TypeLib (91): once a type library has been opened in Delphi 6's IDE, its keystroke
     playback types nothing and Record Macro swallows the keys typed (measured) }
   RegisterTestArea(TRecordTests, 89);
   { after the Messages area (900): its ClearToolMessages of every group would take the message

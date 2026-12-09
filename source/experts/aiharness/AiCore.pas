@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -69,6 +70,7 @@ type
     FNative: TJson;
     FNativeOwner: string;
     FSummary: string;
+    FDiff: string;
     FIsContext: Boolean;
     procedure SetInput(Value: TJson);
     procedure SetNative(Value: TJson);
@@ -97,6 +99,9 @@ type
     property NativeOwner: string read FNativeOwner write FNativeOwner;
     { abToolResult: the short line the transcript shows of it }
     property Summary: string read FSummary write FSummary;
+    { abToolResult of a change that was made: its lines as the transcript shows them (AiChats.ChangeDiffText; '' none).
+      Kept with the chat, never sent to a model }
+    property Diff: string read FDiff write FDiff;
     { abText of a user message: what the harness added (the IDE's state, a note), not what the
       user typed }
     property IsContext: Boolean read FIsContext write FIsContext;
@@ -269,6 +274,8 @@ type
     function ContextWindow: Int64; virtual;
     { the model of the settings can summarize the conversation (the base: SupportsCompaction) }
     function ModelCompacts: Boolean; virtual;
+    { a new backend of the same provider and settings, for a conversation of its own (a sub-agent's; the caller owns it) }
+    function NewOfKind: TAiBackend; virtual;
     { the prompt's size in tokens at which Send summarizes the conversation first: the setting
       CompactAt (at least MinCompactAt); 0 when never, or when the model cannot }
     function CompactAt: Integer; virtual;
@@ -369,6 +376,9 @@ type
     EditName: string;
     EditText: string;
     Edited: Boolean;
+    { the change's lines as the transcript shows them (AiChats.ChangeDiffText; '' for an action): the session makes
+      them once after the preview }
+    Diff: string;
     procedure Clear;
   end;
 
@@ -385,6 +395,7 @@ type
     Text: string;        // what the model gets
     IsError: Boolean;
     Summary: string;     // a short line for the transcript
+    Diff: string;        // the change made, as the transcript shows it (the session sets it; '' none)
     { a picture that goes to the model after the round's results (the designed form): its media type,
       its bytes in Base64 ('' none) and the transcript's line of it }
     ImageMime: string;
@@ -407,6 +418,12 @@ type
     { the call that undoes the one that runs (main thread, from its Execute): the tool's name and its input
       (copied), for Changes to put the change back; the base keeps nothing }
     procedure AddUndo(const ToolName: string; Input: TJson); virtual;
+    { the session the call runs in (AiAgent's TAiSession; nil: none - a call outside a session) }
+    function Session: TObject; virtual;
+    { the user asked Question (UTF-8) with Answers to choose from (UTF-8, the recommended first), from the worker thread:
+      Answer the one chosen, or the user's own text (Own); False when nobody can answer here (a sub-agent, a call
+      outside a chat) or the user stopped instead (Cancelled then) - the base asks nobody }
+    function Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean; virtual;
   end;
 
   { a context that runs everything at once in the calling thread (the main thread): a call made outside
@@ -551,6 +568,8 @@ function StopReasonText(R: TAiStopReason): string;
 function ApprovalKindText(K: TAiApprovalKind): string;
 { 'a|b|c' as lines }
 procedure SplitBars(const S: string; L: TStrings);
+{ the answer of a question nobody can answer (TAiToolContext.Ask, TAiApprover.Ask): none, False }
+function AskNobody(out Answer: string; out Own: Boolean): Boolean;
 { the harness's folder of its files (the user's provider list, the chats): %LOCALAPPDATA%\D7AiHarness\, else
   under %TEMP% }
 function HarnessDataFolder: string;
@@ -795,6 +814,7 @@ begin
   if FNative <> nil then Result.FNative := FNative.Clone;
   Result.FNativeOwner := FNativeOwner;
   Result.FSummary := FSummary;
+  Result.FDiff := FDiff;
   Result.FIsContext := FIsContext;
 end;
 
@@ -1078,6 +1098,12 @@ begin
   Result := 0;
 end;
 
+function TAiBackend.NewOfKind: TAiBackend;
+begin
+  if FProvider <> nil then Result := FProvider.NewBackend(FSettings)
+  else Result := TAiBackendClass(ClassType).Create(FSettings);
+end;
+
 function TAiBackend.ModelCompacts: Boolean;
 begin
   Result := SupportsCompaction;
@@ -1284,6 +1310,7 @@ begin
   EditName := '';
   EditText := '';
   Edited := False;
+  Diff := '';
 end;
 
 procedure TAiToolResult.Ok(const AText, ASummary: string);
@@ -1517,6 +1544,23 @@ end;
 
 { ---------------------------------------------------------------- contexts }
 
+function AskNobody(out Answer: string; out Own: Boolean): Boolean;
+begin
+  Answer := '';
+  Own := False;
+  Result := False;
+end;
+
+function TAiToolContext.Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean;
+begin
+  Result := AskNobody(Answer, Own);
+end;
+
+function TAiToolContext.Session: TObject;
+begin
+  Result := nil;
+end;
+
 procedure TAiToolContext.AddUndo(const ToolName: string; Input: TJson);
 begin
 end;
@@ -1617,7 +1661,7 @@ end;
 
 function DollarText(Value: Double): string;
 begin
-  Result := StringReplace(FormatFloat('0.00', Value), DecimalSeparator, '.', []);
+  Result := StringReplace(FormatFloat('0.00', Value), KitDecimalSeparator, '.', []);
 end;
 
 function ParseDollars(const S: string; out Value: Double): Boolean;

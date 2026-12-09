@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,10 +12,10 @@ unit SdOtaSpeedSettings;
 
 { D6 Studio - the editor's speed settings of the Open Tools API: IOTASpeedSetting
   and IOTAEditOptions' AddSpeedSetting, GetSpeedSetting(Count), RemoveSpeedSetting and
-  SetSpeedSetting - Delphi 7's one list of the editor services, which every
+  SetSpeedSetting - Delphi 6's one list of the editor services, which every
   IOTAEditOptions reaches.
 
-  * Six built-ins with Delphi 7's names and display names (Borland.Default "Default keymapping"
+  * Six built-ins with Delphi 6's names and display names (Borland.Default "Default keymapping"
     ... Borland.VisualBasic "Visual Basic (TM) emulation"). Their ExecuteSetting puts Delphi's
     record of the setting into the editor options, whatever
     IOTAEditOptions it is given: for every source file type the tab stops, auto indent, optimal
@@ -68,14 +69,14 @@ uses
   RTLConsts, SdEditorOptions;
 
 type
-  { Delphi 7's record of a built-in speed setting }
+  { Delphi 6's record of a built-in speed setting }
   TSpeedRecord = record
     Name, DisplayName, Keymapping, TabStops: string;
     KeepTrailingBlanks, GroupUndo, PersistentBlocks, OverwriteBlocks, CursorBeyondEOF, Brief: Boolean;
   end;
 
 const
-  { Delphi 7's records of the settings: insert mode, auto indent and
+  { Delphi 6's records of the settings: insert mode, auto indent and
     cursor through tabs are on in all of them, optimal fill off; Brief: BRIEF regular
     expressions, BRIEF cursor shapes and force cut and copy }
   SpeedRecords: array[0..5] of TSpeedRecord = (

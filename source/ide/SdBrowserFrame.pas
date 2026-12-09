@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdBrowserFrame;
 
-{ D6 Studio - the Browser (View | Browser, Shift+Ctrl+B): Delphi 7's project
+{ D6 Studio - the Browser (View | Browser, Shift+Ctrl+B): Delphi 6's project
   browser as a docked view. On one side the symbols three
   ways - Globals (what the units browsed declare, alphabetical), Classes (the hierarchy from
   TObject down to the project's classes), Units -; on the other the chosen symbol: a line with

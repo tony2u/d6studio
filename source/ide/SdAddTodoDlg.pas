@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdAddTodoDlg;
 
-{ D6 Studio - Delphi 7's Add To-Do Item:
+{ D6 Studio - Delphi 6's Add To-Do Item:
   text, priority, owner, category and Done. Three uses: the editor's Add
   To-Do Item (Shift+Ctrl+T - the comment goes in at the caret), the To-Do List's Add... (Delphi's
   Add: Done hidden, the values of the last OK offered again, the item goes into the project's

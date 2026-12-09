@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -628,7 +629,7 @@ function UITabImageRoom(Images: TCustomImageList; ImageIndex: Integer): Integer;
 function UITabCloseRect(const R: TRect): TRect;   // the close box of a file tab in R
 function UITabCloseRoom: Integer;                   // what a tab is longer for its close box
 function UIDockTabHeight: Integer;
-procedure UIDrawComponentTile(DC: HDC; const R: TRect; Bmp: TBitmap);              // 28 x 28, Delphi 7's
+procedure UIDrawComponentTile(DC: HDC; const R: TRect; Bmp: TBitmap);              // 28 x 28, Delphi 6's
 procedure UIDrawExpandBox(DC: HDC; X, Y: Integer; Expanded: Boolean; Size: Integer = 9);   // Size x Size at X, Y (odd)
 { the visual style's glyph of a tree item - Explorer's trees: a chevron - in R, open or closed, as
   the trees draw it under the pointer (Hot); without the style the expand box. Its side: the
@@ -814,7 +815,7 @@ procedure UIPassKeyboard(Hidden, Shown: TWinControl);
 { the first control in Parent's tab order that can take the keyboard (its children's too); nil: none }
 function UIFirstControl(Parent: TWinControl): TWinControl;
 { a name under the path above it - menus, a section -, joined by a right-pointing angle quotation
-  mark: "Edit 鈥?Folding"; Path '' gives Name }
+  mark (U+203A): "Edit", the mark, "Folding"; Path '' gives Name }
 function UIPathText(const Path, Name: string): string;
 
 { --- the clipboard ------------------------------------------------------------------------------
@@ -2974,7 +2975,7 @@ end;
 
 { --- windows on the screen ------------------------------------------------------------------- }
 
-{ the work area of monitor Mon. The API, not Screen.MonitorFromRect: Delphi 7's Screen keeps the
+{ the work area of monitor Mon. The API, not Screen.MonitorFromRect: Delphi 6's Screen keeps the
   monitors it found first and answers nil for one plugged in since }
 function MonitorWorkArea(Mon: HMONITOR; var W: TRect): Boolean;
 var
@@ -3318,7 +3319,7 @@ function UICaptionOnScreen(const R: TRect; Height: Integer): Boolean;
 var
   T: TCaptionTest;
 begin
-  { the monitors as they are now, from the API: Delphi 7's Screen keeps the ones it found first
+  { the monitors as they are now, from the API: Delphi 6's Screen keeps the ones it found first
     (one unplugged since stays in its list, one plugged in is not there) }
   T.Cap := Rect(R.Left, R.Top, R.Right, R.Top + Height);
   T.Found := False;
@@ -5266,7 +5267,7 @@ begin
   Result := UITextHeight + 6;
 end;
 
-{ A component as Delphi 7 shows a non-visual one on a form (measured from a screenshot): a
+{ A component as Delphi 6 shows a non-visual one on a form (measured from a screenshot): a
   clBtnFace tile with a 1 px raised bevel - the top line the full width, the left one stopping
   above the bottom line, the bottom line the full width, the right one starting below the top
   line - and the 24 x 24 bitmap at (2, 2). Also the rows of the Components view's classic look. }
@@ -5295,7 +5296,7 @@ begin
   end;
 end;
 
-{ The expand box of the Delphi 7 Object Inspector: a black 9 x 9 frame on white with a 5 px
+{ The expand box of the Delphi 6 Object Inspector: a black 9 x 9 frame on white with a 5 px
   plus or minus. Delphi draws it itself: it is not an element of the visual style. }
 procedure UIDrawExpandBox(DC: HDC; X, Y: Integer; Expanded: Boolean; Size: Integer);
 var
@@ -5741,7 +5742,7 @@ end;
   flicker: ground, box and text went to the screen one after the other). }
 
 const
-  ODS_NOACCEL = $0100;              // not in Delphi 7's Windows.pas
+  ODS_NOACCEL = $0100;              // not in Delphi 6's Windows.pas
   MenuGutter = 26;                  // a popup's icon column (the icon centred in it)
   MenuTextX = 32;                   // where an item's text starts
   MenuSeparatorX = 28;              // where a separator starts
@@ -5919,7 +5920,7 @@ begin
     Exit;
   end;
   if not ThemeServices.ThemesEnabled then Exit;
-  { a part of Windows Vista's MENU class, which Delphi 7's element list does not name: the
+  { a part of Windows Vista's MENU class, which Delphi 6's element list does not name: the
     details by number, drawn through the VCL's theme of the class }
   D.Element := teMenu;
   D.Part := MENU_POPUPCHECK;
@@ -6358,7 +6359,7 @@ end;
 { --- tool bars: a rounded accent highlight ---------------------------------------------------- }
 
 const
-  TBCDRF_NOBACKGROUND = $00400000;   // comctl32 6: no button background (not in Delphi 7)
+  TBCDRF_NOBACKGROUND = $00400000;   // comctl32 6: no button background (not in Delphi 6)
   TB_GETITEMDROPDOWNRECT = WM_USER + 103;   // comctl32 6: the drop-down part of a button
 
 type
@@ -6525,6 +6526,40 @@ begin
     SendMessage(Bar.Handle, TB_SETDISABLEDIMAGELIST, 0, L);
 end;
 
+{ An item of a bar of captions that has no image (an expert's: the AI harness's composer) drawn here, its caption
+  centred in the button in the bar's font: the tool bar would put it at the left of a button made wider. False - the
+  tool bar's own drawing - for an item with an image or a drop-down arrow }
+function DrawCaptionItem(Bar: TToolBar; DC: HDC; const R: TRect; Command: Integer; State: UINT): Boolean;
+const
+  CDIS_SHOWKEYBOARDCUES = $0200;
+var
+  Info: TTBButtonInfoW;
+  Buf: array[0..255] of WideChar;
+  RR: TRect;
+  Flags: UINT;
+  Old: HGDIOBJ;
+  Ink: TColor;
+begin
+  Result := False;
+  if not Bar.ShowCaptions then Exit;
+  FillChar(Info, SizeOf(Info), 0);
+  FillChar(Buf, SizeOf(Buf), 0);
+  Info.cbSize := SizeOf(Info);
+  Info.dwMask := TBIF_IMAGE or TBIF_STYLE or TBIF_TEXT;
+  Info.pszText := @Buf[0];
+  Info.cchText := Length(Buf) - 1;
+  if Bar.Perform(TB_GETBUTTONINFOW, Command, LPARAM(@Info)) < 0 then Exit;
+  if ((Bar.Images <> nil) and (Info.iImage >= 0)) or (Info.fsStyle and TBSTYLE_DROPDOWN <> 0) or (Buf[0] = #0) then Exit;
+  if State and CDIS_DISABLED <> 0 then Ink := clGrayText else Ink := clBtnText;
+  Flags := DT_CENTER or DT_VCENTER or DT_SINGLELINE;
+  if State and CDIS_SHOWKEYBOARDCUES = 0 then Flags := Flags or DT_HIDEPREFIX;
+  RR := R;
+  Old := SelectObject(DC, Bar.Font.Handle);
+  UITextW(DC, WideString(PWideChar(@Buf[0])), RR, Flags, Ink);
+  SelectObject(DC, Old);
+  Result := True;
+end;
+
 { The bar paints double-buffered (comctl32 6: TBSTYLE_EX_DOUBLEBUFFER - its ground, the parent's,
   comes into the buffer too) and erases nothing on the screen: the VCL's erase painted the ground
   there first and the buttons came after it - a docked view's bar flickered at every step of a
@@ -6607,6 +6642,8 @@ begin
             is greyed afterwards as its image is (DrawDisabledDropArrow) }
           Message.Result := CDRF_DODEFAULT or TBCDRF_NOBACKGROUND or TBCDRF_NOEDGES or TBCDRF_NOOFFSET;
           if S and CDIS_DISABLED <> 0 then Message.Result := Message.Result or CDRF_NOTIFYPOSTPAINT;
+          if DrawCaptionItem(TToolBar(FControl), CD^.nmcd.hdc, CD^.nmcd.rc, Integer(CD^.nmcd.dwItemSpec), S) then
+            Message.Result := CDRF_SKIPDEFAULT;
         end;
       CDDS_ITEMPOSTPAINT:
         begin

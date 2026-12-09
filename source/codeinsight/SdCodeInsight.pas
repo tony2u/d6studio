@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -87,7 +88,7 @@ type
     property Children[Index: Integer]: TCIStructNode read GetChild; default;
   end;
 
-  { Delphi 7's Code Explorer: the symbols of a Pascal file as
+  { Delphi 6's Code Explorer: the symbols of a Pascal file as
     Delphi's parser (TUnitManager) and its tree (Pascalparsernodes) hold them - a picture taken by
     TCodeInsight.GetExplorer that keeps nothing of the parser's data. The root is the unit; its
     children say which category they belong to (Group), a class's children its own (the heritage
@@ -222,7 +223,7 @@ type
 
   { an error of Error Insight: its place in the text (0-based offset and length; Len 0: a place
     without a token of its own - the end of the text, an include directive), its line and column
-    (1-based), the message as Delphi 7's compiler words it }
+    (1-based), the message as Delphi 6's compiler words it }
   TCIError = record
     Start, Len, Line, Col: Integer;
     Msg: string;
@@ -385,7 +386,7 @@ type
       and passed over once for all of them. False: it could not be read }
     function NameKinds(const FileName, Source: string; const Ends: array of Integer;
       var Kinds: array of TCIKind): Boolean;
-    { Error Insight: the errors of a file's text as Delphi 7's compiler reports them, in the
+    { Error Insight: the errors of a file's text as Delphi 6's compiler reports them, in the
       text's order (at most MaxErrors) - its syntax errors (SdPasCheck); the names that are
       certainly not declared, before the first syntax error; and in a text without syntax
       errors the routines and methods declared without an implementation, the methods
@@ -461,7 +462,7 @@ type
     property OnStamp: TCIStampFunc read FOnStamp write FOnStamp;
     function FileStamp(const FileName: string): string;
     { the units still to come into an open file's interface uses clause (a form's placed
-      components, which Delphi 7's designer adds at the save or compile): every call (completion,
+      components, which Delphi 6's designer adds at the save or compile): every call (completion,
       Error Insight ...) sees them in the file's scope, as the compiler will }
     property OnGetPendingUses: TCIGetUsesEvent read GetOnGetPendingUses write SetOnGetPendingUses;
     { file access for names outside the system code page (SdFileNames' ReadFileU / FileAgeU;
@@ -3152,7 +3153,7 @@ begin
 end;
 
 { ---------------------------------------------------------------------------- }
-{ Code Explorer: the picture of Delphi 7's }
+{ Code Explorer: the picture of Delphi 6's }
 
 destructor TCIExpNode.Destroy;
 var
@@ -5209,7 +5210,7 @@ end;
 { Error Insight }
 
 const
-  { Delphi 7's compiler's messages }
+  { Delphi 6's compiler's messages }
   SUndeclared = 'Undeclared identifier: ''%s''';
   SUnsatisfied = 'Unsatisfied forward or external declaration: ''%s''';
   SDiffers = 'Declaration of ''%s'' differs from previous declaration';
@@ -5275,7 +5276,7 @@ begin
   Result := A.Flags * KindFlags = B.Flags * KindFlags;
 end;
 
-{ Impl's heading differs from its declaration Decl as Delphi 7's compiler sees it: another kind
+{ Impl's heading differs from its declaration Decl as Delphi 6's compiler sees it: another kind
   of routine, or - Impl lists its parameters - another number of them, another name or another
   kind (var, const, out) of one. Their types are not compared: the compiler compares types, not
   their names (Integer and Longint are the same) }
@@ -5303,7 +5304,7 @@ begin
 end;
 
 
-{ Declarations vs. implementations in a text without syntax errors (Delphi 7's compiler's errors):
+{ Declarations vs. implementations in a text without syntax errors (Delphi 6's compiler's errors):
   the methods of the unit's classes, its interface's routines and its routines declared forward
   without an implementation; methods implemented that their class does not declare; and
   implementations whose heading differs from the declaration (one declaration of the name: an
@@ -5919,7 +5920,7 @@ begin
         end;
       end;
       { what can name it: a local only its own unit, a private member, a declaration of the
-        implementation part only their unit (Delphi 7's private is the unit's) }
+        implementation part only their unit (Delphi 6's private is the unit's) }
       OneUnit := (S <> nil) and (Info.Local or (S.Visibility = viPrivate) and not Info.Hierarchy or
         (sfInImpl in S.Flags) and not Info.Hierarchy);
       UName := UpperCase(Info.Name);
@@ -5966,7 +5967,7 @@ begin
   end;
 end;
 
-{ the routines whose arguments they assign (Delphi 7's System and the like, whose parameters code
+{ the routines whose arguments they assign (Delphi 6's System and the like, whose parameters code
   insight may not know): 'Name=indexes' of the var arguments, 0-based ('*': every one) }
 const
   AssigningRoutines: array[0..16] of string = ('INC=0', 'DEC=0', 'SETLENGTH=0', 'INCLUDE=0',

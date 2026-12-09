@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPasParser;
 
-{ D6 Studio - tolerant Delphi 7 parser producing per-unit symbol tables.
+{ D6 Studio - tolerant Delphi 6 parser producing per-unit symbol tables.
   Never raises on malformed source; always makes progress. }
 
 {$Q-,R-,B-,H+}

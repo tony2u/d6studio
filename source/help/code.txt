@@ -348,7 +348,7 @@ A list shows the units in three groups:
 | Move to the implementation | Units of the interface's uses clause that only the implementation names. Checked. |
 | Keep (reason) | Units that look unused but stay, with the reason: their source is not found, or a program of the group would lose their initialization code or a resource they link. Not checked; check one to remove it anyway. |
 
-Delphi 7's own units are left as they are and not listed. Clean Uses refuses a program or a package, and a uses clause with compiler directives between its units.
+Delphi 6's own units are left as they are and not listed. Clean Uses refuses a program or a package, and a uses clause with compiler directives between its units.
 
 Tip: To see why a unit uses another, open the unit's Diagram tab in Units mode. See [[diagram_tab]].
 
@@ -665,7 +665,7 @@ Under the pages, the **Preset** box and its buttons work on the values of all pa
 
 | Option | Description |
 |---|---|
-| Preset | Choose a preset to load its values. The built-in presets are RAD Studio Default, RAD Studio Compact and RAD Studio Wide, DelForExp Default and DelForExp Borland (the Delphi 7 era formatter expert's), Borland Style Guide, JEDI Code Format and Free Pascal (compiler, RTL); your own presets follow them. |
+| Preset | Choose a preset to load its values. The built-in presets are RAD Studio Default, RAD Studio Compact and RAD Studio Wide, DelForExp Default and DelForExp Borland (the Delphi 6 era formatter expert's), Borland Style Guide, JEDI Code Format and Free Pascal (compiler, RTL); your own presets follow them. |
 | Load | Loads the chosen preset's values again. |
 | Save As | Saves the values shown as a preset of your own: a new one, or over one of yours after asking. The built-in presets cannot be overwritten. |
 | Delete | Deletes the chosen preset, after asking. Only your own presets can be deleted. |

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,16 +12,16 @@ unit SdRepository;
 
 { D6 Studio - the Object Repository and the component templates.
 
-  * The repository (File | New | Other, Add to Repository, Tools | Repository): Delphi 7's
+  * The repository (File | New | Other, Add to Repository, Tools | Repository): Delphi 6's
     Delphi32.dro of its Bin (SdDelphiDir.DelphiSharedDir), which D6 Studio shares - read and
-    written as Delphi 7 does, in the system code page. An item is a section named after its
+    written as Delphi 6 does, in the system code page. An item is a section named after its
     template's files without the extension (a form's unit, a project's project file): Type
     (FormTemplate, ProjectTemplate), Name, Page, Icon, Description, Author, DefaultMainForm,
     DefaultNewForm, DefaultProject, Ancestor - every key of a section is kept as it is, also the
-    ones D6 Studio does not know. The files are full paths, as Delphi 7 writes them - the section
+    ones D6 Studio does not know. The files are full paths, as Delphi 6 writes them - the section
     names, Icon and Ancestor ($(DELPHI)\... is read too).
-  * The component templates (Component | Create Component Template): Delphi 7's delphi.dct of its
-    Bin, which D6 Studio shares - Delphi 7's binary file, "Borland Palette Template Library.",
+  * The component templates (Component | Create Component Template): Delphi 6's delphi.dct of its
+    Bin, which D6 Studio shares - Delphi 6's binary file, "Borland Palette Template Library.",
     #13#10#26, a version (0, 2, 0, 0), then a record per template: its size (a 32-bit number), its
     kind and name ("dfm*TPanelButton") and its palette page (short strings), its bitmap (the size,
     a .bmp file), its data (the size; the bounds - left, top, right, bottom - as TWriter writes
@@ -76,12 +77,12 @@ type
     procedure SetDefault(const Key: string; Item: TRepoItem; Value: Boolean);
   end;
 
-  { the components of a template, as Delphi 7 keeps them: binary streams (TPF0 ...), one per
+  { the components of a template, as Delphi 6 keeps them: binary streams (TPF0 ...), one per
     component the template was made of (with what it contains) }
   TTemplateStreams = array of string;
 
 const
-  { the kind of a VCL template in Delphi 7's file (a CLX one is xfm) }
+  { the kind of a VCL template in Delphi 6's file (a CLX one is xfm) }
   VclTemplateKind = 'dfm';
 
 type
@@ -89,13 +90,13 @@ type
   TCompTemplate = class
   public
     Name, Page: string;
-    Kind: string;                    // Delphi 7's: dfm (a VCL template), xfm (CLX)
+    Kind: string;                    // Delphi 6's: dfm (a VCL template), xfm (CLX)
     ClassName: string;               // of its first component (read from its stream)
     Icon: string;                    // the palette's bitmap, a .bmp file's bytes
     Bounds: TRect;                   // the components' place on the form they came from
     Streams: TTemplateStreams;
-    Trailer: string;                 // what Delphi 7 writes after the streams (#0#0)
-    { the record as read from Delphi 7's file, written back as it was (with what D6 Studio does
+    Trailer: string;                 // what Delphi 6 writes after the streams (#0#0)
+    { the record as read from Delphi 6's file, written back as it was (with what D6 Studio does
       not keep: the code of the components' events); '' for a new or changed template }
     Raw: string;
   end;
@@ -118,7 +119,7 @@ type
 
 
 function DelphiRepositoryFile: string;
-{ Delphi 7's component templates, which D6 Studio shares: delphi.dct of its Bin }
+{ Delphi 6's component templates, which D6 Studio shares: delphi.dct of its Bin }
 function DelphiTemplatesFile: string;
 
 implementation
@@ -126,13 +127,13 @@ implementation
 uses
   SdSettings, SdDelphiDir, SdFileNames, SdEncoding;
 
-{ Delphi 7's Object Repository, which D6 Studio shares: Delphi32.dro of its Bin }
+{ Delphi 6's Object Repository, which D6 Studio shares: Delphi32.dro of its Bin }
 function DelphiRepositoryFile: string;
 begin
   Result := DelphiSharedDir + 'Delphi32.dro';
 end;
 
-{ the keys of an item that name files: full paths, as Delphi 7 writes them ($(DELPHI)\... read
+{ the keys of an item that name files: full paths, as Delphi 6 writes them ($(DELPHI)\... read
   too) }
 function IsPathKey(const Key: string): Boolean;
 begin
@@ -227,7 +228,7 @@ begin
   Result := TRepoItem(FItems[Index]);
 end;
 
-{ Delphi 7's file (in the system code page): every section of the form and project templates,
+{ Delphi 6's file (in the system code page): every section of the form and project templates,
   and the pages - [Repository Pages] in its order, then the pages the items name }
 procedure TRepository.Load;
 var
@@ -285,7 +286,7 @@ begin
       L.Add('[' + Items[I].Path + ']');
       L.AddStrings(Items[I].FValues);
     end;
-    { Delphi 7's file, in the system code page; the safe save: a failure leaves the old file }
+    { Delphi 6's file, in the system code page; the safe save: a failure leaves the old file }
     WriteFileU(DelphiRepositoryFile, IdeToSystemFile(L.Text));
   finally
     L.Free;
@@ -346,14 +347,14 @@ end;
 { ---------------------------------------------------------------- the component templates }
 
 const
-  { Delphi 7's template file: its header and the version after it }
+  { Delphi 6's template file: its header and the version after it }
   TemplatesHeader = 'Borland Palette Template Library.'#13#10#26;
   TemplatesVersion = #0#2#0#0;
-  { what Delphi 7 writes after a template's streams }
+  { what Delphi 6 writes after a template's streams }
   DefaultTrailer = #0#0;
 
 type
-  { the bytes of Delphi 7's template file being read, and where (1-based) }
+  { the bytes of Delphi 6's template file being read, and where (1-based) }
   TDctReader = record
     Data: string;
     Pos: Integer;

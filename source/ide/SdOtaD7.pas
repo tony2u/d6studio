@@ -9,16 +9,16 @@
 
 unit SdOtaD7;
 
-{ D6 Studio - Delphi 7's code-insight interfaces of the Open Tools API.
+{ D6 Studio - Delphi 6's code-insight interfaces of the Open Tools API.
 
-  Delphi 7's ToolsAPI.pas declares IOTACodeInsightManager and the types and
+  Delphi 6's ToolsAPI.pas declares IOTACodeInsightManager and the types and
   interfaces around it; Delphi 6's does not, and Delphi 6's designide.dll knows
   nothing of them. D6 Studio's own code completion is written against them
   (SdOtaCodeInsight, SdCompletion, SdEditorPage), so they are declared here for
   the IDE's own use: an expert package compiled against Delphi 6's ToolsAPI
   cannot see them or implement them.
 
-  The declarations below are Delphi 7's, unchanged (ToolsAPI.pas, 2002). }
+  The declarations below are Delphi 6's, unchanged (ToolsAPI.pas, 2002). }
 
 interface
 
@@ -377,7 +377,7 @@ type
       const CodeInsightManager: IOTACodeInsightManager);
   end;
 
-  { Delphi 7's tools filter: an expert registers an IOTAToolsFilterNotifier and is offered
+  { Delphi 6's tools filter: an expert registers an IOTAToolsFilterNotifier and is offered
     the compiler's output (SdOtaToolsFilter). Delphi 6's Open Tools API has none, so this
     build keeps the list for itself: no expert can see it. }
   IOTAToolsFilterNotifier = interface(IOTANotifier)
@@ -398,9 +398,8 @@ type
     function FindFilter(const Name: string): IUnknown;
   end;
 
-  { Delphi 7's message groups (IOTAMessageServices60): the Messages view shows a
-    tab per group. Delphi 6's IOTAMessageServices has no groups - it is Delphi
-    7's IOTAMessageServices50 -, so the IDE keeps the groups for its own message
+  { Delphi 6's message groups (IOTAMessageServices60): the Messages view shows a
+    tab per group. Delphi 6's IOTAMessageServices has no groups - it is Delphi$16's IOTAMessageServices50 -, so the IDE keeps the groups for its own message
     view and offers a D6 expert the D6 interface. }
   IOTAMessageGroup = interface(IUnknown)
     ['{233F4508-6022-4DDF-B6D3-D2108BAF80DB}']
@@ -414,7 +413,7 @@ type
     procedure MessageGroupDeleted(const Group: IOTAMessageGroup);
   end;
 
-  { Delphi 7's kinds of compiler message (IOTAMessageServices.AddCompilerMessage).
+  { Delphi 6's kinds of compiler message (IOTAMessageServices.AddCompilerMessage).
     Delphi 6 has no compiler messages in its message services; the IDE's own
     build filter adds them. }
   TOTAMessageKind = (otamkHint, otamkWarn, otamkError, otamkFatal, otamkInfo);

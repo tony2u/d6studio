@@ -4,18 +4,19 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdImportCore;
 
-{ Tools | Import Delphi 7 Settings - what every part uses: the run's options and counts, the report,
-  Delphi 7's and D6 Studio's folders and registry keys, Delphi 7's paths as D6 Studio's, the settings
+{ Tools | Import Delphi 6 Settings - what every part uses: the run's options and counts, the report,
+  Delphi 6's and D6 Studio's folders and registry keys, Delphi 6's paths as D6 Studio's, the settings
   file (D6Studio.ini), copies of files.
 
-  D6 Studio runs on the installed Delphi 7 (SdDelphiDir): its $(DELPHI) is Delphi 7's folder,
-  wherever D6Studio.exe lies (Delphi 7's Bin, or a build folder). Delphi 7's packages, experts,
-  Imports and ObjRepos are therefore D6 Studio's as they are: nothing of Delphi 7's folder is
+  D6 Studio runs on the installed Delphi 6 (SdDelphiDir): its $(DELPHI) is Delphi 6's folder,
+  wherever D6Studio.exe lies (Delphi 6's Bin, or a build folder). Delphi 6's packages, experts,
+  Imports and ObjRepos are therefore D6 Studio's as they are: nothing of Delphi 6's folder is
   copied, a path in it is only written as $(DELPHI)\....
 
   D6 Studio runs in UTF-8 mode (ModernManUtf8): every string is UTF-8 -
@@ -23,8 +24,8 @@ unit SdImportCore;
   of the system code page are converted when TStrings reads them (Utf8Mode.LegacyTextCodePage).
   Text is written as UTF-8 without a BOM, as D6 Studio writes its files.
 
-  The dialog SdImportDlg runs it (RunImport) and shows the report, which goes to OnReport. What D7
-  Studio shares with Delphi 7 (its registry key, SdDelphiDir.DelphiRegKey) needs no import. }
+  The dialog SdImportDlg runs it (RunImport) and shows the report, which goes to OnReport. What D6
+  Studio shares with Delphi 6 (its registry key, SdDelphiDir.DelphiRegKey) needs no import. }
 
 interface
 
@@ -48,7 +49,7 @@ type
 
 const
   { the groups, in the order they run. A group's parts are named <group>.<part>; a group of one
-    part is that part (tools). What D6 Studio shares with Delphi 7 - the design packages, the DLL
+    part is that part (tools). What D6 Studio shares with Delphi 6 - the design packages, the DLL
     experts and their settings, the library, the environment variables, the palette, the
     templates and the repository - needs no import }
   GroupCount = 6;
@@ -105,7 +106,7 @@ procedure Say(const S: string);
 procedure Warn(const S: string);
 
 { --- paths --- }
-{ a path of Delphi 7 as D6 Studio writes it: $(DELPHI)\... when it lies in Delphi 7's folder (by its
+{ a path of Delphi 6 as D6 Studio writes it: $(DELPHI)\... when it lies in Delphi 6's folder (by its
   macro or by its full name), else as it is }
 function StudioPath(const P: string): string;
 { ... each folder of a ';' separated list }
@@ -149,17 +150,17 @@ function Wanted(const PartName: string): Boolean;
 function WantedGroup(const Group: string): Boolean;
 
 { --- the items --- }
-{ the items of Delphi 7's configuration that can be left out one by one (ItemParts: its tools), as
+{ the items of Delphi 6's configuration that can be left out one by one (ItemParts: its tools), as
   lines <part> #9 <name> #9 <caption>, in the order the parts run }
 procedure ListItems(List: TStrings);
 { a line of ListItems }
 procedure AddItem(List: TStrings; const PartName, Name, Caption: string);
 
 { --- a run --- }
-{ Parts (names of AddParts: parts, groups) of Delphi 7's configuration into D6 Studio's, as the
+{ Parts (names of AddParts: parts, groups) of Delphi 6's configuration into D6 Studio's, as the
   variables above say (the folders and keys, WhatIf, Overwrite, Excluded); the counts start at 0.
   D6 Studio runs meanwhile (its Tools menu runs the import): it writes only what it changed itself
-  when it closes, and it reads the imported values when it starts again. False: no Delphi 7
+  when it closes, and it reads the imported values when it starts again. False: no Delphi 6
   configuration was found (the report says so). Raises what a part raises }
 function RunImport(Parts: TStrings): Boolean;
 

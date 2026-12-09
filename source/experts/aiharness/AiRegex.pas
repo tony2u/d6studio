@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -21,6 +22,8 @@ unit AiRegex;
   word characters, so that \b keeps such words whole. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   SysUtils;
@@ -440,7 +443,10 @@ begin
   Inc(FPos);
   Negate := Peek = '^';
   if Negate then Inc(FPos);
-	Lo := #0;
+  { Delphi 6 sees no assignment on every path (W1036); RAD Studio sees it is never read so (H2077) }
+  {$IFNDEF UNICODE}
+  Lo := #0;
+  {$ENDIF}
   S := [];
   First := True;
   repeat

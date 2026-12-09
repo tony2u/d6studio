@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -23,7 +23,7 @@ unit OtaDemoServices2;
       "Method(arguments)".
     * TDemoAddCreator (IOTAAdditionalFilesModuleCreator): a unit with a form (TForm's, made by the IDE)
       whose text names a file of the extension .xyz ({$R *.dfm} followed by the comment {*.xyz})
-      and a second file by its name. A unit without a form must not have the directive: Delphi 7 then
+      and a second file by its name. A unit without a form must not have the directive: Delphi 6 then
       makes a form the creator did not give and fails (an access violation).
     * TDemoMessage / TDemoDrawMessage (IOTACustomMessage50, INTACustomDrawMessage): a message
       with children; one of them draws itself (a coloured bar before its text). The counters
@@ -718,7 +718,7 @@ function TDemoAddCreator.NewFormFile(const FormIdent, AncestorIdent: string): IO
 function TDemoAddCreator.NewIntfSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile; begin Result := nil; end;
 procedure TDemoAddCreator.FormCreated(const FormEditor: IOTAFormEditor); begin end;
 
-(* the form's unit; it names its extra file as Delphi 7 reads it: {$R *.dfm} and then
+(* the form's unit; it names its extra file as Delphi 6 reads it: {$R *.dfm} and then
    {*.xyz} *)
 function TDemoAddCreator.NewImplSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
 begin
@@ -1035,7 +1035,7 @@ begin
 end;
 
 { IOTAFileSystem: a file of the demo's file system in memory, opened as a module. The creator gives
-  the file's text: Delphi 7 shows an existing file of a text creator with the text it gives and does
+  the file's text: Delphi 6 shows an existing file of a text creator with the text it gives and does
   not read the file }
 procedure TDemoServices2.OpenMemoryFile(Sender: TObject);
 var

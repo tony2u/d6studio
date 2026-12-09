@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdRdMainForm;
 
 { D6 Studio Remote Debugger - the agent's window: where it listens, Start with Windows, that whoever
-  reaches the port debugs here (as Delphi 7's Remote Debug Server: no key), what it is doing and its
+  reaches the port debugs here (as Delphi 6's Remote Debug Server: no key), what it is doing and its
   log. Closing the window or Hide puts it into the notification area, whose icon tells the state and
   shows a balloon when D6 Studio connects; Exit ends the agent (a program being debugged runs on
   without the debugger). The agent's threads report through posted messages: the window is touched on

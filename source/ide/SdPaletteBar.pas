@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -24,7 +25,7 @@ unit SdPaletteBar;
   them a bar's width less a button, and so does the wheel a button a notch.
   A button dragged onto the designed form drops its component there; a click chooses it as the tool -
   its button stays down - and the next click on the form places it (Shift there keeps the tool), a click
-  on the chosen button chooses none again, as Delphi 7's palette; a double click adds the component to the
+  on the chosen button chooses none again, as Delphi 6's palette; a double click adds the component to the
   form's selected container. Its hint is the component's name; a right click opens its owner's menu (PopupMenu) about
   the button under the pointer (MenuItem). Adding, dropping, the drag and the tool are
   the engine's (SdPaletteEngine), which the Components view shares: the bar shows them and passes the mouse

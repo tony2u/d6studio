@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -166,7 +167,7 @@ procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);
 function StartProgramWith(const Exe, Params, WorkDir, Env: string; Hidden: Boolean; out Process: THandle): Boolean;
 
 { The 64-bit debugger agent of this machine, through which a 32-bit program - D6 Studio, d6build - debugs, profiles and
-  covers a 64-bit one: D6RemoteDebugger64.exe beside this program, else in Delphi 7's Bin ('' none) }
+  covers a 64-bit one: D6RemoteDebugger64.exe beside this program, else in Delphi 6's Bin ('' none) }
 function Agent64Exe: string;
 { the agent started hidden on 127.0.0.1 and a free port (Port), answering no Find, in Job - made when 0 - which ends it
   and the programs it starts when this process ends (D6 Studio ends with TerminateProcess); False with Error }
@@ -212,7 +213,7 @@ begin
   if Exe = '' then
   begin
     Error := 'D6RemoteDebugger64.exe, the debugger of 64-bit programs, is neither beside ' +
-      ExtractFileName(ParamStr(0)) + ' nor in Delphi 7''s Bin';
+      ExtractFileName(ParamStr(0)) + ' nor in Delphi 6''s Bin';
     Exit;
   end;
   Port := RdFreePort('127.0.0.1');

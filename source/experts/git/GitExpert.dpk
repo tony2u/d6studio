@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 package GitExpert;
 
-{ The Git expert for the Delphi 7 IDE: an Open Tools API expert with the views Git (the changes,
+{ The Git expert for the Delphi 6 IDE: an Open Tools API expert with the views Git (the changes,
   commit, branches, stashes), Git History and Git Diff (diffs and blame), and Git in the code
   editor's local menu. It runs git.exe of Git for Windows. README.md tells how to install and use it. }
 
@@ -35,7 +35,7 @@ package GitExpert;
 {$WRITEABLECONST OFF}
 {$MINENUMSIZE 1}
 {$IMAGEBASE $400000}
-{$DESCRIPTION 'Git for the Delphi 7 IDE'}
+{$DESCRIPTION 'Git for the Delphi 6 IDE'}
 {$DESIGNONLY}
 {$IMPLICITBUILD OFF}
 

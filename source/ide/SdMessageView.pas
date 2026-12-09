@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,7 @@ unit SdMessageView;
 
 { D6 Studio - the Messages view: the compiler's messages (Build, the
   list of the .dfm) and the message groups experts add through IOTAMessageServices, one list each,
-  with Delphi 7's tabs below them - only when there is more than one group. The view holds the
+  with Delphi 6's tabs below them - only when there is more than one group. The view holds the
   lists and the tabs; what a list shows and what its double click does are the main window's
   (Build) and the Open Tools services' (the experts' groups).
 

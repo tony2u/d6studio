@@ -11,6 +11,64 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.2.0] - 2026-12-09
+
+**Highlight: the AI Assistant, reworked.** A new conversation view, changes allowed right under their
+lines, questions answered with a click, a task list for longer work, a composer for the mode, model and
+effort, and sub-agents that work on tasks at the same time.
+
+### Added
+
+- **Experts**
+  - AI Assistant:
+    - Code blocks show their language, with Copy and Insert at Cursor (the code into the code editor).
+    - Every change the assistant makes shows its lines in the conversation, removed and added, with their counts;
+      a reopened chat shows them too.
+    - Copy, Edit and Retry on your messages, Copy on answers, shown under the pointer.
+    - While the assistant works, a line at the conversation's foot shows what it does, for how long, and that Esc
+      stops it; Continue or Go Ahead follow a turn that needs them.
+    - A new chat suggests commands to begin with and links D6 Studio's repository.
+    - Under the message box: the mode (Agent or Ask), the model and the effort, each a menu, Attach for pictures and
+      files, and Send, which is Stop while the assistant works.
+    - The status line shows the cost last.
+    - Changes are allowed or denied in the conversation, under their lines; text typed before Deny tells the
+      assistant why.
+    - A task list above the message box shows how many steps of longer work are done, and the steps when opened.
+    - Questions: when it needs your choice, the assistant asks in the conversation with answers to click, or Other for
+      an answer of your own.
+    - Sub-agents: the assistant hands up to four independent tasks to assistants that work at the same time, each
+      shown under its call with its steps; their changes are allowed in the conversation as the assistant's. `/agents`
+      and a new chat's *Review the project with sub-agents* ask for them.
+
+### Changed
+
+- **IDE**
+  - Environment Options | Experts: after OK with a changed list of experts, D6 Studio offers to restart, as their
+    changes apply at the next start.
+  - Help | About: the credits thank Synopse's Enhanced Run-Time Library for Delphi 7 (Arnaud Bouchez) and
+    VCLFixPack (Andreas Hausladen).
+- **Code editor**
+  - Minimap: the lines with errors or warnings are marked in their colour, also in Show Entire Code.
+- **Experts**
+  - AI Assistant: the conversation is drawn anew, all in the code editor's font: your messages in boxes, no headings,
+    the reasoning folded into one line, the tools that read folded into one line that opens on each call and its
+    result. The tool bar keeps New Chat, Chats, Changes and Settings, with their captions; Continue and the modes are on the
+    conversation's menu, Fix Compile Errors is a new chat's suggestion and `/fix-errors`. The window first opens
+    larger, so a new chat's welcome shows whole.
+- **RTL/VCL**
+  - [MODERNIZATION.md](source/MODERNIZATION.md) has a Credits section: FastMM4, the Fastcode project, and thanks to
+    Synopse's Enhanced Run-Time Library for Delphi 7 and VCLFixPack, which showed which Delphi 7 bugs to fix.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant and Git: the icons' soft edges are no longer drawn too dark; in RAD Studio's dark theme the icons are
+    IntelliJ's own dark ones, and disabled icons stay readable.
+  - AI Assistant: Settings no longer fails when no provider is set up.
+  - AI Assistant: the list of commands under `/` shows their descriptions in one column, the list of files under `@`
+    their folders.
+  - Git: copied diffs, commit messages and file names keep characters outside the system code page.
+
 ## [1.9.1.0] - 2026-12-09
 
 ### Fixed
@@ -244,7 +302,7 @@ D6 Studio builds, runs, debugs, profiles and tests 64-bit programs, using an ins
 ### Changed
 
 - **IDE**
-  - *Project ▸ Options* without an open project opens *Default Project Options*, as in Delphi 7: the Compiler,
+  - *Project ▸ Options* without an open project opens *Default Project Options*, as in Delphi 6: the Compiler,
     Compiler Messages, Linker, Directories/Conditionals and Packages pages, *Default* checked.
 - **Code editor**
   - *Tools ▸ Editor Options ▸ Inspections* has tabs: *General*, *Win64* and *Your Inspections*, which was a page of its
@@ -272,7 +330,7 @@ D6 Studio builds, runs, debugs, profiles and tests 64-bit programs, using an ins
   - Object Inspector
     - The *Spelling* fixes of a misspelled value were not reachable - a right click on the value showed
       Windows' menu of an edit, or no menu at all.
-    - A component without the property chosen last selects *Caption*, *Text* or *Name*, as Delphi 7 does, and the
+    - A component without the property chosen last selects *Caption*, *Text* or *Name*, as Delphi 6 does, and the
       chosen property comes back with the next component that has it.
     - Esc while editing *Caption* or *Text* puts the value back; the component no longer keeps what was typed.
 - **Debugger**
@@ -431,7 +489,7 @@ D6 Studio builds, runs, debugs, profiles and tests 64-bit programs, using an ins
 ### Fixed
 
 - **IDE**
-  - *Tools ▸ Import Delphi 7 Settings*: the imported editor font and colours were put back to D6 Studio's defaults when
+  - *Tools ▸ Import Delphi 6 Settings*: the imported editor font and colours were put back to D6 Studio's defaults when
     it closed after the import.
 
 ## [1.6.5.0] - 2026-12-04

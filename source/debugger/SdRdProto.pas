@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -15,7 +16,7 @@ unit SdRdProto;
   A frame is its length (4 bytes) and its bytes. The connection begins with a hello each way:
     client -> agent  'D7RD', version (2)
     agent -> client  'D7RD', version (2), status (1: 0 ready, 1 busy)
-  As Delphi 7's Remote Debug Server, the agent asks for no key and the frames are not encrypted:
+  As Delphi 6's Remote Debug Server, the agent asks for no key and the frames are not encrypted:
   whoever reaches its port debugs on that machine with the agent's rights - a trusted network's tool.
   A request: its operation (1), its id (4), its arguments. An answer: the same id, whether it
   succeeded (1), Windows' last error after it (4), whether the agent has a process (1), its results.

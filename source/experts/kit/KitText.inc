@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -17,13 +18,29 @@
   every step.
   Also the experts' settings in the registry (KitReadRegString, KitWriteRegString) and a code
   address as module + offset (KitAddrInfo).
+  RAD Studio (UNICODE: string is UTF-16): the IDE's strings are UTF-16 - the conversions take CP_ACP as
+  the IDE's own strings, so CodePageToWide(S, CP_ACP) is S as it is -, and a string of bytes (UTF-8, a
+  file's or a pipe's bytes) holds one byte in each character (U+0000..U+00FF), so the code that reads
+  bytes is the same in both compilers. KitNarrow / KitWiden turn such a string into the bytes Windows
+  reads and writes and back.
   The unit (interface: uses Windows, SysUtils, Classes; implementation: uses Registry) includes this
   file in its interface with KIT_INTERFACE defined and again in its implementation. }
 
 {$IFDEF KIT_INTERFACE}
 
+{$I ..\kit\KitCompiler.inc}
+
 type
   TKitFileEncoding = (feAnsi, feUtf8, feUtf8Bom, feUtf16LE, feUtf16BE);
+
+  { bytes as Windows reads and writes them: a string of bytes in Delphi 6; RawByteString in RAD Studio, where a
+    string of bytes holds one in each character }
+  KitBytes = {$IFDEF UNICODE}RawByteString{$ELSE}string{$ENDIF};
+
+  { integers as large as a pointer (SIZE_T, DWORD_PTR, an object in a list's Objects): Delphi 6 knows NativeInt and
+    NativeUInt, but makes them 64 bits }
+  KitNativeInt = {$IFDEF UNICODE}NativeInt{$ELSE}Integer{$ENDIF};
+  KitNativeUInt = {$IFDEF UNICODE}NativeUInt{$ELSE}Cardinal{$ENDIF};
 
   { a string built piece by piece in amortized linear time }
   TKitStringBuilder = class
@@ -34,6 +51,8 @@ type
   public
     procedure Append(const S: string); overload;
     procedure Append(P: PChar; Count: Integer); overload;
+    { Count bytes at P, one in each character }
+    procedure AppendBytes(P: Pointer; Count: Integer);
     procedure AppendChar(C: Char);
     procedure Clear;
     { the text built so far }
@@ -42,6 +61,11 @@ type
   end;
 
 { ---- code pages }
+{ a string of bytes as the bytes Windows takes, and back (Delphi 6: the string itself) }
+function KitNarrow(const S: string): KitBytes;
+function KitWiden(const B: KitBytes): string;
+{ Count bytes at P as a string of bytes }
+function KitWidenBuf(P: Pointer; Count: Integer): string;
 function CodePageToWide(const S: string; CodePage: Cardinal): WideString;
 function WideToCodePage(const W: WideString; CodePage: Cardinal): string;
 function Utf8ToWide(const S: string): WideString;
@@ -54,8 +78,11 @@ function Utf8ToIde(const S: string): string;
 { the system's ANSI code page of programs without a UTF-8 manifest (never 65001): the code page
   of source files without a BOM and of dcc32 }
 function SystemCodePage: Cardinal;
-{ the process runs with UTF-8 as its ANSI code page (D6 Studio's UTF-8 mode) }
+{ the process runs with UTF-8 as its ANSI code page (D6 Studio's UTF-8 mode); False in RAD Studio, whose IDE
+  strings are UTF-16 }
 function ProcessIsUtf8: Boolean;
+{ the IDE's strings hold any character: D6 Studio's UTF-8 mode, RAD Studio }
+function IdeIsUnicode: Boolean;
 { IDE string <-> the system code page (the compiler's) }
 function IdeToSystem(const S: string): string;
 function SystemToIde(const S: string): string;
@@ -85,6 +112,9 @@ function ReadTextFile(const FileName: string; out Encoding: TKitFileEncoding): s
 function FileNamePart(const Path: string): string;
 { the encoding a file's first bytes announce by a byte order mark; False: none }
 function KitBomEncoding(const Head: string; out Encoding: TKitFileEncoding): Boolean;
+{ a file's last write time as a DOS date (FileAge's), -1 when it is missing: RAD Studio's FileAge of one argument is
+  deprecated }
+function KitFileAge(const FileName: string): Integer;
 { a file's last write time and size as a text that changes with them; '' when the file is missing }
 function KitFileStamp(const FileName: string): string;
 { P names its drive and folder from the root ('C:\...', '\\server\share\...') }
@@ -133,6 +163,8 @@ function ProtectSecret(const Plain: string): string;
 function UnprotectSecret(const Stored: string): string;
 
 { ---- settings and diagnostics }
+{ the locale's decimal separator (Delphi 6's DecimalSeparator, RAD Studio's FormatSettings') }
+function KitDecimalSeparator: Char;
 { the string value Name of HKEY_CURRENT_USER\Key; Default when the key or the value is missing }
 function KitReadRegString(const Key, Name, Default: string): string;
 { the string value Name of HKEY_CURRENT_USER\Key written, the key made when it is missing }
@@ -182,8 +214,24 @@ procedure TKitStringBuilder.Append(P: PChar; Count: Integer);
 begin
   if Count <= 0 then Exit;
   Grow(Count);
-  Move(P^, FData[FLen + 1], Count);
+  Move(P^, FData[FLen + 1], Count * SizeOf(Char));
   Inc(FLen, Count);
+end;
+
+procedure TKitStringBuilder.AppendBytes(P: Pointer; Count: Integer);
+{$IFDEF UNICODE}
+var
+  I: Integer;
+{$ENDIF}
+begin
+  {$IFDEF UNICODE}
+  if Count <= 0 then Exit;
+  Grow(Count);
+  for I := 0 to Count - 1 do FData[FLen + 1 + I] := Char(Ord(PAnsiChar(P)[I]));
+  Inc(FLen, Count);
+  {$ELSE}
+  Append(PChar(P), Count);
+  {$ENDIF}
 end;
 
 procedure TKitStringBuilder.Append(const S: string);
@@ -210,28 +258,91 @@ end;
 
 { ---------------------------------------------------------------- code pages }
 
+function KitNarrow(const S: string): KitBytes;
+{$IFDEF UNICODE}
+var
+  I: Integer;
+  P: PAnsiChar;
+begin
+  SetLength(Result, Length(S));
+  P := PAnsiChar(Pointer(Result));
+  for I := 1 to Length(S) do P[I - 1] := AnsiChar(Byte(Ord(S[I])));
+end;
+{$ELSE}
+begin
+  Result := S;
+end;
+{$ENDIF}
+
+function KitWiden(const B: KitBytes): string;
+begin
+  {$IFDEF UNICODE}
+  Result := KitWidenBuf(Pointer(B), Length(B));
+  {$ELSE}
+  Result := B;
+  {$ENDIF}
+end;
+
+function KitWidenBuf(P: Pointer; Count: Integer): string;
+{$IFDEF UNICODE}
+var
+  I: Integer;
+{$ENDIF}
+begin
+  if Count <= 0 then
+  begin
+    Result := '';
+    Exit;
+  end;
+  {$IFDEF UNICODE}
+  SetLength(Result, Count);
+  for I := 0 to Count - 1 do Result[I + 1] := Char(Ord(PAnsiChar(P)[I]));
+  {$ELSE}
+  SetString(Result, PChar(P), Count);
+  {$ENDIF}
+end;
+
 function CodePageToWide(const S: string; CodePage: Cardinal): WideString;
 var
   N: Integer;
+  B: KitBytes;
 begin
   Result := '';
   if S = '' then Exit;
-  N := MultiByteToWideChar(CodePage, 0, PChar(S), Length(S), nil, 0);
+  {$IFDEF UNICODE}
+  { the IDE's strings are UTF-16 already }
+  if CodePage = CP_ACP then
+  begin
+    Result := S;
+    Exit;
+  end;
+  {$ENDIF}
+  B := KitNarrow(S);
+  N := MultiByteToWideChar(CodePage, 0, PAnsiChar(B), Length(B), nil, 0);
   if N <= 0 then Exit;
   SetLength(Result, N);
-  MultiByteToWideChar(CodePage, 0, PChar(S), Length(S), PWideChar(Result), N);
+  MultiByteToWideChar(CodePage, 0, PAnsiChar(B), Length(B), PWideChar(Result), N);
 end;
 
 function WideToCodePage(const W: WideString; CodePage: Cardinal): string;
 var
   N: Integer;
+  B: KitBytes;
 begin
   Result := '';
   if W = '' then Exit;
+  {$IFDEF UNICODE}
+  if CodePage = CP_ACP then
+  begin
+    Result := W;
+    Exit;
+  end;
+  {$ENDIF}
   N := WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), nil, 0, nil, nil);
   if N <= 0 then Exit;
-  SetLength(Result, N);
-  WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), PChar(Result), N, nil, nil);
+  SetLength(B, N);
+  WideCharToMultiByte(CodePage, 0, PWideChar(W), Length(W), PAnsiChar(B), N, nil, nil);
+  Result := KitWiden(B);
 end;
 
 function Utf8ToWide(const S: string): WideString;
@@ -246,7 +357,21 @@ end;
 
 function ProcessIsUtf8: Boolean;
 begin
+  {$IFDEF UNICODE}
+  { the IDE's strings are UTF-16, whatever the process code page }
+  Result := False;
+  {$ELSE}
   Result := GetACP = CP_UTF8;
+  {$ENDIF}
+end;
+
+function IdeIsUnicode: Boolean;
+begin
+  {$IFDEF UNICODE}
+  Result := True;
+  {$ELSE}
+  Result := ProcessIsUtf8;
+  {$ENDIF}
 end;
 
 function HasHighBytes(const S: string): Boolean;
@@ -297,15 +422,25 @@ begin
   Result := FSystemCP;
 end;
 
+{ the IDE's strings are in the system code page unless the process runs in UTF-8; RAD Studio's are UTF-16 }
+function IdeIsSystem: Boolean;
+begin
+  {$IFDEF UNICODE}
+  Result := False;
+  {$ELSE}
+  Result := not ProcessIsUtf8;
+  {$ENDIF}
+end;
+
 function IdeToSystem(const S: string): string;
 begin
-  if not ProcessIsUtf8 or not HasHighBytes(S) then Result := S
+  if IdeIsSystem or not HasHighBytes(S) then Result := S
   else Result := WideToCodePage(CodePageToWide(S, CP_ACP), SystemCodePage);
 end;
 
 function SystemToIde(const S: string): string;
 begin
-  if not ProcessIsUtf8 or not HasHighBytes(S) then Result := S
+  if IdeIsSystem or not HasHighBytes(S) then Result := S
   else Result := WideToCodePage(CodePageToWide(S, SystemCodePage), CP_ACP);
 end;
 
@@ -367,7 +502,7 @@ end;
 
 function SanitizeUtf8(const S: string): string;
 const
-  Replacement = #$EF#$BF#$BD;
+  Replacement = #$00EF#$00BF#$00BD;
 var
   I, N, L, Start: Integer;
   B: TKitStringBuilder;
@@ -427,9 +562,15 @@ begin
     Result := '';
     Exit;
   end;
+  {$IFDEF UNICODE}
+  { a surrogate pair goes whole }
+  if (N > 1) and (Ord(S[N]) >= $DC00) and (Ord(S[N]) <= $DFFF) and (Ord(S[N - 1]) >= $D800) and
+    (Ord(S[N - 1]) <= $DBFF) then Dec(N);
+  {$ELSE}
   if ProcessIsUtf8 then
     while (N > 1) and ((Byte(S[N]) and $C0) = $80) do Dec(N)
   else if (N > 1) and (ByteType(S, N) = mbTrailByte) then Dec(N);
+  {$ENDIF}
   Result := Copy(S, 1, N - 1);
 end;
 
@@ -448,6 +589,7 @@ function ReadFileW(const Name: WideString): string;
 var
   H: THandle;
   Size, Read: DWORD;
+  B: KitBytes;
 begin
   Result := '';
   H := CreateFileW(PWideChar(Name), GENERIC_READ, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE,
@@ -455,24 +597,27 @@ begin
   if H = INVALID_HANDLE_VALUE then raise EFOpenError.CreateFmt('%s', [FileFailure('Cannot open file %s. %s', Name)]);
   try
     Size := GetFileSize(H, nil);
-    SetLength(Result, Size);
-    if (Size > 0) and (not ReadFile(H, Result[1], Size, Read, nil) or (Read <> Size)) then
+    SetLength(B, Size);
+    if (Size > 0) and (not ReadFile(H, PAnsiChar(B)^, Size, Read, nil) or (Read <> Size)) then
       raise EFOpenError.CreateFmt('%s', [FileFailure('Cannot read file %s. %s', Name)]);
   finally
     CloseHandle(H);
   end;
+  Result := KitWiden(B);
 end;
 
 procedure WriteFileW(const Name: WideString; const Bytes: string);
 var
   H: THandle;
   Written: DWORD;
+  B: KitBytes;
 begin
+  B := KitNarrow(Bytes);
   H := CreateFileW(PWideChar(Name), GENERIC_WRITE, 0, nil, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
   if H = INVALID_HANDLE_VALUE then raise EFCreateError.CreateFmt('%s', [FileFailure('Cannot create file %s. %s', Name)]);
   try
-    if (Bytes <> '') and (not WriteFile(H, Bytes[1], Length(Bytes), Written, nil) or
-      (Written <> DWORD(Length(Bytes)))) then
+    if (B <> '') and (not WriteFile(H, PAnsiChar(B)^, Length(B), Written, nil) or
+      (Written <> DWORD(Length(B)))) then
       raise EFCreateError.CreateFmt('%s', [FileFailure('Cannot write file %s. %s', Name)]);
   finally
     CloseHandle(H);
@@ -526,19 +671,21 @@ function Utf16BytesToUtf8(const Bytes: string): string;
 var
   W: WideString;
   N: Integer;
+  B: KitBytes;
 begin
-  N := Length(Bytes) div 2;
+  B := KitNarrow(Bytes);
+  N := Length(B) div 2;
   SetLength(W, N);
-  if N > 0 then Move(Bytes[1], W[1], N * 2);
+  if N > 0 then Move(PAnsiChar(B)^, W[1], N * 2);
   Result := WideToUtf8(W);
 end;
 
 function KitBomEncoding(const Head: string; out Encoding: TKitFileEncoding): Boolean;
 begin
   Result := True;
-  if Copy(Head, 1, 3) = #$EF#$BB#$BF then Encoding := feUtf8Bom
-  else if Copy(Head, 1, 2) = #$FF#$FE then Encoding := feUtf16LE
-  else if Copy(Head, 1, 2) = #$FE#$FF then Encoding := feUtf16BE
+  if Copy(Head, 1, 3) = #$00EF#$00BB#$00BF then Encoding := feUtf8Bom
+  else if Copy(Head, 1, 2) = #$00FF#$00FE then Encoding := feUtf16LE
+  else if Copy(Head, 1, 2) = #$00FE#$00FF then Encoding := feUtf16BE
   else
   begin
     Encoding := feAnsi;
@@ -577,17 +724,19 @@ function EncodeText(const Utf8: string; Encoding: TKitFileEncoding): string;
 var
   W: WideString;
   B: string;
+  Raw: KitBytes;
 begin
   case Encoding of
     feUtf8: Result := Utf8;
-    feUtf8Bom: Result := #$EF#$BB#$BF + Utf8;
+    feUtf8Bom: Result := #$00EF#$00BB#$00BF + Utf8;
     feUtf16LE, feUtf16BE:
       begin
         W := Utf8ToWide(Utf8);
-        SetLength(B, Length(W) * 2);
-        if W <> '' then Move(W[1], B[1], Length(B));
-        if Encoding = feUtf16LE then Result := #$FF#$FE + B
-        else Result := #$FE#$FF + SwapBytes16(B);
+        SetLength(Raw, Length(W) * 2);
+        if W <> '' then Move(W[1], PAnsiChar(Raw)^, Length(Raw));
+        B := KitWiden(Raw);
+        if Encoding = feUtf16LE then Result := #$00FF#$00FE + B
+        else Result := #$00FE#$00FF + SwapBytes16(B);
       end;
   else
     if HasHighBytes(Utf8) then Result := WideToCodePage(Utf8ToWide(Utf8), SystemCodePage)
@@ -598,6 +747,19 @@ end;
 function ReadTextFile(const FileName: string; out Encoding: TKitFileEncoding): string;
 begin
   Result := DecodeText(ReadFileBytes(FileName), Encoding);
+end;
+
+function KitFileAge(const FileName: string): Integer;
+{$IFDEF UNICODE}
+var
+  T: TDateTime;
+{$ENDIF}
+begin
+  {$IFDEF UNICODE}
+  if FileAge(FileName, T) then Result := DateTimeToFileDate(T) else Result := -1;
+  {$ELSE}
+  Result := FileAge(FileName);
+  {$ENDIF}
 end;
 
 function KitFileStamp(const FileName: string): string;
@@ -674,7 +836,7 @@ end;
 
 function KitMiddleDot: string;
 begin
-  Result := Utf8ToIde(#$C2#$B7);
+  Result := Utf8ToIde(#$00C2#$00B7);
 end;
 
 function KitDot: string;
@@ -836,7 +998,7 @@ begin
   Last := Length(S) - N + 1;
   First := Sub[1];
   for I := Offset to Last do
-    if (S[I] = First) and ((N = 1) or CompareMem(@S[I + 1], @Sub[2], N - 1)) then
+    if (S[I] = First) and ((N = 1) or CompareMem(@S[I + 1], @Sub[2], (N - 1) * SizeOf(Char))) then
     begin
       Result := I;
       Exit;
@@ -846,7 +1008,7 @@ end;
 function KitStartsWith(const S, Prefix: string): Boolean;
 begin
   Result := (Length(S) >= Length(Prefix)) and
-    ((Prefix = '') or CompareMem(Pointer(S), Pointer(Prefix), Length(Prefix)));
+    ((Prefix = '') or CompareMem(Pointer(S), Pointer(Prefix), Length(Prefix) * SizeOf(Char)));
 end;
 
 function CountOccurrences(const S, Sub: string): Integer;
@@ -935,22 +1097,24 @@ end;
 
 { ---------------------------------------------------------------- secrets }
 
+{ Plain and the secret are strings of bytes }
 function ProtectSecret(const Plain: string): string;
 var
   InBlob, OutBlob: TDataBlob;
   Data: string;
+  B: KitBytes;
 begin
   Result := '';
   if Plain = '' then Exit;
-  InBlob.cbData := Length(Plain);
-  InBlob.pbData := PChar(Plain);
+  B := KitNarrow(Plain);
+  InBlob.cbData := Length(B);
+  InBlob.pbData := PAnsiChar(B);
   OutBlob.cbData := 0;
   OutBlob.pbData := nil;
   if not CryptProtectData(@InBlob, nil, nil, nil, nil, CRYPTPROTECT_UI_FORBIDDEN, @OutBlob) then
     RaiseLastOSError;
   try
-    SetLength(Data, OutBlob.cbData);
-    if OutBlob.cbData > 0 then Move(OutBlob.pbData^, Data[1], OutBlob.cbData);
+    Data := KitWidenBuf(OutBlob.pbData, OutBlob.cbData);
   finally
     LocalFree(HLOCAL(OutBlob.pbData));
   end;
@@ -960,25 +1124,33 @@ end;
 function UnprotectSecret(const Stored: string): string;
 var
   InBlob, OutBlob: TDataBlob;
-  Data: string;
+  B: KitBytes;
 begin
   Result := '';
-  Data := Base64Decode(Stored);
-  if Data = '' then Exit;
-  InBlob.cbData := Length(Data);
-  InBlob.pbData := PChar(Data);
+  B := KitNarrow(Base64Decode(Stored));
+  if B = '' then Exit;
+  InBlob.cbData := Length(B);
+  InBlob.pbData := PAnsiChar(B);
   OutBlob.cbData := 0;
   OutBlob.pbData := nil;
   if not CryptUnprotectData(@InBlob, nil, nil, nil, nil, CRYPTPROTECT_UI_FORBIDDEN, @OutBlob) then Exit;
   try
-    SetLength(Result, OutBlob.cbData);
-    if OutBlob.cbData > 0 then Move(OutBlob.pbData^, Result[1], OutBlob.cbData);
+    Result := KitWidenBuf(OutBlob.pbData, OutBlob.cbData);
   finally
     LocalFree(HLOCAL(OutBlob.pbData));
   end;
 end;
 
 { ---------------------------------------------------------------- settings and diagnostics }
+
+function KitDecimalSeparator: Char;
+begin
+  {$IFDEF UNICODE}
+  Result := FormatSettings.DecimalSeparator;
+  {$ELSE}
+  Result := DecimalSeparator;
+  {$ENDIF}
+end;
 
 function KitReadRegString(const Key, Name, Default: string): string;
 var
@@ -1024,7 +1196,7 @@ begin
   if (P = nil) or (VirtualQuery(P, MBI, SizeOf(MBI)) = 0) or (MBI.AllocationBase = nil) then Exit;
   Name[0] := #0;
   GetModuleFileName(HMODULE(MBI.AllocationBase), Name, MAX_PATH);
-  Result := Result + Format(' (%s+$%x)', [ExtractFileName(Name), Cardinal(P) - Cardinal(MBI.AllocationBase)]);
+  Result := Result + Format(' (%s+$%x)', [ExtractFileName(Name), KitNativeUInt(P) - KitNativeUInt(MBI.AllocationBase)]);
 end;
 
 {$ENDIF}

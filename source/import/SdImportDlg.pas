@@ -4,15 +4,16 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdImportDlg;
 
-{ Tools | Import Delphi 7 Settings (offered once at D6 Studio's first start too): what of Delphi 7's
+{ Tools | Import Delphi 6 Settings (offered once at D6 Studio's first start too): what of Delphi 6's
   settings that D6 Studio keeps apart to take into D6 Studio's, as a tree with check boxes - the groups
   (SdImportCore.ImportGroups), their parts (ImportParts) and, below the parts that have them, the
-  items of Delphi 7's settings (ListItems: its tools); a node's box is mixed when only some of the
+  items of Delphi 6's settings (ListItems: its tools); a node's box is mixed when only some of the
   nodes below it are checked -, and Import. A part is
   taken when its box is checked or mixed; an item whose box is not checked is left out
   (SdImportCore.Excluded, <part>:<name>).
@@ -60,7 +61,7 @@ type
     procedure SaveReport;
     procedure ShowReport;
   public
-    { from Delphi 7 (its key under HKEY_CURRENT_USER; its folder: the key's RootDir) into D6 Studio (its
+    { from Delphi 6 (its key under HKEY_CURRENT_USER; its folder: the key's RootDir) into D6 Studio (its
       folder, the folder of its D6Studio.ini; with or without a trailing backslash); True: imported }
     class function Execute(AOwner: TComponent; const AStudioRoot, ASettingsDir: string): Boolean;
   end;
@@ -287,7 +288,7 @@ begin
     except
       on E: Exception do
       begin
-        ReportCaughtError('Import Delphi 7 Settings', E);
+        ReportCaughtError('Import Delphi 6 Settings', E);
         AddLine('Error: ' + E.Message);
       end;
     end;

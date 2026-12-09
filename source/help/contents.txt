@@ -1,14 +1,14 @@
 ; D6 Studio's help in Help Topics: a .cnt's entries (level, title, =topic id); the order is the browse sequence
 1 Getting started
 2 Welcome to D6 Studio=main
-2 What D6 Studio adds to Delphi 7=whats_new
+2 What D6 Studio adds to Delphi 6=whats_new
 2 Getting help=using_help
 2 Installing D6 Studio=setup
 2 Updating D6 Studio=updates
 2 Update D6 Studio dialog box=update_dialog
 2 The modernized RTL/VCL=modern_rtl
-2 D6 Studio's settings and Delphi 7's=shared_settings
-2 Tools|Import Delphi 7 Settings=import_settings
+2 D6 Studio's settings and Delphi 6's=shared_settings
+2 Tools|Import Delphi 6 Settings=import_settings
 1 The IDE
 2 Main window=main_window
 2 Customize dialog box=customize_toolbars

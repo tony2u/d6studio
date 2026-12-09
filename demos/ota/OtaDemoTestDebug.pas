@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -16,14 +16,14 @@ unit OtaDemoTestDebug;
 
   * Breakpoints: a source breakpoint on the loop's line (MARK-LOOP) with a pass count of 2, one on
     MARK-END whose notifier stops the program whatever its pass count says, address breakpoints on
-    code and on data - the kinds an expert tells apart with Supports, Delphi 7's pass count (the
+    code and on data - the kinds an expert tells apart with Supports, Delphi 6's pass count (the
     passes since the last stop), Edit taken over by a notifier.
   * The stop: the process, its threads and modules (units, files, entry points), the thread's place,
     call stack, Evaluate (with a format specifier; address, size, whether it can be modified),
     Modify, memory read through the process.
   * A notifier's Trigger: asked at every hit before anything else, the program standing (the
     thread can be evaluated then); trContinue lets the program run on, trStop stops it.
-  * The thread's notifiers: once per change of the state, as Delphi 7 tells them - a run, a step,
+  * The thread's notifiers: once per change of the state, as Delphi 6 tells them - a run, a step,
     a pause. The end: the process, its threads and modules destroyed, and their objects answer
     empty. }
 
@@ -36,7 +36,7 @@ uses
 
 type
   { the process's notifier. Of the modules only the program's own is kept, and only while it is
-    there: Delphi 7 raises "dangling reference" when a module goes that an expert still holds }
+    there: Delphi 6 raises "dangling reference" when a module goes that an expert still holds }
   TProcessCounter = class(TNotifierObject, IOTANotifier, IOTAProcessNotifier)
   public
     ThreadsCreated, ThreadsDestroyed, ModulesCreated, ModulesDestroyed: Integer;
@@ -382,7 +382,7 @@ begin
   Result := SourceBkptAt(Line) <> nil;
 end;
 
-{ a source breakpoint on Line: NewSourceBreakpoint - Delphi 7's raises EListError while no process
+{ a source breakpoint on Line: NewSourceBreakpoint - Delphi 6's raises EListError while no process
   runs, so there the editor's F5 sets it }
 function TDebugTests.NewSourceBkpt(Line: Integer): IOTABreakpoint;
 var
@@ -404,7 +404,7 @@ begin
   Result := SourceBkptAt(Line);
 end;
 
-{ a breakpoint taken out: Destruct - Delphi 7's raises "dangling reference count" while the expert
+{ a breakpoint taken out: Destruct - Delphi 6's raises "dangling reference count" while the expert
   holds the breakpoint and leaves it: there a source breakpoint goes by the editor's F5
   (Line), an address breakpoint is disabled }
 procedure TDebugTests.DropBkpt(var B: IOTABreakpoint; Line: Integer);
@@ -474,7 +474,7 @@ end;
 
 { the IDE's own run-time packages beside the program, which is built with them (OtaDemoTestIde: rtl;
   vcl): Windows looks for them in the program's folder first, then in the system folder - where an
-  installed Delphi 7 put Borland's originals, which lack the modernized RTL's exports (Utf8Mode, of a
+  installed Delphi 6 put Borland's originals, which lack the modernized RTL's exports (Utf8Mode, of a
   program built for UTF-8): the program would not start there (C0000139) }
 procedure CopyIdePackages(const ExeFile: string);
 const
@@ -492,7 +492,7 @@ begin
   end;
 end;
 
-{ CreateProcess loads the program and stops at its main block's begin (Delphi 7's, measured) }
+{ CreateProcess loads the program and stops at its main block's begin (Delphi 6's, measured) }
 function TDebugTests.AtMain: Boolean;
 var
   T: IOTAThread;
@@ -591,7 +591,7 @@ begin
   ExpectInt('Modify''s ResultVal: 0 (Delphi 6''s)', R, 0);
   Check(EvalIn(FThread, 'FCounter', S, A, Sz, V, CM) = erOK, 'Evaluate(FCounter) after Modify', S);
   Expect('the new value', S, '10');
-  { the pass count: Delphi 7's DecPassCount and ResetPassCount }
+  { the pass count: Delphi 6's DecPassCount and ResetPassCount }
   Check(not FLoop.DecPassCount, 'DecPassCount: a pass left - False');
   ExpectInt('CurPassCount after DecPassCount', FLoop.GetCurPassCount, 1);
   FLoop.ResetPassCount;
@@ -641,7 +641,7 @@ begin
     if SameText(Copy(M.GetModuleEntryPoint(I), Length(M.GetModuleEntryPoint(I)) - 5, 6), '.Twice') then
       Twice := M.GetModuleEntryPointAddress(I);
   if not Check(Twice <> 0, 'its entry points: TTestForm.Twice') then Exit;
-  { a code breakpoint on Twice. Delphi 7's NewAddressBreakpoint on the code of a source line makes a
+  { a code breakpoint on Twice. Delphi 6's NewAddressBreakpoint on the code of a source line makes a
     source breakpoint on that line instead and raises EAbort (measured): there it is taken
     away by the editor's F5 }
   if IdeIsDelphi7 then
@@ -681,7 +681,7 @@ begin
     Check(AB.GetAccessType = atRead, 'its AccessType: atRead');
   AB := nil;
   DropBkpt(B, 0);
-  { Delphi 7: the source breakpoint F5 took away; the data breakpoint disabled (DropBkpt) }
+  { Delphi 6: the source breakpoint F5 took away; the data breakpoint disabled (DropBkpt) }
   ExpectInt('BreakpointDeleted for both', FDebugger.Deleted, IdeValue(1, 2));
 end;
 
@@ -750,8 +750,7 @@ begin
   Check(Process.CurrentThread.GetState = tsStopped, 'the thread stands');
 end;
 
-{ D7 Studio's objects of an ended session answer empty, so the old ones are kept to be asked; Delphi
-  7 raises "dangling reference" when a thread or process goes that an expert still holds: there the
+{ D6 Studio's objects of an ended session answer empty, so the old ones are kept to be asked; Delphi$16 raises "dangling reference" when a thread or process goes that an expert still holds: there the
   thread's notifier and the references go first }
 procedure TDebugTests.Terminate;
 var
@@ -818,7 +817,7 @@ begin
 end;
 
 { the thread's notifier taken off and the thread and the ended session's objects let go - before the
-  process ends (Delphi 7 raises "dangling reference" for a thread or process an expert still holds) }
+  process ends (Delphi 6 raises "dangling reference" for a thread or process an expert still holds) }
 procedure TDebugTests.ReleaseThread;
 begin
   if (FThread <> nil) and (FThreadsIndex >= 0) then FThread.RemoveNotifier(FThreadsIndex);

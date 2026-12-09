@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdReplaceDlg;
 
 { D6 Studio - the Replace Text dialog (Search | Replace): the Find Text dialog with the
-  replacement text, "Prompt on replace" and Replace All, as in Delphi 7. }
+  replacement text, "Prompt on replace" and Replace All, as in Delphi 6. }
 
 interface
 

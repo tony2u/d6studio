@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -292,7 +293,7 @@ begin
         C.Visible := False;
         C.Parent := Self;
       end;
-      { only when they differ: Delphi 7's SetAlign aligns the parent again even for the value it has,
+      { only when they differ: Delphi 6's SetAlign aligns the parent again even for the value it has,
         and that goes up through the page, the centre and the dock to the form - at every caret move,
         as the page bar is arranged again then }
       if C.Align <> alNone then C.Align := alNone;

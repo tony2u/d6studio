@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 { ********************************************************** }
 
@@ -45,7 +46,7 @@ const
   WM_SDTESTNEXT = WM_APP + 97;        // a test host's run ended: it is freed, the next run waiting starts (WMTestNext)
   WM_SDENCRUN = WM_APP + 98;           // Apply Code Changes' Program Reset and Run: the session has ended, Run (WMEncRun)
   WM_SDSHOWUPDATE = WM_APP + 93;       // a check for updates found a newer release: its dialog, out of the idle handler (WMShowUpdate)
-  WM_SDRESRECREATED = WM_APP + 94;     // a project's missing .res was written at its open: Delphi 7's message, once the open is over (WMResRecreated)
+  WM_SDRESRECREATED = WM_APP + 94;     // a project's missing .res was written at its open: Delphi 6's message, once the open is over (WMResRecreated)
   AppTitle = 'D6 Studio';
   { the bottom views (TAppBuilder.ShowBottom) }
   BT_MESSAGES = 0;
@@ -1681,7 +1682,7 @@ type
     { P under FileName, saved (Write) or not: its tab follows, and the project's uses clause when P
       is a unit of it }
     function RenamePage(P: TEditorPage; const FileName: string; Write: Boolean): Boolean;
-    { P under another name, nothing written (Delphi 7's IOTAModule.FileName of a project) }
+    { P under another name, nothing written (Delphi 6's IOTAModule.FileName of a project) }
     function RenameProjectOnly(P: TSdProject; const AName: string): Boolean;
     { a project of the group or beside it has a new name: the To-Do List's caption, the window's, the
       Project Manager and code insight follow }
@@ -1712,8 +1713,7 @@ type
     { a unit (a .pas) into the active project: the .dpr's uses clause (a form's comment), or the
       package's contains clause; False: no project, or the package refused it }
     function ProjectAddUnit(const FileName: string): Boolean;
-    { a resource script (a .rc) into P: its $R with the .res of the same name beside it (Delphi
-      7's Add to Project of a .rc); one that is there already is True and changes nothing }
+    { a resource script (a .rc) into P: its $R with the .res of the same name beside it (Delphi$16's Add to Project of a .rc); one that is there already is True and changes nothing }
     function ProjectAddResScriptTo(P: TSdProject; const FileName: string): Boolean;
     { a unit or a resource script (by its extension) into the active project: Project | Add to
       Project's, the File Explorer's, a file dropped on the Project Manager }
@@ -2022,7 +2022,7 @@ type
     procedure CIGetPendingUses(const FileName: string; Units: TStrings);
     { Name - a file's name in D6 Studio's text - as text of the project source SourceFile, whose
       encoding is E (a code page's text is its bytes). False, after a message, when E has no
-      character for one of Name's: the source cannot name the file (nor could Delphi 7) }
+      character for one of Name's: the source cannot name the file (nor could Delphi 6) }
     function NameForSource(const SourceFile, Name: string; const E: TSdEncoding; out Text: string): Boolean;
     { ... FileName relative to P's folder, for P's project source }
     { build / run }
@@ -2185,7 +2185,7 @@ type
     procedure CheckForUpdates(Manual: Boolean);
     { Question asked ("... Restart now?"); Yes: D6 Studio closes and starts again (RestartWanted) }
     procedure OfferRestart(const Question: string);
-    { Tools | Import Delphi 7 Settings: what D6 Studio keeps apart from Delphi 7 (SdImportDlg) into its
+    { Tools | Import Delphi 6 Settings: what D6 Studio keeps apart from Delphi 6 (SdImportDlg) into its
       settings file; they count from its next start, which it offers }
     procedure ImportDelphiSettings;
     { a new installation's first start: the import offered once ([Shared] ImportOffered); never in
@@ -2554,13 +2554,13 @@ begin
   Result := FMain.Icons;
 end;
 
-{ Delphi 7's tool bars are one bar here (MainBar): each of their names finds it }
+{ Delphi 6's tool bars are one bar here (MainBar): each of their names finds it }
 function TOtaMainHost.ToolBar(const Name: string): TToolBar;
 var
   C: TComponent;
 begin
   { D6's ToolsAPI names the custom, standard, debug, view and desktop tool bars;
-    Delphi 7's adds the Internet and CORBA ones - here as their names }
+    Delphi 6's adds the Internet and CORBA ones - here as their names }
   if SameText(Name, sCustomToolBar) or SameText(Name, sStandardToolBar) or SameText(Name, sDebugToolBar) or
     SameText(Name, sViewToolBar) or SameText(Name, sDesktopToolBar) or
     SameText(Name, 'InternetToolBar') or SameText(Name, 'CORBAToolBar') then
@@ -2732,7 +2732,7 @@ end;
 { an expert's new module (IOTAModuleServices.CreateModule): into its files and the project as the
   IDE's New Form puts a form there, or an untitled page }
 { An expert's new module: made in memory - a page under its name, an untitled page when unnamed -,
-  its files written when it is saved, as Delphi 7 writes a new module's (a file of its name that is
+  its files written when it is saved, as Delphi 6 writes a new module's (a file of its name that is
   there already stays as it is until then). }
 function TOtaMainHost.NewModule(const FileName, Source, Dfm: string; Unnamed, AddToProject, ShowForm,
   ShowSource: Boolean): TEditorPage;
@@ -2753,7 +2753,7 @@ function TOtaMainHost.NewModuleOf(Owner: TSdProject; const FileName, Source, Dfm
 var
   Src, N, C: string;
 begin
-  { nothing is written before the page is saved (Delphi 7's, measured): a named module is a page in
+  { nothing is written before the page is saved (Delphi 6's, measured): a named module is a page in
     memory under its name, modified, an unnamed one an untitled page }
   if Unnamed then
     FMain.NewUntitledPage(ExtractFileName(FileName), Source, Dfm)
@@ -2836,7 +2836,7 @@ begin
 end;
 
 { IOTAProjectGroup.RemoveProject: Remove Project without the Project Manager's question, the project
-  kept beside the group (Delphi 7's) }
+  kept beside the group (Delphi 6's) }
 procedure TOtaMainHost.RemoveGroupProject(const FileName: string);
 begin
   FMain.RemoveGroupProject(FileName, False, True);
@@ -3006,7 +3006,7 @@ begin
   FMain.DebugSourceDirs(Dirs);
 end;
 
-{ Delphi 7's IOTADebuggerServices.CreateProcess (measured): the program loaded and stopped at its main
+{ Delphi 6's IOTADebuggerServices.CreateProcess (measured): the program loaded and stopped at its main
   block's begin - the entry, when its line has debug information }
 procedure TOtaMainHost.DebugRun(const Exe, Params, Machine: string);
 var
@@ -3015,7 +3015,7 @@ var
 begin
   if FMain.FDebug.Active then
     Exit;
-  { on another machine Exe is its path there (Delphi 7's RemoteHost) }
+  { on another machine Exe is its path there (Delphi 6's RemoteHost) }
   if (Machine <> '') and not FMain.FDebug.UseMachine(Machine, Exe, Error) then
     Exit;
   Dirs := TStringList.Create;
@@ -4214,7 +4214,7 @@ begin
   UIEmptyPicture(CenterPanel, 'BACKDROP', 250, 30);
   { the row of the file tabs above the pages, shown with the first page: the tabs, then at the row's
     right end one tool bar (HistoryBar), no separators: Back and Forward with the places of their
-    history in drop-downs (BackMenu, ForwardMenu; as Delphi 7 has them, at the end of the row). A host
+    history in drop-downs (BackMenu, ForwardMenu; as Delphi 6 has them, at the end of the row). A host
     without CS_HREDRAW /
     CS_VREDRAW: a resize repaints what it uncovers only. The dock places it across the pages,
     inside the centre areas (TSdDock.CenterHeader) }
@@ -4272,7 +4272,7 @@ begin
   FCenterAreas[deRight] := FDock.AddCenterArea('CenterRight', deRight, 232);
   FCenterAreas[deTop] := FDock.AddCenterArea('CenterTop', deTop, 150);
   FCenterAreas[deBottom] := FDock.AddCenterArea('CenterBottom', deBottom, 150);
-  { the Code Explorer (Delphi 7's) and the Object TreeView: views made once, the IDE carries out
+  { the Code Explorer (Delphi 6's) and the Object TreeView: views made once, the IDE carries out
     what reaches beyond them }
   FCodeExp := TCodeExplorerView.Create(Self);
   FCodeExp.OnParse := ExpParse;
@@ -4407,7 +4407,7 @@ begin
   FInspector.Grid.HiddenCategories := Settings.ReadString(InspSection, 'HiddenCategories', '');
   FInspector.Grid.ByCategory := SameText(Settings.ReadString(InspSection, 'ArrangeBy', ArrangeNames[False]),
     ArrangeNames[True]);
-  { the Project Manager's status line: the chosen item's file (Delphi 7's Status Bar, on at first) }
+  { the Project Manager's status line: the chosen item's file (Delphi 6's Status Bar, on at first) }
   FProjPanel.ShowStatus := Settings.ReadBool('Layout', 'ProjectStatusBar', True);
   { Messages: Build and the experts' message groups, their tabs below (SdMessageView) }
   FMsgView := TSdMessageView.Create(Self);
@@ -4480,19 +4480,19 @@ begin
   FMachinePanels[4] := FDock.AddTab(FDebugInsp, 'DebugInspector', 'Debug Inspector', FCompPanel);
   FDebugInsp.PopupMenu := FDebugInsp.DebugInspPopup;
   FMachinePanels[4].PopupMenu := FDebugInsp.DebugInspPopup;
-  { the CPU, the FPU and the Debug Inspector float, as Delphi 7's windows: the CPU large, the inspector tall and
+  { the CPU, the FPU and the Debug Inspector float, as Delphi 6's windows: the CPU large, the inspector tall and
     narrow (docked back: the bottom group, the Components view's group) }
   FloatHidden(FMachinePanels[2], 860, 540);
   FloatHidden(FMachinePanels[3], 520, 320);
   FloatHidden(FMachinePanels[4], 340, 440);
-  { View | Additional Message Info: Delphi's Message Hints, a floating window as Delphi 7's (docked back: a tab of the
+  { View | Additional Message Info: Delphi's Message Hints, a floating window as Delphi 6's (docked back: a tab of the
     bottom group) }
   FMsgHints := TSdMessageHints.Create(MsgHintsList);
   FMsgHints.FontChanged;
   FMsgHintsPanel := FDock.AddTab(MsgHintsList, 'MessageHints', 'Message Hints', FBottomPanels[BT_MESSAGES]);
   FMsgHintsPanel.PopupMenu := MsgHintsPopup;
   FloatHidden(FMsgHintsPanel, 520, 300);
-  { View | Browser: Delphi's project browser, a floating window as Delphi 7's (docked back: a tab of the bottom group,
+  { View | Browser: Delphi's project browser, a floating window as Delphi 6's (docked back: a tab of the bottom group,
     wide - its two sides lie side by side) }
   FBrowser := TSdBrowser.Create(Self);
   WireViewMenu(FBrowser.BrowserPopup, FBrowser.MenuActions, ActBrowser);
@@ -4542,7 +4542,7 @@ begin
   FTypePanel.FocusControl := FTypeView.TypeTree;
   FTypePanel.PopupMenu := FTypeView.TypePopup;
   FloatHidden(FTypePanel, 760, 440);
-  { View | Type Library: a type library to read, a floating window as Delphi 7's (docked back: a tab of the bottom
+  { View | Type Library: a type library to read, a floating window as Delphi 6's (docked back: a tab of the bottom
     group) }
   FTypeLibView := TSdTypeLibView.Create(Self);
   WireViewMenu(FTypeLibView.TypeLibPopup, FTypeLibView.MenuActions, ActTypeLib);
@@ -4623,12 +4623,12 @@ begin
     FDock.HidePanel(FMachinePanels[I]);
   FDock.OnPanelShow := DockPanelShow;
   FDock.OnPanelHide := FPkgs.PanelHidden;
-  { Delphi 7's code editor menu names some commands of the main menu its own way: an action of its
+  { Delphi 6's code editor menu names some commands of the main menu its own way: an action of its
     own each, which does the command and takes its state }
   AddTwins([aEdClosePage, FileCloseCommand, aEdCut, EditCutCommand, aEdCopy, EditCopyCommand,
     aEdPaste, EditPasteCommand, aEdToggleBreak, aToggleBreak, aEdRunToCursor, RunGotoCursorCommand,
     aEdEvaluate, RunEvalModCommand, aEdInspect, RunInspectCommand, aEdAddWatch, RunAddWatchCommand, aEdViewCPU, DebugCPUCommand, aEdProperties, ToolsEditorOptionsCommand, aViewAsForm, ViewSwapSourceFormCommand]);
-  { every view has the local menu of Delphi 7's window, also on its caption and its tab }
+  { every view has the local menu of Delphi 6's window, also on its caption and its tab }
   FProjPanel.PopupMenu := FProjView.ProjPopup;
   FCodeExpPanel.PopupMenu := FCodeExp.ExpPopup;
   FObjTreePanel.PopupMenu := FObjTree.ObjTreePopup;
@@ -4779,7 +4779,7 @@ begin
   FillMainBar;
 end;
 
-{ The names the main form's actions had before they took Delphi 7's (experts find the IDE's
+{ The names the main form's actions had before they took Delphi 6's (experts find the IDE's
   commands by Delphi's names): a tool bar kept with them
   ([ToolbarButtons]) is read with today's }
 const
@@ -5777,7 +5777,7 @@ type
   F1 alone, in any form of the IDE's, modal dialogs too (their keys come here before the VCL's
   shortcuts and WM_HELP): the help of the dialog, Options page or view that has the keyboard
   (ContextHelp); where it has none, the key goes on - in the code editor to Topic Search.
-  Msg is a tagMSG, not its alias TMsg: TMessageEvent's type information names tagMSG, and Delphi 7's
+  Msg is a tagMSG, not its alias TMsg: TMessageEvent's type information names tagMSG, and Delphi 6's
   form designer compares the names as text when it opens the form }
 procedure TAppBuilder.AppMessage(var Msg: tagMSG; var Handled: Boolean);
 begin
@@ -5983,7 +5983,7 @@ begin
   UIOwnerDrawMenus(Menu.Owner);
 end;
 
-{ The local menu of a view (Delphi 7's for that window), shown on the view, its caption or its
+{ The local menu of a view (Delphi 6's for that window), shown on the view, its caption or its
   tab: on the caption the dock commands are about the whole group, elsewhere about the view.
   The states of the view's commands are set here. }
 procedure TAppBuilder.PaneMenuPopup(Sender: TObject);
@@ -6561,12 +6561,33 @@ end;
   Options, Configure Palette, the views' Properties; the editors, designers and views take what
   changed }
 procedure TAppBuilder.ShowOptions(Section: TOptionsSection; Page: Integer);
+
+  { the DLL experts as Environment Options | Experts writes them: each entry's name, file and flags,
+    in their order - what the next start loads }
+  function ExpertListText: string;
+  var
+    L: TStringList;
+    I: Integer;
+  begin
+    Result := '';
+    L := TStringList.Create;
+    try
+      ReadExpertList(L);
+      for I := 0 to L.Count - 1 do
+        Result := Result + L[I] + '|' + IntToStr(Integer(L.Objects[I])) + #13#10;
+    finally
+      L.Free;
+    end;
+  end;
+
 var
-  OldName, NewName: string;
+  OldName, NewName, OldExperts, Changed: string;
   OldSize, NewSize: Integer;
+  FontChanged, ExpertsChanged: Boolean;
 begin
   OldName := Settings.ReadString('UI', 'FontName', '');
   OldSize := Settings.ReadInteger('UI', 'FontSize', 0);
+  OldExperts := ExpertListText;
   if OptionsDialog(Self, Section, Page) then
   begin
     { Designer | Show palette bar, Categories: the page shown's second bar, at once }
@@ -6578,14 +6599,25 @@ begin
     EventLogList.Invalidate;
     ShowInlineValues;
     SaveState;
-    { the UI font is set as D6 Studio starts (D6Studio.dpr): one changed here, other than the font
-      it runs with, is offered a restart. Closing asks what closing always asks (a debug session,
-      modified files); a Cancel there cancels the restart (CloseQuery) }
+    { the UI font is set as D6 Studio starts (D6Studio.dpr), and the DLL experts are loaded then (a
+      loaded DLL stays loaded): a font changed here, other than the font it runs with, or a changed
+      expert list is offered a restart, one question for both. Closing asks what closing always asks
+      (a debug session, modified files); a Cancel there cancels the restart (CloseQuery) }
     NewName := Settings.ReadString('UI', 'FontName', '');
     NewSize := Settings.ReadInteger('UI', 'FontSize', 0);
-    if (not SameText(NewName, OldName) or (NewSize <> OldSize)) and
-      (not SameText(NewName, UIFontOverride) or (NewSize <> UIFontSizeOverride)) then
-      OfferRestart('The user interface font takes effect when D6 Studio starts again. Restart now?');
+    FontChanged := (not SameText(NewName, OldName) or (NewSize <> OldSize)) and
+      (not SameText(NewName, UIFontOverride) or (NewSize <> UIFontSizeOverride));
+    ExpertsChanged := ExpertListText <> OldExperts;
+    if FontChanged and ExpertsChanged then
+      Changed := 'The user interface font and the changes to the experts take'
+    else if FontChanged then
+      Changed := 'The user interface font takes'
+    else if ExpertsChanged then
+      Changed := 'The changes to the experts take'
+    else
+      Changed := '';
+    if Changed <> '' then
+      OfferRestart(Changed + ' effect when D6 Studio starts again. Restart now?');
   end;
 end;
 
@@ -7829,7 +7861,7 @@ begin
     L.Add('focus=' + S);
     L.Add('docktabs=' + FDock.DebugTabs);
     L.Add('compbar=' + FCompBar.DebugText);
-    { the library's folders and the variables, Delphi 7's: search|browsing|dpl|dcp, the overrides }
+    { the library's folders and the variables, Delphi 6's: search|browsing|dpl|dcp, the overrides }
     L.Add('library=' + EnvOptions.LibraryPath + '|' + EnvOptions.BrowsingPath + '|' + EnvOptions.BplOutputDir +
       '|' + EnvOptions.DcpOutputDir + ' vars=' + EnvOptions.VarOverrides.CommaText);
     { the hidden palette experts drive (SdOtaPalette): its pages, the page shown, its tools, the
@@ -8169,7 +8201,7 @@ begin
       (IsIconic(Handle) and (WP.flags and WPF_RESTORETOMAXIMIZED <> 0)));
   end;
   { the desktop - the arrangement of the views, floating ones included - only with Preferences |
-    Autosave options | Desktop, as Delphi 7; a named desktop (View | Desktops) is saved when
+    Autosave options | Desktop, as Delphi 6; a named desktop (View | Desktops) is saved when
     the user saves it }
   if EnvOptions.AutosaveDesktop then
     FDock.Save(Settings, PaneSection);
@@ -8281,10 +8313,10 @@ begin
       FClosing := False;
       Exit;
     end;
-    { the help windows close with the IDE (Delphi 7 closed its help too) - here, because D7
+    { the help windows close with the IDE (Delphi 6 closed its help too) - here, because D6
       Studio ends its process and its main form is never destroyed }
     CloseHelp;
-    { the scratch builds' folders go, with the units compiled from their copies (a later make, of Delphi 7
+    { the scratch builds' folders go, with the units compiled from their copies (a later make, of Delphi 6
       too, would take them for up to date) - here for the same reason }
     FScratch.ForgetAll;
   end;
@@ -8320,7 +8352,7 @@ end;
 
 { Files another program wrote since they were read or saved (TEditorPage.CheckFileChanged: the
   last write time to 100 ns and the size): asked about when D6 Studio becomes the active program
-  again, in Delphi 7's words - Yes reads the file again (its breakpoints stay),
+  again, in Delphi 6's words - Yes reads the file again (its breakpoints stay),
   No keeps the text and asks again only after the next change on the disk. A form shown as text
   (View as Text) and its unit are left alone: their text goes back into each other. }
 procedure TAppBuilder.AppActivate(Sender: TObject);
@@ -8691,7 +8723,7 @@ begin
   aViewPackage.Enabled := HasProj and FProject.IsPackage;
   FRes.UpdateActions;
   ComponentAddtoPackageCommand.Enabled := not Dbg and not FCompiler.Running;
-  { without a project: the default options (Default Project Options), as Delphi 7's }
+  { without a project: the default options (Default Project Options), as Delphi 6's }
   ProjectOptionsCommand.Enabled := True;
   { paused: also a program attached to without a project (Run | Attach to Process) }
   RunRunCommand.Enabled := (Paused or (HasProj and not Dbg)) and not FCompiler.Running;
@@ -8768,7 +8800,7 @@ begin
   aConvertEncoding.Enabled := (P <> nil) and (P.FormOwner = nil);
   { in the CPU view's disassembly: an address breakpoint (ActRun) }
   aToggleBreak.Enabled := Pas or (Paused and FCpuView.DisasmFocused);
-  { Delphi 7's commands }
+  { Delphi 6's commands }
   if HasProj then
   begin
     ProjectCompileCommand.Caption := '&Compile ' + FProject.Name;
@@ -8787,7 +8819,7 @@ begin
   FileUseUnitCommand.Enabled := Pas and HasProj;
   FilePrintCommand.Enabled := Code;
   ViewWindowListCommand.Enabled := FDocs.Count > 0;
-  { Delphi 7: while there is an edit window }
+  { Delphi 6: while there is an edit window }
   ViewCodeExplorerCommand.Enabled := FDocs.Count > 0;
   ecViewExplorer.Enabled := ViewCodeExplorerCommand.Enabled;
   ViewNextWindow.Enabled := FDocs.Count > 1;
@@ -9464,7 +9496,7 @@ end;
   (after Next Tab, Previous Tab and their line; then a line and the windows outside the main
   window - the floating dock groups, a group by the view it shows, and the packages' design-time
   windows that are shown -, "(no windows)" when there is none) and the Open Tabs menu of the file tabs
-  (Delphi 7's Pages; in alphabetical order with Editor Options | Sort pages menu, as Delphi 7 sorts it).
+  (Delphi 6's Pages; in alphabetical order with Editor Options | Sort pages menu, as Delphi 6 sorts it).
   One action list for both: only one of them is open at a time - the other one's entries go. The
   entries of the menu that opens are kept where they are the same (SyncDataItems) }
 procedure TAppBuilder.UpdatePageItems(Menu: TMenuItem; Sorted: Boolean);
@@ -10600,7 +10632,7 @@ begin
 end;
 
 { Search | Peek Definition (Alt+F12): in a Pascal file's code the declaration at the caret laid into the code
-  (TEditorPage.PeekDefinition); on a designed form or a form's text the key stays Delphi 7's View as Text / View as
+  (TEditorPage.PeekDefinition); on a designed form or a form's text the key stays Delphi 6's View as Text / View as
   Form, which no main menu item holds }
 procedure TAppBuilder.ActPeekDecl(Sender: TObject);
 var
@@ -10694,7 +10726,7 @@ begin
   FUpdater.ShowRelease;
 end;
 
-{ Delphi 7's message of a project's .res written again at its open - out of the open: a box shown during it ran the
+{ Delphi 6's message of a project's .res written again at its open - out of the open: a box shown during it ran the
   message loop while the project was in the group but not yet the active one (an access violation in the idle work) }
 procedure TAppBuilder.WMResRecreated(var Message: TMessage);
 var
@@ -10979,7 +11011,7 @@ begin
   pmTabPages.Enabled := FDocs.Count > 0; // files and resources
 end;
 
-{ The editor's menu, Delphi 7's (its actions and twins in the .dfm), with the name of Delphi's
+{ The editor's menu, Delphi 6's (its actions and twins in the .dfm), with the name of Delphi's
   edit window's: experts find EditorLocalMenu on INTAEditWindow.Form - this form - and add their
   items, often from an OnPopup of their own that calls this one. Debugger Options |
   Rearrange editor local menu on run: while a program is debugged Delphi's Debug commands come
@@ -11200,7 +11232,7 @@ begin
     UseUnit;
 end;
 
-{ Help: D6 Studio's own WinHelp file for the IDE (SdHelp); Delphi 7's WinHelp files in its Help\ for
+{ Help: D6 Studio's own WinHelp file for the IDE (SdHelp); Delphi 6's WinHelp files in its Help\ for
   the language and what relates to it, and the Win32 SDK's in Borland Shared\MSHelp, shown by
   Windows' WinHelp viewer (winhlp32.exe). Windows 10 and later have only a stub of it, which says
   that the feature is missing; D6 Studio's Setup puts Microsoft's viewer in its place. }
@@ -11208,7 +11240,7 @@ end;
 const
   HelpVclFile = 'Help\d7vcl.hlp';
   { Microsoft's Win32 Programmer's Reference, below the Common Files of 32-bit programs, where
-    Delphi 7's installer puts it }
+    Delphi 6's installer puts it }
   HelpWinSdkFile = 'Borland Shared\MSHelp\win32.hlp';
   CSIDL_PROGRAM_FILES_COMMON = $002B;
 
@@ -11229,7 +11261,7 @@ end;
 
 { a help file of Delphi's in WinHelp's window: its Help Topics, or with a Keyword the topic its
   index has for it - WinHelp's list when there are several, the index at the word when there is
-  none (HELP_PARTIALKEY, as Delphi 7 asks). Not in the cloaked test instance: the viewer is a
+  none (HELP_PARTIALKEY, as Delphi 6 asks). Not in the cloaked test instance: the viewer is a
   process of its own, whose windows the test guard cannot cloak. }
 procedure TAppBuilder.OpenHelpFile(const FileName: string; const Keyword: string);
 var
@@ -11271,7 +11303,7 @@ begin
   Result := F <> '';
   if not Result then
   begin
-    MessageBox(Handle, 'D6 Studio''s help file D6Studio.hlp is not installed in Delphi 7''s Help folder.',
+    MessageBox(Handle, 'D6 Studio''s help file D6Studio.hlp is not installed in Delphi 6''s Help folder.',
       AppTitle, MB_OK or MB_ICONINFORMATION);
     Exit;
   end;
@@ -11286,8 +11318,8 @@ begin
 end;
 
 { F1 in a window of the IDE (AppMessage): the Object Inspector and the Object TreeView give
-  Delphi 7's VCL help at the chosen property or component, as Delphi 7's do; elsewhere the help
-  map (SdHelp.HelpTargetFor) gives D6 Studio's topic or Delphi 7's keyword of the dialog, Options
+  Delphi 6's VCL help at the chosen property or component, as Delphi 6's do; elsewhere the help
+  map (SdHelp.HelpTargetFor) gives D6 Studio's topic or Delphi 6's keyword of the dialog, Options
   page or view. False where neither applies: the key goes on (Topic Search in the code editor) }
 function TAppBuilder.ContextHelp(Wnd: HWND): Boolean;
 var
@@ -11333,8 +11365,8 @@ begin
   end;
 end;
 
-{ Help: D6 Studio's help for the IDE - also Delphi 7's Help Contents and Delphi Tools, which experts
-  may run (their menu items are hidden) -; Delphi 7's own files for the language and what relates
+{ Help: D6 Studio's help for the IDE - also Delphi 6's Help Contents and Delphi Tools, which experts
+  may run (their menu items are hidden) -; Delphi 6's own files for the language and what relates
   to it, each action naming its file by its Tag (SdHelp.LanguageHelpFiles); the Windows SDK }
 procedure TAppBuilder.ActHelp(Sender: TObject);
 var
@@ -11351,7 +11383,7 @@ begin
     OpenHelpFile(CommonFilesDir + HelpWinSdkFile);
 end;
 
-{ Topic Search (F1 in the code editor): Word in Delphi 7's help of the language - the first of its
+{ Topic Search (F1 in the code editor): Word in Delphi 6's help of the language - the first of its
   files whose index has it (SdHelp.LanguageHelpFor), its index at the word; without one, the
   language reference's index at the word }
 procedure TAppBuilder.TopicSearch(const Word: string);
@@ -11364,7 +11396,7 @@ begin
   OpenHelpFile(F, Word);
 end;
 
-{ --- the editor's menu (Delphi 7's) --- }
+{ --- the editor's menu (Delphi 6's) --- }
 
 procedure TAppBuilder.ActEditorMenu(Sender: TObject);
 var
@@ -11408,7 +11440,7 @@ begin
     Ed.ReadOnly := not Ed.ReadOnly
   else if Sender = aTopicSearch then
   begin
-    { F1: Delphi 7's help of the language on the word at the caret }
+    { F1: Delphi 6's help of the language on the word at the caret }
     Word := Ed.WordAt(Ed.CaretPos, S, E);
     TopicSearch(Word);
   end;
@@ -11868,7 +11900,7 @@ begin
   Result := True;
 end;
 
-{ Delphi 7's IOTAModule.FileName of a project (measured): its entry - of the group or beside it - and
+{ Delphi 6's IOTAModule.FileName of a project (measured): its entry - of the group or beside it - and
   the page of its source follow the new name, the program's name and its units' paths change in
   that source unsaved; nothing is written - the source, its options and its .res go there when the
   project is saved }
@@ -13100,7 +13132,7 @@ begin
   end;
 end;
 
-{ ... nothing written (Delphi 7's IOTAModule.FileName): the page modified, Save writes it there }
+{ ... nothing written (Delphi 6's IOTAModule.FileName): the page modified, Save writes it there }
 procedure TAppBuilder.RenamePageOnly(Page: TEditorPage; const FileName: string);
 var
   Old: string;
@@ -13561,7 +13593,7 @@ begin
   Result := FBuilder.SourceEncoding(FileName);
 end;
 
-{ Changes the text of a project source as one undo step of its page, not saved - as Delphi 7
+{ Changes the text of a project source as one undo step of its page, not saved - as Delphi 6
   keeps the project source of an added or removed unit until the project is saved (a project
   source not open is opened in the background). Only when no page can be opened (an expert
   refused it) is the file written, in its encoding. }
@@ -13659,8 +13691,8 @@ end;
   (its section of the settings) join the engine's }
 procedure TAppBuilder.ProjectJoined(const FileName: string; P: TSdProject);
 begin
-  { the project's .res ($R *.res) missing: written again, as Delphi 7 does (the application icon; a compile adds the
-    manifest the options ask for), and Delphi 7's message once the open is over }
+  { the project's .res ($R *.res) missing: written again, as Delphi 6 does (the application icon; a compile adds the
+    manifest the options ask for), and Delphi 6's message once the open is over }
   if LinksProjectRes(SourceOf(FileName)) and not FileExistsU(ChangeFileExt(FileName, '.res')) then
   begin
     NewProjectRes(FileName);
@@ -13687,7 +13719,7 @@ begin
   Result := True;
   if FGroup.AllCount = 0 then
   begin
-    { the empty group's module goes too: after Delphi 7's Close All no module is left }
+    { the empty group's module goes too: after Delphi 6's Close All no module is left }
     OtaModules.Forget(OtaModules.GroupKey);
     FGroup.Clear; // a group file without projects
     Exit;
@@ -13981,7 +14013,7 @@ begin
 end;
 
 { Delphi's DisplayProject: the project's main form in the designer (its first unit with a form,
-  else its first unit, else its source); a package opens in its package editor, as in Delphi 7 -
+  else its first unit, else its source); a package opens in its package editor, as in Delphi 6 -
   no unit with it -, which takes the keyboard }
 procedure TAppBuilder.DisplayProject(P: TSdProject);
 var
@@ -14339,7 +14371,7 @@ end;
 { Environment Options | Preferences | Autosave options | Project desktop: the open files - of every
   project of the group -, the active one, the caret and the view of each, the active project, in
   the group's desktop file (DesktopFile; Delphi's sections), the resources' pages, the package
-  editors and the arrangement of the dock's views, as Delphi 7's desktop keeps its windows; Desktop
+  editors and the arrangement of the dock's views, as Delphi 6's desktop keeps its windows; Desktop
   and symbols adds the watches. A debug session has ended before (CloseGroup: StopDebugNow), so the
   arrangement is the one before the debug desktop }
 procedure TAppBuilder.SaveDesktop;
@@ -14421,7 +14453,7 @@ begin
       for I := 0 to L.Count - 1 do
       begin
         D.WriteString('Watches', 'Watch' + IntToStr(I), L[I]);
-        { D6 Studio's own key beside Delphi 7's value, which stays as Delphi 7 reads it }
+        { D6 Studio's own key beside Delphi 6's value, which stays as Delphi 6 reads it }
         if L.Objects[I] <> nil then D.WriteBool('Watches', 'NoVisualizer' + IntToStr(I), True);
       end;
     end;
@@ -14467,7 +14499,7 @@ begin
   Inc(FNavLock); // the files of the last session are no jumps
   try
     { the arrangement first, as at the start: the package editors and the experts' views it names keep their places
-      for what opens next. A desktop without one (Delphi 7's, an earlier version's) leaves the arrangement as it is }
+      for what opens next. A desktop without one (Delphi 6's, an earlier version's) leaves the arrangement as it is }
     if D.SectionExists(LayoutDeskSection) then
     begin
       LoadArrangement(LayoutDeskSection, D);
@@ -14479,7 +14511,7 @@ begin
     Last := nil;
     Base := FDocs.Count; // the desktop's pages come after these, in the order saved
     { each file opened in the view it had, hidden: only the page shown at the end comes up (ActivatePage - the
-      views that follow the page shown, the experts' ViewActivated, code insight's project), as Delphi 7's desktop
+      views that follow the page shown, the experts' ViewActivated, code insight's project), as Delphi 6's desktop
       activates one view }
     for I := 0 to N - 1 do
     begin
@@ -14535,7 +14567,7 @@ begin
       Last := RP;
     end;
     { the experts' form notifiers told of each form opened in its designer (FormActivated), in the pages' order, before
-      the page shown comes up - as Delphi 7 tells them of every form its desktop shows, then activates one view }
+      the page shown comes up - as Delphi 6 tells them of every form its desktop shows, then activates one view }
     for I := Base to FDocs.Count - 1 do
       if (TObject(FDocs[I]) is TEditorPage) and TEditorPage(FDocs[I]).DesignView then
         OtaModules.DesignShown(TEditorPage(FDocs[I]));
@@ -14799,7 +14831,7 @@ begin
     ProjectLeaves(FileName, True, Ask);
 end;
 
-{ Delphi 7's IOTAProjectGroup.RemoveProject (measured): out of the group, the project stays a module -
+{ Delphi 6's IOTAProjectGroup.RemoveProject (measured): out of the group, the project stays a module -
   owned by no module, as a project beside the group is -, its units' pages closed (each unsaved one
   asked about); its own source and its Open Tools API module stay (an expert's reference too), its
   CloseModule closes it. A closed project of the group just goes }
@@ -14862,10 +14894,10 @@ end;
 { the two ways a project leaves (RemoveGroupProject, CloseGroupProject): Remove - out of the group,
   Delphi's question first when Ask, its unsaved pages asked about once; else closed in the group,
   each unsaved page asked about - a package beside the group closes so (Delphi's HideOrClose of a
-  misc project) and goes; Force: no page asked about (Delphi 7's CloseModule(True): measured). Then
+  misc project) and goes; Force: no page asked about (Delphi 6's CloseModule(True): measured). Then
   the experts, its breakpoints, its pages (CloseProjectDocs) and ProjectGoes. Activate (always with
   Remove): the active project leaving, the group's first loaded one becomes active - the Project
-  Manager's Remove and a closed package editor do so in Delphi 7, an expert's CloseModule does not.
+  Manager's Remove and a closed package editor do so in Delphi 6, an expert's CloseModule does not.
   True: it went - closed: also when it was closed already }
 function TAppBuilder.ProjectLeaves(const FileName: string; Remove, Ask, Force, Activate: Boolean): Boolean;
 var
@@ -14959,7 +14991,7 @@ end;
   when the group closes, the files that were no project's stay open and so do the packages beside
   it. The active project gone with Activate: the group's first loaded project becomes the active
   one (Delphi's ActivateNextTarget), else the first package beside the group; without it none is
-  active, as after Delphi 7's TCustomProject.HideOrClose of an expert's CloseModule }
+  active, as after Delphi 6's TCustomProject.HideOrClose of an expert's CloseModule }
 procedure TAppBuilder.ProjectGoes(const FileName: string; Remove, Activate: Boolean);
 var
   Idx, BesideIdx: Integer;
@@ -15447,7 +15479,7 @@ begin
   end;
 end;
 
-{ Back, Forward (Delphi 7's Alt+Left, Alt+Right). A place where the caret is already would show
+{ Back, Forward (Delphi 6's Alt+Left, Alt+Right). A place where the caret is already would show
   nothing (its file was closed and the page before it shown instead): the one after it. }
 procedure TAppBuilder.ActBrowse(Sender: TObject);
 var
@@ -15887,7 +15919,7 @@ begin
       OtaFlushResources;
       Job.PrepareFiles;
       { the icon and the version information Project Options gave and the project has not saved yet,
-        as Delphi 7 writes them at a compile; then Version Info: the version resource of the .res (the
+        as Delphi 6 writes them at a compile; then Version Info: the version resource of the .res (the
         build number first goes up) - after the .res exists, also the one the first compile creates }
       if not SyntaxOnly and (Job.HostDir = '') and (Job.ShadowDir = '') then
       begin
@@ -16237,7 +16269,7 @@ begin
   end;
 end;
 
-{ Delphi 7's Frames tool placed on designer D: "Select frame to insert" with the frames of the
+{ Delphi 6's Frames tool placed on designer D: "Select frame to insert" with the frames of the
   designed unit's project (else the active one), then the chosen frame at ScreenPt (Drop) or in
   the selected container (TFormDesigner.PlaceFrame); Delphi's messages without a project or a
   frame. True: a frame was placed }
@@ -16717,7 +16749,7 @@ begin
   ClearExecMarkers;
   if not FileExists(FileName) then
     Exit;
-  { where the program stopped is no jump of the user's (Delphi 7 records none) }
+  { where the program stopped is no jump of the user's (Delphi 6 records none) }
   Inc(FNavLock);
   try
     P := ShowFileLine(FileName, Line, 1);
@@ -17082,7 +17114,7 @@ begin
   end;
 end;
 
-{ The designer's context menu, Delphi 7's: the verbs of the component editor, the Edit and Control
+{ The designer's context menu, Delphi 6's: the verbs of the component editor, the Edit and Control
   submenus, the verbs of the selection editors (DesignPopupPopup), then Delphi's designer commands.
   Its commands are the main menu's actions themselves (caption, icon, shortcut, state and the
   routing in one place): the right click that opens the menu has put the keyboard on the design
@@ -18176,7 +18208,7 @@ begin
     Exit;
   ProjName := PathNameNoExt(FileName);
   if IsUnicodePath(FileName) then
-    MessageBox(Handle, 'The folder of a project must have a name Delphi 7 can use (the characters of ' +
+    MessageBox(Handle, 'The folder of a project must have a name Delphi 6 can use (the characters of ' +
       'the system code page, or a drive with short names).', AppTitle, MB_OK or MB_ICONERROR)
   else if not IsValidIdent(ProjName) then
     MessageBox(Handle, 'The project name must be a valid identifier.', AppTitle, MB_OK or MB_ICONERROR)
@@ -18672,7 +18704,7 @@ begin
   end;
 end;
 
-{ the component templates onto the palette (the Components view): Delphi 7's VCL templates (a CLX
+{ the component templates onto the palette (the Components view): Delphi 6's VCL templates (a CLX
   one stays in its file), their components' streams as one template text }
 procedure TAppBuilder.LoadCompTemplates;
 var
@@ -18702,7 +18734,7 @@ begin
   DesignHost.TemplatesChanged;
 end;
 
-{ a template's icon as Delphi 7 keeps it, a .bmp file's bytes: the bitmap file the user chose,
+{ a template's icon as Delphi 6 keeps it, a .bmp file's bytes: the bitmap file the user chose,
   else the palette's bitmap of its first component's class }
 function TemplateIcon(const IconFile: string; Cls: TClass): string;
 var
@@ -18728,7 +18760,7 @@ begin
 end;
 
 { Component | Create Component Template: the selected components (with what they contain) as a
-  template - Delphi's dialog: its name, its page, its icon - into Delphi 7's file, its form: a
+  template - Delphi's dialog: its name, its page, its icon - into Delphi 6's file, its form: a
   stream per top-level component, the extent, the icon }
 procedure TAppBuilder.CreateCompTemplate;
 var
@@ -18898,7 +18930,7 @@ end;
 
 { every project of the group whose unit the page is (a unit of two projects: both) follows: the
   unit's entry in its uses clause under the new name and path. Write: Save As; else the page and
-  the projects' sources are renamed unsaved (Delphi 7's IOTAModule.FileName) }
+  the projects' sources are renamed unsaved (Delphi 6's IOTAModule.FileName) }
 function TAppBuilder.RenamePage(P: TEditorPage; const FileName: string; Write: Boolean): Boolean;
 var
   Src, Rel, Full: string;
@@ -19423,7 +19455,7 @@ end;
 
 { View as Text / View as Form (Alt+F12, Delphi's): the form of the unit being designed as its
   .dfm text in a page of its own (its designer goes); from that page back into the form - also
-  when the page is closed. The experts are told as Delphi 7 tells them (measured): the text opens
+  when the page is closed. The experts are told as Delphi 6 tells them (measured): the text opens
   as a module of its own and the unit's module closes; back, the unit's module opens and the
   text's closes }
 procedure TAppBuilder.ActFormText(Sender: TObject);
@@ -19824,7 +19856,7 @@ end;
 
 { IOTAToDoServices.UpdateList: the experts' items collected again (the files are not read again)
   and shown - at once, so that the expert's GetItemCount right after it sees them. Nothing before
-  the view was first shown: Delphi 7's list collects only once its window was made }
+  the view was first shown: Delphi 6's list collects only once its window was made }
 procedure TAppBuilder.TodoExpertsChanged;
 var
   Ext: TList;
@@ -19929,7 +19961,7 @@ end;
 
 { the active project changed (opened, closed, another of the group): the experts' To-Do managers
   are asked for their items once the change is over - not told IOTAToDoManager.ProjectChanged, which
-  Delphi 7 calls on no expert's manager }
+  Delphi 6 calls on no expert's manager }
 procedure TAppBuilder.TodoProjectLater;
 begin
   if FTodoProjectPosted or not HandleAllocated then
@@ -20607,7 +20639,7 @@ begin
   PropertyHelp(FMenuPanel = FInspPanel);
 end;
 
-{ Delphi 7's VCL help at the inspector's chosen property, else at the Object TreeView's chosen
+{ Delphi 6's VCL help at the inspector's chosen property, else at the Object TreeView's chosen
   component's class: their menus' Help and F1 }
 procedure TAppBuilder.PropertyHelp(FromInspector: Boolean);
 var
@@ -21146,7 +21178,7 @@ begin
           L.AddObject(FProject.Units[I].Name, FProject.Units[I])
         else if FProject.Units[I].HasForm then
           L.AddObject(FProject.Units[I].FormName, FProject.Units[I]);
-      { by name, case-insensitive, the project among the units: Delphi 7's TViewDialog has a sorted list }
+      { by name, case-insensitive, the project among the units: Delphi 6's TViewDialog has a sorted list }
       L.Sort;
       Idx := 0;
       if Sender = ViewUnitCommand then
@@ -21459,7 +21491,7 @@ var
   I, Idx: Integer;
   L: TStringList;
 begin
-  { Options without a project: the default options, as Delphi 7's }
+  { Options without a project: the default options, as Delphi 6's }
   if Sender = ProjectOptionsCommand then
   begin
     ShowProjectOptions(0);
@@ -21985,11 +22017,11 @@ begin
     FDebug.DeleteSelectedWatch;
 end;
 
-{ Component | Install Component, as in Delphi 7: the unit goes into the contains clause of an
+{ Component | Install Component, as in Delphi 6: the unit goes into the contains clause of an
   existing package or of a new one, which is then built and installed. Offered
   packages: the recent ones of this command, the open project when it is a package, Delphi's
   own Lib\dclusr.dpk ("Borland User Components", its default). UnitFile: the unit offered (an
-  import's), else the active page's. The package opens first, as Delphi 7 opens its package
+  import's), else the active page's. The package opens first, as Delphi 6 opens its package
   editor: it joins the group (a group of its own when none is open) as the active project - a
   package open beside the group becomes the active project where it is -, its package editor shows
   it, and it stays open whatever the build does. }
@@ -22023,7 +22055,7 @@ begin
   finally
     L.Free;
   end;
-  { nothing written or opened when the package's folder takes no files (Delphi 7's Lib\dclusr.dpk
+  { nothing written or opened when the package's folder takes no files (Delphi 6's Lib\dclusr.dpk
     without administrator rights) }
   if not PackageFolderWritable(Handle, Info.PackageFile) then
     Exit;

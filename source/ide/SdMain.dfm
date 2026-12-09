@@ -14292,7 +14292,7 @@ object AppBuilder: TAppBuilder
     end
     object aFeatures: TAction
       Caption = 'D6 Studio in a &Nutshell'
-      Hint = 'Show what D6 Studio'#39's IDE has that Delphi 7'#39's IDE does not'
+      Hint = 'Show what D6 Studio'#39's IDE has that Delphi 6'#39's IDE does not'
       ImageIndex = 272
       OnExecute = ActTools
     end
@@ -15128,8 +15128,8 @@ object AppBuilder: TAppBuilder
     end
     object aImportDelphiSettings: TAction
       Category = 'Tools'
-      Caption = '&Import Delphi 7 Settings...'
-      Hint = 'Import the settings of Delphi 7 that D6 Studio keeps apart'
+      Caption = '&Import Delphi 6 Settings...'
+      Hint = 'Import the settings of Delphi 6 that D6 Studio keeps apart'
       ImageIndex = 257
       OnExecute = ActTools
     end

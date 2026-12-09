@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -12,7 +13,7 @@ unit SdHttp;
 { D6 Studio - a small HTTPS client on WinHTTP: a GET of a short answer and the download of a file,
   for the check for updates (SdUpdate).
 
-  WinHTTP is declared here (Delphi 7 has no unit for it). It uses the system's TLS (1.2 and 1.3) and
+  WinHTTP is declared here (Delphi 6 has no unit for it). It uses the system's TLS (1.2 and 1.3) and
   follows redirections (a release asset's URL redirects to its storage). A request runs synchronously
   in the calling thread - a worker thread -; Cancel, from any thread, closes the request handle, which
   makes the blocked WinHTTP call return.

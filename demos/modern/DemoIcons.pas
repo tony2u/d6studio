@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -82,7 +82,7 @@ begin
   begin
     Strip := MakeStrip(Sizes[I]);
     try
-      { Delphi 7's image list keeps no transparency of a 32-bit bitmap, so the first strip only makes
+      { Delphi 6's image list keeps no transparency of a 32-bit bitmap, so the first strip only makes
         its images; every strip, the first too, is then given as a set of the same images at that
         size, with its transparency (ImgList.AddImageListResolution) }
       if List.Count = 0 then

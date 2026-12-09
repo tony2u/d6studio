@@ -49,7 +49,7 @@ Contents:
   XP, Vista, 7 and 8 as well, without the backdrop: where Windows has no icon font (before
   Windows 10) the icons are drawn as shapes of the same design (section 7, "Icons without an icon font"), and where
   DWM does not compose the window (XP; Vista and 7 without Aero) `ExtendTitleBar` leaves Windows' own title bar in
-  place (section 6). Build such a program for Windows XP (D7 Studio's *Target Windows: XP or later*).
+  place (section 6). Build such a program for Windows XP (D6 Studio's *Target Windows: XP or later*).
 * A program built with them should carry the modern manifest - `ModernManUtf8` (or `ModernMan`)
   first in its `uses` clause, or D6 Studio's default manifest - for Common Controls 6 (the text
   fields' placeholder), per-monitor DPI awareness, and the layered windows of the VCL's own controls
@@ -61,7 +61,7 @@ The source lies in this folder:
 
 | File | What it is |
 |---|---|
-| `W11Components.dpk` | the run-time package: every unit below except `W11Reg`; for Win32 (Delphi 7) and Win64 (RAD Studio's dcc64) |
+| `W11Components.dpk` | the run-time package: every unit below except `W11Reg`; for Win32 (Delphi 6) and Win64 (RAD Studio's dcc64) |
 | `dclW11Components.dpk` | the design-time package: `W11Reg` (palette pages, editors); requires `W11Components` |
 | `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, drawn from the icon font |
 | `demo\` | W11Demo, the gallery (section 3) |
@@ -101,8 +101,7 @@ path, as the demo does.
 For Win64, compile `W11Components.dpk` with dcc64: the unit scopes
 `System;System.Win;Winapi;Vcl;Vcl.Imaging`, and the folder of the modernized units RAD Studio lacks (`DwmApi`,
 `ShellScaling`, `ShLwApi`, `Utf8Mode`, `WindowsEx` from the patch's `Source\Rtl\Win`) on its unit path. Compile a
-copy of the sources without the `.cfg` files Delphi 7 writes beside them: dcc64 reads them, and they name Delphi
-7's `Lib`. The demo builds for Win64 the same way.
+copy of the sources without the `.cfg` files Delphi 6 writes beside them: dcc64 reads them, and they name Delphi$16's `Lib`. The demo builds for Win64 the same way.
 
 ## 3. Using the components
 

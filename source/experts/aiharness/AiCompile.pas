@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -21,10 +22,10 @@ unit AiCompile;
     src\<project>.cfg   the project's .cfg (written by the IDE when the project is saved): the
                         project's folder and the copied units' own folders first on the unit,
                         include, resource and object paths, then the .cfg's own, then the IDE's
-                        library path (Delphi 7 writes the .cfg without it); the output folders
+                        library path (Delphi 6 writes the .cfg without it); the output folders
                         replaced;
     dcp\                copies of the .dcp files of the run-time packages the .cfg builds with
-                        (-LU), first on the paths: Delphi 7's IDE holds the packages it compiled
+                        (-LU), first on the paths: Delphi 6's IDE holds the packages it compiled
                         with open for writing, and dcc32, which opens a .dcp denying writes, then
                         reports "Required package ... not found" for the original. A copy is
                         refreshed when its package's time or size changes;
@@ -41,6 +42,9 @@ unit AiCompile;
   The compiler runs in the worker thread (the IDE stays responsive); the IDE's parts run in the
   main thread. The messages also go to the IDE's Messages view, in the group "AI Harness".
   A project file that is not open is compiled from disk the same way.
+  RAD Studio keeps no .cfg: its dcc32 or dcc64 - the project's platform - gets the options of the project's active
+  build configuration (RadCfgText), its files in UTF-8 with a byte order mark (it prints names in the system code
+  page: the short paths stay), a scratch folder of each platform's own.
 
   build_project builds an open project with the IDE's own compiler into the project's own output
   (Project | Compile, Project | Build); when that fails, the compile above gives the messages with
@@ -134,17 +138,51 @@ begin
   List.Add(TBuildTool.Create);
 end;
 
+{$IFDEF UNICODE}
+
+{ RAD Studio takes a unit whose unsaved change is no newer than its .dcu in DOS time (2 s steps) as built, and a make
+  then keeps the .dcu: the .dcu files of P's units with unsaved changes go, so that it compiles them from the editor }
+procedure DeleteModifiedDcus(P: IOTAProject);
+var
+  L: TStringList;
+  I: Integer;
+  Dir: string;
+begin
+  Dir := RadOptionValue(P, ProjectPlatform(P), ProjectConfig(P), 'DCC_DcuOutput');
+  if Dir = '' then Dir := ProjectFolder(P) else Dir := KitPathAgainst(ProjectFolder(P), Dir);
+  L := TStringList.Create;
+  try
+    ModifiedFiles(L);
+    for I := 0 to L.Count - 1 do
+      if SameText(ExtractFileExt(L[I]), '.pas') and ProjectHasFile(P, L[I]) then
+        DeleteFile(IncludeTrailingPathDelimiter(Dir) + ChangeFileExt(ExtractFileName(L[I]), '.dcu'));
+  finally
+    L.Free;
+  end;
+end;
+{$ENDIF}
+
 function BuildInIde(P: IOTAProject; Full: Boolean; out Output, Note: string): Boolean;
 var
   Before: Integer;
   Mode: TOTACompileMode;
+  {$IFDEF UNICODE}
+  CS: IOTACompileServices;
+  {$ENDIF}
 begin
   Output := ProjectOutputFile(P);
-  Before := FileAge(Output);
+  Before := KitFileAge(Output);
   if Full then Mode := cmOTABuild else Mode := cmOTAMake;
+  {$IFDEF UNICODE}
+  { RAD Studio's compile services give the compile's result, after a compile in the background too }
+  DeleteModifiedDcus(P);
+  if Supports(BorlandIDEServices, IOTACompileServices, CS) then
+    Result := CS.CompileProjects([P], Mode, True, True) = crOTASucceeded
+  else
+  {$ENDIF}
   Result := P.ProjectBuilder.BuildProject(Mode, False, True);
   if not FileExists(Output) then Note := 'it is not there'
-  else if FileAge(Output) <> Before then Note := 'written now'
+  else if KitFileAge(Output) <> Before then Note := 'written now'
   else Note := 'up to date, not written again';
 end;
 
@@ -188,10 +226,41 @@ begin
   if (N > 0) and (N < DWORD(Length(Buf))) then Result := WideToCodePage(PWideChar(@Buf[0]), CP_ACP);
 end;
 
-{ a path for a file dcc32 reads: the compiler's form in the system code page }
+{ the text dcc32 is given, from the IDE's and back: Delphi 6's reads its files in the system code page; RAD Studio's
+  reads UTF-8 files that begin with a byte order mark (CompilerFileBytes), so they hold the IDE's strings as they are }
+function IdeToCompiler(const S: string): string;
+begin
+  {$IFDEF UNICODE}
+  Result := S;
+  {$ELSE}
+  Result := IdeToSystem(S);
+  {$ENDIF}
+end;
+
+function CompilerToIde(const S: string): string;
+begin
+  {$IFDEF UNICODE}
+  Result := S;
+  {$ELSE}
+  Result := SystemToIde(S);
+  {$ENDIF}
+end;
+
+{ a file the compiler reads, as its bytes: Delphi 6's in the system code page as it is; RAD Studio's in UTF-8 with a
+  byte order mark }
+function CompilerFileBytes(const Text: string): string;
+begin
+  {$IFDEF UNICODE}
+  Result := #$00EF#$00BB#$00BF + IdeToUtf8(Text);
+  {$ELSE}
+  Result := Text;
+  {$ENDIF}
+end;
+
+{ a path for a file dcc32 reads: the compiler's form in its text }
 function CompilerText(const P: string): string;
 begin
-  Result := IdeToSystem(CompilerPath(P));
+  Result := IdeToCompiler(CompilerPath(P));
 end;
 
 { the long form of a path (an IDE string) that may hold short (8.3) names }
@@ -237,13 +306,13 @@ end;
   file compare equal }
 function CompilerForm(const SysPath: string): string;
 begin
-  Result := CompilerText(LongPath(SystemToIde(SysPath)));
+  Result := CompilerText(LongPath(CompilerToIde(SysPath)));
 end;
 
-{ the project's .cfg for the scratch build: Front (the project's folder and the copied units'
+{ the project's .cfg (CfgText) for the scratch build: Front (the project's folder and the copied units'
   folders) first on the paths, then the .cfg's own, then LibPath (the IDE's library path); the
-  outputs replaced. Front, LibPath and Scratch are in the system code page already. }
-function ScratchCfg(const CfgFile, Front, LibPath, Scratch: string): string;
+  outputs replaced. Front, LibPath and Scratch are the compiler's text already. }
+function ScratchCfg(const CfgText, Front, LibPath, Scratch: string): string;
 var
   L, R: TStringList;
   I, K: Integer;
@@ -255,7 +324,7 @@ begin
   L := TStringList.Create;
   R := TStringList.Create;
   try
-    if FileExists(CfgFile) then L.Text := ReadFileBytes(CfgFile);
+    L.Text := CfgText;
     if LibPath <> '' then Tail := ';' + LibPath else Tail := '';
     for K := 0 to 3 do Seen[K] := False;
     for I := 0 to L.Count - 1 do
@@ -263,7 +332,9 @@ begin
       S := Trim(L[I]);
       if S = '' then Continue;
       Flag := UpperCase(Copy(S, 1, 3));
-      if (Flag = '-LE') or (Flag = '-LN') or (UpperCase(Copy(S, 1, 2)) = '-E') or (UpperCase(Copy(S, 1, 2)) = '-N') then
+      { the outputs (-N, RAD Studio's -NU / -NB / -NH / -NO too), not the unit scope names (-NS) }
+      if (Flag = '-LE') or (Flag = '-LN') or (UpperCase(Copy(S, 1, 2)) = '-E') or
+        ((UpperCase(Copy(S, 1, 2)) = '-N') and (Flag <> '-NS')) then
         Continue;
       Flag := UpperCase(Copy(S, 1, 2));
       for K := 0 to 3 do
@@ -297,14 +368,14 @@ end;
 function FormFile(FE: IOTAFormEditor): string;
 var
   N: INTAFormEditor;
-  S: TStringStream;
+  S: TMemoryStream;
 begin
   Result := '';
   if not Supports(FE, INTAFormEditor, N) then Exit;
-  S := TStringStream.Create('');
+  S := TMemoryStream.Create;
   try
     N.GetFormResource(S);
-    Result := S.DataString;
+    Result := KitWidenBuf(S.Memory, S.Size);
   finally
     S.Free;
   end;
@@ -315,14 +386,14 @@ function HasBom(const FileName: string): Boolean;
 var
   F: TFileStream;
   Head: string;
+  Buf: array[0..2] of AnsiChar;
   Enc: TKitFileEncoding;
 begin
   Result := False;
   try
     F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
     try
-      SetLength(Head, 3);
-      SetLength(Head, F.Read(Head[1], 3));
+      Head := KitWidenBuf(@Buf, F.Read(Buf, 3));
     finally
       F.Free;
     end;
@@ -332,12 +403,16 @@ begin
   Result := KitBomEncoding(Head, Enc);
 end;
 
-{ a file's text in the system code page, the encoding it has on disk converted }
-function SystemText(const FileName: string): string;
+{ a file's text as the compiler's text (IdeToCompiler), the encoding it has on disk converted }
+function CompilerSourceText(const FileName: string): string;
 var
   Enc: TKitFileEncoding;
 begin
+  {$IFDEF UNICODE}
+  Result := Utf8ToIde(ReadTextFile(FileName, Enc));
+  {$ELSE}
   Result := EncodeText(ReadTextFile(FileName, Enc), feAnsi);
+  {$ENDIF}
 end;
 
 { ---------------------------------------------------------------- TCompileTool }
@@ -367,7 +442,8 @@ end;
 
 function TCompileTool.Description: string;
 begin
-  Result := 'Compiles a project (the active one by default) with Delphi 6''s command-line compiler and returns its ' +
+  Result := 'Compiles a project (the active one by default) with the IDE''s command-line compiler (Delphi 6''s dcc32; ' +
+    'RAD Studio''s dcc32 or dcc64 for the project''s platform, with the options of its active build configuration) and returns its ' +
     'errors, warnings and hints with file and line. It compiles what the editor holds, unsaved changes included, ' +
     'and writes the program and the .dcu files to a scratch folder: the project''s own output folders and files ' +
     'are not touched. A project file that is not open in the IDE is compiled from disk. Call it after you change ' +
@@ -419,7 +495,7 @@ begin
   Res.Problems := FExitCode <> 0;
 end;
 
-{ a scratch copy of the unit F with Text (the system code page) and its form: the designer's
+{ a scratch copy of the unit F with Text (the compiler's text) and its form: the designer's
   when it has unsaved changes, else the file's }
 procedure TCompileTool.Mirror(const F, Text: string; FE: IOTAFormEditor);
 var
@@ -427,7 +503,7 @@ var
 begin
   Copy_ := FScratch + 'src\m' + IntToStr(FMap.Count + 1) + '\' + ExtractFileName(F);
   ForceDirectories(ExtractFilePath(Copy_));
-  WriteFileBytes(Copy_, Text);
+  WriteFileBytes(Copy_, CompilerFileBytes(Text));
   Form := ChangeFileExt(F, '.dfm');
   Dfm := '';
   if (FE <> nil) and (FE.Modified or not FileExists(Form)) then Dfm := FormFile(FE);
@@ -436,18 +512,17 @@ begin
   FMap.Add(F + '=' + Copy_);
 end;
 
-{ the run-time packages a .cfg builds with: the names of its -LU option, ';' between them ('' none) }
-function CfgPackages(const CfgFile: string): string;
+{ the run-time packages a .cfg (CfgText) builds with: the names of its -LU option, ';' between them ('' none) }
+function CfgPackages(const CfgText: string): string;
 var
   L: TStringList;
   I: Integer;
   S: string;
 begin
   Result := '';
-  if not FileExists(CfgFile) then Exit;
   L := TStringList.Create;
   try
-    L.Text := ReadFileBytes(CfgFile);
+    L.Text := CfgText;
     for I := 0 to L.Count - 1 do
     begin
       S := Trim(L[I]);
@@ -465,13 +540,15 @@ var
   S, D: TFileStream;
   Age: Integer;
 begin
-  Age := FileAge(Src);
+  Age := KitFileAge(Src);
   S := TFileStream.Create(Src, fmOpenRead or fmShareDenyNone);
   try
     D := TFileStream.Create(Dst, fmCreate);
     try
       D.CopyFrom(S, 0);
+      {$WARN SYMBOL_PLATFORM OFF}
       if Age <> -1 then FileSetDate(D.Handle, Age);
+      {$WARN SYMBOL_PLATFORM ON}
     finally
       D.Free;
     end;
@@ -516,7 +593,7 @@ begin
         ForceDirectories(Folder);
         Dst := Folder + Names[I] + '.dcp';
         try
-          if not FileExists(Dst) or (FileAge(Dst) <> FileAge(Src)) or (FileSizeOf(Dst) <> FileSizeOf(Src)) then
+          if not FileExists(Dst) or (KitFileAge(Dst) <> KitFileAge(Src)) or (FileSizeOf(Dst) <> FileSizeOf(Src)) then
             CopyShared(Src, Dst);
           Result := True;
         except
@@ -532,6 +609,107 @@ begin
   end;
 end;
 
+{$IFDEF UNICODE}
+type
+  TRadSwitch = record
+    Prop: string;              // the option of the project
+    Letter: string;            // the compiler's switch -$<letter>+ / -
+  end;
+
+const
+  { the project's options that are the compiler's switches of one letter, True / False }
+  RadSwitches: array[0..15] of TRadSwitch = (
+    (Prop: 'DCC_Optimize'; Letter: 'O'), (Prop: 'DCC_LocalDebugSymbols'; Letter: 'L'),
+    (Prop: 'DCC_RangeChecking'; Letter: 'R'), (Prop: 'DCC_IntegerOverflowCheck'; Letter: 'Q'),
+    (Prop: 'DCC_IOChecking'; Letter: 'I'), (Prop: 'DCC_AssertionsAtRuntime'; Letter: 'C'),
+    (Prop: 'DCC_GenerateStackFrames'; Letter: 'W'), (Prop: 'DCC_WriteableConstants'; Letter: 'J'),
+    (Prop: 'DCC_TypedAtParameter'; Letter: 'T'), (Prop: 'DCC_LongStrings'; Letter: 'H'),
+    (Prop: 'DCC_OpenStringParams'; Letter: 'P'), (Prop: 'DCC_ExtendedSyntax'; Letter: 'X'),
+    (Prop: 'DCC_StrictVarStrings'; Letter: 'V'), (Prop: 'DCC_FullBooleanEvaluations'; Letter: 'B'),
+    (Prop: 'DCC_ImportedDataReferences'; Letter: 'G'), (Prop: 'DCC_RunTimeTypeInfo'; Letter: 'M'));
+
+{ RAD Studio: the options of P's configuration Config for Platform as the lines of a .cfg - its paths, defines, unit
+  scope names, aliases, run-time packages and switches -, their macros expanded, what stays unresolved left out: RAD
+  Studio keeps no .cfg, and the scratch build takes these as Delphi 6's (ScratchCfg) }
+function RadCfgText(P: IOTAProject; const Platform, Config: string): string;
+var
+  L: TStringList;
+  Units, V: string;
+  I: Integer;
+
+  function Value(const Name: string): string;
+  begin
+    Result := RadOptionValue(P, Platform, Config, Name);
+  end;
+
+  { a ';' list's items, the empty ones and those of a macro the build did not resolve left out }
+  function ListValue(const Name: string): string;
+  var
+    Parts: TStringList;
+    K: Integer;
+  begin
+    Result := '';
+    Parts := TStringList.Create;
+    try
+      KitSplitList(Value(Name), Parts);
+      for K := 0 to Parts.Count - 1 do
+        if Pos('$(', Parts[K]) = 0 then
+        begin
+          if Result <> '' then Result := Result + ';';
+          Result := Result + Parts[K];
+        end;
+    finally
+      Parts.Free;
+    end;
+  end;
+
+  procedure AddList(const Flag, Name, Default: string);
+  var
+    S: string;
+  begin
+    S := ListValue(Name);
+    if S = '' then S := Default;
+    if S <> '' then L.Add(Flag + '"' + S + '"');
+  end;
+
+begin
+  L := TStringList.Create;
+  try
+    Units := ListValue('DCC_UnitSearchPath');
+    AddList('-U', 'DCC_UnitSearchPath', '');
+    AddList('-I', 'DCC_IncludePath', Units);
+    AddList('-R', 'DCC_ResourcePath', Units);
+    AddList('-O', 'DCC_ObjPath', Units);
+    AddList('-D', 'DCC_Define', '');
+    AddList('-NS', 'DCC_Namespace', '');
+    AddList('-A', 'DCC_UnitAlias', '');
+    if SameText(Value('UsePackages'), 'true') then AddList('-LU', 'DCC_UsePackage', '');
+    for I := Low(RadSwitches) to High(RadSwitches) do
+    begin
+      V := LowerCase(Value(RadSwitches[I].Prop));
+      if V = 'true' then L.Add('-$' + RadSwitches[I].Letter + '+')
+      else if V = 'false' then L.Add('-$' + RadSwitches[I].Letter + '-');
+    end;
+    { debug information 0 / 1 / 2 (or a flag), references 0 / 1 (definitions only) / 2, alignment and enum sizes as
+      numbers }
+    V := LowerCase(Value('DCC_DebugInformation'));
+    if (V = '0') or (V = 'false') then L.Add('-$D-') else if V <> '' then L.Add('-$D+');
+    V := Value('DCC_SymbolReferenceInfo');
+    if V = '0' then L.Add('-$Y-') else if V = '1' then L.Add('-$YD') else if V = '2' then L.Add('-$Y+');
+    V := LowerCase(Value('DCC_Alignment'));
+    if V = 'true' then V := '8' else if V = 'false' then V := '1';
+    if (V = '1') or (V = '2') or (V = '4') or (V = '8') or (V = '16') then L.Add('-$A' + V);
+    V := Value('DCC_MinimumEnumSize');
+    if (V = '1') or (V = '2') or (V = '4') then L.Add('-$Z' + V);
+    if SameText(Value('DCC_Hints'), 'false') then L.Add('-H-');
+    if SameText(Value('DCC_Warnings'), 'false') then L.Add('-W-');
+    Result := L.Text;
+  finally
+    L.Free;
+  end;
+end;
+{$ENDIF}
+
 { main thread: the scratch folder, the copies, the command line }
 procedure TCompileTool.Prepare;
 var
@@ -539,7 +717,7 @@ var
   E: IOTASourceEditor;
   Open, Units, SysMap, Gone: TStringList;
   I: Integer;
-  F, Ext, Copy_, ProjText, SysDir, Front, Dcu: string;
+  F, Ext, Copy_, ProjText, SysDir, Front, Dcu, Platform, Config, CfgText, LibPath: string;
 begin
   FMap.Clear;
   FBack.Clear;
@@ -547,7 +725,7 @@ begin
   FNotIncluded.Clear;
   FIncluded := 0;
   P := FindProject(ArgIde(FInput, 'project'));
-  if P <> nil then FProjFile := P.FileName
+  if P <> nil then FProjFile := KitProjectFile(P)
   else
   begin
     { a project file that is not open: compiled from disk }
@@ -570,7 +748,15 @@ begin
     FProblem := 'Only Delphi projects (.dpr) and packages (.dpk) can be compiled: ' + IdeToUtf8(FProjFile);
     Exit;
   end;
-  FDcc := DelphiBinFolder + 'dcc32.exe';
+  Platform := ProjectPlatform(P);
+  Config := ProjectConfig(P);
+  FDcc := CompilerExe(Platform);
+  if FDcc = '' then
+  begin
+    FProblem := 'compile_project compiles for Windows 32-bit and 64-bit only; the project''s platform is ' +
+      IdeToUtf8(Platform) + '.';
+    Exit;
+  end;
   if not FileExists(FDcc) then
   begin
     FProblem := 'Delphi''s compiler was not found (' + IdeToUtf8(FDcc) + ').';
@@ -578,13 +764,17 @@ begin
   end;
   FDir := ExtractFilePath(FProjFile);
   FScratch := ScratchFolder(FProjFile);
+  {$IFDEF UNICODE}
+  { a platform's units of their own: RAD Studio's Win64 build's .dcu are not Win32's }
+  FScratch := FScratch + Platform + '\';
+  {$ENDIF}
   ForceDirectories(FScratch + 'src');
   ForceDirectories(FScratch + 'out');
   ForceDirectories(FScratch + 'dcu');
   DeleteTree(FScratch + 'src');
-  { the project file's text in the system code page }
+  { the project file's text as the compiler's }
   E := FindSourceEditor(FProjFile);
-  if E <> nil then ProjText := IdeToSystem(EditorText(E)) else ProjText := SystemText(FProjFile);
+  if E <> nil then ProjText := IdeToCompiler(EditorText(E)) else ProjText := CompilerSourceText(FProjFile);
   SysDir := CompilerText(NoSlash(FDir));
   Open := TStringList.Create;
   Units := TStringList.Create;
@@ -593,7 +783,7 @@ begin
   try
     { the units the project file names, as dcc32 will look for them }
     RewriteUnitPaths(ProjText, SysDir, '', Units, CompilerForm);
-    for I := 0 to Units.Count - 1 do Units[I] := LongPath(SystemToIde(Units[I]));
+    for I := 0 to Units.Count - 1 do Units[I] := LongPath(CompilerToIde(Units[I]));
     { the open units with unsaved changes (text or form) }
     OpenFiles(Open);
     for I := 0 to Open.Count - 1 do
@@ -603,14 +793,16 @@ begin
       Ext := LowerCase(ExtractFileExt(F));
       if (Ext <> '.pas') and (Ext <> '.inc') then Continue;
       E := FindSourceEditor(F);
-      if E <> nil then Mirror(F, IdeToSystem(EditorText(E)), FormEditorOf(FindModuleOf(F)));
+      if E <> nil then Mirror(F, IdeToCompiler(EditorText(E)), FormEditorOf(FindModuleOf(F)));
     end;
-    { the project's units dcc32 cannot read as they are }
+    { the project's units Delphi 6's dcc32 cannot read as they are (RAD Studio's reads them) }
+    {$IFNDEF UNICODE}
     for I := 0 to Units.Count - 1 do
     begin
       F := Units[I];
-      if (FMap.IndexOfName(F) < 0) and FileExists(F) and HasBom(F) then Mirror(F, SystemText(F), nil);
+      if (FMap.IndexOfName(F) < 0) and FileExists(F) and HasBom(F) then Mirror(F, CompilerSourceText(F), nil);
     end;
+    {$ENDIF}
     { the project file again, its units' paths absolute and the copies named; the copies' folders
       first on the include and resource paths ($I and $R look next to the unit first) }
     Front := SysDir;
@@ -624,11 +816,11 @@ begin
         Front := Front + ';' + CompilerText(NoSlash(ExtractFilePath(F)));
     end;
     FCompileFile := FScratch + 'src\' + ExtractFileName(FProjFile);
-    WriteFileBytes(FCompileFile, RewriteUnitPaths(ProjText, SysDir, SysMap.Text, FFound, CompilerForm));
+    WriteFileBytes(FCompileFile, CompilerFileBytes(RewriteUnitPaths(ProjText, SysDir, SysMap.Text, FFound, CompilerForm)));
     for I := 0 to FMap.Count - 1 do
       if FFound.IndexOf(SysMap.Names[I]) >= 0 then Inc(FIncluded)
       else FNotIncluded.Add(FMap.Names[I]);
-    for I := 0 to FFound.Count - 1 do FFound[I] := LongPath(SystemToIde(FFound[I]));
+    for I := 0 to FFound.Count - 1 do FFound[I] := LongPath(CompilerToIde(FFound[I]));
     { no .dcu of a unit copied the last time or now: it may hold changes undone since }
     if FileExists(FScratch + MirroredList) then Gone.Text := ReadFileBytes(FScratch + MirroredList);
     for I := 0 to FMap.Count - 1 do Gone.Add(ChangeFileExt(ExtractFileName(FMap.Names[I]), ''));
@@ -646,15 +838,29 @@ begin
     Units.Free;
     Open.Free;
   end;
+  { the project's options: Delphi 6's .cfg, which the IDE writes as it saves the project; RAD Studio's active
+    configuration and platform (it writes no .cfg). Its library path ends with the compiler's own library }
+  CfgText := '';
+  LibPath := IdeLibraryPathFor(Platform);
+  {$IFDEF UNICODE}
+  if P <> nil then CfgText := RadCfgText(P, Platform, Config);
+  LibPath := LibPath + ';' + CompilerLibFolder(Platform);
+  {$ELSE}
+  if FileExists(ChangeFileExt(FProjFile, '.cfg')) then CfgText := ReadFileBytes(ChangeFileExt(FProjFile, '.cfg'));
+  {$ENDIF}
   { the run-time packages' .dcp files: copies first on the paths }
-  if CopyPackages(CfgPackages(ChangeFileExt(FProjFile, '.cfg')), IdeLibraryPath + ';' +
-    ExtractFilePath(ExcludeTrailingPathDelimiter(DelphiBinFolder)) + 'Lib', FScratch + 'dcp\') then
+  if CopyPackages(CfgPackages(CfgText), IdeLibraryPathFor(Platform) + ';' + CompilerLibFolder(Platform),
+    FScratch + 'dcp\') then
     Front := CompilerText(NoSlash(FScratch + 'dcp')) + ';' + Front;
   WriteFileBytes(ChangeFileExt(FCompileFile, '.cfg'),
-    ScratchCfg(ChangeFileExt(FProjFile, '.cfg'), Front, CompilerList(IdeLibraryPath), CompilerText(FScratch)));
+    CompilerFileBytes(ScratchCfg(CfgText, Front, CompilerList(LibPath), CompilerText(FScratch))));
   if FileExists(ChangeFileExt(FProjFile, '.res')) then
     CopyFile(PChar(ChangeFileExt(FProjFile, '.res')), PChar(ChangeFileExt(FCompileFile, '.res')), False);
+  { RAD Studio's own dcc32.cfg / dcc64.cfg left out: the scratch .cfg names its library }
   FCmd := Format('"%s" -Q -M "%s"', [CompilerPath(FDcc), CompilerPath(FCompileFile)]);
+  {$IFDEF UNICODE}
+  FCmd := Format('"%s" --no-config -Q -M "%s"', [CompilerPath(FDcc), CompilerPath(FCompileFile)]);
+  {$ENDIF}
   FRunDir := CompilerPath(FDir);
 end;
 
@@ -716,7 +922,7 @@ begin
     if FInput.Bool('show_in_ide', True) then
     begin
       { Delphi 6's three Tools API has no message groups: its tool messages are cleared and
-        written as they come (Delphi 7's GetGroup/AddMessageGroup/ClearMessageGroup are not
+        written as they come (Delphi 6's GetGroup/AddMessageGroup/ClearMessageGroup are not
         here) }
       Services := BorlandIDEServices as IOTAMessageServices;
       Services.ClearToolMessages;
@@ -813,9 +1019,9 @@ begin
   Result := ProjectArgOrFail(Input, Res, P);
   if not Result then Exit;
   Change.IsAction := True;
-  Change.FileName := P.FileName;
-  if Input.Str('mode') = 'build' then Change.Title := 'Build ' + DisplayPath(P.FileName) + ' (every unit)'
-  else Change.Title := 'Compile ' + DisplayPath(P.FileName);
+  Change.FileName := KitProjectFile(P);
+  if Input.Str('mode') = 'build' then Change.Title := 'Build ' + DisplayPath(KitProjectFile(P)) + ' (every unit)'
+  else Change.Title := 'Compile ' + DisplayPath(KitProjectFile(P));
   Change.After := 'Writes ' + ProjectOutputFile(P);
 end;
 
@@ -838,7 +1044,7 @@ begin
   FBuilt := False;
   if not BuildableProject(FInput, 'The program runs under the debugger: end it first (debug_control with action ' +
     'reset).', P, FProblem) then Exit;
-  FProjFile := P.FileName;
+  FProjFile := KitProjectFile(P);
   FOther := IsOtherProject(FProjFile);
   FBuilt := BuildInIde(P, FInput.Str('mode') = 'build', FOutputFile, FOutputNote);
 end;

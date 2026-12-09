@@ -1,8 +1,8 @@
 object AiChatWindow: TAiChatWindow
   Left = 300
   Top = 160
-  Width = 600
-  Height = 560
+  Width = 680
+  Height = 660
   Caption = 'AI Assistant'
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -22,11 +22,10 @@ object AiChatWindow: TAiChatWindow
     BevelOuter = bvNone
     Color = clBtnFace
     TabOrder = 0
-    OnResize = TopBarResize
     object MainBar: TToolBar
       Left = 0
       Top = 1
-      Width = 254
+      Width = 100
       Height = 22
       Align = alNone
       AutoSize = True
@@ -35,8 +34,10 @@ object AiChatWindow: TAiChatWindow
       EdgeBorders = []
       Flat = True
       Images = Icons
+      List = True
       ParentColor = False
       ParentShowHint = False
+      ShowCaptions = True
       ShowHint = True
       TabOrder = 0
       Wrapable = False
@@ -44,11 +45,19 @@ object AiChatWindow: TAiChatWindow
         Left = 0
         Top = 0
         Action = aNewChat
+        AutoSize = True
+      end
+      object Sep0: TToolButton
+        Left = 23
+        Top = 0
+        Width = 8
+        Style = tbsSeparator
       end
       object ChatsButton: TToolButton
         Left = 23
         Top = 0
         Action = aChats
+        AutoSize = True
       end
       object Sep1: TToolButton
         Left = 46
@@ -56,80 +65,24 @@ object AiChatWindow: TAiChatWindow
         Width = 8
         Style = tbsSeparator
       end
-      object StopButton: TToolButton
+      object ChangesButton: TToolButton
         Left = 54
         Top = 0
-        Action = aStop
-      end
-      object ContinueButton: TToolButton
-        Left = 77
-        Top = 0
-        Action = aContinue
+        Action = aChanges
+        AutoSize = True
       end
       object Sep2: TToolButton
-        Left = 100
+        Left = 77
         Top = 0
         Width = 8
         Style = tbsSeparator
-      end
-      object AskModeButton: TToolButton
-        Left = 108
-        Top = 0
-        Action = aAskMode
-        Style = tbsCheck
-      end
-      object GoAheadButton: TToolButton
-        Left = 131
-        Top = 0
-        Action = aGoAhead
-      end
-      object FixErrorsButton: TToolButton
-        Left = 154
-        Top = 0
-        Action = aFixErrors
-      end
-      object Sep3: TToolButton
-        Left = 177
-        Top = 0
-        Width = 8
-        Style = tbsSeparator
-      end
-      object ChangesButton: TToolButton
-        Left = 185
-        Top = 0
-        Action = aChanges
-      end
-      object CopyButton: TToolButton
-        Left = 208
-        Top = 0
-        Action = aCopy
       end
       object SettingsButton: TToolButton
-        Left = 231
+        Left = 77
         Top = 0
         Action = aSettings
+        AutoSize = True
       end
-    end
-    object ProviderLabel: TLabel
-      Left = 440
-      Top = 0
-      Width = 146
-      Height = 22
-      Cursor = crHandPoint
-      Hint = 'The provider and the model of the next message'
-      AutoSize = False
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clGrayText
-      Font.Height = -12
-      Font.Name = 'Segoe UI'
-      Font.Style = []
-      ParentFont = False
-      ParentShowHint = False
-      ShowHint = True
-      Layout = tlCenter
-      OnClick = ProviderLabelClick
-      OnMouseEnter = ProviderLabelMouseEnter
-      OnMouseLeave = ProviderLabelMouseLeave
     end
   end
   object Body: TPanel
@@ -146,30 +99,144 @@ object AiChatWindow: TAiChatWindow
     TabOrder = 1
     object Splitter: TSplitter
       Left = 0
-      Top = 386
+      Top = 366
       Width = 592
       Height = 4
       Cursor = crVSplit
       Align = alBottom
       MinSize = 40
     end
-    object InputPanel: TPanel
+    object ComposerBar: TPanel
+      Tag = 4932935
       Left = 0
-      Top = 390
+      Top = 454
       Width = 592
-      Height = 90
+      Height = 27
       Align = alBottom
       BevelOuter = bvNone
-      BorderWidth = 6
+      Color = clWindow
+      ParentBackground = False
+      TabOrder = 2
+      object ComposerLine: TShape
+        Left = 0
+        Top = 0
+        Width = 592
+        Height = 1
+        Align = alTop
+        Pen.Color = clBtnShadow
+      end
+      object ComposerRow: TPanel
+        Tag = 4932935
+        Left = 0
+        Top = 1
+        Width = 592
+        Height = 26
+        Align = alClient
+        BevelOuter = bvNone
+        BorderWidth = 2
+        Color = clWindow
+        ParentBackground = False
+        TabOrder = 0
+        object ModeBar: TToolBar
+          Left = 2
+          Top = 2
+          Width = 160
+          Height = 22
+          Align = alLeft
+          AutoSize = True
+          Color = clWindow
+          EdgeBorders = []
+          Flat = True
+          List = True
+          ParentColor = False
+          ParentShowHint = False
+          ShowCaptions = True
+          ShowHint = True
+          TabOrder = 0
+          Wrapable = False
+          object ModeButton: TToolButton
+            Left = 0
+            Top = 0
+            Action = aMode
+            AutoSize = True
+          end
+          object ModeSep: TToolButton
+            Left = 64
+            Top = 0
+            Width = 8
+            Style = tbsSeparator
+          end
+          object ModelButton: TToolButton
+            Left = 72
+            Top = 0
+            Action = aModel
+            AutoSize = True
+          end
+          object EffortSep: TToolButton
+            Left = 136
+            Top = 0
+            Width = 8
+            Style = tbsSeparator
+          end
+          object EffortButton: TToolButton
+            Left = 144
+            Top = 0
+            Action = aEffort
+            AutoSize = True
+          end
+        end
+        object ActionBar: TToolBar
+          Left = 516
+          Top = 2
+          Width = 56
+          Height = 22
+          Align = alRight
+          AutoSize = True
+          Color = clWindow
+          DisabledImages = IconsDisabled
+          EdgeBorders = []
+          Flat = True
+          Images = Icons
+          ParentColor = False
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+          Wrapable = False
+          object AttachButton: TToolButton
+            Left = 0
+            Top = 0
+            Action = aAttach
+          end
+          object StopButton: TToolButton
+            Left = 23
+            Top = 0
+            Action = aStop
+          end
+          object SendButton: TToolButton
+            Left = 46
+            Top = 0
+            Action = aSend
+          end
+        end
+      end
+    end
+    object InputPanel: TPanel
+      Left = 0
+      Top = 370
+      Width = 592
+      Height = 82
+      Align = alBottom
+      BevelOuter = bvNone
+      BorderWidth = 8
       Color = clWindow
       Ctl3D = False
       ParentCtl3D = False
       TabOrder = 1
       object Input: TMemo
-        Left = 6
-        Top = 6
-        Width = 580
-        Height = 76
+        Left = 8
+        Top = 8
+        Width = 576
+        Height = 66
         Align = alClient
         BorderStyle = bsNone
         Font.Charset = DEFAULT_CHARSET
@@ -180,7 +247,7 @@ object AiChatWindow: TAiChatWindow
         ParentFont = False
         TabOrder = 0
         OnChange = InputChange
-    OnClick = InputClick
+        OnClick = InputClick
         OnKeyDown = InputKeyDown
         OnKeyPress = InputKeyPress
       end
@@ -201,22 +268,11 @@ object AiChatWindow: TAiChatWindow
     object StatusLabel: TLabel
       Left = 4
       Top = 3
-      Width = 508
+      Width = 580
       Height = 15
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       Caption = 'Ready'
-    end
-    object ContextMeter: TPaintBox
-      Left = 520
-      Top = 8
-      Width = 64
-      Height = 6
-      Anchors = [akTop, akRight]
-      ParentShowHint = False
-      ShowHint = True
-      Visible = False
-      OnPaint = ContextMeterPaint
     end
   end
   object Actions: TActionList
@@ -295,17 +351,10 @@ object AiChatWindow: TAiChatWindow
       Hint = 'Show the folder of the saved chats in Explorer'
       OnExecute = aChatsFolderExecute
     end
-    object aFixErrors: TAction
-      Caption = '&Fix Compile Errors'
-      Hint = 'Let the assistant compile the active project and fix its errors'
-      ImageIndex = 9
-      OnExecute = aFixErrorsExecute
-      OnUpdate = aFixErrorsUpdate
-    end
     object aAskMode: TAction
       Caption = '&Ask Mode'
       Hint = 'Ask mode: the assistant only reads, explains and plans; it changes nothing'
-      ImageIndex = 10
+      ImageIndex = 9
       OnExecute = aAskModeExecute
       OnUpdate = aAskModeUpdate
     end
@@ -315,10 +364,45 @@ object AiChatWindow: TAiChatWindow
       OnExecute = aForkChatExecute
       OnUpdate = aForkChatUpdate
     end
+    object aMode: TAction
+      Caption = 'Agent'
+      Hint = 
+        'The mode of your next messages - Agent: the assistant changes co' +
+        'de, each change shown to you first; Ask: it only reads, explains' +
+        ' and plans'
+      OnExecute = aModeExecute
+      OnUpdate = aModeUpdate
+    end
+    object aModel: TAction
+      Caption = 'Model'
+      OnExecute = aModelExecute
+      OnUpdate = aModelUpdate
+    end
+    object aEffort: TAction
+      Caption = 'Effort'
+      Hint = 'The effort of the next message: how much the model reasons (the provider''s Effort in Settings)'
+      OnExecute = aEffortExecute
+      OnUpdate = aEffortUpdate
+    end
+    object aAgentMode: TAction
+      Caption = 'A&gent Mode'
+      Hint = 'Agent mode: the assistant changes code, each change shown to you first'
+      OnExecute = aAgentModeExecute
+      OnUpdate = aAgentModeUpdate
+    end
+    object aAttach: TAction
+      Caption = 'Atta&ch File...'
+      Hint = 
+        'Attach a picture to the next message, or name a file with @ (pas' +
+        'te or drop them on the box too)'
+      ImageIndex = 11
+      OnExecute = aAttachExecute
+      OnUpdate = aAttachUpdate
+    end
     object aGoAhead: TAction
       Caption = '&Go Ahead'
       Hint = 'Leave Ask mode and let the assistant carry out what it proposed'
-      ImageIndex = 11
+      ImageIndex = 10
       OnExecute = aGoAheadExecute
       OnUpdate = aGoAheadUpdate
     end
@@ -332,7 +416,6 @@ object AiChatWindow: TAiChatWindow
     Top = 64
   end
   object ProviderMenu: TPopupMenu
-    Alignment = paRight
     Left = 184
     Top = 64
   end
@@ -356,17 +439,24 @@ object AiChatWindow: TAiChatWindow
     object miChanges: TMenuItem
       Action = aChanges
     end
+    object miContinue: TMenuItem
+      Action = aContinue
+    end
     object miSep2: TMenuItem
       Caption = '-'
     end
+    object miAgentMode: TMenuItem
+      Action = aAgentMode
+      GroupIndex = 1
+      RadioItem = True
+    end
     object miAskMode: TMenuItem
       Action = aAskMode
+      GroupIndex = 1
+      RadioItem = True
     end
     object miGoAhead: TMenuItem
       Action = aGoAhead
-    end
-    object miFixErrors: TMenuItem
-      Action = aFixErrors
     end
     object miSep3: TMenuItem
       Caption = '-'
@@ -377,6 +467,24 @@ object AiChatWindow: TAiChatWindow
     end
     object miForkChat: TMenuItem
       Action = aForkChat
+    end
+  end
+  object EffortMenu: TPopupMenu
+    Left = 304
+    Top = 64
+  end
+  object ModeMenu: TPopupMenu
+    Left = 264
+    Top = 64
+    object miModeAgent: TMenuItem
+      Action = aAgentMode
+      GroupIndex = 1
+      RadioItem = True
+    end
+    object miModeAsk: TMenuItem
+      Action = aAskMode
+      GroupIndex = 1
+      RadioItem = True
     end
   end
   object ChatsMenu: TPopupMenu

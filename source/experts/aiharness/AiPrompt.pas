@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -19,6 +20,8 @@ unit AiPrompt;
   harness itself, so that every provider and model gets them without a tool call. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   Classes, Contnrs;
@@ -155,7 +158,8 @@ begin
     L.Add('- Before your first tool call, say in one sentence what you are going to do. When you are done, say in a ' +
       'few lines what you changed, naming the files. Do with your tools what they can do - save, build, run - and ' +
       'leave to the developer only what they cannot, saying what it is.');
-    L.Add('- When a request is unclear, or would mean a larger change than the developer may expect, ask first.');
+    L.Add('- When a request is unclear, or would mean a larger change than the developer may expect, ask first - ' +
+      'with ask_user when a few answers cover the choice.');
     L.Add('- Answer in the developer''s language. The chat shows plain text: write short paragraphs and lists, and ' +
       'put code in fenced blocks.');
     if Instructions <> '' then
@@ -187,7 +191,7 @@ begin
   try
     L.Add('<ide_context>');
     P := ActiveProject;
-    if P <> nil then L.Add('Active project: ' + P.FileName) else L.Add('No project is open.');
+    if P <> nil then L.Add('Active project: ' + KitProjectFile(P)) else L.Add('No project is open.');
     V := TopView;
     if (V <> nil) and Supports(V.Buffer, IOTASourceEditor, E) then
     begin

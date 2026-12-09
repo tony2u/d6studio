@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdInstallCompDlg;
 
-{ D6 Studio - Component | Install Component: Delphi 7's dialog. A unit goes into an existing
+{ D6 Studio - Component | Install Component: Delphi 6's dialog. A unit goes into an existing
   package or into a new one; the caller adds it to the package's contains clause, then builds
   and installs the package (TAppBuilder.ActInstallComponent). }
 

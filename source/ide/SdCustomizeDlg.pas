@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdCustomizeDlg;
 
-{ D6 Studio - Customize (the tool bars' menu): Delphi 7's Customize dialog.
+{ D6 Studio - Customize (the tool bars' menu): Delphi 6's Customize dialog.
   As Delphi's it stays open beside the IDE, and
   while it is open the tool bars are being customized: a press on a button no longer runs its
   command but drags the button - to another place of a bar, or off the bars, which removes it -

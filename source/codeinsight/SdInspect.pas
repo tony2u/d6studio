@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -73,7 +74,7 @@ const
     'SetWindowLong / GetWindowLong with GWL_WNDPROC, GWL_USERDATA, DWL_* ... (not *Ptr)',
     'Assembler: an asm block inside a Pascal routine, an x86 assembler routine',
     'Bytes of a string counted by Length; SizeOf(Char) taken as 1',
-    'Extended in a record (10 bytes in Delphi 7, 8 for Win64); Set8087CW',
+    'Extended in a record (10 bytes in Delphi 6, 8 for Win64); Set8087CW',
     'A routine or value of the modernized RTL/VCL that RAD Studio does not have');
   { the settings' keys }
   InspectionKeys: array[TInspection] of string = ('FreeOutsideTry', 'RaiseCast', 'FormatArgs', 'EmptyExcept',
@@ -125,14 +126,14 @@ const
   SAsmRoutine = 'Win64: assembler routine ''%s'' is x86 code - a Win64 build needs x64 assembler or Pascal';
   SLengthBytes = 'Win64: ''Length(%s)'' counts characters, not bytes - a Unicode string has two bytes a character';
   SCharSize = 'Win64: SizeOf(Char) is 2 - a Win64 program''s string is Unicode';
-  SExtendedField = 'Win64: Extended in a record is 10 bytes in Delphi 7, 8 in a Win64 program - the layouts differ';
+  SExtendedField = 'Win64: Extended in a record is 10 bytes in Delphi 6, 8 in a Win64 program - the layouts differ';
   S8087CW = 'Win64: ''%s'' - the x87 control word does not apply to a Win64 program (SetMXCSR)';
   SWin64Missing = 'Win64: ''%s'' is the modernized RTL/VCL''s, which a Win64 build does not have - %s.';
   { the methods whose override is to call inherited }
   InheritNames: array[0..4] of string = ('Loaded', 'Notification', 'CreateParams', 'CreateWnd', 'DestroyWnd');
 
   { Win64: the 32-bit integer types a pointer is cut to - the signed ones first (INT_PTR replaces them, UINT_PTR the
-    others: Windows' names in Delphi 7's modernized Windows and in RAD Studio's) -, the pointer types an integer is made
+    others: Windows' names in Delphi 6's modernized Windows and in RAD Studio's) -, the pointer types an integer is made
     into }
   IntCastNames: array[0..5] of string = ('Integer', 'Longint', 'Cardinal', 'DWORD', 'LongWord', 'UINT');
   SignedCasts = 2;
@@ -1182,7 +1183,7 @@ begin
   end;
 end;
 
-{ Extended in a record's fields: the record's layout differs between Delphi 7 (10 bytes) and Win64 (8) - its active
+{ Extended in a record's fields: the record's layout differs between Delphi 6 (10 bytes) and Win64 (8) - its active
   code, every record of the text }
 procedure TInspector.Win64Records;
 var
@@ -1242,7 +1243,7 @@ begin
       while RT.IsSy(NameTok + 1, syDot) and RT.IsIdent(NameTok + 2) do Inc(NameTok, 2);
       if Bl.Words[Bl.Routines[R].Body].Kind = bkAsm then
       begin
-        { a routine of assembler: Delphi 7's is x86 code (its x64 alternative under $IFDEF CPUX64 is the active one) }
+        { a routine of assembler: Delphi 6's is x86 code (its x64 alternative under $IFDEF CPUX64 is the active one) }
         if (Active <> nil) and RT.IsIdent(NameTok) and IsActive(A) then
         begin
           { x64 code names its 64-bit registers }
@@ -1468,7 +1469,7 @@ begin
     case Kind of
       inPtrCast:
         begin
-          { Integer(P) -> INT_PTR(P): Windows' names, in Delphi 7's modernized Windows and in RAD Studio's }
+          { Integer(P) -> INT_PTR(P): Windows' names, in Delphi 6's modernized Windows and in RAD Studio's }
           J := AnsiIndexText(RT.Txt(K), IntCastNames);
           if J < 0 then Exit;
           if J < SignedCasts then Fix.Text := 'INT_PTR' else Fix.Text := 'UINT_PTR';
@@ -1480,7 +1481,7 @@ begin
         end;
       inWindowLong:
         begin
-          { SetWindowLong(H, GWL_WNDPROC, ...) -> SetWindowLongPtr(H, GWLP_WNDPROC, ...): WindowsEx's in Delphi 7,
+          { SetWindowLong(H, GWL_WNDPROC, ...) -> SetWindowLongPtr(H, GWLP_WNDPROC, ...): WindowsEx's in Delphi 6,
             Windows' in RAD Studio }
           if not RT.IsSy(K + 1, syLParen) then Exit;
           E := K + 2;

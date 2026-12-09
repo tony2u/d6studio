@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPasCheck;
 
-{ D6 Studio - the strict syntax check of a Delphi 7 Pascal text: its syntax errors in the
+{ D6 Studio - the strict syntax check of a Delphi 6 Pascal text: its syntax errors in the
   compiler's own words, and the names its code refers to, for the checks that resolve them.
   The text is lexed with conditional compilation applied; asm blocks are skipped. Check never
   raises and always ends.
@@ -39,7 +40,7 @@ type
     Start, Len: Integer;   // 0-based offset and length in the main source of the token the error is at;
                            // Len 0: a place - the end of the text, or the {$I} directive whose file holds the error
     Line, Col: Integer;    // 1-based
-    Msg: string;           // dcc32's (Delphi 7) text, without "[Error] file(line): "
+    Msg: string;           // dcc32's (Delphi 6) text, without "[Error] file(line): "
   end;
   TPasErrors = array of TPasError;
 

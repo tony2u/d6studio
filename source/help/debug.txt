@@ -62,7 +62,7 @@ Choose View|Debug Windows to show them. They are tabs of the IDE's dock ([[docki
 
 # The debug information
 
-D6 Studio compiles with Delphi 7's command-line compiler, so the linker writes the debug information into the program. Right after linking, D6 Studio moves it into a file of its own beside its settings, and the program is no larger than its options say. With **Include TD32 debug info** checked (Project|Options, Linker page) the information stays in the program.
+D6 Studio compiles with Delphi 6's command-line compiler, so the linker writes the debug information into the program. Right after linking, D6 Studio moves it into a file of its own beside its settings, and the program is no larger than its options say. With **Include TD32 debug info** checked (Project|Options, Linker page) the information stays in the program.
 
 Note: A program built with run-time packages has no debug information for the VCL.
 
@@ -77,7 +77,7 @@ Tip: The debug windows use the fixed-size font of Tools|Environment Options, Pre
 @see debugger; prj_linker; dbg_general
 @link prj_linker Linker page
 
-While your program is stopped under the debugger - at a breakpoint, after Program Pause, at an exception - you can change the code of its routines and go on with the new code: choose Run|Apply Code Changes (Alt+F10). D7 Studio compiles the project again from the text of the Code editor, saved or not, into a folder of its own, finds the routines whose code changed and writes them into the running program. The program goes on where it stands, with its forms, objects, files and connections as they were. The program's file and units on the disk stay as they are; the next Run builds them as always.
+While your program is stopped under the debugger - at a breakpoint, after Program Pause, at an exception - you can change the code of its routines and go on with the new code: choose Run|Apply Code Changes (Alt+F10). D6 Studio compiles the project again from the text of the Code editor, saved or not, into a folder of its own, finds the routines whose code changed and writes them into the running program. The program goes on where it stands, with its forms, objects, files and connections as they were. The program's file and units on the disk stay as they are; the next Run builds them as always.
 
 # What changes
 
@@ -111,7 +111,7 @@ It cannot restart a routine compiled with optimization (Project|Options, Compile
 
 # What cannot be applied
 
-D7 Studio refuses a change it cannot apply, and the program stays as it was. Messages says why, and D7 Studio offers to reset the program, build it again and run it. It cannot apply:
+D6 Studio refuses a change it cannot apply, and the program stays as it was. Messages says why, and D6 Studio offers to reset the program, build it again and run it. It cannot apply:
 
 - a change of a unit's global variables or typed constants: one added, removed, moved or of another type. A variable no code uses is left out by the linker and does not count;
 - a change of a routine's parameters or result;
@@ -131,7 +131,7 @@ A change of the program's main block - the `begin ... end` of the project file -
 
 # Packages and DLLs of the project group
 
-The code of a package or DLL of the project group that the program has loaded can be changed as well: Apply Code Changes builds again, each into a folder of its own, the packages and DLLs whose units you changed, and the program when a unit of its own changed, and writes their changed routines into the modules the program has loaded. Messages names the module after each routine. A package or DLL needs **Reserve room for Edit and Continue** in its own project options; a package or DLL gets the room, and its debug information, whenever it is compiled - it is not run by itself. When the compiler builds a package of the group again while it builds a program that uses it (its sources on the search path), D7 Studio gives it its room again, or compiles it again with its own options. A package or DLL the program has not loaded keeps its file on the disk: its change takes effect when the program loads it after a compile.
+The code of a package or DLL of the project group that the program has loaded can be changed as well: Apply Code Changes builds again, each into a folder of its own, the packages and DLLs whose units you changed, and the program when a unit of its own changed, and writes their changed routines into the modules the program has loaded. Messages names the module after each routine. A package or DLL needs **Reserve room for Edit and Continue** in its own project options; a package or DLL gets the room, and its debug information, whenever it is compiled - it is not run by itself. When the compiler builds a package of the group again while it builds a program that uses it (its sources on the search path), D6 Studio gives it its room again, or compiles it again with its own options. A package or DLL the program has not loaded keeps its file on the disk: its change takes effect when the program loads it after a compile.
 
 When the changes of one package, DLL or the program cannot be applied, those of the others are applied all the same; only the refused one keeps its code.
 
@@ -334,7 +334,7 @@ The context menu ends with the dock's commands ([[docking]]).
 @f1 TDebuggerOptionsFrame
 @see dbg_general; dbg_eventlog; dbg_langexceptions; dbg_osexceptions; dbg_visualizers
 
-Choose Tools|Debugger Options to open the Options dialog box at its Debugger Options section. The section has Delphi 7's pages and one of D6 Studio's own:
+Choose Tools|Debugger Options to open the Options dialog box at its Debugger Options section. The section has Delphi 6's pages and one of D6 Studio's own:
 
 - [[dbg_general|General]]: the debugger's general options, its paths, and the values shown in the code.
 - [[dbg_eventlog|Event Log]]: what the Event Log shows and in which colors.
@@ -378,7 +378,7 @@ Use the General page of the Debugger Options to set how the IDE behaves while a 
 | Option | Description |
 |---|---|
 | Debug Symbols Search Path | The folders where the debugger also looks for source files, separated by semicolons. The **...** button beside it edits the list. |
-| Debug DCU Path | The folder of the debug units, searched first when **Use Debug DCUs** is checked on the Compiler page of Project\\|Options. The default is Delphi 7's `Lib\Debug`. The **...** button beside it edits the list. |
+| Debug DCU Path | The folder of the debug units, searched first when **Use Debug DCUs** is checked on the Compiler page of Project\\|Options. The default is Delphi 6's `Lib\Debug`. The **...** button beside it edits the list. |
 
 # Options kept for Delphi 7
 
@@ -546,7 +546,7 @@ To record the allocation stacks:
 3. Choose Yes to confirm. D6 Studio puts the `FastMM4` unit first in the uses clause of the program, inside `{$IFDEF FULLDEBUG}`, adds `FULLDEBUG` to the project's conditional defines and runs the program again.
 4. End the program. Each leaked block now shows its allocation stack.
 
-Delphi 7, as D6 Studio's Setup patches it, has everything FastMM4 needs for this. A release build leaves FastMM4 out when you take `FULLDEBUG` off the conditional defines (Project|Options, Directories/Conditionals page).
+Delphi 6, as D6 Studio's Setup patches it, has everything FastMM4 needs for this. A release build leaves FastMM4 out when you take `FULLDEBUG` off the conditional defines (Project|Options, Directories/Conditionals page).
 
 Note: Record Stacks is refused for a package (its blocks leak in the program that loads it), for a program whose uses clause begins with `ShareMem` (FastMM4 would have to come before it), and while the program is running.
 
@@ -748,9 +748,9 @@ To see what a change did to your program's speed:
 @keywords experts; experts, D6 Studio; DLL experts; expert packages; wizards, D6 Studio; GExperts; CnWizards
 @see env_experts; install_packages; ota; ai_assistant; git_expert
 
-Delphi 7's experts run in D6 Studio: design-time packages that add wizards to the IDE, DLL experts, and Delphi 1-3's experts and version control managers. GExperts and CnWizards are among them.
+Delphi 6's experts run in D6 Studio: design-time packages that add wizards to the IDE, DLL experts, and Delphi 1-3's experts and version control managers. GExperts and CnWizards are among them.
 
-D6 Studio shares them with Delphi 7: the installed packages (Component|Install Packages) and the DLL experts are Delphi 7's own lists, and the experts keep their settings under Delphi 7's registry key. An expert installed in either IDE is in both.
+D6 Studio shares them with Delphi 6: the installed packages (Component|Install Packages) and the DLL experts are Delphi 6's own lists, and the experts keep their settings under Delphi 6's registry key. An expert installed in either IDE is in both.
 
 - **Expert packages** are installed and turned on or off with Component|Install Packages ([[install_packages]]).
 - **DLL experts** are managed on the Experts page of Tools|Environment Options: turn them on or off, add, remove and order them ([[env_experts]]).
@@ -758,7 +758,7 @@ D6 Studio shares them with Delphi 7: the installed packages (Component|Install P
 - **Unloading is safe.** When an expert package is unloaded or rebuilt, D6 Studio first drops the notifiers, key bindings and file systems it registered.
 - **An expert's error** in a notifier, and a package that does not load or register, are written to `error.log` instead of interrupting your work; Help|Create Bug Report includes them ([[bug_report]]).
 
-D6 Studio comes with two experts of its own, which Setup installs and Delphi 7's IDE loads too: the [[ai_assistant|AI Assistant]] and [[git_expert|Git]].
+D6 Studio comes with two experts of its own, which Setup installs and Delphi 6's IDE loads too: the [[ai_assistant|AI Assistant]] and [[git_expert|Git]].
 
 If you write experts, see [[ota]].
 
@@ -770,13 +770,13 @@ If you write experts, see [[ota]].
 @see experts; env_options
 @link env_options Environment Options
 
-Use the Experts page of the Environment Options dialog box to manage the DLL experts: the experts that are DLLs, such as GExperts and CnWizards. Delphi 7 shares this list: a change here is a change in Delphi 7's IDE too. A change takes effect at the next start.
+Use the Experts page of the Environment Options dialog box to manage the DLL experts: the experts that are DLLs, such as GExperts and CnWizards. Delphi 6 shares this list: a change here is a change in Delphi 6's IDE too. A change takes effect at the next start: when you choose OK after changing the list, D6 Studio offers to restart.
 
 The list shows each expert with these columns:
 
 | Column | Meaning |
 |---|---|
-| Expert | The expert's name. Its check box: checked, the expert loads when D6 Studio or Delphi 7 starts; unchecked, it stays in the list without loading. |
+| Expert | The expert's name. Its check box: checked, the expert loads when D6 Studio or Delphi 6 starts; unchecked, it stays in the list without loading. |
 | File | The expert's DLL. |
 | State | Loaded, Failed to load (see error.log), Loads at the next start, Not loaded at the next start, Disabled, or File missing. |
 
@@ -790,12 +790,12 @@ Note: Expert packages are not listed here: install them with Component|Install P
 
 @topic install_packages
 @title Component|Install Packages
-@keywords Install Packages command; packages, installing, D6 Studio; design packages, shared with Delphi 7; Show in Folder button (Packages page)
+@keywords Install Packages command; packages, installing, D6 Studio; design packages, shared with Delphi 6; Show in Folder button (Packages page)
 @see prj_packages; experts; env_experts
 
-Choose Component|Install Packages to install, turn on or off and remove design-time packages: component packages and expert packages. As in Delphi 7, it opens the Packages page of the Project Options dialog box ([[prj_packages]]).
+Choose Component|Install Packages to install, turn on or off and remove design-time packages: component packages and expert packages. As in Delphi 6, it opens the Packages page of the Project Options dialog box ([[prj_packages]]).
 
-The list of design packages is Delphi 7's own: a package installed or removed in D6 Studio is installed or removed in Delphi 7's IDE too, and the other way round.
+The list of design packages is Delphi 6's own: a package installed or removed in D6 Studio is installed or removed in Delphi 6's IDE too, and the other way round.
 
 - **Changes take effect at once**: **Add** loads the package and reports the components it registered, its check box loads or unloads it, and **Remove** unloads it.
 - **Forms that use a package**: when you remove a package, or clear its check box, while open forms contain its components, a message lists their files and offers to close them, saving the changes first if you choose. Cancel keeps the package and the forms. Project|Uninstall Package does the same.
@@ -805,11 +805,11 @@ The list of design packages is Delphi 7's own: a package installed or removed in
 - A run-time only package is refused by **Add**.
 - A package that does not load, or whose registration fails, is listed and its error written to `error.log`.
 
-D6 Studio's own experts, the AI Assistant and Git, are expert packages in Delphi 7's `Projects\Bpl`; uncheck one here to turn it off in both IDEs.
+D6 Studio's own experts, the AI Assistant and Git, are expert packages in Delphi 6's `Projects\Bpl`; uncheck one here to turn it off in both IDEs.
 
 @topic ai_assistant
 @title AI Assistant window
-@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant); Chats command (AI Assistant); AI Assistant, saved chats; AI Assistant, slash commands; AI Assistant, Ask mode; Ask mode (AI Assistant); Go Ahead command (AI Assistant); Fix Compile Errors command (AI Assistant); Fix with AI Assistant command (Messages view); AI Assistant command (Code editor menu); AI Assistant, pictures; Edit and Resend command (AI Assistant); Fork Chat command (AI Assistant); AI Assistant, links to files
+@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant); Chats command (AI Assistant); AI Assistant, saved chats; AI Assistant, slash commands; AI Assistant, Ask mode; Ask mode (AI Assistant); Go Ahead command (AI Assistant); Fix with AI Assistant command (Messages view); AI Assistant command (Code editor menu); AI Assistant, pictures; Edit and Resend command (AI Assistant); Fork Chat command (AI Assistant); AI Assistant, links to files; Insert at Cursor command (AI Assistant); Retry command (AI Assistant); AI Assistant, code blocks; AI Assistant, changes shown; AI Assistant, message box; Attach command (AI Assistant); Agent mode (AI Assistant); AI Assistant, task list
 @f1 TAiChatWindow
 @see ai_settings; ai_approve; ai_changes; ai_providers; experts
 
@@ -819,29 +819,36 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 
 # Chatting
 
-- Type a message in the box at the bottom, which shows the Code editor's font and size. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line.
+- Type a message in the box at the bottom, which shows the Code editor's font and size. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. Under the box, after a line: the mode of your messages (**Agent** or **Ask**, see Ask mode below), the model they go to and the effort they go with (how much the model reasons, for a provider with such levels) - click one to choose another -, **Attach** (pictures go with the message, other files are named with **@**) and **Send**, which becomes **Stop** while the assistant works.
 - Each message carries the IDE's state: the active project, the file in the Code editor with the cursor's line and column, and the selected text. So "this", "here" and "the selection" mean what you see.
 - The assistant follows the project's instruction files: **AGENTS.md** and **CLAUDE.md** in the active project's folder and in the folders above it, the one nearer the project winning where two disagree. The AI Assistant reads them itself before each message, for every provider, and the conversation says which files it follows. Write in them what the assistant should always know: the project's rules, its style, what not to touch.
-- The answer appears under **Assistant** as it streams in, formatted: bold text, headings, lists, code on a shaded ground. The whole conversation shows the Code editor's font and size, as the message box does. The model's reasoning is grey. Each tool the assistant uses is shown in grey with its outcome.
+- The answer appears as it streams in, formatted: headings, bold text, lists, code on a shaded ground. A block of code shows its language and two commands: **Copy**, and **Insert at Cursor**, which puts the code into the Code editor in place of its selection, else at its cursor (Edit|Undo takes it back). The whole conversation shows the Code editor's font, as the message box does.
+- Your messages are in shaded boxes. Point at one for **Copy**, **Edit** (it goes back into the message box, as Edit and Resend) and **Retry** (it is sent again at once, in a new chat that goes on from before it); point at an answer for **Copy**.
+- The model's reasoning is one line, **Thought for 8 s**: click it to read the reasoning. The tools the assistant uses one after the other to read are one line too - **Read 3 files, searched twice** - that opens on each of them with its outcome; click one of those to see the start of its result. A change is a line of its own, opened on what changed: the lines removed on red, the lines added on green, and how many.
+- While the assistant works, a line at the foot of the conversation says what it does and for how long; **Esc** stops it. After an error or a stop, **Continue** under the conversation sends it again; after an answer in Ask mode, **Go Ahead** there lets the assistant carry out what it proposed.
+- A new chat shows a link to D6 Studio's repository on GitHub after its title, the provider and model of its first message and commands to begin with - explain, fix, review, document or test the selected code, fix the compile errors: click one to send it.
 - The files the conversation names are links, underlined: click one to open the file in the Code editor at the line it gives. They are the file a tool works on, the places a tool's result lists - search hits, references, errors: up to ten under its outcome, each file and line once, and how many more there are - and the files the answer names that are there, as in **Unit1.pas** or **Unit1.pas(42)**: a name alone is looked for in the active project and the files open in the editor, a path from the project's folder.
-- Every change, build and run is shown before it is made, in the dialog box Allow this change? ([[ai_approve]]). Reading and searching never ask, nor do opening a project, setting breakpoints, reading the debugger's state and pausing the program.
+- Every change, build and run is shown before it is made, in the conversation: the line of the change opens on what it will do - the lines removed on red and added on green, or what the action does - with **Allow**, **Allow All** of its kind for the rest of the chat, **Deny** and, where the proposed text can be changed, **Edit Text...**, which opens the dialog box Allow this change? ([[ai_approve]]). To tell the assistant why you deny a change, type it in the message box before you click **Deny**. **Esc** or **Stop** denies it too. Reading and searching never ask, nor do opening a project, setting breakpoints, reading the debugger's state and pausing the program.
+- For work of several steps the assistant keeps a task list, shown above the message box under a line: its title says how many steps are done. Click it to open the list on its steps, each with its state - done, under way, to do -, and again to close it; it stays as you left it while the assistant updates it.
+- When it needs your choice to go on, the assistant asks in the conversation: the question with a button per answer, the one it recommends first. Click one, or write an answer of your own in the message box and click **Other**. **Stop** or **Esc** ends the turn instead.
+- For independent work - searching or reviewing several parts of the project, changes to separate files - the assistant can hand up to four tasks to sub-agents that work at the same time. Each is an assistant of its own with the same model, settings and tools, which gets only its task and gives back only its report. The conversation shows each one as a line under the call, its own steps under it; its changes are shown in its steps before they are made, as the assistant's are, and **Changes** lists them too. Their cost counts to the chat's, and **Cost limit per chat** holds for the chat and its sub-agents together. **Stop** stops them all. To ask for sub-agents yourself, use **/agents** or a new chat's **Review the project with sub-agents**.
 - Edits go into the editor: you can undo them, and nothing is saved unless you allow it. When its work is done, the assistant saves the files it changed itself, which you allow as any change.
 - **Changes** reviews the files the assistant changed in this chat and puts them back as they were ([[ai_changes]]).
 - After a turn that changed code, the assistant's work is compiled before it ends, unless the assistant compiled it since: when the project does not compile, the assistant gets the errors and fixes them (**Compile the project after the assistant changed code** in Settings).
 - A chat stops before its next request once its rough cost reaches **Cost limit per chat** in Settings; **Continue** lets it cost as much again.
 - Every chat is saved after each answer. **Chats** lists the saved chats, the newest first, with their project and date; choose one and it goes on where it was. A tool's result too large for the model's context window is cut, and the assistant is told how to ask for less.
-- The status line shows the effort the next message goes with (the provider's **Effort** in Settings), counts the tokens of the chat, a rough cost, and how full the model's context window is. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
+- The status line counts the tokens of the chat, says how full the model's context window is and, last, a rough cost. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
 
 # Commands and files in a message
 
-- A message that begins with **/** and a command's name sends the command's request: type **/** to see the commands, Up and Down to choose one, Enter to take it. What you write after the name goes with it, as its subject. The built-in commands are **/explain**, **/fix**, **/review**, **/document**, **/tests** and **/fix-errors**.
+- A message that begins with **/** and a command's name sends the command's request: type **/** to see the commands, Up and Down to choose one, Enter to take it. What you write after the name goes with it, as its subject. The built-in commands are **/explain**, **/fix**, **/review**, **/document**, **/tests**, **/fix-errors** and **/agents**, which hands the work you write after it to sub-agents - without it, they review the active project.
 - Commands of your own are Markdown files: the file's name is the command's, its text the request, where `$ARGUMENTS` stands for what you write after the name (without it, that follows the request). A first line `---`, a line `description: ...` and a line `---` say what the command does in the list. Put a project's commands into the folder **.d7ai\commands** in the project's folder or a folder above it, and your own into **%LOCALAPPDATA%\D7AiHarness\Commands**. A command of the project's folder takes the place of a command of the same name above it, of yours and of a built-in one.
 - A picture you paste into the message box (**Ctrl+V**) or a picture file you drop on it goes with your next message, for a model that sees pictures. A file of another kind dropped on the box is named with **@**.
 - **@** and a file's name, as in **@Unit1.pas**, sends the file with the message, as the assistant reads it, so that it needs no tool for it: type **@** to choose from the files of the active project and those open in the editor. A file not in the list is named by its path, relative to the project's folder; a path with spaces goes in double quotes, as in **@"My Notes\todo.txt"** (a file dropped on the box is named so). The conversation says which files went with the message.
 
 # Ask mode
 
-In Ask mode the assistant only reads, explains and plans: the tools that would change something are not run, and it describes the change instead. Click the eye on the tool bar to turn Ask mode on or off; the status line says when it is on. **Go Ahead** leaves Ask mode and tells the assistant to carry out what it proposed, each change shown to you first as ever.
+In Ask mode the assistant only reads, explains and plans: the tools that would change something are not run, and it describes the change instead. Choose **Ask** or **Agent** in the message box (or on the conversation's context menu); the status line says when Ask mode is on. **Go Ahead** leaves Ask mode and tells the assistant to carry out what it proposed, each change shown to you first as ever.
 
 # From the Code editor and the Messages view
 
@@ -854,24 +861,27 @@ The Code editor's context menu has an **AI Assistant** submenu for the selected 
 | New Chat | Starts a new conversation. |
 | Chats | Lists the saved chats and reopens the one you choose. Its menu also has **Delete This Chat** (deletes the chat shown and starts a new one) and **Open Chats Folder**. |
 | Changes | Opens the Changes of This Chat dialog box ([[ai_changes]]). |
-| Stop | Stops the assistant (Esc). |
-| Continue | Sends the conversation again after an error, a stop, the tool-round limit or the cost limit. |
-| Ask Mode | Turns Ask mode on or off. |
+| Stop | In the message box while the assistant works: stops it (Esc). |
+| Continue | Sends the conversation again after an error, a stop, the tool-round limit or the cost limit; also under the conversation then. |
+| Agent, Ask | In the message box and on the conversation's context menu: the mode of your next messages. |
 | Edit and Resend | In the conversation's context menu: lists your messages; the one you choose goes back into the message box, to change and send again, in a new chat that goes on from before it. The files, forms and project options the assistant changed from that message on can be put back first. The chat as it was stays in **Chats**. |
 | Fork Chat | In the conversation's context menu: goes on in a copy of the whole chat; the chat as it was stays in **Chats**. |
 | Go Ahead | Leaves Ask mode and lets the assistant carry out what it proposed. |
-| Fix Compile Errors | Has the assistant compile the active project and fix its errors (the command /fix-errors). |
-| Copy | Copies the selected text of the conversation. |
+| Copy | On the conversation's context menu (Ctrl+C): copies the selected text of the conversation. |
 | Select All | Selects the whole conversation. |
 | Settings | Opens the AI Assistant Settings dialog box. |
-| Send | Sends the message. |
+| Send | In the message box: sends the message (Enter). |
+| Attach | In the message box: pictures to go with the next message; other files are named with @. |
 
-The text at the right end of the tool bar shows the provider and model of the next message. Click it to choose another: its menu lists the providers, each with its model, the one in use checked, and **Settings**. The whole conversation goes to the one you choose. While the assistant works, the text is not clickable.
+The model in the message box is the one of the next message; its hint names the provider. Click it to choose another: its menu lists the providers, each with its model, the one in use checked, and **Settings**. The whole conversation goes to the one you choose. While the assistant works, it is not clickable.
 
 # What the assistant can do
 
 | Tool | What it does | Asks first |
 |---|---|---|
+| update_todos | Keeps the task list of a piece of work, shown above the message box | No |
+| ask_user | Asks you a question with answers to click, or one of your own | No |
+| run_agents | Hands up to four independent tasks to sub-agents that work at the same time and gives back their reports | No; their changes ask |
 | get_ide_state | The project group, active project, open files, the Code editor's file, cursor and selection, the form shown | No |
 | list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor. search_code finds plain text or a regular expression | No |
 | open_file | Shows a file at a line in the Code editor | No |
@@ -949,7 +959,7 @@ The line says which list of providers and models applies. **Edit the list** open
 
 Note: Local servers need a large context: give the model at least 32,768 tokens (Ollama's *Context length*, the context length LM Studio loads the model with). What does not fit is lost.
 
-The settings are kept under Delphi 7's registry key, so they are the same in D6 Studio and Delphi 7.
+The settings are kept under Delphi 6's registry key, so they are the same in D6 Studio and Delphi 6.
 
 @topic ai_approve
 @title Allow this change? dialog box
@@ -958,7 +968,7 @@ The settings are kept under Delphi 7's registry key, so they are the same in D6 
 @see ai_assistant; ai_changes
 @link ai_assistant AI Assistant window
 
-The AI Assistant shows this dialog box before every change it makes, build and run: an edit, a new file, a save, a change of a form or of a project option, a build, a run, a step of the debugger. It names the tool and the file, and shows the change as lines: the lines that stay in grey, the ones that go on red (`-`), the ones that come on green (`+`).
+The AI Assistant asks about every change it makes, build and run - an edit, a new file, a save, a change of a form or of a project option, a build, a run, a step of the debugger - in its conversation ([[ai_assistant]]). This dialog box opens when you choose **Edit Text...** there, to change the text the assistant proposes before you allow it, and when the conversation is not shown. It names the tool and the file, and shows the change as lines: the lines that stay in grey, the ones that go on red (`-`), the ones that come on green (`+`).
 
 | Button | Description |
 |---|---|
@@ -1026,7 +1036,7 @@ While that file is there it is the list, in place of the one the assistant came 
 @keywords Git; Git expert; version control, Git; repositories, Git; Git command (code editor context menu)
 @see git_view; git_history; git_diff; experts
 
-The Git expert works with the Git repository of the active project: it shows and commits the changes, switches and makes branches, fetches, pulls and pushes, stashes, and shows the history, diffs and blame. It is an expert of D6 Studio's that Setup installs; it uses only Delphi 7's Tools API, so it works in Delphi 7's IDE too.
+The Git expert works with the Git repository of the active project: it shows and commits the changes, switches and makes branches, fetches, pulls and pushes, stashes, and shows the history, diffs and blame. It is an expert of D6 Studio's that Setup installs; it uses only Delphi 6's Tools API, so it works in Delphi 6's IDE too.
 
 The expert runs `git.exe` of Git for Windows (git 2.26 or later): install Git for Windows first. The expert finds it on the PATH or in Git for Windows' folder; Settings names another one ([[git_settings]]).
 
@@ -1039,7 +1049,7 @@ The repository is the one that holds the active project's folder; with no projec
 
 Before a commit, and before a command that rewrites the work tree (pull, switch, stash, discard, abort), the files of the repository with unsaved changes in the IDE are listed: save them, go on without saving, or cancel. After such a command, the open files that changed on disk are read again.
 
-The settings are kept under Delphi 7's registry key, so they are the same in D6 Studio and Delphi 7.
+The settings are kept under Delphi 6's registry key, so they are the same in D6 Studio and Delphi 6.
 
 Note: The expert handles one repository, the active project's. It does not stage single lines, start merges or rebases, or handle tags and submodules; resolve a conflict in the editor, then stage it.
 
@@ -1188,40 +1198,40 @@ Use the Git Settings dialog box to tell the Git expert where `git.exe` is and wh
 @keywords Open Tools API, D6 Studio; Tools API, D6 Studio; experts, writing; OtaDemo; D6Studio.EditorOptionsChanged message; D6Studio.ExpertViewStatus message
 @see experts; env_experts; install_packages
 
-D6 Studio is extended as Delphi 7 is: an expert gets `BorlandIDEServices` and asks it for Delphi 7's services. The interfaces are Delphi 7's own (the `ToolsAPI` unit and its source in Delphi 7's `Source\ToolsAPI`), so experts compiled for Delphi 7 run in D6 Studio unchanged. D6 Studio answers the Open Tools API as Delphi 7 does: the same menus and actions by name, the same modules, editors and notifications. The comments in `ToolsAPI.pas` describe its interfaces, and the OTA demo below shows them in use.
+D6 Studio is extended as Delphi 6 is: an expert gets `BorlandIDEServices` and asks it for Delphi 7's services. The interfaces are Delphi 6's own (the `ToolsAPI` unit and its source in Delphi 6's `Source\ToolsAPI`), so experts compiled for Delphi 7 run in D6 Studio unchanged. D6 Studio answers the Open Tools API as Delphi 6 does: the same menus and actions by name, the same modules, editors and notifications. The comments in `ToolsAPI.pas` describe its interfaces, and the OTA demo below shows them in use.
 
 # Kinds of experts
 
 - **Expert packages**: design-time packages that register wizards (`RegisterPackageWizard`). Install them with Component|Install Packages.
 - **DLL experts** with the entry point `INITWIZARD0001`, built with run-time packages (`rtl;vcl;designide`), listed on the Experts page of Tools|Environment Options.
-- **Delphi 1-3's experts** (`ExptIntf`, `ToolIntf`, `EditIntf`, `FileIntf`) in packages or DLLs (`INITEXPERT0017`), and version control managers (`VcsIntf`). D6 Studio allocates memory through Delphi 7's `borlndmm.dll`, so a DLL expert built with `ShareMem` can share strings with the IDE.
+- **Delphi 1-3's experts** (`ExptIntf`, `ToolIntf`, `EditIntf`, `FileIntf`) in packages or DLLs (`INITEXPERT0017`), and version control managers (`VcsIntf`). D6 Studio allocates memory through Delphi 6's `borlndmm.dll`, so a DLL expert built with `ShareMem` can share strings with the IDE.
 
 # What D6 Studio adds for experts
 
-- **D6Studio.EditorOptionsChanged**: when options are applied, D6 Studio sends this registered window message to every window of the IDE's thread. A window that shows the editor's font or a setting can read it again through `IOTAEditOptions` at once. Delphi 7 sends no such message.
-- **D6Studio.ExpertViewStatus**: an expert's dockable form shows a line in its view's status line by sending this registered message to its parent: `WParam` 1 with `LParam` a `PWideChar` shows the text, `WParam` 0 removes it. The view answers 1; Delphi 7's dock sites answer 0, so keep a status line of your own there.
+- **D6Studio.EditorOptionsChanged**: when options are applied, D6 Studio sends this registered window message to every window of the IDE's thread. A window that shows the editor's font or a setting can read it again through `IOTAEditOptions` at once. Delphi 6 sends no such message.
+- **D6Studio.ExpertViewStatus**: an expert's dockable form shows a line in its view's status line by sending this registered message to its parent: `WParam` 1 with `LParam` a `PWideChar` shows the text, `WParam` 0 removes it. The view answers 1; Delphi 6's dock sites answer 0, so keep a status line of your own there.
 - Dockable forms of experts become views of D6 Studio's dock, and desktops reopen them.
-- When a package is unloaded, D6 Studio drops the notifiers, key bindings and file systems whose code lies in it. Menu items and actions an expert added it removes itself, as in Delphi 7.
+- When a package is unloaded, D6 Studio drops the notifiers, key bindings and file systems whose code lies in it. Menu items and actions an expert added it removes itself, as in Delphi 6.
 
 # The OTA demo
 
-Setup installs the Open Tools API demo into Delphi 7's `Demos\OtaDemo`: an expert package that uses every service, with a dockable window, a DLL expert, and experts and a version control manager of Delphi 1-3's API. Open `OtaDemo.bpg` to build them; each tests itself in the IDE that loads it, D6 Studio or Delphi 7.
+Setup installs the Open Tools API demo into Delphi 6's `Demos\OtaDemo`: an expert package that uses every service, with a dockable window, a DLL expert, and experts and a version control manager of Delphi 1-3's API. Open `OtaDemo.bpg` to build them; each tests itself in the IDE that loads it, D6 Studio or Delphi 6.
 
 @topic w11_components
 @title Windows 11 components
 @keywords Windows 11 components; W11 components; W11Demo; components, Windows 11 style; Mica backdrop
 @see install_packages; modern_rtl
 
-The Windows 11 components give a Delphi 7 program the look of a native Windows 11 application: the window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent color, and controls drawn as WinUI 3 draws them. They are ordinary VCL controls, drawn with Direct2D and DirectWrite (GDI+ where Windows lacks them), sharp at every display scale.
+The Windows 11 components give a Delphi 6 program the look of a native Windows 11 application: the window's Mica backdrop and title bar, light and dark themes that follow Windows, the accent color, and controls drawn as WinUI 3 draws them. They are ordinary VCL controls, drawn with Direct2D and DirectWrite (GDI+ where Windows lacks them), sharp at every display scale.
 
 Setup installs them unless you leave them out on its Components page:
 
-- the packages in Delphi 7's `Projects\Bpl`, the design-time package among the installed packages of D6 Studio and Delphi 7;
-- their units in Delphi 7's `Components\W11`, which Setup adds to the library path;
-- for Win64 programs, their run-time package in `Projects\Bpl\Win64` and its units in `Components\W11\Win64`, which every Win64 build of D7 Studio finds;
-- their gallery, W11Demo, in Delphi 7's `Demos\W11Demo`: open `W11Demo.dpr` and run it to see every control.
+- the packages in Delphi 6's `Projects\Bpl`, the design-time package among the installed packages of D6 Studio and Delphi 6;
+- their units in Delphi 6's `Components\W11`, which Setup adds to the library path;
+- for Win64 programs, their run-time package in `Projects\Bpl\Win64` and its units in `Components\W11\Win64`, which every Win64 build of D6 Studio finds;
+- their gallery, W11Demo, in Delphi 6's `Demos\W11Demo`: open `W11Demo.dpr` and run it to see every control.
 
-The components are on four pages of the Components view (and of Delphi 7's palette):
+The components are on four pages of the Components view (and of Delphi 6's palette):
 
 | Item | Meaning |
 |---|---|
@@ -1232,7 +1242,7 @@ The components are on four pages of the Components view (and of Delphi 7's palet
 
 To start a Windows 11 form, drop a **TW11Window** (W11 Layout) on the form: at run time the form gets the backdrop and a title bar in the theme's mode. The W11Demo shows how its pages are built.
 
-Note: The components need Delphi 6 patched by D6 Studio's Setup ([[modern_rtl]]) and look complete on Windows 11; earlier Windows, down to Windows XP, shows the controls and themes without the backdrop - before Windows 10 their icons drawn as shapes of the same design, and without Aero under Windows' own title bar. Their sources and documentation, with how to write controls of your own, are in the `components\W11` folder of D6 Studio's public repository on GitHub.
+Note: The components need Delphi 6 patched by D6 Studio's Setup ([[modern_rtl]]) and look complete on Windows 11; earlier Windows, down to Windows XP, shows the controls and themes without the backdrop - before Windows 10 their icons drawn as shapes of the same design, and without Aero under Windows' own title bar. Their sources and documentation, with how to write controls of your own, are in the `source\components\W11` folder of D6 Studio's public repository on GitHub; the same sources build for RAD Studio's 32-bit and 64-bit IDE, as their documentation tells.
 
 @topic configure_tools
 @title Tool Options dialog box
@@ -1561,7 +1571,7 @@ The integrated debugger can debug a program on another computer of your network,
 2. When Windows Firewall asks, let it accept connections from your network. D6 Studio's Find reaches it through UDP port 64711; on Windows XP, an exception for the program covers it.
 3. To debug programs that run as administrator, start it as administrator; its window says so when it does not run that way.
 
-As with Delphi 7's Remote Debug Server, whoever can reach its port can debug programs on that computer with its rights: use it on a network you trust. Only one copy of D6 Studio can use it at a time.
+As with Delphi 6's Remote Debug Server, whoever can reach its port can debug programs on that computer with its rights: use it on a network you trust. Only one copy of D6 Studio can use it at a time.
 
 **Listen on** chooses one of the computer's addresses or all of them, **Port** the port; **Apply** takes both. **Start with Windows** starts it at sign-in, in the notification area. **Hide**, the window's close button and minimizing put it into the notification area, whose icon shows a balloon when D6 Studio connects; double-click the icon to show the window again. **Exit** ends it; a program it is debugging runs on without the debugger. On a command line it takes `-Minimized`, `-Hidden` (no window and no icon), `-Address`, `-Port` and `-NoFind` (Find in D6 Studio does not list it).
 
@@ -1574,7 +1584,7 @@ Before the program starts there, D6 Studio sends it to **Remote Path**, with the
 
 To debug a program that already runs there, choose the computer in the **Computer** box of Run|Attach to Process, or let **Find** look for it on the network.
 
-The debug information comes from this computer: from the program you built, and for its DLLs and packages from the same files in its output folder, its packages' output folder and Delphi 7's Bin folder. The debugger uses a file only when it is the same build as the one running there. When the program there is another build, the Event Log says *No debug information*, and the debugger still shows its threads, modules, the CPU window and the call stack by the modules' exported names.
+The debug information comes from this computer: from the program you built, and for its DLLs and packages from the same files in its output folder, its packages' output folder and Delphi 6's Bin folder. The debugger uses a file only when it is the same build as the one running there. When the program there is another build, the Event Log says *No debug information*, and the debugger still shows its threads, modules, the CPU window and the call stack by the modules' exported names.
 
 If the connection breaks, the debugging session ends, and the program runs on there without the debugger: the debugger's breakpoints are taken out first, and a function Evaluate/Modify was running in it ends before its thread goes on from where it stood.
 

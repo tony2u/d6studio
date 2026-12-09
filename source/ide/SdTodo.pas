@@ -4,15 +4,16 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdTodo;
 
-{ D6 Studio - the To-Do List (View | To-Do List): Delphi 7's.
+{ D6 Studio - the To-Do List (View | To-Do List): Delphi 6's.
   The items are the TODO / DONE comments of the project's
   files, of the open files and of the project's To-Do file (Add puts its items there); the list
-  shows those its filters let through, in Delphi's sort order. Kept in [ToDo List] of D7
+  shows those its filters let through, in Delphi's sort order. Kept in [ToDo List] of D6
   Studio's settings under Delphi's names (its desktop's SortOrder, ShowHints, ShowChecked; its
   registry's HiddenCategories, HiddenOwners, HiddenItems - read from the registry, D6 Studio's
   key in Delphi's layout, while the settings have none) and the table options of Copy As | HTML

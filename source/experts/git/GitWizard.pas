@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit GitWizard;
 
 { The Git expert (a design-time package; install GitExpert.bpl with Component | Install Packages).
-  It adds View | Git and View | Git History after Window List (Delphi 7's item ViewWindowListItem in
+  It adds View | Git and View | Git History after Window List (Delphi 6's item ViewWindowListItem in
   ViewsMenu, found by name as experts find their places), the dockable views of GitChanges,
   GitHistory and GitDiff, registered with the IDE's desktop, and a Git submenu at the end of
   the code editor's local menu (EditorLocalMenu of every edit window, the kit's TKitLocalMenu: put there
@@ -19,8 +20,9 @@ unit GitWizard;
   of GitIcons.bmp, added to the IDE's image list (KitIdeImage); Git and Git History also have buttons at
   the end of the standard tool bar, after a separator (the kit's TKitToolButtons). Its IDE notifier also tells the host
   (GitHost) of projects opened, closed or made active. With the environment variable
-  GITEXPERT_SELFTEST_LOG set it also adds Tools | Git Self-Test (GitSelfTest). Removing the package
-  takes all of it away (the destructor). }
+  GITEXPERT_SELFTEST_LOG set it also adds Tools | Git Self-Test (GitSelfTest), and with GITEXPERT_SELFTEST_START set too
+  it starts the self-test by itself once the IDE's main window has been shown for a while - in Delphi 6's and RAD
+  Studio's IDEs, whose menus a script cannot reach. Removing the package takes all of it away (the destructor). }
 
 interface
 
@@ -56,6 +58,7 @@ type
     FEditorMenu: TKitLocalMenu; // the Git submenu of the code editor's local menus
     FToolButtons: TKitToolButtons;  // Git's and Git History's buttons at the end of the standard tool bar
     FNotifier: Integer;
+    FStarter: TKitStarter;      // the self-test started by itself (GITEXPERT_SELFTEST_START)
     { an action in the IDE's action list, with the cell Cell of GitIcons.bmp (-1: none) as its image }
     function NewAction(const ACaption, AName: string; Cell: Integer; Handler, Update: TNotifyEvent): TAction;
     procedure AddMenuItem(A: TAction; const AName: string; Parent, After: TMenuItem);
@@ -104,7 +107,7 @@ end;
 function IdeImage(Cell: Integer): Integer;
 begin
   if Cell < 0 then Result := -1
-  else Result := KitIdeImage(GitIconsResource, Cell, 'D7Studio.GitExpert.Image' + IntToStr(Cell));
+  else Result := KitIdeImage(GitIconsResource, Cell, 'D6Studio.GitExpert.Image' + IntToStr(Cell));
 end;
 
 constructor TGitExpert.Create;
@@ -136,6 +139,7 @@ begin
     A := NewAction('Git Self-Test', 'GitSelfTestCommand', -1, SelfTest, nil);
     Tools := KitFindMenuItem(NTA.MainMenu.Items, 'ToolsMenu');
     AddMenuItem(A, 'GitSelfTestItem', Tools, nil);
+    if GetEnvironmentVariable('GITEXPERT_SELFTEST_START') <> '' then FStarter := TKitStarter.Create(StartGitSelfTest);
   end;
   N := TGitIdeNotifier.Create;
   N.Expert := Self;
@@ -151,6 +155,7 @@ destructor TGitExpert.Destroy;
 var
   I: Integer;
 begin
+  FreeAndNil(FStarter);
   StopGitSelfTest;
   if FNotifier >= 0 then (BorlandIDEServices as IOTAServices).RemoveNotifier(FNotifier);
   FreeAndNil(FToolButtons);

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit OtaDemoWizard;
 
-{ D7 Studio's Open Tools API demo: an IDE expert, as Delphi 7's experts are
+{ D6 Studio's Open Tools API demo: an IDE expert, as Delphi 6's experts are
   written, with a command for each service of BorlandIDEServices; Run self-test (OtaDemoTest)
   checks them all.
 
@@ -17,7 +17,7 @@ unit OtaDemoWizard;
   OtaDemo.bpl. What it adds:
     * the menu OTA Demo before Help (INTAServices: main menu, action list, image list, tool bar),
       one command per service - their output goes to the message group "OTA Demo". Its place is
-      found as experts find theirs: by the names of Delphi 7's menu items (HelpMenu), which the
+      found as experts find theirs: by the names of Delphi 6's menu items (HelpMenu), which the
       IDE's main menu keeps (OTA Demo | Main menu names lists them all, with their actions'
       names); OTA Demo | Component palette reads Delphi's palette as experts read it, past the
       Open Tools API (the main form AppBuilder, its TabControl and Palette, by RTTI), and Place a
@@ -29,7 +29,7 @@ unit OtaDemoWizard;
     * File | New | Other, page OTA Demo: a form wizard (IOTAFormWizard, IOTAModuleCreator);
     * the keys Ctrl+Alt+D (a date comment at the cursor) and Ctrl+Alt+U (the word at the cursor
       in capitals) in the code editor (IOTAKeyboardBinding);
-    * the item OTA Demo: Word at Cursor in the code editor's menu, found by its name as Delphi 7's
+    * the item OTA Demo: Word at Cursor in the code editor's menu, found by its name as Delphi 6's
       experts find it (EditorLocalMenu on INTAEditWindow.Form, its OnPopup chained); OTA Demo |
       Edit window lists what experts find of Delphi's edit window past the Open Tools API (the
       form, its editor control and file tabs, a routine of coreide70.bpl called on the control);
@@ -100,7 +100,7 @@ begin
   if Cardinal(P) shr 16 = 0 then Result := '#' + IntToStr(Cardinal(P)) else Result := P;
 end;
 
-{ the main menu's item called Name, searched in every submenu: the names are Delphi 7's
+{ the main menu's item called Name, searched in every submenu: the names are Delphi 6's
   (FileMenu, ViewsMenu, ToolsOptionsItem, HelpAboutItem ...), and experts find their places by
   them, not by captions, which change with the language }
 function FindMenuItem(Items: TMenuItem; const Name: string): TMenuItem;
@@ -119,9 +119,9 @@ end;
 { ---------------------------------------------------------------- the code editor's menu }
 
 type
-  { OTA Demo: Word at Cursor in the code editor's menu, put there as Delphi 7's experts do: the
+  { OTA Demo: Word at Cursor in the code editor's menu, put there as Delphi 6's experts do: the
     Open Tools API has no interface for it, so the menu is found by its name, EditorLocalMenu, on
-    the edit window's form (INTAEditWindow.Form), and its OnPopup is chained. Delphi 7 makes the
+    the edit window's form (INTAEditWindow.Form), and its OnPopup is chained. Delphi 6 makes the
     menu's items anew each time it opens, so the item is added there whenever it is missing. The
     hook needs an edit view: it is made once a file is open. }
   TDemoEditorMenu = class(TComponent)
@@ -652,7 +652,7 @@ begin
   finally
     Bmp.Free;
   end;
-  { the menu, before Help: the item Delphi 7 names HelpMenu }
+  { the menu, before Help: the item Delphi 6 names HelpMenu }
   FMenu := TMenuItem.Create(nil);
   FMenu.Name := 'OtaDemoMenu';       // a name of its own: other experts find it as it finds Delphi's
   FMenu.Caption := 'OTA &Demo';
@@ -1318,7 +1318,7 @@ begin
       Say(Expr + ': ' + Res);
 end;
 
-{ INTAServices.MainMenu by its items' names and their actions' names: Delphi 7's, the names
+{ INTAServices.MainMenu by its items' names and their actions' names: Delphi 6's, the names
   experts search for (ViewsMenu, FileOpenItem, FileOpenCommand ...) }
 procedure TDemoExpert.MenuNames(Sender: TObject);
 
@@ -1346,7 +1346,7 @@ end;
 
 { Delphi's component palette as experts read it, past the Open Tools API: the main form by its
   name, AppBuilder, then its TabControl (the pages) and its Palette (the tools of the page
-  shown), driven through their published properties. D7 Studio keeps the two, hidden, for such
+  shown), driven through their published properties. D6 Studio keeps the two, hidden, for such
   experts. }
 function DelphiPalette(out Tabs: TTabControl; out Palette: TControl): Boolean;
 var
@@ -1581,7 +1581,7 @@ begin
   Say(Format('UpdateList: %d items.', [ToDoServices.GetItemCount]));
 end;
 
-{ every item of the list, D7 Studio's own comments too }
+{ every item of the list, D6 Studio's own comments too }
 procedure TDemoExpert.ToDoListItems(Sender: TObject);
 const
   YesNo: array[Boolean] of string = ('no', 'yes');
@@ -1645,7 +1645,7 @@ begin
   end;
 end;
 
-{ Delphi's Pascal manager (D7 Studio's own code insight) off or on again }
+{ Delphi's Pascal manager (D6 Studio's own code insight) off or on again }
 procedure TDemoExpert.CITogglePascal(Sender: TObject);
 var
   I: Integer;
@@ -1734,7 +1734,7 @@ begin
 end;
 
 { SetQueryContext with the top view and Delphi's Pascal manager, and that manager's data at the view's
-  cursor (D7 Studio's own code insight as Delphi's Pascal manager) }
+  cursor (D6 Studio's own code insight as Delphi's Pascal manager) }
 procedure TDemoExpert.CIQueryContext(Sender: TObject);
 var
   I: Integer;
@@ -1747,7 +1747,7 @@ begin
   Title('Code insight: query context');
   V := TopView;
   if V = nil then Exit;
-  { Delphi's Pascal manager - index 1 in Delphi 7, after its markup manager }
+  { Delphi's Pascal manager - index 1 in Delphi 6, after its markup manager }
   M := nil;
   for I := 0 to CIServices.GetCodeInsightManagerCount - 1 do
     if CIServices.GetCodeInsightManager(I).GetIDString = 'Borland.CodeInsight.Pascal' then M := CIServices.GetCodeInsightManager(I);

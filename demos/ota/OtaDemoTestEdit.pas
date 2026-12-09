@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -16,7 +16,7 @@ unit OtaDemoTestEdit;
   the Open Tools API (its editor control, coreide70.bpl's routines called on it); then View as
   Text on TestUnit's form (IOTAEditActions.SwapSourceFormView).
 
-  MoveCursor is checked against Delphi 7's own behaviour (it moves OVER the characters of the
+  MoveCursor is checked against Delphi 6's own behaviour (it moves OVER the characters of the
   mask's class, as the Open Tools API help says; ToolsAPI's comment says "to the next"): the
   expected positions below are Delphi's. }
 
@@ -230,7 +230,7 @@ begin
   Expect('the reader gives the file''s text', EditorText(Buffer), EditText);
 end;
 
-{ the positions Delphi 7's IOTAEditPosition.MoveCursor gives (measured) }
+{ the positions Delphi 6's IOTAEditPosition.MoveCursor gives (measured) }
 procedure TEditorTests.MoveCursor;
 var
   P: IOTAEditPosition;
@@ -331,10 +331,10 @@ begin
   Expect('the line is empty again', Line(3), '');
 end;
 
-{ IOTAEditPosition.Search as Delphi 7's (measured): WholeFile False searches the marked block -
+{ IOTAEditPosition.Search as Delphi 6's (measured): WholeFile False searches the marked block -
   none: error 2 -, True the whole file from its start; the cursor after the match, no block left; a
-  pattern not found is no error; SearchAgain goes on from the cursor. Delphi 7's finds nothing
-  backward, D7 Studio's does, on purpose }
+  pattern not found is no error; SearchAgain goes on from the cursor. Delphi 6's finds nothing
+  backward, D6 Studio's does, on purpose }
 procedure TEditorTests.Search;
 var
   V: IOTAEditView;
@@ -396,7 +396,7 @@ begin
   end;
 end;
 
-{ IOTAEditPosition.Replace as Delphi 7's (measured): one match replaced, as Search finds it, the
+{ IOTAEditPosition.Replace as Delphi 6's (measured): one match replaced, as Search finds it, the
   cursor after the replacement; ReplaceAgain the next one from the cursor }
 procedure TEditorTests.Replace;
 var
@@ -437,7 +437,7 @@ begin
     Format('%d, %d', [C.Line, C.CharIndex]));
 end;
 
-{ an undoable writer's write is one undo step, and Delphi 7's editor has one after it that takes back
+{ an undoable writer's write is one undo step, and Delphi 6's editor has one after it that takes back
   no text (measured: every time) - two Undo calls take a write back; writes in a row (nothing else
   between them) go back together }
 procedure TEditorTests.Undo;
@@ -468,8 +468,8 @@ begin
   Check(EditorText(Buffer) = Before, 'two writes in a row: two Undo calls take both back');
 end;
 { the tracked line follows edits: lines inserted at its start push it down (its text moves).
-  Delphi 7 tells the line's way in three steps - for one line break 2 > 3, 3 > 4, 4 > 3
-  (measured) -, D7 Studio tells the move once, on purpose }
+  Delphi 6 tells the line's way in three steps - for one line break 2 > 3, 3 > 4, 4 > 3
+  (measured) -, D6 Studio tells the move once, on purpose }
 procedure TEditorTests.LineTracker;
 var
   T: IOTAEditLineTracker;
@@ -527,7 +527,7 @@ const
   SelfTestItemName = 'OtaDemoSelfTestItem';
 
 { an expert's OnPopup for the editor's menu, as experts chain it: the IDE's own handler first
-  (Delphi 7's makes the menu's items anew), then the expert's item when it is not there }
+  (Delphi 6's makes the menu's items anew), then the expert's item when it is not there }
 procedure TEditorTests.MenuPopup(Sender: TObject);
 var
   Item: TMenuItem;
@@ -542,7 +542,7 @@ begin
   end;
 end;
 
-{ The popup menus experts find by name - Delphi 7 has no interface for them: the edit window's
+{ The popup menus experts find by name - Delphi 6 has no interface for them: the edit window's
   (INTAEditWindow.Form) EditorLocalMenu, BackMenu and ForwardMenu, and the main window's
   ClosedFilesPopup, ProcessMenu and ToolbarsPopup. An item an expert adds from an OnPopup of its
   own is in the editor's menu and visible after the IDE's handler ran again. }
@@ -703,7 +703,7 @@ begin
   Check(M.CloseModule(True), 'CloseModule(True)');
   M := nil;
   if FLines <> nil then
-    { Delphi 7 tells a line tracker's notifiers nothing as the file closes (measured); D7 Studio
+    { Delphi 6 tells a line tracker's notifiers nothing as the file closes (measured); D6 Studio
       tells them Destroyed once, as every notifier }
     ExpectInt('the line tracker''s notifier was told Destroyed (Delphi 6: not)', FLines.Destroys, IdeValue(0, 1));
   FLinesIntf := nil;
@@ -740,9 +740,9 @@ begin
   Result := FormEditorOf((BorlandIDEServices as IOTAModuleServices).FindModule(Test.Values['Unit'])) <> nil;
 end;
 
-{ View as Text (Alt+F12) as Delphi 7 does it (measured): IOTAEditActions.SwapSourceFormView is
+{ View as Text (Alt+F12) as Delphi 6 does it (measured): IOTAEditActions.SwapSourceFormView is
   posted - nothing changes before the IDE reads its messages, and no reference to the editors it
-  replaces may be held then (Delphi 7 raises an exception for one) -; the form's text opens as a
+  replaces may be held then (Delphi 6 raises an exception for one) -; the form's text opens as a
   module of its own and the unit's module closes }
 procedure TEditorTests.ViewAsText;
 var
@@ -812,7 +812,7 @@ var
   Want: string;
 begin
   MS := BorlandIDEServices as IOTAModuleServices;
-  { Delphi 7 tells the text's module's notifiers Destroyed twice (measured); D7 Studio tells every
+  { Delphi 6 tells the text's module's notifiers Destroyed twice (measured); D6 Studio tells every
     notifier once }
   if IdeIsDelphi7 then Want := ',Destroyed' else Want := '';
   Expect('the experts are told: the unit opens, the text closes', FSwap.Said,

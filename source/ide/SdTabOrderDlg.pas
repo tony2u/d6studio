@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdTabOrderDlg;
 
-{ D6 Studio - Delphi 7's Edit Tab Order dialog, Edit | Form Designer | Tab Order:
+{ D6 Studio - Delphi 6's Edit Tab Order dialog, Edit | Form Designer | Tab Order:
   the controls of one parent in tab order ("Name: Class"), moved with the arrow buttons. Delphi's
   Creation Order (Edit | Form Designer | Creation Order: the non-visual components) is the same
   form with another caption and label. }

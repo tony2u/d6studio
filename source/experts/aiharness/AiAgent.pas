@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -40,7 +41,9 @@ uses
 
 type
   TAiEventKind = (aeTurnStarted, aeBlockStarted, aeDelta, aeBlockFinished, aeToolStarted,
-    aeToolFinished, aeStatus, aeUsage, aeTurnFinished, aeError);
+    aeToolFinished, aeStatus, aeUsage, aeTurnFinished, aeError,
+    { a sub-agent of run_agents (AiAgents) began (Text: what it does) or ended (Text: its outcome, IsError) }
+    aeAgentStarted, aeAgentFinished);
 
   { atrLimit: the tool-round limit; atrCostLimit: the chat's cost limit }
   TAiTurnResult = (atrNone, atrDone, atrError, atrCancelled, atrRefused, atrLimit, atrCostLimit);
@@ -53,6 +56,7 @@ type
     Text: string;            // UTF-8
     Detail: string;          // UTF-8; aeBlockFinished of an abSummary block: the summary
     Data: string;            // UTF-8; aeToolStarted: the call's input (JSON); aeToolFinished: the result's text
+    Diff: string;            // aeToolFinished: the change made (TAiToolResult.Diff; '' none)
     IsError: Boolean;        // aeBlockFinished of an abSummary block: no summary was written
     Usage: TAiUsage;
     ContextTokens: Int64;    // aeUsage: how full the context window is now
@@ -61,6 +65,8 @@ type
     CanCompact: Boolean;     // aeUsage: the model can summarize the conversation
     StopReason: TAiStopReason;
     TurnResult: TAiTurnResult;
+    { 0: the session's own; n: its sub-agent n of the running run_agents call - that one's event, handed on }
+    Agent: Integer;
   end;
 
   TAiEventHandler = procedure(Sender: TObject; Event: TAiEvent) of object;
@@ -71,11 +77,15 @@ type
   { asks the user to allow a change (main thread) }
   TAiApprover = class
   public
+    { 0: the session's own call asks; n: a call of its sub-agent n (run_agents), whose row asks }
+    Agent: Integer;
     { Kind: the call's kind, which aaAllowAll allows from then on. The user may change the text of
       Change.EditName (Change.Edited, Change.EditText). Reason: what the user wants the model to
       know when they deny it (UTF-8) }
     function Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
       out Reason: string): TAiApproval; virtual; abstract;
+    { the user asked a question (TAiToolContext.Ask, main thread); the base asks nobody (False) }
+    function Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean; virtual;
   end;
 
 const
@@ -104,6 +114,8 @@ type
     FApprover: TAiApprover;
     FAllowed: TAiApprovalKinds;
     FCheckpoints: TAiCheckpoints;
+    FOwnsCheckpoints: Boolean;
+    FAdopted: TList;          // what AdoptChild gave the session to free (main thread)
     FFiles: TAiTextAccess;
     FMaxRounds: Integer;
     FTotal: TAiUsage;
@@ -120,6 +132,8 @@ type
     FCostLimit: Double;
     FTurnBase: TAiUsage;        // the chat's usage when the turn began
     FTurnUsage: TAiUsage;       // the turn's own (worker thread)
+    FChildTurn: TAiUsage;       // its sub-agents' in this turn (their worker threads, under FLock)
+    FCostParent: TAiSession;    // a sub-agent's: the chat whose cost limit it shares
     { the tool call that runs in the main thread }
     FCurTool: TAiTool;
     FCurInput: TJson;
@@ -129,9 +143,11 @@ type
     FCurTitle: string;          // the approval's title of the call (UTF-8)
     FEditedInput: TJson;        // the call's input with the user's text (owned), else nil
     FEditNote: string;          // what the result says of the user's text
+    FCurDiff: string;           // the approved change's lines for the transcript (AiChats.ChangeDiffText)
     FUndoTool: string;          // the call that undoes the running one (TAiToolContext.AddUndo)
     FUndoInput: string;
     procedure WndProc(var Msg: TMessage);
+    procedure FreeAdopted;
     procedure Post(Event: TAiEvent);
     procedure PostSimple(Kind: TAiEventKind; const Text, Detail: string; IsError: Boolean);
     procedure HandOver(E: TAiEvent);
@@ -149,6 +165,10 @@ type
     function ResultBudget: Integer;
     function CheckAfterTurn(Thread: TThread; Context: TAiToolContext): Boolean;
     function CostReached(out Spent: Double): Boolean;
+    { the usage the cost limit weighs: the chat's when the turn began, the turn's own and its sub-agents' }
+    function TurnSpent: TAiUsage;
+    { a sub-agent's request's usage added to the turn's (its worker thread) }
+    procedure AddTurnChildUsage(const U: TAiUsage);
   public
     { the session owns ABackend and ATools }
     constructor Create(ABackend: TAiBackend; ATools: TAiToolList; const ASystem: string);
@@ -175,6 +195,19 @@ type
     procedure SetBackend(ABackend: TAiBackend);
     { hands the queued events to OnEvent now (main thread) }
     procedure DrainEvents;
+    { the checkpoints of another session (a sub-agent's: its parent's) in place of its own; the session does not
+      begin turns in them nor free them }
+    procedure ShareCheckpoints(C: TAiCheckpoints);
+    { Obj (a stopped run_agents call's sub-agents) freed by the session in the main thread when its turn ends or it is
+      destroyed; from any thread }
+    procedure AdoptChild(Obj: TObject);
+    { a sub-agent's usage added to the chat's (main thread) }
+    procedure AddChildUsage(const U: TAiUsage);
+    { a sub-agent's: Parent's cost limit weighs its requests and Parent's together, and its requests count to Parent's
+      turn (Parent outlives it) }
+    procedure ShareCost(Parent: TAiSession);
+    { the text of the last answer (UTF-8), its text blocks one after the other; '' none }
+    function LastAnswer: string;
     property Conversation: TAiConversation read FConversation;
     property Backend: TAiBackend read FBackend;
     property Tools: TAiToolList read FTools;
@@ -238,13 +271,20 @@ type
     FThread: TAiTurnThread;
     FMethod: TThreadMethod;
     FSkipped: Boolean;
+    { Ask's question and its answer, between the threads }
+    FQuestion, FAnswer: string;
+    FAnswers: TStrings;
+    FOwn, FAnswered: Boolean;
     procedure RunMethod;
+    procedure DoAsk;
   public
     constructor Create(ASession: TAiSession; AThread: TAiTurnThread);
     procedure RunInMainThread(Method: TThreadMethod); override;
     function Cancelled: Boolean; override;
     procedure Status(const Utf8: string); override;
     procedure AddUndo(const ToolName: string; Input: TJson); override;
+    function Session: TObject; override;
+    function Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean; override;
   end;
 
   TAiSessionEvents = class(TAiBackendEvents)
@@ -299,7 +339,14 @@ end;
 
 procedure TAiSessionContext.RunMethod;
 begin
-  if FSession.FCancelled then FSkipped := True else FMethod;
+  if FSession.FCancelled then
+  begin
+    FSkipped := True;
+    Exit;
+  end;
+  { the events posted before - the call's own start among them - are shown first }
+  FSession.DrainEvents;
+  FMethod;
 end;
 
 function TAiSessionContext.Cancelled: Boolean;
@@ -310,6 +357,29 @@ end;
 procedure TAiSessionContext.Status(const Utf8: string);
 begin
   FSession.PostSimple(aeStatus, Utf8, '', False);
+end;
+
+function TAiSessionContext.Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean;
+begin
+  FQuestion := Question;
+  FAnswers := Answers;
+  FAnswer := '';
+  FOwn := False;
+  FAnswered := False;
+  RunInMainThread(DoAsk);
+  Answer := FAnswer;
+  Own := FOwn;
+  Result := FAnswered;
+end;
+
+procedure TAiSessionContext.DoAsk;
+begin
+  if FSession.FApprover <> nil then FAnswered := FSession.FApprover.Ask(FQuestion, FAnswers, FAnswer, FOwn);
+end;
+
+function TAiSessionContext.Session: TObject;
+begin
+  Result := FSession;
 end;
 
 procedure TAiSessionContext.AddUndo(const ToolName: string; Input: TJson);
@@ -374,8 +444,10 @@ begin
   FSystem := ASystem;
   FConversation := TAiConversation.Create;
   FCheckpoints := TAiCheckpoints.Create;
+  FOwnsCheckpoints := True;
   FLock := TCriticalSection.Create;
   FQueue := TList.Create;
+  FAdopted := TList.Create;
   FMaxRounds := 60;
   FWnd := Classes.AllocateHWnd(WndProc);
 end;
@@ -392,12 +464,14 @@ begin
     FThread.WaitFor;
     FreeAndNil(FThread);
   end;
+  FreeAdopted;
+  FAdopted.Free;
   if FWnd <> 0 then Classes.DeallocateHWnd(FWnd);
   for I := 0 to FQueue.Count - 1 do TObject(FQueue[I]).Free;
   FQueue.Free;
   FLock.Free;
   FConversation.Free;
-  FCheckpoints.Free;
+  if FOwnsCheckpoints then FCheckpoints.Free;
   FFiles.Free;
   FEditedInput.Free;
   FTools.Free;
@@ -424,6 +498,11 @@ begin
     FLock.Leave;
   end;
   if Wake and (FWnd <> 0) then PostMessage(FWnd, WM_AI_EVENTS, 0, 0);
+end;
+
+function TAiApprover.Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean;
+begin
+  Result := AskNobody(Answer, Own);
 end;
 
 function ResultSummary(const Summary, Text: string; IsError: Boolean): string;
@@ -475,6 +554,7 @@ begin
       begin
         FLastResult := E.TurnResult;
         JoinThread;
+        FreeAdopted;
       end;
   end;
   if Assigned(FOnEvent) and not FDestroying then
@@ -543,6 +623,96 @@ begin
   end;
 end;
 
+procedure TAiSession.ShareCheckpoints(C: TAiCheckpoints);
+begin
+  if FOwnsCheckpoints then FCheckpoints.Free;
+  FCheckpoints := C;
+  FOwnsCheckpoints := False;
+end;
+
+procedure TAiSession.AdoptChild(Obj: TObject);
+begin
+  FLock.Enter;
+  try
+    FAdopted.Add(Obj);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+{ what AdoptChild gave the session, freed (main thread) }
+procedure TAiSession.FreeAdopted;
+var
+  L: TList;
+  I: Integer;
+begin
+  L := TList.Create;
+  try
+    FLock.Enter;
+    try
+      for I := 0 to FAdopted.Count - 1 do L.Add(FAdopted[I]);
+      FAdopted.Clear;
+    finally
+      FLock.Leave;
+    end;
+    for I := 0 to L.Count - 1 do TObject(L[I]).Free;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TAiSession.ShareCost(Parent: TAiSession);
+begin
+  FCostParent := Parent;
+end;
+
+procedure TAiSession.AddTurnChildUsage(const U: TAiUsage);
+begin
+  FLock.Enter;
+  try
+    AddUsage(FChildTurn, U);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TAiSession.TurnSpent: TAiUsage;
+begin
+  Result := FTurnBase;
+  AddUsage(Result, FTurnUsage);
+  FLock.Enter;
+  try
+    AddUsage(Result, FChildTurn);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TAiSession.AddChildUsage(const U: TAiUsage);
+begin
+  AddUsage(FTotal, U);
+end;
+
+function TAiSession.LastAnswer: string;
+var
+  I, K: Integer;
+  M: TAiMessage;
+begin
+  Result := '';
+  for I := FConversation.Count - 1 downto 0 do
+  begin
+    M := FConversation[I];
+    if M.Role <> arAssistant then Continue;
+    for K := 0 to M.Count - 1 do
+      if (M[K].Kind = abText) and (Trim(M[K].Text) <> '') then
+      begin
+        if Result <> '' then Result := Result + #10;
+        Result := Result + M[K].Text;
+      end;
+    if Result <> '' then Exit;
+  end;
+end;
+
 procedure TAiSession.JoinThread;
 begin
   if FThread = nil then Exit;
@@ -563,6 +733,12 @@ begin
   FChecks := 0;
   FTurnBase := FTotal;
   FillChar(FTurnUsage, SizeOf(FTurnUsage), 0);
+  FLock.Enter;
+  try
+    FillChar(FChildTurn, SizeOf(FChildTurn), 0);
+  finally
+    FLock.Leave;
+  end;
   FThread := TAiTurnThread.Create(Self);
 end;
 
@@ -585,7 +761,7 @@ begin
     for I := 0 to Pictures.Count - 1 do Msg.AddImage(Pictures[I].Name, Pictures[I].Text, Pictures[I].Summary);
     Pictures.DeleteFrom(0);
   end;
-  FCheckpoints.BeginTurn(UserText);
+  if FOwnsCheckpoints then FCheckpoints.BeginTurn(UserText);
   StartThread;
 end;
 
@@ -706,6 +882,7 @@ end;
 procedure TAiSession.RunTurn(Thread: TThread);
 var
   Msg, Results: TAiMessage;
+  ResBlock: TAiBlock;
   Calls: TList;
   Rounds, I, Budget: Integer;
   Res: TAiToolResult;
@@ -736,6 +913,7 @@ begin
         end;
         Msg := FBackend.Send(FConversation, FSystem, FTools, Events);
         AddUsage(FTurnUsage, Msg.Usage);
+        if FCostParent <> nil then FCostParent.AddTurnChildUsage(Msg.Usage);
         E := NewEvent(aeUsage);
         E.Usage := Msg.Usage;
         E.ContextTokens := Msg.ContextTokens;
@@ -794,7 +972,9 @@ begin
                   'this tool call was complete. Repeat the call; split large content into smaller edits.')
               else
                 RunTool(Thread, Context, TAiBlock(Calls[I]), Res, Budget);
-              Results.AddToolResult(TAiBlock(Calls[I]).Id, Res.Text, Res.IsError).Summary := Res.Summary;
+              ResBlock := Results.AddToolResult(TAiBlock(Calls[I]).Id, Res.Text, Res.IsError);
+              ResBlock.Summary := Res.Summary;
+              ResBlock.Diff := Res.Diff;
               { a tool's picture goes after the results: the APIs take the results first }
               if Res.ImageData <> '' then Pics.AddImage(Res.ImageMime, Res.ImageData, Res.ImageText);
             finally
@@ -840,7 +1020,8 @@ begin
   end;
 end;
 
-{ worker thread: the chat's estimated cost now reached its limit (Spent: that cost) }
+{ worker thread: the chat's estimated cost now reached its limit (Spent: that cost) - with its sub-agents' in this
+  turn; a sub-agent weighs its chat's }
 function TAiSession.CostReached(out Spent: Double): Boolean;
 var
   U: TAiUsage;
@@ -848,8 +1029,7 @@ begin
   Spent := 0;
   Result := False;
   if FCostLimit <= 0 then Exit;
-  U := FTurnBase;
-  AddUsage(U, FTurnUsage);
+  if FCostParent <> nil then U := FCostParent.TurnSpent else U := TurnSpent;
   Spent := FBackend.EstimateCost(U);
   Result := Spent >= FCostLimit;
 end;
@@ -965,6 +1145,7 @@ begin
         FCurContext := Context;
         FCurTitle := '';
         FEditNote := '';
+        FCurDiff := '';
         FCurApproved := not Tool.AsksFirst(Call.Input);
         try
           if not FCurApproved then TAiTurnThread(Thread).RunSync(DoApprove);
@@ -973,6 +1154,7 @@ begin
             if Tool.RunsInMainThread then TAiTurnThread(Thread).RunSync(DoExecute)
             else Tool.Execute(Context, FCurInput, Res);
             if FEditNote <> '' then Res.Text := Res.Text + #10#10 + FEditNote;
+            if not Res.IsError then Res.Diff := FCurDiff;
             { what the session's check after the turn needs to know }
             if not Res.IsError then
               if Tool.ChecksCode then
@@ -1014,8 +1196,16 @@ begin
   E.Text := Res.Summary;
   E.Detail := Call.Name;
   E.Data := Res.Text;
+  E.Diff := Res.Diff;
   E.IsError := Res.IsError;
   Post(E);
+end;
+
+{ Change's lines for the question and the transcript (TAiChangePreview.Diff), made once per preview }
+procedure PreviewDiff(Change: TAiChangePreview);
+begin
+  if Change.IsAction then Change.Diff := ''
+  else Change.Diff := ChangeDiffText(Change.FileName, Change.Title, Change.Before, Change.After, 2);
 end;
 
 { main thread: the change described and approved }
@@ -1036,11 +1226,13 @@ begin
   try
     try
       if not FCurTool.Preview(FCurInput, Change, FCurResult) then Exit;
+      PreviewDiff(Change);
       FCurTitle := IdeToUtf8(Change.Title);
       Kind := FCurTool.ApprovalKind(FCurInput);
       if Kind in FAllowed then
       begin
         FCurApproved := True;
+        FCurDiff := Change.Diff;
         Exit;
       end;
       if FApprover = nil then
@@ -1079,9 +1271,12 @@ begin
             'their text it cannot be made: ' + FCurResult.Text;
           Exit;
         end;
+        PreviewDiff(Change);
         FEditNote := 'Note: the user changed your proposed ' + Field + ' before allowing the call; what was ' +
           'applied is this:' + #10 + TruncateUtf8(FEditedInput.Str(Field), 8000);
       end;
+      { the change as the transcript shows it once it is made }
+      if FCurApproved then FCurDiff := Change.Diff;
     except
       on Ex: Exception do
       begin

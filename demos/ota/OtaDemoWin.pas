@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -10,17 +10,17 @@
 unit OtaDemoWin;
 
 { The OTA demo's tool window: a dockable form of designide (DockForm.TDockableForm), made the way
-  Delphi 7's experts make theirs (CompBar, GExperts ...):
+  Delphi 6's experts make theirs (CompBar, GExperts ...):
     * RegisterDesktopFormClass and RegisterFieldAddress (DeskUtil) tell the IDE the form's class
       and the variable that holds the form; the IDE clears that variable when the form is freed;
     * DeskSection names the section of the IDE's ini file (DeskUtil.IDEIniFile, the IDE's registry
       key) where TDockableForm keeps whether the window docks (Dockable);
     * FocusWindow (DeskUtil) shows it.
-  It shows the main menu by its items' names - Delphi 7's names (FileMenu, ViewsMenu,
+  It shows the main menu by its items' names - Delphi 6's names (FileMenu, ViewsMenu,
   ToolsOptionsItem ...), the ones experts look for - and the desktop events the demo has seen:
   the main window created and shown (DeskUtil.AddMainFormCreatedEvent / AddMainFormShownEvent)
   and TDesktopForm.DoMainFormShown. The IDE sends those once, while it starts: a package
-  installed later sees none of them, in Delphi 7 as in D7 Studio. }
+  installed later sees none of them, in Delphi 6 as in D6 Studio. }
 
 interface
 

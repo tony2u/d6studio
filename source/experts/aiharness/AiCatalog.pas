@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -24,6 +25,8 @@ unit AiCatalog;
     * The format: README.md, "Providers and models". A catalog of another format is not read. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   Windows, Messages, SysUtils, Classes, AiText, AiJson, AiCore, AiHttp;
@@ -333,7 +336,7 @@ begin
   if R = 0 then Exit;
   G := LoadResource(HInstance, R);
   if G = 0 then Exit;
-  SetString(Result, PChar(LockResource(G)), SizeofResource(HInstance, R));
+  Result := KitWidenBuf(LockResource(G), SizeofResource(HInstance, R));
 end;
 
 function ProviderFile: string;

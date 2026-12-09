@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -43,11 +44,11 @@ unit SdDbgEngine;
       block that receives it (the RTL reports that through System.DebugHook, which the
       engine switches on in every module that has one).
     * A stop on a line - breakpoint, step, run to cursor, the entry - is at the first
-      instruction of its code, before any of it runs, as in Delphi 7.  A 'begin' line has
+      instruction of its code, before any of it runs, as in Delphi 6.  A 'begin' line has
       code only when the routine has a prologue (frame, saved registers, managed locals):
       stopped there, parameters and locals that live in the frame are not set up yet, and a
       condition there reads them so too.  Without a prologue the routine's first line record
-      is its first statement (Delphi 7's DebugStart then lies after that statement, so it
+      is its first statement (Delphi 6's DebugStart then lies after that statement, so it
       does not mark the end of a prologue). }
 
 interface
@@ -157,7 +158,7 @@ type
     Enabled: Boolean;
     Condition: string;       // '' = unconditional; break when the expression is True / non-zero
     PassCount: Integer;      // 0 = break every time; N = break on every Nth pass
-    { the passes since the last stop, as Delphi 7 counts them (the Open Tools API's CurPassCount):
+    { the passes since the last stop, as Delphi 6 counts them (the Open Tools API's CurPassCount):
       1 at the first hit, PassCount at the stop, 1 again at the hit after it }
     HitCount: Integer;
     Valid: Boolean;          // resolved to a code address in the running process
@@ -652,7 +653,7 @@ type
       while it stood (its threads, its modules) is that of the last one }
     property StandCount: Integer read FStandCount;
     { the visualizers the IDE's views show values with (Debugger Options | Visualizers): the
-      evaluations with Visualize use them, the others give Delphi 7's text (the Open Tools API) }
+      evaluations with Visualize use them, the others give Delphi 6's text (the Open Tools API) }
     property Visualizers: TDbgVisualizers read FVisualizers write FVisualizers;
     function GetLocals(out Vars: TDbgVarArray; Visualize: Boolean = False): Boolean;
     { AllowCalls: methods, routines and properties read by a method are called (Evaluate/Modify,
@@ -5291,13 +5292,13 @@ begin
   Arm(T, FStep.Active and (FStep.ThreadId = T.ThreadId) and FStep.ExpectSS);
 end;
 
-{ an exception's line of the event log (Delphi 7's): Head, its class and message, the process }
+{ an exception's line of the event log (Delphi 6's): Head, its class and message, the process }
 function TDebugger.ExcLogText(const Head, Cls, Msg: string): string;
 begin
   Result := Format('%s class %s with message ''%s''. Process %s (%d)', [Head, Cls, Msg, ExeBaseName, FProcessId]);
 end;
 
-{ the text of an exception's stop (Delphi 7's notification): How the project met it, its class and
+{ the text of an exception's stop (Delphi 6's notification): How the project met it, its class and
   message, Tail after them }
 function TDebugger.ExcStopText(const How, Cls, Msg, Tail: string): string;
 begin
@@ -5831,7 +5832,7 @@ begin
   end;
 end;
 
-{ the passes counted so far go on unless the breakpoint moves (Delphi 7's setters of the Open Tools
+{ the passes counted so far go on unless the breakpoint moves (Delphi 6's setters of the Open Tools
   API: only a new place makes its breakpoint in the process anew) }
 procedure TDebugger.ChangeBreakpointTo(BP, Settings: TDbgBreakpoint);
 var

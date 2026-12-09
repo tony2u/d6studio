@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -44,7 +45,7 @@ type
   end;
 
 const
-  { the hints' messages - Delphi 7's compiler's where it has one }
+  { the hints' messages - Delphi 6's compiler's where it has one }
   SUnusedUnit = 'Unit ''%s'' is not used';
   SUnusedVariable = 'Variable ''%s'' is declared but never used in ''%s''';
   SUnusedValue = 'Value assigned to ''%s'' never used';

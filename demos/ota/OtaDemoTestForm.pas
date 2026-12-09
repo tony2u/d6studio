@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -311,7 +311,7 @@ begin
   Expect('GetComponentType', FButton.GetComponentType, 'TButton');
 end;
 
-{ the demo's selection editor in the designer's context menu: the button selected, D7 Studio's
+{ the demo's selection editor in the designer's context menu: the button selected, D6 Studio's
   menu (DesignPopup of the main window) made as it opens (its OnPopup, as the IDE's test channel
   does): the commands as PrepareItem left them, the plain one and the item of its own run }
 procedure TFormTests.SelectionEditor;
@@ -322,7 +322,7 @@ var
 begin
   if FButton = nil then Exit;
   Check(FButton.Select(False), 'the button selected (IOTAComponent.Select)');
-  { Delphi 7's designer makes its context menu on a right click only }
+  { Delphi 6's designer makes its context menu on a right click only }
   if not D6StudioOnly('the selection editor''s commands in the designer''s context menu (DesignPopup)') then Exit;
   Menu := nil;
   if Application.MainForm <> nil then
@@ -375,9 +375,9 @@ begin
   Check(FormEditor.FindComponent('OkButton') <> nil, 'FindComponent finds the new name');
 end;
 
-{ a short string property's value goes as a string (AnsiString) both ways, as Delphi 7 has it
+{ a short string property's value goes as a string (AnsiString) both ways, as Delphi 6 has it
   (measured); a string[5] keeps its first five characters. The unit of a component placed goes into
-  the uses clause when the module is saved, and stays when the component is deleted (Delphi 7's,
+  the uses clause when the module is saved, and stays when the component is deleted (Delphi 6's,
   measured) }
 procedure TFormTests.Props;
 var

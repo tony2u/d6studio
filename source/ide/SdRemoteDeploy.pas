@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -40,7 +41,7 @@ implementation
 uses
   Windows, SysUtils, SdDbgTD32, SdFileNames, SdEncoding, SdHash, SdRdProto;
 
-{ a package or the shared memory manager: what the program takes from Delphi 7, not from Windows }
+{ a package or the shared memory manager: what the program takes from Delphi 6, not from Windows }
 function Deployable(const Name: string): Boolean;
 begin
   Result := SameText(ExtractFileExt(Name), '.bpl') or SameText(Name, 'borlndmm.dll');

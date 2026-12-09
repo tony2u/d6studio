@@ -4,18 +4,19 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaToolsFilter;
 
 { D6 Studio - the tools filters of the Open Tools API: IOTAToolsFilter60 and
-  IOTAToolsFilter. Delphi 7 has the interfaces in ToolsAPI but no IDE object that implements them
+  IOTAToolsFilter. Delphi 6 has the interfaces in ToolsAPI but no IDE object that implements them
   (no module of its Bin has their GUIDs but ToolsAPI's own type information); later IDEs filter
   the output of their build tools through them. D6 Studio keeps such a service - an expert would
   register a filter (an IOTAToolsFilterNotifier) and find one by its name to run it over a tool's
-  output itself - but BorlandIDEServices does not offer it, as Delphi 7's does not: an expert
-  written in D6 Studio sees what it will see in Delphi 7.
+  output itself - but BorlandIDEServices does not offer it, as Delphi 6's does not: an expert
+  written in D6 Studio sees what it will see in Delphi 6.
 
   * A filter keeps the index AddNotifier gave it (a removed one leaves a hole); a notifier that is
     no IOTAToolsFilterNotifier is not taken (-1). RemoveNotifier tells it Destroyed.

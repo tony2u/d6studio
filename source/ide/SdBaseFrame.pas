@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdBaseFrame;
 
 { TSdFrame: TSdControl's counterpart for a frame - the base of the views made of a .dfm and reused.
-  A frame with a form file of its own, so that a form designer (Delphi 7's, D7
+  A frame with a form file of its own, so that a form designer (Delphi 6's, D6
   Studio's) finds the ancestor of the frames derived from it: Windows never erases it
   (EraseGround), no CS_HREDRAW / CS_VREDRAW unless RedrawWhole, Paint on a canvas of its own,
   Buffered: PaintBuffer through a bitmap of its size. The drawing goes through the helpers

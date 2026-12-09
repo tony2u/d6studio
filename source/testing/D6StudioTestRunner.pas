@@ -45,10 +45,9 @@ const
   PipeVariable = 'D6STUDIO_TEST_PIPE';
 
 type
-  { the protocol's bytes: a Unicode Delphi's strings (RAD Studio's dcc64 builds a Win64 test host) go as UTF-8, Delphi
-    7's as they are, in the program's code page - hello says which }
+  { the protocol's bytes: a Unicode Delphi's strings (RAD Studio's dcc64 builds a Win64 test host) go as UTF-8, Delphi$16's as they are, in the program's code page - hello says which }
   TWireText = {$IFDEF UNICODE}UTF8String{$ELSE}AnsiString{$ENDIF};
-  { an address as a number: 32-bit in Delphi 7, 64-bit in a Win64 test host }
+  { an address as a number: 32-bit in Delphi 6, 64-bit in a Win64 test host }
   TAddress = {$IFDEF CPUX64}NativeUInt{$ELSE}Cardinal{$ENDIF};
 
 function WireCodePage: Cardinal;

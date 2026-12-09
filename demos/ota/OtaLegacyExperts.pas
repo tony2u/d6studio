@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit OtaLegacyExperts;
 
-{ D7 Studio's demo of Delphi 1-3's expert API: experts written as
+{ D6 Studio's demo of Delphi 1-3's expert API: experts written as
   they were for Delphi 2 and 3 - classes of ExptIntf's TIExpert registered with
   RegisterLibraryExpert, the IDE reached through ExptIntf.ToolServices (ToolIntf, EditIntf).
 
@@ -232,7 +232,7 @@ begin
     'end.'#13#10;
 end;
 
-{ Delphi 7 never calls it }
+{ Delphi 6 never calls it }
 procedure TLegacyFormCreator.FormCreated(Form: TIFormInterface);
 begin
 end;
@@ -421,7 +421,7 @@ begin
   Result := 'A program made by a project creator of Delphi 1-3 (TIProjectCreatorEx)';
 end;
 
-{ no page: Delphi 7 puts it on Wizards }
+{ no page: Delphi 6 puts it on Wizards }
 function TLegacyProjectExpert.GetPage: string;
 begin
   Result := '';
@@ -468,7 +468,7 @@ begin
   inherited Create;
   Notifier := TLegacyNotifier.Create;
   ToolServices.AddNotifierEx(Notifier);
-  { the menu before Tools, found by Delphi 7's name of it }
+  { the menu before Tools, found by Delphi 6's name of it }
   Main := ToolServices.GetMainMenu;
   if Main = nil then Exit;
   try

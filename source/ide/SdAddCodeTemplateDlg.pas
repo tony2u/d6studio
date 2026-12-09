@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdAddCodeTemplateDlg;
 
-{ D6 Studio - Add / Edit Code Template: Delphi 7's dialog
+{ D6 Studio - Add / Edit Code Template: Delphi 6's dialog
   with a template's shortcut name and description }
 
 interface

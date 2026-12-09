@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -587,7 +587,7 @@ begin
 end;
 
 { Close All: no project and no file open - no module at all, not even the project group (measured
-  in Delphi 7's IDE) }
+  in Delphi 6's IDE) }
 procedure TSetupTests.CloseAll;
 begin
   Check(Modules.CloseAll, 'IOTAModuleServices.CloseAll closed everything');
@@ -630,7 +630,7 @@ begin
     (G.ActiveProject <> nil) and SameText(G.ActiveProject.FileName, FileName);
 end;
 
-{ IOTAActionServices.OpenFile of a package opens it as Delphi 7's does (measured in its IDE): in a
+{ IOTAActionServices.OpenFile of a package opens it as Delphi 6's does (measured in its IDE): in a
   group of its own, the group before closed - not beside the group, as its File | Open command
   opens one }
 procedure TSetupTests.OpenPackages;
@@ -674,7 +674,7 @@ begin
   Test.Values['Unit'] := Dir + TestUnitName + '.pas';
   Test.Values['Dfm'] := Dir + TestUnitName + '.dfm';
   Test.Values['Exe'] := Dir + TestProjectName + '.exe';
-  { the project source names its .res ($R *.res), which is not there yet: Delphi 7 says it made it }
+  { the project source names its .res ($R *.res), which is not there yet: Delphi 6 says it made it }
   ExpectBox('Cannot find resource file: ' + Dir + TestProjectName + '.res.  Recreated.', mrOk);
   M := Modules.CreateModule(TTestProjectCreator.Create(Test.Values['Project']));
   Check(BoxSeen('Cannot find resource file: ' + Dir + TestProjectName + '.res.  Recreated.'),
@@ -788,7 +788,7 @@ begin
     if SameText(Names[I].Name, Name) then Result := True;
 end;
 
-{ Delphi 7's list of the environment options and the forms of their values (measured) }
+{ Delphi 6's list of the environment options and the forms of their values (measured) }
 procedure TServiceTests.Environment;
 var
   E: IOTAEnvironmentOptions;
@@ -831,7 +831,7 @@ begin
   Check(VarIsEmpty(V) or (VarToStr(V) = ''), 'an unknown option has no value');
 end;
 
-{ the main window as experts find it: Delphi 7's menu names, its actions, its tool bar }
+{ the main window as experts find it: Delphi 6's menu names, its actions, its tool bar }
 procedure TServiceTests.MainWindow;
 const
   MenuNames: array[0..9] of string = ('FileMenu', 'EditMenu', 'SearchMenu', 'ViewsMenu', 'ProjectMenu',
@@ -949,7 +949,7 @@ begin
   Result := 'Modules';
 end;
 
-{ every way a file's module closes tells its notifiers Destroyed - Delphi 7 twice, D7 Studio once:
+{ every way a file's module closes tells its notifiers Destroyed - Delphi 6 twice, D6 Studio once:
   CloseFile, CloseModule(False) of an unmodified file, a unit with its form }
 procedure TModuleTests.CloseWays;
 
@@ -999,7 +999,7 @@ begin
   M := Modules.FindModule(Dir + 'CloseC.pas');
   Check((M <> nil) and M.CloseModule(True), 'CloseModule(True) of a unit with a form');
   M := nil;
-  { Delphi 7 told it once in one run, twice in another (measured) }
+  { Delphi 6 told it once in one run, twice in another (measured) }
   Check((NC.Destroys = 1) or (IdeIsDelphi7 and (NC.Destroys = 2)),
     '... its module notifier told Destroyed (Delphi 6: once or twice)', IntToStr(NC.Destroys));
   DeleteFile(Dir + 'CloseA.txt');
@@ -1045,7 +1045,7 @@ begin
   if not Check(M <> nil, 'FindModule finds TestUnit') then Exit;
   M2 := Modules.FindModule(AnsiLowerCase(F));
   Check(SameModule(M, M2), 'FindModule in lower case gives the same module');
-  { the name as the module has it, in any case: none for another spelling of it (Delphi 7) }
+  { the name as the module has it, in any case: none for another spelling of it (Delphi 6) }
   M2 := Modules.FindModule(StringReplace(F, '\', '/', [rfReplaceAll]));
   Check(M2 = nil, 'FindModule with forward slashes gives none');
   if (GetShortPathName(PChar(F), Buf, SizeOf(Buf)) > 0) and not SameText(Buf, F) then
@@ -1164,7 +1164,7 @@ begin
   if not Check(M <> nil, 'Notes2.txt is open') then Exit;
   Check(M.CloseModule(True), 'CloseModule(True)');
   M := nil;
-  { Delphi 7 tells a file's module notifiers twice; D7 Studio once }
+  { Delphi 6 tells a file's module notifiers twice; D6 Studio once }
   ExpectInt('the module notifier was told Destroyed (Delphi 6: twice)', FNotifier.Destroys, IdeValue(2, 1));
   Check(Modules.FindModule(FNotes) = nil, 'the closed file is no module any more');
   FNotifierIntf := nil;           // the module took its notifier along
@@ -1258,7 +1258,7 @@ begin
   for I := 0 to P.GetModuleCount - 1 do
     if SameText(P.GetModule(I).Name, 'Extra') then Found := True;
   Check(Found, 'the added unit is listed');
-  { Delphi 7's: the project source is changed in the IDE, not on the disk, until it is saved }
+  { Delphi 6's: the project source is changed in the IDE, not on the disk, until it is saved }
   S := TStringList.Create;
   try
     S.LoadFromFile(Test.Values['Project']);

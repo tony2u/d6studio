@@ -4,14 +4,15 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaEditWindow;
 
-{ D6 Studio - Delphi 7's edit window as experts find it past the Open Tools API.
+{ D6 Studio - Delphi 6's edit window as experts find it past the Open Tools API.
 
-  Delphi 7's code editor is a form of its own (class TEditWindow, named EditWindow_0). It holds
+  Delphi 6's code editor is a form of its own (class TEditWindow, named EditWindow_0). It holds
   the editor control (class TEditControl, named Editor), the editor's menu EditorLocalMenu, the
   menus BackMenu and ForwardMenu and the file tabs (class TXTabControl, named TabControl).
   Experts such as GExperts and CnWizards find these by class and name: from INTAEditWindow.Form,
@@ -123,7 +124,7 @@ var
   TakenMenus: array of TComponent; // the menus the window took ... 
   MenusOwner: TComponent;          // ... and their owner before
 
-{ S with its tabs as spaces to their stops, every byte one column (Delphi 7's editor control
+{ S with its tabs as spaces to their stops, every byte one column (Delphi 6's editor control
   gives its lines so). Experts read lines while the editor paints: the length is counted first,
   and the result made in one piece. }
 function ExpandTabs(const S: string; TabWidth: Integer): string;

@@ -43,7 +43,7 @@ object RemoteDebuggerForm: TRemoteDebuggerForm
     AutoSize = False
     Caption =
       'Whoever reaches this port can debug programs on this machine with' +
-      ' this program'#39's rights, as with Delphi 7'#39's Remote Debug Server: u' +
+      ' this program'#39's rights, as with Delphi 6'#39's Remote Debug Server: u' +
       'se it on a network you trust.'
     WordWrap = True
   end

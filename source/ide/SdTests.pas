@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -240,7 +241,7 @@ function TestFailureText(T: TSdTestNode): string;
 procedure TestFailurePlace(T: TSdTestNode; out FileName: string; out Line: Integer);
 { the compile of a test host failed because the compiler found no DUnit (STestNeedsDUnit) }
 function MissingDUnit(C: TSdCompiler): Boolean;
-{ STestNeedsDUnit and where P finds it: a Win32 project the user's DUnit on Delphi 7's library path, a Win64 one RAD
+{ STestNeedsDUnit and where P finds it: a Win32 project the user's DUnit on Delphi 6's library path, a Win64 one RAD
   Studio's in its search path or the Win64 library path }
 function DUnitMissingText(P: TSdProject): string;
 implementation

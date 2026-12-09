@@ -4,16 +4,17 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdDelphiDir;
 
-{ D6 Studio - where Delphi 7's files are: one lookup for every part of the IDE that reads them
+{ D6 Studio - where Delphi 6's files are: one lookup for every part of the IDE that reads them
   (the compiler, the packages, the library and its sources, the repository, the images of
   Delphi's commands, the default project icon ...).
 
-  D6 Studio runs with an installed Delphi 7 (its Lib and Bin may hold the modernized RTL/VCL):
+  D6 Studio runs with an installed Delphi 6 (its Lib and Bin may hold the modernized RTL/VCL):
   Delphi's files are that installation's - its folder is RootDir of Delphi's registry key, its
   Bin a folder of its own. Where D6Studio.exe lies does not matter (bin\, or copied into
   Delphi's Bin). }
@@ -24,13 +25,13 @@ uses SdTarget,
   SdCompat,
   Classes;
 
-{ the folder of Delphi's files with a trailing backslash: the installed Delphi 7's folder,
+{ the folder of Delphi's files with a trailing backslash: the installed Delphi 6's folder,
   RootDir of Software\Borland\Delphi\7.0 - the user's key first, then the machine's -, else its
   default folder; the environment variable D6S_DELPHI names another one. $(DELPHI) of Delphi's
   paths is this folder. Looked up once. }
 function DelphiRoot: string;
 
-{ the folder of the files Delphi 7 keeps in its Bin, with a trailing backslash: DelphiRoot + 'Bin\' }
+{ the folder of the files Delphi 6 keeps in its Bin, with a trailing backslash: DelphiRoot + 'Bin\' }
 function DelphiBin: string;
 
 { S with $(DELPHI) and $(BDS) (any case) replaced by DelphiRoot without its trailing backslash }
@@ -47,14 +48,14 @@ function PathHasDir(const Path, Dir: string): Boolean;
   starts find their DLLs there }
 procedure AddToPath(const Dir: string);
 
-{ Delphi 7's registry key under HKEY_CURRENT_USER, without a leading backslash: the settings D7
-  Studio shares with Delphi 7's IDE live there - the design packages, the DLL experts, the library,
+{ Delphi 6's registry key under HKEY_CURRENT_USER, without a leading backslash: the settings D6
+  Studio shares with Delphi 6's IDE live there - the design packages, the DLL experts, the library,
   the environment variables, the palette, the experts' own settings. Software\Borland\Delphi\7.0;
   the environment variable D6S_DELPHIKEY names another key in its layout (the test instance's copy,
-  as Delphi 7's own -r switch would) }
+  as Delphi 6's own -r switch would) }
 function DelphiRegKey: string;
 
-{ the folder of the files D6 Studio shares with Delphi 7's IDE (delphi32.dci, delphi32.dro,
+{ the folder of the files D6 Studio shares with Delphi 6's IDE (delphi32.dci, delphi32.dro,
   delphi.dct, delphi32.dmt), with a trailing backslash: DelphiBin; the environment variable
   D6S_DELPHIFILES names another one (the test instance's copies) }
 function DelphiSharedDir: string;
@@ -140,7 +141,7 @@ begin
   end;
 end;
 
-{ RootDir of Delphi 7's registry key - DelphiRegKey's, then the machine's -, '' when there is none }
+{ RootDir of Delphi 6's registry key - DelphiRegKey's, then the machine's -, '' when there is none }
 function InstalledDelphi: string;
 begin
   Result := ReadDelphiValue('', 'RootDir', '');
@@ -294,7 +295,7 @@ begin
   try
     try
       { deleted and written again: the key's order is the order the values were made in, and
-        Delphi 7 reads some lists (the palette's pages) in that order }
+        Delphi 6 reads some lists (the palette's pages) in that order }
       Reg.GetValueNames(Old);
       for I := 0 to Old.Count - 1 do Reg.DeleteValue(Old[I]);
       for I := 0 to List.Count - 1 do

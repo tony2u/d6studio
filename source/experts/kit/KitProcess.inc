@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -64,8 +65,8 @@ type
     StartupInfo: TStartupInfo;
     lpAttributeList: Pointer;
   end;
-  TInitAttrList = function(lpAttributeList: Pointer; dwAttributeCount, dwFlags: DWORD; var lpSize: DWORD): BOOL; stdcall;
-  TUpdateAttr = function(lpAttributeList: Pointer; dwFlags, Attribute: DWORD; lpValue: Pointer; cbSize: DWORD;
+  TInitAttrList = function(lpAttributeList: Pointer; dwAttributeCount, dwFlags: DWORD; var lpSize: KitNativeUInt): BOOL; stdcall;
+  TUpdateAttr = function(lpAttributeList: Pointer; dwFlags: DWORD; Attribute: KitNativeUInt; lpValue: Pointer; cbSize: KitNativeUInt;
     lpPreviousValue, lpReturnSize: Pointer): BOOL; stdcall;
   TDeleteAttrList = procedure(lpAttributeList: Pointer); stdcall;
 
@@ -115,11 +116,10 @@ end;
 function EnvironmentBlock(Env: TStrings): WideString;
 var
   Items, Names: array of WideString;    // the entries, and their names in capitals
-  N, I, J: Integer;
+  N, I, J, Size, At: Integer;
   Block, P: PWideChar;
   S, Name: WideString;
   Found: Boolean;
-  B: TKitStringBuilder;
 
   procedure Put(const Entry, EntryName: WideString);
   begin
@@ -176,22 +176,20 @@ begin
     Items[J + 1] := S;
     Names[J + 1] := Name;
   end;
-  { built as bytes: Delphi 6 copies a WideString at every concatenation }
-  B := TKitStringBuilder.Create;
-  try
-    for I := 0 to N - 1 do
-    begin
-      B.Append(PChar(PWideChar(Items[I])), Length(Items[I]) * 2);
-      B.Append(#0#0);
-    end;
-    B.Append(#0#0);
-    S := '';
-    SetLength(S, B.Length div 2);
-    Move(PChar(B.Text)^, PWideChar(S)^, B.Length);
-    Result := S;
-  finally
-    B.Free;
+  { made at its size and filled: Delphi 6 copies a WideString at every concatenation. Every entry ends with
+    #0, the block with another }
+  Size := 1;
+  for I := 0 to N - 1 do Inc(Size, Length(Items[I]) + 1);
+  SetLength(Result, Size);
+  At := 1;
+  for I := 0 to N - 1 do
+  begin
+    if Items[I] <> '' then Move(Items[I][1], Result[At], Length(Items[I]) * SizeOf(WideChar));
+    Inc(At, Length(Items[I]));
+    Result[At] := #0;
+    Inc(At);
   end;
+  Result[At] := #0;
 end;
 
 function RunProcess(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
@@ -209,8 +207,9 @@ var
   OutRead, OutWrite, ErrRead, ErrWrite: THandle;
   SI: TStartupInfoEx;
   PI: TProcessInformation;
-  Buf: array[0..65535] of Char;
-  Avail, Read, Code, Size, Flags: DWORD;
+  Buf: array[0..65535] of AnsiChar;
+  Avail, Read, Code, Flags: DWORD;
+  Size: KitNativeUInt;               // SIZE_T
   Started: Cardinal;
   OutB, ErrB: TKitStringBuilder;
   Cmd, EnvBlock: WideString;
@@ -233,7 +232,7 @@ var
     while PeekNamedPipe(Pipe, nil, 0, nil, @Avail, nil) and (Avail > 0) do
     begin
       if not ReadFile(Pipe, Buf, SizeOf(Buf), Read, nil) or (Read = 0) then Break;
-      B.Append(Buf, Read);
+      B.AppendBytes(@Buf, Read);
     end;
   end;
 
@@ -479,7 +478,7 @@ begin
   Result := FindOnPath('git.exe');
   if Result <> '' then Exit;
   { Git for Windows writes its folder into the 64-bit registry. OpenKey keeps the flag for it;
-    Delphi 7's OpenKeyReadOnly opens with KEY_READ alone, the 32-bit view }
+    Delphi 6's OpenKeyReadOnly opens with KEY_READ alone, the 32-bit view }
   R := TRegistry.Create(KEY_READ or KEY_WOW64_64KEY);
   try
     R.RootKey := HKEY_LOCAL_MACHINE;

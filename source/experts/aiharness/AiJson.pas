@@ -4,18 +4,21 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit AiJson;
 
-{ JSON for the AI harness (Delphi 7 has no JSON library): a document tree (TJson), a parser and
+{ JSON for the AI harness (Delphi 6 has no JSON library): a document tree (TJson), a parser and
   a writer. Strings are UTF-8 in the tree and in the text, as on the wire; \u escapes, surrogate
   pairs included, become UTF-8. Numbers keep their literal, so they are written back exactly.
   Object members keep their order. A raw value (NewRaw) is JSON text that is already serialized:
   it is written as it is, so a part that never changes is serialized once. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   SysUtils, Classes, AiText;

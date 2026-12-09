@@ -37,9 +37,9 @@ object PersonalNoteDlg: TPersonalNoteDlg
       'r.'#13#10#13#10'Pascal became my language, and Delphi became my craf' +
       't. I used every version of it until 2015, and most of the applic' +
       'ations of my professional life were written in Delphi.'#13#10#13#10'O' +
-      'f all of them, Delphi 7 stole my heart.'#13#10#13#10'I did not want i' +
+      'f all of them, Delphi 6 stole my heart.'#13#10#13#10'I did not want i' +
       't to fade away, forgotten on an old CD. D6 Studio is my way of k' +
-      'eeping it alive - a thank-you to Delphi 7, to the people at Borl' +
+      'eeping it alive - a thank-you to Delphi 6, to the people at Borl' +
       'and who made it, and to everyone who still opens it with a smile' +
       '.'
     WordWrap = True

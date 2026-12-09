@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -740,7 +741,7 @@ begin
   if Target >= 0 then E.SetLanguage(Highlighters[Target].Lang);
 end;
 
-{ The block is the editor's buffer block (TSciEdit.GetBufferBlock, Delphi 7's).
+{ The block is the editor's buffer block (TSciEdit.GetBufferBlock, Delphi 6's).
   BlockStart / BlockAfter are its ends as they were set - in no order, also while it is hidden -:
   a stream block's character positions, a column block's corners as edit positions in a
   TOTACharPos (CharIndex the 1-based column, as EditIntf documents); (0, 0) for none. Setting
@@ -832,7 +833,7 @@ begin
   E := Ed;
   if E = nil then Exit;
   E.GetBufferBlock(Blk);
-  { Delphi 7's (measured): a marked block only with Persistent blocks - without them its block is the
+  { Delphi 6's (measured): a marked block only with Persistent blocks - without them its block is the
     selection's and BlockVisible False -, or an empty block that is not hidden }
   Result := not Blk.Hidden and ((EditorOptions.PersistentBlocks and E.BlockMarked) or
     ((Blk.Mode = sbNonInclusive) and (Blk.A = Blk.B) and (Blk.A >= 0)));
@@ -1178,7 +1179,7 @@ begin
     Element := RightMargin;
     Exit;
   end;
-  { the token's attribute - Delphi 7's gives no MarkedBlock inside the block (measured) }
+  { the token's attribute - Delphi 6's gives no MarkedBlock inside the block (measured) }
   Element := OtaAttributeAt(E, P);
 end;
 
@@ -1188,7 +1189,7 @@ var
 begin
   Result := atWhiteSpace;
   if (Ed = nil) or not Ed.Ready then Exit;
-  { a file without highlighting: SyntaxOff everywhere, as Delphi 7's (measured) }
+  { a file without highlighting: SyntaxOff everywhere, as Delphi 6's (measured) }
   if Ed.Language = slNone then
   begin
     Result := SyntaxOff;
@@ -1551,8 +1552,8 @@ procedure TSdOtaEditView.SaveAll; begin Act('FileSaveAllCommand'); end;
 procedure TSdOtaEditView.Save; begin Act('FileSaveCommand'); end;
 procedure TSdOtaEditView.SaveAs; begin Act('FileSaveAsCommand'); end;
 procedure TSdOtaEditView.StepOver; begin Act('RunStepOverCommand'); end;
-{ Delphi 7 swaps later (measured): the request is posted - by the time it runs, an expert has let go
-  of the editors it replaces (Delphi 7 raises an exception for one still held) }
+{ Delphi 6 swaps later (measured): the request is posted - by the time it runs, an expert has let go
+  of the editors it replaces (Delphi 6 raises an exception for one still held) }
 procedure TSdOtaEditView.SwapSourceFormView;
 begin
   if OtaHost <> nil then OtaHost.SwapSourceFormLater(Page);
@@ -1635,7 +1636,7 @@ begin
   if Result then E.MoveCaretKernel(P, 0);
 end;
 
-{ Delphi 7's classes of its editor (the callbacks coreide70 gives its kernel: EkIsWordChar,
+{ Delphi 6's classes of its editor (the callbacks coreide70 gives its kernel: EkIsWordChar,
   EkIsWhiteSpace, EkIsSpecialChar): 0 a word character - a letter, a digit, '_', a byte of a
   character beyond ASCII -, 1 white space - a tab or a space only -, 2 anything else (special),
   the line end (#13) and the file's end (#0) too }
@@ -1771,7 +1772,7 @@ begin
   if E = nil then Result := 1 else Result := E.CaretLine + 1;
 end;
 
-{ Delphi 7's texts of the search's error codes (measured) - 0 is none: a pattern not found is no
+{ Delphi 6's texts of the search's error codes (measured) - 0 is none: a pattern not found is no
   error }
 function TSdOtaEditPosition.GetSearchErrorString(ErrorCode: Integer): string;
 const
@@ -1946,12 +1947,12 @@ begin
   Result := (E <> nil) and KernelMove(E.TextLength);
 end;
 
-{ IOTAEditPosition.MoveCursor as Delphi 7 does it (TOTAEditView.MoveCursor and its editor
+{ IOTAEditPosition.MoveCursor as Delphi 6 does it (TOTAEditView.MoveCursor and its editor
   kernel's cursor skip, dfwedit.dll): the class of the mask - word, non-word, white, non-white,
   special, non-special characters - is skipped OVER, the cursor moving while the character in its
   direction is of the class, inside its line; ToolsAPI's comment ("skip to the next ...") says it
   otherwise. Across line ends, with mmSkipStream only (without it a skip stays in its line, measured
-  in Delphi 7): a word skip to the left that cannot move at a line's start goes to the end of the
+  in Delphi 6): a word skip to the left that cannot move at a line's start goes to the end of the
   line above, a word or white skip to the right at a line's end goes to the start of the next line,
   a white skip to the left at a line's start goes on from the end of the line above, and a white
   skip goes on over the white space and line ends around it (TOTAEditView's loop over GetCharacter
@@ -2072,7 +2073,7 @@ begin
   Result := MoveTo(Row, Col);
 end;
 
-{ Delphi 7's MoveRelative (measured): a Move by the distances - past a line's end into virtual
+{ Delphi 6's MoveRelative (measured): a Move by the distances - past a line's end into virtual
   space, never across a line's end, the row and the column 1 at least }
 function TSdOtaEditPosition.MoveRelative(Row, Col: Integer): Boolean;
 var
@@ -2146,7 +2147,7 @@ begin
   Result := OtaFromEditor(Page, E.GetRange(P, B));
 end;
 
-{ the range of a search or a replacement as Delphi 7's editor has it (measured): Selected, the
+{ the range of a search or a replacement as Delphi 6's editor has it (measured): Selected, the
   marked block (none: error 2), else the whole text; an empty pattern: error 4 }
 function TSdOtaEditPosition.SearchRange(E: TSciEdit; const Pattern: string; Selected: Boolean;
   var ErrorCode, Lo, Hi: Integer): Boolean;
@@ -2199,7 +2200,7 @@ begin
 end;
 
 { a match: the cursor after it - backward before it, so that the next search goes on from there -,
-  no block left (Delphi 7's editor moves its cursor so, measured); not found: the cursor stays }
+  no block left (Delphi 6's editor moves its cursor so, measured); not found: the cursor stays }
 function TSdOtaEditPosition.Find(const Pattern: string; CaseSensitive, RegExp, Selected, FromCursor,
   Forward: Boolean; var ErrorCode: Integer): Boolean;
 var
@@ -2249,7 +2250,7 @@ begin
   if LastWasReplace then Result := ReplaceAgain > 0 else Result := SearchAgain;
 end;
 
-{ as Search: the options are these alone - one match replaced (Delphi 7's, measured); WholeFile False,
+{ as Search: the options are these alone - one match replaced (Delphi 6's, measured); WholeFile False,
   in the marked block }
 function TSdOtaEditPosition.Replace(const Pattern, ReplaceText: string; CaseSensitive,
   RegularExpression, WholeFile: Boolean; Direction: TSearchDirection; var ErrorCode: Integer): Integer;
@@ -2279,7 +2280,7 @@ begin
   Result := ReplaceWithOptions(OtaModules.SearchOptions.FromCursor);
 end;
 
-{ the next match from the cursor (Delphi 7's, measured) }
+{ the next match from the cursor (Delphi 6's, measured) }
 function TSdOtaEditPosition.ReplaceAgain: Integer;
 begin
   Result := ReplaceWithOptions(True);
@@ -2375,9 +2376,9 @@ begin
 end;
 
 { the options are these alone (Delphi's TOTAEditView.Search makes its search record anew: no whole
-  words, not from the cursor); SearchAgain goes on with them. As Delphi 7's (measured): WholeFile
+  words, not from the cursor); SearchAgain goes on with them. As Delphi 6's (measured): WholeFile
   False searches the marked block (none: error 2), True the whole file - from its start, the end
-  backward; a pattern not found is no error (0). Delphi 7's finds nothing backward; D6 Studio's
+  backward; a pattern not found is no error (0). Delphi 6's finds nothing backward; D6 Studio's
   does. }
 function TSdOtaEditPosition.Search(const Pattern: string; CaseSensitive, RegularExpression,
   WholeFile: Boolean; Direction: TSearchDirection; var ErrorCode: Integer): Boolean;
@@ -2418,7 +2419,7 @@ begin
   Result := SearchWithOptions(OtaModules.SearchOptions.FromCursor);
 end;
 
-{ the next match from the cursor (Delphi 7's, measured) }
+{ the next match from the cursor (Delphi 6's, measured) }
 function TSdOtaEditPosition.SearchAgain: Boolean;
 begin
   Result := SearchWithOptions(True);
@@ -2832,7 +2833,7 @@ begin
   if (FEd <> nil) and (FBuffer.Ed = FEd) then Result := FEd else Result := nil;
 end;
 
-{ released: one undo step, after which Delphi 7's editor has one that takes back no text (TSciEdit.
+{ released: one undo step, after which Delphi 6's editor has one that takes back no text (TSciEdit.
   WriterStep); a writer that was not asked to be undoable empties the undo buffer, as Delphi's does -
   and the file stays modified: Scintilla's EmptyUndoBuffer would take its save point along (the
   page's mark keeps it until the file is saved) }

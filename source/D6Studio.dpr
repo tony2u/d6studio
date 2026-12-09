@@ -12,17 +12,17 @@ program D6Studio;
 { D6 Studio - an IDE for Delphi 6 projects.
   D6Studio.exe [project.dpr | file.pas ...]
 
-  The project opens in Delphi 7 as it is: D6Studio.dof holds the options (run-time packages,
+  The project opens in Delphi 6 as it is: D6Studio.dof holds the options (run-time packages,
   search path, output folders ..\bin and ..\dcu) and every unit is listed below with its file,
   so the Project Manager shows them; a new unit goes into the uses clause here as well.
 
   ShareMem comes first, before any unit allocates memory: the whole IDE - the run-time packages
-  and every design package with it - allocates from borlndmm.dll, as Delphi 7's IDE does, so that
+  and every design package with it - allocates from borlndmm.dll, as Delphi 6's IDE does, so that
   an expert DLL of Delphi 1-3 built with ShareMem shares its strings with it (SdOtaLegacy).
-  borlndmm.dll is Delphi 7's, found through the PATH as its run-time packages.
+  borlndmm.dll is Delphi 6's, found through the PATH as its run-time packages.
 
   The resources are two files. D6Studio.res is the project's own: the program icon MAINICON and
-  the version information, which Project | Options of the IDE (Delphi 7, D6 Studio) writes - the
+  the version information, which Project | Options of the IDE (Delphi 6, D6 Studio) writes - the
   Version Info page, and its build number at each compile (Auto-increment build number). It is
   linked by its name, not as *.res: D6 Studio puts a manifest of its own into a project's *.res,
   and the program's manifest is D6StudioRes.res's. D6StudioRes.res is made from D6StudioRes.rc
@@ -460,7 +460,7 @@ begin
       EndProcess(2);
     end;
     LoadSettings;
-    { the experts' settings are Delphi 7's key's: what D6 Studio kept of them before goes there once }
+    { the experts' settings are Delphi 6's key's: what D6 Studio kept of them before goes there once }
     ShareExpertSettings;
     UIFontOverride := Settings.ReadString('UI', 'FontName', '');
     UIFontSizeOverride := Settings.ReadInteger('UI', 'FontSize', 0);
@@ -469,7 +469,7 @@ begin
     InstallHintWindow;
     Application.Initialize;
     Application.Title := 'D6 Studio';
-    { the start-up screen, as Delphi 7's, while the packages load and the main window is made }
+    { the start-up screen, as Delphi 6's, while the packages load and the main window is made }
     TSplashForm.Start;
     DesignHost.LoadInstalledPackages;
     TSplashForm.Status('Creating the main window');
@@ -524,7 +524,7 @@ begin
     finally
       Files.Free;
     end;
-    { a new installation: the settings of Delphi 7 that D6 Studio keeps apart offered once }
+    { a new installation: the settings of Delphi 6 that D6 Studio keeps apart offered once }
     MainForm.OfferImportAtFirstStart;
     { a newer version's first start: what changed, in a tab }
     MainForm.ShowReleaseNotesAfterUpdate;

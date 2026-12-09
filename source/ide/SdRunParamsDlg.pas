@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 { ********************************************************** }
 
 unit SdRunParamsDlg;
 
-{ D6 Studio - Run | Parameters: Delphi 7's dialog. Local: host
+{ D6 Studio - Run | Parameters: Delphi 6's dialog. Local: host
   application, parameters, working directory (launcher application: stored); Remote: the program's
   path and parameters on another machine and that machine (D6 Studio Remote Debugger runs there),
   Debug project on remote machine (Run debugs it there; the launcher: stored); Environment Block: the environment of the program

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdAddRepositoryDlg;
 
-{ D6 Studio - Delphi 7's Add To Repository:
+{ D6 Studio - Delphi 6's Add To Repository:
   title, description, page, author and icon of a repository item - a form
   (chosen in the list of the project's forms), or with the list hidden a project (Project | Add to
   Repository, Delphi's TSaveProjectTemplate has these fields only) and an item of Tools |

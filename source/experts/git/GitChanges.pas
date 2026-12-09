@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -242,7 +243,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, Clipbrd, GitText, GitUI, GitIde, GitViews, GitDiff, GitHistory, GitBranchDlg,
+  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews, GitDiff, GitHistory, GitBranchDlg,
   GitStashDlg, GitSettingsDlg;
 
 const
@@ -661,7 +662,7 @@ begin
   N := ChangesList.Perform(LB_GETSELCOUNT, 0, 0);
   if N <= 0 then Exit;
   SetLength(Result, N);
-  N := ChangesList.Perform(LB_GETSELITEMS, N, Integer(@Result[0]));
+  N := ChangesList.Perform(LB_GETSELITEMS, N, LPARAM(@Result[0]));
   if N < 0 then N := 0;
   SetLength(Result, N);
 end;
@@ -1012,24 +1013,14 @@ begin
   end;
 end;
 
-{ a menu below its tool button }
-procedure DropMenu(Menu: TPopupMenu; Button: TToolButton);
-var
-  P: TPoint;
-begin
-  P := Button.ClientToScreen(Point(0, Button.Height));
-  Menu.PopupComponent := Button;
-  Menu.Popup(P.X, P.Y);
-end;
-
 procedure TGitChangesView.aBranchExecute(Sender: TObject);
 begin
-  DropMenu(BranchMenu, BranchButton);
+  KitDropMenu(BranchMenu, BranchButton);
 end;
 
 procedure TGitChangesView.aStashExecute(Sender: TObject);
 begin
-  DropMenu(StashMenu, StashButton);
+  KitDropMenu(StashMenu, StashButton);
 end;
 
 procedure TGitChangesView.aHistoryUpdate(Sender: TObject);
@@ -1194,7 +1185,7 @@ begin
     if S <> '' then S := S + #13#10;
     S := S + Host.FileOf(FPaths[I]);
   end;
-  if S <> '' then Clipboard.AsText := S;
+  if S <> '' then KitSetClipboardText(Handle, CodePageToWide(S, CP_ACP));
 end;
 
 procedure TGitChangesView.aAbortUpdate(Sender: TObject);
@@ -1270,7 +1261,7 @@ function TGitChangesView.ListAction(const Name, ACaption: string; Handler: TNoti
 begin
   Result := TAction.Create(FListActions);
   Result.ActionList := FListActions;
-  Result.Caption := StringReplace(ACaption, '&', '&&', [rfReplaceAll]);
+  Result.Caption := KitMenuCaption(ACaption);
   Result.OnExecute := Handler;
   Result.Tag := FListNames.Add(Name);
 end;

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -15,7 +16,7 @@ unit GitCore;
   * Text: git's paths and messages are UTF-8. A repository path is relative to the work tree, with
     '/', as git writes it; the work tree's folder (TGitRepo.Root) is a Windows path in UTF-8. The
     lines of files in diffs and blame are UTF-8 too: a file whose lines are not valid UTF-8 is read
-    in the system code page, as Delphi 7 writes its sources.
+    in the system code page, as Delphi 6 writes its sources.
   * Running: a command runs in the calling thread (the IDE's views run them in a worker thread:
     GitHost). The command line goes to Windows as UTF-16, so names outside the IDE's code page reach
     git as they are. git never waits for a terminal or an editor (GIT_TERMINAL_PROMPT=0, no stdin,
@@ -25,6 +26,8 @@ unit GitCore;
     separated) as literal names (--literal-pathspecs); one file follows "--". }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   Windows, SysUtils, Classes, Contnrs, GitText, GitProcess;

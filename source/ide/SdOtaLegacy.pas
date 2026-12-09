@@ -4,31 +4,31 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaLegacy;
 
 { D6 Studio - the experts' interface of Delphi 1-3 (ExptIntf, ToolIntf, VcsIntf) on top of D6 Studio's
-Open Tools API, as Delphi 7's IDE still gives it.
+Open Tools API, as Delphi 6's IDE still gives it.
 
   * ExptIntf.ToolServices (designide's variable, shared by every package; a DLL gets the same
     object as its entry point's argument) is a TSdToolServices: every TIToolServices method on the
     Open Tools API's services, OtaHost and OtaModules. It is never destroyed by an expert's Free.
   * An expert (TIExpert: a package's RegisterLibraryExpert, a DLL's INITEXPERT0017) becomes an
     IOTAWizard registered with IOTAWizardServices.AddWizard - one manager of experts and wizards, as
-    in Delphi 7: esStandard an IOTAMenuWizard (an item of the Help menu, above the menu wizards'),
+    in Delphi 6: esStandard an IOTAMenuWizard (an item of the Help menu, above the menu wizards'),
     esForm / esProject an IOTAFormWizard / IOTAProjectWizard (File | New | Other), esAddIn an
     IOTAWizard only (kept, never executed). The wizard frees the expert (TInterface.Free) when it
     goes: its package unloaded, the IDE's end.
   * The menu interfaces (TIMainMenuIntf, TIMenuItemIntf): the main menu's items by their names
-    (Delphi 7's: ToolsMenu, HelpMenu ...); an item an expert inserts is an action of WizardActions
+    (Delphi 6's: ToolsMenu, HelpMenu ...); an item an expert inserts is an action of WizardActions
     with its menu item, and goes when the expert frees the interface InsertItem gave it.
   * The add-in notifiers (TIAddInNotifier), in the order registered: the Open Tools API's file
     events after the IDE notifiers (when none cancelled), files added to and removed from the
     project, and for AddNotifierEx's the compile (enBeforeCompile before the new BeforeCompile).
-  * The version control manager of Delphi 1-3 (VcsIntf: a DLL with INITVCS0014, named in Delphi
-    7's registry key, Version Control | VCSManager), with a TIToolServices of its own: its menu
+  * The version control manager of Delphi 1-3 (VcsIntf: a DLL with INITVCS0014, named in Delphi$16's registry key, Version Control | VCSManager), with a TIToolServices of its own: its menu
     before Tools, its verbs actions.
   * An expert's objects belong to another module (a DLL without packages has its own TObject,
     TInterface and Exception): only their virtual methods are called, and whatever they raise is
@@ -320,7 +320,7 @@ const
   VcsValue = 'VCSManager';
   vsEnabled = $01;
   vsChecked = $02;
-  { the help context of the experts' items in Delphi 7 }
+  { the help context of the experts' items in Delphi 6 }
   ExpertHelpContext = 4520;
 
 var
@@ -345,7 +345,7 @@ type
   { a list of files of the active project into L (False: no project) }
   TSdFileLister = function(L: TStrings): Boolean;
 
-{ Delphi 7's list of the active project's files: its source, its resources, its options, the units
+{ Delphi 6's list of the active project's files: its source, its resources, its options, the units
   (Objects: their TProjectUnit) - for a version control system (ForVcs) each unit's form file after
   it and no objects; False: no project }
 function ProjectFiles(L: TStrings; ForVcs: Boolean): Boolean;
@@ -556,7 +556,7 @@ begin
   if esChecked in S then Include(Result, wsChecked);
 end;
 
-{ an add-in expert is never executed (Delphi 7) }
+{ an add-in expert is never executed (Delphi 6) }
 procedure TSdExpertWizard.Execute;
 begin
   if (FExpert = nil) or (FStyle = esAddIn) then Exit;
@@ -631,7 +631,7 @@ begin
   end;
 end;
 
-{ the registration of an expert (Delphi 7's AddExpert): a name, an ID no expert or wizard has
+{ the registration of an expert (Delphi 6's AddExpert): a name, an ID no expert or wizard has
   (IOTAWizardServices.AddWizard checks both), its wizard by its style. Raises when refused. }
 procedure RegisterExpert(Expert: TIExpert; Dll: Boolean);
 var
@@ -665,7 +665,7 @@ begin
   W.FRegistered := W.FIndex >= 0;
 end;
 
-{ RegisterLibraryExpert of a package (LibraryExpertProc): True always (Delphi 7's); a refused
+{ RegisterLibraryExpert of a package (LibraryExpertProc): True always (Delphi 6's); a refused
   expert raises out of the package's Register, after it was logged }
 function LegacyExpertHook(Expert: TIExpert): Boolean;
 begin
@@ -1026,7 +1026,7 @@ begin
   end;
 end;
 
-{ the loaded design packages (IOTAPackageServices' list): Delphi 7 names them by their description }
+{ the loaded design packages (IOTAPackageServices' list): Delphi 6 names them by their description }
 function TSdToolServices.GetModuleName(Index: Integer): string;
 var
   E: TPackageEntry;
@@ -1193,7 +1193,7 @@ begin
   raise Exception.Create(Message);
 end;
 
-{ Delphi 7's key (HKEY_CURRENT_USER), which D6 Studio shares: an expert's settings are the same in both IDEs }
+{ Delphi 6's key (HKEY_CURRENT_USER), which D6 Studio shares: an expert's settings are the same in both IDEs }
 function TSdToolServices.GetBaseRegistryKey: string;
 begin
   Result := '\' + DelphiRegKey;
@@ -1561,7 +1561,7 @@ begin
   if Result then FOnClick := Click;
 end;
 
-{ Delphi 7's InsertItem: a menu item of the main form (its name, else none: a name in use or not
+{ Delphi 6's InsertItem: a menu item of the main form (its name, else none: a name in use or not
   valid refuses the item), its command an action of the wizards' list; a line ("-") is no
   command. Index out of range: the end. }
 function TSdMenuItemIntf.InsertItem(Index: Integer; Caption, Name, Hint: string;
@@ -1772,7 +1772,7 @@ begin
   inherited;
 end;
 
-{ a top-level menu before Tools (Delphi 7's index 8): its verbs, an empty one a line }
+{ a top-level menu before Tools (Delphi 6's index 8): its verbs, an empty one a line }
 procedure TSdVcsManager.MakeMenu;
 var
   MenuName, Verb: string;
@@ -1845,7 +1845,7 @@ begin
   end;
 end;
 
-{ the verb's state and caption whenever its menu drops down (Delphi 7's UpdateMenuItems) }
+{ the verb's state and caption whenever its menu drops down (Delphi 6's UpdateMenuItems) }
 procedure TSdVcsVerbAction.DoUpdate(Sender: TObject);
 var
   S: Word;
@@ -1864,7 +1864,7 @@ begin
   if V <> '' then Caption := V;
 end;
 
-{ the version control manager's DLL, as Delphi 7 has it: Version Control | VCSManager of its
+{ the version control manager's DLL, as Delphi 6 has it: Version Control | VCSManager of its
   registry key, which D6 Studio shares }
 function VcsFileName: string;
 begin

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdWatchViewFrame;
 
-{ D6 Studio - Delphi 7's Watch List as a view (View | Debug Windows | Watches). }
+{ D6 Studio - Delphi 6's Watch List as a view (View | Debug Windows | Watches). }
 
 interface
 
@@ -21,7 +22,7 @@ type
   { the text of a row of the Watch List: its value (the second column) and the colour of the row }
   TSdWatchCellEvent = TSdColumnCellEvent;
 
-  { Delphi 7's Watch List: two columns, Watch Name and Value - their
+  { Delphi 6's Watch List: two columns, Watch Name and Value - their
     header shown or not (Show Column Headers), the first column's width moved there
     (SdColumnTreeFrame) -, a check box before each watch (enabled) and the groups as tabs below
     it (Delphi's TTabSet; here the IDE's tabs). The rows are the IDE's watch tree (a structured

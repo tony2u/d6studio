@@ -4,17 +4,19 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdExpertList;
 
-{ D6 Studio - Environment Options | Experts: Delphi 7's DLL experts, which D6 Studio shares
+{ D6 Studio - Environment Options | Experts: Delphi 6's DLL experts, which D6 Studio shares
   (SdSettings.ReadExpertList), in a list with check boxes - a checked one loads at the start, the
   others are kept in Disabled Experts -, their file and their state; Add (a DLL of the file dialog or
   dropped on the list; refused when it cannot be an expert: SdOtaServices.ExpertDllProblem), Remove
   (the entry, never the file), Move Up / Move Down (the order they load in). Save writes the list
-  when it changed (WriteExpertList). A change counts from the next start: a loaded DLL stays loaded. }
+  when it changed (WriteExpertList). A change counts from the next start: a loaded DLL stays loaded
+  (TAppBuilder.ShowOptions offers a restart when the list changed). }
 
 interface
 
@@ -44,7 +46,7 @@ type
     { the list (a report view with check boxes: name, file, state) and the page's actions: their
       handlers are set here }
     constructor Create(AList: TListView; AAdd, ARemove, AUp, ADown: TAction);
-    { the list filled from Delphi 7's keys }
+    { the list filled from Delphi 6's keys }
     procedure Fill;
     { ... written back, when it changed }
     procedure Save;

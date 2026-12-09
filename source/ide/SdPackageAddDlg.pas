@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdPackageAddDlg;
 
-{ D6 Studio - Add of the package editor (Delphi 7's):
+{ D6 Studio - Add of the package editor (Delphi 6's):
   the pages Add Unit (a unit into the contains clause) and Requires (a
   package into the requires clause), each with the package's search path - Delphi's pages -,
   then New Component and Import ActiveX: the page of

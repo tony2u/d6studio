@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -131,7 +132,7 @@ type
     procedure EditorZoomed(Page: TEditorPage); virtual;
     { code insight of the Open Tools API (SdOtaCodeInsight): an expert's IOTACodeInsightManager
       for the page's file takes Key - #0 the list, #1 the parameters, #2 browse at Pos, #3 the
-      hint at Pos, '.' and '(' typed. True: taken (or no code insight for the file now), D7
+      hint at Pos, '.' and '(' typed. True: taken (or no code insight for the file now), D6
       Studio's own code insight does nothing. The defaults: nothing taken, all allowed. }
     function CIInvoke(Page: TEditorPage; Key: Char; Pos: Integer): Boolean; virtual;
     { D6 Studio's own code insight may run on the page: its built-in manager is the file's }
@@ -314,8 +315,8 @@ type
     FDfmBinary: Boolean;          // the form file is binary: it is saved binary again
     FFormClass: string;
     FFormModified: Boolean;
-    FFormNew: Boolean;               // a new page's form: written at the first save, not modified (Delphi 7's form editor)
-    { the units of the components placed on the form: Delphi 7's designer puts them into the uses clause
+    FFormNew: Boolean;               // a new page's form: written at the first save, not modified (Delphi 6's form editor)
+    { the units of the components placed on the form: Delphi 6's designer puts them into the uses clause
       when the module is saved or compiled (AddPlacedUnits), not as they are placed. Sorted by the
       component's name, each with its TPlacedUnit (the unit, the order it was placed in: FPlacedSeq) }
     FPlacedUnits: TStringList;
@@ -617,7 +618,7 @@ type
     procedure NewFile(const AFileName, Source, DfmText: string; Named: Boolean = False);
     function Save: Boolean;
     function SaveAs(const NewFileName: string): Boolean;
-    { under another name, nothing written - the page modified (Delphi 7's IOTAModule.FileName) }
+    { under another name, nothing written - the page modified (Delphi 6's IOTAModule.FileName) }
     procedure Rename(const NewFileName: string);
     { Delphi drops event handlers that were never filled in when a unit is saved or compiled }
     procedure RemoveEmptyHandlers;
@@ -923,7 +924,7 @@ uses
 const
   MaxIdentText = 1024 * 1024;      // a larger text: the word's places by text, not by code insight
   { a larger text: no names by kind. A pass after an edit costs the parse - measured 10 .. 17 ms a
-    MB on Delphi 7's largest units -, so up to ~150 ms here; the block structure's limit }
+    MB on Delphi 6's largest units -, so up to ~150 ms here; the block structure's limit }
   MaxNamesText = 8 * 1024 * 1024;
   NameViewMargin = 40;             // the lines above and below the view whose names are coloured first
   NamePause = 250;                 // the names by kind after a pause of the text and the scrolling (ms) ...
@@ -2264,7 +2265,7 @@ begin
       try
         FDfmText := ReadFileU(Dfm);
         FDfmBinary := DfmIsBinary(FDfmText);
-        { a text form of Delphi 7 holds the characters of the system code page as their bytes:
+        { a text form of Delphi 6 holds the characters of the system code page as their bytes:
           the form's text is D6 Studio's (UTF-8), as programs read such forms (DfmCodePage) }
         FDfmText := FormTextOfBytes(FDfmText);
         if DfmObjectHeader(FDfmText, N, C) then
@@ -2294,7 +2295,7 @@ begin
 end;
 
 { a form file is text in the editor: a file system of files gives it as it is on the disk,
-  binary perhaps (Delphi 7 converts only for such a file system) }
+  binary perhaps (Delphi 6 converts only for such a file system) }
 function IsFormFileName(const FileName: string): Boolean;
 var
   Ext: string;
@@ -2358,7 +2359,7 @@ begin
 end;
 
 { an existing file shown with a text that is not read from it - a creator's of an existing file
-  (Delphi 7's, measured: the creator's text, else an empty one), not modified. A disk file is
+  (Delphi 6's, measured: the creator's text, else an empty one), not modified. A disk file is
   opened as it is (its encoding, its form) and its text replaced; a file system's file is not
   read: its IsReadonly is asked }
 procedure TEditorPage.LoadWithText(const AFileName, AFileSystem, Text: string);
@@ -3103,7 +3104,7 @@ begin
   if Result and (IDE <> nil) then IDE.PageSaved(Self);
 end;
 
-{ The page under another name, nothing written (Delphi 7's IOTAModule.FileName): the unit's name in
+{ The page under another name, nothing written (Delphi 6's IOTAModule.FileName): the unit's name in
   its text follows - in the file's encoding -, the form shown as text names the new .dfm, the page is
   modified, Save writes it there. A file of an expert's file system goes to the disk (Delphi's: a
   renamed module leaves the file system). Not the form's text of a unit (it is saved with its unit) }
@@ -5540,7 +5541,7 @@ begin
     else
     begin
       ShowCompletion;
-      { as in Delphi 7: a single candidate is completed at once (D6 Studio's own list) }
+      { as in Delphi 6: a single candidate is completed at once (D6 Studio's own list) }
       if (CompletionPopup <> nil) and (CompletionPopup.FilteredCount = 1) and
         (AutoPrefixAtCaret(S) <> '') and not CompletionPopup.SelectionIsTyped then CompletionPopup.Accept;
     end;
@@ -5549,7 +5550,7 @@ begin
   end
   else if (ssCtrl in Shift) and not (ssAlt in Shift) then
   begin
-    { the Delphi 7 editor keys that Scintilla does not provide (the bookmarks are actions, Ctrl+Y
+    { the Delphi 6 editor keys that Scintilla does not provide (the bookmarks are actions, Ctrl+Y
       and the block chords the key mapping's) }
     if (Key in [VK_UP, VK_DOWN]) and (ssShift in Shift) and IsPascal then
     begin

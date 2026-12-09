@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 library OtaVcsDemo;
 
-{ D7 Studio's demo of Delphi 1-3's version control interface (VcsIntf): a VCS manager DLL. The IDE
-  loads the DLL named in its settings, [Version Control] VCSManager=<its path> - or as Delphi 7
+{ D6 Studio's demo of Delphi 1-3's version control interface (VcsIntf): a VCS manager DLL. The IDE
+  loads the DLL named in its settings, [Version Control] VCSManager=<its path> - or as Delphi 6
   reads it, the value VCSManager under HKEY_CURRENT_USER\Software\D6Studio\Version Control -, calls
   its entry point INITVCS0014 with a TIToolServices of its own, and makes the menu the client names
   (OTA VCS, before Tools) with one item per verb; an empty verb is a line.

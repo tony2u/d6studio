@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -52,7 +53,7 @@ type
     function WizardActions: TActionList; virtual; abstract;
     { a command of the main window by its action's name (FileSaveAllCommand ...); False: none, or disabled }
     function ExecuteAction(const Name: string): Boolean; virtual; abstract;
-    { View as Text / View as Form of Page, as Delphi 7's IOTAEditActions.SwapSourceFormView does it:
+    { View as Text / View as Form of Page, as Delphi 6's IOTAEditActions.SwapSourceFormView does it:
       posted, it runs when the IDE next reads its messages }
     procedure SwapSourceFormLater(Page: TEditorPage); virtual; abstract;
     { a shortcut an enabled command of the main window's menus or actions has: Delphi's menus take such
@@ -74,7 +75,7 @@ type
     function ClosePage(Page: TEditorPage; Prompt: Boolean): Boolean; virtual; abstract;
     { AskName: Save As (its dialog), else Save (an untitled page asks for its name anyway) }
     function SavePage(Page: TEditorPage; AskName: Boolean): Boolean; virtual; abstract;
-    { Page under another name, nothing written (Delphi 7's IOTAModule.FileName): the page modified,
+    { Page under another name, nothing written (Delphi 6's IOTAModule.FileName): the page modified,
       the uses clauses of its projects follow unsaved }
     function RenamePage(Page: TEditorPage; const FileName: string): Boolean; virtual; abstract;
     { ... a project of the group or beside it: its entry, its source's page and its module follow }
@@ -113,11 +114,11 @@ type
     procedure ActivateProject(const FileName: string); virtual; abstract;
     procedure AddNewProject; virtual; abstract;
     procedure AddExistingProject; virtual; abstract;
-    { IOTAProjectGroup.RemoveProject: no question; as Delphi 7's (measured) the project stays a
+    { IOTAProjectGroup.RemoveProject: no question; as Delphi 6's (measured) the project stays a
       module beside the group, owned by no module, its units closed }
     procedure RemoveGroupProject(const FileName: string); virtual; abstract;
     { a project closed (IOTAModule.CloseModule): its own files closed - Force: unsaved ones without
-      a question (Delphi 7's ForceClosed); one of the group stays in it, Activate loads it again; a
+      a question (Delphi 6's ForceClosed); one of the group stays in it, Activate loads it again; a
       package open beside the group goes }
     function CloseGroupProject(const FileName: string; Force: Boolean): Boolean; virtual; abstract;
     { the project group with every project and file }
@@ -187,7 +188,7 @@ type
       saved; nil when it cannot be read (logged) }
     function OpenVirtualFile(const FileName, FileSystem, Source: string; New, Activate: Boolean): TEditorPage; virtual; abstract;
     { an existing file - of the disk (FileSystem '') or of an expert's file system - shown with Text,
-      not read from it and not modified (a creator's text, Delphi 7's); an open page as it is }
+      not read from it and not modified (a creator's text, Delphi 6's); an open page as it is }
     function OpenWithText(const FileName, FileSystem, Text: string; Activate: Boolean): TEditorPage; virtual; abstract;
     { D6 Studio's services for its own experts (SdOtaStudio): the files a refactoring reaches; the name at Pos of
       FileName's Source (editor text) renamed to NewName, planned and shown in the Refactorings view (False with
@@ -285,9 +286,9 @@ procedure AddModuleOnce(List: TList; M: HMODULE);
 function CodeEntry(P: Pointer): Pointer;
 { A and B are references to one object (False when either is nil) }
 function SameInterface(const A, B: IInterface): Boolean;
-{ a question or a message as Delphi 7 shows it - its MessageDlg's box, Delphi's TMessageForm (the
+{ a question or a message as Delphi 6 shows it - its MessageDlg's box, Delphi's TMessageForm (the
   modernized MessageDlg is a task dialog): where D6 Studio answers an expert's call or opens a
-  project as Delphi 7 does }
+  project as Delphi 6 does }
 function DelphiMessageDlg(const Msg: string; DlgType: TMsgDlgType; Buttons: TMsgDlgButtons): Integer;
 
 { positions on an editor (see the unit's head) }

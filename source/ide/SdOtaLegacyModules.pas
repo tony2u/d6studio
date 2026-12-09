@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaLegacyModules;
 
 { D6 Studio - the module interfaces of Delphi 1-3's expert API (EditIntf, FileIntf) on the Open Tools
-API's modules (SdOtaModules), as Delphi 7's IDE gives them.
+API's modules (SdOtaModules), as Delphi 6's IDE gives them.
 
   * TIModuleInterface: one object per module while the module is there. What
     ToolServices.GetModuleInterface gives is that object with one reference more (the expert frees
@@ -18,11 +19,11 @@ API's modules (SdOtaModules), as Delphi 7's IDE gives them.
     notifier lists: ncModuleDeleted when the module goes - from then on the object answers
     "nothing" -, ncModuleRenamed, ncEditorModified / ncFormModified, ncEditorSelected /
     ncFormSelected, ncBeforeSave / ncAfterSave and ncFormSaving; the newest notifier first.
-    ComponentRenamed is never called, and GetFormInterface is nil: Delphi 7 has neither.
+    ComponentRenamed is never called, and GetFormInterface is nil: Delphi 6 has neither.
   * TIEditorInterface, TIEditView, TIEditReader, TIEditWriter, TIResourceFile, TIResourceEntry: made
     at each call (the expert frees them) around the module's IOTASourceEditor, IOTAEditView, reader,
     writer and IOTAProjectResource.
-  * File systems both ways (Delphi 7's Filemain): an expert's TIVirtualFileSystem registered as an
+  * File systems both ways (Delphi 6's Filemain): an expert's TIVirtualFileSystem registered as an
     IOTAFileSystem, an IOTAFileSystem handed out as a TIVirtualFileSystem.
   * The old creators (TIModuleCreator, TIProjectCreator and their Ex) as IOTAModuleCreator /
     IOTAProjectCreator of IOTAModuleServices.CreateModule. A new module whose ancestor is a data
@@ -114,7 +115,7 @@ function LegacyFormModuleInterface(const FormName: string): TIModuleInterface;
 { the notifiers of all module interfaces (the state dump) }
 function LegacyModuleNotifierCount: Integer;
 
-{ ToolServices' file systems: an expert's registered (Delphi 7's adapter takes a reference to it
+{ ToolServices' file systems: an expert's registered (Delphi 6's adapter takes a reference to it
   and frees it when it goes), removed by its name, an IOTAFileSystem as an old one (the caller
   frees it) }
 function LegacyRegisterFileSystem(FS: TIVirtualFileSystem): Boolean;
@@ -316,7 +317,7 @@ type
   end;
 
   { an old module creator for IOTAModuleServices.CreateModule. FormCreated is never called, as in
-    Delphi 7 (its TIFormInterface does not exist). }
+    Delphi 6 (its TIFormInterface does not exist). }
   TSdLegacyModuleCreator = class(TInterfacedObject, IOTACreator, IOTAModuleCreator)
   private
     FCreator: TIModuleCreator;
@@ -698,7 +699,7 @@ begin
   end;
 end;
 
-{ Delphi 7 has no form interface: nil }
+{ Delphi 6 has no form interface: nil }
 function TSdModuleIntf.GetFormInterface: TIFormInterface;
 begin
   Result := nil;
@@ -855,7 +856,7 @@ begin
   end;
 end;
 
-{ appended as Delphi 7 does (no reference taken, added again when added twice); the module's
+{ appended as Delphi 6 does (no reference taken, added again when added twice); the module's
   editors' events reach the old notifiers from the first one on }
 function TSdModuleIntf.AddNotifier(AModuleNotifier: TIModuleNotifier): Boolean;
 begin
@@ -1767,7 +1768,7 @@ end;
 
 { An adapter taken out keeps no index (-1): it may live on while something still holds it (the
   TSdFileSystemIntf of GetFileSystem). Its place in the services' list is looked up, not taken from
-  AddFileSystem: the list moves the later file systems one index down when one goes, as Delphi 7's,
+  AddFileSystem: the list moves the later file systems one index down when one goes, as Delphi 6's,
   and a kept index may be another expert's file system's by now. }
 procedure RemoveOldFileSystem(A: TSdOldFileSystem; const MS: IOTAModuleServices);
 var
@@ -1939,7 +1940,7 @@ begin
   else
     raise LegacyOwnException;
   end;
-  { a module with an ancestor and no form name gets one after its ancestor: Service1 (Delphi 7's
+  { a module with an ancestor and no form name gets one after its ancestor: Service1 (Delphi 6's
     names of new modules) }
   if (FFormName = '') and (FAncestor <> '') and (OtaHost <> nil) then
     FFormName := OtaHost.UniqueRootName(AncestorBase(FAncestor));
@@ -2144,7 +2145,7 @@ begin
   Result := nil;
 end;
 
-{ the creator gets the new project's module interface with a reference of its own: Delphi 7's
+{ the creator gets the new project's module interface with a reference of its own: Delphi 6's
   creators may free it or not }
 procedure TSdLegacyProjectCreator.NewProjectResource(const Project: IOTAProject);
 var

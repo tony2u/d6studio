@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,7 +12,7 @@ unit SdFormatterFrame;
 
 { D6 Studio - Tools | Formatter Options: RAD Studio's Delphi formatter
   options on its pages - Indentation, Spaces, Line Breaks, Statements, Empty Lines,
-  Capitalization, Align, with its captions, in group boxes as Delphi's own option pages -, D7
+  Capitalization, Align, with its captions, in group boxes as Delphi's own option pages -, D6
   Studio's own (General); below them (Footer) the presets and Preview: a window with a sample
   formatted with the values shown, again at each change (SdFormatterPreview). The controls are
   named after the options (cb / cx / ed + RAD Studio's name: a check box, a list, a number with

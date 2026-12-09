@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -12,7 +13,7 @@ unit AiStudioTools;
 { The harness's tools that D6 Studio's own services make possible (IKitStudioServices of the kit's
   KitStudio.inc, which D6 Studio's BorlandIDEServices answers): find_declaration and find_references
   (code insight), get_diagnostics (Error Insight, without a compile), rename_symbol (D6 Studio's Rename,
-  shown in its Refactorings view for the user to apply) and run_tests (the Test Explorer). In Delphi 7's
+  shown in its Refactorings view for the user to apply) and run_tests (the Test Explorer). In Delphi 6's
   IDE there are no such services, and the tools are left out (AddStudioTools adds none). A place is a file,
   a line and the name on it. }
 

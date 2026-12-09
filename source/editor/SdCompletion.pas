@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -716,7 +717,7 @@ begin
   if not FActive or (FSource <> nil) then Exit;
   if Ch in ['.', '(', ';', ',', ')', '[', ']', ' ', ':', '=', '+', '-', '*', '/'] then
   begin
-    { a list the user asked for completes the word before the symbol (Delphi 7); a list that
+    { a list the user asked for completes the word before the symbol (Delphi 6); a list that
       opened by itself never changes what was typed - only Enter or Tab accept from it }
     if not FAuto and (CurrentPrefix <> '') and (ItemIndex >= 0) then
     begin

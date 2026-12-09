@@ -4,13 +4,14 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdEditorOptionsFrame;
 
-{ D6 Studio - Tools | Editor Options: Delphi 7's Editor Properties. The pages are Delphi's, laid out
-  for the UI font: General, Source Options (per source file type), Display (with D7
+{ D6 Studio - Tools | Editor Options: Delphi 6's Editor Properties. The pages are Delphi's, laid out
+  for the UI font: General, Source Options (per source file type), Display (with D6
   Studio's word wrap, line numbers, folding, change bars and the scroll bars' markers), Key
   Mappings, Code Insight; and D6 Studio's own pages Color (the editor's colour themes), Highlighting
   and Typing. The values are SdEditorOptions'; the section edits a copy and gives it back with OK.
@@ -352,7 +353,7 @@ const
   MinimapItems: array[0..2] of Integer = (MinimapOn, MinimapPreview, MinimapNone);
   { the Display page's Line numbers box: Every line, Every 5th line (SparseLineNumbers), Hidden }
   LineNumbersHidden = 2;
-  { The Color page's sample, after Delphi 7's: each element somewhere - the debugger's lines, a
+  { The Color page's sample, after Delphi 6's: each element somewhere - the debugger's lines, a
     line saved since it changed and one changed since, a word selected (the caret after it, its
     occurrences), the identifier I's places, the brackets of a call matched, a stray one, the
     words of a block, rainbow brackets, a search match, a hot link, a tab shown, a name of each
@@ -646,7 +647,7 @@ begin
     cbMinimapLayout.ItemIndex := Ord(FOpts.MinimapEntire);
     chkMinimapLarge.Checked := FOpts.MinimapLarge;
     cbMinimapChange(nil);
-    { the editor's font as "(Default)" while it is Delphi 7's (BoxFonts gives that back) }
+    { the editor's font as "(Default)" while it is Delphi 6's (BoxFonts gives that back) }
     if SameText(FOpts.FontName, EditorFontNameDefault) then S := '' else S := FOpts.FontName;
     if FOpts.FontSize = EditorFontSizeDefault then N := 0 else N := FOpts.FontSize;
     ShowFontChoice(FontName, FontSize, S, N);
@@ -821,7 +822,7 @@ begin
   end;
 end;
 
-{ the highlighter box: D6 Studio's own highlighters. (Delphi 7 also listed the ones experts
+{ the highlighter box: D6 Studio's own highlighters. (Delphi 6 also listed the ones experts
   registered, through IOTAHighlightServices; Delphi 6's Open Tools API has no highlighter
   service, so there are none to list.) }
 procedure TEditorOptionsFrame.FillHighlighters;
@@ -944,7 +945,7 @@ end;
 
 { --- Display: the font sample --- }
 
-{ the fonts of the boxes into O: the editor's ("(Default)": Delphi 7's), the Markdown preview's
+{ the fonts of the boxes into O: the editor's ("(Default)": Delphi 6's), the Markdown preview's
   ("(Default)": '' and 0, PreviewFace / PreviewPoints) }
 procedure TEditorOptionsFrame.BoxFonts(var O: TEditorOptions);
 begin

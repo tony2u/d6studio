@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -21,6 +22,8 @@ unit AiCommands;
   sends the built-in ones. }
 
 interface
+
+{$I ..\kit\KitCompiler.inc}
 
 uses
   Classes, Contnrs;
@@ -44,6 +47,7 @@ const
   CmdDocument = 'document';
   CmdTests = 'tests';
   CmdFixErrors = 'fix-errors';
+  CmdAgents = 'agents';
 
 { the user's folder of command files: %LOCALAPPDATA%\D7AiHarness\Commands\ }
 function UserCommandFolder: string;
@@ -78,7 +82,7 @@ type
   end;
 
 const
-  BuiltIns: array[0..5] of TBuiltIn = (
+  BuiltIns: array[0..6] of TBuiltIn = (
     (Name: CmdExplain; Description: 'Explain the selected code or the routine at the cursor';
      Prompt: 'Explain the code of the selection in the code editor - without a selection, the routine at the cursor: ' +
        'what it does, how it does it, and anything in it that may surprise a reader. Read what you need around it. ' +
@@ -101,7 +105,13 @@ const
        'ask before you make a test project.'),
     (Name: CmdFixErrors; Description: 'Compile the active project and fix its errors';
      Prompt: 'The active project does not compile. Compile it with compile_project, fix the errors it reports, and ' +
-       'compile again until it compiles. Change only what the errors need.'));
+       'compile again until it compiles. Change only what the errors need.'),
+    (Name: CmdAgents; Description: 'Split a piece of work among sub-agents that work at the same time';
+     Prompt: 'Do the work below with sub-agents: split it into one to four independent tasks - separate parts of the ' +
+       'project to read, separate files to change -, write each so that it stands alone, and hand them to sub-agents ' +
+       'with run_agents in one call. Then check what they report and sum it up. Without work given below, review the ' +
+       'active project''s units for bugs, resource leaks and risky code, the units shared out among the agents, and ' +
+       'change nothing.'));
 
 function UserCommandFolder: string;
 begin

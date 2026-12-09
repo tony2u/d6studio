@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -186,7 +186,7 @@ end;
   hold; False when the code page has no character there alone (a double-byte one) }
 function SystemCharE9(out Utf8: string): Boolean;
 const
-  MB_ERR_INVALID_CHARS = 8;      // not in Delphi 7's Windows unit
+  MB_ERR_INVALID_CHARS = 8;      // not in Delphi 6's Windows unit
 var
   Buf: array[0..7] of Char;
   CodePage: Integer;
@@ -452,7 +452,7 @@ begin
 end;
 
 { SetActiveProject: a pointer switch - the same objects, one notification, no file closed; of the
-  active project again, one more notification (Delphi 7) }
+  active project again, one more notification (Delphi 6) }
 procedure TGroupTests.Activate;
 var
   G: IOTAProjectGroup;
@@ -491,7 +491,7 @@ begin
     Check(SameModule(FUnitMod.Owners[0], FFirst), 'Owners[0]: the test project (the group''s order)');
     Check(SameModule(FUnitMod.Owners[1], FOther), 'Owners[1]: the second project');
   end;
-  { Delphi 7 asks first, then closes the unit's module, though the test project still has the unit:
+  { Delphi 6 asks first, then closes the unit's module, though the test project still has the unit:
     a reference to the module held then goes bad - it is let go first, and the unit is opened again
     for the steps after }
   FUnitMod := nil;
@@ -543,7 +543,7 @@ begin
   Check(Pos('OtaGroupShared in', EditorText(SourceEditorOf(FFirst))) > 0, 'the test project''s uses clause follows');
   Check(Pos('OtaGroupShared in', EditorText(SourceEditorOf(FOther))) > 0, 'the second project''s uses clause follows');
   Check(Pos('OtaGroupUnit', EditorText(SourceEditorOf(FOther))) = 0, '... the old name is gone there');
-  { RemoveFile closes the unit's module (Delphi 7): it asks first, and - the unit renamed, not
+  { RemoveFile closes the unit's module (Delphi 6): it asks first, and - the unit renamed, not
     saved - whether to save it }
   M := nil;
   ExpectBox('Remove ' + NewFile + '?', mrYes);
@@ -557,7 +557,7 @@ begin
   FOtherUnit := NewFile;
 end;
 
-{ the IDE's Project Options dialog - Delphi 7's or D7 Studio's, by no class name: the modal form
+{ the IDE's Project Options dialog - Delphi 6's or D6 Studio's, by no class name: the modal form
   shown }
 procedure TGroupTests.OptTick(Sender: TObject);
 var
@@ -639,7 +639,7 @@ begin
   FOther.FileName := FRenamed;
   G := Group;
   Check(SameText(FOther.FileName, FRenamed), 'the project''s module has the new name', FOther.FileName);
-  { a new name alone writes nothing (Delphi 7); Save writes the source and its options there }
+  { a new name alone writes nothing (Delphi 6); Save writes the source and its options there }
   Check(not FileExists(FRenamed), 'the new name alone writes nothing');
   Check(FOther.Save(False, True), 'the renamed project saved');
   Check(FileExists(FRenamed), '... its source written under the new name');
@@ -677,7 +677,7 @@ begin
   Check(SameModule(Modules.FindModule(Test.Values['Unit']), FUnitMod), 'TestUnit is open still');
   G := Group;
   ExpectInt('it stays in the group (closed): ProjectCount', G.ProjectCount, 2);
-  { Delphi 7's Projects[] in its place gave a project without a file name at once and the group's
+  { Delphi 6's Projects[] in its place gave a project without a file name at once and the group's
     first a step later (measured): no project of its own is what holds }
   Check(GroupProjectOf(FRenamed) = nil, 'Projects gives no project for it while it is closed');
   Check(SameModule(GetActiveProject, FFirst), 'the test project is still the active one');
@@ -688,7 +688,7 @@ begin
 end;
 
 { SetActiveProject of the closed project: it is loaded again }
-{ The closed project opened again into the group (Delphi 7's Projects gives none of its own to
+{ The closed project opened again into the group (Delphi 6's Projects gives none of its own to
   activate - for it Projects[1] gave the first project): loaded and the active project }
 procedure TGroupTests.Reactivate;
 var
@@ -709,7 +709,7 @@ begin
 end;
 
 { IOTAProjectGroup.RemoveProject: out of the group; its module stays, a project owned by no module,
-  its units closed (Delphi 7) - CloseModule closes it }
+  its units closed (Delphi 6) - CloseModule closes it }
 procedure TGroupTests.Remove;
 var
   G: IOTAProjectGroup;
@@ -800,7 +800,7 @@ end;
 
 { File | Open of a file as the user does it - the main window's command, its dialog given the
   file (OpenTick): a package opens beside the group so (IOTAActionServices.OpenFile opens one in a
-  group of its own, as Delphi 7's does) }
+  group of its own, as Delphi 6's does) }
 function TGroupTests.OpenByFileOpen(const FileName: string): Boolean;
 var
   A: TContainedAction;
@@ -868,7 +868,7 @@ begin
   ExpectInt('owned by no module (a package outside the open group)', M.OwnerModuleCount, 0);
   if Check(FFirst.OwnerModuleCount = 1, 'the test project''s owner module: one', IntToStr(FFirst.OwnerModuleCount)) then
   begin
-    { with a package beside the group Delphi 7 raises EIntfCastError here - its bug; D7 Studio
+    { with a package beside the group Delphi 6 raises EIntfCastError here - its bug; D6 Studio
       answers the group }
     try
       Owned := SameModule(FFirst.OwnerModules[0], G) and not IdeIsDelphi7;

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdNavHistory;
 
-{ D6 Studio - the browse history behind Back and Forward before the file tabs: Delphi 7's hotlinks as
+{ D6 Studio - the browse history behind Back and Forward before the file tabs: Delphi 6's hotlinks as
   its editor window keeps them. A list of
   places and the one shown (Index). A jump drops the places after the one shown and that one too,
   adds where it came from - unless the list ends with that place - and where it went, which is

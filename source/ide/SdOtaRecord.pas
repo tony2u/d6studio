@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaRecord;
 
-{ D6 Studio - keystroke macros of the Open Tools API: IOTARecord, as Delphi 7
+{ D6 Studio - keystroke macros of the Open Tools API: IOTARecord, as Delphi 6
   has it. The IDE's own macro - Edit | Record Macro and Play Macro,
   Shift+Ctrl+R and Shift+Ctrl+P - is one of them (SdOtaServices: the keyboard services record into
   them and play them).
@@ -18,11 +19,11 @@ unit SdOtaRecord;
     word, in the high word $80 a virtual key, $40 Shift, $20 Alt, $10 Ctrl, $08 an extended key; a
     code without $80 is a typed character - or a command by its name. Append of TShortCuts adds
     keys (ShortCutToKeyCode), of a string its characters (IsKeys) or one command, of a record its
-    items - commands as commands (Delphi 7 appends them as characters).
+    items - commands as commands (Delphi 6 appends them as characters).
   * WriteToStream / ReadFromStream: Delphi's format - 'TPOR', the items (1 and the key code as a
     32-bit number, 2, the name's length and the name), 0 at the end; ReadFromStream appends. A
     stream that ends early or is of another format raises "Invalid Key macro format"; a write that
-    fails "Error writing key macro". Macros Delphi 7 saved load here, and Delphi loads these.
+    fails "Error writing key macro". Macros Delphi 6 saved load here, and Delphi loads these.
   * The keyboard services recognise their own records (ISdOtaRecord): an expert's own IOTARecord
     is ignored, as Delphi ignores one. }
 

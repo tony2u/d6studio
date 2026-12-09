@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -171,7 +172,7 @@ type
     procedure CodeAsBuilt(Addr: Cardinal; var Code: array of Byte);
     function NewestEntry(Entry: Cardinal): Cardinal;
   end;
-  { the beginning of a routine with a stack frame (push ebp; mov ebp, esp), as Delphi 7 writes it: where the registers
+  { the beginning of a routine with a stack frame (push ebp; mov ebp, esp), as Delphi 6 writes it: where the registers
     it keeps and its register parameters lie, relative to EBP }
   TPatchPrologue = record
     Size: Integer;                // its bytes from the entry; 0: no stack frame
@@ -237,7 +238,7 @@ function ApplyPatch(Table: TPatchTable; Process: TPatchProcess; const OldExe, Ne
 implementation
 
 const
-  VmtSelfPtr = -76;           // Delphi 7's VMT: the offset of its pointer to itself ...
+  VmtSelfPtr = -76;           // Delphi 6's VMT: the offset of its pointer to itself ...
   VmtInstanceSize = -40;      // ... and of the instance size
 
 function U32(const S: string; Ofs: Integer): Cardinal;

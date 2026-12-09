@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,20 +12,23 @@ unit AiChatWin;
 
 { The harness's window: a dockable tool window of the IDE (DockForm.TDockableForm, registered
   with designide's desktop as the OTA demo's window is), laid out as a view of D6 Studio (AiUI):
-  on the view's ground a tool bar - New Chat, Stop, Continue (after an error, a stop or the
-  tool-round limit), Copy, Settings - in its own images (AiIcons.bmp:
-  IntelliJ's), and at the row's right end the provider
-  box (a drop-down list of the registered backends, each with its model: the next turn goes to the
-  one chosen, with the whole conversation, and the transcript says so; not while the assistant
-  works); the conversation and the input box - both in the code editor's font and size; Enter sends
-  (aSend), Ctrl+Enter or Shift+Enter starts a new line -, each in a flat frame; the rest in the UI font.
-  Esc in the window stops the assistant while it works, as Stop. The effort of the next turn (the
-  provider's setting), the chat's tokens, its estimated cost and how full the model's context window is
-  go into the status line of D6 Studio's view (SdOtaViews' ExpertStatusMessage), or, in an IDE
-  without one, into the window's own status line with a meter; at 80% the transcript says so once
-  (until it is less full again). The conversation's events are written into the transcript as
-  they stream in, in formats: the turns' headings, the answer's Markdown (AiMarkdown), the
-  reasoning, the tool calls and their outcome, notes and errors. The files they name are links that open the file
+  on the view's ground a tool bar - New Chat, Chats, Changes, Settings - in its own images (AiIcons.bmp:
+  IntelliJ's), their captions beside them; the transcript and the input box, both in the code editor's font (Enter
+  sends, Ctrl+Enter or Shift+Enter starts a new line), with the composer's row under the input box after a line, in
+  the UI font: the mode (Agent / Ask),
+  the model (the providers: the next turn goes to the one chosen, with the whole conversation, and the transcript says
+  so; not while the assistant works) and the effort, each a button that drops its menu, then Attach and Send - Stop
+  while the assistant works. Continue, Go Ahead, Copy and the modes are on the transcript's menu too.
+  Esc in the window stops the assistant while it works, as Stop. The chat's tokens, how full the model's context
+  window is and its estimated cost go into the status line of D6 Studio's view (SdOtaViews' ExpertStatusMessage), or,
+  in an IDE without one, into the window's own status line; the effort of the next turn is the composer's; at 80% the
+  transcript says so once (again only after it was below 70%). The conversation's events go into the transcript, a view of blocks (the kit's
+  TKitBlockView, AiBlocks) in the code editor's font, as they stream in: the user's messages in cards with their
+  actions (Copy, Edit, Retry), the answer's Markdown (AiMarkdown) - its code blocks in boxes with Copy and Insert at
+  Cursor -, the reasoning folded into a line, the calls that read folded into one row that opens on them, each change
+  in a row of its own opened on its lines (the result's Diff), notes and errors; while the assistant works a strip at
+  its foot says what it does; after a turn that stopped short Continue, after an answer in Ask mode Go Ahead; an empty
+  chat shows commands to begin with. The files they name are links that open the file
   in the IDE, at the line they give: the file a tool call works on, the places a tool's result lists (a line of them
   under its outcome) and the files the answer names that are there (AiMarkdown's NextTextPlace). Changes the assistant asks for
   are approved in TAiApproveDialog. Every chat is saved after each turn (AiChats); Chats lists the
@@ -35,9 +39,10 @@ unit AiChatWin;
   message.
   The input box completes slash commands (AiCommands) and files named with @ (AiCompletion); a message
   that begins with a command sends its prompt, and every file it names with @ goes with it, read as
-  read_file reads it. Ask mode (the tool bar's eye) lets the assistant only read and plan - its other
+  read_file reads it. Ask mode (the composer's mode button, the transcript's menu) lets the assistant only read and plan - its other
   calls are not run (TAiSession.ReadOnly) - and Go Ahead leaves it with a message to carry the plan out.
-  Fix Compile Errors sends the command fix-errors, as the Messages view's menu does (AiWizard).
+  An empty chat's suggestion "Fix the project's compile errors" sends the command fix-errors, as the Messages view's menu does
+  (AiWizard).
   A picture pasted into the input box (Ctrl+V, Shift+Insert) or a picture file dropped on it goes with the
   next message (AiImages); another file dropped on it is named with @. Edit and Resend (the transcript's
   menu) goes on from before one of your messages in a new chat, the message in the input box to change,
@@ -47,41 +52,42 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
-  ToolWin, ImgList, Menus, ActnList, Contnrs, DockForm, AiCore, AiAgent, AiUI, AiMarkdown, AiChats, AiCompletion,
-  AiImages;
+  ToolWin, ImgList, Menus, ActnList, Contnrs, DockForm, AiJson, AiCore, AiAgent, AiUI, AiBlocks, AiMarkdown, AiChats,
+  AiCompletion, AiImages;
 
 const
   ChatWindowSection = 'AiHarnessChat';
 
 type
-  { the formats of the transcript }
-  TChatKind = (ckYou, ckAssistant, ckBody, ckBold, ckInline, ckBlock, ckHeading, ckReasoning,
-    ckTool, ckToolName, ckResult, ckOkMark, ckFailMark, ckFailed, ckNote, ckError, ckPlaces);
-
   TAiChatWindow = class(TDockableForm)
     TopBar: TPanel;
     Body: TPanel;
     MainBar: TToolBar;
+    Sep0: TToolButton;
     NewChatButton: TToolButton;
     ChatsButton: TToolButton;
     Sep1: TToolButton;
-    StopButton: TToolButton;
-    ContinueButton: TToolButton;
     Sep2: TToolButton;
-    AskModeButton: TToolButton;
-    GoAheadButton: TToolButton;
-    FixErrorsButton: TToolButton;
-    Sep3: TToolButton;
     ChangesButton: TToolButton;
-    CopyButton: TToolButton;
     SettingsButton: TToolButton;
-    ProviderLabel: TLabel;
     Splitter: TSplitter;
     InputPanel: TPanel;
+    ComposerBar: TPanel;
+    ComposerLine: TShape;
+    ComposerRow: TPanel;
+    ModeBar: TToolBar;
+    ModeButton: TToolButton;
+    ModeSep: TToolButton;
+    ModelButton: TToolButton;
+    EffortSep: TToolButton;
+    EffortButton: TToolButton;
+    ActionBar: TToolBar;
+    AttachButton: TToolButton;
+    StopButton: TToolButton;
+    SendButton: TToolButton;
     Input: TMemo;
     StatusPanel: TPanel;
     StatusLabel: TLabel;
-    ContextMeter: TPaintBox;
     Actions: TActionList;
     aSend: TAction;
     aStop: TAction;
@@ -94,8 +100,12 @@ type
     aChanges: TAction;
     aDeleteChat: TAction;
     aChatsFolder: TAction;
-    aFixErrors: TAction;
     aAskMode: TAction;
+    aMode: TAction;
+    aModel: TAction;
+    aEffort: TAction;
+    aAgentMode: TAction;
+    aAttach: TAction;
     aGoAhead: TAction;
     aForkChat: TAction;
     Icons: TImageList;
@@ -107,13 +117,18 @@ type
     miSep1: TMenuItem;
     miNewChat: TMenuItem;
     miChanges: TMenuItem;
+    miContinue: TMenuItem;
     miSep2: TMenuItem;
+    miAgentMode: TMenuItem;
     miAskMode: TMenuItem;
     miGoAhead: TMenuItem;
-    miFixErrors: TMenuItem;
     miSep3: TMenuItem;
     miEditResend: TMenuItem;
     miForkChat: TMenuItem;
+    EffortMenu: TPopupMenu;
+    ModeMenu: TPopupMenu;
+    miModeAgent: TMenuItem;
+    miModeAsk: TMenuItem;
     ChatsMenu: TPopupMenu;
     procedure aSendExecute(Sender: TObject);
     procedure aSendUpdate(Sender: TObject);
@@ -134,10 +149,18 @@ type
     procedure aDeleteChatExecute(Sender: TObject);
     procedure aDeleteChatUpdate(Sender: TObject);
     procedure aChatsFolderExecute(Sender: TObject);
-    procedure aFixErrorsExecute(Sender: TObject);
-    procedure aFixErrorsUpdate(Sender: TObject);
     procedure aAskModeExecute(Sender: TObject);
     procedure aAskModeUpdate(Sender: TObject);
+    procedure aAgentModeExecute(Sender: TObject);
+    procedure aAgentModeUpdate(Sender: TObject);
+    procedure aModeExecute(Sender: TObject);
+    procedure aModeUpdate(Sender: TObject);
+    procedure aModelExecute(Sender: TObject);
+    procedure aModelUpdate(Sender: TObject);
+    procedure aEffortExecute(Sender: TObject);
+    procedure aEffortUpdate(Sender: TObject);
+    procedure aAttachExecute(Sender: TObject);
+    procedure aAttachUpdate(Sender: TObject);
     procedure aGoAheadExecute(Sender: TObject);
     procedure aGoAheadUpdate(Sender: TObject);
     procedure aForkChatExecute(Sender: TObject);
@@ -147,24 +170,14 @@ type
     procedure InputClick(Sender: TObject);
     procedure InputKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure InputKeyPress(Sender: TObject; var Key: Char);
-    procedure ContextMeterPaint(Sender: TObject);
-    procedure TopBarResize(Sender: TObject);
-    procedure ProviderLabelClick(Sender: TObject);
-    procedure ProviderLabelMouseEnter(Sender: TObject);
-    procedure ProviderLabelMouseLeave(Sender: TObject);
-    procedure ChatKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
-    FProviderText: string;        // the provider label's whole text and its hint
-    FProviderHint: string;
-    FTranscript: TKitRichView;
+    FView: TKitBlockView;         // the transcript
     FMarkdown: TAiMarkdown;
     FSession: TAiSession;
     FApprover: TAiApprover;
-    FAtLineStart: Boolean;
     FEatReturn: Boolean;
     FWorking: Boolean;
     FContextWarned: Boolean;
-    FContextPercent: Integer;     // -1: not known
     FInstructionFiles: string;    // the project's instruction files the chat was last told of, a line each
     FChatFile: string;            // where the chat is saved ('' until its first turn ends)
     FChatHeader: TAiChatHeader;   // its title, project and start
@@ -175,14 +188,35 @@ type
     FAskMode: Boolean;            // the next messages in Ask mode
     FCostRaises: Integer;         // how often Continue let the chat go past its cost limit
     FPictures: TAiMessage;        // the pictures that go with the next message (its abImage blocks)
-    FAnswerLine: WideString;      // the answer's line the Markdown has put so far, whose files are not linked yet
-    FAnswerStart: Integer;        // ... where it begins in the transcript
+    FAnswer: TKitBlock;           // the answer's text the Markdown goes into (nil: its next text begins one)
+    FAnswerBreak: Boolean;        // ... a line break held back: it goes in before more text comes
+    FLinked: Integer;             // ... its paragraphs whose files are links already
+    FCode: TKitBlock;             // the code block the Markdown is in (nil: none)
+    FCodeBreak: Boolean;
+    FThinking: TKitBlock;         // the reasoning shown as it comes
+    FTools: TKitBlock;            // the row of the tool calls that follow one another (nil: the next call begins one)
+    FTool: TKitBlock;             // the running call's row
+    FTurnEnd: TKitBlock;          // the buttons after a turn: Continue, Go Ahead
+    FWelcome: TKitBlock;          // what an empty chat shows
+    FTodos: TKitBlockView;        // the assistant's task list (update_todos), above the input box while it has one
+    FAsking: TKitBlock;           // the row whose change waits for the user's answer (ApproveInline)
+    FAnswerId: Integer;           // ... the button chosen, 0 while none is
+    FAgentRows: array of TKitBlock;   // the running run_agents call's agents' rows, by number (0 unused)
+    FAgentTools: array of TKitBlock;  // ... each one's running call's row (nil: none)
+    procedure ChatKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure AgentEvent(Event: TAiEvent);
+    procedure EndAgents;
     procedure AddPicture(const Image: TAiImage);
     procedure FreePictures;
     function PastePicture: Boolean;
     procedure DropFiles(Drop: THandle);
     procedure EditItemClick(Sender: TObject);
-    procedure GoOnFrom(Index: Integer);
+    function GoOnFrom(Index: Integer): Boolean;
+    function SessionBusy: Boolean;
+    function CanContinue: Boolean;
+    function CanGoAhead: Boolean;
+    procedure BeginWork;
+    function NewBlock(Style: TKitBlockStyle; const Data: string; EndText: Boolean = True): TKitBlock;
     procedure FillCompletion(Trigger: Char; const Word: string; Values, Shown: TStrings);
     procedure ReadCommands;
     function CommandContext(const Utf8: string): string;
@@ -190,12 +224,12 @@ type
     procedure SetAskMode(Value: Boolean);
     procedure InitLook;
     procedure UpdateInstructions;
-    procedure LayoutProviderLabel;
     procedure InitIcons;
     procedure FillProviders;
     function CurrentProvider: TAiProvider;
     function ProviderItem(P: TAiProvider): TMenuItem;
     procedure ProviderItemClick(Sender: TObject);
+    procedure EffortItemClick(Sender: TObject);
     procedure ProviderChanged;
     procedure TakeSelectedProvider;
     function ReadyToSend: Boolean;
@@ -206,18 +240,35 @@ type
     procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
     procedure CheckContext;
     procedure NeedSession;
-    procedure SessionEvent(Sender: TObject; Event: TAiEvent);
     procedure MarkdownRun(const Text: WideString; Style: TAiMdStyle);
-    procedure Put(const Text: WideString; Kind: TChatKind);
-    procedure PutLine(const Text: WideString; Kind: TChatKind);
-    procedure PutUtf8Line(const Utf8: string; Kind: TChatKind);
-    procedure PutToolCall(const Name, Detail: string; const FileName: WideString; const Target: string);
-    procedure PutToolResult(const Text: string; IsError: Boolean; const Output: string);
-    procedure PutResultPlaces(const Output: string);
-    procedure LinkPlaces(Start: Integer; const S: WideString);
-    procedure LinkAnswerLine;
+    procedure MarkdownFence(Open: Boolean; const Info: WideString);
+    procedure PutText(Layout: TKitLayout; const Text: WideString; Font: TKitFont; Tone: TKitTone; Ground: TKitGround;
+      var Pending: Boolean);
+    procedure LinkAnswer(Final: Boolean);
+    procedure EndAnswer;
+    procedure PutNote(const Text: WideString);
+    procedure PutNoteUtf8(const Utf8: string);
+    procedure PutErrorUtf8(const Utf8: string);
+    function PutUser(const Utf8: string; Index: Integer): TKitBlock;
+    procedure BeginReasoning;
+    procedure EndReasoning(Timed: Boolean);
+    procedure BeginTool(Tools: TAiToolList; const Name, Detail: string; Input: TJson);
+    procedure EndTool(const Summary: string; IsError: Boolean; const Output, Diff: string);
+    procedure PutTurnEnd;
+    procedure ShowWelcome;
+    procedure HideWelcome;
+    procedure InsertCode(const Code: WideString);
+    procedure ShowTodos(Input: TJson);
+    procedure FitComposerRow;
+    procedure TodosResized(Sender: TObject);
+    function CanAskIn(Row: TKitBlock): Boolean;
+    function WaitForAnswer(Row: TKitBlock; const Work: string): Integer;
+    function ApproveInline(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
+      out Reason: string): TAiApproval;
+    function AskInline(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean;
+    procedure ViewButton(Sender: TObject; Block: TKitBlock; Id: Integer);
+    procedure ViewAction(Sender: TObject; Block: TKitBlock; Id: Integer);
     procedure TranscriptLinkClick(Sender: TObject; const Target: string);
-    procedure EnsureLineStart;
     procedure UpdateInfo;
     procedure ClearChat;
     procedure SaveCurrentChat;
@@ -237,8 +288,19 @@ type
     function RunCommand(const Name: string): Boolean;
     { the saved chat FileName in place of the one shown, as Chats opens it; not while the assistant works }
     procedure OpenChat(const FileName: string);
+    { a session's event in the transcript (the window's session's OnEvent; the self-test's session's too) }
+    procedure SessionEvent(Sender: TObject; Event: TAiEvent);
+    { Files (IDE strings) with the next message, as Attach and a drop give them: pictures attached, any other file
+      named with @ at the caret }
+    procedure AttachFiles(Files: TStrings);
     property Session: TAiSession read FSession;
-    property Transcript: TKitRichView read FTranscript;
+    { the window's approver: it asks in the transcript (ApproveInline) }
+    property Approver: TAiApprover read FApprover;
+    { the assistant's task list above the input box }
+    { the task list's row (Tasks, how many are done), whose children are the tasks; nil: no list }
+    function FindTodosRow: TKitBlock;
+    property Todos: TKitBlockView read FTodos;
+    property Transcript: TKitBlockView read FView;
   end;
 
 var
@@ -265,8 +327,8 @@ implementation
 {$R *.dfm}
 
 uses
-  ShellAPI, ToolsAPI, DeskUtil, AiText, AiHost, AiCatalog, AiIde, AiPrompt, AiApproveDlg, AiSettingsDlg,
-  AiChangesDlg, AiProjectTools, AiCommands, AiJson, Clipbrd;
+  ShellAPI, Dialogs, ToolsAPI, DeskUtil, AiCodeTools, AiText, AiHost, AiCatalog, AiIde, AiPrompt, AiApproveDlg, AiSettingsDlg,
+  AiChangesDlg, AiProjectTools, AiCommands, AiAgents, Clipbrd;
 
 const
   { the window's images: IntelliJ's, the cells of the resource AiIconsResource (AiIcons.bmp,
@@ -282,13 +344,14 @@ const
   aiChatList = 7;                 // aiChats: Delphi 6 refuses a name a used unit has (AiChats)
   aiChanges = 8;
   aiAssistant = 9;                // View | AI Assistant, in the IDE's image list (ChatWindowImage)
-  aiFixErrors = 10;
+  aiFixErrors = 10;               // no command shows it now (the cell stays in the bitmap)
   aiAskMode = 11;
   aiGoAhead = 12;
+  aiAttach = 13;
 
   { the commands' images (AiIcons.bmp's cells), in the order of the actions' ImageIndex in the .dfm }
   IconCells: array[0..11] of Integer = (aiNewChat, aiStop, aiContinue, aiSettings, aiSend, aiCopy,
-    aiSelectAll, aiChatList, aiChanges, aiFixErrors, aiAskMode, aiGoAhead);
+    aiSelectAll, aiChatList, aiChanges, aiAskMode, aiGoAhead, aiAttach);
 
   { the files the @ list offers at most }
   MaxMentionChoices = 40;
@@ -308,9 +371,40 @@ const
   MaxPlacesTried = 50;
   MaxPlaceLines = 5000;
 
-  MarkOk = WideChar($2713);       // check mark
-  MarkFail = WideChar($2715);     // multiplication x
-  MarkTool = WideChar($203A);     // single right-pointing angle quotation mark
+  { the project's repository, linked after an empty chat's title }
+  RepositoryUrl = 'https://github.com/tony2u/d6studio';
+
+  { the lines of a tool's result its row shows opened, at most, and their characters at most }
+  MaxResultLines = 30;
+  MaxResultLineChars = 300;
+
+  { the transcript's buttons (TKitBlockView.OnButton): a code block's, the turn's end, a change's question (Allow ...
+    Edit Text; btnStopped: Stop's answer), the assistant's question (btnAnswer + an answer's index, Other), the
+    suggestions of an empty chat (btnCommand + their index); its blocks' actions (OnAction) }
+  btnCopyCode = 1;
+  btnInsertCode = 2;
+  btnContinue = 3;
+  btnGoAhead = 4;
+  btnAllow = 10;
+  btnAllowAll = 11;
+  btnDeny = 12;
+  btnEditText = 13;
+  btnStopped = 14;
+  btnOther = 19;
+  btnAnswer = 20;
+  btnCommand = 100;
+  actCopy = 1;
+  actEdit = 2;
+  actRetry = 3;
+
+  { the window's name: its message boxes' title, a new chat's heading }
+  AssistantTitle = 'AI Assistant';
+
+  { what an empty chat suggests: the built-in commands (AiCommands) and their captions }
+  SuggestedCommands: array[0..6] of string = ('explain', 'fix', 'review', 'document', 'tests', 'fix-errors', 'agents');
+  SuggestedCaptions: array[0..6] of string = ('Explain the selected code', 'Find and fix bugs in it',
+    'Review it', 'Document it', 'Write unit tests for it', 'Fix the project''s compile errors',
+    'Review the project with sub-agents');
 
 type
   TChatApprover = class(TAiApprover)
@@ -319,10 +413,8 @@ type
   public
     function Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
       out Reason: string): TAiApproval; override;
+    function Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean; override;
   end;
-
-  { OnKeyDown of the transcript, which TKitRichView does not publish }
-  TWinControlAccess = class(TWinControl);
 
   { files dropped on the input box: the window takes them (a window made again takes drops again) }
   TInputDropHook = class(TKitWindowHook)
@@ -351,14 +443,21 @@ begin
   CallOld(Message);
   if Message.Msg = WM_CREATE then DragAcceptFiles(Control.Handle, True);
 end;
+
 { the answer, and in the transcript what Allow all allows from now on }
 function TChatApprover.Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
   out Reason: string): TAiApproval;
 begin
-  Result := TAiApproveDialog.Execute(Tool, Change, Kind, Reason);
+  if FWindow <> nil then Result := FWindow.ApproveInline(Tool, Change, Kind, Reason)
+  else Result := TAiApproveDialog.Execute(Tool, Change, Kind, Reason);
   if (Result = aaAllowAll) and (FWindow <> nil) then
-    FWindow.PutLine('All ' + ApprovalKindText(Kind) + ' are allowed without asking for the rest of this chat.',
-      ckNote);
+    FWindow.PutNote('All ' + ApprovalKindText(Kind) + ' are allowed without asking for the rest of this chat.');
+end;
+
+function TChatApprover.Ask(const Question: string; Answers: TStrings; out Answer: string; out Own: Boolean): Boolean;
+begin
+  if FWindow <> nil then Result := FWindow.AskInline(Question, Answers, Answer, Own)
+  else Result := inherited Ask(Question, Answers, Answer, Own);
 end;
 
 procedure RegisterChatWindow;
@@ -390,13 +489,19 @@ end;
 
 function ChatWindowImage: Integer;
 begin
-  Result := KitIdeImage(AiIconsResource, aiAssistant, 'D7Studio.AiHarness.Assistant');
+  Result := KitIdeImage(AiIconsResource, aiAssistant, 'D6Studio.AiHarness.Assistant');
 end;
 
-{ UTF-8 as the transcript's text: UTF-16 with #13 line ends (Rich Edit's paragraphs) }
+{ UTF-8 as the transcript's text: UTF-16 with #13 line ends (its paragraphs) }
 function Wide(const Utf8: string): WideString;
 begin
   Result := Utf8ToWide(NormalizeNewLines(Utf8, #13));
+end;
+
+{ an IDE string as the transcript's text (Wide) }
+function WideIde(const S: string): WideString;
+begin
+  Result := Wide(IdeToUtf8(S));
 end;
 
 function FirstLine(const S: WideString; MaxLen: Integer): WideString;
@@ -420,77 +525,6 @@ begin
   Result := S.ContextTokens * 100 div S.ContextWindow;
 end;
 
-function KindFormat(Kind: TChatKind): TKitTextFormat;
-const
-  Body = 12;         // the turns' text, in from their heading
-  Nested = 26;       // code blocks, a tool's outcome
-var
-  Shade: TColor;
-begin
-  { the whole transcript in the code editor's font and size, as the input box: Mono text follows the
-    editor's font when it changes }
-  Result := KitFormat(clDefault);
-  Result.Mono := True;
-  Result.Indent := Body;
-  Shade := KitBlend(clWindowText, clWindow, 6);
-  case Kind of
-    ckYou, ckAssistant:
-      begin
-        Result.Bold := True;
-        Result.Indent := 0;
-        Result.SpaceBefore := 14;
-        if Kind = ckAssistant then Result.Color := KitAccent;
-      end;
-    ckBold: Result.Bold := True;
-    ckInline: Result.Back := Shade;
-    ckBlock:
-      begin
-        Result.Back := Shade;
-        Result.Indent := Nested;
-      end;
-    ckHeading:
-      begin
-        Result.Bold := True;
-        Result.SizeDelta := 1;
-        Result.SpaceBefore := 6;
-      end;
-    ckReasoning:
-      begin
-        Result.Italic := True;
-        Result.Color := clGrayText;
-      end;
-    ckTool: Result.Color := clGrayText;
-    ckToolName: Result.Color := clGrayText;
-    ckResult:
-      begin
-        Result.Color := clGrayText;
-        Result.Indent := Nested;
-      end;
-    ckOkMark:
-      begin
-        Result.Color := KitBlend(clGreen, clGrayText, 80);
-        Result.Indent := Nested;
-      end;
-    ckFailMark, ckFailed:
-      begin
-        Result.Color := KitBlend(clRed, clWindowText, 75);
-        Result.Indent := Nested;
-      end;
-    ckNote:
-      begin
-        Result.Italic := True;
-        Result.Color := clGrayText;
-      end;
-    ckError: Result.Color := KitBlend(clRed, clWindowText, 75);
-    { under a result's text, past its mark }
-    ckPlaces:
-      begin
-        Result.Color := clGrayText;
-        Result.Indent := Nested + 16;
-      end;
-  end;
-end;
-
 { ---------------------------------------------------------------- TAiChatWindow }
 
 constructor TAiChatWindow.Create(AOwner: TComponent);
@@ -507,8 +541,7 @@ begin
   FPictures := TAiMessage.Create(arUser);
   FMarkdown := TAiMarkdown.Create;
   FMarkdown.OnRun := MarkdownRun;
-  FAtLineStart := True;
-  FContextPercent := -1;
+  FMarkdown.OnFence := MarkdownFence;
   InitLook;
   UpdateInfo;
   AddProvidersListener(ProvidersReloaded);
@@ -528,34 +561,44 @@ begin
   inherited;
 end;
 
-{ the IDE's fonts (the form laid out for the UI font), the transcript (not a standard control: made
-  here, not in the .dfm), the icons, the tool bars' look, the providers, the input's frame and hint }
+{ the IDE's fonts (the form laid out for the UI font), the transcript and the task list (not standard controls: made
+  here, not in the .dfm), the icons, the tool bars' look, the composer's row, the providers, the input's hint }
 procedure TAiChatWindow.InitLook;
-var
-  CodeName: string;
-  CodeSize: Integer;
 begin
   KitUseIdeFont(Self);
-  FTranscript := TKitRichView.Create(Self);
-  FTranscript.Align := alClient;
-  FTranscript.PopupMenu := TranscriptMenu;
-  KitCodeFont(CodeName, CodeSize);
-  FTranscript.CodeFontName := CodeName;
-  FTranscript.CodeFontSize := CodeSize;
-  FTranscript.NewTextCaption := 'New lines';
-  FTranscript.OnLinkClick := TranscriptLinkClick;
-  TWinControlAccess(FTranscript).OnKeyDown := ChatKeyDown;
-  FTranscript.Framed := False;
-  FTranscript.Parent := Body;
+  FView := TKitBlockView.Create(Self);
+  FView.Align := alClient;
+  FView.PopupMenu := TranscriptMenu;
+  FView.NewTextCaption := 'New lines';
+  FView.OnLinkClick := TranscriptLinkClick;
+  FView.OnButton := ViewButton;
+  FView.OnAction := ViewAction;
+  FView.OnKeyDown := ChatKeyDown;
+  FView.Parent := Body;
+  { the task list: a view of the same kind, between the transcript and the splitter while there is a list }
+  FTodos := TKitBlockView.Create(Self);
+  FTodos.Visible := False;
+  FTodos.Align := alBottom;
+  FTodos.Height := 60;
+  FTodos.TopLine := True;
+  FTodos.EvenMargins := True;
+  FTodos.OnContentResize := TodosResized;
+  FTodos.OnKeyDown := ChatKeyDown;
+  FTodos.Parent := Body;
   InitIcons;
-  { the bar does not wrap (Wrapable False): laid out for a smaller UI font (Delphi 7's), the form
+  { the bar does not wrap (Wrapable False): laid out for a smaller UI font (Delphi 6's), the form
     makes it narrower than its buttons, which would wrap into rows the top bar hides }
   KitFrameView(TopBar, MainBar, Body, [Splitter]);
+  { the composer's row under the input box, after a line: its bars flat on the box's ground }
+  KitFlatToolBar(ModeBar);
+  KitFlatToolBar(ActionBar);
+  FitComposerRow;
   FillProviders;
   KitCueText(Input, 'Ask the assistant about your code; / for a command, @ for a file');
   FCompletion := TAiCompletionList.Create(Input, Body);
   FCompletion.OnFill := FillCompletion;
   TInputDropHook.Create(Input).FWindow := Self;
+  ShowWelcome;
 end;
 
 { P's text in the provider label and menu: the provider and the model its settings give it }
@@ -566,6 +609,18 @@ begin
   Result := P.DisplayName;
   Model := P.ModelSetting(HarnessSettings);
   if Model <> '' then Result := Result + ' ' + KitMiddleDot + ' ' + Model;
+end;
+
+{ what the composer's model button shows of P: the model its settings give it, else its name }
+function ModelText(P: TAiProvider): string;
+begin
+  if P = nil then
+  begin
+    Result := 'No provider';
+    Exit;
+  end;
+  Result := P.ModelSetting(HarnessSettings);
+  if Result = '' then Result := P.DisplayName;
 end;
 
 { the effort P's settings give the requests (read at each one, so the next turn's): '' when its
@@ -597,8 +652,8 @@ begin
   for I := 0 to AiProviderCount - 1 do
   begin
     Item := TMenuItem.Create(ProviderMenu);
-    Item.Caption := StringReplace(ProviderText(AiProvider(I)), '&', '&&', [rfReplaceAll]);
-    Item.Tag := Integer(AiProvider(I));
+    Item.Caption := KitMenuCaption(ProviderText(AiProvider(I)));
+    Item.Tag := KitNativeInt(AiProvider(I));
     Item.RadioItem := True;
     Item.GroupIndex := 1;
     Item.OnClick := ProviderItemClick;
@@ -608,40 +663,6 @@ begin
   Item := TMenuItem.Create(ProviderMenu);
   Item.Action := aSettings;
   ProviderMenu.Items.Add(Item);
-end;
-
-{ the provider label at the right end of the tool bar's row, inside the frame round the row (KitFrameBar), 6 px from
-  its right edge, cut with an ellipsis where the row is short (KitLayoutBarLabel), and as wide as its text: only the
-  text takes the click }
-procedure TAiChatWindow.LayoutProviderLabel;
-var
-  W, Right: Integer;
-begin
-  KitLayoutBarLabel(ProviderLabel, MainBar, FProviderText, '', FProviderHint);
-  W := ProviderLabel.Canvas.TextWidth(ProviderLabel.Caption);
-  Right := ProviderLabel.Left + ProviderLabel.Width;
-  ProviderLabel.SetBounds(Right - W, ProviderLabel.Top, W, ProviderLabel.Height);
-end;
-
-{ the provider menu under the label, its right edge on the label's; not while the assistant works (the label greyed) }
-procedure TAiChatWindow.ProviderLabelClick(Sender: TObject);
-var
-  P: TPoint;
-begin
-  if FWorking then Exit;
-  P := ProviderLabel.ClientToScreen(Point(ProviderLabel.Width, ProviderLabel.Height));
-  ProviderMenu.Popup(P.X, P.Y);
-end;
-
-{ the label underlined under the pointer while it can be clicked, as a link }
-procedure TAiChatWindow.ProviderLabelMouseEnter(Sender: TObject);
-begin
-  if not FWorking then ProviderLabel.Font.Style := [fsUnderline];
-end;
-
-procedure TAiChatWindow.ProviderLabelMouseLeave(Sender: TObject);
-begin
-  ProviderLabel.Font.Style := [];
 end;
 
 { a provider chosen in the menu: the next turns go to it }
@@ -690,7 +711,7 @@ var
   Problem, S: string;
 begin
   { a session at work keeps its backend (the provider label shows it) until its next turn: TakeSelectedProvider }
-  if (FSession <> nil) and FSession.Busy then
+  if SessionBusy then
   begin
     UpdateInfo;
     Exit;
@@ -698,13 +719,13 @@ begin
   B := NewBackend;
   try
     S := 'Provider: ' + ProviderText(B.Provider);
-    PutLine(Wide(IdeToUtf8(S)), ckNote);
-    if not B.Ready(Problem) then PutUtf8Line(Problem, ckNote);
+    PutNote(WideIde(S));
+    if not B.Ready(Problem) then PutNoteUtf8(Problem);
   finally
     { the session owns the backend from here on }
     if FSession <> nil then FSession.SetBackend(B) else B.Free;
   end;
-  FTranscript.ScrollToEnd;
+  FView.ScrollToEnd;
   UpdateInfo;
 end;
 
@@ -731,7 +752,7 @@ begin
   Result := FSession.Backend.Ready(Problem);
   if not Result then
   begin
-    PutUtf8Line(Problem, ckError);
+    PutErrorUtf8(Problem);
     Exit;
   end;
   ApplySessionSettings(FSession, FCostRaises + 1);
@@ -747,12 +768,18 @@ begin
   UpdateInfo;
 end;
 
+{ A run as its control runs it: its state updated first, run only when enabled; True when it ran }
+function RunAction(A: TAction): Boolean;
+begin
+  A.Update;
+  Result := A.Enabled;
+  if Result then A.Execute;
+end;
+
 { Esc stops the assistant while it works, as Stop does; True when it did }
 function TAiChatWindow.EscapeStops: Boolean;
 begin
-  aStop.Update;
-  Result := aStop.Enabled;
-  if Result then aStop.Execute;
+  Result := RunAction(aStop);
 end;
 
 { the keys of the transcript and of the input box }
@@ -765,7 +792,7 @@ end;
   without the resource, captions }
 procedure TAiChatWindow.InitIcons;
 begin
-  KitBitmapIcons(Actions, [MainBar], [TranscriptMenu, ProviderMenu, ChatsMenu], AiIconsResource, IconCells, Icons,
+  KitBitmapIcons(Actions, [MainBar, ModeBar, ActionBar], [TranscriptMenu, ProviderMenu, ChatsMenu, ModeMenu], AiIconsResource, IconCells, Icons,
     IconsDisabled);
 end;
 
@@ -777,28 +804,164 @@ begin
   FSession.Approver := FApprover;
 end;
 
-procedure TAiChatWindow.Put(const Text: WideString; Kind: TChatKind);
+{ ---------------------------------------------------------------- the transcript's blocks }
+
+{ S with its tabs as four spaces each }
+function TabsToSpaces(const S: WideString): WideString;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+    if S[I] = #9 then Result := Result + '    ' else Result := Result + S[I];
+end;
+
+{ a note: grey and italic; notes that follow one another are one block }
+procedure TAiChatWindow.PutNote(const Text: WideString);
+var
+  B: TKitBlock;
 begin
   if Text = '' then Exit;
-  FTranscript.AddText(Text, KindFormat(Kind));
-  FAtLineStart := Text[Length(Text)] = #13;
+  EndAnswer;
+  B := FView.LastBlock;
+  if (B = nil) or (B.Data <> 'note') then
+  begin
+    B := FView.Add(ksPlain);
+    B.Data := 'note';
+  end
+  else B.Body.Add(#13);
+  B.Body.Add(Text, kfItalic, ktGrey);
+  B.Changed;
 end;
 
-procedure TAiChatWindow.EnsureLineStart;
+procedure TAiChatWindow.PutNoteUtf8(const Utf8: string);
 begin
-  if not FAtLineStart and (FTranscript.TextLength > 0) then Put(#13, ckBody);
-  FAtLineStart := True;
+  PutNote(Wide(Utf8));
 end;
 
-procedure TAiChatWindow.PutLine(const Text: WideString; Kind: TChatKind);
+{ an error: a block of its own, in red beside a red bar }
+procedure TAiChatWindow.PutErrorUtf8(const Utf8: string);
+var
+  B: TKitBlock;
 begin
-  EnsureLineStart;
-  Put(Text + #13, Kind);
+  if Utf8 = '' then Exit;
+  EndAnswer;
+  B := FView.Add(ksAlert);
+  B.Data := 'error';
+  B.Body.Add(Wide(Utf8), kfText, ktError);
+  B.Changed;
 end;
 
-procedure TAiChatWindow.PutUtf8Line(const Utf8: string; Kind: TChatKind);
+{ the user's message (UTF-8) in a card, with its actions; Index: its message in the conversation (Edit and Resend,
+  Retry) }
+function TAiChatWindow.PutUser(const Utf8: string; Index: Integer): TKitBlock;
 begin
-  PutLine(Wide(Utf8), Kind);
+  Result := NewBlock(ksCard, 'user');
+  Result.Tag := Index;
+  Result.SpaceBefore := 16;
+  Result.Body.Add(Wide(Utf8));
+  Result.AddAction('Copy', actCopy);
+  Result.AddAction('Edit', actEdit);
+  Result.AddAction('Retry', actRetry);
+  Result.Changed;
+end;
+
+{ Text at the end of Layout, a line break at its end held back (Pending) until more text comes: a paragraph's text
+  never ends in an empty paragraph }
+procedure TAiChatWindow.PutText(Layout: TKitLayout; const Text: WideString; Font: TKitFont; Tone: TKitTone;
+  Ground: TKitGround; var Pending: Boolean);
+var
+  S: WideString;
+begin
+  S := Text;
+  if S = '' then Exit;
+  if Pending then
+  begin
+    S := #13 + S;
+    Pending := False;
+  end;
+  if S[Length(S)] = #13 then
+  begin
+    SetLength(S, Length(S) - 1);
+    Pending := True;
+  end;
+  Layout.Add(S, Font, Tone, Ground);
+end;
+
+{ the reasoning as it comes: a row that opens on it, grey and italic }
+procedure TAiChatWindow.BeginReasoning;
+begin
+  FThinking := NewBlock(ksRow, 'thinking');
+  FThinking.Started := GetTickCount;
+  FThinking.Header.Add('Thinking', kfText, ktGrey);
+  FThinking.Changed;
+end;
+
+{ ... and how long it took (Timed), else only that it was there }
+procedure TAiChatWindow.EndReasoning(Timed: Boolean);
+var
+  Secs: Cardinal;
+begin
+  if FThinking = nil then Exit;
+  FThinking.Header.Clear;
+  if Timed then
+  begin
+    Secs := (GetTickCount - FThinking.Started + 500) div 1000;
+    if Secs < 1 then Secs := 1;
+    FThinking.Header.Add(WideString(Format('Thought for %d s', [Secs])), kfText, ktGrey);
+  end
+  else FThinking.Header.Add('Thought', kfText, ktGrey);
+  FThinking.Changed;
+  FThinking := nil;
+end;
+
+{ what a tool's name says it does, for the row of the calls that follow one another: 0 it reads, 1 it searches, 2 it
+  lists, 3 anything else }
+function ToolKind(const Name: string): Integer;
+begin
+  if KitStartsWith(Name, 'read_') then Result := 0
+  else if KitStartsWith(Name, 'search_') or KitStartsWith(Name, 'find_') then Result := 1
+  else if KitStartsWith(Name, 'list_') then Result := 2
+  else Result := 3;
+end;
+
+{ the row of calls Row as one line - Read 3 files, searched twice, ran 1 tool - and its glyph: running while one runs,
+  failed when one failed }
+procedure SetToolsHeader(Row: TKitBlock);
+const
+  One: array[0..3] of string = ('read 1 file', 'searched once', 'listed once', 'ran 1 tool');
+  Many: array[0..3] of string = ('read %d files', 'searched %d times', 'listed %d times', 'ran %d tools');
+var
+  Counts: array[0..3] of Integer;
+  I: Integer;
+  S: string;
+  Running, Failed: Boolean;
+begin
+  for I := 0 to 3 do Counts[I] := 0;
+  Running := False;
+  Failed := False;
+  for I := 0 to Row.ChildCount - 1 do
+  begin
+    Inc(Counts[ToolKind(Row.Children[I].Data)]);
+    case Row.Children[I].Glyph of
+      kyRunning: Running := True;
+      kyFailed: Failed := True;
+    end;
+  end;
+  S := '';
+  for I := 0 to 3 do
+    if Counts[I] > 0 then
+    begin
+      if S <> '' then S := S + ', ';
+      if Counts[I] = 1 then S := S + One[I] else S := S + Format(Many[I], [Counts[I]]);
+    end;
+  if S <> '' then S := UpperCase(Copy(S, 1, 1)) + Copy(S, 2, MaxInt);
+  Row.Header.Clear;
+  Row.Header.Add(WideString(S), kfText, ktGrey);
+  if Running then Row.Glyph := kyRunning
+  else if Failed then Row.Glyph := kyFailed
+  else Row.Glyph := kyOk;
+  Row.Changed;
 end;
 
 { ---------------------------------------------------------------- links to files }
@@ -869,71 +1032,87 @@ begin
   end;
 end;
 
-{ the name of a file without its folders }
-function WideFileName(const Path: WideString): WideString;
+{ Row as a tool call's while it runs: its glyph, its line - the tool, what it works on (Detail), its file a link (Input's) }
+procedure PutCallLine(Row: TKitBlock; const Name, Detail: string; Input: TJson);
 var
-  I: Integer;
+  FileName, Shown: WideString;
+  Target: string;
+  P: Integer;
 begin
-  for I := Length(Path) downto 1 do
-    if (Path[I] = '\') or (Path[I] = '/') then
-    begin
-      Result := Copy(Path, I + 1, MaxInt);
-      Exit;
+  Row.Data := Name;
+  Row.Glyph := kyRunning;
+  ToolPlace(Input, FileName, Target);
+  Row.Header.Add(Wide(Name), kfText, ktText);
+  if Detail = '' then Exit;
+  Shown := FirstLine(Wide(Detail), 120);
+  Row.Header.Add('  ', kfText, ktGrey);
+  P := 0;
+  if (FileName <> '') and (Target <> '') then P := Pos(FileName, Shown);
+  if P > 0 then
+  begin
+    Row.Header.Add(Copy(Shown, 1, P - 1), kfText, ktGrey);
+    Row.Header.Add(FileName, kfText, ktAccent, kgNone, Target);
+    Row.Header.Add(Copy(Shown, P + Length(FileName), MaxInt), kfText, ktGrey);
+  end
+  else Row.Header.Add(Shown, kfText, ktGrey);
+end;
+
+{ A tool call: a change (asked first) as a row of its own, open to show its diff when it is made; the calls that only
+  read in one row, Read 3 files ..., that opens on them (Tools: the session's, which tell them apart). Its line: the
+  tool, what it works on - its file a link -, and once it ended its outcome }
+procedure TAiChatWindow.BeginTool(Tools: TAiToolList; const Name, Detail: string; Input: TJson);
+var
+  Tool: TAiTool;
+  IsChange: Boolean;
+  Row: TKitBlock;
+begin
+  EndAnswer;
+  HideWelcome;
+  if FThinking <> nil then EndReasoning(True);
+  IsChange := False;
+  Tool := nil;
+  if Tools <> nil then Tool := Tools.Find(Name);
+  if (Tool <> nil) and (Input <> nil) then
+    try
+      IsChange := Tool.AsksFirst(Input);
+    except
+      IsChange := False;
     end;
-  Result := Path;
-end;
-
-{ a tool call's line: the mark, the tool's name and what it works on - the name of its file there (FileName) a link
-  to Target }
-procedure TAiChatWindow.PutToolCall(const Name, Detail: string; const FileName: WideString; const Target: string);
-var
-  Shown: WideString;
-  Start, P: Integer;
-begin
-  EnsureLineStart;
-  Put(WideString(MarkTool) + ' ', ckTool);
-  Put(Wide(Name), ckToolName);
-  if Detail <> '' then
+  { run_agents, open on its agents' rows, and ask_user, open on its question: rows of their own too }
+  if (Name = RunAgentsToolName) or (Name = AskToolName) then IsChange := True;
+  if IsChange then
   begin
-    Put('  ', ckTool);
-    Start := FTranscript.TextLength;
-    Shown := FirstLine(Wide(Detail), 120);
-    Put(Shown, ckTool);
-    P := 0;
-    if (FileName <> '') and (Target <> '') then P := Pos(FileName, Shown);
-    if P > 0 then FTranscript.AddLink(Start + P - 1, Start + P - 1 + Length(FileName), Target);
-  end;
-  Put(#13, ckTool);
-end;
-
-{ a tool call's outcome under it, and the places its result lists (Output: the result's text) }
-procedure TAiChatWindow.PutToolResult(const Text: string; IsError: Boolean; const Output: string);
-begin
-  EnsureLineStart;
-  if IsError then
-  begin
-    Put(WideString(MarkFail) + ' ', ckFailMark);
-    Put(FirstLine(Wide(Text), 200) + #13, ckFailed);
+    FTools := nil;
+    Row := FView.Add(ksRow);
   end
   else
   begin
-    Put(WideString(MarkOk) + ' ', ckOkMark);
-    Put(FirstLine(Wide(Text), 200) + #13, ckResult);
+    if (FTools = nil) or (FView.LastBlock <> FTools) then
+    begin
+      FTools := FView.Add(ksRow);
+      FTools.Data := 'tools';
+    end;
+    Row := FTools.AddChild(ksRow);
   end;
-  PutResultPlaces(Output);
+  PutCallLine(Row, Name, Detail, Input);
+  Row.Expanded := IsChange;
+  FTool := Row;
+  if Name = TodoToolName then ShowTodos(Input);
+  if Row.Parent <> nil then SetToolsHeader(Row.Parent);
+  Row.Changed;
+  FView.SetWorkText(Wide('Running ' + Name));
 end;
 
-{ One line of links under a tool's outcome: the places the lines of its result begin with (Name(12): ... - search
-  hits, references, diagnostics, compiler messages), each once, as Name(12) - the first MaxPlacesShown files that are
+{ One line of links under a tool's line: the places the lines of its result begin with (Name(12): ... - search hits,
+  references, diagnostics, compiler messages), each once, as Name(12) - the first MaxPlacesShown files that are
   there -, then how many more there are }
-procedure TAiChatWindow.PutResultPlaces(const Output: string);
+procedure AddResultPlaces(L: TKitLayout; const Output: string);
 var
   Lines, Seen: TStringList;
   Place: TAiTextPlace;
   Files, Labels: array[0..MaxPlacesShown - 1] of string;
-  Shown, Tried, More, I, Start: Integer;
+  Shown, Tried, More, I: Integer;
   F, Key: string;
-  Text: WideString;
 begin
   if Output = '' then Exit;
   Shown := 0;
@@ -962,7 +1141,7 @@ begin
       if F = '' then Continue;
       Seen.Add(Key);
       Files[Shown] := PlaceTarget(F, Place.Line, Place.Column);
-      Labels[Shown] := WideToUtf8(WideFileName(Place.Name)) + '(' + IntToStr(Place.Line) + ')';
+      Labels[Shown] := FileNamePart(WideToUtf8(Place.Name)) + '(' + IntToStr(Place.Line) + ')';
       Inc(Shown);
     end;
   finally
@@ -970,50 +1149,486 @@ begin
     Lines.Free;
   end;
   if Shown = 0 then Exit;
-  EnsureLineStart;
+  L.Add(#13);
   for I := 0 to Shown - 1 do
   begin
-    if I > 0 then Put('  ', ckPlaces);
-    Start := FTranscript.TextLength;
-    Text := Utf8ToWide(Labels[I]);
-    Put(Text, ckPlaces);
-    FTranscript.AddLink(Start, Start + Length(Text), Files[I]);
+    if I > 0 then L.Add('  ', kfSmall, ktGrey);
+    L.Add(Utf8ToWide(Labels[I]), kfSmall, ktAccent, kgNone, Files[I]);
   end;
-  if More > 0 then Put(WideString(Format(' ... and %d more', [More])), ckPlaces);
-  Put(#13, ckPlaces);
+  if More > 0 then L.Add(WideString(Format('  ... and %d more', [More])), kfSmall, ktGrey);
 end;
 
-{ the files S names that are there made links: S lies in the transcript from Start on }
-procedure TAiChatWindow.LinkPlaces(Start: Integer; const S: WideString);
+{ a line of code in Row's framed body, on Ground: Mark ('' none) in MarkTone before Text in Tone }
+procedure AddCodeLine(Row: TKitBlock; Ground: TKitGround; const Mark: WideString; MarkTone: TKitTone;
+  const Text: WideString; Tone: TKitTone);
+begin
+  Row.Body.NewPara(0, Ground, True);
+  if Mark <> '' then Row.Body.Add(Mark, kfCode, MarkTone);
+  if Text <> '' then Row.Body.Add(Text, kfCode, Tone);
+end;
+
+{ a change's lines (AiChats.ChangeDiffText) as Row's body, on their grounds, and with Counts (a change made) their counts
+  on its line }
+procedure PutDiff(Row: TKitBlock; const Diff: string; Counts: Boolean);
 var
-  From: Integer;
-  Place: TAiTextPlace;
-  F: string;
+  L: TStringList;
+  I, Added, Removed: Integer;
+  S: string;
+  Text: WideString;
 begin
-  From := 1;
-  while NextTextPlace(S, From, Place) do
-  begin
-    F := PlaceFile(Place.Name);
-    if F <> '' then
-      FTranscript.AddLink(Start + Place.Start - 1, Start + Place.Start - 1 + Place.Len,
-        PlaceTarget(F, Place.Line, Place.Column));
+  L := TStringList.Create;
+  try
+    L.Text := Diff;
+    Added := 0;
+    Removed := 0;
+    Row.BodyFramed := True;
+    for I := 1 to L.Count - 1 do
+    begin
+      S := L[I];
+      if S = '' then Continue;
+      Text := TabsToSpaces(Utf8ToWide(Copy(S, 2, MaxInt)));
+      case S[1] of
+        '+':
+          begin
+            Inc(Added);
+            AddCodeLine(Row, kgAdded, '+ ', ktOk, Text, ktText);
+          end;
+        '-':
+          begin
+            Inc(Removed);
+            AddCodeLine(Row, kgRemoved, '- ', ktError, Text, ktText);
+          end;
+        '@':
+          if Text = '' then AddCodeLine(Row, kgNone, '', ktGrey, '  ...', ktGrey)
+          else AddCodeLine(Row, kgNone, '', ktGrey, WideString('  ... ' + Copy(S, 2, MaxInt) + ' more lines'), ktGrey);
+      else
+        AddCodeLine(Row, kgNone, '', ktGrey, '  ' + Text, ktGrey);
+      end;
+    end;
+    if Counts and (Added > 0) then Row.Header.Add(WideString('  +' + IntToStr(Added)), kfText, ktOk);
+    if Counts and (Removed > 0) then Row.Header.Add(WideString('  ') + WideChar($2212) + WideString(IntToStr(Removed)), kfText,
+      ktError);
+  finally
+    L.Free;
   end;
 end;
 
-{ the answer's line put so far: its files linked, the line done }
-procedure TAiChatWindow.LinkAnswerLine;
+{ the first lines of a tool's result as Row's body, in the code's font }
+procedure PutResult(Row: TKitBlock; const Output: string);
+var
+  L: TStringList;
+  I: Integer;
+  S: WideString;
 begin
-  if FAnswerLine <> '' then LinkPlaces(FAnswerStart, FAnswerLine);
-  FAnswerLine := '';
+  L := TStringList.Create;
+  try
+    L.Text := Output;
+    Row.BodyFramed := True;
+    for I := 0 to L.Count - 1 do
+    begin
+      if I = MaxResultLines then
+      begin
+        AddCodeLine(Row, kgNone, '', ktGrey, WideString(Format('... %d more lines', [L.Count - I])), ktGrey);
+        Break;
+      end;
+      S := TabsToSpaces(Utf8ToWide(L[I]));
+      if Length(S) > MaxResultLineChars then S := Copy(S, 1, MaxResultLineChars) + '...';
+      AddCodeLine(Row, kgNone, '', ktGrey, S, ktGrey);
+    end;
+  finally
+    L.Free;
+  end;
 end;
 
-{ a link clicked: its file shown in the editor at its line - another file (a form's) opened as the IDE opens it }
+{ Row's outcome on its line after a dot - Text (UTF-16) grey, or red with its glyph a failure's when IsError -, its glyph
+  a success's otherwise }
+procedure PutOutcome(Row: TKitBlock; const Text: WideString; IsError: Boolean);
+var
+  Tone: TKitTone;
+begin
+  if IsError then
+  begin
+    Row.Glyph := kyFailed;
+    Tone := ktError;
+  end
+  else
+  begin
+    Row.Glyph := kyOk;
+    Tone := ktGrey;
+  end;
+  Row.Header.Add(WideString('  ') + WideChar($00B7) + WideString('  ') + Text, kfText, Tone);
+end;
+
+{ Row of a call that ended (the chat's or a sub-agent's): its outcome (UTF-8 Summary), what the approval showed gone -
+  the change made open on its lines, else the result's first lines folded under it, the places it lists linked }
+procedure FinishCall(Row: TKitBlock; const Summary: string; IsError: Boolean; const Output, Diff: string);
+begin
+  PutOutcome(Row, FirstLine(Wide(Summary), 200), IsError);
+  Row.Body.Clear;
+  Row.ClearButtons;
+  if Diff <> '' then PutDiff(Row, Diff, True)
+  { run_agents with its agents' rows: they show the reports }
+  else if (Row.Data = RunAgentsToolName) and (Row.ChildCount > 0) then Row.Expanded := True
+  else
+  begin
+    Row.Expanded := False;
+    if Output <> '' then PutResult(Row, Output);
+  end;
+  AddResultPlaces(Row.Header, Output);
+  Row.Changed;
+end;
+
+{ the running call's outcome (UTF-8 Summary; Output: its result's text, Diff: the change it made) }
+procedure TAiChatWindow.EndTool(const Summary: string; IsError: Boolean; const Output, Diff: string);
+var
+  Row: TKitBlock;
+begin
+  Row := FTool;
+  FTool := nil;
+  if Row = nil then Exit;
+  FinishCall(Row, Summary, IsError, Output, Diff);
+  if Row.Parent <> nil then SetToolsHeader(Row.Parent);
+  FView.SetWorkText('Working');
+end;
+
+{ after a turn: Continue when it stopped short, Go Ahead after an answer in Ask mode }
+procedure TAiChatWindow.PutTurnEnd;
+begin
+  if FTurnEnd <> nil then FView.Remove(FTurnEnd);
+  FTurnEnd := nil;
+  if FSession = nil then Exit;
+  if CanContinue then
+  begin
+    FTurnEnd := FView.Add(ksPlain);
+    FTurnEnd.AddButton('Continue', btnContinue, True);
+  end
+  else if CanGoAhead then
+  begin
+    FTurnEnd := FView.Add(ksPlain);
+    FTurnEnd.AddButton('Go Ahead', btnGoAhead, True);
+  end;
+end;
+
+{ an empty chat: the assistant, the project and the provider, what to do, and commands to begin with }
+procedure TAiChatWindow.ShowWelcome;
+var
+  I: Integer;
+  S: string;
+  P: TAiProvider;
+begin
+  if FWelcome = nil then
+  begin
+    FWelcome := FView.Add(ksPlain);
+    FWelcome.Data := 'welcome';
+    FWelcome.ButtonPlace := kbColumn;
+    for I := 0 to High(SuggestedCommands) do FWelcome.AddButton(WideString(SuggestedCaptions[I]), btnCommand + I);
+  end;
+  P := CurrentProvider;
+  if P <> nil then S := ProviderText(P) else S := 'No provider';
+  if ActiveProject <> nil then S := ExtractFileName(KitProjectFile(ActiveProject)) + KitDot + S;
+  FWelcome.Header.Clear;
+  FWelcome.Header.Add(AssistantTitle, kfTitle, ktText);
+  FWelcome.Header.Add('   ', kfSmall, ktGrey);
+  FWelcome.Header.Add(RepositoryUrl, kfSmall, ktAccent, kgNone, RepositoryUrl);
+  FWelcome.Header.Add(#13 + WideIde(S), kfText, ktGrey);
+  FWelcome.Body.Clear;
+  FWelcome.Body.Add('Ask about your code or have it changed: every change is shown to you first. Type / for a ' +
+    'command and @ to attach a file; Enter sends, Shift+Enter starts a new line. For larger work it can hand ' +
+    'independent tasks to up to four sub-agents that work at the same time.', kfText, ktGrey);
+  FWelcome.Changed;
+end;
+
+procedure TAiChatWindow.HideWelcome;
+begin
+  if FWelcome = nil then Exit;
+  FView.Remove(FWelcome);
+  FWelcome := nil;
+end;
+
+function TAiChatWindow.FindTodosRow: TKitBlock;
+begin
+  Result := nil;
+  if (FTodos.BlockCount > 0) and (FTodos.Blocks[0].ChildCount > 0) then Result := FTodos.Blocks[0].Children[0];
+end;
+
+{ The assistant's task list (update_todos' Input) above the input box, under a line: a card with a row - Tasks, how
+  many are done - that opens on the tasks, each with the glyph of its state, when the user opens it; a list the
+  assistant updates stays as the user left it, and closes once all are done. Not shown without tasks }
+procedure TAiChatWindow.ShowTodos(Input: TJson);
+var
+  L, T: TJson;
+  Card, Row, Item: TKitBlock;
+  I, Total, Done: Integer;
+  S: string;
+  Open: Boolean;
+begin
+  if Input = nil then Exit;
+  L := Input.Arr('todos');
+  if L = nil then Exit;
+  { open only when the user opened it: a list the assistant updates keeps that }
+  Card := FindTodosRow;
+  Open := (Card <> nil) and Card.Expanded;
+  FTodos.BeginUpdate;
+  try
+    FTodos.Clear;
+    Card := FTodos.Add(ksCard);
+    Card.Data := 'todos';
+    Row := Card.AddChild(ksRow);
+    for I := 0 to L.Count - 1 do
+    begin
+      T := L.Item(I);
+      if not T.IsObject then Continue;
+      S := T.Str('status');
+      Item := Row.AddChild(ksRow);
+      Item.Data := S;
+      if S = TodoCompleted then
+      begin
+        Item.Glyph := kyOk;
+        Item.Header.Add(Wide(T.Str('content')), kfText, ktGrey);
+      end
+      else
+      begin
+        if S = TodoInProgress then Item.Glyph := kyRunning else Item.Glyph := kyPending;
+        Item.Header.Add(Wide(T.Str('content')), kfText, ktText);
+      end;
+    end;
+    Row.Header.Add('Tasks', kfBold, ktText);
+    Row.Header.Add(WideString('  ' + TodoProgress(Input)), kfText, ktGrey);
+    CountTodos(Input, Total, Done);
+    Row.Expanded := Open and (Done < Total);
+  finally
+    FTodos.EndUpdate;
+  end;
+  { above the splitter, which sizes the input box: the bottom-aligned controls lie in the order of their bottom edges }
+  if not FTodos.Visible then FTodos.Top := Splitter.Top - FTodos.Height - 1;
+  FTodos.Visible := Total > 0;
+  TodosResized(FTodos);
+end;
+
+{ The composer's row as high as its buttons and the line and padding round them: the form laid out for a smaller UI
+  font (Delphi 6's) makes the row lower, not the buttons. Its caption buttons are as high as its icon buttons: their
+  bar has the same images (KitBitmapIcons), the captions drawn by the kit }
+procedure TAiChatWindow.FitComposerRow;
+var
+  H: Integer;
+begin
+  H := KitToolButtonsHeight(ActionBar);
+  if KitToolButtonsHeight(ModeBar) > H then H := KitToolButtonsHeight(ModeBar);
+  H := H + ComposerLine.Height + ComposerRow.BorderWidth * 2;
+  if ComposerBar.Height <> H then ComposerBar.Height := H;
+end;
+
+{ the task list as high as it shows, at most a third of the window's body; its bottom edge stays, so that it stays
+  above the input box (the bottom-aligned controls lie in the order of their edges) }
+procedure TAiChatWindow.TodosResized(Sender: TObject);
+var
+  H: Integer;
+begin
+  H := FTodos.ContentHeight;
+  if H > Body.ClientHeight div 3 then H := Body.ClientHeight div 3;
+  if (H > 0) and (FTodos.Height <> H) then
+    FTodos.SetBounds(FTodos.Left, FTodos.Top + FTodos.Height - H, FTodos.Width, H);
+end;
+
+{ Row (a call's) can ask the user in the transcript: it is there, shown, and no other row waits for an answer }
+function TAiChatWindow.CanAskIn(Row: TKitBlock): Boolean;
+begin
+  Result := (Row <> nil) and (FAsking = nil) and Showing;
+end;
+
+{ Row, with its buttons, waits for one of them to be clicked (ViewButton), as a modal dialog waits; the work strip says
+  Work meanwhile. Stop, the window going or the IDE closing answer btnStopped. The button's id }
+function TAiChatWindow.WaitForAnswer(Row: TKitBlock; const Work: string): Integer;
+begin
+  Row.Glyph := kyAsk;
+  Row.Expanded := True;
+  Row.Changed;
+  FView.SetWorkText(Wide(Work));
+  FView.ScrollToEnd;
+  FAsking := Row;
+  FAnswerId := 0;
+  try
+    while FAnswerId = 0 do
+    begin
+      Application.HandleMessage;
+      if Application.Terminated or (csDestroying in ComponentState) then FAnswerId := btnStopped;
+    end;
+  finally
+    FAsking := nil;
+  end;
+  Row.ClearButtons;
+  Row.Glyph := kyRunning;
+  FView.SetWorkText('Working');
+  Result := FAnswerId;
+end;
+
+{ The assistant's question (ask_user) in the row of its call: the question, a button per answer (the recommended one
+  first) - side by side when they fit on one line, else one under the other (kbAuto) - and Other, which takes the input box's text as the user's own answer (the box emptied). False: the window
+  cannot ask (the call's row is not shown, another question waits) or the user stopped }
+function TAiChatWindow.AskInline(const Question: string; Answers: TStrings; out Answer: string;
+  out Own: Boolean): Boolean;
+var
+  Row: TKitBlock;
+  I, Id: Integer;
+begin
+  Answer := '';
+  Own := False;
+  Result := False;
+  Row := FTool;
+  if not CanAskIn(Row) then Exit;
+  Row.Body.Clear;
+  Row.BodyFramed := False;
+  Row.Body.Add(Wide(Question), kfText, ktText);
+  Row.Body.Add(#13);
+  Row.Body.Add('Or write an answer of your own in the message box and click Other.', kfItalic, ktGrey);
+  Row.ButtonPlace := kbAuto;
+  for I := 0 to Answers.Count - 1 do Row.AddButton(Wide(Answers[I]), btnAnswer + I, I = 0);
+  Row.AddButton('Other', btnOther);
+  Id := WaitForAnswer(Row, 'Waiting for your answer');
+  Row.ButtonPlace := kbRow;
+  if (Id >= btnAnswer) and (Id < btnAnswer + Answers.Count) then
+  begin
+    Answer := Answers[Id - btnAnswer];
+    Result := True;
+  end
+  else if Id = btnOther then
+  begin
+    Answer := IdeToUtf8(Trim(Input.Text));
+    Input.Clear;
+    Own := True;
+    Result := True;
+  end;
+end;
+
+{ A change asked for in the transcript, in the row of its call: what it will do - its lines, else what the action does
+  and its notes - and Allow, Allow all of its kind, Deny and, where its text can be changed, Edit Text... (the approval
+  dialog, which has it). The answer is waited for here, as a modal dialog waits; Stop, the window going or the IDE
+  closing deny it. A text in the input box when Deny is chosen goes to the model as the reason, and the box is
+  emptied. Without the call's row (a session the window does not show) the dialog asks }
+function TAiChatWindow.ApproveInline(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
+  out Reason: string): TAiApproval;
+var
+  Row: TKitBlock;
+begin
+  Reason := '';
+  { a sub-agent's call asks in its row, under the agent's }
+  if (FApprover.Agent > 0) and (FApprover.Agent < Length(FAgentTools)) then Row := FAgentTools[FApprover.Agent]
+  else Row := FTool;
+  if not CanAskIn(Row) then
+  begin
+    FView.SetWorkText('Waiting for your approval');
+    Result := TAiApproveDialog.Execute(Tool, Change, Kind, Reason);
+    FView.SetWorkText('Working');
+    Exit;
+  end;
+  Row.Body.Clear;
+  if Change.Diff <> '' then PutDiff(Row, Change.Diff, False)
+  else
+  begin
+    Row.BodyFramed := False;
+    if Change.Before <> '' then Row.Body.Add(WideIde(Change.Before), kfText, ktText);
+    if Change.After <> '' then
+    begin
+      if not Row.Body.IsEmpty then Row.Body.Add(#13);
+      Row.Body.Add(WideIde(Change.After), kfText, ktText);
+    end;
+  end;
+  if Change.Notes <> '' then
+  begin
+    if not Row.Body.IsEmpty then Row.Body.Add(#13);
+    Row.Body.Add(WideIde(Change.Notes), kfItalic, ktGrey);
+  end;
+  Row.AddButton('Allow', btnAllow, True);
+  Row.AddButton(Wide('Allow All ' + ApprovalKindText(Kind)), btnAllowAll);
+  Row.AddButton('Deny', btnDeny);
+  if Change.EditName <> '' then Row.AddButton('Edit Text...', btnEditText);
+  case WaitForAnswer(Row, 'Waiting for your approval') of
+    btnAllow: Result := aaAllow;
+    btnAllowAll: Result := aaAllowAll;
+    btnEditText: Result := TAiApproveDialog.Execute(Tool, Change, Kind, Reason);
+  else
+    Result := aaDeny;
+    if Trim(Input.Text) <> '' then
+    begin
+      Reason := IdeToUtf8(Trim(Input.Text));
+      Input.Clear;
+    end;
+  end;
+end;
+
+{ a code block's text in the code editor: in place of its selection, else at its cursor (an edit it can undo) }
+procedure TAiChatWindow.InsertCode(const Code: WideString);
+var
+  V: IOTAEditView;
+  StartPos, EndPos: Integer;
+  Sel, Text: string;
+begin
+  V := TopView;
+  if V = nil then
+  begin
+    PutNote('There is no file open in the code editor to insert the code into.');
+    Exit;
+  end;
+  Text := Utf8ToIde(WideToUtf8(Code));
+  if not SelectionOf(V, StartPos, EndPos, Sel) then
+  begin
+    StartPos := CursorOffset(V);
+    EndPos := StartPos;
+  end;
+  ReplaceText(V.Buffer, StartPos, EndPos, Text);
+  V.Paint;
+end;
+
+procedure TAiChatWindow.ViewButton(Sender: TObject; Block: TKitBlock; Id: Integer);
+begin
+  { the answer to the row that waits (WaitForAnswer): Other only with an answer in the input box }
+  if Block = FAsking then
+  begin
+    if (Id = btnOther) and (Trim(Input.Text) = '') then
+    begin
+      if Input.CanFocus then Input.SetFocus;
+    end
+    else FAnswerId := Id;
+    Exit;
+  end;
+  case Id of
+    btnCopyCode: KitSetClipboardText(FView.Handle, Block.Body.Text);
+    btnInsertCode: InsertCode(Block.Body.Text);
+    btnContinue: RunAction(aContinue);
+    btnGoAhead: RunAction(aGoAhead);
+  else
+    if (Id >= btnCommand) and (Id - btnCommand <= High(SuggestedCommands)) then
+      RunCommand(SuggestedCommands[Id - btnCommand]);
+  end;
+end;
+
+{ a message's actions: Copy its text; Edit (Edit and Resend from it) and Retry (the same, sent again at once) - not
+  while the assistant works }
+procedure TAiChatWindow.ViewAction(Sender: TObject; Block: TKitBlock; Id: Integer);
+begin
+  if Id = actCopy then
+  begin
+    KitSetClipboardText(FView.Handle, Block.Body.Text);
+    Exit;
+  end;
+  if (FSession = nil) or FSession.Busy or (Block.Data <> 'user') then Exit;
+  if GoOnFrom(Block.Tag) and (Id = actRetry) and (Trim(Input.Text) <> '') then aSendExecute(nil);
+end;
+
+{ a link clicked: a web page in the browser; a file shown in the editor at its line - another file (a form's) opened as
+  the IDE opens it }
 procedure TAiChatWindow.TranscriptLinkClick(Sender: TObject; const Target: string);
 var
   Parts: TStringList;
   F: string;
   Line, Column: Integer;
 begin
+  { a web page: in the browser }
+  if KitStartsWith(Target, 'https://') or KitStartsWith(Target, 'http://') then
+  begin
+    ShellExecute(Handle, 'open', PChar(Target), nil, nil, SW_SHOWNORMAL);
+    Exit;
+  end;
   Parts := TStringList.Create;
   try
     KitSplitFields(Target, #9, Parts);
@@ -1036,73 +1651,132 @@ begin
   end;
 end;
 
-{ The answer's text, its files linked a line at a time: a name may come in pieces. The text the transcript has must
-  be the runs' (FAnswerStart + the line's length): text put between them (a note) ends the line there, and a run
-  whose length the transcript does not count alike leaves its line unlinked }
-procedure TAiChatWindow.MarkdownRun(const Text: WideString; Style: TAiMdStyle);
-const
-  Kinds: array[TAiMdStyle] of TChatKind = (ckBody, ckBold, ckInline, ckBlock, ckHeading);
+{ The answer's paragraphs, their files made links: those that are done - with Final the last one too, which may still
+  grow while the answer streams in }
+procedure TAiChatWindow.LinkAnswer(Final: Boolean);
 var
-  N, P: Integer;
+  Last, I, From: Integer;
+  Place: TAiTextPlace;
+  F: string;
+  S: WideString;
 begin
-  N := FTranscript.TextLength;
-  if (FAnswerLine <> '') and (FAnswerStart + Length(FAnswerLine) <> N) then LinkAnswerLine;
-  if FAnswerLine = '' then FAnswerStart := N;
-  Put(Text, Kinds[Style]);
-  if FTranscript.TextLength - N <> Length(Text) then
+  if FAnswer = nil then Exit;
+  Last := FAnswer.Body.ParaCount - 1;
+  if not Final and not FAnswerBreak then Dec(Last);
+  for I := FLinked to Last do
   begin
-    FAnswerLine := '';
-    Exit;
+    S := FAnswer.Body.Paras[I].Text;
+    From := 1;
+    while NextTextPlace(S, From, Place) do
+    begin
+      F := PlaceFile(Place.Name);
+      if F <> '' then FAnswer.Body.AddLink(I, Place.Start - 1, Place.Len, PlaceTarget(F, Place.Line, Place.Column));
+    end;
   end;
-  FAnswerLine := FAnswerLine + Text;
-  P := Pos(WideString(#13), FAnswerLine);
-  while P > 0 do
-  begin
-    LinkPlaces(FAnswerStart, Copy(FAnswerLine, 1, P - 1));
-    Inc(FAnswerStart, P);
-    FAnswerLine := Copy(FAnswerLine, P + 1, MaxInt);
-    P := Pos(WideString(#13), FAnswerLine);
-  end;
+  if Last + 1 > FLinked then FLinked := Last + 1;
 end;
 
+{ the answer's text ends here (a tool, a note, the turn's end): its files linked, the next text begins a block }
+procedure TAiChatWindow.EndAnswer;
+begin
+  if FAnswer <> nil then
+  begin
+    LinkAnswer(True);
+    FAnswer.Changed;
+  end;
+  FAnswer := nil;
+  FAnswerBreak := False;
+  FCode := nil;
+  FCodeBreak := False;
+end;
+
+{ The answer's Markdown as it streams in: its text in a block of the answer's own, a code block in one with its
+  language and Copy / Insert at Cursor }
+procedure TAiChatWindow.MarkdownRun(const Text: WideString; Style: TAiMdStyle);
+var
+  N: Integer;
+begin
+  if Style = msBlock then
+  begin
+    if FCode = nil then MarkdownFence(True, '');
+    PutText(FCode.Body, Text, kfCode, ktText, kgNone, FCodeBreak);
+    FCode.Changed;
+    Exit;
+  end;
+  if FAnswer = nil then
+  begin
+    FAnswer := NewBlock(ksPlain, 'answer', False);
+    FAnswer.AddAction('Copy', actCopy);
+    FAnswerBreak := False;
+    FLinked := 0;
+  end;
+  N := FAnswer.Body.ParaCount;
+  case Style of
+    msBold: PutText(FAnswer.Body, Text, kfBold, ktText, kgNone, FAnswerBreak);
+    msCode: PutText(FAnswer.Body, Text, kfCode, ktText, kgCode, FAnswerBreak);
+    msHeading:
+      begin
+        PutText(FAnswer.Body, Text, kfHeading, ktText, kgNone, FAnswerBreak);
+        { a heading that begins a paragraph: room above it }
+        if (FAnswer.Body.ParaCount > N) or (N = 0) then
+          FAnswer.Body.Paras[FAnswer.Body.ParaCount - 1].SpaceBefore := 8;
+      end;
+  else
+    PutText(FAnswer.Body, Text, kfText, ktText, kgNone, FAnswerBreak);
+  end;
+  LinkAnswer(False);
+  FAnswer.Changed;
+end;
+
+{ a fenced code block of the answer opens - the text before it ends - or closes }
+procedure TAiChatWindow.MarkdownFence(Open: Boolean; const Info: WideString);
+begin
+  if not Open then
+  begin
+    FCode := nil;
+    FCodeBreak := False;
+    Exit;
+  end;
+  FCode := NewBlock(ksCode, 'code');
+  if Info <> '' then FCode.Header.Add(Info, kfSmall, ktGrey) else FCode.Header.Add('code', kfSmall, ktGrey);
+  FCode.AddButton('Copy', btnCopyCode);
+  FCode.AddButton('Insert at Cursor', btnInsertCode);
+  FCode.Body.NewPara(0, kgNone, True);
+  FCodeBreak := False;
+  FCode.Changed;
+end;
+
+{ the window's state shown: the chat's provider checked in its menu, the composer's buttons, the status line }
 procedure TAiChatWindow.UpdateInfo;
 var
-  S, E: string;
+  S, E, ModelHint: string;
   U: TAiUsage;
   Cost: Double;
   I: Integer;
   Item: TMenuItem;
 begin
-  { the provider label shows the chat's backend and model, its item checked in the menu; it cannot change while the
-    assistant works }
+  { the chat's provider checked in the menu (it cannot change while the assistant works), named in the model's hint }
   Item := ProviderItem(CurrentProvider);
   for I := 0 to ProviderMenu.Items.Count - 1 do
     if ProviderMenu.Items[I].Tag <> 0 then ProviderMenu.Items[I].Checked := ProviderMenu.Items[I] = Item;
   if Item <> nil then
-  begin
-    FProviderText := ProviderText(CurrentProvider);
-    FProviderHint := 'The next message goes to ' + FProviderText + '. Click to choose another provider; ' +
-      'Settings chooses the model and the API key.';
-  end
-  else
-  begin
-    FProviderText := 'No provider';
-    FProviderHint := 'No AI provider is registered.';
-  end;
-  { the text in the colour of the Git expert's bar labels; not clickable while the assistant works }
-  if FWorking then
-  begin
-    ProviderLabel.Font.Style := [];
-    ProviderLabel.Cursor := crDefault;
-  end
-  else
-    ProviderLabel.Cursor := crHandPoint;
-  LayoutProviderLabel;
+    ModelHint := 'The next message goes to ' + ProviderText(CurrentProvider) + '. Click to choose another provider; ' +
+      'Settings chooses the model and the API key.'
+  else ModelHint := 'No AI provider is registered.';
+  { Send and Stop share the composer's place - Send while the assistant waits, Stop while it works -, and the effort
+    shows for a provider with levels. Set here, where the work and the provider change: the VCL updates an action only
+    for a control that is visible, so a hidden one would never come back from its own OnUpdate }
+  aSend.Visible := not FWorking;
+  aStop.Visible := FWorking;
+  aEffort.Visible := ProviderEffort(CurrentProvider) <> '';
+  EffortSep.Visible := aEffort.Visible;
+  { the composer's model button: the model (the provider where it names none), the whole in its hint }
+  E := ModelText(CurrentProvider);
+  aModel.Caption := KitMenuCaption(E);
+  aModel.Hint := ModelHint;
   if FWorking then S := 'Working ...' else S := 'Ready';
   if FAskMode then S := S + KitDot + 'Ask mode';
-  E := ProviderEffort(CurrentProvider);
-  if E <> '' then S := S + KitDot + 'effort ' + E;
-  FContextPercent := -1;
+  Cost := -1;
   if FSession <> nil then
   begin
     U := FSession.TotalUsage;
@@ -1111,7 +1785,6 @@ begin
       S := S + KitDot + Format('%s in, %s out, %s cached', [Thousands(U.InputTokens), Thousands(U.OutputTokens),
         Thousands(U.CacheReadTokens + U.CacheWriteTokens)]);
       Cost := FSession.Backend.EstimateCost(U);
-      if Cost >= 0 then S := S + KitDot + Format('about $%s', [DollarText(Cost)]);
     end;
     StatusLabel.Hint := Format('Tokens of this chat: %s in, %s out, %s read from the cache, %s written to it',
       [Thousands(U.InputTokens), Thousands(U.OutputTokens), Thousands(U.CacheReadTokens), Thousands(U.CacheWriteTokens)]);
@@ -1119,18 +1792,20 @@ begin
     begin
       if FSession.ContextWindow > 0 then
       begin
-        FContextPercent := ContextPercent(FSession);
-        S := S + KitDot + Format('context %d%%', [FContextPercent]);
-        ContextMeter.Hint := Format('The model''s context window: %s of %s tokens (%d%%)',
-          [Thousands(FSession.ContextTokens), Thousands(FSession.ContextWindow), FContextPercent]);
+        S := S + KitDot + Format('context %d%%', [ContextPercent(FSession)]);
+        StatusLabel.Hint := StatusLabel.Hint + Format('; the model''s context window: %s of %s tokens',
+          [Thousands(FSession.ContextTokens), Thousands(FSession.ContextWindow)]);
       end
       else
         S := S + KitDot + 'context ' + Thousands(FSession.ContextTokens);
     end;
+    { the cost last }
+    if Cost >= 0 then S := S + KitDot + Format('about $%s', [DollarText(Cost)]);
   end;
+  { an empty chat shows the provider of its next message }
+  if FWelcome <> nil then ShowWelcome;
   StatusLabel.ShowHint := (FSession <> nil) and (FSession.TotalUsage.InputTokens > 0);
-  ContextMeter.Visible := FContextPercent >= 0;
-  ContextMeter.Invalidate;
+
   ShowStatus(S);
 end;
 
@@ -1152,48 +1827,21 @@ begin
   Most := ClientHeight div 3;
   if Most < 48 then Most := 48;
   if InputPanel.Height > Most then InputPanel.Height := Most;
-  Splitter.MinSize := 40;
 end;
 
 { a new window: in a new parent, which may show the status line (ShowStatus) }
 procedure TAiChatWindow.CreateWnd;
 begin
   inherited;
+  if ComposerBar <> nil then FitComposerRow;
   { not while the .dfm is read (its handle is made for the text height): InitLook comes after }
-  if FTranscript <> nil then UpdateInfo;
+  if FView <> nil then UpdateInfo;
 end;
 
 procedure TAiChatWindow.CMShowingChanged(var Message: TMessage);
 begin
   inherited;
   if Showing then UpdateInfo;
-end;
-
-procedure TAiChatWindow.TopBarResize(Sender: TObject);
-begin
-  LayoutProviderLabel;
-end;
-
-{ a flat bar: a 1 px border, filled as far as the context window is full - in the accent colour,
-  orange from 80% }
-procedure TAiChatWindow.ContextMeterPaint(Sender: TObject);
-var
-  C: TCanvas;
-  R: TRect;
-  W: Integer;
-begin
-  C := ContextMeter.Canvas;
-  R := ContextMeter.ClientRect;
-  C.Brush.Color := clBtnShadow;
-  C.FrameRect(R);
-  InflateRect(R, -1, -1);
-  W := (R.Right - R.Left) * FContextPercent div 100;
-  if W > R.Right - R.Left then W := R.Right - R.Left;
-  if W < 0 then W := 0;
-  if FContextPercent >= 80 then C.Brush.Color := $0000A5FF else C.Brush.Color := clHighlight;
-  C.FillRect(Rect(R.Left, R.Top, R.Left + W, R.Bottom));
-  C.Brush.Color := clWindow;
-  C.FillRect(Rect(R.Left + W, R.Top, R.Right, R.Bottom));
 end;
 
 { the transcript says once when the context window is 80% full, and what comes next: a summary
@@ -1216,76 +1864,186 @@ begin
     S := S + ': start a New Chat soon, or let it be summarized earlier - Settings, Summarize at.'
   else
     S := S + ': start a New Chat soon.';
-  PutLine(S, ckNote);
+  PutNote(S);
 end;
 
+{ a call's input as its event carries it (JSON, UTF-8; the caller frees it), nil when there is none or it is no JSON }
+function EventInput(const Data: string): TJson;
+begin
+  Result := nil;
+  if Data <> '' then
+    try
+      Result := TJson.Parse(Data);
+    except
+      Result := nil;
+    end;
+end;
+
+{ An event of a sub-agent of the running run_agents call (Event.Agent): its row under the call's, open while it works,
+  its calls under it as the chat's are shown (PutCallLine, FinishCall) - a change with its lines, asked about there -,
+  its end with its answer as the row's text. Its text and reasoning are not shown: only its answer reaches the chat }
+procedure TAiChatWindow.AgentEvent(Event: TAiEvent);
+var
+  Agent, Row: TKitBlock;
+  Input: TJson;
+  N: Integer;
+begin
+  N := Event.Agent;
+  if Event.Kind = aeAgentStarted then
+  begin
+    if FTool = nil then Exit;
+    if Length(FAgentRows) <= N then
+    begin
+      SetLength(FAgentRows, N + 1);
+      SetLength(FAgentTools, N + 1);
+    end;
+    Agent := FTool.AddChild(ksRow);
+    Agent.Data := 'agent';
+    Agent.Tag := N;
+    Agent.Glyph := kyRunning;
+    Agent.Expanded := True;
+    Agent.Header.Add(Wide(Event.Text), kfBold, ktText);
+    FAgentRows[N] := Agent;
+    FAgentTools[N] := nil;
+    FTool.Expanded := True;
+    FTool.Changed;
+    Exit;
+  end;
+  if (N >= Length(FAgentRows)) or (FAgentRows[N] = nil) then Exit;
+  Agent := FAgentRows[N];
+  case Event.Kind of
+    { the chat's total holds the agent's tokens already (TAiSession.AddChildUsage) }
+    aeUsage: UpdateInfo;
+    aeToolStarted:
+      begin
+        Row := Agent.AddChild(ksRow);
+        Input := EventInput(Event.Data);
+        try
+          PutCallLine(Row, Event.Text, Event.Detail, Input);
+        finally
+          Input.Free;
+        end;
+        FAgentTools[N] := Row;
+        Row.Changed;
+      end;
+    aeToolFinished:
+      if FAgentTools[N] <> nil then
+      begin
+        FinishCall(FAgentTools[N], Event.Text, Event.IsError, Event.Data, Event.Diff);
+        FAgentTools[N] := nil;
+      end;
+    aeAgentFinished:
+      begin
+        PutOutcome(Agent, Wide(Event.Text), Event.IsError);
+        Agent.Body.Clear;
+        if Event.Data <> '' then PutResult(Agent, Event.Data);
+        Agent.Expanded := False;
+        Agent.Changed;
+        FAgentRows[N] := nil;
+        FAgentTools[N] := nil;
+      end;
+  end;
+end;
+
+{ the turn ended: an agent row still working (the assistant was stopped) shows that it stopped }
+procedure TAiChatWindow.EndAgents;
+var
+  I: Integer;
+begin
+  for I := 1 to High(FAgentRows) do
+    if FAgentRows[I] <> nil then
+    begin
+      PutOutcome(FAgentRows[I], 'stopped', True);
+      FAgentRows[I].Changed;
+      if (FAgentTools[I] <> nil) and (FAgentTools[I].Glyph in [kyRunning, kyAsk]) then FAgentTools[I].Glyph := kyFailed;
+    end;
+  SetLength(FAgentRows, 0);
+  SetLength(FAgentTools, 0);
+end;
 procedure TAiChatWindow.SessionEvent(Sender: TObject; Event: TAiEvent);
 var
   Input: TJson;
-  FileName: WideString;
-  Target: string;
 begin
+  if Event.Agent > 0 then
+  begin
+    AgentEvent(Event);
+    Exit;
+  end;
   case Event.Kind of
     aeTurnStarted:
-      PutLine('Assistant', ckAssistant);
+      begin
+        if FTurnEnd <> nil then FView.Remove(FTurnEnd);
+        FTurnEnd := nil;
+        FTools := nil;
+        BeginWork;
+      end;
     aeBlockStarted:
       case Event.BlockKind of
-        abReasoning: EnsureLineStart;
+        abReasoning:
+          begin
+            BeginReasoning;
+            FView.SetWorkText('Thinking');
+          end;
         abText:
           begin
-            EnsureLineStart;
+            EndAnswer;
             FMarkdown.Reset;
-            FAnswerLine := '';
+            FView.SetWorkText('Writing');
           end;
-        abSummary: PutLine('Summarizing the conversation to fit the context window ...', ckNote);
+        abSummary:
+          begin
+            PutNote('Summarizing the conversation to fit the context window ...');
+            FView.SetWorkText('Summarizing the conversation');
+          end;
       end;
     aeDelta:
       if Event.BlockKind = abText then FMarkdown.Add(Wide(Event.Text))
-      else if Event.BlockKind = abReasoning then Put(Wide(Event.Text), ckReasoning);
+      else if (Event.BlockKind = abReasoning) and (FThinking <> nil) then
+      begin
+        FThinking.Body.Add(Wide(Event.Text), kfItalic, ktGrey);
+        FThinking.Changed;
+      end;
     aeBlockFinished:
       if Event.BlockKind = abText then
       begin
         FMarkdown.Finish;
-        LinkAnswerLine;
-        EnsureLineStart;
+        EndAnswer;
       end
-      else if Event.BlockKind = abReasoning then EnsureLineStart
+      else if Event.BlockKind = abReasoning then EndReasoning(True)
       else if Event.BlockKind = abSummary then
       begin
-        if Event.IsError then PutLine('The conversation could not be summarized; it goes on as it is.', ckNote)
-        else PutLine('The conversation was summarized: the assistant goes on from the summary.', ckNote);
+        if Event.IsError then PutNote('The conversation could not be summarized; it goes on as it is.')
+        else PutNote('The conversation was summarized: the assistant goes on from the summary.');
       end;
     aeToolStarted:
       begin
-        Input := nil;
-        if Event.Data <> '' then
-          try
-            Input := TJson.Parse(Event.Data);
-          except
-            Input := nil;
-          end;
+        Input := EventInput(Event.Data);
         try
-          ToolPlace(Input, FileName, Target);
+          if Sender is TAiSession then BeginTool(TAiSession(Sender).Tools, Event.Text, Event.Detail, Input)
+          else BeginTool(nil, Event.Text, Event.Detail, Input);
         finally
           Input.Free;
         end;
-        PutToolCall(Event.Text, Event.Detail, FileName, Target);
       end;
     aeToolFinished:
-      PutToolResult(Event.Text, Event.IsError, Event.Data);
+      EndTool(Event.Text, Event.IsError, Event.Data, Event.Diff);
     aeStatus:
-      PutLine(FirstLine(Wide(Event.Text), 300), ckNote);
+      PutNote(FirstLine(Wide(Event.Text), 300));
     aeUsage:
       begin
         UpdateInfo;
         CheckContext;
       end;
     aeError:
-      PutUtf8Line(Event.Text, ckError);
+      PutErrorUtf8(Event.Text);
     aeTurnFinished:
       begin
         FWorking := False;
-        EnsureLineStart;
+        EndAgents;
+        EndAnswer;
+        EndReasoning(True);
+        FView.StopWork;
+        PutTurnEnd;
         SaveCurrentChat;
         UpdateInfo;
       end;
@@ -1308,7 +2066,7 @@ begin
       if not FSaveFailed then
       begin
         FSaveFailed := True;
-        PutUtf8Line('The chat could not be saved: ' + IdeToUtf8(E.Message), ckNote);
+        PutNoteUtf8('The chat could not be saved: ' + IdeToUtf8(E.Message));
       end;
   end;
 end;
@@ -1316,10 +2074,19 @@ end;
 { the window as for a new chat: no transcript, no file; the session's conversation as it is }
 procedure TAiChatWindow.ClearChat;
 begin
-  FTranscript.Clear;
+  FView.Clear;
   FMarkdown.Reset;
-  FAnswerLine := '';
-  FAtLineStart := True;
+  FAnswer := nil;
+  FAnswerBreak := False;
+  FCode := nil;
+  FCodeBreak := False;
+  FThinking := nil;
+  FTools := nil;
+  FTool := nil;
+  FTurnEnd := nil;
+  FWelcome := nil;
+  FTodos.Clear;
+  FTodos.Visible := False;
   FContextWarned := False;
   { the new transcript says again which instruction files the assistant follows }
   FInstructionFiles := '';
@@ -1335,6 +2102,7 @@ begin
   FCostRaises := 0;
   FCompletion.Hide;
   FreePictures;
+  ShowWelcome;
 end;
 
 { a block of the words the user typed: a text block that is no context the harness added - one a message sent
@@ -1358,89 +2126,78 @@ begin
     end;
 end;
 
-{ the transcript of a conversation read back:
- the user's own words (not the IDE's state the harness
-  added), the answers, the reasoning shown, the tools with their outcomes and the summaries }
+{ the transcript of a conversation read back: the user's own words (not the IDE's state the harness added), the
+  answers, the reasoning shown, the tools with their outcomes and the summaries }
 procedure TAiChatWindow.RenderConversation;
 var
   C: TAiConversation;
   M: TAiMessage;
   B, R: TAiBlock;
   I, K, J: Integer;
-  Text, Detail, Target: string;
-  FileName: WideString;
-  Heading: Boolean;
+  Text, Detail: string;
   Tool: TAiTool;
 begin
   C := FSession.Conversation;
-  Heading := True;
-  for I := 0 to C.Count - 1 do
-  begin
-    M := C[I];
-    if M.Role = arUser then
+  FView.BeginUpdate;
+  try
+    for I := 0 to C.Count - 1 do
     begin
-      Text := TypedText(M);
-      if Text <> '' then
+      M := C[I];
+      if M.Role = arUser then
       begin
-        PutLine('You', ckYou);
-        Put(Wide(Text) + #13, ckBody);
-        Heading := True;
+        Text := TypedText(M);
+        if Text <> '' then PutUser(Text, I);
+        for K := 0 to M.Count - 1 do
+          if (M[K].Kind = abText) and M[K].IsContext and KitStartsWith(M[K].Text, BuildCheckOpen) then
+            PutNote('The changes did not compile: the assistant got the errors.')
+          else if M[K].Kind = abImage then PutNoteUtf8('Picture: ' + M[K].Summary);
+        Continue;
       end;
       for K := 0 to M.Count - 1 do
-        if (M[K].Kind = abText) and M[K].IsContext and KitStartsWith(M[K].Text, BuildCheckOpen) then
-          PutLine('The changes did not compile: the assistant got the errors.', ckNote)
-        else if M[K].Kind = abImage then PutUtf8Line('Picture: ' + M[K].Summary, ckNote);
-      Continue;
-    end;
-    if Heading then
-    begin
-      PutLine('Assistant', ckAssistant);
-      Heading := False;
-    end;
-    for K := 0 to M.Count - 1 do
-    begin
-      B := M[K];
-      case B.Kind of
-        abReasoning:
-          if B.Text <> '' then
-          begin
-            EnsureLineStart;
-            Put(Wide(B.Text), ckReasoning);
-            EnsureLineStart;
-          end;
-        abText:
-          begin
-            EnsureLineStart;
-            FMarkdown.Reset;
-            FAnswerLine := '';
-            FMarkdown.Add(Wide(B.Text));
-            FMarkdown.Finish;
-            LinkAnswerLine;
-            EnsureLineStart;
-          end;
-        abSummary:
-          PutLine('The conversation was summarized here: the assistant went on from the summary.', ckNote);
-        abToolCall:
-          begin
-            Detail := '';
-            Tool := FSession.Tools.Find(B.Name);
-            if (Tool <> nil) and (B.Input <> nil) then
-              try
-                Detail := Tool.Summarize(B.Input);
-              except
-                Detail := '';
-              end;
-            ToolPlace(B.Input, FileName, Target);
-            PutToolCall(B.Name, Detail, FileName, Target);
-            { its result: in the next user message }
-            R := nil;
-            if (I + 1 < C.Count) and (C[I + 1].Role = arUser) then
-              for J := 0 to C[I + 1].Count - 1 do
-                if (C[I + 1][J].Kind = abToolResult) and (C[I + 1][J].Id = B.Id) then R := C[I + 1][J];
-            if R <> nil then PutToolResult(ResultSummary(R.Summary, R.Text, R.IsError), R.IsError, R.Text);
-          end;
+      begin
+        B := M[K];
+        case B.Kind of
+          abReasoning:
+            if B.Text <> '' then
+            begin
+              BeginReasoning;
+              FThinking.Body.Add(Wide(B.Text), kfItalic, ktGrey);
+              EndReasoning(False);
+            end;
+          abText:
+            begin
+              EndAnswer;
+              FMarkdown.Reset;
+              FMarkdown.Add(Wide(B.Text));
+              FMarkdown.Finish;
+              EndAnswer;
+            end;
+          abSummary:
+            PutNote('The conversation was summarized here: the assistant went on from the summary.');
+          abToolCall:
+            begin
+              Detail := '';
+              Tool := FSession.Tools.Find(B.Name);
+              if (Tool <> nil) and (B.Input <> nil) then
+                try
+                  Detail := Tool.Summarize(B.Input);
+                except
+                  Detail := '';
+                end;
+              BeginTool(FSession.Tools, B.Name, Detail, B.Input);
+              { its result: in the next user message }
+              R := nil;
+              if (I + 1 < C.Count) and (C[I + 1].Role = arUser) then
+                for J := 0 to C[I + 1].Count - 1 do
+                  if (C[I + 1][J].Kind = abToolResult) and (C[I + 1][J].Id = B.Id) then R := C[I + 1][J];
+              if R <> nil then EndTool(ResultSummary(R.Summary, R.Text, R.IsError), R.IsError, R.Text, R.Diff)
+              else EndTool('not run', True, '', '');
+            end;
+        end;
       end;
     end;
+  finally
+    FView.EndUpdate;
   end;
 end;
 
@@ -1461,7 +2218,7 @@ begin
     on E: Exception do
     begin
       FSession.Clear;
-      PutUtf8Line(IdeToUtf8(E.Message), ckError);
+      PutErrorUtf8(IdeToUtf8(E.Message));
       UpdateInfo;
       Exit;
     end;
@@ -1475,8 +2232,8 @@ begin
   if (Header.Provider <> '') and not SameText(Header.Provider, FSession.Backend.Provider.Id) then
     S := S + ', with ' + ProviderText(FSession.Backend.Provider) + ' (it was held with ' + Header.Provider + ' ' +
       KitMiddleDot + ' ' + Header.Model + ')';
-  PutLine(Wide(IdeToUtf8(S + '.')), ckNote);
-  FTranscript.ScrollToEnd;
+  PutNote(WideIde(S + '.'));
+  FView.ScrollToEnd;
   UpdateInfo;
 end;
 
@@ -1496,7 +2253,6 @@ var
   Item: TMenuItem;
   Info: TAiChatInfo;
   S: string;
-  P: TPoint;
 begin
   ListChats(FChatList);
   ChatsMenu.Items.Clear;
@@ -1511,7 +2267,7 @@ begin
     if Info.Project <> '' then S := S + KitDot + ExtractFileName(Info.Project);
     S := S + KitDot + FormatDateTime('ddddd t', Info.Updated);
     Item := TMenuItem.Create(ChatsMenu);
-    Item.Caption := StringReplace(S, '&', '&&', [rfReplaceAll]);
+    Item.Caption := KitMenuCaption(S);
     Item.Tag := I;
     Item.RadioItem := True;
     Item.Checked := SameText(Info.FileName, FChatFile);
@@ -1532,19 +2288,18 @@ begin
   Item := TMenuItem.Create(ChatsMenu);
   Item.Action := aChatsFolder;
   ChatsMenu.Items.Add(Item);
-  P := MainBar.ClientToScreen(Point(ChatsButton.Left, ChatsButton.Top + ChatsButton.Height));
-  ChatsMenu.Popup(P.X, P.Y);
+  KitDropMenu(ChatsMenu, ChatsButton);
 end;
 
 procedure TAiChatWindow.aChatsUpdate(Sender: TObject);
 begin
-  aChats.Enabled := (FSession = nil) or not FSession.Busy;
+  aChats.Enabled := not SessionBusy;
 end;
 
 procedure TAiChatWindow.aDeleteChatExecute(Sender: TObject);
 begin
   if FChatFile = '' then Exit;
-  if MessageBox(Handle, 'Delete this chat? Its file is deleted, and a new chat starts.', 'AI Assistant',
+  if MessageBox(Handle, 'Delete this chat? Its file is deleted, and a new chat starts.', AssistantTitle,
     MB_YESNO or MB_ICONQUESTION) <> IDYES then Exit;
   DeleteChat(FChatFile);
   FChatFile := '';
@@ -1553,7 +2308,7 @@ end;
 
 procedure TAiChatWindow.aDeleteChatUpdate(Sender: TObject);
 begin
-  aDeleteChat.Enabled := (FChatFile <> '') and ((FSession = nil) or not FSession.Busy);
+  aDeleteChat.Enabled := (FChatFile <> '') and not SessionBusy;
 end;
 
 procedure TAiChatWindow.aChatsFolderExecute(Sender: TObject);
@@ -1703,13 +2458,13 @@ begin
       for I := 0 to Undone.Count - 1 do Note := Note + ' ' + Utf8ToIde(Undone[I]) + ';';
       for I := 0 to Done.Count - 1 do Note := Note + ' ' + ExtractFileName(Done[I]) + ';';
       SetLength(Note, Length(Note) - 1);
-      PutLine(Wide(IdeToUtf8(Note + '. The assistant is told with the next message.')), ckNote);
-      FTranscript.ScrollToEnd;
+      PutNote(WideIde(Note + '. The assistant is told with the next message.'));
+      FView.ScrollToEnd;
       SaveCurrentChat;
       Result := True;
     end;
     if Failures <> '' then
-      MessageBox(Handle, PChar('These changes could not be put back:' + Failures), 'AI Assistant',
+      MessageBox(Handle, PChar('These changes could not be put back:' + Failures), AssistantTitle,
         MB_OK or MB_ICONWARNING);
   finally
     Others.Free;
@@ -1742,7 +2497,7 @@ begin
         S := S + ', ' + Files[I];
     end;
     { at a chat's start with no files there is nothing to say }
-    if (FInstructionFiles <> '') or (Files.Count > 0) then PutLine(Wide(IdeToUtf8(S)), ckNote);
+    if (FInstructionFiles <> '') or (Files.Count > 0) then PutNote(WideIde(S));
     FInstructionFiles := Files.Text;
   finally
     Files.Free;
@@ -1752,6 +2507,7 @@ end;
 function TAiChatWindow.SendText(const Text: string): Boolean;
 var
   Context: string;
+  Card: TKitBlock;
 begin
   Result := False;
   if Trim(Text) = '' then Exit;
@@ -1761,28 +2517,28 @@ begin
   if FChatHeader.Title = '' then
   begin
     FChatHeader.Title := TruncateUtf8(Trim(IdeToUtf8(Text)), 200);
-    if ActiveProject <> nil then FChatHeader.Project := ActiveProject.FileName;
+    if ActiveProject <> nil then FChatHeader.Project := KitProjectFile(ActiveProject);
     FChatHeader.Created := Now;
   end;
-  PutLine('You', ckYou);
-  Put(Wide(IdeToUtf8(Text)) + #13, ckBody);
+  Card := PutUser(IdeToUtf8(Text), -1);
   { what goes with the message: the IDE's state, a command's prompt, the files named with @ (their notes under
     the message), the mode }
   Context := IdeContext + CommandContext(IdeToUtf8(Text)) + MentionContext(Text);
   if FAskMode then Context := Context + #10 + AskModeNote;
-  FTranscript.ScrollToEnd;
-  FWorking := True;
-  UpdateInfo;
+  FView.ScrollToEnd;
+  BeginWork;
   FSession.Send(IdeToUtf8(Text), Context, FPictures);
+  { the message the words went into (a stopped turn's message of results takes them) }
+  Card.Tag := FSession.Conversation.Count - 1;
   Result := True;
 end;
 
 procedure TAiChatWindow.AddPicture(const Image: TAiImage);
 begin
   FPictures.AddImage(Image.Mime, Image.Data, ImageText(Image));
-  PutLine(Wide(IdeToUtf8(Format('Picture attached (%d x %d): it goes with your next message.',
-    [Image.Width, Image.Height]))), ckNote);
-  FTranscript.ScrollToEnd;
+  PutNote(WideIde(Format('Picture attached (%d x %d): it goes with your next message.',
+    [Image.Width, Image.Height])));
+  FView.ScrollToEnd;
 end;
 
 procedure TAiChatWindow.FreePictures;
@@ -1805,42 +2561,54 @@ begin
     try
       B.Assign(Clipboard);
       if BitmapImage(B, Image, Problem) then AddPicture(Image)
-      else PutLine(Wide(IdeToUtf8('The picture could not be attached: ' + Problem)), ckNote);
+      else PutNote(WideIde('The picture could not be attached: ' + Problem));
     except
-      on E: Exception do PutLine(Wide(IdeToUtf8('The picture could not be attached: ' + E.Message)), ckNote);
+      on E: Exception do PutNote(WideIde('The picture could not be attached: ' + E.Message));
     end;
   finally
     B.Free;
   end;
 end;
 
-function DragQueryFileW(Drop: THandle; Index: UINT; FileName: PWideChar; Size: UINT): UINT; stdcall;
-  external 'shell32.dll' name 'DragQueryFileW';
-
-{ files dropped on the input box: pictures attached, any other file named with @ at the caret }
+{ files dropped on the input box: AttachFiles }
 procedure TAiChatWindow.DropFiles(Drop: THandle);
 var
   I, N: Integer;
   Buf: array[0..1023] of WideChar;
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    try
+      N := DragQueryFileW(Drop, $FFFFFFFF, nil, 0);
+      for I := 0 to N - 1 do
+        if DragQueryFileW(Drop, I, Buf, Length(Buf)) > 0 then L.Add(WideToCodePage(PWideChar(@Buf[0]), CP_ACP));
+    finally
+      DragFinish(Drop);
+    end;
+    AttachFiles(L);
+  finally
+    L.Free;
+  end;
+end;
+
+{ Files (IDE strings) with the next message: pictures attached, any other file named with @ at the caret }
+procedure TAiChatWindow.AttachFiles(Files: TStrings);
+var
+  I: Integer;
   F, Problem, Names: string;
   Image: TAiImage;
 begin
   Names := '';
-  try
-    N := DragQueryFileW(Drop, $FFFFFFFF, nil, 0);
-    for I := 0 to N - 1 do
+  for I := 0 to Files.Count - 1 do
+  begin
+    F := Files[I];
+    if IsImageFile(F) then
     begin
-      if DragQueryFileW(Drop, I, Buf, Length(Buf)) = 0 then Continue;
-      F := WideToCodePage(PWideChar(@Buf[0]), CP_ACP);
-      if IsImageFile(F) then
-      begin
-        if FileImage(F, Image, Problem) then AddPicture(Image)
-        else PutLine(Wide(IdeToUtf8('Not attached: ' + Problem)), ckNote);
-      end
-      else Names := Names + '@' + MentionWord(DisplayPath(F)) + ' ';
-    end;
-  finally
-    DragFinish(Drop);
+      if FileImage(F, Image, Problem) then AddPicture(Image)
+      else PutNote(WideIde('Not attached: ' + Problem));
+    end
+    else Names := Names + '@' + MentionWord(DisplayPath(F)) + ' ';
   end;
   if Names <> '' then
   begin
@@ -1849,12 +2617,13 @@ begin
   end;
 end;
 
-{ the slash command Name (without the slash) sent as a message, as if typed }function TAiChatWindow.RunCommand(const Name: string): Boolean;
+{ the slash command Name (without the slash) sent as a message, as if typed }
+function TAiChatWindow.RunCommand(const Name: string): Boolean;
 begin
   Result := False;
-  if (FSession <> nil) and FSession.Busy then
+  if SessionBusy then
   begin
-    MessageBox(Handle, 'The assistant is still working on the last message.', 'AI Assistant',
+    MessageBox(Handle, 'The assistant is still working on the last message.', AssistantTitle,
       MB_OK or MB_ICONINFORMATION);
     Exit;
   end;
@@ -1868,7 +2637,7 @@ var
   F: string;
 begin
   P := ActiveProject;
-  if P <> nil then F := P.FileName else F := '';
+  if P <> nil then F := KitProjectFile(P) else F := '';
   ListCommands(F, FCommands);
 end;
 
@@ -1882,7 +2651,7 @@ begin
   if not KitStartsWith(TrimLeft(Utf8), '/') then Exit;
   ReadCommands;
   Result := AiPrompt.CommandContext(FCommands, Utf8, Note);
-  if Note <> '' then PutUtf8Line(Note, ckNote);
+  if Note <> '' then PutNoteUtf8(Note);
 end;
 
 { the files the message Text names with @ as its context (AiPrompt.MentionContext), a note in the
@@ -1895,7 +2664,7 @@ begin
   Notes := TStringList.Create;
   try
     Result := AiPrompt.MentionContext(Text, Notes);
-    for I := 0 to Notes.Count - 1 do PutUtf8Line(Notes[I], ckNote);
+    for I := 0 to Notes.Count - 1 do PutNoteUtf8(Notes[I]);
   finally
     Notes.Free;
   end;
@@ -1918,7 +2687,7 @@ begin
       C := TAiCommand(FCommands[I]);
       if not SameText(Copy(C.Name, 1, Length(Word)), Word) then Continue;
       Values.Add(C.Name);
-      Shown.Add('/' + C.Name + '   ' + Utf8ToIde(C.Description));
+      Shown.Add('/' + C.Name + #9 + Utf8ToIde(C.Description));
     end;
     Exit;
   end;
@@ -1937,7 +2706,7 @@ begin
       if Same > 1 then Value := MentionWord(DisplayPath(Files[I])) else Value := MentionWord(Name);
       { the folder after the name, where it is not the project's }
       Folder := ExtractFilePath(DisplayPath(Files[I]));
-      if Folder <> '' then Folder := '   ' + Folder;
+      if Folder <> '' then Folder := #9 + Folder;
       if SameText(Copy(Name, 1, Length(Word)), Word) then
       begin
         Values.Add(Value);
@@ -1968,22 +2737,132 @@ begin
   if Value = FAskMode then Exit;
   FAskMode := Value;
   if Value then
-    PutLine('Ask mode: from now on the assistant only reads, explains and plans; it changes nothing.', ckNote)
+    PutNote('Ask mode: from now on the assistant only reads, explains and plans; it changes nothing.')
   else
-    PutLine('Agent mode: the assistant may change code again, each change shown to you first.', ckNote);
-  FTranscript.ScrollToEnd;
+    PutNote('Agent mode: the assistant may change code again, each change shown to you first.');
+  FView.ScrollToEnd;
   UpdateInfo;
 end;
 
 procedure TAiChatWindow.aAskModeExecute(Sender: TObject);
 begin
-  SetAskMode(not FAskMode);
+  SetAskMode(True);
+end;
+
+procedure TAiChatWindow.aAgentModeExecute(Sender: TObject);
+begin
+  SetAskMode(False);
+end;
+
+procedure TAiChatWindow.aAgentModeUpdate(Sender: TObject);
+begin
+  aAgentMode.Checked := not FAskMode;
+  aAgentMode.Enabled := not SessionBusy;
+end;
+
+{ the composer's mode button: the mode of the next messages, its menu Agent and Ask }
+procedure TAiChatWindow.aModeExecute(Sender: TObject);
+begin
+  KitDropMenu(ModeMenu, ModeButton);
+end;
+
+procedure TAiChatWindow.aModeUpdate(Sender: TObject);
+begin
+  if FAskMode then aMode.Caption := 'Ask' else aMode.Caption := 'Agent';
+  aMode.Enabled := not SessionBusy;
+end;
+
+{ the composer's model button: the provider menu under it - not while the assistant works }
+procedure TAiChatWindow.aModelExecute(Sender: TObject);
+begin
+  if not FWorking then KitDropMenu(ProviderMenu, ModelButton);
+end;
+
+procedure TAiChatWindow.aModelUpdate(Sender: TObject);
+begin
+  aModel.Enabled := not FWorking;
+end;
+
+{ the composer's effort button: the levels the provider of the next message offers, the one its settings give checked;
+  hidden for a provider without levels }
+procedure TAiChatWindow.aEffortExecute(Sender: TObject);
+var
+  P: TAiProvider;
+  L: TStringList;
+  I: Integer;
+  Item: TMenuItem;
+  Current: string;
+begin
+  P := CurrentProvider;
+  if (P = nil) or FWorking then Exit;
+  Current := P.EffortSetting(HarnessSettings);
+  EffortMenu.Items.Clear;
+  L := TStringList.Create;
+  try
+    P.BackendClass.ListEfforts(L);
+    for I := 0 to L.Count - 1 do
+    begin
+      Item := TMenuItem.Create(EffortMenu);
+      Item.Caption := KitMenuCaption(L[I]);
+      Item.Hint := L[I];
+      Item.RadioItem := True;
+      Item.GroupIndex := 1;
+      Item.Checked := SameText(L[I], Current);
+      Item.OnClick := EffortItemClick;
+      EffortMenu.Items.Add(Item);
+    end;
+  finally
+    L.Free;
+  end;
+  KitDropMenu(EffortMenu, EffortButton);
+end;
+
+procedure TAiChatWindow.aEffortUpdate(Sender: TObject);
+var
+  E: string;
+begin
+  E := ProviderEffort(CurrentProvider);
+  aEffort.Enabled := not FWorking;
+  if E <> '' then aEffort.Caption := KitMenuCaption('Effort: ' + E);
+end;
+
+{ an effort chosen: the provider's setting, as Settings' Effort, which the next request reads }
+procedure TAiChatWindow.EffortItemClick(Sender: TObject);
+var
+  P: TAiProvider;
+begin
+  P := CurrentProvider;
+  if (P = nil) or FWorking then Exit;
+  HarnessSettings.WriteString(P.Id + '.Effort', TMenuItem(Sender).Hint);
+  UpdateInfo;
+end;
+
+{ files chosen to go with the next message: AttachFiles, as dropped ones }
+procedure TAiChatWindow.aAttachExecute(Sender: TObject);
+var
+  D: TOpenDialog;
+begin
+  D := TOpenDialog.Create(Self);
+  try
+    D.Title := 'Attach Files';
+    D.Filter := 'Pictures and files (*.*)|*.*|Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp';
+    D.Options := [ofAllowMultiSelect, ofFileMustExist, ofPathMustExist, ofEnableSizing];
+    if (ActiveProject <> nil) then D.InitialDir := ExtractFilePath(KitProjectFile(ActiveProject));
+    if D.Execute then AttachFiles(D.Files);
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TAiChatWindow.aAttachUpdate(Sender: TObject);
+begin
+  aAttach.Enabled := Input.Enabled;
 end;
 
 procedure TAiChatWindow.aAskModeUpdate(Sender: TObject);
 begin
   aAskMode.Checked := FAskMode;
-  aAskMode.Enabled := (FSession = nil) or not FSession.Busy;
+  aAskMode.Enabled := not SessionBusy;
 end;
 
 { Ask mode left and the assistant told to carry out what it proposed }
@@ -1995,7 +2874,7 @@ end;
 
 procedure TAiChatWindow.aGoAheadUpdate(Sender: TObject);
 begin
-  aGoAhead.Enabled := FAskMode and (FSession <> nil) and not FSession.Busy and (FSession.LastResult = atrDone);
+  aGoAhead.Enabled := CanGoAhead and not SessionBusy;
 end;
 
 { the user's messages with words of their own under Edit and Resend, the newest first; none while the assistant
@@ -2021,7 +2900,7 @@ begin
       if P > 0 then S := Copy(S, 1, P - 1) + ' ...';
       if Length(S) > 60 then S := TruncateUtf8(S, 60) + '...';
       Item := TMenuItem.Create(miEditResend);
-      Item.Caption := StringReplace(Utf8ToIde(S), '&', '&&', [rfReplaceAll]);
+      Item.Caption := KitMenuCaption(Utf8ToIde(S));
       Item.Tag := I;
       Item.OnClick := EditItemClick;
       miEditResend.Add(Item);
@@ -2047,6 +2926,45 @@ begin
   aForkChat.Enabled := (FSession <> nil) and not FSession.Busy and (FSession.Conversation.Count > 0);
 end;
 
+{ a block of the transcript's own after what it shows (Data: what it is) - the answer's text ended first (EndText),
+  the welcome gone; the next tool call begins a row of its own }
+function TAiChatWindow.NewBlock(Style: TKitBlockStyle; const Data: string; EndText: Boolean): TKitBlock;
+begin
+  if EndText then EndAnswer;
+  HideWelcome;
+  FTools := nil;
+  Result := FView.Add(Style);
+  Result.Data := Data;
+end;
+
+{ the turn stopped short and can go on (Continue): an error, Stop, the tool rounds' or the cost limit, a refusal }
+function TAiChatWindow.CanContinue: Boolean;
+begin
+  Result := (FSession <> nil) and FSession.CanRetry and
+    (FSession.LastResult in [atrError, atrCancelled, atrLimit, atrCostLimit, atrRefused]);
+end;
+
+{ an answer in Ask mode that the assistant can carry out (Go Ahead) }
+function TAiChatWindow.CanGoAhead: Boolean;
+begin
+  Result := FAskMode and (FSession <> nil) and (FSession.LastResult = atrDone);
+end;
+
+{ a turn begins: the work strip at the transcript's foot, Stop in Send's place }
+procedure TAiChatWindow.BeginWork;
+begin
+  if not FView.Working then FView.StartWork('Working');
+  if FWorking then Exit;
+  FWorking := True;
+  UpdateInfo;
+end;
+
+{ the chat's session is working on a turn }
+function TAiChatWindow.SessionBusy: Boolean;
+begin
+  Result := (FSession <> nil) and FSession.Busy;
+end;
+
 { a new chat that goes on from before the user's message at Index - the message in the input box to change, its
   pictures attached again, what the assistant changed from it on (files, forms, options) put back if the user wants
   (else the assistant is told it stays) - or, for -1, from the whole chat; the chat of before stays saved. A message
@@ -2054,7 +2972,7 @@ end;
   error) shares the message of the tool results before it (TAiSession.Send): only the user's part of it goes, from
   the first block after the tools' results and pictures. Its turn is the number of the user's typed blocks up to it,
   one a message sent (a message that took two after a failed request has two) }
-procedure TAiChatWindow.GoOnFrom(Index: Integer);
+function TAiChatWindow.GoOnFrom(Index: Integer): Boolean;
 var
   C: TAiConversation;
   M: TAiMessage;
@@ -2066,6 +2984,7 @@ var
   Others: TList;
   Pics: TAiMessage;
 begin
+  Result := False;
   if (FSession = nil) or FSession.Busy then Exit;
   C := FSession.Conversation;
   if Index >= C.Count then Exit;
@@ -2102,7 +3021,7 @@ begin
       if Files.Count + Undoable > 0 then
         case MessageBox(Handle, PChar(Format('From that message on the assistant changed %d file(s) and made %d ' +
           'other change(s) that can be put back (forms, options). Put them back as they were before it?'#13#10#13#10 +
-          'No keeps them as they are now, and the assistant is told so.', [Files.Count, Undoable])), 'AI Assistant',
+          'No keeps them as they are now, and the assistant is told so.', [Files.Count, Undoable])), AssistantTitle,
           MB_YESNOCANCEL or MB_ICONQUESTION) of
           IDCANCEL: Exit;
           IDYES:
@@ -2144,33 +3063,23 @@ begin
     begin
       Input.Text := NormalizeNewLines(Utf8ToIde(Text), #13#10);
       Input.SelStart := Input.GetTextLen;
-      PutLine('Change your message and send it: a new chat goes on from here. The chat as it was stays in Chats.',
-        ckNote);
-      if FPictures.Count > 0 then PutLine(Format('%d picture(s) attached again.', [FPictures.Count]), ckNote);
+      PutNote('Change your message and send it: a new chat goes on from here. The chat as it was stays in Chats.');
+      if FPictures.Count > 0 then PutNote(Format('%d picture(s) attached again.', [FPictures.Count]));
       if Input.CanFocus then Input.SetFocus;
     end
     else
     begin
-      PutLine('A copy of the chat goes on from here. The chat as it was stays in Chats.', ckNote);
+      PutNote('A copy of the chat goes on from here. The chat as it was stays in Chats.');
       SaveCurrentChat;
     end;
+    Result := True;
   finally
     Pics.Free;
     Others.Free;
     Files.Free;
   end;
-  FTranscript.ScrollToEnd;
+  FView.ScrollToEnd;
   UpdateInfo;
-end;
-
-procedure TAiChatWindow.aFixErrorsExecute(Sender: TObject);
-begin
-  RunCommand(CmdFixErrors);
-end;
-
-procedure TAiChatWindow.aFixErrorsUpdate(Sender: TObject);
-begin
-  aFixErrors.Enabled := ((FSession = nil) or not FSession.Busy) and (ActiveProject <> nil);
 end;
 
 procedure TAiChatWindow.aSendExecute(Sender: TObject);
@@ -2184,17 +3093,18 @@ end;
 
 procedure TAiChatWindow.aSendUpdate(Sender: TObject);
 begin
-  aSend.Enabled := ((FSession = nil) or not FSession.Busy) and (Input.GetTextLen > 0);
+  aSend.Enabled := not SessionBusy and (Input.GetTextLen > 0);
 end;
 
 procedure TAiChatWindow.aStopExecute(Sender: TObject);
 begin
+  if FAsking <> nil then FAnswerId := btnStopped;
   if FSession <> nil then FSession.Cancel;
 end;
 
 procedure TAiChatWindow.aStopUpdate(Sender: TObject);
 begin
-  aStop.Enabled := (FSession <> nil) and FSession.Busy;
+  aStop.Enabled := SessionBusy;
 end;
 
 procedure TAiChatWindow.aContinueExecute(Sender: TObject);
@@ -2203,20 +3113,18 @@ begin
   { past the cost limit: as much again }
   if FSession.LastResult = atrCostLimit then Inc(FCostRaises);
   if not ReadyToSend then Exit;
-  FWorking := True;
-  UpdateInfo;
+  BeginWork;
   FSession.Retry;
 end;
 
 procedure TAiChatWindow.aContinueUpdate(Sender: TObject);
 begin
-  aContinue.Enabled := (FSession <> nil) and FSession.CanRetry and
-    (FSession.LastResult in [atrError, atrCancelled, atrLimit, atrCostLimit, atrRefused]);
+  aContinue.Enabled := CanContinue;
 end;
 
 procedure TAiChatWindow.aNewChatExecute(Sender: TObject);
 begin
-  if (FSession <> nil) and FSession.Busy then Exit;
+  if SessionBusy then Exit;
   if FSession <> nil then FSession.Clear;
   ClearChat;
   UpdateInfo;
@@ -2224,18 +3132,21 @@ end;
 
 procedure TAiChatWindow.aNewChatUpdate(Sender: TObject);
 begin
-  aNewChat.Enabled := (FSession = nil) or not FSession.Busy;
+  aNewChat.Enabled := not SessionBusy;
 end;
 
 procedure TAiChatWindow.aSettingsExecute(Sender: TObject);
 var
-  Was: string;
+  Was, Chosen: string;
   EditList: Boolean;
 begin
-  Was := CurrentProvider.Id;
+  Was := '';
+  if CurrentProvider <> nil then Was := CurrentProvider.Id;
   if not TAiSettingsDialog.Execute(HarnessSettings, EditList) then Exit;
   FillProviders;
-  if not SameText(SelectedProvider.Id, Was) then ProviderChanged
+  Chosen := '';
+  if SelectedProvider <> nil then Chosen := SelectedProvider.Id;
+  if not SameText(Chosen, Was) then ProviderChanged
   else UpdateInfo;
   if EditList then EditProviderList;
 end;
@@ -2246,23 +3157,23 @@ procedure TAiChatWindow.EditProviderList;
 begin
   MakeProviderFile;
   if not KitOpenFile(ProviderFile) then
-    MessageBox(Handle, PChar('The list of providers could not be opened: ' + ProviderFile), 'AI Assistant',
+    MessageBox(Handle, PChar('The list of providers could not be opened: ' + ProviderFile), AssistantTitle,
       MB_OK or MB_ICONWARNING);
 end;
 
 procedure TAiChatWindow.aCopyExecute(Sender: TObject);
 begin
-  FTranscript.CopyToClipboard;
+  FView.CopyToClipboard;
 end;
 
 procedure TAiChatWindow.aCopyUpdate(Sender: TObject);
 begin
-  aCopy.Enabled := (FTranscript <> nil) and FTranscript.HandleAllocated and FTranscript.HasSelection;
+  aCopy.Enabled := (FView <> nil) and FView.HasSelection;
 end;
 
 procedure TAiChatWindow.aSelectAllExecute(Sender: TObject);
 begin
-  FTranscript.SelectAll;
+  FView.SelectAll;
 end;
 
 procedure TAiChatWindow.InputChange(Sender: TObject);
@@ -2283,13 +3194,13 @@ var
   K: Word;
 begin
   FEatReturn := False;
-  { the list of commands or files first: Enter chooses there }
   { a picture on the clipboard goes with the next message; text is pasted as ever }
   if (((Key = Ord('V')) and (Shift = [ssCtrl])) or ((Key = VK_INSERT) and (Shift = [ssShift]))) and PastePicture then
   begin
     Key := 0;
     Exit;
   end;
+  { the list of commands or files first: Enter chooses there }
   K := Key;
   if FCompletion.KeyDown(Key, Shift) then
   begin
@@ -2308,8 +3219,7 @@ begin
   begin
     FEatReturn := True;
     Key := 0;
-    aSend.Update;
-    if aSend.Enabled then aSend.Execute;
+    RunAction(aSend);
   end;
 end;
 

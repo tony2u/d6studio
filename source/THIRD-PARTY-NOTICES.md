@@ -237,7 +237,7 @@ The text of the Apache License, Version 2.0:
 
 ## Fluent UI System Icons
 
-The Windows 11 components (`components\W11`) draw their icons with the icon font of Windows 10 and 11; where
+The Windows 11 components (`source\components\W11`) draw their icons with the icon font of Windows 10 and 11; where
 Windows has none, they fill shapes made from Microsoft's Fluent UI System Icons
 ([fluentui-system-icons](https://github.com/microsoft/fluentui-system-icons), the npm package `@fluentui/svg-icons`
 1.1.347), which are licensed under the MIT License:

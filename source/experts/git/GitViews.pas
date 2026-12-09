@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -178,10 +179,10 @@ begin
   if S.Branch <> '' then Result := S.Branch
   else if S.Head <> '' then Result := '(detached ' + Copy(S.Head, 1, 7) + ')'
   else Result := '';
-  if ProcessIsUtf8 then
+  if IdeIsUnicode then
   begin
-    if S.Ahead > 0 then Result := Result + '  ' + #$E2#$86#$91 + IntToStr(S.Ahead);
-    if S.Behind > 0 then Result := Result + '  ' + #$E2#$86#$93 + IntToStr(S.Behind);
+    if S.Ahead > 0 then Result := Result + '  ' + #$00E2#$0086#$0091 + IntToStr(S.Ahead);
+    if S.Behind > 0 then Result := Result + '  ' + #$00E2#$0086#$0093 + IntToStr(S.Behind);
   end
   else
   begin
@@ -205,15 +206,15 @@ procedure RowColors(C: TCanvas; Selected: Boolean; out TextColor, GreyColor: TCo
 begin
   if Selected then
   begin
-    C.Brush.Color := clHighlight;
-    TextColor := clHighlightText;
+    C.Brush.Color := KitColor(clHighlight);
+    TextColor := KitColor(clHighlightText);
     GreyColor := KitBlend(clHighlightText, clHighlight, 70);
   end
   else
   begin
-    C.Brush.Color := clWindow;
-    TextColor := clWindowText;
-    GreyColor := clGrayText;
+    C.Brush.Color := KitColor(clWindow);
+    TextColor := KitColor(clWindowText);
+    GreyColor := KitColor(clGrayText);
   end;
 end;
 

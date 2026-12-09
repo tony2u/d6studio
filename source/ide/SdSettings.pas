@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -18,8 +19,8 @@ uses
   Types, SysUtils, Classes, Graphics, IniFiles, SdEncoding;
 
 type
-  { The values of one kind of options, under Delphi 7's value names (Tools | Import Delphi 7 Settings
-    copies Delphi 7's into the settings): a section of the settings, else the default
+  { The values of one kind of options, under Delphi 6's value names (Tools | Import Delphi 6 Settings
+    copies Delphi 6's into the settings): a section of the settings, else the default
     the caller gives. Delphi writes every value as a string ("True", "80", "clGray"). }
   TDelphiValues = class
   private
@@ -70,7 +71,7 @@ procedure CopyIniSection(Src: TCustomIniFile; const SrcSection: string; Dst: TCu
 procedure LoadSettings;
 { The settings read again from their file, as at the start: what was in memory goes, and SaveSettings
   counts as changed only what is written from now on. For a file written by other code of this
-  process (Tools | Import Delphi 7 Settings): without it, the next save would write the values in
+  process (Tools | Import Delphi 6 Settings): without it, the next save would write the values in
   memory over the keys that code added. Save first what must be kept. }
 procedure ReloadSettings;
 { Writes what this instance changed into the settings file (see the implementation). Quiet: a
@@ -81,7 +82,7 @@ function SettingsSaveError: string;
 { an ini file in memory written to its file whole and safely (SdFileNames.WriteFileU: the old file
   stays as it was when the write fails); raises EInOutError with the file's name and the reason }
 procedure WriteIniFile(Ini: TMemIniFile);
-{ an ini file that Delphi 7 reads too (a project's .dof, the default project options, Delphi's
+{ an ini file that Delphi 6 reads too (a project's .dof, the default project options, Delphi's
   .dro): read as SdEncoding.SystemFileToIde, written as IdeToSystemFile - safely, as WriteIniFile }
 function OpenSystemIniFile(const FileName: string): TMemIniFile;
 procedure WriteSystemIniFile(Ini: TMemIniFile);
@@ -95,11 +96,11 @@ function SettingsDir: string;
 function ErrorLogFile: string;
 { D6 Studio's own registry key of before (HKEY_CURRENT_USER, no leading backslash): Software\D6Studio,
   for the test instance (D6S_HOME) Software\D6Studio\Test - the experts' and Borland's design-time
-  windows' settings were kept there; they are Delphi 7's key's now (SdDelphiDir.DelphiRegKey), and
+  windows' settings were kept there; they are Delphi 6's key's now (SdDelphiDir.DelphiRegKey), and
   ShareExpertSettings copies them there once }
 function SettingsRegKey: string;
-{ the settings experts and Borland's design windows kept under SettingsRegKey copied into Delphi 7's
-  key, which they share now: each subkey Delphi 7's lacks - nothing overwritten -, not the lists of
+{ the settings experts and Borland's design windows kept under SettingsRegKey copied into Delphi 6's
+  key, which they share now: each subkey Delphi 6's lacks - nothing overwritten -, not the lists of
   before (Experts, Wizards, Version Control) nor the test instance's key; then D6Studio.ini's copies
   of what D6 Studio shares now are deleted (the lists, the library, the palette, the variables, the
   Tools menu's migrate.exe of earlier versions); once (D6Studio.ini [Shared] ExpertSettings). Before the packages and
@@ -140,21 +141,21 @@ procedure RememberFileEncoding(const FileName: string; const E: TSdEncoding);
 { a package that only extends Borland's IDE itself and cannot work in another host (its file
   name decides) }
 function IsSkippedPackage(const FileName: string): Boolean;
-{ the design packages Delphi 7 has installed - D6 Studio shares its list -, in its order, without
+{ the design packages Delphi 6 has installed - D6 Studio shares its list -, in its order, without
   Borland's IDE's own (IsSkippedPackage): "file=description" (DelphiRegKey's Known Packages), the
   file's $(DELPHI) expanded, a leading '-' when it is disabled (Disabled Packages); False when
-  Delphi 7 has no such list (D6 Studio then starts with Borland's standard packages) }
+  Delphi 6 has no such list (D6 Studio then starts with Borland's standard packages) }
 function SettingsPackages(Names: TStrings): Boolean;
-{ D6 Studio's packages written into Delphi 7's list: Entries as SettingsPackages gives them (each
+{ D6 Studio's packages written into Delphi 6's list: Entries as SettingsPackages gives them (each
   package with its state and description), Removed the files taken out of the list. Every other
-  package of Delphi 7's list - Borland's IDE's own, one installed in Delphi 7 meanwhile - stays as
-  it is, and so do its places and the names Delphi 7 wrote; a new package is added at the end }
+  package of Delphi 6's list - Borland's IDE's own, one installed in Delphi 6 meanwhile - stays as
+  it is, and so do its places and the names Delphi 6 wrote; a new package is added at the end }
 procedure WritePackages(Entries, Removed: TStrings);
 { what a design package is called: Stored (the description a package list keeps) unless it is empty
   or Delphi's "(Untitled)", else the package's own DESCRIPTION, else its file name without the
   extension }
 function PackageDescription(const FileName, Stored: string): string;
-{ the experts' DLLs Delphi 7 loads - D6 Studio shares its list: Wizards, then Experts of
+{ the experts' DLLs Delphi 6 loads - D6 Studio shares its list: Wizards, then Experts of
   DelphiRegKey (any value name, the file as its value; each DLL may have either entry point);
   $(DELPHI) expanded, each file once; not Disabled Experts }
 procedure ExpertFiles(Files: TStrings);
@@ -165,7 +166,7 @@ const
   ExpertWizard = 2;       // ... of Wizards
 
 { the DLL experts of DelphiRegKey as its keys list them - Wizards, then Experts (the order they load
-  in), then Disabled Experts (D6 Studio's, beside Delphi 7's Disabled Packages: the ones that do not
+  in), then Disabled Experts (D6 Studio's, beside Delphi 6's Disabled Packages: the ones that do not
   load) -, as "name=file" lines, the file as written there, the flags above as Objects }
 procedure ReadExpertList(List: TStrings);
 { ... written back: each key made exactly the list's entries of it, in the list's order - an enabled
@@ -467,10 +468,10 @@ begin
   if GetEnvironmentVariable('D6S_HOME') <> '' then Result := Result + '\Test';
 end;
 
-{ what D6Studio.ini kept of the settings D6 Studio shares with Delphi 7 now, deleted: the package
+{ what D6Studio.ini kept of the settings D6 Studio shares with Delphi 6 now, deleted: the package
   list (the Add dialog's folder stays), the DLL experts, the version control manager, the palette,
   the environment variables, the library's folders, and the Tools menu's entry of migrate.exe
-  (Tools | Import Delphi 7 Settings took its place) - the entries after it renumbered }
+  (Tools | Import Delphi 6 Settings took its place) - the entries after it renumbered }
 procedure DropOldLists;
 const
   OldSections: array[0..4] of string = ('Experts', 'Wizards', 'Version Control', 'Palette', 'Environment Variables');
@@ -522,7 +523,7 @@ end;
 procedure ShareExpertSettings;
 const
   SharedSection = 'Shared';
-  { the subkeys not copied: the lists of before (Delphi 7's are used), the test instance's key }
+  { the subkeys not copied: the lists of before (Delphi 6's are used), the test instance's key }
   NotCopied = '|experts|wizards|version control|test|';
 var
   Src, Dst: TRegistry;
@@ -753,7 +754,7 @@ begin
 end;
 
 const
-  { the keys of Delphi 7's package list (name: the file, value: the description) }
+  { the keys of Delphi 6's package list (name: the file, value: the description) }
   KnownPackagesKey = 'Known Packages';
   DisabledPackagesKey = 'Disabled Packages';
   { packages that only extend Borland's IDE itself: its editor's script and Emacs bindings, the
@@ -780,7 +781,7 @@ begin
 end;
 
 { the index in List of the line of the file FileName (expanded, any case): lines "file=..." or
-  a file alone, a file in Delphi 7's form ($(DELPHI)\...); -1 none }
+  a file alone, a file in Delphi 6's form ($(DELPHI)\...); -1 none }
 function IndexOfPackage(List: TStrings; const FileName: string): Integer;
 var
   F: string;
@@ -832,7 +833,7 @@ begin
   NewKnown := TStringList.Create;
   NewDisabled := TStringList.Create;
   Files := TStringList.Create;      // the entries' files, "file=description", in Entries' order
-  Used := TStringList.Create;       // the name each entry is written under (Delphi 7's, else the file)
+  Used := TStringList.Create;       // the name each entry is written under (Delphi 6's, else the file)
   try
     for I := 0 to Entries.Count - 1 do
     begin
@@ -843,7 +844,7 @@ begin
     end;
     ReadDelphiValues(KnownPackagesKey, Known);
     ReadDelphiValues(DisabledPackagesKey, Disabled);
-    { Delphi 7's list in its order: the entries' descriptions taken, the removed ones left out }
+    { Delphi 6's list in its order: the entries' descriptions taken, the removed ones left out }
     for I := 0 to Known.Count - 1 do
     begin
       F := ExpandDelphiMacros(Known.Names[I]);
@@ -863,7 +864,7 @@ begin
         Used[K] := Files.Names[K];
         NewKnown.Add(Files[K]);
       end;
-    { disabled: the entries' state; the others of Delphi 7's list as they were }
+    { disabled: the entries' state; the others of Delphi 6's list as they were }
     for I := 0 to Disabled.Count - 1 do
     begin
       F := ExpandDelphiMacros(Disabled.Names[I]);
@@ -898,7 +899,7 @@ begin
 end;
 
 const
-  { Delphi 7's keys of the DLL experts, in the order they load; D6 Studio's of the disabled ones }
+  { Delphi 6's keys of the DLL experts, in the order they load; D6 Studio's of the disabled ones }
   ExpertKeys: array[0..2] of string = ('Wizards', 'Experts', 'Disabled Experts');
   ExpertKeyFlags: array[0..2] of Integer = (ExpertEnabled or ExpertWizard, ExpertEnabled, 0);
 

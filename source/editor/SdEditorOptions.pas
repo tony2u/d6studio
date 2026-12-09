@@ -4,20 +4,20 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdEditorOptions;
 
 { D6 Studio - the editor's options (Tools | Editor Options): the
-  values of Delphi 7's Editor Properties - General, Source Options (per source file type),
+  values of Delphi 6's Editor Properties - General, Source Options (per source file type),
   Display, Key Mappings, Code Insight -, the colour theme of the Color page (SdEditorThemes) and
   D6 Studio's own options.
 
   Kept in the settings alone ([Editor], [Editor Source Options] and a section per file type,
-  Delphi's value names - SdSettings.TDelphiValues; Tools | Import Delphi 7 Settings copies Delphi
-  7's into them; the user's themes in [Editor Theme\<name>]). Where the settings have none
-  yet, the values are Delphi 7's factory defaults and the theme is D6 Studio's Light. The colours
+  Delphi's value names - SdSettings.TDelphiValues; Tools | Import Delphi 6 Settings copies Delphi$16's into them; the user's themes in [Editor Theme\<name>]). Where the settings have none
+  yet, the values are Delphi 6's factory defaults and the theme is D6 Studio's Light. The colours
   of earlier versions ([Editor Highlight], the scroll bars' and the completion list's colours)
   become a theme once (ConvertOldColors). }
 
@@ -110,7 +110,7 @@ const
   NoHighlighter = 'Borland.Highlighter.None';
   PascalHighlighter = 'Borland.Highlighter.Pascal';
   DefaultKeymapping = 'Default';
-  DefaultTypeID = 'Borland.EditOptions.Default';   // Delphi 7's file type of the other files
+  DefaultTypeID = 'Borland.EditOptions.Default';   // Delphi 6's file type of the other files
   { TEditorOptions.Minimap: none, the map, the map with the tip of the code under the pointer }
   MinimapNone = 0;
   MinimapOn = 1;
@@ -127,7 +127,7 @@ const
   StickyLinesMin = 1;
   StickyLinesMax = 10;
   StickyLinesDefault = 5;
-  { TEditorOptions.FontName / FontSize: Delphi 7's editor font, the sizes offered }
+  { TEditorOptions.FontName / FontSize: Delphi 6's editor font, the sizes offered }
   EditorFontNameDefault = 'Courier New';
   EditorFontSizeDefault = 10;
   EditorFontSizes: array[0..12] of Integer = (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
@@ -138,7 +138,7 @@ const
 var
   EditorOptions: TEditorOptions;
 
-{ the values in the settings, else Delphi 7's factory defaults }
+{ the values in the settings, else Delphi 6's factory defaults }
 procedure LoadEditorOptions(Ini: TCustomIniFile);
 procedure SaveEditorOptions(Ini: TCustomIniFile);
 { the file type of a file name (by its extension; the Default type else) }
@@ -151,7 +151,7 @@ function EditorFileTypeOfID(const ID: string): Integer;
   kind Identifier's; SdEditorThemes.PascalFore / PascalBack), the frame
   (gutter, guides, folding marks, the highlights) shades of them, the selection, search match,
   hot link and the completion list's kinds D6 Studio's Light or Dark colours for such a ground,
-  the debugger's lines Delphi 7's. The scroll bars' Default stays clDefault: SdSciScroll works the
+  the debugger's lines Delphi 6's. The scroll bars' Default stays clDefault: SdSciScroll works the
   thumb out from the ground }
 function ElementFore(const C: TEditorColors; E: TEditorElement): TColor;
 function ElementBack(const C: TEditorColors; E: TEditorElement): TColor;
@@ -210,12 +210,12 @@ const
   SecEditor = 'Editor';
   SecSource = 'Editor Source Options';
   SecTheme = 'Editor Theme\';       // a theme of the user's: [Editor Theme\<name>]
-  SecOldHighlight = 'Editor Highlight';   // Delphi 7's 28 elements, before themes
+  SecOldHighlight = 'Editor Highlight';   // Delphi 6's 28 elements, before themes
   OldScrollBarKey = 'ScrollBarColor';
 
-{ --- Delphi 7's factory values --- }
+{ --- Delphi 6's factory values --- }
 
-{ a file type as Delphi 7 ships it: Auto indent and Backspace unindents on, no trailing blanks
+{ a file type as Delphi 6 ships it: Auto indent and Backspace unindents on, no trailing blanks
   kept, no tab or space marks }
 function MakeFileType(const AID, AName, AExts, AHighlighter: string; ATabs, ASmart, AOptimal,
   ASyntax: Boolean; AIndent: Integer; const AStops: string): TEditorFileType;
@@ -237,7 +237,7 @@ begin
   Result.TabStops := AStops;
 end;
 
-{ Delphi 7's Default file type: the one of a file no other type claims }
+{ Delphi 6's Default file type: the one of a file no other type claims }
 function DefaultFileType: TEditorFileType;
 begin
   Result := MakeFileType(DefaultTypeID, 'Default', '', NoHighlighter, False, False, False, False, 8, '8');
@@ -252,7 +252,7 @@ begin
   O.FileTypes[N] := F;
 end;
 
-{ Delphi 7's values of a fresh installation (its Source Options as it ships them). The types
+{ Delphi 6's values of a fresh installation (its Source Options as it ships them). The types
   other than Pascal name no highlighter: the editor's lexer of a file's extension colours it
   (SdSciEdit.LanguageFromFileName) }
 procedure FactoryOptions(var O: TEditorOptions);
@@ -707,11 +707,11 @@ begin
   end;
 end;
 
-{ The colours of D6 Studio before themes - Delphi 7's 28 elements ([Editor Highlight]), the scroll
+{ The colours of D6 Studio before themes - Delphi 6's 28 elements ([Editor Highlight]), the scroll
   bars' colour and the completion list's colours ([Editor], Delphi's names) -, which it always
   wrote: a built-in theme when they are its colours, else a theme of the user's made of them (a
   built-in's name gets " (custom)"), in use from then on. Only what differs from the built-in of
-  Color SpeedSetting counts: the completion list's colours were Delphi 7's defaults on every
+  Color SpeedSetting counts: the completion list's colours were Delphi 6's defaults on every
   scheme. The old keys go (SaveSettings takes them off the file as well). }
 procedure ConvertOldColors(Ini: TCustomIniFile; var O: TEditorOptions);
 var
@@ -731,7 +731,7 @@ begin
   if not Old then Exit;
   Base := Trim(O.ColorTheme);
   if not BuiltinThemeColors(Base, B) then BuiltinThemeColors(DefaultThemeName, B);
-  BuiltinThemeColors(DefaultThemeName, L);        // Delphi 7's completion colours
+  BuiltinThemeColors(DefaultThemeName, L);        // Delphi 6's completion colours
   C := B;
   if Ini.SectionExists(SecOldHighlight) then
   begin
@@ -774,7 +774,7 @@ var
   S: TDelphiValues;
   Pas: Integer;
 { the keys of D6 Studio's first editor page (Environment Options | Editor) become Delphi's names:
-  the user's choices there count before Delphi 7's }
+  the user's choices there count before Delphi 6's }
 procedure MigrateOldKeys(Ini: TCustomIniFile);
 
   procedure M(const Old, New: string);

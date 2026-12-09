@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -316,7 +317,7 @@ var
 begin
   if Length(Buf) < HeaderSize then raise Exception.Create('The heap snapshot is empty.');
   H := Pointer(Buf);
-  { version 1: 32-bit addresses (Delphi 7's memory managers); 2: 64-bit (the FastMM4 unit in a Win64 program) }
+  { version 1: 32-bit addresses (Delphi 6's memory managers); 2: 64-bit (the FastMM4 unit in a Win64 program) }
   if (H[0] <> Signature) or ((H[1] <> 1) and (H[1] <> 2)) then
     raise Exception.Create('The program wrote no heap snapshot D6 Studio reads.');
   if H[1] = 2 then

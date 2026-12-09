@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdProject;
 
-{ D6 Studio - project model (.dpr / .dof / .cfg) and the compiler driver (dcc32 of Delphi 7,
+{ D6 Studio - project model (.dpr / .dof / .cfg) and the compiler driver (dcc32 of Delphi 6,
   dcc64 of RAD Studio for the Win64 target). }
 
 interface
@@ -19,7 +20,7 @@ uses SdTarget,
   Windows, SysUtils, Classes, IniFiles, Contnrs, Forms, SdEncoding, SdHash, SdFileNames;
 
 type
-  { the target platform of a project: Win32 is built by Delphi 7's dcc32, Win64 by the dcc64 of
+  { the target platform of a project: Win32 is built by Delphi 6's dcc32, Win64 by the dcc64 of
     an installed RAD Studio }
   TSdPlatform = (spWin32, spWin64);
   { what the manifest of a program declares about the screen's DPI (Project | Options |
@@ -47,7 +48,7 @@ type
   end;
 
   { a resource script of the project source - a $R directive with two names (SdFormSrc.
-    DprGetResScripts): the script, FileName, that the IDE compiles with Delphi 7's brcc32 into
+    DprGetResScripts): the script, FileName, that the IDE compiles with Delphi 6's brcc32 into
     ResFileName, the .res the compiler links. Name is the script's file name, as the Project
     Manager shows it; FormName stays empty }
   TProjectResScript = class(TProjectUnit)
@@ -99,7 +100,7 @@ type
     constructor Create;
     destructor Destroy; override;
     procedure Load(const AFileName: string);
-    { under another name in memory (Delphi 7's IOTAModule.FileName of a project): nothing written - the
+    { under another name in memory (Delphi 6's IOTAModule.FileName of a project): nothing written - the
       options go to the new .dof with the next SaveOptions, which copies the old .res there as well }
     procedure Rename(const AFileName: string);
     { the default options instead of a project (Project Options without a project, Install
@@ -117,7 +118,7 @@ type
       lost silently }
     procedure SaveOptions;
     { the options were changed in memory (Project Options, Run Parameters, the build configurations,
-      an expert): the project is modified, as Delphi 7's - Save writes them, closing asks about them,
+      an expert): the project is modified, as Delphi 6's - Save writes them, closing asks about them,
       a compile takes them as they are. The default options are no project's: written at once }
     procedure OptionsChanged;
     { a record the IDE keeps in the .dof to follow the files on the disk (the version the .res has, the
@@ -128,7 +129,7 @@ type
       saving them); the .cfg follows when a compile wrote it from them }
     procedure DiscardOptions;
     { Project Options' icon and version information: the .res takes them with the options
-      (SaveOptions) or at a compile (WriteResChanges), as Delphi 7 writes it }
+      (SaveOptions) or at a compile (WriteResChanges), as Delphi 6 writes it }
     procedure IconChanged(Ico: TStream);
     procedure VersionChanged;
     procedure WriteResChanges;
@@ -161,7 +162,7 @@ type
     function IsLibrary: Boolean;             // of the source last parsed (Load, ParseSource)
     function IsPackage: Boolean;             // a .dpk
     function IsRunOnly: Boolean;             // a package with {$RUNONLY}: cannot be installed
-    { the folders of a package's .bpl and .dcp: the options (Directories), else Delphi 7's
+    { the folders of a package's .bpl and .dcp: the options (Directories), else Delphi 6's
       (Tools | Environment Options | Library: Projects\Bpl) }
     function PackageOutputDir: string;
     function DcpOutputDir: string;
@@ -253,7 +254,7 @@ type
       (Folders: the compile's listings, nil: a listing of its own) }
     procedure OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles = nil);
     function FullPath(const Path: string): string;   // a path of the options or the source: from the project folder
-    { option access (kept in the Delphi 7 .dof layout) }
+    { option access (kept in the Delphi 6 .dof layout) }
     function OptStr(const Section, Key, Default: string): string;
     function OptInt(const Section, Key: string; Default: Integer): Integer;
     { the conditional defines of Directories/Conditionals, a line each (trimmed, no empty one) }
@@ -545,7 +546,7 @@ type
 
   { The include files ($I, $INCLUDE) of the sources a compile gives the compiler reach it as
     they are, where a unit goes to it converted (CodePageSource). Check reads a source's includes
-    as dcc32 does - its conditional directives applied with Delphi 7's symbols and the project's
+    as dcc32 does - its conditional directives applied with Delphi 6's symbols and the project's
     conditionals; a name without extension is a .pas; found in the unit's folder, then in the -I
     folders (UnitSearchPath), then in the project's folder; a nested one from the unit's folder
     too - and one in another encoding than the units go to the compiler in (Utf8: UTF-8 without
@@ -583,18 +584,18 @@ type
     property HighLiterals: Boolean read FHighLiterals;
   end;
 
-{ Delphi 7 compiles code-page text only: the bytes dcc32 reads for a source held in
+{ Delphi 6 compiles code-page text only: the bytes dcc32 reads for a source held in
   encoding E (Text: its editor text). False: the file's own bytes do - a code page, or UTF-8
   without byte order mark that is all ASCII (or that has to stay UTF-8, below). True: Bytes = the
   text in the system code page - a character the code page lacks becomes '?' in a comment; in a
-  string, a directive or anywhere else the file stays its UTF-8 bytes, as Delphi 7 reads it (its
+  string, a directive or anywhere else the file stays its UTF-8 bytes, as Delphi 6 reads it (its
   byte order mark dropped), and its line is added to Warnings as dcc32 writes a warning
   (FileName: the full name). Utf8: a program with UTF-8 as its code page (TSdProject.Utf8CodePage)
   - its literals must be UTF-8: True when the file's bytes are not UTF-8 without byte order mark,
   Bytes = the text in UTF-8 (a code-page file converted; nothing is lost, no warning) }
 function CodePageSource(const FileName, Text: string; const E: TSdEncoding; Warnings: TStrings;
   out Bytes: string; Utf8: Boolean = False): Boolean;
-{ the value of a key of the default options (Delphi 7's defproj.dof, or D6 Studio's own after Project
+{ the value of a key of the default options (Delphi 6's defproj.dof, or D6 Studio's own after Project
   Options | Default), else Default: what a project's option is while its .dof does not have the key }
 function DefaultOptStr(const Section, Key, Default: string): string;
 { a string literal of the Pascal text has characters beyond ASCII (comments do not count) }
@@ -624,7 +625,7 @@ function SourceIsLibrary(const Source: string): Boolean;
 function RcDataText(const Name: string): string;
 { the project source links the project's resource file ($R *.res) }
 function LinksProjectRes(const Source: string): Boolean;
-{ Compiles the resource scripts of P (TSdProject.ResScripts) with Brcc32, Delphi 7's resource
+{ Compiles the resource scripts of P (TSdProject.ResScripts) with Brcc32, Delphi 6's resource
   compiler, each one in its own folder - brcc32 takes the names in a script from its current
   folder: one whose .res is not there or is older than the script or than a file the script names
   (ResScriptInputs), every one for a Build, and one that an editor holds with unsaved changes
@@ -652,7 +653,7 @@ function NewDataModuleSource(const UnitName, ModuleName: string): string;
 function NewDataModuleDfm(const ModuleName: string): string;
 function NewFrameSource(const UnitName, FrameName: string): string;
 function NewFrameDfm(const FrameName: string): string;
-{ Delphi 7's console application; LinkRes: with $R *.res after the uses clause, as Delphi 7's
+{ Delphi 6's console application; LinkRes: with $R *.res after the uses clause, as Delphi 6's
   application has it - the .res that carries the program's icon and D6 Studio's manifest }
 function NewConsoleSource(const ProjName: string; LinkRes: Boolean = False): string;
 { a DUnit test program (File | New | Other | Test Project): DUnit's window runs its registered tests, with  *.res }
@@ -692,12 +693,12 @@ procedure ManifestDeclares(const Text: string; out Dpi: TSdDpiAwareness; out Utf
   ManifestSummary says it; '' when it gives all of it }
 function ManifestMisses(Dpi: TSdDpiAwareness; Utf8: Boolean; Level: TSdExecutionLevel;
   HasDpi: TSdDpiAwareness; HasUtf8: Boolean; HasLevel: TSdExecutionLevel): string;
-{ Run's TD32 debug information is kept apart from the program: Delphi 7's debugger takes it from its
+{ Run's TD32 debug information is kept apart from the program: Delphi 6's debugger takes it from its
   compiler in memory, so its programs carry
   none, but D6 Studio's debugger reads what the linker writes. The linker puts it into the last
   section, .debug; MoveDebugInfo writes the block into D6 Studio's Debug folder and takes the
   section out of the program, as Borland's tdstrp32 did. DebugInfoFile names the block kept for
-  a program exactly as it is now (a hash of its bytes is part of the name: Delphi 7's linker writes
+  a program exactly as it is now (a hash of its bytes is part of the name: Delphi 6's linker writes
   the same link time into every program), '' when there is none. }
 function MoveDebugInfo(const ExeName: string): Boolean;
 function DebugInfoFile(const ExeName: string): string;
@@ -745,7 +746,7 @@ function VersionString(Project: TSdProject): string;
 
 { dcc64.exe of the newest installed RAD Studio (Delphi XE2 or later), '' = none }
 function Dcc64Exe: string;
-{ the UTF-8 compiler: dcc32u8.exe in Delphi 7's Bin - its dcc32.exe under another name, which
+{ the UTF-8 compiler: dcc32u8.exe in Delphi 6's Bin - its dcc32.exe under another name, which
   the manifest dcc32u8.exe.manifest beside it starts with UTF-8 as its code page (D6 Studio's
   Setup puts both there) - for the programs that run in UTF-8: it turns their UTF-8 text into
   UTF-16 right (resourcestring, WideString literals), where dcc32 decodes it with the system code
@@ -753,15 +754,15 @@ function Dcc64Exe: string;
 function Dcc32Utf8Exe: string;
 { the folder of its 64-bit run-time packages (rtl290.bpl ...) }
 function Win64PackageDir: string;
-{ Environment Options | Library's library path of a platform, expanded: Delphi 7's for Win32, the Win64 one's
+{ Environment Options | Library's library path of a platform, expanded: Delphi 6's for Win32, the Win64 one's
   (RAD Studio's macros) for Win64, then ModernWin64Dir and W11Win64Dir }
 function LibraryPathFor(Platform: TSdPlatform): string;
 { the modernized RTL/VCL's own units for Win64 builds - those RAD Studio has none of (Utf8Mode, WindowsEx, FastMM4 ...),
-  which compile with dcc64 too: copied from the installed Delphi 7's Source and Lib, where Setup's patch puts them, into
-  D6 Studio's data (LocalDataDir's Win64), a file again when it changed there; '' when Delphi 7 has none of them }
+  which compile with dcc64 too: copied from the installed Delphi 6's Source and Lib, where Setup's patch puts them, into
+  D6 Studio's data (LocalDataDir's Win64), a file again when it changed there; '' when Delphi 6 has none of them }
 function ModernWin64Dir: string;
-{ the Windows 11 components' units for Win64 builds, which D7 Studio's Setup installs into Delphi 7's
-  Components\W11\Win64 beside their Win32 ones (on Delphi 7's library path); '' when they are not there }
+{ the Windows 11 components' units for Win64 builds, which D6 Studio's Setup installs into Delphi 6's
+  Components\W11\Win64 beside their Win32 ones (on Delphi 6's library path); '' when they are not there }
 function W11Win64Dir: string;
 { the root folder of that RAD Studio, with its backslash; RadStudioVersion: its registration's version ('23.0');
   '' = none. A Community Edition or a trial is none: its compilers refuse the command line }
@@ -778,18 +779,17 @@ function RadStudioValue(const Sub, Name, Default: string): string;
   Variables first -, then the rest by ExpandPathMacros }
 function ExpandRadMacros(const S: string): string;
 
-{ the conditional symbols of a platform's compiler as code insight takes them over Delphi 7's own (SdPasLex: -NAME
+{ the conditional symbols of a platform's compiler as code insight takes them over Delphi 6's own (SdPasLex: -NAME
   takes one away), one a line: '' for Win32; for Win64 dcc64's - WIN64, CPUX64, CPU64BITS, UNICODE, NATIVECODE and
   its VERnnn - without WIN32, CPU386 and VER150 }
 function PlatformDefines(Platform: TSdPlatform): string;
 
 type
-  { the macros of a path option expanded (the dialogs of path options): nil is SdEnvOptions.ExpandPathMacros (Delphi
-    7's), the Win64 options take ExpandRadMacros (RAD Studio's) }
+  { the macros of a path option expanded (the dialogs of path options): nil is SdEnvOptions.ExpandPathMacros (Delphi$16's), the Win64 options take ExpandRadMacros (RAD Studio's) }
   TSdPathExpander = function(const S: string): string;
 
 const
-  { the project options of D6 Studio in the .dof (not Delphi 7 keys: a section of their own):
+  { the project options of D6 Studio in the .dof (not Delphi 6 keys: a section of their own):
     "Enable runtime themes", the DPI awareness and the target platform }
   ThemeSection = 'D6 Studio';
   ThemeKey = 'ThemeManifest';
@@ -822,7 +822,7 @@ const
   { Target Windows as Messages names it }
   TargetWindowsTexts: array[TSdTargetWindows] of string = ('Windows 10 1903 or later', 'Windows Vista or later',
     'Windows XP or later');
-  { Delphi 7's warnings, in the order of its .dof; on by default but the three "unsafe" ones }
+  { Delphi 6's warnings, in the order of its .dof; on by default but the three "unsafe" ones }
   CompilerWarnings: array[0..47] of TCompilerWarning = (
     (Key: 'SymbolDeprecated'; Ident: 'SYMBOL_DEPRECATED'; Text: 'Deprecated symbol'),
     (Key: 'SymbolLibrary'; Ident: 'SYMBOL_LIBRARY'; Text: 'Library symbol'),
@@ -873,7 +873,7 @@ const
     (Key: 'UnsafeCode'; Ident: 'UNSAFE_CODE'; Text: 'Unsafe code'),
     (Key: 'UnsafeCast'; Ident: 'UNSAFE_CAST'; Text: 'Unsafe typecast'));
   PlatformNames: array[TSdPlatform] of string = ('Win32', 'Win64');
-  { Delphi 7's unit names are found in the scoped units of the newer RTL and VCL
+  { Delphi 6's unit names are found in the scoped units of the newer RTL and VCL
     (Forms -> Vcl.Forms, Windows -> Winapi.Windows, Registry -> System.Win.Registry ...) }
   Win64UnitScopes = 'System;System.Win;Winapi;Vcl;Vcl.Imaging;Vcl.Samples;Vcl.Shell;Data;Data.Win;' +
     'Bde;Xml;Soap;Web';
@@ -1532,7 +1532,7 @@ begin
 end;
 
 { --- the application manifest: Windows gives a program the visual styles (common controls 6)
-      only when its manifest asks for them, and takes its DPI awareness from it. Delphi 7 has
+      only when its manifest asks for them, and takes its DPI awareness from it. Delphi 6 has
       the XPMan unit for the styles; D6 Studio puts the manifest into the project's resource
       file, like the later Delphi versions do ("Enable runtime themes", "DPI awareness"). --- }
 
@@ -1541,7 +1541,7 @@ const
   ManifestMark = 'added by D6 Studio';
   ManifestComment = '<!-- ' + ManifestMark + ' (Project | Options | Application) -->';
 
-{ Delphi 7 reads the project's .res itself (coreide70's Resutils.TResEntry.LoadFromStream) and,
+{ Delphi 6 reads the project's .res itself (coreide70's Resutils.TResEntry.LoadFromStream) and,
   after a resource's data, skips "position mod 4" bytes instead of the padding up to the next
   multiple of 4: a resource whose size is 1 or 3 more than a multiple of 4 makes it misread the
   rest of the file - the last one fails with "Invalid resource file: Error reading file", one in
@@ -2090,7 +2090,7 @@ begin
     'end.' + CRLF;
 end;
 
-{ the unit of a new module as Delphi 7 writes it: its uses clause Uses_ (the lines, indented,
+{ the unit of a new module as Delphi 6 writes it: its uses clause Uses_ (the lines, indented,
   without the semicolon), the class T<Name> of Ancestor, the module's global variable when
   WithVar (a frame has none), its form file linked }
 function ModuleUnitSource(const UnitName, Name, Ancestor, Uses_: string; WithVar: Boolean): string;
@@ -2284,7 +2284,7 @@ begin
     'end.' + CRLF;
 end;
 
-{ Delphi 7's new package (File | New | Package): its switches written into the source, design
+{ Delphi 6's new package (File | New | Package): its switches written into the source, design
   and run time, requires rtl }
 function NewPackageSource(const PackageName: string; const Description: string = '';
   const Requires: string = 'rtl'): string;
@@ -2562,7 +2562,7 @@ begin
   Forms := TStringList.Create;
   try
     DprGetUnits(Source, Names, Paths, Forms);
-    { the source is the editor's text: in a code page (Delphi 7's, or one chosen for the file) a
+    { the source is the editor's text: in a code page (Delphi 6's, or one chosen for the file) a
       name's characters are its bytes - a file name is D6 Studio's text (EditorToAnsi) }
     for I := 0 to Names.Count - 1 do
     begin
@@ -2628,7 +2628,7 @@ begin
 end;
 
 { a package folder option as the compiler gets it: the project's - a Win64 build into its subfolder Win64 -, else
-  the one of Environment Options | Library (Delphi 7's until changed; Win64's own for Win64) }
+  the one of Environment Options | Library (Delphi 6's until changed; Win64's own for Win64) }
 function PackageDirOpt(Project: TSdProject; const Key: string; Bpl: Boolean): string;
 var
   Win64: Boolean;
@@ -3099,7 +3099,7 @@ begin
       Result := ExpandRadMacros(EnvOptions.Win64DebugDCUPath) + ';' + Result
     else if DebuggerOptions.DCUPath <> '' then
       Result := ExpandPathMacros(DebuggerOptions.DCUPath) + ';' + Result;
-  { the library path of Environment Options | Library: Delphi 7's units are for Win32, Win64 has a path of its own }
+  { the library path of Environment Options | Library: Delphi 6's units are for Win32, Win64 has a path of its own }
   S := LibraryPathFor(Platform);
   if S <> '' then
   begin
@@ -3127,7 +3127,7 @@ begin
 end;
 
 const
-  { the modernized RTL/VCL's own units, compiled for Win64 too, with what they include and link, as Delphi 7 holds them once
+  { the modernized RTL/VCL's own units, compiled for Win64 too, with what they include and link, as Delphi 6 holds them once
     patched: those RAD Studio has no unit of, and those it has a unit of the same name of (DwmApi, ShellScaling, ShLwApi,
     UserEnv, WinSock2, WtsApi32), which they come before - a Win64 program that names them gets the same unit as a
     Win32 one. Borland's units the modernization changed are RAD Studio's Winapi.* / Vcl.* through the unit scopes }
@@ -3264,7 +3264,7 @@ begin
 end;
 
 { a Win64 project's folders take RAD Studio's macros ($(BDS) its folder, $(BDSLIB) ... as RAD Studio's projects write
-  them: $(BDS)\source\DUnit\src), a Win32 project's Delphi 7's }
+  them: $(BDS)\source\DUnit\src), a Win32 project's Delphi 6's }
 function TSdProject.DirOpt(const Key: string): string;
 begin
   if Platform = spWin64 then Result := ExpandRadMacros(OptStr('Directories', Key, ''))
@@ -3615,7 +3615,7 @@ begin
     end;
     { Application | Target file extension }
     if Trim(OptStr(ThemeSection, 'TargetExt', '')) <> '' then L.Add('-TX' + TargetExt);
-    { Compiler Messages: Delphi 7's dcc32 takes one switch per warning (-W+IDENT / -W-IDENT);
+    { Compiler Messages: Delphi 6's dcc32 takes one switch per warning (-W+IDENT / -W-IDENT);
       Delphi 6's only has -W for warnings in general (the -W+ above), and refuses those with
       "Invalid compiler directive": its warnings are the compiler's own, not each switchable }
     if CompilerHasWarningSwitches then
@@ -4799,7 +4799,7 @@ end;
 { a source held in encoding E (Text: its editor text) is not as the compiler must read it - Utf8:
   UTF-8 without byte order mark, for a program in UTF-8; else a code page. The editor text of a
   Unicode encoding is UTF-8: its bytes are dcc32's when the file is UTF-8 without byte order mark
-  (Delphi 7 refuses one) and, for a code page, all ASCII }
+  (Delphi 6 refuses one) and, for a code page, all ASCII }
 function SourceNeedsCopy(const Text: string; const E: TSdEncoding; Utf8: Boolean): Boolean;
 begin
   if not Utf8 then
@@ -4832,7 +4832,7 @@ begin
   Bytes := FromWide(ToWide(Text, CP_UTF8), SystemEncoding.CodePage, Lost);
   if not Lost then Exit;
   { where: a comment may lose characters (they mean nothing to the compiler); a string, a
-    directive (a file name) or anything else may not - the file is compiled as Delphi 7 compiles
+    directive (a file name) or anything else may not - the file is compiled as Delphi 6 compiles
     it, one warning per line }
   AsIs := False;
   Toks := TRawToks.Create(Text);
@@ -5246,7 +5246,7 @@ begin
 end;
 
 { P's folder goes, under either name, with the units compiled from its copies of saved text in their unit
-  folders that are still those: their text is not the files' (converted), and a later make - of Delphi 7
+  folders that are still those: their text is not the files' (converted), and a later make - of Delphi 6
   too - would take them for up to date }
 procedure TSdScratchBuild.Clean(P: TSdScratchProject);
 var
@@ -5417,7 +5417,7 @@ begin
           if not IsUnitFile(F.ScratchName) then Continue;
           Keep.Add(DcuOf(F, ''));
           { its .dcu stays only when it is the one the compile from this copy left, in this unit folder,
-            under these options - another compile (of another project, of Delphi 7) may have made it again }
+            under these options - another compile (of another project, of Delphi 6) may have made it again }
           if not (F.Compiled and SameText(F.UnitDir, FUnitDir) and (F.Options = FOptions) and
             (FileStampKey(DcuOf(F, FUnitDir)) = F.DcuStamp)) then
           begin

@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 unit OtaLegacyTest;
 
-{ The self-test of D7 Studio's Delphi 1-3 expert API (OTA Legacy | Run self-test): ToolServices,
+{ The self-test of D6 Studio's Delphi 1-3 expert API (OTA Legacy | Run self-test): ToolServices,
   the menu interfaces, the creators, the module, editor, view, reader and writer interfaces, the
   module and add-in notifiers, the project's resources, the file systems - used the way experts of
   Delphi 2 and 3 used them, every result checked. OTA Legacy | Check services checks what File |
@@ -610,7 +610,7 @@ begin
   end;
 end;
 
-{ Delphi 7's "Cannot find resource file ... Recreated." of a project made without its .res is
+{ Delphi 6's "Cannot find resource file ... Recreated." of a project made without its .res is
   answered OK; every box's text is kept (BoxAnswered) }
 function TLegacyTest.ExpectedBox(const Text: string; var Answer: Integer): Boolean;
 const
@@ -763,7 +763,7 @@ begin
   FTempSender := Sender;
 end;
 
-{ the main menu by Delphi 7's names; an item of the IDE is read only, the expert's own is its
+{ the main menu by Delphi 6's names; an item of the IDE is read only, the expert's own is its
   interface's }
 procedure TLegacyTest.MainMenu;
 var
@@ -844,7 +844,7 @@ begin
   end;
 end;
 
-{ the experts' items in the Help menu after Delphi 7's HelpProgGuideSeparater - the newest
+{ the experts' items in the Help menu after Delphi 6's HelpProgGuideSeparater - the newest
   expert on top, the menu wizards below the experts; their captions asked again at each drop-down }
 procedure TLegacyTest.HelpMenu;
 var
@@ -1147,7 +1147,7 @@ begin
   if Check(M <> nil, '... its module interface') then
   try
     Check(Pos('{ from a stream }', ModuleText(M)) > 0, '... its text is the stream''s');
-    { a new module is written when it is saved (Delphi 7's) }
+    { a new module is written when it is saved (Delphi 6's) }
     Check(not FileExists(Name), '... not written yet');
     Check(M.Save(True) and FileExists(Name), '... Save writes it');
   finally
@@ -1180,7 +1180,7 @@ begin
       G.Free;
     end;
     Check(ToolServices.UnRegisterFileSystem(TestFSID), 'UnRegisterFileSystem');
-    { FindFileSystem of an ID no file system has raises Delphi 7's exception }
+    { FindFileSystem of an ID no file system has raises Delphi 6's exception }
     try
       (BorlandIDEServices as IOTAModuleServices).FindFileSystem(TestFSID);
       Check(False, '... gone: FindFileSystem raises');
@@ -1243,7 +1243,7 @@ begin
   FModule := nil;
 end;
 
-{ Delphi 7's rules: a name, an ID nobody has (logged; the package's Register would stop there) }
+{ Delphi 6's rules: a name, an ID nobody has (logged; the package's Register would stop there) }
 procedure TLegacyTest.Registration;
 var
   X: TTestExpert;
@@ -1396,7 +1396,7 @@ begin
       begin
         Root := FE.GetRootComponent;
         Check(not Root.IsTControl, ExtractFileName(F) + ': designed as a data module (no control)');
-        { the root's properties are its class's, TService's, as Delphi 7's IOTAComponent gives them }
+        { the root's properties are its class's, TService's, as Delphi 6's IOTAComponent gives them }
         Names := ',';
         for K := 0 to Root.GetPropCount - 1 do Names := Names + Root.GetPropName(K) + ',';
         Check((Pos(',Name,', Names) > 0) and (Pos(',DisplayName,', Names) > 0) and (Pos(',StartType,', Names) > 0) and

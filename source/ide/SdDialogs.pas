@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -158,7 +159,7 @@ type
   end;
 
 const
-  { the Packages page of Project Options: Component | Install Packages opens it (as Delphi 7) }
+  { the Packages page of Project Options: Component | Install Packages opens it (as Delphi 6) }
   ProjOptionsPackagesPage = 8;
   { the pages the Resources view opens for the resources Project Options writes: Application (the
     manifest), Version Info }
@@ -237,7 +238,7 @@ procedure WriteDialogText(const Which, FileName: string);
 function CompileWithProgress(AOwner: TComponent; Compiler: TSdCompiler; const ProjectFile, Suffix, Dcc32, Args,
   WorkDir, SearchPath: string; AutoClose: Boolean): Boolean;
 
-{ Delphi 7's dialogs of the main window's commands }
+{ Delphi 6's dialogs of the main window's commands }
 function AlignDialog(AOwner: TComponent; var H, V: Integer): Boolean;
 function SizeDialog(AOwner: TComponent; var HMode, VMode, W, H: Integer): Boolean;
 function ScaleDialog(AOwner: TComponent; var Percent: Integer): Boolean;

@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdCodeTemplates;
 
-{ D6 Studio - code templates: Delphi 7's Ctrl+J. A template is a
+{ D6 Studio - code templates: Delphi 6's Ctrl+J. A template is a
   shortcut name, a description, the source file type it belongs to and its code, in which "|"
   marks where the caret goes. The file has Delphi's format (delphi32.dci):
 
@@ -17,7 +18,7 @@ unit SdCodeTemplates;
       array[0..|] of ;
 
   D6 Studio keeps its own (D6Studio.dci in the settings folder); the first time it starts from
-  Delphi 7's (delphi32.dci of D6 Studio's folder, SdDelphiDir.DelphiBin). Edited with Tools |
+  Delphi 6's (delphi32.dci of D6 Studio's folder, SdDelphiDir.DelphiBin). Edited with Tools |
   Editor Options | Source Options | Edit Code Templates. }
 
 interface
@@ -48,7 +49,7 @@ implementation
 uses
   SdSettings, SdFileNames, SdDelphiDir, SdEncoding;
 
-{ Delphi 7's code templates, which D6 Studio shares: delphi32.dci of its Bin }
+{ Delphi 6's code templates, which D6 Studio shares: delphi32.dci of its Bin }
 function CodeTemplatesFile: string;
 begin
   Result := DelphiSharedDir + 'delphi32.dci';
@@ -159,7 +160,7 @@ begin
   end;
 end;
 
-{ Delphi 7's file is in the system code page, read and written so }
+{ Delphi 6's file is in the system code page, read and written so }
 procedure LoadCodeTemplates;
 begin
   if FileExistsU(CodeTemplatesFile) then

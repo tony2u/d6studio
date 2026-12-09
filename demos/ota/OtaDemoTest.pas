@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,8 +9,8 @@
 
 unit OtaDemoTest;
 
-{ The self-test of D7 Studio's Open Tools API demo (OTA Demo | Run self-test): the services of
-  BorlandIDEServices used the way Delphi 7's experts use them, and every result checked.
+{ The self-test of D6 Studio's Open Tools API demo (OTA Demo | Run self-test): the services of
+  BorlandIDEServices used the way Delphi 6's experts use them, and every result checked.
 
   It works in a folder of its own - the environment variable OTADEMO_SELFTEST_DIR, else
   %TEMP%\OtaDemoSelfTest: it closes every file and project (the IDE asks about unsaved changes),
@@ -19,12 +19,11 @@ unit OtaDemoTest;
   group "OTA Self-Test" and, when OTADEMO_SELFTEST_LOG names a file, in that file
   (a test script sets both and reads the file). The last line is
   "DONE <n> passed, <m> failed". With OTADEMO_SELFTEST_LOG set the test asks nothing; with
-  OTADEMO_SELFTEST_START set it starts by itself once the IDE is up (for a script that runs it in Delphi
-  7, whose menus a script cannot reach).
+  OTADEMO_SELFTEST_START set it starts by itself once the IDE is up (for a script that runs it in Delphi$16, whose menus a script cannot reach).
 
-  It runs in Delphi 7's own IDE as well as in D7 Studio, with the same checks: what Delphi 7's
-  experts can see is expected to be the same in both. A check of D7 Studio's own windows and
-  commands is a line "SKIP <area>.<step>: <what>" in Delphi 7 (D6StudioOnly), and the last line
+  It runs in Delphi 6's own IDE as well as in D6 Studio, with the same checks: what Delphi 6's
+  experts can see is expected to be the same in both. A check of D6 Studio's own windows and
+  commands is a line "SKIP <area>.<step>: <what>" in Delphi 6 (D6StudioOnly), and the last line
   then counts them too.
 
   The areas (the OtaDemoTest* units) register themselves with an order; their steps run one
@@ -61,10 +60,10 @@ type
     { the next step runs after Ms milliseconds of the IDE's messages (no check) }
     procedure Pause(Ms: Cardinal);
     procedure Note(const Text: string);        // a line that is not a check
-    { a check of D7 Studio's own windows or commands: True in D7 Studio; in Delphi 7's IDE a line
+    { a check of D6 Studio's own windows or commands: True in D6 Studio; in Delphi 6's IDE a line
       "SKIP <area>.<step>: What" and False }
     function D6StudioOnly(const What: string): Boolean;
-    { the IDE's box whose message has Text is expected in this step (Delphi 7 asks so on an API
+    { the IDE's box whose message has Text is expected in this step (Delphi 6 asks so on an API
       call): answered with Answer, not a failure; BoxSeen: one came }
     procedure ExpectBox(const Text: string; Answer: Integer);
     function BoxSeen(const Text: string): Boolean;
@@ -155,8 +154,8 @@ procedure StopSelfTest;              // the package goes: a test that runs stops
 procedure StartSelfTestWhenReady;
 
 { helpers the areas share }
-function IdeIsDelphi7: Boolean;      // the IDE is Delphi 7's own (delphi32.exe), not D7 Studio
-{ a value that differs between the IDEs on purpose: Delphi 7's, else D7
+function IdeIsDelphi7: Boolean;      // the IDE is Delphi 6's own (delphi32.exe), not D6 Studio
+{ a value that differs between the IDEs on purpose: Delphi 6's, else D6
   Studio's }
 function IdeValue(InDelphi7, InD6Studio: Integer): Integer;
 function IdeText(const InDelphi7, InD6Studio: string): string;
@@ -169,7 +168,7 @@ function SourceEditorOf(const M: IOTAModule): IOTASourceEditor;
 function FormEditorOf(const M: IOTAModule): IOTAFormEditor;
 { the window of the code editor that shows FileName (open, the edit window's file shown): the
   control Editor of Delphi's edit window (INTAEditWindow.Form of the file's view) - a TEditControl
-  in Delphi 7's IDE and in D7 Studio; 0: none }
+  in Delphi 6's IDE and in D6 Studio; 0: none }
 function EditorControlOf(const FileName: string): HWND;
 { a key as the keyboard gives it: posted to the window (WM_KEYDOWN, with Alt WM_SYSKEYDOWN) and
   taken by the IDE's message loop - the VCL hands it to the control (CN_KEYDOWN), the menus'

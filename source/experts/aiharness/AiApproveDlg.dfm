@@ -146,7 +146,6 @@ object AiApproveDialog: TAiApproveDialog
       Height = 26
       Anchors = [akRight, akBottom]
       Caption = 'Allow a&ll builds and runs'
-      ModalResult = 8
       TabOrder = 1
     end
     object DenyButton: TButton

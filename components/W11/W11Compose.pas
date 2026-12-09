@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -32,7 +32,7 @@ unit W11Compose;
     memo, a rich edit, a list box, a list view, a tree view. Windows composes the window whole, so
     everything it draws shows as it is - typing, the selection, the caret. So do the windows of no VCL
     control inside a control painted in passes (a combo box's edit). Windows layers a child window from
-    Windows 8 on, in a program whose manifest says so (ModernMan, ModernManUtf8, D7 Studio's); refused,
+    Windows 8 on, in a program whose manifest says so (ModernMan, ModernManUtf8, D6 Studio's); refused,
     such a control is painted in passes instead (repainted after input), a rich edit - which paints into
     its own window only - left as it paints (wcAsIs).
 

@@ -113,20 +113,20 @@ D6 Studio's help is the file `D6Studio.hlp`, which Setup puts in Delphi 6's Help
 | Command | Description |
 |---|---|
 | D6 Studio Help | Opens Help Topics of this help, at the tab you used last: Contents, Index or Find. |
-| Delphi Language Reference | Opens Delphi 7's reference of the Object Pascal language (`d7dlr.hlp`). |
-| Compiler Messages and Warnings | Opens Delphi 7's list of the compiler's errors, warnings and hints (`d7derrs.hlp`). |
-| Compiler Options and Directives | Opens Delphi 7's reference of the compiler's switches and directives (`d7dopts.hlp`). |
-| VCL Reference | Opens Delphi 7's reference of the VCL's classes, routines and types (`d7vcl.hlp`). |
-| Object and Component Reference | Opens Delphi 7's reference of its other components and objects (`d7ref.hlp`). |
-| Developer's Guide | A submenu of Delphi 7's guides: Programming with Delphi, Developing Database Applications, Creating Internet and Intranet Applications, Creating Custom Components and Developing COM-based Applications. Each opens that guide. |
-| Windows SDK | Opens Microsoft's Win32 Programmer's Reference, when Delphi 7 installed it. |
+| Delphi Language Reference | Opens Delphi 6's reference of the Object Pascal language (`d7dlr.hlp`). |
+| Compiler Messages and Warnings | Opens Delphi 6's list of the compiler's errors, warnings and hints (`d7derrs.hlp`). |
+| Compiler Options and Directives | Opens Delphi 6's reference of the compiler's switches and directives (`d7dopts.hlp`). |
+| VCL Reference | Opens Delphi 6's reference of the VCL's classes, routines and types (`d7vcl.hlp`). |
+| Object and Component Reference | Opens Delphi 6's reference of its other components and objects (`d7ref.hlp`). |
+| Developer's Guide | A submenu of Delphi 6's guides: Programming with Delphi, Developing Database Applications, Creating Internet and Intranet Applications, Creating Custom Components and Developing COM-based Applications. Each opens that guide. |
+| Windows SDK | Opens Microsoft's Win32 Programmer's Reference, when Delphi 6 installed it. |
 | Check for Updates | Looks for a newer release of D6 Studio. See [[updates]]. |
 | Create Bug Report | Writes a report of the errors D6 Studio logged. See [[bug_report]]. |
 | D6 Studio in a Nutshell | Opens `FEATURES.md`, the list of what D6 Studio's IDE has that Delphi 6's IDE does not, on its Preview tab. |
 | Release Notes | Opens the release notes of D6 Studio on their Preview tab, at the heading of the version you have. See [[updates]]. |
 | About | Shows the version of D6 Studio and the licenses. See [[about_box]]. |
 
-This help describes the IDE. The commands between D6 Studio Help and Windows SDK open the reference files Delphi 7 installed in its Help folder, about the language, the compiler and the libraries your programs use.
+This help describes the IDE. The commands between D6 Studio Help and Windows SDK open the reference files Delphi 6 installed in its Help folder, about the language, the compiler and the libraries your programs use.
 
 # F1
 Press F1 for help on the place where the keyboard is:
@@ -260,7 +260,7 @@ Setup patches the installed Delphi 6's RTL and VCL in place, so every program yo
 - **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work area.
 - **Windows API.** Delphi 6's broken bindings fixed, the Vista to 11 additions in the existing API units, and new units such as `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2` and `BCrypt`.
 - **FastMM4** is the memory manager, with leak reports. See [[memory_leaks]].
-- **Faster routines.** `Move`, `FillChar`, `Pos` and the string routines of `SysUtils` are the Fastcode project's, chosen for the processor when the program starts; message dispatch and the finalization of records are faster. Long-known Delphi 6 bugs are fixed: `Abort` called from code that keeps data in `EBP`, the context menu of an edit hidden by a parent's `PopupMenu`, grids that flicker, `TDateTimePicker.Checked`, and others.
+- **Faster routines.** `Move`, `FillChar`, `Pos` and the string routines of `SysUtils` are the Fastcode project's, chosen for the processor when the program starts; message dispatch and the finalization of records are faster. Long-known Delphi 6 bugs are fixed: `Abort` called from code that keeps data in `EBP`, the context menu of an edit hidden by a parent's `PopupMenu`, grids that flicker, `TDateTimePicker.Checked`, and others. Synopse's Enhanced Run-Time Library for Delphi 7 (Arnaud Bouchez) and VCLFixPack (Andreas Hausladen) showed which bugs to fix and which routines to speed up; the fixes are written anew, none of their code is included.
 
 # In Delphi 6's IDE
 Delphi 6's IDE writes no manifest. A program built there gets the current one only from `ModernMan` or `ModernManUtf8`; without one it has the classic look, is stretched by Windows on a monitor above 100 % and runs in the system code page. Delphi 6's IDE keeps sources in the system code page, so in a `ModernManUtf8` program a string literal with characters beyond ASCII comes out wrong there.
@@ -899,6 +899,6 @@ bugreport [<error.log>] [-Out <file>] [-Last N] [-Source <folder>] [-Context N] 
 Choose Help|About to display the About D6 Studio dialog box. It shows:
 - D6 Studio's version, its copyright and its license, the MIT License;
 - the address of its GitHub repository - click it to open the page in your browser;
-- in a box under them, D6 Studio's license and those of the parts made by others: Scintilla and Lexilla, FastMM4, the Fastcode project's routines (FastMove and the Fastcode Libraries), the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer.
+- in a box under them, D6 Studio's license and those of the parts made by others: Scintilla and Lexilla, FastMM4, the Fastcode project's routines (FastMove and the Fastcode Libraries), the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer; and thanks to Synopse's Enhanced Run-Time Library for Delphi 7 (Arnaud Bouchez) and VCLFixPack (Andreas Hausladen), which showed which Delphi 6 bugs the modernized RTL/VCL fixes - none of their code is included.
 
 Choose Personal Note to read a note from the author. Choose Close to close the dialog box.

@@ -4,7 +4,7 @@ Git for the Delphi 6 IDE, built as an Open Tools API expert (a design-time packa
 changes of the active project's repository and commits them, switches and makes branches, fetches,
 pulls and pushes, stashes, and shows the history, diffs and blame. It runs `git.exe` of Git for
 Windows and uses only Delphi 6's standard ToolsAPI, so it loads in D6 Studio and in Delphi 6's own
-IDE.
+IDE. The same sources also build for RAD Studio's IDE, 32-bit and 64-bit (below).
 
 ## Installing
 
@@ -15,7 +15,18 @@ IDE.
    `brcc32 GitIcons.rc` in the package's folder first.
 3. D6 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 6's `Projects\Bpl` and lists
    it in `D6Studio.ini`, where D6 Studio loads it.
-4. **View | Git** opens the Git view, **View | Git History** the history. In D6 Studio both have buttons at the
+4. **RAD Studio** (RAD Studio 13 was tested, its 32-bit and its 64-bit IDE): DXTools' setup, on the
+   [releases](https://github.com/iznoguuud/d7studio/releases/latest) page, installs it ready built into both IDEs of the
+   RAD Studio version it names. To build it yourself, compile `GitExpert.dpk` with RAD Studio's
+   compiler for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and
+   install the `.bpl` in that IDE (Component | Install Packages). The units use Delphi 6's unit names: the unit scope
+   names must give them RAD Studio's (`Winapi`, `System.Win`, `System`, `Vcl`, `Vcl.Imaging`; the default of a new
+   project of RAD Studio's). Delete a `GitExpert.cfg` that Delphi 6's IDE wrote beside the package: RAD Studio's compiler
+   reads it and finds Delphi 6's units. Compile `GitIcons.rc` into `GitIcons.res` first, as above. The settings are
+   under RAD Studio's key then (`HKEY_CURRENT_USER\Software\Embarcadero\BDS\<version>\Git`). The views and dialogs
+   take RAD Studio's theme, light or dark, and take it again when it changes; on a dark theme the tool bars' icons are
+   drawn in IntelliJ's dark colours. The first time a view opens it comes at its own size, centred on the IDE.
+5. **View | Git** opens the Git view, **View | Git History** the history. In D6 Studio both have buttons at the
    end of the tool bar, after a separator (not in Delphi 6's IDE, which saves its tool bars' buttons and would
    show them blank at its next start).
 

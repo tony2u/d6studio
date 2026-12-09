@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -185,7 +186,7 @@ end;
 
 type
   { the class group of a form (VCL or CLX) active while the object lives, the one active before given back when it
-    goes. Classes are found by name only in the active group, and Delphi 7's IDE changes the group only when a
+    goes. Classes are found by name only in the active group, and Delphi 6's IDE changes the group only when a
     designer becomes the active window: a form the designer does not show active may find the other group's classes,
     or none (TButton, TLabel under CLX's) - the designer's CreateComponent and the reader alike }
   TClassGroupUse = class(TInterfacedObject)
@@ -296,7 +297,7 @@ end;
 function FloatText(X: Extended): string;
 begin
   Result := FloatToStr(X);
-  if DecimalSeparator <> '.' then Result := StringReplace(Result, DecimalSeparator, '.', []);
+  if KitDecimalSeparator <> '.' then Result := StringReplace(Result, KitDecimalSeparator, '.', []);
 end;
 
 function ValueText(Instance: TPersistent; Info: PPropInfo; FE: IOTAFormEditor): string;
@@ -320,7 +321,7 @@ begin
     tkEnumeration: Result := GetEnumProp(Instance, Info);
     tkSet: Result := GetSetProp(Instance, Info, True);
     tkFloat: Result := FloatText(GetFloatProp(Instance, Info));
-    tkString, tkLString: Result := GetStrProp(Instance, Info);
+    tkString, tkLString{$IFDEF UNICODE}, tkUString{$ENDIF}: Result := GetStrProp(Instance, Info);
     tkWString: Result := WideToCodePage(GetWideStrProp(Instance, Info), CP_ACP);
     tkVariant: Result := VarToStr(GetVariantProp(Instance, Info));
     tkInt64: Result := IntToStr(GetInt64Prop(Instance, Info));
@@ -475,7 +476,7 @@ begin
           if Code <> 0 then raise Exception.Create('a number expected (with a dot)');
           if not CheckOnly then SetFloatProp(Instance, Info, X);
         end;
-      tkString, tkLString:
+      tkString, tkLString{$IFDEF UNICODE}, tkUString{$ENDIF}:
         if not CheckOnly then SetStrProp(Instance, Info, Value);
       tkWString:
         if not CheckOnly then SetWideStrProp(Instance, Info, Utf8ToWide(Utf8));
@@ -583,7 +584,11 @@ begin
     end;
     Bin.Position := 0;
     ObjectBinaryToText(Bin, Txt);
-    SetString(Result, PChar(Txt.Memory), Txt.Size);
+    { RAD Studio writes the text in UTF-8, Delphi 6 in the IDE's code page }
+    Result := KitWidenBuf(Txt.Memory, Txt.Size);
+    {$IFDEF UNICODE}
+    Result := Utf8ToIde(Result);
+    {$ENDIF}
   finally
     Txt.Free;
     Bin.Free;
@@ -745,7 +750,7 @@ begin
   Result := '';
   Info := GetPropInfo(C, 'Caption');
   if Info = nil then Info := GetPropInfo(C, 'Text');
-  if (Info <> nil) and (Info^.PropType^.Kind in [tkString, tkLString]) then
+  if (Info <> nil) and (Info^.PropType^.Kind in [tkString, tkLString{$IFDEF UNICODE}, tkUString{$ENDIF}]) then
     Result := ' ' + string(Info^.Name) + '=''' + Copy(GetStrProp(C, Info), 1, 60) + '''';
 end;
 
@@ -944,6 +949,10 @@ var
   Root: TComponent;
   Problem: string;
   Image: TAiImage;
+  {$IFDEF UNICODE}
+  Before: IOTAEditor;
+  Shown: Boolean;
+  {$ENDIF}
 begin
   if not FormEditorFor(Input, FE, Problem) then
   begin
@@ -957,6 +966,16 @@ begin
       'lists its components.'));
     Exit;
   end;
+  {$IFDEF UNICODE}
+  { RAD Studio: the form as its designer shows it on screen, the editor shown before shown again - a hidden designed
+    form's native controls (buttons, edits) come without their content in a picture drawn by the VCL }
+  Before := FE.Module.CurrentEditor;
+  FE.Show;
+  KitPause(300);
+  Shown := ScreenControlImage(TWinControl(Root), Image, Problem);
+  if (Before <> nil) and ((Before as IUnknown) <> (FE as IUnknown)) then Before.Show;
+  if not Shown then
+  {$ENDIF}
   if not ControlImage(TWinControl(Root), Image, Problem) then
   begin
     Res.Fail('The picture could not be made: ' + IdeToUtf8(Problem));
@@ -1448,6 +1467,7 @@ var
   Problem, Text, S, CompName, Prop: string;
   Root, Parent, Made, Comp: TComponent;
   Txt, Bin: TMemoryStream;
+  Raw: KitBytes;
   R: TRestoreReader;
   A: TJson;
   I, P, Q, N: Integer;
@@ -1466,7 +1486,9 @@ begin
   Txt := TMemoryStream.Create;
   Bin := TMemoryStream.Create;
   try
-    Txt.Write(PChar(Text)^, Length(Text));
+    { RAD Studio reads the text in UTF-8 (a byte order mark first), Delphi 6 in the IDE's code page }
+    Raw := KitNarrow({$IFDEF UNICODE}#$00EF#$00BB#$00BF + IdeToUtf8(Text){$ELSE}Text{$ENDIF});
+    Txt.Write(PAnsiChar(Raw)^, Length(Raw));
     Txt.Position := 0;
     ObjectTextToBinary(Txt, Bin);
     Bin.Position := 0;

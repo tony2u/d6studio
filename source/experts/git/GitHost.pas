@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -26,7 +27,7 @@ unit GitHost;
   * Files: before a commit or a command that rewrites the work tree, the IDE's files of the work tree
     with unsaved changes are saved when the user agrees (SaveFiles); after a command that rewrote it,
     the open modules one of whose files changed on disk - the unit, its form - are read again
-    (IOTAActionServices.ReloadFile). A module with unsaved changes keeps them, and the user is told so;
+    (KitReloadModule). A module with unsaved changes keeps them, and the user is told so;
     so is a project whose options changed on disk.
   * Refresh: the work tree is watched in a thread of its own (a change notification); a change, or
     the IDE becoming the active program, reads the status again - while a view shows it, else when the
@@ -771,7 +772,7 @@ begin
   W.FTask := T;
   W.FWnd := FWnd;
   FWorker := W;
-  W.Resume;
+  {$IFDEF UNICODE}W.Start;{$ELSE}W.Resume;{$ENDIF}
   Changed;
 end;
 
@@ -838,7 +839,7 @@ end;
 
 { while a view shows, the status is read again; with none shown the repository is looked for again when
   the project's folder is another one - the editor's commands and Git History use it, and the IDE may
-  hide the views as it opens a project (Delphi 7's does) }
+  hide the views as it opens a project (Delphi 6's does) }
 procedure TGitHost.FollowProject;
 begin
   if FClosing then Exit;
@@ -1001,7 +1002,7 @@ begin
         M := S.Modules[I];
         if Supports(M, IOTAProjectGroup) then Continue;
         ModuleFiles(M, Files);
-        if Supports(M, IOTAProject) then Files.AddObject(ChangeFileExt(M.FileName, '.dof'), TObject(1));
+        if Supports(M, IOTAProject) then Files.AddObject(KitProjectOptionsFile(KitProjectFile(M as IOTAProject)), TObject(1));
         K := -1;
         for J := 0 to Files.Count - 1 do
         begin
@@ -1029,7 +1030,6 @@ var
   I, K: Integer;
   S, Kept, Options: string;
   Reload, NewOptions: array of Boolean;
-  A: IOTAActionServices;
   M: IOTAModule;
 begin
   SetLength(Reload, FSnapModules.Count);
@@ -1044,20 +1044,19 @@ begin
   end;
   Kept := '';
   Options := '';
-  if Supports(BorlandIDEServices, IOTAActionServices, A) then
-    for K := 0 to FSnapModules.Count - 1 do
-    begin
-      if NewOptions[K] then Options := Options + #13#10'    ' + ExtractFileName(FSnapModules[K]);
-      if not Reload[K] then Continue;
-      try
-        M := FindModuleOf(FSnapModules[K]);
-        if M = nil then Continue;
-        if ModuleModified(M) and not DropUnsaved then Kept := Kept + #13#10'    ' + ExtractFileName(FSnapModules[K])
-        else A.ReloadFile(FSnapModules[K]);
-      except
-        { a file the IDE cannot read again keeps what it shows }
-      end;
+  for K := 0 to FSnapModules.Count - 1 do
+  begin
+    if NewOptions[K] then Options := Options + #13#10'    ' + ExtractFileName(FSnapModules[K]);
+    if not Reload[K] then Continue;
+    try
+      M := FindModuleOf(FSnapModules[K]);
+      if M = nil then Continue;
+      if ModuleModified(M) and not DropUnsaved then Kept := Kept + #13#10'    ' + ExtractFileName(FSnapModules[K])
+      else KitReloadModule(M);
+    except
+      { a file the IDE cannot read again keeps what it shows }
     end;
+  end;
   FSnapModules.Clear;
   FSnapFiles.Clear;
   FSnapStamps.Clear;

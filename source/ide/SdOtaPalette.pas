@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdOtaPalette;
 
-{ D6 Studio - Delphi 7's component palette as experts reach it.
+{ D6 Studio - Delphi 6's component palette as experts reach it.
   Experts read Delphi's palette through its main form, past the Open Tools API:
   Application.FindComponent('AppBuilder'), then the components TabControl (the pages: Tabs,
   TabIndex, OnChange) and Palette (the tools of the page shown, through the published properties

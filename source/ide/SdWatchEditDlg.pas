@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdWatchEditDlg;
 
-{ D6 Studio - Delphi 7's Watch Properties:
+{ D6 Studio - Delphi 6's Watch Properties:
   the Watch List's Add Watch and Edit Watch. The expression, the group the
   watch is in (a name that is no group yet makes one), repeat count, digits, Enabled, Allow
   Function Calls and the display format. OK takes the values as Delphi's does: an expression and a
@@ -23,7 +24,7 @@ uses
   SysUtils, Classes, Controls, Forms, StdCtrls, ExtCtrls;
 
 type
-  { Delphi 7's display formats of a watch (ComTypes.TWatchFormat, in its order: the .dsk keeps the
+  { Delphi 6's display formats of a watch (ComTypes.TWatchFormat, in its order: the .dsk keeps the
     set as a number, 1 shl Ord - Default is 256); the dialog chooses one }
   TWatchFormat = (wfCharacter, wfDecimal, wfMemoryDump, wfPointer, wfRecord, wfString,
     wfHexadecimal, wfOrdinal, wfDefault, wfNoCalls, wfFloatingPoint);
@@ -42,10 +43,10 @@ type
     Size: Cardinal;
     constructor Create;
     procedure Assign(Src: TWatchItem);       // the settings (not Address and Size)
-    { the watch as a value of the desktop's [Watches]: Delphi 7's
+    { the watch as a value of the desktop's [Watches]: Delphi 6's
       'expression',format,repeat count,digits,enabled,allow calls,'group' }
     function DesktopText: string;
-    { a value of [Watches] into the settings: Delphi's format, or an expression alone (what D7
+    { a value of [Watches] into the settings: Delphi's format, or an expression alone (what D6
       Studio wrote before); False for an empty one }
     function ReadDesktop(const S: string; const DefaultGroup: string): Boolean;
   end;
@@ -167,7 +168,7 @@ begin
   P := 1;
   if ReadQuoted(S, P, E) and (P <= Length(S)) and (S[P] = ',') then
   begin
-    { Delphi 7's: the numbers, then the group (also quoted) }
+    { Delphi 6's: the numbers, then the group (also quoted) }
     Rest := Copy(S, P + 1, MaxInt);
     F := TStringList.Create;
     try

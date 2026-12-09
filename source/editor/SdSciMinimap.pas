@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -27,7 +28,8 @@ unit SdSciMinimap;
   first line of the rows it covers, a glyph's two halves become one shade below two pixels -, and the
   box (at least MinBoxRows rows high) lies where the lines in view are in the whole text.
   Also drawn: the caret's line, the selections and the ranges of the indicators the editor names
-  (the find matches, Error Insight's errors). It shows display lines: folded lines are left out, a
+  (the find matches, Error Insight's errors and warnings) - a row with an error or a warning in a band of
+  its colour as well, a squeezed row when any of the lines it stands for has one. It shows display lines: folded lines are left out, a
   wrapped line takes its rows.
 
   Like the scroll bars (SdSciScroll) it lives in the window's non-client area: WM_NCCALCSIZE takes
@@ -60,10 +62,13 @@ type
   { the tip's lines for the document line Line: the code around it }
   TSciMapPreview = procedure(Line: Integer; var Lines: TTipLines) of object;
 
-  { an indicator whose ranges the map tints, and its colour }
+  { an indicator whose ranges the map tints, and its colour; Lines: a row with any of its ranges gets a band of the
+    colour too (the errors, the warnings), so that a short range or a squeezed row's later lines still show. A later
+    tint goes over an earlier one: its range on top, its band instead }
   TSciMapTint = record
     Indicator: Integer;
     Color: TColor;
+    Lines: Boolean;
   end;
   TSciMapTints = array of TSciMapTint;
 
@@ -208,6 +213,7 @@ const
   MapColumns = 100;                       // the characters of a row the map shows
   WM_SCIMAPCHANGED = WM_APP + $1A2;       // the text or the marks changed: painted again
   CaretAlpha = 64;                        // of 256: the caret's band over the row's ground
+  LineTintAlpha = 88;                     // ... a tint's band (TSciMapTint.Lines), under the caret's
   MinBoxRows = 4;                         // the squeezed map's box: its least height, in rows
   GlyphFirst = 33;                        // the characters drawn from the font: '!' ...
   GlyphLast = 126;                        // ... '~'
@@ -725,8 +731,22 @@ var
     end;
   end;
 
+  { a range of the indicator Ind lies within the bytes A .. B: on at A, or the run after A ends before B
+    (the indicator's runs change between off and on) }
+  function HasRange(Ind, A, B: Integer): Boolean;
+  var
+    Q: Integer;
+  begin
+    Result := Sci(SCI_INDICATORVALUEAT, Ind, A) <> 0;
+    if not Result then
+    begin
+      Q := Sci(SCI_INDICATOREND, Ind, A);
+      Result := (Q > A) and (Q < B);
+    end;
+  end;
+
   { the row Row at the picture's Y, RowH pixels high; it stands for the rows up to RowEnd (the
-    caret's band when the caret is on one of them) }
+    caret's band and the tints' bands when the caret or a range is on one of them) }
   procedure DrawRow(Row, RowEnd, Y, RowH: Integer);
   var
     D, E, N, Sub, Chunk, K, Col, I, A, B, P, Q, Top, Bottom, St, X, TopH, BottomH: Integer;
@@ -756,6 +776,15 @@ var
     end;
     { the row's ground: the box's where the box is }
     if (Y < Box.Bottom) and (Y + RowH > Box.Top) then Base := View else Base := Ground;
+    { the band of the last tint with Lines that has a range on the rows it stands for: this row's bytes, a
+      squeezed band's lines up to the end of RowEnd - 1's }
+    if RowEnd > Row + 1 then B := Sci(SCI_GETLINEENDPOSITION, Sci(SCI_DOCLINEFROMVISIBLE, RowEnd - 1)) else B := E;
+    for I := High(Tints) downto 0 do
+      if FColors.Tints[I].Lines and HasRange(FColors.Tints[I].Indicator, S, B) then
+      begin
+        Base := Mix(Tints[I], Base, LineTintAlpha);
+        Break;
+      end;
     if (CaretRow >= Row) and (CaretRow < RowEnd) then Base := Mix(Caret, Base, CaretAlpha);
     Fill(0, Y, W, RowH, Base);
     for I := 0 to Cols - 1 do

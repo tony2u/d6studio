@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdCodeExplorer;
 
-{ D6 Studio - the Code Explorer: Delphi 7's. A view made once (TSdView: its tree, menu, actions and
+{ D6 Studio - the Code Explorer: Delphi 6's. A view made once (TSdView: its tree, menu, actions and
   timers in the .dfm), docked by the IDE. Its picture of the unit is TCodeInsight.GetExplorer's; the
   categories, the order, the texts and the bold items follow Environment Options | Explorer
   (SdEnvOptions). What reaches beyond the view - the source shown in the editor, New and Rename
@@ -167,7 +168,7 @@ type
     property OnProperties: TNotifyEvent read FOnProperties write FOnProperties;
   end;
 
-{ the icon of a node of the picture (Delphi 7's explorer images in the Delphi 7 set) }
+{ the icon of a node of the picture (Delphi 6's explorer images in the Delphi 6 set) }
 function ExplorerIcon(N: TCIExpNode): TSdIcon;
 { the icon of a kind of symbol (the Diagram tab's, the navigation bar's, the Browser's) }
 function KindIcon(Kind: TCIKind): TSdIcon;
@@ -1210,7 +1211,7 @@ end;
 
 { ---------------------------------------------------------------- Synchronize with the editor }
 
-{ (Environment Options | Explorer, off by default - Delphi 7 does neither, though its help says it
+{ (Environment Options | Explorer, off by default - Delphi 6 does neither, though its help says it
   does both) a node chosen moves the editor's caret to its place; the caret moving chooses the node
   of its place after a pause }
 

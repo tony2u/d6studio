@@ -4,21 +4,22 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdImportOptions;
 
-{ Tools | Import Delphi 7 Settings - Delphi 7's option values into D6Studio.ini: Environment,
+{ Tools | Import Delphi 6 Settings - Delphi 6's option values into D6Studio.ini: Environment,
   Editor and Debugger Options, the To-Do List's filters; the Tools menu; the history lists and the
   recent files.
 
-  Where D6 Studio reads a value in Delphi 7's layout (TDelphiValues: [Editor], [Debugger],
+  Where D6 Studio reads a value in Delphi 6's layout (TDelphiValues: [Editor], [Debugger],
   [Editor Source Options\<ID>], [ToDo List]) the key keeps Delphi's name and text; its own keys
-  ([Environment], [Designer] ...) get the value converted - flags as 1 / 0. Delphi 7's editor
+  ([Environment], [Designer] ...) get the value converted - flags as 1 / 0. Delphi 6's editor
   colours become D6 Studio's colour theme in use (ImportColors, SdEditorThemes). A value of
-  Delphi 7 replaces D6 Studio's; lists (tools, histories) are merged. D6 Studio reads none of these
-  options from Delphi 7's key: a value its settings lack is its own default.
+  Delphi 6 replaces D6 Studio's; lists (tools, histories) are merged. D6 Studio reads none of these
+  options from Delphi 6's key: a value its settings lack is its own default.
 
   Each procedure imports the parts of its group that the run takes (SdImportCore.Wanted); the tools
   are items that can be left out one by one (SdImportCore.ItemExcluded), which ListTools gives to
@@ -44,7 +45,7 @@ uses
   SysUtils, Graphics, SdDelphiDir, SdImportCore, SdEditorThemes;
 
 type
-  { how a value of Delphi 7 becomes D6 Studio's: as it is, a flag 1 / 0, a path ($(DELPHI)\...),
+  { how a value of Delphi 6 becomes D6 Studio's: as it is, a flag 1 / 0, a path ($(DELPHI)\...),
     a list of paths, a full file name (no macro) }
   TConv = (cvText, cvFlag, cvPath, cvPathList, cvFile);
 
@@ -58,10 +59,10 @@ const
     'Gutter Width|Editor Font|Font Size';
   InsightNames = 'Auto Code Completions|Auto Code Parameters|Declaration Information|' +
     'Code Complete Delay';
-  { the keymappings of D6 Studio (SdKeymaps), Delphi 7's names }
+  { the keymappings of D6 Studio (SdKeymaps), Delphi 6's names }
   KeymapNames = 'Default|IDE Classic|BRIEF Emulation|Epsilon|Visual Studio Emulation|' +
     'Visual Basic Emulation|New IDE Emacs';
-  { the theme Delphi 7's colours make when they are no built-in theme's }
+  { the theme Delphi 6's colours make when they are no built-in theme's }
   Delphi7ThemeName = 'Delphi 6';
   { D6 Studio's colours before themes: [Editor Highlight] and these keys of [Editor] }
   OldHighlightSection = 'Editor Highlight';
@@ -80,7 +81,7 @@ const
   { the kinds of the event log: Log <kind>, <kind> Foreground, <kind> Background }
   LogKinds = 'Breakpoint Message|Process Message|Thread Message|Module Message|Output Message|' +
     'Window Message|Comment';
-  { the Object Inspector's colours of Delphi 7 (D6 Studio's OIColor0, 2 .. 7: Gutter has none) }
+  { the Object Inspector's colours of Delphi 6 (D6 Studio's OIColor0, 2 .. 7: Gutter has none) }
   OIColorValues: array[0..6] of string = ('Background Color', 'Category Color', 'Column Name Color',
     'Column Value Color', 'Non Default Color', 'Reference Color', 'Readonly Property Color');
   OIColorKeys: array[0..6] of string = ('OIColor0', 'OIColor2', 'OIColor3', 'OIColor4', 'OIColor5',
@@ -195,7 +196,7 @@ end;
 
 { --- Environment, Editor and Debugger Options --- }
 
-{ a flag of Delphi 7's key (True, Yes, 1); False when it is not there }
+{ a flag of Delphi 6's key (True, Yes, 1); False when it is not there }
 function DelphiFlag(const SubKey, Name: string): Boolean;
 var
   V: string;
@@ -203,7 +204,7 @@ begin
   Result := FindDelphiValue(SubKey, Name, V) and (FlagText(V) = '1');
 end;
 
-{ D6 Studio's colours of before themes go: Delphi 7's take their place }
+{ D6 Studio's colours of before themes go: Delphi 6's take their place }
 procedure DropOldColors;
 var
   E: TEditorElement;
@@ -228,10 +229,10 @@ begin
   for E := Low(DelphiSymbolKeys) to High(DelphiSymbolKeys) do Drop(DelphiSymbolKeys[E]);
 end;
 
-{ Delphi 7's editor colours - its Color page's elements (Editor\Highlight: a colour's text,
-  "Use defaults for" as Delphi 7's factory colour) and its completion list's (Code Insight) - as D7
-  Studio's colour theme in use: the built-in theme that has the same colours (Delphi 7's Classic is
-  D6 Studio's), else the user's theme "Delphi 7", made anew. What Delphi 7 has no element for - the
+{ Delphi 6's editor colours - its Color page's elements (Editor\Highlight: a colour's text,
+  "Use defaults for" as Delphi 6's factory colour) and its completion list's (Code Insight) - as D6
+  Studio's colour theme in use: the built-in theme that has the same colours (Delphi 6's Classic is
+  D6 Studio's), else the user's theme "Delphi 6", made anew. What Delphi 6 has no element for - the
   frame, the highlights - is the theme's Default. }
 procedure ImportColors;
 var
@@ -263,7 +264,7 @@ begin
     D[DE].DefaultBack := DelphiFlag(K, 'Default Background');
     D[DE].Present := (D[DE].Fore <> clDefault) and (D[DE].Back <> clDefault);
   end;
-  { the completion list starts as Delphi 7's defaults (Light's): its own colours, where it has them }
+  { the completion list starts as Delphi 6's defaults (Light's): its own colours, where it has them }
   BuiltinThemeColors(DefaultThemeName, B);
   DefaultColors(C);
   for E := eeCompletion to eeCompAbstract do C[E] := B[E];
@@ -548,7 +549,7 @@ begin
       { D6 Studio does not expand $(DELPHI) in a tool's program and folder: full names }
       P := ExpandDelphiMacros(P);
       W := ExpandDelphiMacros(W);
-      { the same title: Delphi 7's tool takes its place }
+      { the same title: Delphi 6's tool takes its place }
       M := -1;
       for K := 0 to Cur.Count - 1 do
         if SameText(Copy(Cur[K], 1, Pos(#9, Cur[K]) - 1), T) then M := K;

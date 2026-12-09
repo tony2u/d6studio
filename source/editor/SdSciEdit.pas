@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -171,7 +172,7 @@ type
   TSciDirectFunc = function(Ptr: Pointer; Msg: Cardinal; W: Cardinal; L: Integer): Integer; cdecl;
 
   { slNone: plain text (a file no language claims); slExpert: the lines are styled by an
-    expert's highlighter of the file's source file type - Delphi 7's Open Tools API has that,
+    expert's highlighter of the file's source file type - Delphi 6's Open Tools API has that,
     Delphi 6's does not, so this build never produces it (the member stays so that the other
     members keep their values); the others a lexer of Lexilla's (SciLanguages in the
     implementation: the lexer, the extensions, the words, the line comment). Code insight, the
@@ -224,7 +225,7 @@ type
     converts with Ord) }
   TSciBlockMode = (sbInclusive, sbLine, sbColumn, sbNonInclusive);
 
-  { the buffer's block as the Open Tools API sees it - Delphi 7's editor keeps one per buffer.
+  { the buffer's block as the Open Tools API sees it - Delphi 6's editor keeps one per buffer.
     sbInclusive, sbLine, sbNonInclusive: A and B are its ends (offsets, -1: none), in no order; an
     inclusive block takes the character at its larger end too, a line block the whole lines of its
     ends. sbColumn: Rows' Left / Top are its first corner, Right / Bottom its second (display
@@ -349,7 +350,7 @@ type
     FBlockSel: TSciSelImage;     // the main selection as the block calls left it (Caret -1: none yet)
     { the writes of the Open Tools API's undoable writers (WriterStep): the undo history's current
       action after the last one (-1: none), the caret then, the undo steps of the writes in a row that
-      end there, and Delphi 7's step after them that takes back no text, not taken yet }
+      end there, and Delphi 6's step after them that takes back no text, not taken yet }
     FWriterCur: Integer;
     FWriterCaret: Integer;
     FWriterSteps: Integer;
@@ -659,7 +660,7 @@ type
     procedure ShowLineAtTop(Line: Integer);
     procedure BeginUndo;
     procedure EndUndo;
-    { an undoable writer of the Open Tools API wrote (an undo step of its own): as in Delphi 7's editor
+    { an undoable writer of the Open Tools API wrote (an undo step of its own): as in Delphi 6's editor
       the next Undo takes back no text, and writes in a row - nothing else changed the text or its
       undo history, the caret did not move (Before*: the history's current action and the caret
       before the write) - are taken back together, with Group undo }
@@ -912,7 +913,7 @@ type
     procedure ExecCommand(Cmd: TEdCmd; Arg: Integer);
     { the block the block commands act on: the selection, else the block Persistent blocks keeps }
     function BlockRange(out A, B: Integer): Boolean;
-    { the buffer's block of the Open Tools API, Delphi 7's: its kind, two ends or
+    { the buffer's block of the Open Tools API, Delphi 6's: its kind, two ends or
       corners, hidden. Each call first takes a selection made since the last one as the block -
       and without Persistent blocks a caret moved meanwhile collapses it. Lines and columns
       0-based, columns display columns. }
@@ -942,7 +943,7 @@ type
     procedure BlockToClipboard(Append: Boolean);
     { Delphi's rule before text goes in at the caret: without Persistent blocks a marked block is
       deleted (Overwrite blocks: True) or collapsed - hidden, as by a key, unless Shown (an
-      expert's text written at the cursor: Delphi 7's BlockVisible is True then, measured); the
+      expert's text written at the cursor: Delphi 6's BlockVisible is True then, measured); the
       selection is empty afterwards }
     function BlockBeforeTyping(Shown: Boolean = False): Boolean;
     { the caret moved for the Open Tools API: a move of Delphi's editor commands (Kernel: without
@@ -3221,7 +3222,7 @@ begin
 end;
 
 const
-  MaxTokenLine = 1024;     // Delphi 7's editor kernel tokenizes this much of a line, the rest is plain
+  MaxTokenLine = 1024;     // Delphi 6's editor kernel tokenizes this much of a line, the rest is plain
   CodePlainText = 14;      // ToolsAPI's SyntaxOff: the Color page's Plain text
   { the theme's element of each code of an expert's highlighter (ToolsAPI's atWhiteSpace ..
     atScripts): the Pascal element nearest to it - floats and octals are numbers, HTML's tags
@@ -3234,7 +3235,7 @@ const
     eePlainText, eePlainText, eePlainText, eePlainText, eePlainText, eePlainText, eePlainText,
     eePlainText);
 
-{ The lines from the first one not styled yet to the one of EndPos, as Delphi 7's editor kernel
+{ The lines from the first one not styled yet to the one of EndPos, as Delphi 6's editor kernel
   asks an expert's highlighter for them. Delphi 6's Open Tools API has no highlighter service and
   this build never reports slExpert, so the text is styled plain here - kept, because the file
   type's language may name one of Delphi's own highlighters. }
@@ -3271,7 +3272,7 @@ begin
     (MapVirtualKey(Key, MAPVK_VK_TO_CHAR) >= 32);
 end;
 
-{ A key handled while a keystroke macro records (Delphi 7's rule): it goes into the macro when the
+{ A key handled while a keystroke macro records (Delphi 6's rule): it goes into the macro when the
   editor handled it (the key mapping, an expert's binding, a menu's shortcut) or it types no
   character - a key that types one is recorded as that character (WMChar); the services add it
   only when the macro was recording before the key and still is, so the key that starts or stops
@@ -3448,7 +3449,7 @@ begin
   PaintBlock;
 end;
 
-{ the block's ends follow the edits as Delphi 7's do (measured): text that goes in exactly at the
+{ the block's ends follow the edits as Delphi 6's do (measured): text that goes in exactly at the
   block's start lands before it, at its end after it - an empty block's ends both go on -, a
   deletion takes an end inside it to its start. Scintilla moves the indicator by a rule of its own
   (text at the end of a range stays outside it; a line or column block covers other text): a
@@ -3515,7 +3516,7 @@ end;
 
 { --- the buffer's block of the Open Tools API ---
 
-  Delphi 7's editor keeps one block per buffer, apart from its cursor: a kind (TSciBlockMode), two
+  Delphi 6's editor keeps one block per buffer, apart from its cursor: a kind (TSciBlockMode), two
   ends - characters, which follow the edits - or a column block's two corners on the screen, which
   do not, and a hidden flag. The block Persistent blocks keeps (FBlockA / FBlockB, IND_BLOCK) is
   that block. Shown (PublishBlock): with Persistent blocks it is drawn; without them a marked
@@ -4338,7 +4339,7 @@ begin
   PublishBlock;
 end;
 
-{ the marked block on the clipboard: its text, and - as Delphi 7's editor writes them -
+{ the marked block on the clipboard: its text, and - as Delphi 6's editor writes them -
   "Borland IDE Block Type" (one byte: the kind) and for a column block "MSDEVColumnSelect"
   (Delphi, Scintilla and Visual Studio paste it as a rectangle). Append: the clipboard's text with
   the block's after it, text only. }
@@ -4609,7 +4610,7 @@ procedure TSciEdit.DoAutoIndent;
 var
   Line, Indent: Integer;
 begin
-  { Delphi 7 behaviour: a new line starts under the first non-blank of the previous text line }
+  { Delphi 6 behaviour: a new line starts under the first non-blank of the previous text line }
   Line := CaretLine;
   if Line <= 0 then Exit;
   Indent := Sci(SCI_GETLINEINDENTATION, PrevTextLine(Line));
@@ -8853,7 +8854,7 @@ begin
 end;
 
 { the language of the file: the one of its extension - also when the type names one of
-  Delphi's own highlighters. (Delphi 7 could take it from an expert's highlighter of the source
+  Delphi's own highlighters. (Delphi 6 could take it from an expert's highlighter of the source
   file type; Delphi 6's Open Tools API has none.) }
 function TSciEdit.FileLanguage: TSciLanguage;
 begin
@@ -8972,7 +8973,8 @@ end;
   colours (under the pointer, dragged: theirs too), the line at its left the bars' line, the tip on
   the plain text's ground; the caret's
   line in the colour of its scroll bar marker; the selection's ground and text, as the editor draws
-  it; the find matches and Error Insight's errors in the colours of their scroll bar markers }
+  it; the find matches and Error Insight's warnings and errors in the colours of their scroll bar markers, the
+  rows of the warnings and errors in a band of it too (the errors' over the warnings') }
 function MapColors(const C: TEditorColors; Bg: TColor; const SC: TSciScrollColors): TSciMapColors;
 begin
   Result.Ground := SC.Track;
@@ -8984,11 +8986,16 @@ begin
   Result.Caret := SC.ArrowHot;
   Result.Selection := ElementBack(C, eeSelection);
   Result.SelectionText := ElementFore(C, eeSelection);
-  SetLength(Result.Tints, 2);
+  SetLength(Result.Tints, 3);
   Result.Tints[0].Indicator := IND_FIND;
   Result.Tints[0].Color := FindMarkColor(C);
-  Result.Tints[1].Indicator := IND_ERROR;
-  Result.Tints[1].Color := ErrorMarkColor(C);
+  Result.Tints[0].Lines := False;
+  Result.Tints[1].Indicator := IND_WARNING;
+  Result.Tints[1].Color := ElementFore(C, eeWarning);
+  Result.Tints[1].Lines := True;
+  Result.Tints[2].Indicator := IND_ERROR;
+  Result.Tints[2].Color := ErrorMarkColor(C);
+  Result.Tints[2].Lines := True;
 end;
 
 { the window's part of the options for this editor - its language's styles, the encoding's
@@ -9016,7 +9023,7 @@ begin
   if FWindow = nil then Exit;
   C := EditorOptions.Colors;
   { the file type's Use syntax highlight; a file of a language no type of Delphi's names (.ini,
-    .rc, .bat, .bpg ...) is Default's, whose highlight Delphi 7 ships off: its lexer colours it }
+    .rc, .bat, .bpg ...) is Default's, whose highlight Delphi 6 ships off: its lexer colours it }
   Syntax := FFileType.UseSyntaxHighlight or
     not (FLanguage in SciPascal + [slNone, slExpert]) and SameText(FFileType.ID, DefaultTypeID);
   Bg := ElementBack(C, eePlainText);

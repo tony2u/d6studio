@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -11,13 +12,13 @@ unit SdEncoding;
 
 { D6 Studio - the encoding of a text file.
 
-  Delphi 7 compiles code-page source only, so the editor keeps a file's text as it is wherever
+  Delphi 6 compiles code-page source only, so the editor keeps a file's text as it is wherever
   it can: a file in a code page (the system's or another one) stays bytes - the editor shows
   them in the character set of that code page. Only UTF-8 and UTF-16 files are held as UTF-8
   (the editor then works in UTF-8) and converted back on save.
 
   Two code pages: the system's (SystemEncoding) is the one of files that do not say otherwise -
-  the one Delphi 7 and dcc32 read; D6 Studio's own text (its windows, dialogs, settings,
+  the one Delphi 6 and dcc32 read; D6 Studio's own text (its windows, dialogs, settings,
   IdeEncoding) is in the process's ANSI code page, UTF-8: D6 Studio runs in UTF-8 mode (its
   manifest).
 
@@ -74,7 +75,7 @@ function ConvertText(const Text: string; const A, B: TSdEncoding; out Res: strin
   when D6 Studio is not in UTF-8 mode }
 function SystemToIde(const S: string): string;
 function IdeToSystem(const S: string; out Lost: Boolean): string;
-{ the bytes of a file that Delphi 7 reads too (a project's .dof, Delphi's .dro and .dci) -> IDE
+{ the bytes of a file that Delphi 6 reads too (a project's .dof, Delphi's .dro and .dci) -> IDE
   text: the system code page, or UTF-8 when the bytes are UTF-8 beyond ASCII, as D6 Studio wrote
   such files before (DetectEncoding); and IDE text -> such a file's bytes: the system code page,
   UTF-8 when the code page lacks one of its characters (nothing is lost) }
@@ -102,7 +103,7 @@ function FromWide(const W: WideString; CodePage: Integer; out Lost: Boolean): st
   conversion, which takes the code page of the user's locale }
 function WideToIde(const W: WideString): string;
 { IDE text in UTF-16 - bytes that are no UTF-8 in UTF-8 mode are the system code page's (a file
-  Delphi 7 wrote: a .dof, a form before Delphi 6) }
+  Delphi 6 wrote: a .dof, a form before Delphi 6) }
 function IdeTextToWide(const S: string): WideString;
 { a character typed into a window of the IDE: its bytes (IDE text) come one WM_CHAR - one
   KeyPress - each, two to four of them for a character beyond ASCII in UTF-8 mode (measured on

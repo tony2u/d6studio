@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdMsgInfo;
 
-{ D6 Studio - Additional Message Info (View | Additional Message Info): Delphi 7's
+{ D6 Studio - Additional Message Info (View | Additional Message Info): Delphi 6's
   Message Hints. Every compiler message is matched against the patterns of msginfo70.ini (Delphi's
   Bin\msginfo70.ini; D6 Studio's own copy in its settings folder once the user edits it): a
   section per kind - Hint, Warning, Error, Fatal Error -, a line per pattern,

@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -134,12 +135,11 @@ type
     function AddOverlay(Host: TDbgModule; Lo, Hi, Base: TDbgAddr; Info: TTD32Info): TDbgModule;
     function OverlayCount: Integer;
     function Overlay(Index: Integer): TDbgModule;
-    { the debug information of a module's file: its TD32 information (in the file or kept apart by D7
+    { the debug information of a module's file: its TD32 information (in the file or kept apart by D6
       Studio) - a program's (Exe) also its detailed map file -, nil when it has none; the caller owns it }
     class function DebugInfoOf(const Path: string; Exe: Boolean = False): TTD32Info;
     { the image loaded at Base is the file LocalFile: their PE headers name the same build - the
-      sections' places, sizes and flags, the entry point, the sizes, the checksum, the time stamp. Delphi
-      7's linker writes one time stamp into every build: the rest tells its builds apart }
+      sections' places, sizes and flags, the entry point, the sizes, the checksum, the time stamp. Delphi$16's linker writes one time stamp into every build: the rest tells its builds apart }
     function ImageMatches(Base: TDbgAddr; const LocalFile: string): Boolean;
     { exports }
     function FindExport(M: TDbgModule; const Name: string): TDbgAddr;

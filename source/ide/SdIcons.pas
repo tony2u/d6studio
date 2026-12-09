@@ -4,6 +4,7 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
@@ -93,7 +94,7 @@ type
     iiMoveUp, iiMoveDown, iiNodeExpanded, iiNodeCollapsed,
     { File | New | Other's kinds of item that have no icon above; the palette's Frames tool }
     iiFrameTool, iiConsole, iiLibrary, iiTextFile, iiThread, iiBatchFile,
-    { File | New | Other's wizards of Delphi 7's own packages: Service, Service Application, Web Server
+    { File | New | Other's wizards of Delphi 6's own packages: Service, Service Application, Web Server
       Application, XML Data Binding, any other }
     iiService, iiServiceApp, iiWebServerApp, iiXmlBinding, iiWizard,
     { Edit | Form Designer | Align to Grid, also on the designer's page bar }
@@ -291,7 +292,7 @@ begin
     ((P and $FF) * A + Cardinal(GetBValue(Back)) * (255 - A)) div 255);
 end;
 
-{ an image list's flags (not declared in Delphi 7) }
+{ an image list's flags (not declared in Delphi 6) }
 const
   ILC_COLORMASK = $00FE;
 

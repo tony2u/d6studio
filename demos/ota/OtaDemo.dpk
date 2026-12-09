@@ -1,6 +1,6 @@
 {**********************************************************}
 {                                                          }
-{     D7 Studio                                            }
+{     D6 Studio                                            }
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
@@ -9,7 +9,7 @@
 
 package OtaDemo;
 
-{ D7 Studio's Open Tools API demo: an IDE expert in a design-time package (OtaDemoWizard) with a
+{ D6 Studio's Open Tools API demo: an IDE expert in a design-time package (OtaDemoWizard) with a
   dockable tool window (OtaDemoWin). }
 
 {$ALIGN 8}
@@ -33,7 +33,7 @@ package OtaDemo;
 {$WRITEABLECONST OFF}
 {$MINENUMSIZE 1}
 {$IMAGEBASE $400000}
-{$DESCRIPTION 'D7 Studio Open Tools API demo'}
+{$DESCRIPTION 'D6 Studio Open Tools API demo'}
 {$DESIGNONLY}
 {$IMPLICITBUILD OFF}
 

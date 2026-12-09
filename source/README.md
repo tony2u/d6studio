@@ -144,7 +144,7 @@ Options in Setup:
   modernized RTL/VCL's document, the license and *Uninstall D6 Studio*. A desktop shortcut.
 - File associations, each off by default: `.dpr`, `.dpk`, `.bpg`, `.pas`, `.dfm`, `.inc`, `.res`,
   `.rc`, `.tlb`. They are set for the user who installs, and each type keeps the icon Explorer
-  showed for it (D7 Studio's if it had none). A program you chose in Explorer's *Open with* for a
+  showed for it (D6 Studio's if it had none). A program you chose in Explorer's *Open with* for a
   type stays in force. Uninstalling, or leaving a type out of an update, puts back what the type
   opened with before.
 
@@ -273,23 +273,23 @@ time: ship them next to its EXE.
 ## Win64 programs
 
 *Project ▸ Options ▸ Application ▸ Target platform* Win64 builds the project with the `dcc64` of an
-installed RAD Studio, against RAD Studio's RTL and VCL: none of Delphi 7's compiled units, nor the
+installed RAD Studio, against RAD Studio's RTL and VCL: none of Delphi 6's compiled units, nor the
 modernized RTL/VCL's, can be used there. The same project builds for both platforms within these limits:
 
-- **Delphi 7's packages.** dcc64 cannot use a package compiled by Delphi 7, Borland's or a third
+- **Delphi 6's packages.** dcc64 cannot use a package compiled by Delphi 6, Borland's or a third
   party's. With *Build with runtime packages* on (*Project ▸ Options ▸ Packages*), every package of the
-  list must exist for Win64 under that name. Delphi 7's default list names several that RAD Studio does
+  list must exist for Win64 under that name. Delphi 6's default list names several that RAD Studio does
   not have - `indy`, `bdertl`, `vcldbx`, `visualclx`, `visualdbclx`, `dss`, `websnap`, `webdsnap`,
   IntraWeb's and Rave Reports' -, and the compile stops with `Fatal: E2202 Required package 'indy' not
   found`. For Win64, turn the option off or keep only packages RAD Studio has (`rtl`, `vcl`, `vclx`,
   `dbrtl`, `vcldb`, `adortl`, `xmlrtl` ...); the list belongs to the build configuration, so a Win64
   configuration can have its own.
 - **Components.** A component on a Win64 form needs its units compiled by dcc64: its sources on the
-  Win64 library path, or a Win64 build of its run-time package. A component that comes only as Delphi 7
+  Win64 library path, or a Win64 build of its run-time package. A component that comes only as Delphi 6
   DCUs cannot be used. CLX (`QForms` ...), the BDE, QuickReport, Rave Reports and IntraWeb 5 have no
   Win64 version; Indy, TeeChart, IBX and dbExpress are RAD Studio's own versions, with its unit names
   and interfaces.
-- **Design-time stays 32-bit.** D7 Studio designs forms with Delphi 7's design packages. A package
+- **Design-time stays 32-bit.** D6 Studio designs forms with Delphi 6's design packages. A package
   built for Win64 is for Win64 programs only; install a design package from its Win32 build.
 - **The source.** `string` is a Unicode string, pointers are 8 bytes, `Extended` is a `Double`, and
   assembler compiles only as whole x64 routines. The *Win64* tab of *Editor Options ▸ Inspections*
@@ -299,9 +299,9 @@ modernized RTL/VCL's, can be used there. The same project builds for both platfo
   RTL routines take `string`, so an `AnsiString` passed to them is converted (warnings W1057 / W1058),
   and characters its code page lacks are lost. A Win32 program in the UTF-8 code page keeps UTF-8 in its
   `AnsiString`s, which RAD Studio would read in the system code page: declare such text `UTF8String`, an
-  `AnsiString` in Delphi 7 and UTF-8 in RAD Studio, right on both.
+  `AnsiString` in Delphi 6 and UTF-8 in RAD Studio, right on both.
 - **The modernized RTL/VCL.** Its own units (`Utf8Mode`, `WindowsEx`, `ModernMan` ...) are compiled for
-  Win64 from Delphi 7's `Source`. The routines it adds to Borland's units (`ScaleForDpi` ...) are not
+  Win64 from Delphi 6's `Source`. The routines it adds to Borland's units (`ScaleForDpi` ...) are not
   there - RAD Studio's VCL does that work in its own way -, and the inspections name the replacement.
   *Target Windows* does not apply: a Win64 program is Unicode already.
 
@@ -389,7 +389,7 @@ IDE, area by area: what is new and what works better.
   Options ▸Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 6's own list.
 - **AI assistant** (View ▸AI Assistant): a chat in a dockable window that reads, searches, edits
   and compiles the code and changes forms through the IDE. It also opens, makes, builds and runs projects and
-  debugs their programs with the IDE's debugger. It asks you before every change, build and run. Its
+  debugs their programs with the IDE's debugger. It asks you before every change, build and run, in its conversation. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
   OpenAI-compatible endpoint, with your API key where the service needs one (Settings in its
   window); with Ollama or LM Studio the model runs on your own computer, and your code stays there. Its list of providers and models - with their context windows and prices - is a file
@@ -397,13 +397,15 @@ IDE, area by area: what is new and what works better.
   commands - built in, or Markdown files of your own in the project's `.d7ai\commands` -, `@` to send a file
   with the message; its Ask mode only reads and plans; the code editor's menu has an *AI Assistant* submenu
   and the Messages view's *Fix with AI Assistant*. The files its conversation names - a tool's file, search
-  hits and errors, the files of its answers - open in the code editor at their line with a click.
+  hits and errors, the files of its answers - open in the code editor at their line with a click. Each change
+  shows its lines in the conversation, and a code block goes into the code editor with *Insert at Cursor*.
 - **Git** (View ▸ Git, View ▸ Git History): the changes of the active project's repository in a
   dockable view - stage, commit, discard, branches, fetch, pull, push, stashes -, the history,
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It
   runs Git for Windows' `git.exe`.
 - Both experts are design packages that Setup installs unless they are left out on its Components
   page (`AiHarness.bpl`, `GitExpert.bpl` in Delphi 6's `Projects\Bpl`) and registers with Delphi 6, so both D6 Studio and Delphi 6's own IDE
-  load them (they use only Delphi 6's Tools API); Component ▸Install Packages in either IDE turns
+  load them (they use only Delphi 6's Tools API; their sources also build for RAD Studio's IDE, 32-bit and 64-bit, in its light or dark theme:
+  their READMEs); Component ▸ Install Packages in either IDE turns
   them off or removes them for both.
 - **Delphi 6's keyboard defaults** and menus.

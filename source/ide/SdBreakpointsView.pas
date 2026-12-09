@@ -4,12 +4,13 @@
 {                                                          }
 {     Copyright (c) 2026 iznoguuud                         }
 {     Licensed under the MIT License: see LICENSE.txt      }
+{     https://github.com/tony2u/d6studio                   }
 {                                                          }
 {**********************************************************}
 
 unit SdBreakpointsView;
 
-{ D6 Studio - the Breakpoints view (Delphi 7's breakpoint window): the debugger's breakpoints in a
+{ D6 Studio - the Breakpoints view (Delphi 6's breakpoint window): the debugger's breakpoints in a
   list with check boxes (the debugger's front end, SdDebugUI's TDebugController, fills it and keeps
   its OnChange and OnKeyDown), Delphi's two local menus - a breakpoint's on an item, the list's
   elsewhere - and the actions only those menus have. A view made once (TSdView: its list, menus and
