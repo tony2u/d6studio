@@ -11,6 +11,19 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.2.2] - 2026-12-09
+
+### Added
+
+- **Help | Check for Updates works**: D6 Studio's releases are now its update feed
+  (`tony2u/d6studio` on GitHub). *Help | Check for Updates* looks for a newer release, shows its
+  notes, downloads `D6Studio-<version>-setup.exe` and checks it against the release's SHA-256, and
+  starts the setup once D6 Studio has closed - it updates an installed D6 Studio in place. The
+  check at start-up uses the same feed (turned on or off in *Environment Options*); a build with no
+  feed said so instead, which was every D6 Studio build.
+- **Help | About's repository link** and the bug report's *Report it at* name this repository
+  (`tony2u/d6studio`), not the one D6 Studio was ported from.
+
 ## [1.9.2.1] - 2026-12-09
 
 ### Changed

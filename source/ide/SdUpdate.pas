@@ -27,7 +27,7 @@ uses
 
 const
   { the public repository that publishes this IDE's releases: SdTarget.UpdateChannel,
-    which is empty in a build that has no feed of its own (D6 Studio) }
+    which is empty in a build that has no feed of its own }
   UpdateRepository = UpdateChannel;
   UpdateReleasesUrl = 'https://api.github.com/repos/' + UpdateRepository + '/releases?per_page=100';
   UpdateSection = 'Updates';          // D6Studio.ini: LastCheck (the option: [Environment] CheckForUpdates)

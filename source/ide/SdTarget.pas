@@ -53,10 +53,9 @@ const
     "Invalid compiler directive" }
   CompilerHasWarningSwitches = False;
 
-  { the repository (GitHub's "owner/name") this IDE's own updates come from: empty
-    when the build has no feed of its own, and then nothing is checked at start-up
-    and Help | Check for Updates says that there is nothing to check }
-  UpdateChannel = '';
+  { the repository (GitHub's "owner/name") this IDE's own updates come from: D6 Studio's
+    releases - the setup an update downloads is its D6Studio-<version>-setup.exe }
+  UpdateChannel = 'tony2u/d6studio';
 
 implementation
 

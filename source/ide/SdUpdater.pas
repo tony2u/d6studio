@@ -68,7 +68,7 @@ begin
   App := TAppBuilder(FMain);
   if not HasUpdateChannel then
   begin
-    { a build with no feed of its own (D6 Studio): nothing to ask, and no silent failure }
+    { a build with no feed of its own: nothing to ask, and no silent failure }
     if Manual then
       MessageBox(FMain.Handle, PChar(Format('%s has no update feed of its own.'#13#10#13#10 +
         'Get a new build from where this one came from.', [AppTitle])), AppTitle,
