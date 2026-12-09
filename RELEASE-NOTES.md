@@ -11,6 +11,21 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.2.1] - 2026-12-09
+
+### Changed
+
+- **Autosave before a compile saves the project's options too** (*Environment Options | Preferences |
+  Autosave options | Editor files*): besides the modified files it writes the `.dof` and the `.res`
+  of every project whose options, version information or icon changed, and a project group that has
+  a file - so the files on disk agree with what the compile used, also for a build from the command
+  line (`d6build`).
+- **A compile stops when a file cannot be written**: the build would use what is on disk while the
+  editor shows something else. The Messages view says why and nothing is compiled.
+
+*Editor files* is off in a new installation (the settings imported from Delphi 6 keep their own
+value); the page is *Environment Options | Preferences*.
+
 ## [1.9.2.0] - 2026-12-09
 
 **Highlight: the AI Assistant, reworked.** A new conversation view, changes allowed right under their

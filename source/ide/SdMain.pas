@@ -1948,6 +1948,9 @@ type
     procedure PageMoved(Page: TEditorPage; const Old: string);
     function SaveAllPages: Boolean;
     function SaveAllFiles: Boolean;
+    { Preferences | Autosave options | Editor files: the modified pages, and the project options and
+      resources that changed, are saved before a compile; False when something could not be written }
+    function AutosaveFiles: Boolean;
     procedure PageViewChanged(Page: TEditorPage);
     procedure FollowStructureTab(Page: TEditorPage);
     procedure ApplyEditorOptions;
@@ -15896,9 +15899,15 @@ begin
       [ExtractFileName(Reload.FileName)])), 'Confirm', MB_YESNO or MB_ICONQUESTION) <> IDYES) then
       Exit;
     { Preferences | Autosave options | Editor files: the modified files are saved first (whichever
-      project of the group is compiled) }
+      project of the group is compiled), and so are the options and resources a project changed - the
+      compile fails when one of them cannot be written, since it would use what is on disk }
     if EnvOptions.AutosaveEditor and not SyntaxOnly and (Job.ShadowDir = '') then
-      SaveAllPages;
+      if not AutosaveFiles then
+      begin
+        Refuse('The modified files could not be saved: the compile would use what is on disk.',
+          'the files could not be saved.');
+        Exit;
+      end;
     { the forms that use the package are taken out of the designer with it and come back with the
       package built anew }
     if Reload <> nil then
@@ -19028,6 +19037,27 @@ begin
       Result := False;
   end;
   if (FGroup.Count > 1) and FGroup.Modified and not SaveGroup(FGroup.FileName = '') then
+    Result := False;
+end;
+
+{ what a compile saves first (Preferences | Autosave options | Editor files): every modified page,
+  and the .dof and .res of the projects whose options or resources changed - so that the files on
+  disk agree with what the compile used, also for a build from the command line. A group without a
+  file keeps asking for its name at Save All or at close. }
+function TAppBuilder.AutosaveFiles: Boolean;
+var
+  I: Integer;
+  P: TSdProject;
+begin
+  Result := SaveAllPages;
+  for I := 0 to FGroup.AllCount - 1 do
+  begin
+    P := FGroup.AllProject(I);
+    if (P <> nil) and P.OptionsNeedSave and not SaveProjectOptions(P) then
+      Result := False;
+  end;
+  if (FGroup.Count > 1) and FGroup.Modified and (FGroup.FileName <> '') and
+    not SaveGroup(False) then
     Result := False;
 end;
 

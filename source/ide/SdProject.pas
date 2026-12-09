@@ -141,6 +141,9 @@ type
     function OptionsText: string;
     property OptionsModified: Boolean read FOptionsModified;
     property VersionPending: Boolean read FVersionPending;
+    { the options or the resources changed since they were last written: the .dof, the icon or the
+      version information in the .res }
+    function OptionsNeedSave: Boolean;
     { the options for dcc32 in <project>.cfg; a scratch build (TSdScratchBuild) writes its own
       (CfgFile) with an explicit output folder and ExtraDirs searched for include files and
       resources first. A .cfg that already says this is not written again (it may be read-only).
@@ -3402,6 +3405,12 @@ begin
   end;
   FOptionsModified := False;
   WriteResChanges;
+end;
+
+{ the .dof, the icon in the .res or the version information changed since they were written }
+function TSdProject.OptionsNeedSave: Boolean;
+begin
+  Result := FOptionsModified or (FNewIcon <> nil) or FVersionPending;
 end;
 
 procedure TSdProject.OptionsChanged;
