@@ -266,6 +266,8 @@ destructor TW11AdaptiveTrigger.Destroy;
 begin
   Unlisten;
   FStates.Free;
+  { the owner's removal notice reaches this component too, inside inherited Destroy }
+  FStates := nil;
   inherited Destroy;
 end;
 

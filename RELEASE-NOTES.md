@@ -11,6 +11,24 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.1.0] - 2026-12-09
+
+### Fixed
+
+- **Windows 11 components: a `TW11AdaptiveTrigger` deleted in the form designer, or freed in code, read
+  freed memory**: the owner's removal notice reaches `Destroy` again inside `inherited Destroy`, after
+  the states were freed, and the notice read them - an access violation. `Destroy` clears them first.
+  (From d7studio 1.9.1.0.)
+
+## [1.9.0.4] - 2026-12-08
+
+### Fixed
+
+- **Importing Delphi 6's editor colours made a colourless theme**: when Delphi 6's *Editor | Highlight*
+  colours are its own defaults - nothing was set there - importing them made a theme of those defaults,
+  and choosing it left the editor without syntax colours. They are compared with the defaults first:
+  when they are the same, nothing is imported.
+
 ## [1.9.0.3] - 2026-12-08
 
 ### Fixed
