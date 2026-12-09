@@ -115,7 +115,6 @@ object AiChatWindow: TAiChatWindow
       Align = alBottom
       BevelOuter = bvNone
       Color = clWindow
-      ParentBackground = False
       TabOrder = 2
       object ComposerLine: TShape
         Left = 0
@@ -135,7 +134,6 @@ object AiChatWindow: TAiChatWindow
         BevelOuter = bvNone
         BorderWidth = 2
         Color = clWindow
-        ParentBackground = False
         TabOrder = 0
         object ModeBar: TToolBar
           Left = 2
