@@ -7238,6 +7238,11 @@ begin
     if FDock.FindPanel(Arg) <> nil then
       FDock.DockBack(FDock.FindPanel(Arg).Group);
   end
+  else if Verb = 'dockmax' then // dockmax <panel>: its floating group maximized or restored, as the caption's button
+  begin
+    if FDock.FindPanel(Arg) <> nil then
+      FDock.MaximizeFloat(FDock.FindPanel(Arg).Group, not FDock.FindPanel(Arg).Group.Maximized);
+  end
   else if (Verb = 'dock') or (Verb = 'dockgroup') then
   begin
     { dock <panel> <area> [index]: as a drag of its tab (a group of its own); dockgroup: as a

@@ -18,9 +18,12 @@ unit AiSettingsDlg;
   chosen; the others show theirs), the API key (kept encrypted for the Windows user; empty: the
   backend's environment variable) - and how many tool rounds a message may take before the
   assistant pauses, what a chat may cost before it stops (CostLimit, US dollars; 0: no limit), whether a
-  turn that changed code ends with a compile (CheckAfterChanges) - and which list of providers and models applies: the one the harness came
-  with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after the values are
-  saved. In four group boxes - Model, Limits, Connection, Providers - on clWindow; the buttons in
+  turn that changed code ends with a compile (CheckAfterChanges), whether the taskbar's signal that the assistant
+  needs the user comes with a sound (SoundWhenNeeded) - the tools' (AiWebTools: search, read pages, ask
+  before reading one, the sites allowed; AiGitTools: git.exe, empty: found) - and which list of providers and models
+  applies: the one the harness came with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after
+  the values are saved; the model of sub-agents (AgentModel, empty: the chat's), a cheaper one for their side work. In
+  six group boxes - Model, Limits, Connection, Tools, Providers, Sub-agents - on clWindow; the buttons in
   a footer below a flat line; the IDE's font (AiUI). }
 
 interface
@@ -53,6 +56,7 @@ type
     CostEdit: TEdit;
     CostNote: TLabel;
     CheckBuildCheck: TCheckBox;
+    SoundCheck: TCheckBox;
     UrlLabel: TLabel;
     UrlEdit: TEdit;
     ProtocolLabel: TLabel;
@@ -61,8 +65,19 @@ type
     KeyEdit: TEdit;
     KeyNote: TLabel;
     ForgetKeyCheck: TCheckBox;
+    ToolsGroup: TGroupBox;
+    SitesLabel: TLabel;
+    GitLabel: TLabel;
+    GitEdit: TEdit;
+    SearchCheck: TCheckBox;
+    FetchCheck: TCheckBox;
+    AskCheck: TCheckBox;
+    SitesEdit: TEdit;
     ProvidersNote: TLabel;
     EditListButton: TButton;
+    AgentsGroup: TGroupBox;
+    AgentModelLabel: TLabel;
+    AgentModelCombo: TComboBox;
     Footer: TPanel;
     FooterLine: TShape;
     OKButton: TButton;
@@ -70,6 +85,7 @@ type
     procedure BackendComboChange(Sender: TObject);
     procedure OKButtonClick(Sender: TObject);
     procedure EditListButtonClick(Sender: TObject);
+    procedure FetchCheckClick(Sender: TObject);
   private
     FSettings: TAiSettings;
     FEditList: Boolean;
@@ -89,7 +105,7 @@ implementation
 {$R *.dfm}
 
 uses
-  AiHttp, AiHost, AiCatalog, AiUI;
+  AiHttp, AiHost, AiCatalog, AiUI, AiWebTools, AiGitTools;
 
 class function TAiSettingsDialog.Execute(Settings: TAiSettings; out EditList: Boolean): Boolean;
 var
@@ -103,6 +119,15 @@ begin
     D.RoundsEdit.Text := IntToStr(Settings.ReadInteger('MaxRounds', 60));
     D.CostEdit.Text := DollarText(CostLimitSetting);
     D.CheckBuildCheck.Checked := CheckAfterChangesSetting;
+    D.SoundCheck.Checked := SoundWhenNeededSetting;
+    D.SearchCheck.Checked := Settings.ReadBool(WebSearchSetting, True);
+    D.FetchCheck.Checked := Settings.ReadBool(WebFetchSetting, True);
+    D.AskCheck.Checked := Settings.ReadBool(WebAskSetting, False);
+    D.SitesEdit.Text := Settings.ReadString(WebSitesSetting, '');
+    KitCueText(D.SitesEdit, 'Any site; or host names, separated by spaces');
+    D.GitEdit.Text := Settings.ReadString(GitPathSetting, '');
+    KitCueText(D.GitEdit, 'On the PATH, else Git for Windows''');
+    D.FetchCheckClick(nil);
     { the file's name only; its path in the hint }
     if ProviderFileApplies then D.ProvidersNote.Caption := 'Your own list applies: ' + ExtractFileName(ProviderFile)
     else if FileExists(ProviderFile) then
@@ -153,6 +178,10 @@ begin
   else C.ItemIndex := C.Items.IndexOf(Value);
 end;
 
+const
+  { the choice of the sub-agents' model that is the chat's }
+  ChatModelChoice = 'The chat''s model';
+
 { the address the dialog shows: the setting, else the provider's own }
 function ShownUrl(Settings: TAiSettings; Prov: TAiProvider): string;
 begin
@@ -175,6 +204,9 @@ begin
   try
     Prov.ListModels(L);
     FillCombo(ModelCombo, L, Prov.ModelSetting(FSettings));
+    L.Insert(0, ChatModelChoice);
+    if Prov.AgentModelSetting(FSettings) = '' then FillCombo(AgentModelCombo, L, ChatModelChoice)
+    else FillCombo(AgentModelCombo, L, Prov.AgentModelSetting(FSettings));
     L.Clear;
     B.ListEfforts(L);
     FillCombo(EffortCombo, L, Prov.EffortSetting(FSettings));
@@ -274,6 +306,8 @@ begin
   Url := Trim(UrlEdit.Text);
   if ((Url = '') and (Prov.DefaultBaseUrl = '')) or ((Url <> '') and not IsHttpUrl(Url)) then
     Fail(UrlEdit, 'Base URL: the server''s address, beginning with http:// or https://.');
+  if (Trim(GitEdit.Text) <> '') and not FileExists(Trim(GitEdit.Text)) then
+    Fail(GitEdit, 'Git executable: there is no such file. Leave it empty to find git.exe on the PATH.');
   P := Prov.Id + '.';
   FSettings.WriteString('Backend', Prov.Id);
   { the provider's own address is not kept: a later version may move it }
@@ -282,12 +316,20 @@ begin
   if ProtocolCombo.Enabled and (ProtocolCombo.ItemIndex >= 0) then FSettings.WriteString(P + 'Protocol', ProtocolCombo.Text);
   if B.SupportsCompaction then FSettings.WriteInteger(P + 'CompactAt', CompactAt);
   FSettings.WriteString(P + 'Model', Trim(ModelCombo.Text));
+  if SameText(Trim(AgentModelCombo.Text), ChatModelChoice) then FSettings.WriteString(P + 'AgentModel', '')
+  else FSettings.WriteString(P + 'AgentModel', Trim(AgentModelCombo.Text));
   if EffortCombo.ItemIndex >= 0 then FSettings.WriteString(P + 'Effort', EffortCombo.Text);
   if ReasoningCombo.ItemIndex >= 0 then FSettings.WriteString(P + 'Reasoning', ReasoningCombo.Text);
   FSettings.WriteInteger(P + 'MaxTokens', MaxTokens);
   FSettings.WriteInteger('MaxRounds', Rounds);
   FSettings.WriteString('CostLimit', DollarText(Cost));
   FSettings.WriteBool('CheckAfterChanges', CheckBuildCheck.Checked);
+  FSettings.WriteBool(SoundWhenNeededName, SoundCheck.Checked);
+  FSettings.WriteBool(WebSearchSetting, SearchCheck.Checked);
+  FSettings.WriteBool(WebFetchSetting, FetchCheck.Checked);
+  FSettings.WriteBool(WebAskSetting, AskCheck.Checked);
+  FSettings.WriteString(WebSitesSetting, Trim(SitesEdit.Text));
+  FSettings.WriteString(GitPathSetting, Trim(GitEdit.Text));
   if Trim(KeyEdit.Text) <> '' then FSettings.WriteSecret(P + 'ApiKey', Trim(KeyEdit.Text))
   else if ForgetKeyCheck.Checked then FSettings.WriteString(P + 'ApiKey', '');
 end;
@@ -296,6 +338,12 @@ procedure TAiSettingsDialog.OKButtonClick(Sender: TObject);
 begin
   Save;
   ModalResult := mrOk;
+end;
+
+{ asking before a page is read means something only while pages are read }
+procedure TAiSettingsDialog.FetchCheckClick(Sender: TObject);
+begin
+  AskCheck.Enabled := FetchCheck.Checked;
 end;
 
 { the values saved as OK saves them, then the dialog closed for the list to be opened in the editor }

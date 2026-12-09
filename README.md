@@ -102,11 +102,17 @@ Uninstalling takes the packages and library paths out again.
   reads and searches the code, edits it in the editor, compiles it, changes forms, and builds, runs and
   debugs the program - and shows you every change in the conversation before it makes it, so nothing happens behind your back;
   its changes to code, forms and options can be put back afterwards. It sets event handlers, looks at the
-  designed form and at pictures you paste, and reads the project's Git history. For larger work it hands
-  independent tasks to up to four sub-agents that work at the same time, their changes shown to you as its own, and when
+  designed form and at pictures you paste, commits to the project's Git repository when you allow it (never a
+  push), runs command lines with rules of your own for what may run without asking, hooks for your formatter
+  and checks and tools of the project's own, keeps notes for later chats in `AGENTS.md` and reads your skills when a
+  task needs one, looks at the running program's window, explains why the program stopped in the debugger, and
+  searches the web and reads web pages. You can steer it with a message while it works. For larger work it hands
+  independent tasks to up to four sub-agents that work at the same time - on a cheaper model if you like -, their
+  changes shown to you as its own, and when
   it needs your choice it asks you with answers to click.
   It talks to Claude, OpenAI, OpenRouter or a model on your own computer (Ollama, LM Studio); it has slash
-  commands, `@` to hand it a file, an Ask mode that only explains and plans, and its commands in the code
+  commands, `@` to hand it a file (its attachments shown above the box), Ctrl+F to find in the conversation, your
+  earlier messages on Up, an Ask mode that only explains and plans, and its commands in the code
   editor's menu; the files the conversation names open in the editor with a click, each change shows its lines in the
   conversation, and a code block goes into the editor with one click. It follows the project's `AGENTS.md` / `CLAUDE.md` and works in Delphi 6's own IDE too.
 - **Git**: the changes, history, diffs and blame of the project's repository, as docked views of the IDE.

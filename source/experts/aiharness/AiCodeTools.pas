@@ -54,7 +54,7 @@ function ReadFileExcerpt(const F: string; Offset, Limit: Integer; out Text, Summ
 implementation
 
 uses
-  Windows, SysUtils, Classes, Masks, ToolsAPI, AiText, AiIde, AiRegex;
+  Windows, SysUtils, Classes, Contnrs, Masks, ToolsAPI, AiText, AiIde, AiRegex, AiCommandTools, AiPrompt, AiCommands;
 
 const
   DefaultReadLines = 2000;
@@ -147,14 +147,47 @@ type
 
   TSaveFilesTool = class(TAiChangeTool)
   private
+    FInput: TJson;
+    FFiles: TStringList;
     procedure FilesToSave(Input: TJson; L: TStrings);
+    procedure CollectFiles;
   public
     function Name: string; override;
     function Description: string; override;
     procedure DefineInput(Schema: TJson); override;
     function Summarize(Input: TJson): string; override;
     function ListsChange(Input: TJson): Boolean; override;
+    function RunsInMainThread: Boolean; override;
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  { remember: a note added to the section Notes of an instruction file - the project's AGENTS.md, or the user's own -,
+    which the harness reads before each message; asked first, put back by Changes }
+  TRememberTool = class(TAiTool)
+  private
+    function FileOf(Input: TJson): string;
+    function NewText(const FileName: string; Input: TJson; out Old: string): string;
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function IsChange: Boolean; override;
+    function ChangesCode(Input: TJson): Boolean; override;
+    procedure ChangedFiles(Input: TJson; Files: TStrings); override;
+    function Summarize(Input: TJson): string; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
+  { use_skill: a skill's instructions (AiCommands.ListSkills: the user's and the project's skill files), which the
+    system prompt lists by name }
+  TUseSkillTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function Summarize(Input: TJson): string; override;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
@@ -197,6 +230,8 @@ begin
   List.Add(TInsertTextTool.Create);
   List.Add(TCreateFileTool.Create);
   List.Add(TSaveFilesTool.Create);
+  List.Add(TRememberTool.Create);
+  List.Add(TUseSkillTool.Create);
 end;
 
 { ---------------------------------------------------------------- helpers }
@@ -1521,28 +1556,186 @@ begin
   end;
 end;
 
+{ ---------------------------------------------------------------- remember }
+
+function TRememberTool.Name: string;
+begin
+  Result := 'remember';
+end;
+
+function TRememberTool.Description: string;
+begin
+  Result := 'Remembers a note for later chats: adds it to the section "Notes" of the project''s AGENTS.md (scope ' +
+    'project, the default) or of the user''s own AGENTS.md for every project (scope user), which you are given with ' +
+    'every message. Use it when the user asks you to remember something, or for a lasting fact of the project you ' +
+    'had to find out (how it builds, a rule of its code). One short sentence; not what the code itself says. The user ' +
+    'approves it.';
+end;
+
+procedure TRememberTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'note', 'string', 'What to remember, one sentence.', True);
+  SchemaEnum(Schema, 'scope', 'project|user', 'The project''s AGENTS.md (default) or the user''s own.', False);
+end;
+
+function TRememberTool.IsChange: Boolean;
+begin
+  Result := True;
+end;
+
+{ an instruction file is no code a compile reads }
+function TRememberTool.ChangesCode(Input: TJson): Boolean;
+begin
+  Result := False;
+end;
+
+{ the file of the input's scope ('' when the project's is asked for and no project is open) }
+function TRememberTool.FileOf(Input: TJson): string;
+var
+  P: IOTAProject;
+begin
+  if Input.Str('scope') = 'user' then
+  begin
+    Result := UserInstructionsFile;
+    Exit;
+  end;
+  P := ActiveProject;
+  if P = nil then Result := '' else Result := ProjectFolder(P) + 'AGENTS.md';
+end;
+
+function TRememberTool.NewText(const FileName: string; Input: TJson; out Old: string): string;
+var
+  FromEditor, Modified: Boolean;
+begin
+  if (FindSourceEditor(FileName) <> nil) or FileExists(FileName) then Old := ReadFileUtf8(FileName, FromEditor, Modified)
+  else Old := '';
+  Result := AddMemoryNote(Old, Input.Str('note'));
+end;
+
+procedure TRememberTool.ChangedFiles(Input: TJson; Files: TStrings);
+begin
+  if FileOf(Input) <> '' then Files.Add(FileOf(Input));
+end;
+
+function TRememberTool.Summarize(Input: TJson): string;
+begin
+  Result := ShortLine(Input.Str('note'), 60);
+end;
+
+function TRememberTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+var
+  F, Old: string;
+begin
+  F := FileOf(Input);
+  Result := (F <> '') and (Trim(Input.Str('note')) <> '');
+  if not Result then
+  begin
+    if F = '' then Res.Fail('No project is open: remember it for every project (scope user), or open the project.')
+    else Res.Fail('The note is empty.');
+    Exit;
+  end;
+  Change.After := Utf8ToIde(NewText(F, Input, Old));
+  Change.Before := Utf8ToIde(Old);
+  Change.FileName := F;
+  Change.Title := 'Remember in ' + F;
+end;
+
+procedure TRememberTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  F, Old: string;
+begin
+  F := FileOf(Input);
+  if F = '' then
+  begin
+    Res.Fail('No project is open: remember it for every project (scope user), or open the project.');
+    Exit;
+  end;
+  SetFileText(F, NewText(F, Input, Old), feUtf8);
+  if FindSourceEditor(F) <> nil then
+    Res.Ok('Added to the Notes of ' + IdeToUtf8(F) + ', in the editor: it applies once the file is saved.', 'remembered')
+  else
+    Res.Ok('Added to the Notes of ' + IdeToUtf8(F) + '; it applies from the next message on.', 'remembered');
+end;
+
+{ the worker thread: the project's afterSave hooks run after the save }
+function TSaveFilesTool.RunsInMainThread: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TSaveFilesTool.CollectFiles;
+begin
+  FilesToSave(FInput, FFiles);
+end;
+
 procedure TSaveFilesTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
 var
-  L, Saved, Failed: TStringList;
-  I: Integer;
-  M: IOTAModule;
+  Saved: TStringList;
+  Problem: string;
 begin
-  L := TStringList.Create;
+  FFiles := TStringList.Create;
   Saved := TStringList.Create;
-  Failed := TStringList.Create;
   try
-    FilesToSave(Input, L);
+    FInput := Input;
+    Context.RunInMainThread(CollectFiles);
+    Problem := SaveWithHooks(Context, FFiles, Saved);
+    if Problem = '' then Res.Ok('Saved:'#10 + Saved.Text, Format('%d saved', [Saved.Count]))
+    else Res.Fail('Saved:'#10 + Saved.Text + Problem);
+  finally
+    Saved.Free;
+    FreeAndNil(FFiles);
+  end;
+end;
+
+{ ---------------------------------------------------------------- use_skill }
+
+function TUseSkillTool.Name: string;
+begin
+  Result := 'use_skill';
+end;
+
+function TUseSkillTool.Description: string;
+begin
+  Result := 'Reads one of the developer''s skills - instructions for a kind of work, listed by name in the system ' +
+    'prompt - before you begin such a task. Follow what it says.';
+end;
+
+procedure TUseSkillTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'name', 'string', 'The skill''s name, as the list gives it.', True);
+end;
+
+function TUseSkillTool.Summarize(Input: TJson): string;
+begin
+  Result := Input.Str('name');
+end;
+
+procedure TUseSkillTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  L: TObjectList;
+  S: TAiCommand;
+  I: Integer;
+  Names: string;
+begin
+  L := TObjectList.Create(True);
+  try
+    ListSkills(KitProjectFile(ActiveProject), L);
+    S := FindCommand(L, Input.Str('name'));
+    if S <> nil then
+    begin
+      Res.Ok('<skill name="' + S.Name + '" path="' + IdeToUtf8(S.FileName) + '">'#10 + S.Prompt + #10'</skill>',
+        S.Name);
+      Exit;
+    end;
+    Names := '';
     for I := 0 to L.Count - 1 do
     begin
-      M := FindModuleOf(L[I]);
-      if (M <> nil) and M.Save(False, True) and not ModuleModified(M) then Saved.Add(IdeToUtf8(L[I]))
-      else Failed.Add(IdeToUtf8(L[I]));
+      if Names <> '' then Names := Names + ', ';
+      Names := Names + TAiCommand(L[I]).Name;
     end;
-    if Failed.Count = 0 then Res.Ok('Saved:'#10 + Saved.Text, Format('%d saved', [Saved.Count]))
-    else Res.Fail('Saved:'#10 + Saved.Text + 'Not saved:'#10 + Failed.Text);
+    if Names = '' then Res.Fail('There are no skills.')
+    else Res.Fail('There is no skill "' + Input.Str('name') + '". The skills: ' + Names + '.');
   finally
-    Failed.Free;
-    Saved.Free;
     L.Free;
   end;
 end;

@@ -74,7 +74,9 @@ type
     procedure FinishBlock(Index: Integer);
     function MessageJson(Msg: TAiMessage; Compaction: Boolean): string;
     function ToolsJson(Tools: TAiToolList): string;
+    procedure AddToolEntry(Tool: TAiTool; Arr: TJson);
   protected
+    function ServerToolJson(Tool: TAiServerTool): string; override;
     procedure ResetStream; override;
     procedure HandleEvent(const EventName, Data: string); override;
     function BuildMessage: TAiMessage; override;
@@ -118,6 +120,8 @@ function ClaudeCompaction(const Model: string): Boolean;
 function ClaudeContextWindow(const Model: string): Int64;
 function ClaudeServerFallback(const Model: string): Boolean;
 function ClaudeUpdatesDisplay(const Model: string): Boolean;
+{ the type of the web search tool for Model: the one with dynamic filtering from Claude 4.6 on, else the basic one }
+function ClaudeWebSearchType(const Model: string): string;
 
 implementation
 
@@ -161,6 +165,11 @@ begin
     (Model = 'claude-mythos-5-1') or (Model = 'claude-opus-5-5') or (Model = 'claude-sonnet-5-5');
 end;
 
+function ClaudeWebSearchType(const Model: string): string;
+begin
+  if ClaudeAdaptiveThinking(Model) then Result := 'web_search_20260318' else Result := 'web_search_20250305';
+end;
+
 function StopReasonOf(const S: string): TAiStopReason;
 begin
   if S = 'end_turn' then Result := asEndTurn
@@ -188,7 +197,54 @@ begin
   else if (NativeType = 'thinking') or (NativeType = 'redacted_thinking') then Result := abReasoning
   else if NativeType = 'tool_use' then Result := abToolCall
   else if NativeType = 'compaction' then Result := abSummary
+  else if NativeType = 'server_tool_use' then Result := abServerCall
+  { web_search_tool_result, web_fetch_tool_result, code_execution_tool_result (the searches' filtering) ... }
+  else if (NativeType <> 'tool_result') and (Copy(NativeType, Length(NativeType) - 11, 12) = '_tool_result') then
+    Result := abServerResult
   else Result := abOther;
+end;
+
+{ a server tool's block (abServerCall / abServerResult) described in B for the transcript: the call's tool and what it
+  looks for; the result's pages, or its error }
+procedure DescribeServerBlock(N: TJson; B: TAiBlock);
+var
+  In_, C, R: TJson;
+  I: Integer;
+  S: string;
+begin
+  if B.Kind = abServerCall then
+  begin
+    B.Id := N.Str('id');
+    B.Name := N.Str('name');
+    In_ := N.Obj('input');
+    if In_ = nil then S := ''
+    else if In_.Str('query') <> '' then S := In_.Str('query')
+    else if In_.Str('url') <> '' then S := In_.Str('url')
+    else S := TruncateUtf8(In_.ToJson, 200);
+    B.Text := S;
+    Exit;
+  end;
+  B.Id := N.Str('tool_use_id');
+  C := N.Get('content');
+  S := '';
+  if (C <> nil) and C.IsArray then
+  begin
+    for I := 0 to C.Count - 1 do
+    begin
+      R := C.Item(I);
+      if R.IsObject and (R.Str('url') <> '') then S := S + R.Str('title') + ' - ' + R.Str('url') + #10;
+    end;
+    B.Summary := Format('%d results', [CountLines(S)]);
+  end
+  else if (C <> nil) and C.IsObject and (C.Str('error_code') <> '') then
+  begin
+    B.IsError := True;
+    S := C.Str('error_code');
+    B.Summary := S;
+  end
+  else
+    B.Summary := 'done';
+  B.Text := S;
 end;
 
 const
@@ -466,24 +522,36 @@ end;
 
 { the tool list in the API's form (the same for every request of a session) }
 function TAiClaudeBackend.ToolsJson(Tools: TAiToolList): string;
-var
-  Arr, T: TJson;
-  I: Integer;
 begin
-  if CachedTools(Tools, 0, Result) then Exit;
-  Arr := TJson.NewArray;
+  Result := BuildToolsJson(Tools, 0, AddToolEntry);
+end;
+
+procedure TAiClaudeBackend.AddToolEntry(Tool: TAiTool; Arr: TJson);
+var
+  T: TJson;
+begin
+  T := Tool.Schema;
+  T.PutBool('eager_input_streaming', True);
+  Arr.Add(T);
+end;
+
+{ web_search, its sites as allowed_domains; at most ten searches a request }
+function TAiClaudeBackend.ServerToolJson(Tool: TAiServerTool): string;
+var
+  T: TJson;
+begin
+  Result := '';
+  if Tool.Name <> 'web_search' then Exit;
+  T := TJson.NewObject;
   try
-    for I := 0 to Tools.Count - 1 do
-    begin
-      T := Tools[I].Schema;
-      T.PutBool('eager_input_streaming', True);
-      Arr.Add(T);
-    end;
-    Result := Arr.ToJson;
+    T.PutStr('type', ClaudeWebSearchType(ModelName));
+    T.PutStr('name', 'web_search');
+    T.PutInt('max_uses', 10);
+    Tool.PutSites(T, 'allowed_domains');
+    Result := T.ToJson;
   finally
-    Arr.Free;
+    T.Free;
   end;
-  StoreTools(Tools, 0, Result);
 end;
 
 function TAiClaudeBackend.BuildRequest(Conversation: TAiConversation; const System: string;
@@ -597,7 +665,7 @@ end;
   call's input text (BuildMessage reads it) }
 procedure TAiClaudeBackend.FinishBlock(Index: Integer);
 var
-  Blk: TJson;
+  Blk, Input: TJson;
   Part, Sig: TKitStringBuilder;
   T, S: string;
 begin
@@ -616,7 +684,13 @@ begin
       if S <> '' then Blk.PutStr('content', S);   // else as it came (null: no summary)
     end
     else if T = 'tool_use' then
-      Blk.PutStr(StreamedInput, S);   // read and removed by BuildMessage
+      Blk.PutStr(StreamedInput, S)    // read and removed by BuildMessage
+    else if (T = 'server_tool_use') and (Trim(S) <> '') then
+    begin
+      { echoed as it came: its input as the server streamed it }
+      Input := TJson.TryParse(S);
+      if Input <> nil then Blk.Put('input', Input);
+    end;
   end;
   if Sig <> nil then Blk.PutStr('signature', Sig.Text);
   { finished: the builders go }
@@ -643,6 +717,11 @@ begin
   Take('output_tokens', Usage.OutputTokens);
   Take('cache_read_input_tokens', Usage.CacheReadTokens);
   Take('cache_creation_input_tokens', Usage.CacheWriteTokens);
+  if U.Obj('server_tool_use') <> nil then
+  begin
+    U := U.Obj('server_tool_use');
+    Take('web_search_requests', Usage.WebSearches);
+  end;
 end;
 
 procedure TAiClaudeBackend.ReadUsage(U: TJson);
@@ -736,7 +815,7 @@ begin
           begin
             if DT = 'text_delta' then FEvents.Delta(Index, abText, S)
             else if DT = 'thinking_delta' then FEvents.Delta(Index, abReasoning, S)
-            else FEvents.Delta(Index, abToolCall, S);
+            else if Blk.Str('type') = 'tool_use' then FEvents.Delta(Index, abToolCall, S);
           end;
         end
         else if DT = 'signature_delta' then
@@ -761,7 +840,8 @@ begin
         Done := TAiBlock.Create(BlockKindOf(Blk.Str('type')));
         try
           Done.Name := Blk.Str('name');
-          if Done.Kind = abSummary then Done.Text := Blk.Str('content');
+          if Done.Kind = abSummary then Done.Text := Blk.Str('content')
+          else if Done.Kind in [abServerCall, abServerResult] then DescribeServerBlock(Blk, Done);
           FEvents.BlockFinished(Index, Done);
         finally
           Done.Free;
@@ -855,6 +935,8 @@ begin
       B.Text := Format('%s declined; %s continued', [MemberModel(N, 'from', '?'), MemberModel(N, 'to', '?')])
     else if T = 'compaction' then
       B.Text := N.Str('content')     // '' when no summary was written (content null)
+    else if B.Kind in [abServerCall, abServerResult] then
+      DescribeServerBlock(N, B)
     else if T <> 'redacted_thinking' then
       B.Text := T;
     B.Native := N;

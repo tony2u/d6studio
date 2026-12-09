@@ -34,11 +34,19 @@ uses
   AiCore;
 
 procedure AddDebugTools(List: TAiToolList);
+{ the IDE's debugger holds a program stopped (an exception, a breakpoint, a pause); main thread }
+function ProgramStopped: Boolean;
+
+var
+  { the process run_program started on its own and left running (0: none) - program_screenshot's when no program is
+    debugged }
+  LastProgramPid: Cardinal;
 
 implementation
 
 uses
-  Windows, SysUtils, Classes, ActnList, Forms, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess;
+  Windows, Messages, SysUtils, Classes, ActnList, Forms, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess,
+  AiCommandTools, AiImages;
 
 const
   NoticeCaption = 'Debugger Exception Notification';
@@ -139,6 +147,15 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
+  { a picture of the running program's window, for a model that sees pictures }
+  TProgramScreenshotTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
 procedure AddDebugTools(List: TAiToolList);
 begin
   List.Add(TRunProgramTool.Create);
@@ -146,6 +163,126 @@ begin
   List.Add(TDebugStateTool.Create);
   List.Add(TBreakpointTool.Create);
   List.Add(TEvaluateTool.Create);
+  List.Add(TProgramScreenshotTool.Create);
+end;
+
+{ ---------------------------------------------------------------- program_screenshot }
+
+type
+  { the windows EnumWindows finds of one process: the visible ones with an area, the largest or the one whose title
+    holds a text }
+  TWindowSearch = record
+    Pid: Cardinal;
+    Title: string;            // lower case; '' any
+    Found: HWND;
+    Area: Integer;
+  end;
+  PWindowSearch = ^TWindowSearch;
+
+function FindProgramWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+var
+  S: PWindowSearch;
+  Pid: DWORD;
+  R: TRect;
+  Buf: array[0..255] of Char;
+  A: Integer;
+begin
+  Result := True;
+  S := PWindowSearch(Param);
+  GetWindowThreadProcessId(Wnd, @Pid);
+  if (Pid <> S^.Pid) or not IsWindowVisible(Wnd) or not GetWindowRect(Wnd, R) then Exit;
+  A := (R.Right - R.Left) * (R.Bottom - R.Top);
+  if A <= 0 then Exit;
+  if S^.Title <> '' then
+  begin
+    Buf[GetWindowText(Wnd, Buf, Length(Buf) - 1)] := #0;
+    if Pos(S^.Title, LowerCase(Buf)) = 0 then Exit;
+  end;
+  if A > S^.Area then
+  begin
+    S^.Area := A;
+    S^.Found := Wnd;
+  end;
+end;
+
+{ user32's SendMessageTimeoutW, its result by a pointer: Delphi 6's and RAD Studio's Windows units declare it apart }
+function SendMessageTimeout_(Wnd: HWND; Msg: UINT; WP: WPARAM; LP: LPARAM; Flags, Timeout: UINT;
+  Answer: Pointer): LRESULT; stdcall; external user32 name 'SendMessageTimeoutW';
+
+{ the process still runs }
+function ProcessRuns(Pid: Cardinal): Boolean;
+var
+  H: THandle;
+  Code: DWORD;
+begin
+  Result := False;
+  if Pid = 0 then Exit;
+  H := OpenProcess(PROCESS_QUERY_INFORMATION, False, Pid);
+  if H = 0 then Exit;
+  Result := GetExitCodeProcess(H, Code) and (Code = STILL_ACTIVE);
+  CloseHandle(H);
+end;
+
+function TProgramScreenshotTool.Name: string;
+begin
+  Result := 'program_screenshot';
+end;
+
+function TProgramScreenshotTool.Description: string;
+begin
+  Result := 'Takes a picture of the running program''s window - the program the IDE debugs, else the one ' +
+    'run_program started on its own - for a model that sees pictures: to check a change of the user interface at ' +
+    'run time. Its largest visible window, or the one whose title holds window_title. A program stopped in the ' +
+    'debugger cannot paint: continue it first (debug_control). Read only.';
+end;
+
+procedure TProgramScreenshotTool.DefineInput(Schema: TJson);
+begin
+  SchemaProp(Schema, 'window_title', 'string', 'A text the window''s title holds (default: its largest window).', False);
+end;
+
+procedure TProgramScreenshotTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  P: IOTAProcess;
+  S: TWindowSearch;
+  Image: TAiImage;
+  Problem: string;
+  Answer: KitNativeUInt;
+  Buf: array[0..255] of Char;
+begin
+  FillChar(S, SizeOf(S), 0);
+  P := DebugProcess;
+  if P <> nil then S.Pid := P.ProcessId
+  else if ProcessRuns(LastProgramPid) then S.Pid := LastProgramPid;
+  if S.Pid = 0 then
+  begin
+    Res.Fail('No program runs: start it with run_program (on its own, or under the debugger).');
+    Exit;
+  end;
+  S.Title := LowerCase(Utf8ToIde(Input.Str('window_title')));
+  EnumWindows(@FindProgramWindow, LPARAM(@S));
+  if S.Found = 0 then
+  begin
+    if S.Title <> '' then Res.Fail('The program shows no window whose title holds that text.')
+    else Res.Fail('The program shows no window (yet).');
+    Exit;
+  end;
+  { a window whose thread does not answer (stopped in the debugger, busy) cannot paint itself for the picture }
+  if SendMessageTimeout_(S.Found, WM_NULL, 0, 0, SMTO_ABORTIFHUNG or SMTO_BLOCK, 1000, @Answer) = 0 then
+  begin
+    Res.Fail('The program''s window does not answer: it is stopped in the debugger (continue it with debug_control) ' +
+      'or busy.');
+    Exit;
+  end;
+  if not WindowImage(S.Found, Image, Problem) then
+  begin
+    Res.Fail('The picture could not be made: ' + IdeToUtf8(Problem));
+    Exit;
+  end;
+  Buf[GetWindowText(S.Found, Buf, Length(Buf) - 1)] := #0;
+  Res.Ok(IdeToUtf8(Format('The picture of the window "%s" (%d x %d) follows.', [Buf, Image.Width, Image.Height])),
+    Format('picture %d x %d', [Image.Width, Image.Height]));
+  PutImage(Res, Image, IdeToUtf8(Buf));
 end;
 
 { ---------------------------------------------------------------- the debugger's state }
@@ -167,6 +304,11 @@ end;
 function IsStopped(T: IOTAThread): Boolean;
 begin
   Result := (T <> nil) and (T.State = tsStopped);
+end;
+
+function ProgramStopped: Boolean;
+begin
+  Result := IsStopped(DebugThread(DebugProcess));
 end;
 
 { where the stopped thread T stands: its file and line (none: no source there). RAD Studio's 64-bit IDE gives
@@ -509,9 +651,7 @@ end;
 
 function TimeoutOf(Input: TJson): Integer;
 begin
-  Result := Input.Int('timeout_seconds', 10);
-  if Result < 1 then Result := 1;
-  if Result > 600 then Result := 600;
+  Result := TimeoutArg(Input, 10);
 end;
 
 procedure TDebugRunTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
@@ -718,7 +858,7 @@ var
   Pid, ExitCode: Cardinal;
   Ended: Boolean;
   RunEnd: TKitRunEnd;
-  Output, Errors, Problem: string;
+  Output, Errors, Problem, Summary: string;
 begin
   FOther := False;
   if Input.Bool('debug', False) then
@@ -752,16 +892,8 @@ begin
         Exit;
       end;
     end;
-    Output := TruncateUtf8(IdeToUtf8(SystemToIde(Output)), 20000);
-    if RunEnd = reCancelled then
-      Res.Ok(FText + Format('The user stopped the assistant, and %s was ended. Its output:', [IdeToUtf8(FExe)]) +
-        #10 + Output, 'stopped')
-    else if RunEnd = reTimedOut then
-      Res.Ok(FText + Format('%s did not end within %d seconds and was ended. Its output:', [IdeToUtf8(FExe), Seconds]) +
-        #10 + Output, 'ended after the time limit')
-    else
-      Res.Ok(FText + Format('%s ended with exit code %d. Its output:', [IdeToUtf8(FExe), Code]) + #10 + Output,
-        Format('exit code %d', [Code]));
+    Output := ProcessOutcome(IdeToUtf8(FExe), Code, RunEnd, Seconds, IdeToUtf8(SystemToIde(Output)), Summary);
+    Res.Ok(FText + Output, Summary);
     Exit;
   end;
   Pid := StartProgram(FExe, FParams, FDir, Problem, ExitCode, Ended);
@@ -770,7 +902,10 @@ begin
     Res.Ok(FText + Format('%s started and ended at once with exit code %d.', [IdeToUtf8(FExe), ExitCode]),
       Format('exit code %d', [ExitCode]))
   else
+  begin
+    LastProgramPid := Pid;
     Res.Ok(FText + Format('%s is running (process id %d), without the debugger.', [IdeToUtf8(FExe), Pid]), 'running');
+  end;
 end;
 
 { ---------------------------------------------------------------- debug_control }

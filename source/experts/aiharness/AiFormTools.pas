@@ -35,7 +35,7 @@ implementation
 
 uses
   Windows, SysUtils, Classes, TypInfo, Variants, Graphics, Controls, Menus, ToolsAPI, DesignIntf,
-  AiJson, AiText, AiIde, AiImages;
+  AiJson, AiText, AiIde, AiImages, AiCompileCore;
 
 type
   TFormPictureTool = class(TAiPathTool)
@@ -599,18 +599,20 @@ type
   TComponentAccess = class(TComponent);
 
   { collects a component and those the form file writes inside it: what TComponent.GetChildren gives, as TWriter
-    asks for them - a container's controls, a menu's items, an action list's actions, a dataset's fields }
+    asks for them - a container's controls, a menu's items, an action list's actions, a dataset's fields; with
+    Shallow only the children themselves }
   TWrittenList = class
   private
     FRoot: TComponent;
     FList: TList;
+    FShallow: Boolean;
     procedure Add(Child: TComponent);
   end;
 
 procedure TWrittenList.Add(Child: TComponent);
 begin
   FList.Add(Child);
-  TComponentAccess(Child).GetChildren(Add, FRoot);
+  if not FShallow then TComponentAccess(Child).GetChildren(Add, FRoot);
 end;
 
 { C and the components the form file writes inside it (Root's form), into L }
@@ -718,6 +720,123 @@ procedure TRestoreReader.SkipMethod(Reader: TReader; const MethodName: string; v
 begin
   Address := nil;
   Error := False;
+end;
+
+{ the component C lies in when that is not its owner: a control's parent, a menu item's menu or item, an action's
+  action list, a field's dataset; nil when it has none }
+function HolderOf(C: TComponent): TComponent;
+begin
+  if C.HasParent then Result := C.GetParentComponent else Result := nil;
+end;
+
+{ C's place among the children its holder writes into the form file; -1 when it has no holder }
+function ChildIndex(C: TComponent; Root: TComponent): Integer;
+var
+  Holder: TComponent;
+  W: TWrittenList;
+begin
+  Result := -1;
+  Holder := HolderOf(C);
+  if Holder = nil then Exit;
+  W := TWrittenList.Create;
+  try
+    W.FRoot := Root;
+    W.FList := TList.Create;
+    W.FShallow := True;
+    try
+      TComponentAccess(Holder).GetChildren(W.Add, Root);
+      Result := W.FList.IndexOf(C);
+    finally
+      W.FList.Free;
+    end;
+  finally
+    W.Free;
+  end;
+end;
+
+{ what a component of class Cls must lie in, as the form file holds it, when that is no control: '' for any other
+  class. Compared by name where the class lives in a unit that differs between Delphi 6 and RAD Studio }
+function HolderNeeded(Cls: TClass): string;
+begin
+  Result := '';
+  if Cls.InheritsFrom(TMenuItem) then
+  begin
+    Result := 'a menu or a menu item';
+    Exit;
+  end;
+  while Cls <> nil do
+  begin
+    if Cls.ClassName = 'TContainedAction' then Result := 'an action list'
+    else if Cls.ClassName = 'TField' then Result := 'a dataset';
+    if Result <> '' then Exit;
+    Cls := Cls.ClassParent;
+  end;
+end;
+
+{ the registered component class called Name (the form's class group active), or nil }
+function ComponentClassOf(const Name: string): TComponentClass;
+var
+  P: TPersistentClass;
+begin
+  Result := nil;
+  P := GetClass(Name);
+  if (P <> nil) and P.InheritsFrom(TComponent) then Result := TComponentClass(P);
+end;
+
+{ a component of class Cls made in Holder, a component that is no control (a menu, an action list, a dataset), as
+  the menu designer and the action list editor make theirs: owned by the form, which tells the designer, put into
+  Holder as the form reader does it, then named (the designer declares its field). Nil with Problem when Holder
+  does not take it }
+function AddHeldComponent(FE: IOTAFormEditor; Root, Holder: TComponent; Cls: TComponentClass;
+  const CompName: string; out Problem: string): TComponent;
+var
+  D: IDesigner;
+begin
+  Result := nil;
+  Problem := '';
+  D := DesignerOf(FE);
+  if D = nil then
+  begin
+    Problem := 'The form has no designer.';
+    Exit;
+  end;
+  Result := Cls.Create(Root);
+  try
+    TComponentAccess(Result).SetParentComponent(Holder);
+    if HolderOf(Result) <> Holder then
+    begin
+      Problem := Format('%s (%s) does not take a %s.', [Holder.Name, Holder.ClassName, Cls.ClassName]);
+      FreeAndNil(Result);
+      Exit;
+    end;
+    if CompName <> '' then Result.Name := CompName else Result.Name := D.UniqueName(Cls.ClassName);
+  except
+    on E: Exception do
+    begin
+      Problem := E.Message;
+      FreeAndNil(Result);
+    end;
+  end;
+end;
+
+{ the unit of class Cls and where it goes into the interface uses clause of the form's unit, open in the editor E:
+  False when that clause lists it already, it is the form's own unit, or the unit is not open. The IDEs put it there
+  only when the module is saved or they compile; compile_project compiles the editor's text before that }
+function ClassUnitPlace(FE: IOTAFormEditor; Cls: TClass; out E: IOTASourceEditor; out UnitName, Text: string;
+  out Pos: Integer): Boolean;
+var
+  Pas: string;
+begin
+  Result := False;
+  E := nil;
+  Pos := 0;
+  Text := '';
+  UnitName := string(GetTypeData(Cls.ClassInfo)^.UnitName);
+  Pas := UnitFileOf(FE.FileName);
+  if (UnitName = '') or SameText(UnitName, ChangeFileExt(ExtractFileName(Pas), '')) then Exit;
+  E := FindSourceEditor(Pas);
+  if E = nil then Exit;
+  Result := UsesAddition(EditorText(E), UnitName, Pos, Text);
 end;
 
 procedure Modified(FE: IOTAFormEditor);
@@ -983,9 +1102,7 @@ begin
   end;
   Res.Ok(IdeToUtf8(Format('The picture of %s (%s, %d x %d) follows.', [Root.Name, ExtractFileName(FE.FileName),
     Image.Width, Image.Height])), Format('picture %d x %d', [Image.Width, Image.Height]));
-  Res.ImageMime := Image.Mime;
-  Res.ImageData := Image.Data;
-  Res.ImageText := IdeToUtf8(Root.Name + ': ' + ImageText(Image));
+  PutImage(Res, Image, IdeToUtf8(Root.Name));
 end;
 
 { ---------------------------------------------------------------- form_set_property }
@@ -1148,7 +1265,9 @@ function TAddComponentTool.Description: string;
 begin
   Result := 'Adds a component of a registered class (TButton, TLabel, TPanel, TTimer ...) to a form: inside a ' +
     'parent container (default: the form), at a position and size (default: the designer''s), with a name ' +
-    '(default: the designer''s, e.g. Button2) and with initial properties as in form_set_property. The user is ' +
+    '(default: the designer''s, e.g. Button2) and with initial properties as in form_set_property. A menu item ' +
+    '(TMenuItem) goes into a menu or another menu item, an action (TAction) into an action list, a field into a ' +
+    'dataset: name it as the parent; items and actions are appended in the order they are added. The user is ' +
     'asked to approve it.';
 end;
 
@@ -1158,7 +1277,8 @@ var
 begin
   SchemaProp(Schema, 'path', 'string', 'The form''s unit (or .dfm); default: the current module.', False);
   SchemaProp(Schema, 'class_name', 'string', 'The component''s class, e.g. "TButton".', True);
-  SchemaProp(Schema, 'parent', 'string', 'The container control to put it in (default: the form).', False);
+  SchemaProp(Schema, 'parent', 'string', 'The container control to put it in (default: the form); for a menu ' +
+    'item its menu or menu item, for an action its action list, for a field its dataset.', False);
   SchemaProp(Schema, 'name', 'string', 'The component''s name.', False);
   SchemaProp(Schema, 'left', 'integer', 'Left, in the parent''s client coordinates (default 8).', False);
   SchemaProp(Schema, 'top', 'integer', 'Top (default 8).', False);
@@ -1175,23 +1295,30 @@ begin
   if Input.Str('name') <> '' then Result := Input.Str('name') + ': ' + Result;
 end;
 
-{ an event among the properties may bring a new method into the unit }
+{ the unit changes when its uses clause gets the class's unit, or an event among the properties brings a new method }
 procedure TAddComponentTool.ChangedFiles(Input: TJson; Files: TStrings);
 var
   FE: IOTAFormEditor;
-  Problem: string;
+  E: IOTASourceEditor;
+  Problem, UnitName, Text: string;
   Root, Parent: TComponent;
-  Cls: TPersistentClass;
+  Cls: TComponentClass;
   Props: TJson;
-  I: Integer;
+  I, Pos: Integer;
   Info: PPropInfo;
   Group: IUnknown;
 begin
-  Props := Input.Obj('properties');
-  if (Props = nil) or not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then Exit;
+  if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then Exit;
   Group := UseClassGroupOf(Root);
-  Cls := GetClass(Utf8ToIde(Input.Str('class_name')));
+  Cls := ComponentClassOf(Utf8ToIde(Input.Str('class_name')));
   if Cls = nil then Exit;
+  if ClassUnitPlace(FE, Cls, E, UnitName, Text, Pos) then
+  begin
+    Files.Add(UnitFileOf(FE.FileName));
+    Exit;
+  end;
+  Props := Input.Obj('properties');
+  if Props = nil then Exit;
   for I := 0 to Props.Count - 1 do
   begin
     Info := GetPropInfo(Cls, Utf8ToIde(Props.Name(I)));
@@ -1209,6 +1336,9 @@ var
   Problem, CompName: string;
   Root, Parent: TComponent;
   Props: TJson;
+  Cls: TComponentClass;
+  Group: IUnknown;
+  Need: string;
 begin
   Result := False;
   if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
@@ -1216,11 +1346,29 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
-  { the form or data module itself takes any component; a named parent must hold controls }
+  Group := UseClassGroupOf(Root);
+  Cls := ComponentClassOf(Utf8ToIde(Input.Str('class_name')));
+  if Cls <> nil then Need := HolderNeeded(Cls) else Need := '';
+  { the form or data module itself takes any component but those that lie in another one (a menu item, an action, a
+    field); a named parent holds controls, or the components that lie in it (a menu its items, an action list its
+    actions) }
+  if (Parent = Root) and (Need <> '') then
+  begin
+    Res.Fail(Input.Str('class_name') + ' goes into ' + Need + ': name it as the parent.');
+    Exit;
+  end;
   if (Parent <> Root) and not (Parent is TWinControl) then
   begin
-    Res.Fail(Input.Str('parent') + ' is no container of controls.');
-    Exit;
+    if Cls = nil then
+    begin
+      Res.Fail(Input.Str('class_name') + ' is no registered component class: is its package installed?');
+      Exit;
+    end;
+    if Cls.InheritsFrom(TControl) then
+    begin
+      Res.Fail(Input.Str('parent') + ' is no container of controls.');
+      Exit;
+    end;
   end;
   CompName := Utf8ToIde(Input.Str('name'));
   if (CompName <> '') and (Root.FindComponent(CompName) <> nil) then
@@ -1255,10 +1403,13 @@ var
   Container, C: IOTAComponent;
   N: INTAComponent;
   Props, Undo: TJson;
-  I: Integer;
+  I, UsesPos: Integer;
   Target: TPersistent;
   Info: PPropInfo;
   Group: IUnknown;
+  Cls: TComponentClass;
+  E: IOTASourceEditor;
+  UnitName, UsesText, Added: string;
 begin
   if not FormComponentArg(Input, 'parent', FE, Root, Parent, Problem) then
   begin
@@ -1266,29 +1417,49 @@ begin
     Exit;
   end;
   Group := UseClassGroupOf(Root);
-  if Parent = Root then Container := FE.GetRootComponent else Container := FE.FindComponent(Parent.Name);
-  if Container = nil then
-  begin
-    Res.Fail('The container was not found.');
-    Exit;
-  end;
-  C := FE.CreateComponent(Container, Utf8ToIde(Input.Str('class_name')), Input.Int('left', 8), Input.Int('top', 8),
-    Input.Int('width', -1), Input.Int('height', -1));
-  if (C = nil) or not Supports(C, INTAComponent, N) or (N.GetComponent = nil) then
-  begin
-    Res.Fail('The designer could not make a ' + Input.Str('class_name') + ': is the class registered (its package ' +
-      'installed)?');
-    Exit;
-  end;
-  Made := N.GetComponent;
   Errors := '';
   CompName := Utf8ToIde(Input.Str('name'));
-  if CompName <> '' then
-    try
-      Made.Name := CompName;
-    except
-      on E: Exception do Errors := Errors + 'Name: ' + E.Message + #13#10;
+  if (Parent <> Root) and not (Parent is TWinControl) then
+  begin
+    { a menu item, an action, a field: made in its holder, named there }
+    Cls := ComponentClassOf(Utf8ToIde(Input.Str('class_name')));
+    if Cls = nil then
+    begin
+      Res.Fail(Input.Str('class_name') + ' is no registered component class: is its package installed?');
+      Exit;
     end;
+    Made := AddHeldComponent(FE, Root, Parent, Cls, CompName, Problem);
+    if Made = nil then
+    begin
+      Res.Fail(IdeToUtf8(Problem));
+      Exit;
+    end;
+    C := FE.FindComponent(Made.Name);
+  end
+  else
+  begin
+    if Parent = Root then Container := FE.GetRootComponent else Container := FE.FindComponent(Parent.Name);
+    if Container = nil then
+    begin
+      Res.Fail('The container was not found.');
+      Exit;
+    end;
+    C := FE.CreateComponent(Container, Utf8ToIde(Input.Str('class_name')), Input.Int('left', 8), Input.Int('top', 8),
+      Input.Int('width', -1), Input.Int('height', -1));
+    if (C = nil) or not Supports(C, INTAComponent, N) or (N.GetComponent = nil) then
+    begin
+      Res.Fail('The designer could not make a ' + Input.Str('class_name') + ': is the class registered (its package ' +
+        'installed)?');
+      Exit;
+    end;
+    Made := N.GetComponent;
+    if CompName <> '' then
+      try
+        Made.Name := CompName;
+      except
+        on E: Exception do Errors := Errors + 'Name: ' + E.Message + #13#10;
+      end;
+  end;
   Props := Input.Obj('properties');
   if Props <> nil then
     for I := 0 to Props.Count - 1 do
@@ -1303,8 +1474,16 @@ begin
       Problem := SetValue(Root, FE, Target, Info, Utf8ToIde(V), V, False);
       if Problem <> '' then Errors := Errors + Problem + #13#10;
     end;
+  { its unit into the form unit's uses clause now, as the IDE would at a save or a compile: compile_project compiles
+    the editor's text }
+  if ClassUnitPlace(FE, Made.ClassType, E, UnitName, UsesText, UsesPos) then
+  begin
+    ReplaceText(E, UsesPos - 1, UsesPos - 1, UsesText);
+    Added := Format('; %s added to the uses clause of %s', [UnitName, ExtractFileName(UnitFileOf(FE.FileName))]);
+  end
+  else Added := '';
   Modified(FE);
-  C.Select(False);
+  if C <> nil then C.Select(False);
   Undo := TJson.NewObject;
   try
     Undo.PutStr('path', IdeToUtf8(FE.FileName));
@@ -1314,10 +1493,11 @@ begin
     Undo.Free;
   end;
   if Errors = '' then
-    Res.Ok(IdeToUtf8(Format('Added %s: %s to %s%s.', [Made.Name, Made.ClassName, Parent.Name, Bounds(Made)])), 'added ' + IdeToUtf8(Made.Name))
+    Res.Ok(IdeToUtf8(Format('Added %s: %s to %s%s%s.', [Made.Name, Made.ClassName, Parent.Name, Bounds(Made), Added])),
+      'added ' + IdeToUtf8(Made.Name))
   else
-    Res.Ok(IdeToUtf8(Format('Added %s: %s to %s%s, but some properties were not set:'#13#10'%s',
-      [Made.Name, Made.ClassName, Parent.Name, Bounds(Made), Errors])), 'added ' + IdeToUtf8(Made.Name) + ' with problems');
+    Res.Ok(IdeToUtf8(Format('Added %s: %s to %s%s%s, but some properties were not set:'#13#10'%s',
+      [Made.Name, Made.ClassName, Parent.Name, Bounds(Made), Added, Errors])), 'added ' + IdeToUtf8(Made.Name) + ' with problems');
 end;
 
 { ---------------------------------------------------------------- form_delete_component }
@@ -1378,7 +1558,7 @@ procedure TDeleteComponentTool.Execute(Context: TAiToolContext; Input: TJson; Re
 var
   FE: IOTAFormEditor;
   Problem: string;
-  Comp, Root: TComponent;
+  Comp, Root, Holder: TComponent;
   C: IOTAComponent;
   Undo, A: TJson;
   Handlers, Refs: TStringList;
@@ -1399,8 +1579,14 @@ begin
   try
     try
       Undo.PutStr('path', IdeToUtf8(FE.FileName));
-      if (Comp is TControl) and (TControl(Comp).Parent <> nil) and (TControl(Comp).Parent <> Root) then
-        Undo.PutStr('parent', IdeToUtf8(TControl(Comp).Parent.Name));
+      { its holder: a control's parent, a menu item's menu or item, an action's list; what is no control keeps its
+        place among its holder's children }
+      Holder := HolderOf(Comp);
+      if (Holder <> nil) and (Holder <> Root) then
+      begin
+        Undo.PutStr('parent', IdeToUtf8(Holder.Name));
+        if not (Comp is TControl) then Undo.PutInt('index', ChildIndex(Comp, Root));
+      end;
       Undo.PutStr('text', IdeToUtf8(ComponentText(Root, Comp)));
       WrittenComponents(Root, Comp, Written);
       HandlersOf(Written, DesignerOf(FE), Handlers);
@@ -1454,7 +1640,10 @@ end;
 procedure TRestoreComponentTool.DefineInput(Schema: TJson);
 begin
   SchemaProp(Schema, 'path', 'string', 'The form''s unit or form file.', True);
-  SchemaProp(Schema, 'parent', 'string', 'The container it was in (default: the form).', False);
+  SchemaProp(Schema, 'parent', 'string', 'The container it was in (default: the form): a control, a menu or menu ' +
+    'item, an action list, a dataset.', False);
+  SchemaProp(Schema, 'index', 'integer', 'Its place among its parent''s children when it is no control (a menu ' +
+    'item''s, an action''s).', False);
   SchemaProp(Schema, 'text', 'string', 'The component as the form file writes it.', True);
   SchemaArray(Schema, 'handlers', 'string', 'Its handlers and those of what it holds: "Component.Event=Handler".', False);
   SchemaArray(Schema, 'references', 'string', 'The other components'' properties that referred to it or what it ' +
@@ -1513,6 +1702,9 @@ begin
     Bin.Free;
     Txt.Free;
   end;
+  { the reader appends a menu item or an action to its holder: put back at its place there }
+  if (Parent <> Root) and (Input.Int('index', -1) >= 0) and (HolderOf(Made) = Parent) then
+    TComponentAccess(Parent).SetChildOrder(Made, Input.Int('index', -1));
   { the handlers through the designer, which knows the unit's methods; then the references to it }
   Errors := '';
   for N := 0 to 1 do

@@ -12,7 +12,8 @@ unit AiMarkdown;
 
 { The Markdown of a model's answer as runs of styled text, while it streams in: fenced code
   blocks (``` lines, not shown), headings (# to ###### and a space: the marks not shown), list
-  items "- " / "* " (a bullet), **bold** and `inline code`. The text comes in pieces that may
+  items "- " / "* " (a bullet), **bold** and `inline code`; a table's rows (lines that begin with '|') each whole, to
+  OnTableRow, and its cells' text split out by TableCells. The text comes in pieces that may
   end anywhere - inside a mark, inside a fence line -, so a line's start is held back only as
   long as it may still be a fence, a heading or a list mark; the rest goes out at once. Text is
   UTF-16, line ends are #13 (as Rich Edit keeps them). No VCL: the harness's tests run it.
@@ -23,6 +24,7 @@ interface
 
 type
   TAiMdStyle = (msText, msBold, msCode, msBlock, msHeading);
+  TWideCells = array of WideString;
 
   { a file named in a text and the place in it the text gives: its characters (Start 1-based, Len), the name as
     written, the line and column after it - Name(12), Name(12,5), Name:12, Name:12:5 - or 0 }
@@ -36,6 +38,9 @@ type
   backslash too) that ends in an extension of a source or text file (.pas, .dfm, .md ...; a full stop after it ends the
   sentence), not after a colon (a URL's) or from '//'. From is set after it; False when there is none }
 function NextTextPlace(const S: WideString; var From: Integer; out Place: TAiTextPlace): Boolean;
+{ a table row's cells (Row as OnTableRow gives it): split at its bars - not an escaped one, \| -, the outer bars
+  dropped, each trimmed, \| a bar again. IsRule: the row under the header, of dashes and colons only }
+procedure TableCells(const Row: WideString; out Cells: TWideCells; out IsRule: Boolean);
 { the place a tool's line of results begins with - Name(12): ..., Name(12,5) ... -: spaces before it, the name up to
   the parenthesis (spaces in it too, any extension, a colon only after a drive's letter), its line and column; False
   when the line does not begin with one }
@@ -45,11 +50,14 @@ type
   TAiMdRunEvent = procedure(const Text: WideString; Style: TAiMdStyle) of object;
   { a fenced code block opens (Open; Info: what follows the fence, its language) or closes, between the runs }
   TAiMdFenceEvent = procedure(Open: Boolean; const Info: WideString) of object;
+  { a table's row, the line as it is (trimmed), between the runs }
+  TAiMdTableEvent = procedure(const Row: WideString) of object;
 
   TAiMarkdown = class
   private
     FOnRun: TAiMdRunEvent;
     FOnFence: TAiMdFenceEvent;
+    FOnTableRow: TAiMdTableEvent;
     FInBlock: Boolean;       // inside a fenced code block
     FHolding: Boolean;       // the start of a line is held back
     FHold: WideString;
@@ -74,6 +82,7 @@ type
     procedure Reset;
     property OnRun: TAiMdRunEvent read FOnRun write FOnRun;
     property OnFence: TAiMdFenceEvent read FOnFence write FOnFence;
+    property OnTableRow: TAiMdTableEvent read FOnTableRow write FOnTableRow;
     property InBlock: Boolean read FInBlock;
   end;
 
@@ -188,6 +197,7 @@ begin
   if IsPrefix(T, Fence) or IsPrefix(Fence, T) then Exit;    // a fence line: up to its end
   if not FInBlock then
   begin
+    if T[1] = '|' then Exit;                                // a table's row: up to its end
     if T[1] = '#' then
     begin
       N := 0;
@@ -232,6 +242,14 @@ begin
   if FHolding then
   begin
     T := LeftTrimmed(FHold);
+    if not FInBlock and (T <> '') and (T[1] = '|') then
+    begin
+      { a table's row: given whole; no line break of its own }
+      FlushRun;
+      FHold := '';
+      if Assigned(FOnTableRow) then FOnTableRow(Trimmed(T));
+      Exit;
+    end;
     if IsPrefix(Fence, T) then
     begin
       { a fence: the block opens or closes; the line itself is not shown }
@@ -282,6 +300,8 @@ var
   T: WideString;
   I: Integer;
 begin
+  if FHolding and (FHold <> '') and not FInBlock and (LeftTrimmed(FHold) <> '') and (LeftTrimmed(FHold)[1] = '|') then
+    EndLine;
   if FHolding and (FHold <> '') then
   begin
     T := FHold;
@@ -302,6 +322,43 @@ begin
   if FStar then Emit('*', CurrentStyle);
   FlushRun;
   Reset;
+end;
+
+procedure TableCells(const Row: WideString; out Cells: TWideCells; out IsRule: Boolean);
+var
+  S, Cell: WideString;
+  I, K: Integer;
+begin
+  S := Trimmed(Row);
+  if (S <> '') and (S[1] = '|') then Delete(S, 1, 1);
+  if (Length(S) > 0) and (S[Length(S)] = '|') and ((Length(S) = 1) or (S[Length(S) - 1] <> '\')) then
+    SetLength(S, Length(S) - 1);
+  Cells := nil;
+  Cell := '';
+  I := 1;
+  while I <= Length(S) + 1 do
+  begin
+    if (I > Length(S)) or (S[I] = '|') then
+    begin
+      SetLength(Cells, Length(Cells) + 1);
+      Cells[High(Cells)] := Trimmed(Cell);
+      Cell := '';
+    end
+    else if (S[I] = '\') and (I < Length(S)) and (S[I + 1] = '|') then
+    begin
+      Cell := Cell + '|';
+      Inc(I);
+    end
+    else Cell := Cell + S[I];
+    Inc(I);
+  end;
+  IsRule := Length(Cells) > 0;
+  for I := 0 to High(Cells) do
+  begin
+    if Cells[I] = '' then IsRule := False;
+    for K := 1 to Length(Cells[I]) do
+      if not ((Cells[I][K] = '-') or (Cells[I][K] = ':')) then IsRule := False;
+  end;
 end;
 
 { ---------------------------------------------------------------- files named in a text }

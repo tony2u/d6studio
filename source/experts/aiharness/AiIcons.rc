@@ -1,6 +1,8 @@
 /* The AI harness's resources: its images (IntelliJ's and D6 Studio's), AiIcons.bmp, a row of 16 x 16
-   cells in the order of AiChatWin's constants ai...; and the provider catalog it was built with,
-   providers.json (AiCatalog). brcc32 compiles this script into AiIcons.res, which AiHarness.dpk
-   links. */
+   cells in the order of AiChatWin's constants ai...; the provider catalog it was built with,
+   providers.json (AiCatalog); and its guide, AiHelp.md, made from D6 Studio's help topics of the
+   assistant (AiCommands.HelpGuide, the command /help). brcc32 compiles this script into
+   AiIcons.res, which AiHarness.dpk links. */
 AIICONS RCDATA "AiIcons.bmp"
 AIPROVIDERS RCDATA "providers.json"
+AIHELP RCDATA "AiHelp.md"

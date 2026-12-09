@@ -389,13 +389,22 @@ IDE, area by area: what is new and what works better.
   Options ▸Experts* turns DLL experts on and off, adds, removes and orders them - Delphi 6's own list.
 - **AI assistant** (View ▸AI Assistant): a chat in a dockable window that reads, searches, edits
   and compiles the code and changes forms through the IDE. It also opens, makes, builds and runs projects and
-  debugs their programs with the IDE's debugger. It asks you before every change, build and run, in its conversation. Its
+  debugs their programs with the IDE's debugger, runs command lines, stages and commits in the project's Git
+  repository (never a push), searches the web and reads web pages. It asks you before every change, build, run,
+  command and commit, in its conversation - a command your rules in `.d7ai\settings.json` allow runs without asking,
+  one they deny never; the same file holds hooks (after a save, before a commit, at a turn's end) and tools of the
+  project's own, and a project's file applies only once you trust it. It keeps notes in `AGENTS.md` (`/init`,
+  "remember that ..."), reads your skills in `.d7ai\skills` when a task needs one, can look at the running program's
+  window and explains why the program stopped in the debugger (*Ask About the Exception*). Its sub-agents may use a
+  cheaper model, and a message sent while it works reaches it at its next step. Its
   backends: Claude (Anthropic's API), OpenAI, OpenRouter, Ollama, LM Studio and any
   OpenAI-compatible endpoint, with your API key where the service needs one (Settings in its
   window); with Ollama or LM Studio the model runs on your own computer, and your code stays there. Its list of providers and models - with their context windows and prices - is a file
   you can edit (Settings, *Edit the list...*), to add models or OpenAI-compatible services. Type `/` for its
   commands - built in, or Markdown files of your own in the project's `.d7ai\commands` -, `@` to send a file
-  with the message; its Ask mode only reads and plans; the code editor's menu has an *AI Assistant* submenu
+  with the message (the next message's attachments show above the box); Ctrl+F finds text in the conversation, Up
+  brings back your earlier messages, each turn ends with its time and tokens; its Ask mode only reads and plans; the
+  code editor's menu has an *AI Assistant* submenu
   and the Messages view's *Fix with AI Assistant*. The files its conversation names - a tool's file, search
   hits and errors, the files of its answers - open in the code editor at their line with a click. Each change
   shows its lines in the conversation, and a code block goes into the code editor with *Insert at Cursor*.

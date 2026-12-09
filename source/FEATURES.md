@@ -67,7 +67,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   a tab, or rest the pointer on it, and the group slides out; it slides back when you leave it. Drag
   its inner edge to make it wider or taller. A failed compile slides Messages out, a debugger stop its view.
 - **Floating groups.** Any group floats in a window of its own, which stays above the main window
-  and has no task bar button. A double click on its caption docks it back where it was.
+  and has no task bar button. Its caption has a _Maximize_ button - the window then fills its monitor
+  and the button becomes _Restore_ - and a _Dock_ button, which docks it back where it was, as a double
+  click on the caption does. A desktop keeps a maximized window maximized.
 - **Tabs in any order.** Drag a group's tabs, or the file tabs, into the order you want.
 - **File tabs** have a close box when the pointer is on them, a middle click closes them too, and in its place
   a modified file's tab shows a green dot, the others a light grey one. A file whose text is back to what was saved -
@@ -959,12 +961,23 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
   mode that only explains and plans; *Explain*, *Fix*, *Review*, *Document* and *Write Tests* in the code
   editor's menu and *Fix with AI Assistant* in the Messages view's. It uses code insight and Error Insight to find declarations, references and errors, proposes renames in the
   Refactorings view, runs your DUnit tests in the Test Explorer, sets event handlers, sees the designed form
-  and pictures you paste, reads the project's Git history, asks you questions with answers to click when it needs
-  your choice, and hands independent tasks to up to four sub-agents
-  that work at the same time, their changes asked about as its own. Its chats are saved and reopened - a message edited and
+  and pictures you paste, reads the project's Git history and stages and commits its changes when you allow it
+  (`/commit`, branches and stashes too, never a push), runs command lines - build scripts, generators, console tools - with
+  rules of your own for what runs without asking or never and hooks that run your formatter, checks or tests (a
+  project's only once you trust its file), calls the project's own tools - command lines with parameters in the same
+  file -, reads your skills (instructions for a kind of work) when a task needs one, keeps notes in `AGENTS.md` (`/init`,
+  "remember that ..."), takes a picture of the running program's window, explains why the program stopped in the
+  debugger (*Ask About the Exception*, in the editor's menu and the Run menu), searches the web and reads web pages,
+  asks you questions with answers to click when it needs your choice, and hands independent tasks to up to four
+  sub-agents that work at the same time - on a cheaper model of their own if you like -, their changes asked about as
+  its own. A message sent while it works reaches it at its next step, to steer it without stopping it. Its chats are saved and reopened - a message edited and
   sent again, or the chat forked, in a new one -, the files, forms and options it changed reviewed and put back
   (Changes), its cost kept under a limit you set. The files its conversation names - a tool's file, search hits,
-  errors, the files of its answers - are links that open the file in the editor at their line; each change shows its lines in the conversation, a code block has Copy and Insert at Cursor, the tools that only read fold into one line, while it works a line at its foot says what it does, and longer work keeps a task list above the message box; under the box are the mode, the model, the effort, Attach and Send. It follows the
+  errors, the files of its answers - are links that open the file in the editor at their line; each change shows its lines in the conversation, a code block has Copy and Insert at Cursor, a table is drawn as a table, the tools that only read fold into one line, while it works a line at its foot says what it does, and longer work keeps a task list above the message box, and the next message's pictures and `@` files show there as
+  chips you can take away; under the box are the mode, the model, the effort, Attach and Send. Ctrl+F finds text in
+  the whole conversation, folded rows too; Up and Down in the box bring back your earlier messages; each turn ends
+  with its time and tokens; and the taskbar button flashes when the assistant needs you while you work
+  elsewhere. It follows the
   project's `AGENTS.md` and `CLAUDE.md`.
 - **Git** (View ▸ Git, View ▸ Git History): the changes, history, diffs and blame of the project's repository.
 - Both are packages that Setup installs and D6 Studio loads (Component ▸ Install Packages turns them off); they

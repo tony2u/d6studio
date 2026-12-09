@@ -16,7 +16,9 @@ opens them from the installed Delphi 6. Setup installs D6Studio.hlp into Delphi 
   of the IDE and every page of the Options dialog must have an F1 key (a topic's `@f1`): the build fails
   without one.
 - `*.txt` - the topics, any number per file, in the markup below.
-- `build.ps1` - checks the topics (links, F1 keys, contents) and compiles them with the installed Delphi 6's
+- `markdown.ps1` - topics as one Markdown file: the AI Assistant's guide (`AiHelp.md`, its `/help`), made from its
+  topics at every build of its package; edit the topics, never the guide.
+- `build.ps1` - checks the topics (links, F1 keys, contents) and compiles them with the installed eelphi 7's
   `HCRTF.EXE` into `bin\Help` beside `source\`; `-Check <file>.txt` checks one file of topics alone.
 
 When a feature is added or changed, its topics change with it: the topic of what changed, a new topic (and

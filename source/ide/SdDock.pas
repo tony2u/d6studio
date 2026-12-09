@@ -35,7 +35,8 @@ unit SdDock;
     visible, a strip of tabs on the side of the view the user chose (TSdDockTabs, a
     TSdTabStrip). The pin on the caption hides a group at the edge (auto hide):
     its views become tabs of the area's strip along the dock's edge (TSdDockAutoTabs) and the
-    group slides out over the centre while it is wanted;
+    group slides out over the centre while it is wanted. A floating group's caption has Maximize
+    (Restore while maximized: MaximizeFloat) and Dock (DockBack) in the pin's place;
   * panels (AddPanel, AddTab): one tool view each - any control, with a name for the settings
     and a title for the caption.
 
@@ -219,7 +220,9 @@ type
     FAutoHide: Boolean;             // unpinned: hidden at the edge, slides out when wanted
     FBounds, FSplit: TRect;         // in its host: the dock, or its floating window
     FFloat: TDockFloatForm;         // its window while it floats (made when the dock's form has one)
-    FFloatRect: TRect;              // the window's place on the screen (also kept while docked)
+    FFloatRect: TRect;              // the window's place on the screen (also kept while docked; while
+                                    // maximized the place it is restored to)
+    FMaxed: Boolean;                // floating, its window over its monitor's work area (MaximizeFloat)
     FCentre: Boolean;               // no place yet: FFloatRect is the size, the window is centred on the
     FCentreOffset: Integer;         // dock's form when first shown, this far down and right of the centre
     FHomeArea: TSdDockArea;         // where it was docked last (DockBack) ...
@@ -242,6 +245,7 @@ type
     function FloatOnly: Boolean;    // it holds a float-only view (it never docks)
     property TabSide: TUITabSide read FTabSide;
     property AutoHide: Boolean read FAutoHide;
+    property Maximized: Boolean read FMaxed;
     property Area: TSdDockArea read FArea;
     property HomeArea: TSdDockArea read FHomeArea;
     property Active: TSdDockPanel read FActive;
@@ -550,6 +554,8 @@ type
     procedure SetFloatPlace(G: TSdDockGroup; const R: TRect; Centred: Boolean; Offset: Integer);
     procedure ApplyFloatPlace(G: TSdDockGroup);
     procedure CentreFloat(G: TSdDockGroup);
+    function FloatBounds(G: TSdDockGroup): TRect;
+    procedure UnmaximizeForDrag(const P: TPoint);
     procedure Unfloat(G: TSdDockGroup);
     procedure KeepFloatOnly;
     function NewArea(const AName: string; AEdge: TSdDockEdge; ASize: Integer): TSdDockArea;
@@ -628,6 +634,9 @@ type
     procedure FloatPanel(P: TSdDockPanel; const R: TRect;                         // a group of its own
       Centred: Boolean = False; Offset: Integer = 0);
     procedure DockBack(G: TSdDockGroup);
+    { a floating group's window over the work area of its monitor (Value), or back at its place;
+      the Maximize / Restore button of its caption. Docking it again ends it. }
+    procedure MaximizeFloat(G: TSdDockGroup; Value: Boolean);
     { a floating window for one view of AWidth x AHeight (no tabs, no status line), in the
       middle of the work area }
     function FloatRectFor(AWidth, AHeight: Integer): TRect;
@@ -1205,28 +1214,49 @@ begin
   end;
 end;
 
-{ 0 the pin, 1 the close box. A floating group's caption has no pin: an empty box (the list of
-  boxes ends at the first index without one - TSdPressBoxes.BoxAt) }
+{ 0 the pin, 1 the close box, 2 Maximize / Restore, 3 Dock. A docked group's caption has the pin
+  and the close box; a floating group's Dock, Maximize / Restore and the close box (no Dock for a
+  float-only group, which never docks). A box it does not have is empty (TSdPressBoxes.BoxAt
+  passes over it). }
 function TSdDockCaption.ButtonOf(Index: Integer; out R: TRect): Boolean;
 begin
-  Result := (Index >= 0) and (Index <= 1);
+  Result := (Index >= 0) and (Index <= 3);
   if not Result then Exit;
-  if (Index = 0) and FGroup.Floating then R := NoRect
-  else R := UIPaneCaptionButton(ClientRect, Index);
+  R := NoRect;
+  case Index of
+    0: if not FGroup.Floating then R := UIPaneCaptionSlot(ClientRect, 1);
+    1: R := UIPaneCaptionSlot(ClientRect, 0);
+    2: if FGroup.Floating then R := UIPaneCaptionSlot(ClientRect, 1);
+    3: if FGroup.Floating and not FGroup.FloatOnly then R := UIPaneCaptionSlot(ClientRect, 2);
+  end;
 end;
 
 procedure TSdDockCaption.PaintBuffer(C: TCanvas);
+const
+  PinGlyph: array[Boolean] of TUICaptionGlyph = (cgUnpinned, cgPin);
+  MaxGlyph: array[Boolean] of TUICaptionGlyph = (cgMaximize, cgRestore);
+var
+  Active: Boolean;
+  Dock: TUICaptionGlyph;
 begin
-  UIDrawPaneCaption(C.Handle, ClientRect, FTitle, not FGroup.FAutoHide,
-    FButtons.State(0), FButtons.State(1), FGroup = FGroup.FDock.FFocusGroup, not FGroup.Floating);
+  Active := FGroup = FGroup.FDock.FFocusGroup;
+  if FGroup.Floating then
+  begin
+    if FGroup.FloatOnly then Dock := cgNone else Dock := cgDock;
+    UIDrawPaneCaption(C.Handle, ClientRect, FTitle, [MaxGlyph[FGroup.FMaxed], Dock],
+      [FButtons.State(2), FButtons.State(3)], FButtons.State(1), Active);
+  end
+  else
+    UIDrawPaneCaption(C.Handle, ClientRect, FTitle, [PinGlyph[not FGroup.FAutoHide]],
+      [FButtons.State(0)], FButtons.State(1), Active);
 end;
 
-{ a double click on a floating group's caption (not on its close box) docks it where it was
+{ a double click on a floating group's caption (not on one of its buttons) docks it where it was
   docked last - posted: the caption gets another parent, which may not happen in its handler }
 procedure TSdDockCaption.WMLButtonDblClk(var Message: TWMLButtonDblClk);
 begin
   inherited;
-  if FGroup.Floating and not PtInRect(UIPaneCaptionButton(ClientRect, 1), Point(Message.XPos, Message.YPos)) then
+  if FGroup.Floating and (FButtons.BoxAt(Message.XPos, Message.YPos) < 0) then
     PostMessage(FGroup.FDock.Handle, WM_SDDOCKBACK, WPARAM(FGroup), 0);
 end;
 
@@ -1236,7 +1266,7 @@ begin
   if (FButtons <> nil) and not FButtons.Pressed then FButtons.Reset;
 end;
 
-{ A press on the pin or the close box acts when it is let go there (it is drawn pressed only
+{ A press on a button of the caption (the pin, the close box, Maximize, Dock) acts when it is let go there (it is drawn pressed only
   while the press that began on it is over it: a drag of the caption that passes over it leaves
   it alone); a press anywhere else gives the active panel the focus and may become a drag of the
   group. Positions come from the mouse messages, never from GetCursorPos. }
@@ -1262,6 +1292,8 @@ begin
   case FButtons.Release(X, Y) of
     0: FGroup.FDock.SetAutoHide(FGroup, not FGroup.FAutoHide);
     1: FGroup.FDock.HideGroup(FGroup);
+    2: FGroup.FDock.MaximizeFloat(FGroup, not FGroup.FMaxed);
+    3: PostMessage(FGroup.FDock.Handle, WM_SDDOCKBACK, WPARAM(FGroup), 0);   // as the double click
   end;
 end;
 { ---------------------------------------------------------------- TSdDockStrip }
@@ -2122,7 +2154,8 @@ begin
   if not G.FCentre and not UICaptionOnScreen(R, FloatMargin + 1 + UIPaneCaptionHeight) then UIFitWorkArea(R);
   G.FFloatRect := R;
   G.FFloat := TDockFloatForm.CreateFor(Form.Handle, 80, MinGroup + 2 * (FloatMargin + 1));
-  G.FFloat.BoundsRect := R;
+  G.FFloat.Maximized := G.FMaxed;
+  G.FFloat.BoundsRect := FloatBounds(G);
   G.FFloat.HandleNeeded;
   G.FFloat.OnResize := FloatResize;     // after its window is made (no layout from that)
   MoveParts(G, G.FFloat);
@@ -2133,6 +2166,7 @@ end;
 procedure TSdDock.SetFloatPlace(G: TSdDockGroup; const R: TRect; Centred: Boolean; Offset: Integer);
 begin
   G.FCentre := Centred;
+  G.FMaxed := False;
   if Centred then
   begin
     G.FFloatRect := Rect(0, 0, R.Right - R.Left, R.Bottom - R.Top);
@@ -2142,14 +2176,16 @@ begin
     G.FFloatRect := R;
 end;
 
-{ G's window, if it has one, where SetFloatPlace put G: at its place, or centred now when it is
-  shown (a hidden one is centred when it shows) }
+{ G's window, if it has one, where SetFloatPlace put G: at its place (maximized: over its monitor's
+  work area), or centred now when it is shown (a hidden one is centred when it shows) }
 procedure TSdDock.ApplyFloatPlace(G: TSdDockGroup);
 begin
   if G.FFloat = nil then Exit;
+  G.FFloat.Maximized := G.FMaxed;
+  G.FCaption.Invalidate;
   if not G.FCentre then
   begin
-    if not EqualRect(G.FFloat.BoundsRect, G.FFloatRect) then G.FFloat.BoundsRect := G.FFloatRect;
+    if not EqualRect(G.FFloat.BoundsRect, FloatBounds(G)) then G.FFloat.BoundsRect := FloatBounds(G);
   end
   else if G.FFloat.Visible then
     CentreFloat(G);
@@ -2171,14 +2207,16 @@ begin
 end;
 
 { G docks again: its parts back into the dock (hidden; Layout shows them), its window goes. The
-  window keeps its place for the next time it floats. }
+  window keeps its place for the next time it floats - a maximized one the place it had before,
+  no longer maximized. }
 procedure TSdDock.Unfloat(G: TSdDockGroup);
 var
   F: TDockFloatForm;
 begin
   F := G.FFloat;
   if F = nil then Exit;
-  G.FFloatRect := F.BoundsRect;
+  if not G.FMaxed then G.FFloatRect := F.BoundsRect;
+  G.FMaxed := False;
   KeepFocusIn(F);                       // before the window goes: hiding it moves the keyboard away
   F.Visible := False;
   MoveParts(G, Self);
@@ -2186,7 +2224,8 @@ begin
   F.Free;
 end;
 
-{ the window of a floating group was sized (its edges) or moved: its group laid out in it }
+{ the window of a floating group was sized (its edges) or moved: its group laid out in it (a
+  maximized one keeps the place it is restored to) }
 procedure TSdDock.FloatResize(Sender: TObject);
 var
   I: Integer;
@@ -2195,7 +2234,7 @@ begin
   for I := 0 to FFloatArea.FGroups.Count - 1 do
   begin
     G := TSdDockGroup(FFloatArea.FGroups[I]);
-    if G.FFloat = Sender then G.FFloatRect := G.FFloat.BoundsRect;
+    if (G.FFloat = Sender) and not G.FMaxed then G.FFloatRect := G.FFloat.BoundsRect;
   end;
   Layout;
 end;
@@ -2307,6 +2346,16 @@ begin
     A := FirstInnerArea;               // not a full-width row (added first): the left area
   if A = nil then Exit;
   MoveGroup(G, A, G.FHomeIndex);
+end;
+
+{ The window's place is FFloatRect, which keeps it while the window is maximized (FloatBounds). A
+  window that has no place yet (FCentre: never shown) is not maximized. }
+procedure TSdDock.MaximizeFloat(G: TSdDockGroup; Value: Boolean);
+begin
+  if (G = nil) or not G.Floating or (G.FMaxed = Value) or (Value and G.FCentre) then Exit;
+  if Value and (G.FFloat <> nil) then G.FFloatRect := G.FFloat.BoundsRect;
+  G.FMaxed := Value;
+  ApplyFloatPlace(G);
 end;
 
 procedure TSdDock.WMDockBack(var Message: TMessage);
@@ -3495,7 +3544,11 @@ begin
       if TSdDockTabs(C).Vertical then ReorderTab(TSdDockTabs(C), Y) else ReorderTab(TSdDockTabs(C), X);
       Exit;
     end;
-    if not FDragging and UIDragStarted(FDragFrom, P) then FDragging := True;
+    if not FDragging and UIDragStarted(FDragFrom, P) then
+    begin
+      FDragging := True;
+      if (FDragGroup <> nil) and FDragGroup.FMaxed and (FDragGroup.FFloat <> nil) then UnmaximizeForDrag(P);
+    end;
     if not FDragging then Exit;
     { a floating group's caption moves its window along }
     Moving := (FDragGroup <> nil) and (FDragGroup.FFloat <> nil);
@@ -3540,7 +3593,7 @@ begin
   end;
   HideGuides;
   Floats := not Ok and not InStrip and FDragging and WouldFloat(P);
-  if (FDragGroup <> nil) and (FDragGroup.FFloat <> nil) then
+  if (FDragGroup <> nil) and (FDragGroup.FFloat <> nil) and not FDragGroup.FMaxed then
     FDragGroup.FFloatRect := FDragGroup.FFloat.BoundsRect;      // where its caption took it
   FDragControl := nil;
   FDragging := False;
@@ -3691,6 +3744,34 @@ end;
 function Middle(const R: TRect): TPoint;
 begin
   Result := Point((R.Left + R.Right) div 2, (R.Top + R.Bottom) div 2);
+end;
+
+{ where a floating group's window lies: at its place, or maximized over the work area of the
+  monitor its place lies on (the monitors as they are now) }
+function TSdDock.FloatBounds(G: TSdDockGroup): TRect;
+begin
+  if G.FMaxed then Result := UIWorkAreaAt(Middle(G.FFloatRect)) else Result := G.FFloatRect;
+end;
+
+{ A drag of a maximized window's caption (P the pointer, on the screen) restores it as Windows
+  does: at its own size under the pointer, which keeps its place along the caption in proportion
+  and its height in it; the drag goes on from there (Esc leaves it there). }
+procedure TSdDock.UnmaximizeForDrag(const P: TPoint);
+var
+  G: TSdDockGroup;
+  Full: TRect;
+  W, H, X: Integer;
+begin
+  G := FDragGroup;
+  Full := G.FFloat.BoundsRect;
+  W := G.FFloatRect.Right - G.FFloatRect.Left;
+  H := G.FFloatRect.Bottom - G.FFloatRect.Top;
+  X := P.X - MulDiv(P.X - Full.Left, W, Full.Right - Full.Left);
+  G.FFloatRect := Bounds(X, P.Y - FDragGrab.Y, W, H);
+  MaximizeFloat(G, False);
+  FDragWindow := G.FFloatRect.TopLeft;
+  FDragFrom := P;
+  FDragGrab.X := P.X - X;
 end;
 
 function Inflated(const R: TRect; N: Integer): TRect;
@@ -4788,8 +4869,8 @@ begin
           G.FTabs.Side := G.FTabSide;
           G.FAutoHide := Ini.ReadBool(Section, 'AutoHide' + IntToStr(I), False) and (A <> FFloatArea);
           { a floating one: its window (Float<n>=left,top,width,height; with Centre<n>=offset only
-            its size: never shown, centred at its first show) and where it docks back
-            (Home<n>=area,index) }
+            its size: never shown, centred at its first show; Max<n>=1 maximized, Float<n> the
+            place it is restored to) and where it docks back (Home<n>=area,index) }
           if A = FFloatArea then
           begin
             R := StrToRect(Ini.ReadString(Section, 'Float' + IntToStr(I), ''));
@@ -4797,6 +4878,7 @@ begin
             begin
               S := Ini.ReadString(Section, 'Centre' + IntToStr(I), '');
               SetFloatPlace(G, R, S <> '', StrToIntDef(S, 0));
+              G.FMaxed := not G.FCentre and Ini.ReadBool(Section, 'Max' + IntToStr(I), False);
               { a kept group's window moves there (a new group's is made there) }
               ApplyFloatPlace(G);
             end;
@@ -4870,9 +4952,10 @@ begin
       if G.FAutoHide then Ini.WriteBool(Section, 'AutoHide' + IntToStr(I + 1), True);
       if G.Floating then
       begin
-        if G.FFloat <> nil then G.FFloatRect := G.FFloat.BoundsRect;
+        if (G.FFloat <> nil) and not G.FMaxed then G.FFloatRect := G.FFloat.BoundsRect;
         Ini.WriteString(Section, 'Float' + IntToStr(I + 1), RectToStr(G.FFloatRect));
         if G.FCentre then Ini.WriteInteger(Section, 'Centre' + IntToStr(I + 1), G.FCentreOffset);
+        if G.FMaxed then Ini.WriteBool(Section, 'Max' + IntToStr(I + 1), True);
         if G.FHomeArea <> nil then
           Ini.WriteString(Section, 'Home' + IntToStr(I + 1), Format('%s,%d', [G.FHomeArea.FName, G.FHomeIndex]));
       end;
@@ -4931,7 +5014,7 @@ end;
 
 { test mode: area:panel*,-hidden WxH; per group (* the active panel; area^: a group hidden at the
   edge, WxH its size while it is out; Float:... WxH@left,top - a floating group, its window on the
-  screen, '-' after it while hidden) }
+  screen (maximized: the place it is restored to, '+' after it), '-' after it while hidden) }
 function TSdDock.DebugText: string;
 var
   I, K: Integer;
@@ -4960,8 +5043,9 @@ begin
       { a floating group: its window on the screen, '-' after it while the window is hidden }
       if G.Floating then
       begin
-        if G.FFloat <> nil then G.FFloatRect := G.FFloat.BoundsRect;
+        if (G.FFloat <> nil) and not G.FMaxed then G.FFloatRect := G.FFloat.BoundsRect;
         Result := Result + Format('@%d,%d', [G.FFloatRect.Left, G.FFloatRect.Top]);
+        if G.FMaxed then Result := Result + '+';
         if (G.FFloat = nil) or not G.FFloat.Visible then Result := Result + '-';
       end;
       Result := Result + ';';

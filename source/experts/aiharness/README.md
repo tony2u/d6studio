@@ -24,20 +24,33 @@ The model backend is abstract (`TAiBackend`). The backends:
 3. **View | AI Assistant** opens the assistant's window. It docks like the IDE's other tool windows. In D6
    Studio a button at the end of the tool bar, after a separator, opens it too (not in Delphi 6's IDE, which
    saves its tool bars' buttons and would show it blank at its next start).
-4. **Settings...** in the window. **Provider** chooses the backend (so does the box at the right end
-   of the window's tool bar); each provider keeps its own values:
+4. **Settings...** in the window. Its groups lie in two columns - *Model*, *Connection* and *Providers* on the
+   left, *Limits*, *Tools* and *Sub-agents* on the right -, so that the dialog fits a screen 768 pixels high. **Provider** chooses
+   the backend (so does the box at the right end of the window's tool bar); each provider keeps its own values:
    - **Model**: chosen from the provider's list, or typed (a custom endpoint has no list).
    - **Effort**: the provider's levels. `default` sends none: the model's own.
    - **Show reasoning**: Claude: `summarized` (default), `updates` or `omitted`. OpenAI:
      `auto` (default), `concise`, `detailed` or `omitted` (its reasoning summaries).
+   - **Sub-agents, Use the model**: the model of the provider's sub-agents (`run_agents`), a cheaper one for their
+     side work; *The chat's model* (default) gives them the chat's. Their tokens are priced at their own model's
+     prices, in the chat's cost and its cost limit; the status line's hint says what they spent. Summaries of a long
+     chat stay with the chat's model, which has to read the whole conversation.
    - **Output limit**: 64000 tokens for Claude and OpenAI, 32000 for the others.
    - **Tool rounds per message**: 60, for all providers.
    - **Summarize at**: the prompt's size that sets a summary off. 0 means never; the minimum is the
      provider's (see "Long chats are summarized" below).
    - **Cost limit per chat (US$)**: the rough cost at which a chat stops before its next request; 0, the
      default, means no limit. For all providers; one whose prices are unknown has none.
-   - **Compile the project after the assistant changed code**: on by default (see "A turn that changed
+   - **Compile after the assistant changed code**: on by default (see "A turn that changed
      code ends with a compile" below).
+   - **Play a sound when the assistant needs you**: off by default; the sound that comes with the taskbar's signal
+     (see "When it needs you" below).
+   - **Tools**: **Search the web** (the provider's own search, where its API has one) and **Read web pages**
+     (`fetch_url`), both on by default; **Ask before reading a page**, off; **Allowed sites**, the sites both may
+     look at - host names separated by spaces, a site's subdomains included -, empty for any (see "The web" below);
+     **Git executable**, the `git.exe` of the Git tools, empty to find it on the PATH, else in Git for Windows'
+     folder (the harness's own setting: it reads nothing of the Git expert's). For all providers; a chat takes them
+     at its start (New Chat).
    - **Base URL**: the server's address. Left as it is, it is the provider's own. Point it at a proxy,
      another port, or Ollama's cloud (`https://ollama.com/v1`).
    - **Protocol**: the custom endpoint's choice, Chat Completions (default) or Responses. The other
@@ -164,10 +177,14 @@ The format (`"format": 1`; a list of another format is not read):
   - all of them as high, the row as high as them (`FitComposerRow`: a form laid out for a small UI font lowers it) -
   while the assistant works (their visibility set where the work starts and ends: the VCL updates an action only for a
   visible control). Its row's panels carry the kit's
-  `KitEditGround` tag, so RAD Studio's theme gives them the edit's colour. The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
+  `KitEditGround` tag, so RAD Studio's theme gives them the edit's colour, from the IDE's start on. Links, the working
+  spinner and other accent marks take Windows' link colour, else the text colour, where the theme's highlight is too
+  pale on the ground (RAD Studio's light theme). The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
+
   input box are in the code editor's font - one font name for all their text, headings larger, the small lines smaller
-  -, the rest in the IDE's font (its Editor Options; in D6 Studio a change there shows at once, also in the text already
-  in the transcript).
+  -, the rest in the IDE's font (its Editor Options; a change there shows at once, also in the text already in the
+  transcript - in Delphi 6 and RAD Studio within a second).
+
 - **The transcript is a view of blocks** (the experts' kit's `TKitBlockView`, `..\kit\KitBlocks.inc`, painted by
   itself with GDI, so it is the same in Delphi 6's IDE, D6 Studio and RAD Studio's): your messages in shaded cards; the
   answer's Markdown - headings, **bold**, `inline code`, lists whose lines hang after their mark -; a code block in a box
@@ -191,11 +208,32 @@ The format (`"format": 1`; a list of another format is not read):
   as Settings' Provider. It cannot be used while the assistant works; a provider chosen in Settings meanwhile is taken
   at the next message.
 - Type a message. **Enter** sends it, as the composer's **Send**; **Ctrl+Enter** or **Shift+Enter** starts a new line.
+- **Up and Down in the box** bring back the messages you sent, newest first, as a command prompt does: **Up** on the
+  box's first line (an empty box too) shows the message before the one shown, **Down** on its last line the one after,
+  and after the newest the text you had typed comes back; an edit ends the walk. It holds your last 100 messages, each
+  once, for every chat and session (`%LOCALAPPDATA%\D7AiHarness\history.json`, `AiHistory`).
+- **Messages while it works.** While the assistant works, **Send** stays beside **Stop**: a message sent then shows in
+  the transcript at once and reaches the assistant at its next step - with the results of the tools it is running, or
+  as the next message when it ends its turn first, in the same turn (`TAiSession.SendWhileBusy`). So you can steer it
+  ("not that unit, the other one") without stopping it. If the turn stops, fails or pauses before it reads the
+  message, the message goes back into the message box. While a change or a question waits for your answer, the box
+  holds your own answer (Deny's reason, Other), and Send waits.
 - **Slash commands.** A message that begins with `/name` sends the command's prompt, with what follows the
   name as its arguments. Typing `/` lists the commands under the box (Up / Down, Enter takes one, Esc closes
   the list). Built in: `/explain`, `/fix`, `/review`, `/document`, `/tests` (the selection, else the routine at
-  the cursor), `/fix-errors` (compile the active project and fix its errors) and `/agents` (the work after it split among
-  sub-agents with `run_agents`; without it, a review of the active project's units, shared out among them). Commands of your own are
+  the cursor), `/fix-errors` (compile the active project and fix its errors), `/agents` (the work after it split among
+  sub-agents with `run_agents`; without it, a review of the active project's units, shared out among them) and `/commit`
+  (the work committed in the project's Git repository: the changes read, grouped into commits of related changes, each
+  staged and committed with a message in the repository's style - every step asked first, nothing pushed) and `/init`
+  (the project's `AGENTS.md` written from what the assistant reads of it, or improved) and `/exception` (why the
+  program stopped in the debugger: the exception, or the state at a breakpoint, read with `debug_state` and
+  `debug_evaluate`, and a fix proposed - nothing changed, stepped or ended unasked) and `/help` - alone, the
+  assistant's guide shown in the transcript, nothing sent; with a question, the question sent with the guide, which
+  the assistant answers from (`$HELP` in a command's prompt stands for the guide). **The guide** is D6 Studio's help
+  topics of the assistant (`ai_assistant`, `ai_settings`, `ai_approve`, `ai_changes`, `ai_providers` of
+  `source\help`) as Markdown, `AiHelp.md`: `..\..\help\markdown.ps1` makes it again at every build of the package
+  (`build-experts.ps1`) and the package links it (`AIHELP` of `AiIcons.rc`, `AiCommands.HelpGuide`) - the same text
+  in every IDE and setup, never written by hand. Commands of your own are
   Markdown files whose name is the command's: the project's in `.d7ai\commands\` of its folder and of every
   folder above it, yours in `%LOCALAPPDATA%\D7AiHarness\Commands\`. A later one of a name takes the place of
   an earlier: built in, yours, the outermost folder's ... the project's own folder's. A file may begin with a
@@ -230,7 +268,8 @@ The format (`"format": 1`; a list of another format is not read):
   chat keeps its mode.
 - **From the IDE's menus.** The code editor's local menu has an **AI Assistant** submenu in every edit window:
   *Explain*, *Fix*, *Review*, *Document* and *Write Tests* send the built-in commands, *Ask About the
-  Selection* shows the window. The Messages view's local menu has **Fix with AI Assistant**, as a new chat has *Fix the
+  Selection* shows the window, and *Ask About the Exception* sends `/exception` while the debugger holds the program
+  stopped - the Run menu has it too at its end, as **Ask AI Assistant About the Exception**. The Messages view's local menu has **Fix with AI Assistant**, as a new chat has *Fix the
   project's compile errors* among its suggestions: the command `/fix-errors`.
 - Each message carries the IDE's state at that moment: the active project, the file in the code
   editor with the cursor's line and column, and the selected text. So "this", "here" and "the
@@ -240,15 +279,19 @@ The format (`"format": 1`; a list of another format is not read):
   parameters), the IDE's (Delphi's folder, library path, package output folders) and the code
   editor's (block indent, tabs, right margin) with `get_settings`. It changes a project option with
   `set_project_option`, shown to you first like its other changes.
-- **The project's instructions.** Before each message the harness looks for `AGENTS.md` (the name
+- **The project's instructions.** Before each message the harness reads your own
+  `%LOCALAPPDATA%\D7AiHarness\AGENTS.md` (for every project), then looks for `AGENTS.md` (the name
   many assistants share) and `CLAUDE.md` (Claude Code's) in the active project's folder and in every
-  folder above it, and puts what they say at the end of the system prompt, the outermost folder's
+  folder above it, and puts what they say at the end of the system prompt, yours and the outermost folder's
   first; the model follows them, the file nearer the project winning where two disagree. The harness
   reads them itself, so every provider and model gets them, without a tool call. At most 64 KB of
   them go in (the rest is cut with a note, for `read_file`). The system prompt changes only when the
   files or the active project do, so the prompt cache keeps it otherwise. The transcript says which
   files the assistant follows, at the first message and whenever they change.
-- The answer's Markdown is formatted as it streams in (the blocks above). Select and copy the text with the mouse,
+- The answer's Markdown is formatted as it streams in (the blocks above). **A table** is drawn as one - its columns as
+  wide as their text, narrowed to fit, the cells' text wrapped, the header shaded and ruled off, each cell's bold and
+  code as the answer's -, its cells selected, copied and found as other text (`AiMarkdown`'s `OnTableRow` and
+  `TableCells`, the kit's `TKitBlock.MakeTable` / `AddCell`); `/help`'s guide shows its tables so. Select and copy the text with the mouse,
   Ctrl+C or the transcript's menu (Copy, Select All, New Chat, Continue ...).
 - At the bottom, the transcript follows the answer as it streams in. Scrolled up, it stays where
   you are, without flicker. When text arrives below your place, a **New lines** box appears over
@@ -289,7 +332,8 @@ The format (`"format": 1`; a list of another format is not read):
   the window through the chat's approver, `TAiApprover.Ask`). Sub-agents have no such tool: nobody would answer them.
 - **Sub-agents** (`run_agents`, `AiAgents`): the assistant can hand one to four independent tasks - searching or
   reviewing several parts of the project, changes to separate files - to sub-agents that work at the same time. Each is
-  a session of its own (`TAiSession`) with a new backend of the chat's provider and model (`TAiBackend.NewOfKind`), the
+  a session of its own (`TAiSession`) with a new backend of the chat's provider - on the model Settings give sub-agents,
+  else the chat's (`TAiBackend.NewAgentBackend`) -, the
   chat's system prompt and settings (Ask mode, what Allow All allowed, the tool-round limit, the compile after its
   changes, the cost limit) and every tool but
   `run_agents`; its task is the only message it gets, and only its last answer comes back, as the call's result, so its
@@ -297,8 +341,111 @@ The format (`"format": 1`; a list of another format is not read):
   under it; **its changes are asked about in its call's row** as the assistant's are (the window's approver told the
   agent's number, `TAiApprover.Agent`), recorded in the chat's checkpoints - Changes puts them back -, and its tokens
   count to the chat's: the status line's figures and cost as they come in, and the cost limit, which weighs the chat's
-  and all its agents' requests together before each request of any of them (`TAiSession.ShareCost`). Stop stops them all. The call waits in the chat's worker thread while they work, so the main
+  and all its agents' requests together before each request of any of them (`TAiSession.ShareCost`); an agent on
+  another model counts at that model's prices (`TAiSession.UsageForParent`, `TAiUsage.SideCost`). Stop stops them all. The call waits in the chat's worker thread while they work, so the main
   thread stays free for their events and questions.
+- **Commands** (`run_command`, `AiCommandTools`): a command line - a build script, a generator, a console test runner,
+  a command-line tool - run with the system folder's `cmd.exe` (never one the project or the PATH puts first) in the
+  active project's folder or the one the call names, without a window and without input, for at most
+  `timeout_seconds` (120 by default, 600 at most); Stop or the time limit ends it with every program it started (a job
+  object). The result is its exit code and output, stdout and stderr together, a long output's start and end (as
+  `run_program`'s, `ProcessOutcome`). Each command is asked about as a kind of its own, *commands*: Allow All of builds
+  and runs does not cover it, and you may change the command line before allowing it. **Your rules** live in the
+  harness's settings files: `%LOCALAPPDATA%\D7AiHarness\settings.json` and `.d7ai\settings.json` of the project's
+  folder and of every folder above it, every file's lists counting (`AiRules`):
+
+  ```json
+  { "commands": { "allow": ["git status*", "powershell -NoProfile -File build.ps1*"], "deny": ["*del /s*", "format *"] } }
+  ```
+
+  A command a **deny** pattern matches is refused; one the **allow** patterns allow runs without asking; any other is
+  asked about. A pattern matches the whole command line, whatever the case of its letters and the runs of white space;
+  `*` stands for any text - in an allow pattern never for a redirection (`<`, `>`) or cmd's escape (`^`). A line of
+  several commands (`&`, `&&`, `|`, `||`, a line break outside double quotes) is allowed when each of them is, or when an
+  allow entry without `*` is the whole line; it is refused when the line or any of its commands is denied. **Always
+  Allow in This Project** in the call's row allows the command and writes it into the project's
+  `.d7ai\settings.json` (the file is made, readable JSON; without a project, your own file). The rules make the
+  questions fewer; they are no sandbox: a command runs with your rights, and `git *` allows whatever git does with
+  those arguments. Not in Ask mode; the review of the chat's changes lists a command as a change it cannot put back.
+  **A project's settings file must be trusted.** It comes with the project - a repository you clone may bring one -,
+  so its allow list, its hooks and its tools count only once you trust it as it is now: before a message the transcript shows
+  what such a file would let the assistant do without asking, with **Trust This File** and **Not Now**; a file that
+  changes is asked about again (its content's hash, the setting `TrustedSettings`). Its deny list counts at once. Your
+  own file, and a project's file Always Allow made or you trusted, stay trusted.
+- **Hooks** (`settings.json`'s `"hooks"`, `AiCommandTools.RunHooks`): commands the harness runs itself, with cmd.exe in
+  the project's folder, each a string or `{"command": ..., "files": "*.pas"}`:
+
+  ```json
+  { "hooks": {
+      "afterSave":    [ { "files": "*.pas", "command": "myformatter $FILE" } ],
+      "beforeCommit": [ "powershell -NoProfile -File check.ps1" ],
+      "afterTurn":    [ "run-tests.bat" ] } }
+  ```
+
+  `afterSave` runs for each file the assistant saved (`save_files`, and staging, which saves first) that its mask
+  matches, `$FILE` its path; the files are read again afterwards, so a formatter's changes reach the editor.
+  `beforeCommit` runs before `git_commit`: one that fails (an exit code other than 0, or the two minutes run out) stops
+  the commit, and the assistant gets its output. `afterTurn` runs when a turn that changed something ends, after the
+  compile's check: one that fails sends the model its output as a message of its own (`<hook_check>`) and the turn goes
+  on - at most three checks in a turn. Hooks run without asking, as you wrote them; a project's only once you trusted
+  its file.
+- **Project tools** (`settings.json`'s `"tools"`, `AiCommandTools.TProjectTool`): tools of your own that the model gets
+  beside the harness's, each a command line with parameters - a deployment, a generator, a test runner of the project:
+
+  ```json
+  { "tools": {
+      "deploy": {
+        "description": "Copies the release build to a test server.",
+        "command": "deploy.cmd $TARGET $NOTE",
+        "parameters": {
+          "target": { "description": "The server", "values": ["test", "staging"] },
+          "note":   { "description": "A line for the log", "optional": true } },
+        "timeout_seconds": 300,
+        "ask": true } } }
+  ```
+
+  `$NAME` in the command is the parameter's value in double quotes (an optional one not given: nothing); a value may
+  hold no double quote, `%` or line break, and one with `values` must be one of them. The command runs as
+  `run_command`'s do - cmd.exe, no window, no input, ended after `timeout_seconds` (120 by default) - in the folder
+  that holds the file's `.d7ai` (your own file's: the active project's), and the deny lists apply to it. It runs
+  without asking unless `ask` is true; `readOnly` true lets it run in Ask mode. The nearer file's tool of a name wins;
+  one named as a tool of the harness's is left out, and the transcript says why, as for a file that is no JSON. The
+  tools are taken before each message, a project's only once you trusted its file.
+- **The web.** `web_search` is the provider's own search, run on its side: Claude's (`web_search_20260318` from Claude
+  4.6 on, `web_search_20250305` before; at most ten searches a request) and OpenAI's Responses API's; the other
+  providers have none, and the tool is left out for them (`TAiServerTool`, `TAiRemoteBackend.ServerToolJson`). A search
+  shows in the transcript as the assistant's calls do - its words, then the pages found - and costs what the provider
+  charges for it, US$ 0.01 a search, counted in the chat's cost and its cost limit. `fetch_url` reads a page itself
+  (`AiWebTools`, through `AiHttp` and its proxy), for every provider: http and https only, never this machine or a
+  private network - by its name or the addresses it resolves to, also after a redirection, each followed by hand -, at
+  most 2 MB; a page becomes text (`AiHtml`: its title, headings as `#`, list items, links with their addresses, no
+  scripts or styles, in the charset the page names), a text file stays as it is, a long one comes in parts (`offset`),
+  anything else is refused. The page's text is marked as data from the web, not instructions. Both run in Ask mode and
+  in sub-agents; Settings turns either off, limits them to the **Allowed sites**, and makes each page read ask first.
+- **Memory.** `/init` has the assistant read the project and write its `AGENTS.md` - what it is, how it builds and
+  tests, its folders, the conventions of its code, what not to touch -, or improve the one there. `remember` adds a
+  note to the section *Notes* of the project's `AGENTS.md` (made when missing) or of your own (scope `user`), asked
+  first like an edit and put back by Changes: when you say "remember that ...", or for a lasting fact the assistant had
+  to find out. A file open in the editor gets the note in its buffer (it applies once saved), any other on disk, at
+  once (`AiIde.SetFileText`, `AiCore.AddMemoryNote`).
+- **Skills** (`use_skill`, `AiCommands.ListSkills`): instructions for a kind of work - how the project's data modules
+  are written, the release checklist - in Markdown files like the commands': the project's in `.d7ai\skills\` of its
+  folder and of every folder above it, yours in `%LOCALAPPDATA%\D7AiHarness\Skills\`, the nearer one of a name winning.
+  The system prompt lists only their names and descriptions (the front matter's `description:`, else the first line,
+  a heading's `#` left out); the assistant reads a skill with `use_skill` when a task matches it, so a large body of
+  instructions costs nothing until it is needed.
+- **The running program's picture** (`program_screenshot`, `AiDebugTools`): the window of the program the IDE debugs,
+  else of the one `run_program` left running - its largest, or the one whose title holds `window_title` -, as a picture
+  for a model that sees them, to check a change of the user interface at run time (`AiImages.WindowImage`: PrintWindow,
+  so also a window off the screen or under others). A program stopped in the debugger cannot paint: the tool says so
+  (its window does not answer within a second) rather than wait.
+- **Git's changes** (`AiGitTools`, on the kit's `KitRunGit` alone - nothing of the Git expert): `git_stage` and
+  `git_unstage` (paths, or all), `git_commit` (the message, which you may change before allowing it; nothing staged:
+  refused), `git_branch` (list, create and switch, switch) and `git_stash` (list, push with a message, pop). Each change
+  is asked about as a kind of its own, *Git changes*; listing reads and runs in Ask mode. Staging saves the files there
+  with unsaved changes first; switching a branch and pushing or popping a stash are refused while files there hold
+  unsaved changes, and the open files are read again afterwards. Nothing is pushed, pulled or fetched, and nothing is
+  reset, rebased, merged or cleaned. The chat's Changes cannot put them back; the review lists them.
 - **Edits go into the editor buffer.** The file opens if needed. You can undo an edit, and nothing
   is saved unless you allow `save_files`. When its work is done and compiles, the assistant saves the
   files it changed itself (you approve it) rather than leaving *File | Save All* to you: it leaves
@@ -325,7 +472,10 @@ The format (`"format": 1`; a list of another format is not read):
   chat*; once reached, the turn stops and says so, and **Continue** lets the chat cost as much again.
 - **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert), a picture file dropped on it or chosen with **Attach**
   (PNG, JPEG, GIF, BMP) goes with the next message, for a model that sees pictures; another file dropped on
-  the box is named with `@`. Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
+  the box is named with `@`. **The next message's attachments show as chips above the box** - each picture with its
+  size (`Picture 640 x 480`), each file the message names with `@` with its size - and a chip's **x** takes it away:
+  the picture, or the file's `@` name out of the text (`TAiChatWindow.UpdateChips`, the files found by
+  `AiPrompt.ListMentions`, which the message's `<file>` blocks use too). Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
   through GDI+). `form_screenshot` gives the model a picture of the designed form.
 - **Edit and Resend** (the transcript's menu) lists your messages; the one you choose goes back into the input
   box and a new chat goes on from before it - its pictures attached again; the files, forms and project
@@ -339,7 +489,7 @@ The format (`"format": 1`; a list of another format is not read):
   transcript drawn again, the next message with the whole conversation, to the provider of the
   settings. **Delete This Chat** deletes the one shown and starts a new one; **Open Chats Folder**
   shows the folder.
-- **Stop** (the composer's, in Send's place while the assistant works), or **Esc** in the window (the input box, the transcript), ends the assistant's
+- **Stop** (the composer's, beside Send while the assistant works), or **Esc** in the window (the input box, the transcript), ends the assistant's
   work. **Continue** sends the conversation again after an error, a stop, a declined answer, the
   tool-round limit or the cost limit. **New Chat** starts over.
 - The status line counts the tokens of the chat (`1,800 in, 110 out, 2,400 cached`), how full the model's context
@@ -348,6 +498,20 @@ The format (`"format": 1`; a list of another format is not read):
   local servers' models show none. In D6 Studio it is the status line at the foot of the view, as the Project
   Manager's; in Delphi 6's IDE and RAD Studio the window has a status line of its own. Its hint gives the numbers
   (`12,345 of 1,000,000 tokens`). At 80% the transcript says once what comes next.
+- **Each turn's figures** stand in grey under its last answer: how long it took and the tokens it read and wrote - as
+  the status line says them: in, out, cached (read from the prompt cache or written to it); its sub-agents' too -, and
+  the model when it is another than the chat's first answer's (`3 s · 1.2k in, 198 out, 47.6k cached`). The cost is
+  the status line's, for the whole chat. Each request reads the system prompt, the tools' definitions and the instruction files
+  again, mostly from the cache: hence the cached figure. A saved chat keeps them with that answer (`TAiMessage.Turn`, the chat file's
+  `turn`), so a reopened chat shows them too.
+- **When it needs you** - a change or a question waits for your answer, or a turn ended - while the IDE is not the
+  active window, the IDE's button on the taskbar flashes until you come back; with **Play a sound when the assistant
+  needs you** in Settings, a sound comes with it (`TAiChatWindow.CallUser`).
+- **Find** (Ctrl+F in the window, or the transcript's menu) shows a bar over the transcript: what you type is found in
+  the whole conversation, any case - folded rows of tools and reasoning too -, every match marked, the current one
+  selected and shown, its rows opened, with how many there are (`2 of 7`). **Enter** or **F3** goes to the next,
+  **Shift+Enter** or **Shift+F3** to the one before, round the end; **Esc** closes the bar. The window takes these keys
+  before the IDE's own Search commands (the kit's `TKitBlockView.Find`).
 - **Long chats are summarized.** When a request's prompt reaches *Summarize at* tokens, the model
   first summarizes the conversation so far, then answers. The transcript shows
   `(Summarizing the conversation to fit the context window ...)` and then whether it worked. The
@@ -380,14 +544,21 @@ The format (`"format": 1`; a list of another format is not read):
 | `edit_file` | Replaces text that occurs once (or every occurrence) in the editor buffer | yes |
 | `insert_text` | Inserts at a line, at the cursor, or in place of the selection | yes |
 | `create_file` | A new file (system code page, CR LF), opened, optionally added to the project; not a project file (`.dpr`, `.dpk`) or a form (`.dfm`) - those come from `new_project` / `new_module`, which give them their `.res`, options and unit as the IDE does | yes |
-| `save_files` | Saves files with unsaved changes | yes |
+| `save_files` | Saves files with unsaved changes; the project's afterSave hooks run for them | yes |
+| `remember` | Adds a note to the *Notes* of the project's `AGENTS.md` or your own (above, "Memory") | yes |
+| `use_skill` | A skill's instructions, by the name the system prompt lists (above, "Skills") | no |
 | `compile_project` | Compiles with dcc32, unsaved changes included, into a scratch folder; returns the messages with file and line and lists them in the Messages view (group "AI Harness"). A project file that is not open is compiled from disk | no |
 | `build_project` | Builds an open project with the IDE's own compiler into its own output folder, as Project \| Compile (make) or Project \| Build; when that fails, the messages of the scratch compile | yes |
-| `run_program` | Builds, then runs the program: on its own (or waited for, with its exit code and console output), or under the IDE's debugger as Run \| Run, waiting until it stops | yes |
+| `run_program` | Builds, then runs the program: on its own (or waited for, with its exit code and console output, a long output's start and end), or under the IDE's debugger as Run \| Run, waiting until it stops | yes |
+| `run_command` | Runs a command line with `cmd.exe` in the project's folder or another, for at most `timeout_seconds`; its exit code and output (above, "Commands") | yes, unless your rules allow it; refused when they deny it |
+| the project's own | The tools of the settings files' `"tools"`, each a command line with parameters (above, "Project tools") | only with `"ask": true`; refused when the deny lists deny it |
+| `web_search` | The provider's own search of the web (Claude, OpenAI's Responses API; above, "The web") | no |
+| `fetch_url` | A web page as text, a text file as it is, in parts; not this machine or a private network | only when Settings ask |
 | `debug_control` | The debugger's commands: continue, step over, trace into, run to a line, pause, reset; waits until the program stops again | yes, but pause |
 | `debug_state` | Where the program stopped: the line and the source around it, the call stack, the threads, the IDE's exception notification | no |
 | `debug_breakpoint` | Adds (with a condition or pass count), removes and lists source breakpoints | no |
 | `debug_evaluate` | Evaluates an expression in the stopped program, as Evaluate/Modify (`,h` and the other formats) | only when it may call code |
+| `program_screenshot` | A picture of the running program's window, for a model that sees pictures | no |
 | `open_project` | Opens a project, package or project group as File \| Open Project; in a new group, or added to the open one | no |
 | `close_project` | Closes the projects as File \| Close All; unsaved files: the IDE asks, or their changes are dropped | yes |
 | `new_project` | A new application (with its main form), console application, library or package, made by the IDE's own wizard - the source, the `.dof`, the `.res` - and saved | yes |
@@ -400,13 +571,17 @@ The format (`"format": 1`; a list of another format is not read):
 | `form_get_properties` | A component's published properties and values, nested objects too | no |
 | `form_screenshot` | A picture of the designed form (its client area with its controls), for a model that sees pictures | no |
 | `form_set_property` | Sets a property as the Object Inspector does (`Font.Style = [fsBold]`); an event's value is its handler, which the designer makes in the unit when it has none (`OnClick = Button1Click`), '' takes it away | yes |
-| `form_add_component` | Adds a component of a registered class, with a parent, bounds and properties | yes |
-| `form_delete_component` | Deletes a component | yes |
+| `form_add_component` | Adds a component of a registered class, with a parent, bounds and properties; a menu item into a menu or a menu item, an action into an action list, a field into a dataset (appended, named as the IDE names them); the class's unit into the form unit's interface uses clause when it is not there, as the IDE puts it at a save - `compile_project` compiles the editor's text before that | yes |
+| `form_delete_component` | Deletes a component; Changes makes it again in its parent, a menu item or an action at its place there | yes |
 | `get_settings` | A project's options (Project \| Options), the IDE's environment options (Delphi's folder, library and browsing paths, package output, compiling, the designer, code insight) and the code editor's (block indent, tabs, right margin, font); or the options named; or every option the IDE lists | no |
 | `set_project_option` | Sets one option of a project: a number (a switch 1 on, 0 off), True / False, or text | yes |
 | `git_status` | The branch and the changed, staged and untracked files of the active project's Git repository | no |
 | `git_diff` | A unified diff: the work tree's changes, the staged ones, a commit's, or the work tree against a revision; `stat` for the counts | no |
 | `git_log` | The commits, newest first, of a file or folder or a revision range | no |
+| `git_stage` / `git_unstage` | Stages paths, or every change, for the next commit - files with unsaved changes saved first -, or takes them out of the index | yes |
+| `git_commit` | Commits what is staged with a message you may change first, after the project's beforeCommit hooks; nothing is pushed | yes |
+| `git_branch` | Lists the branches, creates one and switches to it, or switches to another | yes, but list |
+| `git_stash` | Lists the stashes, pushes the work tree's changes onto one, or pops the last | yes, but list |
 
 **In D6 Studio** five more tools use D6 Studio's own services (`IKitStudioServices`, below); Delphi 6's IDE has none, and they
 are left out there. A place is a file, a line and the name on it (`occurrence` when the line has it more than once).
@@ -477,29 +652,33 @@ projects.
 | `AiText` | UTF-8 and code page conversions, files with their encodings, lines, Base64, DPAPI (`..\kit\KitText.inc`) |
 | `AiJson` | JSON: a document tree, a parser and a writer (UTF-8, number literals kept) |
 | `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread; the proxy of the environment variables, Windows or netsh, its login), a parser of server-sent events |
-| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`; `AsksFirst`: whether a call is approved first, `ApprovalKind`: what Allow all allows, `ChangedFiles`: the files Changes can put back), `TAiSettings` |
-| `AiAgent` | `TAiSession`, the agent loop in a worker thread: approvals by kind, the user's own text, the checkpoints of the files changed, the cap on a round's results, Ask mode (`ReadOnly`: `TAiTool.ReadsOnly`), the compile after a turn's changes (`CheckCode`: `TAiTool.ChangesCode`, `ChecksCode`, `TAiToolResult.Problems`), the cost limit |
-| `AiAgents` | Sub-agents: `run_agents`, the sessions it starts, their events and approvals passed on to the chat's, their reports |
-| `AiChats` | The checkpoints of a chat's changes (each file's text before a turn's first change and after its last), the chats on disk (JSON, with an index), the conversation as JSON, the line diff of the review |
+| `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`, `TAiServerTool` - a tool the provider runs, its calls and results `abServerCall` / `abServerResult` blocks -; `AsksFirst`: whether a call is approved first, `ApprovalKind`: what Allow all allows, `ChangedFiles`: the files Changes can put back, `TAiChangePreview.Allowed`: a rule allows it, `RememberText` / `Remember`: Always Allow), `TAiSettings`, the usage with its web searches and another model's side work (`SideTokens`, `SideCost`, `UsageOnSide`), a backend's `ModelOverride` and `NewAgentBackend`, `TAiToolList.Remove` and its `Version` (the tool list as sent is a version's), the places of the harness's own files (`HarnessPlaces`) |
+| `AiAgent` | `TAiSession`, the agent loop in a worker thread: approvals by kind, the user's own text, the checkpoints of the files changed, the cap on a round's results, Ask mode (`ReadOnly`: `TAiTool.ReadsOnly`), the compile after a turn's changes (`CheckCode`: `TAiTool.ChangesCode`, `ChecksCode`, `TAiToolResult.Problems`), the host's check after it (`TurnCheck`: the afterTurn hooks), the cost limit, an agent's usage priced at its model (`UsageForParent`), the messages sent while a turn runs (`SendWhileBusy`, `TakeUnsent`) |
+| `AiAgents` | Sub-agents: `run_agents`, the sessions it starts (on the agents' model: `TAiBackend.NewAgentBackend`), their events and approvals passed on to the chat's, their reports |
+| `AiChats` | The checkpoints of a chat's changes (each file's text before a turn's first change and after its last), the chats on disk (JSON, with an index), the conversation as JSON (each turn's figures with its last answer), the line diff of the review |
+| `AiHistory` | The messages sent, for the input box's Up and Down: newest first, each once, at most 100, in `history.json` |
 | `AiRegex` | The regular expressions of `search_code`: a parser, a Thompson automaton, a Pike machine |
-| `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information |
+| `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information, the tool list in the API's form (`BuildToolsJson`: the harness's tools, and the provider's own as `ServerToolJson` declares them) |
 | `AiClaude` | The Claude backend |
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
 | `AiCompat` | The OpenAI-compatible providers: OpenRouter, Ollama, LM Studio, a custom endpoint |
 | `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 6's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
 | `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
-| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiGitTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`) |
+| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiGitTools`, `AiCommandTools`, `AiWebTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`). `AiCommandTools` also holds what `run_program` shares with `run_command` (`TimeoutArg`, `ProcessOutcome`), the one command runner of `run_command`, the project's tools and the hooks (`RunHooks`, `SaveWithHooks`, `LoadProjectRules`, `UpdateProjectTools`); `AiWebTools` the checks of an address (`UrlProblem`, `SiteAllowed`) |
+| `AiRules` | The rules of the harness's settings files (`settings.json`: the user's and the project's folders', `AiCore.HarnessPlaces`): `run_command`'s allow and deny patterns, a command line split into its commands, Always Allow written into a file, the hooks, the project's tools (`TAiToolDef`, its command line from the call's values), and the trust of a project's file (its hash; `SettingsSummary` for the question) |
+| `AiHtml` | A web page as text for `fetch_url`: its charset, its title, headings, lists, links with their addresses, entities |
 | `AiStudioTools` | The tools of D6 Studio's own services, which the kit's `KitStudio.inc` declares (`IKitStudioServices`: `Supports(BorlandIDEServices, ...)`; D6 Studio's `SdOtaStudio` answers it) |
-| `AiImages` | Pictures for the models: a control painted, a bitmap or a picture file as PNG in Base64, no larger than the models take (GDI+) |
-| `AiPrompt` | The system prompt and the IDE's state sent with each message, with the prompt of its slash command and the files it names with @ |
-| `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded |
+| `AiImages` | Pictures for the models: a control painted, a window as Windows shows it (`WindowImage`), a bitmap or a picture file as PNG in Base64, no larger than the models take (GDI+); a picture put into a tool's result (`PutImage`) |
+| `AiPrompt` | The system prompt and the IDE's state sent with each message, with the prompt of its slash command and the files it names with @ (`ListMentions`: the attachments' chips use it too) |
+| `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded; the skills, read from their folders the same way, and their list for the system prompt |
+
 | `AiCompletion` | The input box's list of commands and files while `/` or `@` is typed |
 | `AiHost` | The settings (registry) and the sessions made from them |
 | `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`), the transcript's links to files |
 | `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
 | `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in; the files a line names (`NextTextPlace`, `LineStartPlace`) |
-| `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop, the AI Assistant submenu of the code editor's local menu and Fix with AI Assistant in the Messages view's (the kit's `TKitLocalMenu`) |
+| `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop, the AI Assistant submenu of the code editor's local menu, Fix with AI Assistant in the Messages view's (the kit's `TKitLocalMenu`), and Ask AI Assistant About the Exception at the Run menu's end |
 | `AiSelfTest` | The self-test in the IDE (on the kit's `TKitSelfTest`) |
 | `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D6 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |
 

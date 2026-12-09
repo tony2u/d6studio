@@ -27,14 +27,18 @@ uses
   Windows, SysUtils, Classes, AiText, AiJson, AiCore, AiHttp;
 
 type
+  { adds the definition of one of the harness's own tools to the API's tool list Arr }
+  TAiToolEntry = procedure(Tool: TAiTool; Arr: TJson) of object;
+
   TAiRemoteBackend = class(TAiBackend)
   private
     FHttp: TAiHttpClient;
     FSse: TAiSseParser;
-    FToolsJson: string;           // the tool list as sent, for FToolsFrom with FToolsCount tools, of FToolsKey
+    FToolsJson: string;           // the tool list as sent, for FToolsFrom of FToolsVersion, of FToolsKey
     FToolsFrom: TAiToolList;
-    FToolsCount: Integer;
+    FToolsVersion: Integer;
     FToolsKey: Integer;
+    FToolsModel: string;          // and of this model (the server tools' versions depend on it)
     procedure SseEvent(const EventName, Data: string);
   protected
     { what is known of the model of the settings (ModelInfo) }
@@ -69,6 +73,11 @@ type
     { the tool list in the API's form, kept from the last request (Key: what else it depends on) }
     function CachedTools(Tools: TAiToolList; Key: Integer; out Json: string): Boolean;
     procedure StoreTools(Tools: TAiToolList; Key: Integer; const Json: string);
+    { the definition of a tool the provider runs itself in the API's form (JSON); '' when the API has none: the base }
+    function ServerToolJson(Tool: TAiServerTool): string; virtual;
+    { the tool list in the API's form, kept from the last request of Key and the model: each of the harness's tools
+      as Entry adds it, each the provider runs as ServerToolJson gives it (left out without one) }
+    function BuildToolsJson(Tools: TAiToolList; Key: Integer; Entry: TAiToolEntry): string;
     { the message the stream gave (the caller owns it) }
     function BuildMessage: TAiMessage; virtual; abstract;
     { the error of an answer that is not 2xx: its type (or code) and message, UTF-8 }
@@ -326,7 +335,8 @@ end;
 
 function TAiRemoteBackend.CachedTools(Tools: TAiToolList; Key: Integer; out Json: string): Boolean;
 begin
-  Result := (Tools = FToolsFrom) and (Tools.Count = FToolsCount) and (Key = FToolsKey) and (FToolsJson <> '');
+  Result := (Tools = FToolsFrom) and (Tools.Version = FToolsVersion) and (Key = FToolsKey) and (FToolsJson <> '') and
+    (FToolsModel = ModelName);
   if Result then Json := FToolsJson else Json := '';
 end;
 
@@ -334,8 +344,38 @@ procedure TAiRemoteBackend.StoreTools(Tools: TAiToolList; Key: Integer; const Js
 begin
   FToolsJson := Json;
   FToolsFrom := Tools;
-  FToolsCount := Tools.Count;
+  FToolsVersion := Tools.Version;
   FToolsKey := Key;
+  FToolsModel := ModelName;
+end;
+
+function TAiRemoteBackend.ServerToolJson(Tool: TAiServerTool): string;
+begin
+  Result := '';
+end;
+
+function TAiRemoteBackend.BuildToolsJson(Tools: TAiToolList; Key: Integer; Entry: TAiToolEntry): string;
+var
+  Arr: TJson;
+  I: Integer;
+  S: string;
+begin
+  if CachedTools(Tools, Key, Result) then Exit;
+  Arr := TJson.NewArray;
+  try
+    for I := 0 to Tools.Count - 1 do
+      if Tools[I] is TAiServerTool then
+      begin
+        S := ServerToolJson(TAiServerTool(Tools[I]));
+        if S <> '' then Arr.Add(TJson.NewRaw(S));
+      end
+      else
+        Entry(Tools[I], Arr);
+    Result := Arr.ToJson;
+  finally
+    Arr.Free;
+  end;
+  StoreTools(Tools, Key, Result);
 end;
 
 procedure TAiRemoteBackend.SetHttp(Client: TAiHttpClient);
@@ -347,8 +387,7 @@ end;
 
 function TAiRemoteBackend.ModelName: string;
 begin
-  Result := Provider.ModelSetting(Settings);
-
+  if ModelOverride <> '' then Result := ModelOverride else Result := Provider.ModelSetting(Settings);
 end;
 
 function TAiRemoteBackend.Effort: string;

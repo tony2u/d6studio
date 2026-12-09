@@ -248,7 +248,10 @@ function KitLuminance(R, G, B: Integer): Integer;
 function KitDarkTheme: Boolean;
 { a DIB section of 32 bits, Width x Height, top-down, and its pixels }
 function KitNewDib(Width, Height: Integer; out Bits: PCardinal): HBITMAP;
-function KitAccent: TColor;                                   // text in the accent colour
+function KitAccent: TColor;                                   // text in the accent colour (KitInk's)
+{ C for text or a mark on the window's ground; where the theme makes it too pale there (RAD Studio's light theme's
+  highlight), Windows' link colour, else the text colour }
+function KitInk(C: TColor): TColor;
 { R of DC filled with Color in the theme's colours (KitRGB) }
 procedure KitFillRect(DC: HDC; const R: TRect; Color: TColor);
 { R's outline, 1 px, in Color (the theme's) }
@@ -311,8 +314,12 @@ procedure KitIdeFont(Font: TFont);
 { the font of the IDE's code editor (IOTAEditOptions); Consolas 10 when it cannot be read }
 procedure KitCodeFont(out Name: string; out Size: Integer);
 { the notice D6 Studio sends every window of the IDE when options were applied
-  (RegisterWindowMessage('D6Studio.EditorOptionsChanged')); Delphi 6's IDE sends none }
+  (RegisterWindowMessage('D6Studio.EditorOptionsChanged')); Delphi 6's and RAD Studio's IDEs send none: there the kit
+  sends it itself when it sees the editor's font change, while a form of KitUseIdeFont's is open }
+
 function KitEditorOptionsMessage: UINT;
+{ the IDE is D6 Studio (its title begins with its name: 'D6 Studio - Project1' once a project is open) }
+function KitInD7Studio: Boolean;
 { Msg is that notice (never WM_NULL, also when the message could not be registered) }
 function KitIsEditorOptionsMessage(Msg: UINT): Boolean;
 { Form, designed in Segoe UI 9 (a text height of DesignTextHeight) with its code in Consolas, in
@@ -333,8 +340,9 @@ function KitIconFont: string;
 function KitGlyphImages(Images: TCustomImageList; const Codes: array of Word; Color: TColor;
   Ground: TColor = clBtnFace): Boolean;
 
-{ Memo shows Cue in clGrayText while it is empty; its OnChange must repaint it (Invalidate) }
-procedure KitCueText(Memo: TCustomMemo; const Cue: string);
+{ Edit shows Cue in clGrayText while it is empty: a memo drawn by a hook - its OnChange must repaint it (Invalidate) -,
+  a single-line edit by Windows (EM_SETCUEBANNER, also while it has the focus) }
+procedure KitCueText(Edit: TCustomEdit; const Cue: string);
 
 { the width of W in C's font }
 function KitTextWidthW(C: TCanvas; const W: WideString): Integer;
@@ -681,6 +689,15 @@ begin
   Result := (C.Parent is TPanel) and (C.Parent.Tag = KitEditGround);
 end;
 
+{ the edit's colour in the theme now; the window's colour while the theme has no style }
+function EditGroundColor: TColor;
+var
+  TS: IOTAIDEThemingServices;
+begin
+  if ThemingServices(TS) and (TS.StyleServices <> nil) then Result := TS.StyleServices.GetStyleColor(scEdit)
+  else Result := clWindow;
+end;
+
 procedure ApplyKitTheme(TS: IOTAIDEThemingServices; Form: TCustomForm);
 var
   I: Integer;
@@ -706,7 +723,7 @@ begin
       if S.Tag = 0 then S.Tag := NativeInt(S.Pen.Color) xor $40000000;
       S.Pen.Color := KitColor(TColor(S.Tag xor $40000000));
     end
-    else if (Form.Components[I] is TPanel) and (TS.StyleServices <> nil) then
+    else if Form.Components[I] is TPanel then
     begin
       { a panel round one edit filling it, BorderWidth its padding, and a panel whose Tag is KitEditGround (the AI
         harness's composer round its input box): in the edit's colour - styled, it would paint the style's panel
@@ -716,15 +733,16 @@ begin
         (P.Controls[0].Align = alClient)) or (P.Tag = KitEditGround) then
       begin
         P.StyleElements := P.StyleElements - [seClient];
-        P.Color := TS.StyleServices.GetStyleColor(scEdit);
+        P.Color := EditGroundColor;
       end;
     end
-    else if (Form.Components[I] is TToolBar) and (TS.StyleServices <> nil) and OnEditGround(TToolBar(Form.Components[I])) then
+    else if (Form.Components[I] is TToolBar) and OnEditGround(TToolBar(Form.Components[I])) then
     begin
-      { a tool bar on a panel of KitEditGround: the edit's colour too }
+      { a tool bar on a panel of KitEditGround: the edit's colour too - the window's while the theme has no style yet
+        (the IDE starting with the view open); KitFlatToolBar's bars paint the theme's as it is when they paint }
       Bar := TToolBar(Form.Components[I]);
       Bar.StyleElements := Bar.StyleElements - [seClient];
-      Bar.Color := TS.StyleServices.GetStyleColor(scEdit);
+      Bar.Color := EditGroundColor;
     end;
   { the controls' style hooks take the form's style again }
   Form.Perform(CM_STYLECHANGED, 0, 0);
@@ -815,7 +833,41 @@ end;
 
 function KitAccent: TColor;
 begin
-  Result := KitBlend(clHighlight, clWindowText, 80);
+  Result := KitInk(KitBlend(clHighlight, clWindowText, 80));
+end;
+
+const
+  MinInkContrast = 3.0;   // WCAG's contrast ratio of large text and of marks
+
+{ WCAG's relative luminance of the colour C (an RGB value) }
+function RelativeLuminance(C: Longint): Double;
+
+  function Channel(V: Integer): Double;
+  begin
+    Result := V / 255;
+    if Result <= 0.03928 then Result := Result / 12.92 else Result := Exp(2.4 * Ln((Result + 0.055) / 1.055));
+  end;
+
+begin
+  Result := 0.2126 * Channel(GetRValue(C)) + 0.7152 * Channel(GetGValue(C)) + 0.0722 * Channel(GetBValue(C));
+end;
+
+{ C stands out from the window's ground in the theme now }
+function Readable(C: TColor): Boolean;
+var
+  A, B: Double;
+begin
+  A := RelativeLuminance(KitRGB(C));
+  B := RelativeLuminance(KitRGB(clWindow));
+  if A < B then Result := (B + 0.05) / (A + 0.05) >= MinInkContrast
+  else Result := (A + 0.05) / (B + 0.05) >= MinInkContrast;
+end;
+
+function KitInk(C: TColor): TColor;
+begin
+  if Readable(C) then Result := C
+  else if Readable(clHotLight) then Result := clHotLight
+  else Result := clWindowText;
 end;
 
 function KitFormat(Color: TColor): TKitTextFormat;
@@ -1014,6 +1066,16 @@ begin
   Result := True;
 end;
 
+{ what a flat bar paints under its buttons: its Color; on a panel of KitEditGround the edit's colour of RAD Studio's theme
+  as it is now }
+function BarGround(Bar: TToolBar): TColor;
+begin
+  Result := Bar.Color;
+  {$IFDEF UNICODE}
+  if OnEditGround(Bar) then Result := EditGroundColor;
+  {$ENDIF}
+end;
+
 procedure TToolBarLook.Hook(var Message: TMessage);
 var
   CD: PNMTBCustomDraw;
@@ -1035,13 +1097,13 @@ begin
     case CD^.nmcd.dwDrawStage of
       CDDS_PREPAINT:
         begin
-          KitFillRect(CD^.nmcd.hdc, CD^.nmcd.rc, TToolBar(Control).Color);
+          KitFillRect(CD^.nmcd.hdc, CD^.nmcd.rc, BarGround(TToolBar(Control)));
           Message.Result := CDRF_NOTIFYITEMDRAW;
         end;
       CDDS_ITEMPREPAINT:
         begin
           S := CD^.nmcd.uItemState;
-          Ground := TToolBar(Control).Color;
+          Ground := BarGround(TToolBar(Control));
           if S and CDIS_DISABLED = 0 then
             if S and (CDIS_SELECTED or CDIS_CHECKED) <> 0 then KitDrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, True)
             else if S and CDIS_HOT <> 0 then KitDrawAccent(CD^.nmcd.hdc, CD^.nmcd.rc, Ground, False);
@@ -1359,7 +1421,7 @@ begin
       Bar := TToolBar(Form.Components[I]);
       { a bar on a panel of KitEditGround: in the edit's colour }
       if OnEditGround(Bar) then
-        Want := ColorToRGB(TS.StyleServices.GetStyleColor(scEdit))
+        Want := ColorToRGB(EditGroundColor)
       else Want := Face;
       if ((Bar.DrawingStyle = ComCtrls.dsGradient) and ((ColorToRGB(Bar.GradientStartColor) <> Want) or
         (ColorToRGB(Bar.GradientEndColor) <> Want))) or (KitRGB(Bar.Color) <> Want) then
@@ -1544,6 +1606,78 @@ begin
   Result := (Msg <> 0) and (Msg = KitEditorOptionsMessage);
 end;
 
+function KitInD7Studio: Boolean;
+begin
+  Result := Pos('D6 Studio', Application.Title) = 1;
+end;
+
+const
+  CodeFontCheck = 1000;   // ms between two looks at the editor's font
+
+type
+  { in an IDE that sends no notice when its options are applied (Delphi 6's, RAD Studio's): the editor's font looked
+    at every CodeFontCheck ms, a change sent as D6 Studio's notice to every window of the IDE's thread, which the
+    kit's forms and views follow already }
+  TCodeFontWatch = class
+  private
+    FTimer: TTimer;
+    FName: string;
+    FSize: Integer;
+    procedure Tick(Sender: TObject);
+  public
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
+var
+  CodeFontWatch: TCodeFontWatch;
+
+function NotifyChildWindow(Wnd: HWND; Data: LPARAM): BOOL; stdcall;
+begin
+  SendMessage(Wnd, KitEditorOptionsMessage, 0, 0);
+  Result := True;
+end;
+
+function NotifyThreadWindow(Wnd: HWND; Data: LPARAM): BOOL; stdcall;
+begin
+  SendMessage(Wnd, KitEditorOptionsMessage, 0, 0);
+  EnumChildWindows(Wnd, @NotifyChildWindow, 0);
+  Result := True;
+end;
+
+constructor TCodeFontWatch.Create;
+begin
+  inherited Create;
+  KitCodeFont(FName, FSize);
+  FTimer := TTimer.Create(nil);
+  FTimer.Interval := CodeFontCheck;
+  FTimer.OnTimer := Tick;
+end;
+
+destructor TCodeFontWatch.Destroy;
+begin
+  FTimer.Free;
+  inherited;
+end;
+
+procedure TCodeFontWatch.Tick(Sender: TObject);
+var
+  Name: string;
+  Size: Integer;
+begin
+  KitCodeFont(Name, Size);
+  if (Name = FName) and (Size = FSize) then Exit;
+  FName := Name;
+  FSize := Size;
+  EnumThreadWindows(GetCurrentThreadId, @NotifyThreadWindow, 0);
+end;
+
+{ the watch, once, where the IDE sends no notice of its own }
+procedure WatchCodeFont;
+begin
+  if (CodeFontWatch = nil) and not KitInD7Studio then CodeFontWatch := TCodeFontWatch.Create;
+end;
+
 type
   { a form's controls in the editor's font (KitUseIdeFont), given its font again when D6 Studio's
     notice comes and when the form's window is made (a window that did not exist missed the notice);
@@ -1659,6 +1793,7 @@ begin
     Ide.Free;
   end;
   KitThemeForm(Form);
+  WatchCodeFont;
 end;
 
 { ---------------------------------------------------------------- the IDE's icons }
@@ -2045,15 +2180,24 @@ begin
   end;
 end;
 
-procedure KitCueText(Memo: TCustomMemo; const Cue: string);
+procedure KitCueText(Edit: TCustomEdit; const Cue: string);
+const
+  EM_SETCUEBANNER = $1501;
 var
   H: TCueHook;
+  W: WideString;
 begin
-  H := TCueHook(FindHook(Memo, TCueHook));
-  if H = nil then H := TCueHook.Create(Memo);
+  if not (Edit is TCustomMemo) then
+  begin
+    W := Cue;
+    SendMessageW(Edit.Handle, EM_SETCUEBANNER, 1, LPARAM(PWideChar(W)));
+    Exit;
+  end;
+  H := TCueHook(FindHook(Edit, TCueHook));
+  if H = nil then H := TCueHook.Create(Edit);
   H.FCue := Cue;
-  H.FEmpty := Memo.GetTextLen = 0;
-  Memo.Invalidate;
+  H.FEmpty := Edit.GetTextLen = 0;
+  Edit.Invalidate;
 end;
 
 { ---------------------------------------------------------------- TKitNewTextBox }
@@ -3589,7 +3733,8 @@ begin
   inherited Create(nil);
   { D6 Studio's title, with the project's name after it once one is open ('D6 Studio - Project1':
     a package loaded later, rebuilt or installed, sees that) }
-  if Pos('D6 Studio', Application.Title) <> 1 then Exit;
+  if not KitInD7Studio then Exit;
+
   Bar := (BorlandIDEServices as INTAServices).ToolBar[sStandardToolBar];
   if Bar = nil then Exit;
   for I := -1 to High(Actions) do
@@ -3614,6 +3759,7 @@ initialization
 finalization
   { the windows of the class are gone with the package's forms }
   if MsftEdit <> 0 then FreeLibrary(MsftEdit);
+  FreeAndNil(CodeFontWatch);
   {$IFDEF UNICODE}
   if (ThemeNotifier >= 0) and (BorlandIDEServices <> nil) and
     Supports(BorlandIDEServices, IOTAIDEThemingServices) then

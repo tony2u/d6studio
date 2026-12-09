@@ -12,12 +12,14 @@ unit AiAgents;
 
 { Sub-agents: the tool run_agents, with which the assistant hands one to MaxAgents tasks to assistants of their own that
   work at the same time. Each is a session (AiAgent's TAiSession) with a conversation of its own - the task as its one
-  message -, a new backend of the chat's provider and model (TAiBackend.NewOfKind) and the harness's tools but
+  message -, a new backend of the chat's provider on the model the settings give sub-agents, else the chat's
+  (TAiBackend.NewAgentBackend), and the harness's tools but
   run_agents (AiHost.NewAgentTools); only its last answer comes back, as the call's result, so its reading and its
   steps take no room in the chat's context. Its changes are asked about as the chat's own are (the window's approver,
   told the agent's number: TAiApprover.Agent), recorded in the chat's checkpoints (Changes puts them back), and Ask
   mode holds for it too. Its events go to the chat's OnEvent with their Agent set - the transcript shows each agent as a
-  row under the call's, its calls under it -, its usage counts to the chat's.
+  row under the call's, its calls under it -, its usage counts to the chat's (on another model, priced at its own
+  prices: TAiSession.UsageForParent).
   The call runs in the chat's worker thread and waits there while the agents work: the main thread stays free for
   their events and questions. Stopped, it stops them and gives them to the chat's session, which frees them in the main
   thread (TAiSession.AdoptChild). }
@@ -152,7 +154,7 @@ procedure TAgentItem.Event(Sender: TObject; E: TAiEvent);
 begin
   E.Agent := Index;
   case E.Kind of
-    aeUsage: Run.Parent.AddChildUsage(E.Usage);
+    aeUsage: Run.Parent.AddChildUsage(Session.UsageForParent(E.Usage));
     aeError: Error := E.Text;
   end;
   if Assigned(Run.Parent.OnEvent) then Run.Parent.OnEvent(Run.Parent, E);
@@ -217,7 +219,7 @@ begin
     It := Item(I);
     Tell(aeAgentStarted, It, It.Description, '', False);
     try
-      S := TAiSession.Create(Parent.Backend.NewOfKind, NewAgentTools, Parent.System + AgentNote);
+      S := TAiSession.Create(Parent.Backend.NewAgentBackend, NewAgentTools, Parent.System + AgentNote);
       It.Session := S;
       S.ShareCheckpoints(Parent.Checkpoints);
       S.ShareCost(Parent);

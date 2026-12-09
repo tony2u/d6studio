@@ -39,6 +39,7 @@ type
   private
     FOwnerWnd: HWND;
     FMinWidth, FMinHeight: Integer;
+    FMaximized: Boolean;
     procedure WMNCHitTest(var Message: TWMNCHitTest); message WM_NCHITTEST;
     procedure WMNCPaint(var Message: TMessage); message WM_NCPAINT;
     procedure WMNCActivate(var Message: TWMNCActivate); message WM_NCACTIVATE;
@@ -51,6 +52,8 @@ type
     { AOwnerWnd: the window it belongs to (the main window) }
     constructor CreateFor(AOwnerWnd: HWND; AMinWidth, AMinHeight: Integer);
     procedure MoveTo(X, Y: Integer);  // without activation (a drag of its caption)
+    { it fills its monitor's work area (the dock sets its bounds): its edges do not size it }
+    property Maximized: Boolean read FMaximized write FMaximized;
   end;
 
 implementation
@@ -111,8 +114,8 @@ begin
     SetBounds(X, Y, Width, Height);
 end;
 
-{ the margin inside the border sizes the window: its sides, and 8 px at the corners. The
-  position comes from the message. }
+{ the margin inside the border sizes the window: its sides, and 8 px at the corners - not while it
+  is maximized. The position comes from the message. }
 procedure TDockFloatForm.WMNCHitTest(var Message: TWMNCHitTest);
 const
   Corner = 8;
@@ -121,8 +124,8 @@ var
   L, R, T, B: Boolean;
 begin
   inherited;
-  if Message.Result <> HTCLIENT then Exit;
-  P := ScreenToClient(SmallPointToPoint(Message.Pos));
+  if (Message.Result <> HTCLIENT) or FMaximized then Exit;
+  P :=ScreenToClient(SmallPointToPoint(Message.Pos));
   L := P.X < FloatMargin;
   R := P.X >= ClientWidth - FloatMargin;
   T := P.Y < FloatMargin;

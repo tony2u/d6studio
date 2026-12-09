@@ -87,6 +87,7 @@ type
     FLinks: TStringList;
     FWidth: Integer;
     FHeight: Integer;
+    FMarks: array of TPoint;  // the characters a find marked: X from, Y up to (offsets)
     function GetPara(I: Integer): TKitPara;
     function GetParaCount: Integer;
     procedure LayPara(P: TKitPara; Width: Integer);
@@ -121,6 +122,15 @@ type
     { the text from From up to Upto (offsets), paragraphs ended by #13#10 }
     function TextOf(From, Upto: Integer): WideString;
     function Text: WideString;
+    { its text with one character (#13) for each break, so that an index in it less one is the offset }
+    function FlatText: WideString;
+    { the top of the line that holds the offset Pos (relative to the layout; laid out) }
+    function PosTop(Pos: Integer): Integer;
+    { the width its text takes unwrapped (laid out again for its width afterwards) }
+    function NaturalWidth: Integer;
+    { the characters From .. Upto - 1 marked (a find's match), or no more marks }
+    procedure AddMark(From, Upto: Integer);
+    procedure ClearMarks;
     function IsEmpty: Boolean;
     property Paras[I: Integer]: TKitPara read GetPara;
     property ParaCount: Integer read GetParaCount;
@@ -169,6 +179,12 @@ type
     FBodyX, FBodyY: Integer;
     FBox: TRect;              // the body's frame (BodyFramed), the code band ...
     FChildX: Integer;
+    FCells: TList;            // a table's cells (TKitLayout, owned), row by row
+    FColumns: Integer;        // its columns (0: no table)
+    FHeaderRows: Integer;
+    FCellRects: array of TRect;   // laid out: each cell's text, relative to the block
+    FColX: array of Integer;  // the table's vertical lines and horizontal ones, relative to the block
+    FRowY: array of Integer;
     function GetChild(I: Integer): TKitBlock;
     function GetChildCount: Integer;
     function GetButtonCount: Integer;
@@ -180,6 +196,9 @@ type
     function BodyShown: Boolean;
     function ChildrenShown: Boolean;
     function LayButtons(X, Y, MaxW: Integer): Integer;
+    function LayTable(X, Y, MaxW: Integer): Integer;
+    procedure PaintTable(DC: HDC; OX, OY: Integer; const Clip: TRect);
+    function TableShown: Boolean;
     procedure Remeasure;
     function BodyLeft: Integer;
   public
@@ -197,6 +216,20 @@ type
     procedure ClearButtons;
     { button I's rectangle as laid out, relative to the block }
     function ButtonRect(I: Integer): TRect;
+    { the caption of the button I ('' none) }
+    function ButtonCaption(I: Integer): WideString;
+    { a table under the body: Columns columns, its cells added row by row (AddCell: the next cell's text), the first
+      HeaderRows rows its header - shaded, ruled off -; its columns as wide as their text, narrowed to fit the view,
+      the cells' text wrapped. A cell is text as a body is: selected, copied, found }
+    procedure MakeTable(Columns: Integer);
+    function AddCell: TKitLayout;
+    function CellCount: Integer;
+    function Cell(I: Integer): TKitLayout;
+    property Columns: Integer read FColumns;
+    property HeaderRows: Integer read FHeaderRows write FHeaderRows;
+    { its texts: the header, the body, a table's cells (nil where it has none) }
+    function LayoutCount: Integer;
+    function Layout(I: Integer): TKitLayout;
     { a command shown at the block's top right while the pointer is over it (a block of the view's own, not a child) }
     procedure AddAction(const Caption: WideString; Id: Integer);
     procedure ClearActions;
@@ -273,6 +306,8 @@ type
     FNewTextCaption: string;
     FSelA, FSelB: TKitTextPoint;
     FSelecting: Boolean;
+    FMatches: TList;          // a find's matches (TKitMatch, owned), in the blocks' order
+    FFindIndex: Integer;      // the current one; -1 none
     FDown: TKitHit;
     FDownPt: TPoint;
     FMoved: Boolean;
@@ -328,6 +363,8 @@ type
     procedure ClearSelection;
     procedure ForgetPointer;
     function ScrollBy(Code, Line: Integer): Boolean;
+    procedure ForgetMatches;
+    procedure ShowMatch(I: Integer);
   protected
     procedure CreateParams(var Params: TCreateParams); override;
     procedure CreateWnd; override;
@@ -362,9 +399,19 @@ type
     procedure EndUpdate;
     procedure BlockChanged(Block: TKitBlock);
     procedure ScrollToEnd;
+    { scrolled so that B (a block of the view's, laid out) begins at the top }
+    procedure ScrollToBlock(B: TKitBlock);
     function AtEnd: Boolean;
     procedure CopyToClipboard;
     procedure SelectAll;
+    { find: Text's occurrences (any case) in every block's header and body, a folded row's too, marked; Step 0 the
+      first from the top of the view on (a new text), 1 the next, -1 the one before, round the end; the current one
+      selected, the rows round it opened, scrolled into view. FindCount the occurrences, FindIndex the current's (-1
+      none). EndFind takes the marks away }
+    procedure Find(const Text: WideString; Step: Integer);
+    procedure EndFind;
+    function FindCount: Integer;
+    property FindIndex: Integer read FFindIndex;
     function HasSelection: Boolean;
     function SelectedText: WideString;
     { the code editor's font for kfCode, again the code laid out }
@@ -536,7 +583,7 @@ procedure DrawGlyph(DC: HDC; G: TKitGlyph; X, Y, S, Spin: Integer; W: Integer);
 var
   C, R, I, D, Step: Integer;
   A: Double;
-  Col: TColor;
+  Col, Head: TColor;
 begin
   C := S div 2;
   case G of
@@ -545,11 +592,13 @@ begin
         R := S * 3 div 8;
         D := S div 10;
         if D < 1 then D := 1;
+        { the leading dot in the highlight, or what stands out when the theme's highlight is pale; the others fade }
+        Head := KitInk(clHighlight);
         for I := 0 to 7 do
         begin
           A := (I * 45 - 90) * Pi / 180;
           Step := (I - Spin) and 7;
-          Col := KitBlend(clHighlight, clWindow, 100 - Step * 11);
+          Col := KitBlend(Head, clWindow, 100 - Step * 11);
           DrawDot(DC, X + C + Round(Cos(A) * R), Y + C + Round(Sin(A) * R), D, Col, True, 1);
         end;
       end;
@@ -622,6 +671,7 @@ begin
   for I := 0 to FParas.Count - 1 do TObject(FParas[I]).Free;
   FParas.Clear;
   FLinks.Clear;
+  ClearMarks;
   FHeight := 0;
   FWidth := -1;
 end;
@@ -961,13 +1011,28 @@ end;
 
 procedure TKitLayout.Paint(DC: HDC; X, Y, BandLeft, BandRight: Integer; const Clip: TRect; SelFrom, SelTo: Integer);
 var
-  I, L, K, N, Top, Base, A, B, X1, X2, FontTop: Integer;
+  I, L, K, N, M, Top, Base, A, B, FontTop: Integer;
   P: TKitPara;
   F: TKitFrag;
   Run: TKitRun;
-  R: TRect;
   Col: TColor;
   Ln: TKitLine;
+
+  { the characters From .. Upto - 1 of the piece F on Ground, its text drawn again over it in TextColor }
+  procedure Over(From, Upto: Integer; Ground, TextColor: TColor);
+  var
+    X1, X2: Integer;
+    R: TRect;
+  begin
+    if (Upto <= From) or (From >= B) or (Upto <= A) then Exit;
+    if From > A then X1 := XOfPos(P, F, From - A) else X1 := F.X;
+    if Upto < B then X2 := XOfPos(P, F, Upto - A) else X2 := F.X + F.W;
+    R := Rect(X + X1, Top, X + X2, Top + Ln.Height);
+    KitFillRect(DC, R, Ground);
+    SetTextColor(DC, KitRGB(TextColor));
+    ExtTextOutW(DC, X + F.X, FontTop, ETO_CLIPPED, @R, @Run.Text[F.Start + 1], F.Len, nil);
+  end;
+
 begin
   SetBkMode(DC, TRANSPARENT);
   for I := 0 to FParas.Count - 1 do
@@ -1002,18 +1067,11 @@ begin
           while (N > 0) and (Run.Text[F.Start + N] = ' ') do Dec(N);
           KitFillRect(DC, Rect(X + F.X, Base + 1, X + F.X + TextSize(DC, Run.Text, F.Start + 1, N), Base + 2), Col);
         end;
-        { the selected characters over it }
+        { a find's marks, then the selected characters over it }
         A := P.Start + F.Pos;
         B := A + F.Len;
-        if (SelTo > SelFrom) and (SelFrom < B) and (SelTo > A) then
-        begin
-          if SelFrom > A then X1 := XOfPos(P, F, SelFrom - A) else X1 := F.X;
-          if SelTo < B then X2 := XOfPos(P, F, SelTo - A) else X2 := F.X + F.W;
-          R := Rect(X + X1, Top, X + X2, Top + Ln.Height);
-          KitFillRect(DC, R, clHighlight);
-          SetTextColor(DC, KitRGB(clHighlightText));
-          ExtTextOutW(DC, X + F.X, FontTop, ETO_CLIPPED, @R, @Run.Text[F.Start + 1], F.Len, nil);
-        end;
+        for M := 0 to High(FMarks) do Over(FMarks[M].X, FMarks[M].Y, KitBlend(clHighlight, clWindow, 25), Col);
+        Over(SelFrom, SelTo, clHighlight, clHighlightText);
       end;
     end;
   end;
@@ -1188,6 +1246,73 @@ begin
   Result := TextOf(0, TextLength);
 end;
 
+function TKitLayout.FlatText: WideString;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to FParas.Count - 1 do Result := Result + Paras[I].Text + #13;
+end;
+
+function TKitLayout.PosTop(Pos: Integer): Integer;
+var
+  I, L: Integer;
+  P: TKitPara;
+  Ln: TKitLine;
+begin
+  Result := 0;
+  Number;
+  for I := 0 to FParas.Count - 1 do
+  begin
+    P := Paras[I];
+    if Pos > P.Start + P.Len then Continue;
+    Result := P.Top;
+    for L := 0 to P.LineCount - 1 do
+    begin
+      Ln := P.Lines[L];
+      if (Ln.Count > 0) and (Pos - P.Start < P.Frags[Ln.First + Ln.Count - 1].Pos +
+        P.Frags[Ln.First + Ln.Count - 1].Len) then
+      begin
+        Result := P.Top + Ln.Top;
+        Exit;
+      end;
+    end;
+    Exit;
+  end;
+end;
+
+function TKitLayout.NaturalWidth: Integer;
+var
+  I, L: Integer;
+  P: TKitPara;
+  Ln: TKitLine;
+begin
+  Result := 0;
+  Measure(MaxInt div 4);
+  for I := 0 to FParas.Count - 1 do
+  begin
+    P := Paras[I];
+    for L := 0 to P.LineCount - 1 do
+    begin
+      Ln := P.Lines[L];
+      if Ln.Count = 0 then Continue;
+      with P.Frags[Ln.First + Ln.Count - 1] do
+        if X + W > Result then Result := X + W;
+    end;
+  end;
+end;
+
+procedure TKitLayout.AddMark(From, Upto: Integer);
+begin
+  SetLength(FMarks, Length(FMarks) + 1);
+  FMarks[High(FMarks)] := Point(From, Upto);
+end;
+
+procedure TKitLayout.ClearMarks;
+begin
+  FMarks := nil;
+end;
+
 { ---------------------------------------------------------------- TKitBlock }
 
 constructor TKitBlock.Create(AView: TKitBlockView; AParent: TKitBlock; AStyle: TKitBlockStyle);
@@ -1209,7 +1334,141 @@ begin
   FChildren.Free;
   FHeader.Free;
   FBody.Free;
+  if FCells <> nil then
+    for I := 0 to FCells.Count - 1 do TObject(FCells[I]).Free;
+  FCells.Free;
   inherited;
+end;
+
+procedure TKitBlock.MakeTable(Columns: Integer);
+begin
+  if Columns < 1 then Columns := 1;
+  FColumns := Columns;
+  if FCells = nil then FCells := TList.Create;
+end;
+
+function TKitBlock.AddCell: TKitLayout;
+begin
+  Result := TKitLayout.Create(FView);
+  FCells.Add(Result);
+  FMeasured := False;
+end;
+
+function TKitBlock.CellCount: Integer;
+begin
+  if FCells = nil then Result := 0 else Result := FCells.Count;
+end;
+
+function TKitBlock.Cell(I: Integer): TKitLayout;
+begin
+  Result := TKitLayout(FCells[I]);
+end;
+
+function TKitBlock.LayoutCount: Integer;
+begin
+  Result := 2 + CellCount;
+end;
+
+function TKitBlock.Layout(I: Integer): TKitLayout;
+begin
+  case I of
+    0: Result := FHeader;
+    1: Result := FBody;
+  else
+    Result := Cell(I - 2);
+  end;
+end;
+
+function TKitBlock.TableShown: Boolean;
+begin
+  Result := (FColumns > 0) and (CellCount > 0) and ((FStyle <> ksRow) or FExpanded);
+end;
+
+{ the table laid out at X, Y within MaxW: each column as wide as its widest cell's text, the wide ones narrowed in
+  proportion when they do not fit; each row as high as its highest cell; its height }
+function TKitBlock.LayTable(X, Y, MaxW: Integer): Integer;
+var
+  Rows, R, C, I, PadX, PadY, Total, Fair, Fixed, WideSum, Left, H, CellH: Integer;
+  Natural, Widths: array of Integer;
+begin
+  Rows := (CellCount + FColumns - 1) div FColumns;
+  PadX := FView.Px(6);
+  PadY := FView.Px(3);
+  SetLength(Natural, FColumns);
+  SetLength(Widths, FColumns);
+  for C := 0 to FColumns - 1 do Natural[C] := FView.Px(24);
+  for I := 0 to CellCount - 1 do
+  begin
+    C := I mod FColumns;
+    H := Cell(I).NaturalWidth + PadX * 2 + 1;
+    if H > Natural[C] then Natural[C] := H;
+  end;
+  Total := 0;
+  for C := 0 to FColumns - 1 do Inc(Total, Natural[C]);
+  for C := 0 to FColumns - 1 do Widths[C] := Natural[C];
+  if Total > MaxW then
+  begin
+    { the columns narrower than a fair share keep their width; the others share what is left }
+    Fair := MaxW div FColumns;
+    Fixed := 0;
+    WideSum := 0;
+    for C := 0 to FColumns - 1 do
+      if Natural[C] <= Fair then Inc(Fixed, Natural[C]) else Inc(WideSum, Natural[C]);
+    for C := 0 to FColumns - 1 do
+      if (Natural[C] > Fair) and (WideSum > 0) then
+      begin
+        Widths[C] := Int64(MaxW - Fixed) * Natural[C] div WideSum;
+        if Widths[C] < FView.Px(24) then Widths[C] := FView.Px(24);
+      end;
+  end;
+  SetLength(FColX, FColumns + 1);
+  FColX[0] := X;
+  for C := 0 to FColumns - 1 do FColX[C + 1] := FColX[C] + Widths[C];
+  SetLength(FRowY, Rows + 1);
+  SetLength(FCellRects, CellCount);
+  FRowY[0] := Y;
+  for R := 0 to Rows - 1 do
+  begin
+    H := FView.FontHeight(kfText);
+    for C := 0 to FColumns - 1 do
+    begin
+      I := R * FColumns + C;
+      if I >= CellCount then Break;
+      Left := FColX[C] + 1 + PadX;
+      CellH := Cell(I).Measure(FColX[C + 1] - Left - PadX);
+      if CellH > H then H := CellH;
+      { the text moved down as a card's is (TextShift): a line's capitals in the middle of the padding }
+      FCellRects[I] := Rect(Left, FRowY[R] + 1 + PadY + FView.TextShift, FColX[C + 1] - PadX, 0);
+    end;
+    FRowY[R + 1] := FRowY[R] + H + PadY * 2 + 1;
+    for C := 0 to FColumns - 1 do
+      if R * FColumns + C < CellCount then FCellRects[R * FColumns + C].Bottom := FRowY[R + 1] - PadY;
+  end;
+  Result := FRowY[Rows] - Y + 1;
+end;
+
+{ the table: the header's ground, the lines between the cells and round them, the cells' text (a selection's too) }
+procedure TKitBlock.PaintTable(DC: HDC; OX, OY: Integer; const Clip: TRect);
+var
+  I, From, Upto, Last: Integer;
+  R: TRect;
+begin
+  Last := High(FRowY);
+  if (FHeaderRows > 0) and (FHeaderRows <= Last) then
+    KitFillRect(DC, Rect(OX + FColX[0], OY + FRowY[0], OX + FColX[High(FColX)], OY + FRowY[FHeaderRows]),
+      GroundColor(kgHeader));
+  for I := 0 to High(FColX) do
+    KitFillRect(DC, Rect(OX + FColX[I], OY + FRowY[0], OX + FColX[I] + 1, OY + FRowY[Last] + 1), LineColor);
+  for I := 0 to Last do
+    KitFillRect(DC, Rect(OX + FColX[0], OY + FRowY[I], OX + FColX[High(FColX)] + 1, OY + FRowY[I] + 1), LineColor);
+  for I := 0 to CellCount - 1 do
+  begin
+    R := FCellRects[I];
+    OffsetRect(R, OX, OY);
+    if (R.Top > Clip.Bottom) or (R.Bottom < Clip.Top) then Continue;
+    FView.SelRange(Cell(I), From, Upto);
+    Cell(I).Paint(DC, R.Left, R.Top, R.Left, R.Right, Clip, From, Upto);
+  end;
 end;
 
 function TKitBlock.Header: TKitLayout;
@@ -1279,6 +1538,11 @@ end;
 function TKitBlock.ButtonRect(I: Integer): TRect;
 begin
   if (I >= 0) and (I <= High(FButtons)) then Result := FButtons[I].R else Result := Rect(0, 0, 0, 0);
+end;
+
+function TKitBlock.ButtonCaption(I: Integer): WideString;
+begin
+  if (I >= 0) and (I <= High(FButtons)) then Result := FButtons[I].Caption else Result := '';
 end;
 
 procedure TKitBlock.AddAction(const Caption: WideString; Id: Integer);
@@ -1521,6 +1785,11 @@ begin
       Inc(Y, Body.Measure(BodyW));
     end;
   end;
+  if TableShown then
+  begin
+    if BodyShown and not Body.IsEmpty then Inc(Y, FView.Px(6));
+    Inc(Y, LayTable(FBodyX, Y, Width - FBodyX - In_.Right));
+  end;
   if (FStyle <> ksCode) and (Length(FButtons) > 0) then
   begin
     if BodyShown then Inc(Y, FView.Px(8));
@@ -1634,6 +1903,7 @@ begin
     else
       FBody.Paint(DC, OX + BodyLeft, OY + FBodyY, OX + FBodyX, OX + FWidth - Inset.Right, Clip, From, Upto);
   end;
+  if TableShown then PaintTable(DC, OX, OY, Clip);
   for I := 0 to High(FButtons) do
   begin
     Hot := FView.IsHot(khButton, Self, I, Down);
@@ -1663,6 +1933,8 @@ begin
   Height := 150;
   FBlocks := TList.Create;
   FParts := TList.Create;
+  FMatches := TList.Create;
+  FFindIndex := -1;
   FFollow := True;
   FCodeFontName := DesignCodeFont;
   FCodeFontSize := 10;
@@ -1679,6 +1951,8 @@ var
 begin
   for I := 0 to FParts.Count - 1 do TObject(FParts[I]).Free;
   FParts.Free;
+  ForgetMatches;
+  FMatches.Free;
   for I := 0 to FBlocks.Count - 1 do TObject(FBlocks[I]).Free;
   FBlocks.Free;
   FreeFonts;
@@ -1908,6 +2182,7 @@ end;
 procedure TKitBlockView.Remove(Block: TKitBlock);
 begin
   if FBlocks.Remove(Block) < 0 then Exit;
+  ForgetMatches;
   if FHover = Block then FHover := nil;
   ForgetPointer;
   Block.Free;
@@ -1919,6 +2194,7 @@ procedure TKitBlockView.Clear;
 var
   I: Integer;
 begin
+  ForgetMatches;
   for I := 0 to FBlocks.Count - 1 do TObject(FBlocks[I]).Free;
   FBlocks.Clear;
   FHover := nil;
@@ -1928,6 +2204,165 @@ begin
   SetBehind(False);
   FPartsStale := True;
   Relayout;
+end;
+
+type
+  { an occurrence of a find's text: in Layout (Block's header or body), from Pos, Len characters }
+  TKitMatch = class
+  public
+    Block: TKitBlock;
+    Layout: TKitLayout;
+    Pos, Len: Integer;
+  end;
+
+{ the matches forgotten (their blocks may be gone: their marks are cleared by the next find, which walks the blocks) }
+procedure TKitBlockView.ForgetMatches;
+var
+  I: Integer;
+begin
+  for I := 0 to FMatches.Count - 1 do TObject(FMatches[I]).Free;
+  FMatches.Clear;
+  FFindIndex := -1;
+end;
+
+function TKitBlockView.FindCount: Integer;
+begin
+  Result := FMatches.Count;
+end;
+
+{ every block's marks cleared, folded ones' too }
+procedure ClearBlockMarks(B: TKitBlock);
+var
+  I: Integer;
+begin
+  for I := 0 to B.LayoutCount - 1 do
+    if B.Layout(I) <> nil then B.Layout(I).ClearMarks;
+  for I := 0 to B.ChildCount - 1 do ClearBlockMarks(B.Children[I]);
+end;
+
+procedure TKitBlockView.EndFind;
+var
+  I: Integer;
+begin
+  ForgetMatches;
+  for I := 0 to FBlocks.Count - 1 do ClearBlockMarks(Blocks[I]);
+  Invalidate;
+end;
+
+procedure TKitBlockView.Find(const Text: WideString; Step: Integer);
+var
+  OldLayout: TKitLayout;
+  OldPos, I, N: Integer;
+  Wanted: WideString;
+
+  procedure Look(B: TKitBlock; L: TKitLayout);
+  var
+    S: WideString;
+    P, From: Integer;
+    M: TKitMatch;
+  begin
+    if L = nil then Exit;
+    S := WideUpperCase(L.FlatText);
+    From := 0;
+    repeat
+      P := Pos(Wanted, Copy(S, From + 1, MaxInt));
+      if P = 0 then Break;
+      M := TKitMatch.Create;
+      M.Block := B;
+      M.Layout := L;
+      M.Pos := From + P - 1;
+      M.Len := Length(Wanted);
+      FMatches.Add(M);
+      L.AddMark(M.Pos, M.Pos + M.Len);
+      From := M.Pos + M.Len;
+    until False;
+  end;
+
+  procedure Walk(B: TKitBlock);
+  var
+    K: Integer;
+  begin
+    for K := 0 to B.LayoutCount - 1 do Look(B, B.Layout(K));
+    for K := 0 to B.ChildCount - 1 do Walk(B.Children[K]);
+  end;
+
+  { the top of the first block (or its row shown) at the match, in the content's coordinates }
+  function MatchTop(M: TKitMatch): Integer;
+  var
+    B: TKitBlock;
+    X: Integer;
+  begin
+    B := M.Block;
+    while (B.FParent <> nil) and not B.FParent.ChildrenShown do B := B.FParent;
+    if BlockOrigin(B, X, Result) then Inc(Result, FScrollY) else Result := 0;
+  end;
+
+begin
+  OldLayout := nil;
+  OldPos := 0;
+  if (FFindIndex >= 0) and (FFindIndex < FMatches.Count) then
+  begin
+    OldLayout := TKitMatch(FMatches[FFindIndex]).Layout;
+    OldPos := TKitMatch(FMatches[FFindIndex]).Pos;
+  end;
+  EndFind;
+  Wanted := WideUpperCase(Text);
+  if Wanted = '' then Exit;
+  for I := 0 to FBlocks.Count - 1 do Walk(Blocks[I]);
+  N := FMatches.Count;
+  if N = 0 then Exit;
+  FFindIndex := -1;
+  if (Step <> 0) and (OldLayout <> nil) then
+    for I := 0 to N - 1 do
+      if (TKitMatch(FMatches[I]).Layout = OldLayout) and (TKitMatch(FMatches[I]).Pos = OldPos) then
+      begin
+        FFindIndex := (I + Step + N) mod N;
+        Break;
+      end;
+  if FFindIndex < 0 then
+  begin
+    { the first from the view's top on, else the first }
+    FFindIndex := 0;
+    for I := 0 to N - 1 do
+      if MatchTop(TKitMatch(FMatches[I])) >= FScrollY then
+      begin
+        FFindIndex := I;
+        Break;
+      end;
+  end;
+  ShowMatch(FFindIndex);
+end;
+
+{ match I selected: the rows round it opened, scrolled into view a third from the top when it is out of it }
+procedure TKitBlockView.ShowMatch(I: Integer);
+var
+  M: TKitMatch;
+  B: TKitBlock;
+  K, Y: Integer;
+begin
+  M := TKitMatch(FMatches[I]);
+  BeginUpdate;
+  try
+    if M.Layout = M.Block.FBody then M.Block.Expanded := True;
+    B := M.Block.FParent;
+    while B <> nil do
+    begin
+      B.Expanded := True;
+      B := B.FParent;
+    end;
+  finally
+    EndUpdate;
+  end;
+  BuildParts;
+  K := PartIndex(M.Layout);
+  if K < 0 then Exit;
+  FSelA.Layout := M.Layout;
+  FSelA.Pos := M.Pos;
+  FSelB.Layout := M.Layout;
+  FSelB.Pos := M.Pos + M.Len;
+  Y := TKitPart(FParts[K]).Y + M.Layout.PosTop(M.Pos);
+  if (Y < FScrollY) or (Y + FontHeight(kfText) > FScrollY + ViewHeight) then SetScroll(Y - ViewHeight div 3);
+  Invalidate;
 end;
 
 procedure TKitBlockView.ClearSelection;
@@ -2090,6 +2525,13 @@ begin
   FHover := nil;
   UpdateScrollBar;
   Invalidate;
+end;
+
+procedure TKitBlockView.ScrollToBlock(B: TKitBlock);
+var
+  X, Y: Integer;
+begin
+  if BlockOrigin(B, X, Y) then SetScroll(FScrollY + Y);
 end;
 
 procedure TKitBlockView.ScrollToEnd;
@@ -2410,6 +2852,8 @@ var
   begin
     if B.HasHeader then AddPart(B.FHeader, B, X + B.FHeadX, Y + B.FHeadY);
     if B.BodyShown then AddPart(B.FBody, B, X + B.BodyLeft, Y + B.FBodyY);
+    if B.TableShown then
+      for K := 0 to B.CellCount - 1 do AddPart(B.Cell(K), B, X + B.FCellRects[K].Left, Y + B.FCellRects[K].Top);
     if B.ChildrenShown then
       for K := 0 to B.ChildCount - 1 do Walk(B.Children[K], X + B.FChildX, Y + B.Children[K].FTop);
   end;
@@ -2607,6 +3051,10 @@ begin
     Exit;
   end;
   if B.BodyShown and InLayout(B.FBody, BX + B.BodyLeft, BY + B.FBodyY) then Exit;
+  if B.TableShown then
+    for I := 0 to B.CellCount - 1 do
+      if (RX >= B.FCellRects[I].Left) and (RX < B.FCellRects[I].Right) and
+        InLayout(B.Cell(I), BX + B.FCellRects[I].Left, BY + B.FCellRects[I].Top) then Exit;
   if B.CanToggle and (RY < B.FRowH) then
   begin
     Hit.Area := khToggle;

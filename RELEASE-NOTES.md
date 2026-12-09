@@ -11,6 +11,66 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.3.0] - 2026-12-09
+
+**Highlight: the AI Assistant at work in your project.** It runs your build scripts and tools under rules you set,
+searches the web, commits to Git, runs your hooks and tools, learns your skills, and explains why your program stopped;
+its window finds text in the conversation, keeps your earlier messages and shows tables and each turn's figures.
+
+### Added
+
+- **IDE**
+  - Floating views: *Maximize* / *Restore* and *Dock* buttons on the caption; a desktop keeps a maximized window.
+- **Experts**
+  - AI Assistant:
+    - Command lines: the assistant runs build scripts, generators and console tools; each command is allowed first,
+      or by your rules in `.d7ai\settings.json` - allowed commands run without asking, denied ones never; *Always Allow
+      in This Project* adds one.
+    - The web: searches with the provider's own search (Claude, OpenAI) and reads web pages as text, never this
+      computer or a private network; Settings turns either off, limits them to sites, or asks before each page.
+    - Git: stages, commits (the message editable first), creates and switches branches, pushes and pops stashes,
+      each allowed first, never a push; `/commit` commits the work in groups of related changes.
+    - Hooks in `.d7ai\settings.json`: commands after a file is saved (a formatter), before a commit (a failure stops
+      it) and at a turn's end (a failure goes back to the assistant).
+    - Project tools in `.d7ai\settings.json`: command lines with parameters the assistant calls as tools of its own.
+    - A project's settings file applies its allowed commands, hooks and tools only once you trust it; the conversation
+      asks, and asks again when the file changes.
+    - Skills: instructions for a kind of work in `.d7ai\skills\*.md`, read by the assistant when a task needs one.
+    - Memory: `/init` writes the project's `AGENTS.md`; "remember that ..." adds a note to its Notes or to your own
+      `AGENTS.md` for every project.
+    - A picture of the running program's window, to check a change of the user interface at run time.
+    - Messages while it works: *Send* stays beside *Stop*; the assistant reads the message at its next step.
+    - *Ask About the Exception* (the editor's AI Assistant submenu, the Run menu) and `/exception`: why the program
+      stopped in the debugger, and a fix.
+    - Settings: a model of their own for sub-agents, a cheaper one; their cost counts at its prices.
+    - `/help`: the assistant's guide in the conversation; `/help` and a question: the assistant answers from it.
+    - Tables in answers drawn as tables: columns, a shaded header, wrapped cells.
+    - Find in the conversation (Ctrl+F): the matches marked, folded rows opened, F3 / Shift+F3.
+    - Up and Down in the message box bring back the messages you sent.
+    - The next message's pictures and `@` files as chips above the box, each with an x to take it away.
+    - Under each answer its time and tokens.
+    - The taskbar button flashes when the assistant needs you while the IDE is in the background; a sound if you
+      like (Settings).
+    - Forms: menu items into a menu or a menu item, actions into an action list, fields into a dataset.
+
+### Changed
+
+- **Experts**
+  - AI Assistant:
+    - Settings: two columns, no longer taller than the screen; a *Tools* group for the web and Git's executable.
+    - The Git tools find `git.exe` by the assistant's own setting, no longer the Git expert's.
+    - A program's long output, waited for: its start and its end.
+
+### Fixed
+
+- **Experts**
+  - Delphi 6 and RAD Studio: the views take a new code editor font at once, as in D6 Studio.
+  - AI Assistant:
+    - A component added from a unit the form did not use yet: the unit goes into the uses clause at once, so the
+      project compiles before a save.
+    - RAD Studio's light theme: links and the working spinner no longer pale; the composer's row white from the
+      start.
+
 ## [1.9.2.2] - 2026-12-09
 
 ### Added

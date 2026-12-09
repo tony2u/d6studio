@@ -18,7 +18,7 @@ unit AiImages;
 interface
 
 uses
-  Windows, SysUtils, Classes, Graphics, Controls;
+  Windows, SysUtils, Classes, Graphics, Controls, AiCore;
 
 type
   TAiImage = record
@@ -39,6 +39,10 @@ function ControlImage(C: TWinControl; out Image: TAiImage; out Problem: string):
   when it is not shown - a designed form's native controls in RAD Studio draw their content into no other picture }
 function ScreenControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 function BitmapImage(B: TBitmap; out Image: TAiImage; out Problem: string): Boolean;
+{ the top-level window H as Windows shows it, its frame too (PrintWindow: also a window off the screen or under others) }
+function WindowImage(H: HWND; out Image: TAiImage; out Problem: string): Boolean;
+{ Image as the picture a tool's result sends the model after the round's results; Name (UTF-8) for its line }
+procedure PutImage(Res: TAiToolResult; const Image: TAiImage; const Name: string);
 { a picture file: PNG, JPEG, GIF, BMP (an IDE string) }
 function FileImage(const FileName: string; out Image: TAiImage; out Problem: string): Boolean;
 function IsImageFile(const FileName: string): Boolean;
@@ -228,6 +232,43 @@ end;
 
 function PrintWindow_(Wnd: HWND; DC: HDC; Flags: UINT): BOOL; stdcall; external user32 name 'PrintWindow';
 
+{ the top-level window H as Windows shows it (PW_RENDERFULLCONTENT, else its plain picture) into B, as large as the
+  window }
+function WindowBitmap(H: HWND; B: TBitmap): Boolean;
+var
+  R: TRect;
+begin
+  Result := GetWindowRect(H, R) and (R.Right > R.Left) and (R.Bottom > R.Top);
+  if not Result then Exit;
+  B.PixelFormat := pf32bit;
+  B.Width := R.Right - R.Left;
+  B.Height := R.Bottom - R.Top;
+  Result := PrintWindow_(H, B.Canvas.Handle, 2) or PrintWindow_(H, B.Canvas.Handle, 0);
+end;
+
+function WindowImage(H: HWND; out Image: TAiImage; out Problem: string): Boolean;
+var
+  B: TBitmap;
+begin
+  Result := False;
+  Problem := 'The window could not be pictured.';
+  B := TBitmap.Create;
+  try
+    if not WindowBitmap(H, B) then Exit;
+    B.PixelFormat := pf24bit;
+    Result := BitmapImage(B, Image, Problem);
+  finally
+    B.Free;
+  end;
+end;
+
+procedure PutImage(Res: TAiToolResult; const Image: TAiImage; const Name: string);
+begin
+  Res.ImageMime := Image.Mime;
+  Res.ImageData := Image.Data;
+  Res.ImageText := Name + ': ' + ImageText(Image);
+end;
+
 function ScreenControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 var
   Top: HWND;
@@ -253,14 +294,10 @@ begin
     if DC <> 0 then ReleaseDC(C.Handle, DC);
     if not Copied then
     begin
-      { else its top-level window's picture (PW_RENDERFULLCONTENT), its area cut from it }
+      { else its top-level window's picture, its area cut from it }
       Top := GetAncestor(C.Handle, GA_ROOT);
-      if (Top = 0) or not GetWindowRect(Top, R) then Exit;
+      if (Top = 0) or not GetWindowRect(Top, R) or not WindowBitmap(Top, Whole) then Exit;
       P := C.ClientToScreen(Point(0, 0));
-      Whole.PixelFormat := pf32bit;
-      Whole.Width := R.Right - R.Left;
-      Whole.Height := R.Bottom - R.Top;
-      if not PrintWindow_(Top, Whole.Canvas.Handle, 2) then Exit;
       BitBlt(B.Canvas.Handle, 0, 0, B.Width, B.Height, Whole.Canvas.Handle, P.X - R.Left, P.Y - R.Top, SRCCOPY);
     end;
     B.PixelFormat := pf24bit;

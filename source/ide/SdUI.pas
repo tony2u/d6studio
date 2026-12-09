@@ -556,11 +556,18 @@ procedure UITitleColors(out Back, Fore: TColor; Active: Boolean = True);
 procedure UIFocusColors(out Back, Fore: TColor);
 { the colours Windows draws a window's title bar in, Active or inactive: its ground and its text }
 procedure UIWindowTitleColors(out Back, Fore: TColor; Active: Boolean);
-{ a caption in R: the bar with the title, the pin (Pinned: the group is docked; else it hides at
-  the edge) and the close box }
-procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string; Pinned: Boolean;
-  PinState, CloseState: TUIButtonState; Active: Boolean; ShowPin: Boolean = True);   // no pin: a floating group
+type
+  { a button of a caption left of its close box: the pin standing (the group is docked) or lying (it
+    hides at the edge); a floating group's Maximize, Restore and Dock }
+  TUICaptionGlyph = (cgNone, cgPin, cgUnpinned, cgMaximize, cgRestore, cgDock);
+
+{ a caption in R: the bar with the title, the buttons Glyphs (in States) from the close box
+  leftwards - Glyphs[0] in slot 1 ... - and the close box }
+procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string;
+  const Glyphs: array of TUICaptionGlyph; const States: array of TUIButtonState;
+  CloseState: TUIButtonState; Active: Boolean);
 function UIPaneCaptionButton(const R: TRect; Index: Integer): TRect;   // 0 the pin, 1 the close box
+function UIPaneCaptionSlot(const R: TRect; Slot: Integer): TRect;     // 0 the close box, 1 left of it ...
 { a close box; Cross not clNone: at rest only its cross, in that colour (a caption's), else a grey
   square (a tab's) }
 procedure UIDrawCloseBox(DC: HDC; const R: TRect; State: TUIButtonState; Cross: TColor = clNone);
@@ -4927,24 +4934,52 @@ end;
 
 { The buttons at the right end of a caption's bar, squares 6 px less than the bar, in its middle
   from top to bottom (3 px above and below), 2 px from its right end, 1 px apart: the close box
-  last, the pin before it. }
-function UIPaneCaptionButton(const R: TRect; Index: Integer): TRect;
+  last (slot 0), the others before it. }
+function UIPaneCaptionSlot(const R: TRect; Slot: Integer): TRect;
 var
   S, T: Integer;
 begin
   S := CaptionButtonSide(R.Bottom - R.Top);
   T := R.Top + 3;
   Result := Rect(R.Right - S - 2, T, R.Right - 2, T + S);
-  if Index = 0 then OffsetRect(Result, -(S + 1), 0);
+  OffsetRect(Result, -Slot * (S + 1), 0);
 end;
 
-{ The pin of a caption, in the bar's text colour (a shade of it behind the glyph under the
-  pointer, a deeper one pressed): pinned it stands, the point down; unpinned (the group hides at
-  the edge) it lies, the point to the left - as Visual Studio draws it. 7 x 7 in an odd box, 8 x 8
-  in an even one, so that it lies exactly in the middle: a head with a thick side, a collar, the
-  needle (2 px wide at 8). Pins holds the standing pin's rectangles; the lying one is it turned a
-  quarter to the right. }
-procedure DrawPin(DC: HDC; const R: TRect; Pinned: Boolean; State: TUIButtonState; Back, Fore: TColor);
+{ a docked caption's: the close box last, the pin before it }
+function UIPaneCaptionButton(const R: TRect; Index: Integer): TRect;
+begin
+  if Index = 0 then Result := UIPaneCaptionSlot(R, 1) else Result := UIPaneCaptionSlot(R, 0);
+end;
+
+{ the square a caption's glyph is drawn in: 7 x 7 in an odd box, 8 x 8 in an even one, so that it
+  lies exactly in the middle; E 1 for the 8 px one }
+function GlyphSquare(const R: TRect; out E: Integer): TRect;
+var
+  N: Integer;
+begin
+  E := Ord(not Odd(R.Bottom - R.Top));
+  N := 7 + E;
+  Result.Left := R.Left + (R.Right - R.Left - N) div 2;
+  Result.Top := R.Top + (R.Bottom - R.Top - N) div 2;
+  Result.Right := Result.Left + N;
+  Result.Bottom := Result.Top + N;
+end;
+
+{ a 1 px frame round R }
+procedure GlyphFrame(DC: HDC; const R: TRect; Color: TColor);
+begin
+  UIFill(DC, Rect(R.Left, R.Top, R.Right, R.Top + 1), Color);
+  UIFill(DC, Rect(R.Left, R.Bottom - 1, R.Right, R.Bottom), Color);
+  UIFill(DC, Rect(R.Left, R.Top, R.Left + 1, R.Bottom), Color);
+  UIFill(DC, Rect(R.Right - 1, R.Top, R.Right, R.Bottom), Color);
+end;
+
+{ The pin of a caption, in the bar's text colour: pinned it stands, the point down; unpinned (the
+  group hides at the edge) it lies, the point to the left - as Visual Studio draws it. 7 x 7 in an
+  odd box, 8 x 8 in an even one (GlyphSquare): a head with a thick side, a collar, the needle (2 px
+  wide at 8). Pins holds the standing pin's rectangles; the lying one is it turned a quarter to the
+  right. }
+procedure DrawPin(DC: HDC; const R: TRect; Pinned: Boolean; Fore: TColor);
 type
   TPinPart = record L, T, RR, B: Integer; end;   // a rectangle of the 7 px pin, E added where it grows
 const
@@ -4956,14 +4991,12 @@ const
     (L: 3; T: 4; RR: 4; B: 7));                  // needle
 var
   N, E, X, Y, I: Integer;
-  P: TRect;
+  P, G: TRect;
 begin
-  if State = bsHot then UIFill(DC, R, UIBlend(Fore, Back, 25))
-  else if State = bsDown then UIFill(DC, R, UIBlend(Fore, Back, 45));
-  E := Ord(not Odd(R.Bottom - R.Top));           // 1 in an even box: the 8 px pin
-  N := 7 + E;
-  X := R.Left + (R.Right - R.Left - N) div 2;
-  Y := R.Top + (R.Bottom - R.Top - N) div 2;
+  G := GlyphSquare(R, E);                        // E 1 in an even box: the 8 px pin
+  N := G.Right - G.Left;
+  X := G.Left;
+  Y := G.Top;
   for I := Low(Pins) to High(Pins) do
   begin
     { the 8 px pin: one more column right of the middle (4 and up), one more row below the head }
@@ -4978,15 +5011,62 @@ begin
   end;
 end;
 
-{ The caption of a docked view: a bar in UIFocusColors while the keyboard is in its group
-  (Active), else in the inactive title colours (UITitleColors); the title in the UI font 5 px
-  from its left end, the pin and the close box at its right end; the margin below it. }
-procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string; Pinned: Boolean;
-  PinState, CloseState: TUIButtonState; Active: Boolean; ShowPin: Boolean);
+{ A floating group's buttons, 1 px lines in the glyph's square (GlyphSquare) as Windows draws its
+  caption buttons: Maximize a frame; Restore two frames, the one in front at the bottom left, of the
+  one behind only what it leaves; Dock a frame with a pane filled along its left side. }
+procedure DrawWindowGlyph(DC: HDC; const R: TRect; Glyph: TUICaptionGlyph; Fore: TColor);
 var
-  Bar, TR, PinRect: TRect;
+  G: TRect;
+  E, N, X, Y: Integer;
+begin
+  G := GlyphSquare(R, E);
+  N := G.Right - G.Left;
+  X := G.Left;
+  Y := G.Top;
+  case Glyph of
+    cgMaximize:
+      GlyphFrame(DC, G, Fore);
+    cgRestore:
+      begin
+        GlyphFrame(DC, Rect(X, Y + 2, X + N - 2, Y + N), Fore);
+        UIFill(DC, Rect(X + 2, Y, X + N, Y + 1), Fore);              // behind: its top
+        UIFill(DC, Rect(X + N - 1, Y, X + N, Y + N - 2), Fore);      // ... its right side
+        UIFill(DC, Rect(X + 2, Y + 1, X + 3, Y + 2), Fore);          // ... its left side above the front
+        UIFill(DC, Rect(X + N - 2, Y + N - 3, X + N, Y + N - 2), Fore);   // ... its bottom right of it
+      end;
+    cgDock:
+      begin
+        GlyphFrame(DC, G, Fore);
+        UIFill(DC, Rect(X, Y, X + 3, Y + N), Fore);
+      end;
+  end;
+end;
+
+{ a button of a caption in R: a shade of the text colour behind the glyph under the pointer, a
+  deeper one pressed; the glyph in the bar's text colour }
+procedure DrawCaptionGlyph(DC: HDC; const R: TRect; Glyph: TUICaptionGlyph; State: TUIButtonState;
+  Back, Fore: TColor);
+begin
+  if Glyph = cgNone then Exit;
+  if State = bsHot then UIFill(DC, R, UIBlend(Fore, Back, 25))
+  else if State = bsDown then UIFill(DC, R, UIBlend(Fore, Back, 45));
+  if Glyph in [cgPin, cgUnpinned] then DrawPin(DC, R, Glyph = cgPin, Fore)
+  else DrawWindowGlyph(DC, R, Glyph, Fore);
+end;
+
+{ The caption of a view: a bar in UIFocusColors while the keyboard is in its group (Active), else
+  in the inactive title colours (UITitleColors); the title in the UI font 5 px from its left end,
+  the buttons and the close box at its right end (a docked group's pin, a floating group's
+  Maximize or Restore and Dock); the margin below it. }
+procedure UIDrawPaneCaption(DC: HDC; const R: TRect; const Text: string;
+  const Glyphs: array of TUICaptionGlyph; const States: array of TUIButtonState;
+  CloseState: TUIButtonState; Active: Boolean);
+var
+  Bar, TR, B: TRect;
   Old: HFONT;
   Back, Fore: TColor;
+  I, Left: Integer;
+  State: TUIButtonState;
 begin
   if UIFont = nil then SetupFonts;
   if Active then
@@ -5002,17 +5082,20 @@ begin
   Bar := Rect(R.Left, R.Top, R.Right, R.Bottom - CaptionMargin);
   UIFill(DC, Bar, Back);
   UIFill(DC, Rect(R.Left, Bar.Bottom, R.Right, R.Bottom), clBtnFace);
-  if ShowPin then
-  begin
-    PinRect := UIPaneCaptionButton(R, 0);
-    DrawPin(DC, PinRect, Pinned, PinState, Back, Fore);
-  end
-  else
-    PinRect := UIPaneCaptionButton(R, 1);       // the title runs up to the close box
-  UIDrawCloseBox(DC, UIPaneCaptionButton(R, 1), CloseState, Fore);
+  B := UIPaneCaptionSlot(R, 0);
+  UIDrawCloseBox(DC, B, CloseState, Fore);
+  Left := B.Left;                               // the title runs up to the last button
+  for I := 0 to High(Glyphs) do
+    if Glyphs[I] <> cgNone then
+    begin
+      B := UIPaneCaptionSlot(R, I + 1);
+      if I <= High(States) then State := States[I] else State := bsNormal;
+      DrawCaptionGlyph(DC, B, Glyphs[I], State, Back, Fore);
+      Left := B.Left;
+    end;
   TR := Bar;
   Inc(TR.Left, 5);
-  TR.Right := PinRect.Left - 2;
+  TR.Right := Left - 2;
   Old := SelectObject(DC, UIFont.Handle);
   UIText(DC, Text, TR, DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS, Fore);
   SelectObject(DC, Old);

@@ -3,8 +3,8 @@ object AiSettingsDialog: TAiSettingsDialog
   Top = 220
   BorderStyle = bsDialog
   Caption = 'AI Assistant Settings'
-  ClientHeight = 632
-  ClientWidth = 552
+  ClientHeight = 494
+  ClientWidth = 916
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -18,7 +18,7 @@ object AiSettingsDialog: TAiSettingsDialog
   object ModelGroup: TGroupBox
     Left = 12
     Top = 12
-    Width = 528
+    Width = 440
     Height = 146
     Caption = 'Model'
     TabOrder = 0
@@ -57,7 +57,7 @@ object AiSettingsDialog: TAiSettingsDialog
     object BackendCombo: TComboBox
       Left = 157
       Top = 20
-      Width = 362
+      Width = 274
       Height = 23
       Style = csDropDownList
       ItemHeight = 15
@@ -67,7 +67,7 @@ object AiSettingsDialog: TAiSettingsDialog
     object ModelCombo: TComboBox
       Left = 157
       Top = 51
-      Width = 362
+      Width = 274
       Height = 23
       ItemHeight = 15
       TabOrder = 1
@@ -91,13 +91,126 @@ object AiSettingsDialog: TAiSettingsDialog
       TabOrder = 3
     end
   end
-  object LimitsGroup: TGroupBox
+  object KeyGroup: TGroupBox
     Left = 12
     Top = 164
-    Width = 528
-    Height = 169
-    Caption = 'Limits'
+    Width = 440
+    Height = 207
+    Caption = 'Connection'
     TabOrder = 1
+    object UrlLabel: TLabel
+      Left = 9
+      Top = 23
+      Width = 51
+      Height = 15
+      Caption = '&Base URL:'
+      FocusControl = UrlEdit
+    end
+    object ProtocolLabel: TLabel
+      Left = 9
+      Top = 54
+      Width = 48
+      Height = 15
+      Caption = 'P&rotocol:'
+      FocusControl = ProtocolCombo
+    end
+    object KeyLabel: TLabel
+      Left = 9
+      Top = 85
+      Width = 22
+      Height = 15
+      Caption = '&Key:'
+      FocusControl = KeyEdit
+    end
+    object KeyNote: TLabel
+      Left = 157
+      Top = 108
+      Width = 274
+      Height = 45
+      AutoSize = False
+      Caption = 'No key is saved.'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clGrayText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+      WordWrap = True
+    end
+    object UrlEdit: TEdit
+      Left = 157
+      Top = 20
+      Width = 274
+      Height = 23
+      TabOrder = 0
+    end
+    object ProtocolCombo: TComboBox
+      Left = 157
+      Top = 51
+      Width = 140
+      Height = 23
+      Style = csDropDownList
+      ItemHeight = 15
+      TabOrder = 1
+    end
+    object KeyEdit: TEdit
+      Left = 157
+      Top = 82
+      Width = 274
+      Height = 23
+      PasswordChar = '*'
+      TabOrder = 2
+    end
+    object ForgetKeyCheck: TCheckBox
+      Left = 157
+      Top = 156
+      Width = 274
+      Height = 19
+      Caption = '&Forget the saved key'
+      TabOrder = 3
+    end
+  end
+  object ProvidersGroup: TGroupBox
+    Left = 12
+    Top = 377
+    Width = 440
+    Height = 54
+    Caption = 'Providers'
+    TabOrder = 2
+    object ProvidersNote: TLabel
+      Left = 9
+      Top = 23
+      Width = 302
+      Height = 17
+      AutoSize = False
+      Caption = 'The list the assistant came with applies.'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clGrayText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+      ParentShowHint = False
+      ShowHint = True
+      WordWrap = True
+    end
+    object EditListButton: TButton
+      Left = 319
+      Top = 19
+      Width = 112
+      Height = 26
+      Caption = 'Edit the &list...'
+      TabOrder = 0
+      OnClick = EditListButtonClick
+    end
+  end
+  object LimitsGroup: TGroupBox
+    Left = 464
+    Top = 12
+    Width = 440
+    Height = 193
+    Caption = 'Limits'
+    TabOrder = 3
     object MaxTokensLabel: TLabel
       Left = 9
       Top = 23
@@ -125,7 +238,7 @@ object AiSettingsDialog: TAiSettingsDialog
     object CompactNote: TLabel
       Left = 305
       Top = 85
-      Width = 214
+      Width = 126
       Height = 15
       AutoSize = False
       Caption = '0: never'
@@ -147,7 +260,7 @@ object AiSettingsDialog: TAiSettingsDialog
     object CostNote: TLabel
       Left = 305
       Top = 116
-      Width = 214
+      Width = 126
       Height = 15
       AutoSize = False
       Caption = '0: no limit'
@@ -189,145 +302,127 @@ object AiSettingsDialog: TAiSettingsDialog
     object CheckBuildCheck: TCheckBox
       Left = 157
       Top = 142
-      Width = 362
+      Width = 274
       Height = 19
-      Caption = 'Co&mpile the project after the assistant changed code'
+      Caption = 'Co&mpile after the assistant changed code'
+      TabOrder = 4
+    end
+    object SoundCheck: TCheckBox
+      Left = 157
+      Top = 166
+      Width = 274
+      Height = 19
+      Caption = 'Play a sou&nd when the assistant needs you'
+      TabOrder = 5
+    end
+  end
+  object ToolsGroup: TGroupBox
+    Left = 464
+    Top = 211
+    Width = 440
+    Height = 160
+    Caption = 'Tools'
+    TabOrder = 4
+    object SitesLabel: TLabel
+      Left = 9
+      Top = 95
+      Width = 70
+      Height = 15
+      Caption = 'Allowe&d sites:'
+      FocusControl = SitesEdit
+    end
+    object GitLabel: TLabel
+      Left = 9
+      Top = 126
+      Width = 82
+      Height = 15
+      Caption = 'Git e&xecutable:'
+      FocusControl = GitEdit
+    end
+    object SearchCheck: TCheckBox
+      Left = 9
+      Top = 18
+      Width = 422
+      Height = 19
+      Caption = 'Search the &web (the provider'#39's own search)'
+      TabOrder = 0
+    end
+    object FetchCheck: TCheckBox
+      Left = 9
+      Top = 42
+      Width = 422
+      Height = 19
+      Caption = 'Read web pa&ges'
+      TabOrder = 1
+      OnClick = FetchCheckClick
+    end
+    object AskCheck: TCheckBox
+      Left = 27
+      Top = 66
+      Width = 404
+      Height = 19
+      Caption = 'Ask before read&ing a page'
+      TabOrder = 2
+    end
+    object SitesEdit: TEdit
+      Left = 157
+      Top = 92
+      Width = 274
+      Height = 23
+      TabOrder = 3
+    end
+    object GitEdit: TEdit
+      Left = 157
+      Top = 123
+      Width = 274
+      Height = 23
       TabOrder = 4
     end
   end
-  object KeyGroup: TGroupBox
-    Left = 12
-    Top = 339
-    Width = 528
-    Height = 168
-    Caption = 'Connection'
-    TabOrder = 2
-    object UrlLabel: TLabel
+  object AgentsGroup: TGroupBox
+    Left = 464
+    Top = 377
+    Width = 440
+    Height = 54
+    Caption = 'Sub-agents'
+    TabOrder = 5
+    object AgentModelLabel: TLabel
       Left = 9
       Top = 23
-      Width = 51
+      Width = 85
       Height = 15
-      Caption = '&Base URL:'
-      FocusControl = UrlEdit
+      Caption = '&Use the model:'
+      FocusControl = AgentModelCombo
     end
-    object ProtocolLabel: TLabel
-      Left = 9
-      Top = 54
-      Width = 48
-      Height = 15
-      Caption = 'P&rotocol:'
-      FocusControl = ProtocolCombo
-    end
-    object KeyLabel: TLabel
-      Left = 9
-      Top = 85
-      Width = 22
-      Height = 15
-      Caption = '&Key:'
-      FocusControl = KeyEdit
-    end
-    object KeyNote: TLabel
-      Left = 157
-      Top = 108
-      Width = 362
-      Height = 30
-      AutoSize = False
-      Caption = 'No key is saved.'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clGrayText
-      Font.Height = -12
-      Font.Name = 'Segoe UI'
-      Font.Style = []
-      ParentFont = False
-      WordWrap = True
-    end
-    object UrlEdit: TEdit
+    object AgentModelCombo: TComboBox
       Left = 157
       Top = 20
-      Width = 362
+      Width = 274
       Height = 23
-      TabOrder = 0
-    end
-    object ProtocolCombo: TComboBox
-      Left = 157
-      Top = 51
-      Width = 140
-      Height = 23
-      Style = csDropDownList
       ItemHeight = 15
-      TabOrder = 1
-    end
-    object KeyEdit: TEdit
-      Left = 157
-      Top = 82
-      Width = 362
-      Height = 23
-      PasswordChar = '*'
-      TabOrder = 2
-    end
-    object ForgetKeyCheck: TCheckBox
-      Left = 157
-      Top = 141
-      Width = 362
-      Height = 19
-      Caption = '&Forget the saved key'
-      TabOrder = 3
-    end
-  end
-  object ProvidersGroup: TGroupBox
-    Left = 12
-    Top = 513
-    Width = 528
-    Height = 55
-    Caption = 'Providers'
-    TabOrder = 3
-    object ProvidersNote: TLabel
-      Left = 9
-      Top = 23
-      Width = 390
-      Height = 17
-      AutoSize = False
-      Caption = 'The list the assistant came with applies.'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clGrayText
-      Font.Height = -12
-      Font.Name = 'Segoe UI'
-      Font.Style = []
-      ParentFont = False
-      ParentShowHint = False
-      ShowHint = True
-      WordWrap = True
-    end
-    object EditListButton: TButton
-      Left = 407
-      Top = 19
-      Width = 112
-      Height = 26
-      Caption = 'Edit the &list...'
       TabOrder = 0
-      OnClick = EditListButtonClick
     end
   end
   object Footer: TPanel
     Left = 0
-    Top = 581
-    Width = 552
+    Top = 444
+    Width = 916
     Height = 51
     Align = alBottom
     BevelOuter = bvNone
     Color = clBtnFace
-    TabOrder = 4
+    TabOrder = 6
     object FooterLine: TShape
       Left = 0
       Top = 0
-      Width = 552
+      Width = 916
       Height = 1
       Align = alTop
       Brush.Color = cl3DLight
       Pen.Color = cl3DLight
     end
     object OKButton: TButton
-      Left = 356
+      Left = 720
       Top = 13
       Width = 88
       Height = 26
@@ -337,7 +432,7 @@ object AiSettingsDialog: TAiSettingsDialog
       OnClick = OKButtonClick
     end
     object CancelButton: TButton
-      Left = 452
+      Left = 816
       Top = 13
       Width = 88
       Height = 26

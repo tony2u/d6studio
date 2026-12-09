@@ -45,7 +45,10 @@ type
 
   { abSummary: a summary of the conversation before it, which it stands for in the requests
     after it; abImage: a picture in a user message (pasted, or a tool's: after the results) }
-  TAiBlockKind = (abText, abReasoning, abToolCall, abToolResult, abSummary, abOther, abImage);
+  { abServerCall / abServerResult: a call of a tool its provider runs itself (TAiServerTool: web_search) and its
+    result, which the transcript shows and the provider gets back as they came (Native); the harness runs nothing }
+  TAiBlockKind = (abText, abReasoning, abToolCall, abToolResult, abSummary, abOther, abImage, abServerCall,
+    abServerResult);
 
   TAiStopReason = (asNone, asEndTurn, asToolUse, asMaxTokens, asRefusal, asPauseTurn,
     asStopSequence, asOther);
@@ -56,6 +59,20 @@ type
     CacheReadTokens: Int64;
     CacheWriteTokens: Int64;
     Cost: Double;             // what the provider charged, in US dollars, when it says (0: it does not)
+    WebSearches: Int64;       // the searches of the provider's web_search (WebSearchPrice each)
+    { the work of another model - sub-agents on the agents' model (TAiBackend.NewAgentBackend) -, priced at its own
+      prices where it was done (UsageOnSide): its tokens, which the fields above leave out, and their cost }
+    SideTokens: Int64;
+    SideCost: Double;
+  end;
+
+  { what a turn of the chat took, kept with its last answer for the line under it in the transcript }
+  TAiTurnStats = record
+    Seconds: Integer;         // 0: none kept
+    InTokens: Int64;          // what its requests read that was not cached, its sub-agents' included
+    CachedTokens: Int64;      // what they read from the prompt cache or wrote to it
+    OutTokens: Int64;
+    Cost: Double;             // US dollars, estimated; negative: unknown
   end;
 
   TAiBlock = class
@@ -81,23 +98,25 @@ type
     property Kind: TAiBlockKind read FKind write FKind;
     { abText: the text; abReasoning: what is shown of it (may be empty); abToolResult: the
       result; abSummary: the summary (empty: none could be written, or its provider keeps it
-      encrypted in Native); abOther: a description; abImage: the picture's bytes in Base64 }
+      encrypted in Native); abOther: a description; abImage: the picture's bytes in Base64; abServerCall: what it
+      looks for (a search's words, an address); abServerResult: its lines (the pages found) }
     property Text: string read FText write FText;
-    { abToolCall / abToolResult: the call's id }
+    { abToolCall / abToolResult, abServerCall / abServerResult: the call's id }
     property Id: string read FId write FId;
-    { abToolCall: the tool's name; abImage: the picture's media type (image/png ...) }
+    { abToolCall, abServerCall: the tool's name; abImage: the picture's media type (image/png ...) }
     property Name: string read FName write FName;
     { abToolCall: the input object (owned); nil when the model's input was not valid JSON }
     property Input: TJson read FInput write SetInput;
     { abToolCall: the input as the model sent it }
     property InputText: string read FInputText write FInputText;
-    { abToolResult: the tool failed or was not run }
+    { abToolResult, abServerCall / abServerResult: the tool failed or was not run }
     property IsError: Boolean read FIsError write FIsError;
     { the block in its provider's format (owned), echoed unchanged to that provider }
     property Native: TJson read FNative write SetNative;
     { the id of the backend whose format Native is }
     property NativeOwner: string read FNativeOwner write FNativeOwner;
-    { abToolResult: the short line the transcript shows of it }
+    { abToolResult, abServerResult: the short line the transcript shows of it; abServerCall: the same when the call is
+      its own result ('' when an abServerResult follows) }
     property Summary: string read FSummary write FSummary;
     { abToolResult of a change that was made: its lines as the transcript shows them (AiChats.ChangeDiffText; '' none).
       Kept with the chat, never sent to a model }
@@ -120,6 +139,8 @@ type
     { how full the context window is after this answer: the request's prompt and the answer, in
       tokens (0: unknown) }
     ContextTokens: Int64;
+    { the turn it ended, when it was a turn's last answer (Turn.Seconds 0: none) }
+    Turn: TAiTurnStats;
     { the message as a backend serialized it (Cache, the JSON text; CacheOwner, the backend's
       id): a message sent never changes, and adding a block clears it }
     Cache: string;
@@ -133,6 +154,8 @@ type
     function AddImage(const Mime, Base64, Description: string): TAiBlock;
     { the blocks from Index on dropped }
     procedure DeleteFrom(Index: Integer);
+    { the block Index dropped }
+    procedure Delete(Index: Integer);
     function Count: Integer;
     { the text blocks joined }
     function Text: string;
@@ -224,6 +247,7 @@ type
   private
     FSettings: TAiSettings;
     FProvider: TAiProvider;
+    FModelOverride: string;
   protected
     { the backend's value Name (stored as '<Id>.<Name>') }
     function Setting(const Name, Default: string): string;
@@ -276,6 +300,10 @@ type
     function ModelCompacts: Boolean; virtual;
     { a new backend of the same provider and settings, for a conversation of its own (a sub-agent's; the caller owns it) }
     function NewOfKind: TAiBackend; virtual;
+    { NewOfKind on the model the settings give sub-agents (the provider's AgentModelSetting), else on this one's }
+    function NewAgentBackend: TAiBackend;
+    { the model its requests use in place of the settings' ('' none: ModelName the settings') }
+    property ModelOverride: string read FModelOverride write FModelOverride;
     { the prompt's size in tokens at which Send summarizes the conversation first: the setting
       CompactAt (at least MinCompactAt); 0 when never, or when the model cannot }
     function CompactAt: Integer; virtual;
@@ -337,6 +365,8 @@ type
       defaults when they give none (Settings nil too) }
     function ModelSetting(Settings: TAiSettings): string;
     function EffortSetting(Settings: TAiSettings): string;
+    { the model of sub-agents ('<Id>.AgentModel', trimmed); '' the chat's }
+    function AgentModelSetting(Settings: TAiSettings): string;
     property BackendClass: TAiBackendClass read FBackendClass;
     { made from a catalog's data, not from its class }
     property Defined: Boolean read FDefined;
@@ -358,8 +388,9 @@ type
 
   { the kinds of calls the user may allow for the rest of a chat at once: edits of text, forms,
     options and saves; files and projects made, closed, removed, deleted, renamed; builds and
-    runs; the debugger's steps and evaluations that run code }
-  TAiApprovalKind = (akEdit, akFiles, akRun, akDebug);
+    runs; the debugger's steps and evaluations that run code; command lines (run_command); changes of the
+    Git repository (staging, commits, branches, stashes); web pages read (fetch_url, when the settings ask first) }
+  TAiApprovalKind = (akEdit, akFiles, akRun, akDebug, akCommand, akGit, akWeb);
   TAiApprovalKinds = set of TAiApprovalKind;
 
   { what a change will do, for the approval }
@@ -379,6 +410,11 @@ type
     { the change's lines as the transcript shows them (AiChats.ChangeDiffText; '' for an action): the session makes
       them once after the preview }
     Diff: string;
+    { a rule the user wrote allows the call: it runs without asking (Preview sets it) }
+    Allowed: Boolean;
+    { the caption of a choice that allows the call and remembers it, so that such calls run without asking from
+      then on (TAiTool.Remember); '' none }
+    RememberText: string;
     procedure Clear;
   end;
 
@@ -469,9 +505,30 @@ type
     { describes the change for the approval; False with Res filled when the call cannot be done
       (then nobody is asked). Called in the main thread. }
     function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; virtual;
+    { the user chose Change.RememberText: the call is remembered as allowed (main thread); the result is the
+      transcript's note of it (UTF-8), or of why it could not be remembered. The base remembers nothing }
+    function Remember(Change: TAiChangePreview): string; virtual;
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); virtual; abstract;
     { the tool's definition: name, description, input_schema }
     function Schema: TJson;
+  end;
+
+  { a tool its provider runs on its side (web_search): a backend whose API has it declares it in that API's form
+    (TAiRemoteBackend.ServerToolJson), the others leave it out; its calls and results come as abServerCall /
+    abServerResult blocks, and the harness never runs it }
+  TAiServerTool = class(TAiTool)
+  private
+    FSites: TStringList;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure DefineInput(Schema: TJson); override;
+    function RunsInMainThread: Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+    { the sites, when it has some, as the array Member of Obj (a declaration's allowed_domains) }
+    procedure PutSites(Obj: TJson; const Member: string);
+    { the sites it may look at: host names (UTF-8); none: any }
+    property Sites: TStringList read FSites;
   end;
 
   { a tool that works on the file of its input's "path": the transcript names it }
@@ -492,12 +549,17 @@ type
   private
     FTools: TObjectList;
     FHidden: TObjectList;
+    FVersion: Integer;
     function GetTool(Index: Integer): TAiTool;
   public
     constructor Create;
     destructor Destroy; override;
     procedure Add(Tool: TAiTool);
     procedure AddHidden(Tool: TAiTool);
+    { Tool taken out of the list and freed (between turns: a project's tools that changed) }
+    procedure Remove(Tool: TAiTool);
+    { raised by each Add and Remove: a backend's tool list as sent is the list's of a version }
+    property Version: Integer read FVersion;
     function Count: Integer;
     function Find(const Name: string): TAiTool;
     { a tool the model gets or a hidden one }
@@ -511,6 +573,8 @@ type
 
 { an amount in US dollars as the harness writes it: two decimals after a point, whatever the locale's separator }
 function DollarText(Value: Double): string;
+{ Value with Decimals decimals after a point, whatever the locale's separator }
+function PointNumber(Value: Double; Decimals: Integer): string;
 { an amount the user typed: a point or a comma, an optional leading $; False when it is not a number of 0 or more }
 function ParseDollars(const S: string; out Value: Double): Boolean;
 
@@ -559,20 +623,47 @@ procedure SchemaProp(Schema: TJson; const Name, JsonType, Description: string; R
 procedure SchemaEnum(Schema: TJson; const Name, Values, Description: string; Required: Boolean);
 procedure SchemaArray(Schema: TJson; const Name, ItemType, Description: string; Required: Boolean);
 
+const
+  { a search of the providers' web_search in US dollars: Claude's and OpenAI's 10 per 1,000 }
+  WebSearchPrice = 0.01;
+
 procedure AddUsage(var Total: TAiUsage; const U: TAiUsage);
+{ the tokens of U's model: in, out, read from the cache and written to it }
+function UsageTokens(const U: TAiUsage): Int64;
+{ what Total holds beyond Before (an earlier state of it) }
+function UsageSince(const Total, Before: TAiUsage): TAiUsage;
+{ U of Backend's model as the side work of a chat on another model: its tokens in SideTokens, its cost at Backend's
+  prices in SideCost; U itself when that cost is unknown (then priced at the chat's) }
+function UsageOnSide(Backend: TAiBackend; const U: TAiUsage): TAiUsage;
 { what Usage costs in US dollars at prices per million tokens: input, cache reads, cache writes,
-  output }
+  output; and its web searches }
 function UsageCost(const Usage: TAiUsage; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): Double;
 function StopReasonText(R: TAiStopReason): string;
 { what "allow all" of a kind allows, for its button: 'edits', 'file changes' ... }
 function ApprovalKindText(K: TAiApprovalKind): string;
 { 'a|b|c' as lines }
 procedure SplitBars(const S: string; L: TStrings);
+{ Utf8 for a line of the transcript: at most MaxBytes, cut at a character with '...' when longer }
+function ShortLine(const Utf8: string; MaxBytes: Integer): string;
+{ the instruction file's text Text (Markdown, UTF-8) with Note as the last item of its section '## Notes', which is made
+  at its end when it has none; in the text's line ends (CR LF for an empty text) }
+function AddMemoryNote(const Text, Note: string): string;
 { the answer of a question nobody can answer (TAiToolContext.Ask, TAiApprover.Ask): none, False }
 function AskNobody(out Answer: string; out Own: Boolean): Boolean;
 { the harness's folder of its files (the user's provider list, the chats): %LOCALAPPDATA%\D7AiHarness\, else
   under %TEMP% }
 function HarnessDataFolder: string;
+{ the bytes of the RCDATA resource Name the harness's module links (its provider catalog, its guide); '' none }
+function LinkedResource(const Name: string): string;
+{ the places of one of the harness's own files or folders, in the order where a later one takes the place of an
+  earlier (IDE strings, added to L): the user's - HarnessDataFolder + UserName -, then the project's -
+  .d7ai\ProjectName in the folder of ProjectFile and in every folder above it, the outermost first (none for '') -;
+  whether they are there or not }
+procedure HarnessPlaces(const ProjectFile, UserName, ProjectName: string; L: TStrings);
+
+const
+  { the folder of the harness's files in a project's folder and the folders above it }
+  ProjectHarnessFolder = '.d7ai';
 
 implementation
 
@@ -738,12 +829,48 @@ begin
   Inc(Total.CacheReadTokens, U.CacheReadTokens);
   Inc(Total.CacheWriteTokens, U.CacheWriteTokens);
   Total.Cost := Total.Cost + U.Cost;
+  Inc(Total.WebSearches, U.WebSearches);
+  Inc(Total.SideTokens, U.SideTokens);
+  Total.SideCost := Total.SideCost + U.SideCost;
+end;
+
+function UsageTokens(const U: TAiUsage): Int64;
+begin
+  Result := U.InputTokens + U.OutputTokens + U.CacheReadTokens + U.CacheWriteTokens;
+end;
+
+function UsageSince(const Total, Before: TAiUsage): TAiUsage;
+begin
+  Result.InputTokens := Total.InputTokens - Before.InputTokens;
+  Result.OutputTokens := Total.OutputTokens - Before.OutputTokens;
+  Result.CacheReadTokens := Total.CacheReadTokens - Before.CacheReadTokens;
+  Result.CacheWriteTokens := Total.CacheWriteTokens - Before.CacheWriteTokens;
+  Result.Cost := Total.Cost - Before.Cost;
+  Result.WebSearches := Total.WebSearches - Before.WebSearches;
+  Result.SideTokens := Total.SideTokens - Before.SideTokens;
+  Result.SideCost := Total.SideCost - Before.SideCost;
+end;
+
+function UsageOnSide(Backend: TAiBackend; const U: TAiUsage): TAiUsage;
+var
+  Cost: Double;
+begin
+  Cost := Backend.EstimateCost(U);
+  if Cost < 0 then
+  begin
+    Result := U;
+    Exit;
+  end;
+  FillChar(Result, SizeOf(Result), 0);
+  Result.SideTokens := UsageTokens(U) + U.SideTokens;
+  Result.SideCost := Cost;
 end;
 
 function UsageCost(const Usage: TAiUsage; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): Double;
 begin
   Result := (Usage.InputTokens * InputPrice + Usage.CacheReadTokens * CachedPrice +
-    Usage.CacheWriteTokens * WritePrice + Usage.OutputTokens * OutputPrice) / 1000000;
+    Usage.CacheWriteTokens * WritePrice + Usage.OutputTokens * OutputPrice) / 1000000 +
+    Usage.WebSearches * WebSearchPrice + Usage.SideCost;
 end;
 
 function SummaryOfAnswer(const Utf8: string): string;
@@ -768,7 +895,8 @@ end;
 
 function ApprovalKindText(K: TAiApprovalKind): string;
 const
-  Names: array[TAiApprovalKind] of string = ('edits', 'file changes', 'builds and runs', 'debugger steps');
+  Names: array[TAiApprovalKind] of string = ('edits', 'file changes', 'builds and runs', 'debugger steps',
+    'commands', 'Git changes', 'web pages');
 begin
   Result := Names[K];
 end;
@@ -869,6 +997,13 @@ procedure TAiMessage.DeleteFrom(Index: Integer);
 begin
   if Index < 0 then Index := 0;
   while FBlocks.Count > Index do FBlocks.Delete(FBlocks.Count - 1);
+  Cache := '';
+  CacheOwner := '';
+end;
+
+procedure TAiMessage.Delete(Index: Integer);
+begin
+  FBlocks.Delete(Index);
   Cache := '';
   CacheOwner := '';
 end;
@@ -1102,6 +1237,14 @@ function TAiBackend.NewOfKind: TAiBackend;
 begin
   if FProvider <> nil then Result := FProvider.NewBackend(FSettings)
   else Result := TAiBackendClass(ClassType).Create(FSettings);
+  Result.ModelOverride := FModelOverride;
+end;
+
+function TAiBackend.NewAgentBackend: TAiBackend;
+begin
+  Result := NewOfKind;
+  if (FProvider <> nil) and (FProvider.AgentModelSetting(FSettings) <> '') then
+    Result.ModelOverride := FProvider.AgentModelSetting(FSettings);
 end;
 
 function TAiBackend.ModelCompacts: Boolean;
@@ -1182,7 +1325,7 @@ end;
 
 function TAiBackend.ModelName: string;
 begin
-  Result := '';
+  Result := FModelOverride;
 end;
 
 function TAiBackend.EstimateCost(const Usage: TAiUsage): Double;
@@ -1193,7 +1336,7 @@ begin
     (Info.CachedPrice >= 0) and (Info.WritePrice >= 0) then
     Result := UsageCost(Usage, Info.InputPrice, Info.CachedPrice, Info.WritePrice, Info.OutputPrice)
   else if Usage.Cost > 0 then
-    Result := Usage.Cost
+    Result := Usage.Cost + Usage.SideCost
   else
     Result := -1;
 end;
@@ -1285,6 +1428,12 @@ begin
   if Result = '' then Result := FDefaultModel;
 end;
 
+function TAiProvider.AgentModelSetting(Settings: TAiSettings): string;
+begin
+  Result := '';
+  if Settings <> nil then Result := Trim(Settings.ReadString(FId + '.AgentModel', ''));
+end;
+
 function TAiProvider.EffortSetting(Settings: TAiSettings): string;
 begin
   Result := FBackendClass.DefaultEffort;
@@ -1311,6 +1460,8 @@ begin
   EditText := '';
   Edited := False;
   Diff := '';
+  Allowed := False;
+  RememberText := '';
 end;
 
 procedure TAiToolResult.Ok(const AText, ASummary: string);
@@ -1398,6 +1549,49 @@ begin
   Result := True;
 end;
 
+function TAiTool.Remember(Change: TAiChangePreview): string;
+begin
+  Result := '';
+end;
+
+{ ---------------------------------------------------------------- TAiServerTool }
+
+constructor TAiServerTool.Create;
+begin
+  inherited Create;
+  FSites := TStringList.Create;
+end;
+
+destructor TAiServerTool.Destroy;
+begin
+  FSites.Free;
+  inherited;
+end;
+
+procedure TAiServerTool.DefineInput(Schema: TJson);
+begin
+end;
+
+function TAiServerTool.RunsInMainThread: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TAiServerTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+begin
+  Res.Fail(Name + ' runs on the provider''s side, and this provider has none.');
+end;
+
+procedure TAiServerTool.PutSites(Obj: TJson; const Member: string);
+var
+  A: TJson;
+  I: Integer;
+begin
+  if FSites.Count = 0 then Exit;
+  A := Obj.PutArray(Member);
+  for I := 0 to FSites.Count - 1 do A.AddString(FSites[I]);
+end;
+
 function TAiTool.Schema: TJson;
 var
   S: TJson;
@@ -1412,6 +1606,56 @@ begin
 end;
 
 { ---------------------------------------------------------------- schema helpers }
+
+function ShortLine(const Utf8: string; MaxBytes: Integer): string;
+begin
+  if Length(Utf8) <= MaxBytes then Result := Utf8
+  else Result := TruncateUtf8(Utf8, MaxBytes - 3) + '...';
+end;
+
+function AddMemoryNote(const Text, Note: string): string;
+const
+  Heading = '## Notes';
+var
+  L: TStringList;
+  NL, Item: string;
+  I, At: Integer;
+begin
+  if HasCrLf(Text) or (Pos(#10, Text) = 0) then NL := #13#10 else NL := #10;
+  Item := '- ' + Trim(StringReplace(StringReplace(Note, #13, ' ', [rfReplaceAll]), #10, ' ', [rfReplaceAll]));
+  L := TStringList.Create;
+  try
+    L.Text := NormalizeNewLines(Text, #10);
+    while (L.Count > 0) and (Trim(L[L.Count - 1]) = '') do L.Delete(L.Count - 1);
+    At := -1;
+    for I := 0 to L.Count - 1 do
+      if SameText(TrimRight(L[I]), Heading) then At := I;
+    if At < 0 then
+    begin
+      if L.Count > 0 then L.Add('');
+      L.Add(Heading);
+      L.Add('');
+      L.Add(Item);
+    end
+    else
+    begin
+      { after the section's last line that is not empty, before the next heading }
+      I := At + 1;
+      while (I < L.Count) and not KitStartsWith(L[I], '#') do Inc(I);
+      while (I > At + 1) and (Trim(L[I - 1]) = '') do Dec(I);
+      if I = At + 1 then
+      begin
+        L.Insert(I, '');
+        Inc(I);
+      end;
+      L.Insert(I, Item);
+    end;
+    Result := '';
+    for I := 0 to L.Count - 1 do Result := Result + L[I] + NL;
+  finally
+    L.Free;
+  end;
+end;
 
 procedure SplitBars(const S: string; L: TStrings);
 var
@@ -1598,6 +1842,16 @@ end;
 procedure TAiToolList.Add(Tool: TAiTool);
 begin
   FTools.Add(Tool);
+  Inc(FVersion);
+end;
+
+procedure TAiToolList.Remove(Tool: TAiTool);
+var
+  I: Integer;
+begin
+  I := FTools.IndexOf(Tool);
+  if I >= 0 then FTools.Delete(I);
+  Inc(FVersion);
 end;
 
 procedure TAiToolList.AddHidden(Tool: TAiTool);
@@ -1661,7 +1915,12 @@ end;
 
 function DollarText(Value: Double): string;
 begin
-  Result := StringReplace(FormatFloat('0.00', Value), KitDecimalSeparator, '.', []);
+  Result := PointNumber(Value, 2);
+end;
+
+function PointNumber(Value: Double; Decimals: Integer): string;
+begin
+  Result := StringReplace(FormatFloat('0.' + StringOfChar('0', Decimals), Value), KitDecimalSeparator, '.', []);
 end;
 
 function ParseDollars(const S: string; out Value: Double): Boolean;
@@ -1698,11 +1957,40 @@ begin
   Result := TAiTool(FTools[Index]);
 end;
 
+function LinkedResource(const Name: string): string;
+var
+  R: HRSRC;
+  G: HGLOBAL;
+begin
+  Result := '';
+  R := FindResource(HInstance, PChar(Name), RT_RCDATA);
+  if R = 0 then Exit;
+  G := LoadResource(HInstance, R);
+  if G = 0 then Exit;
+  Result := KitWidenBuf(LockResource(G), SizeofResource(HInstance, R));
+end;
+
 function HarnessDataFolder: string;
 begin
   Result := GetEnvironmentVariable('LOCALAPPDATA');
   if Result = '' then Result := GetEnvironmentVariable('TEMP');
   Result := IncludeTrailingPathDelimiter(Result) + 'D7AiHarness\';
+end;
+
+procedure HarnessPlaces(const ProjectFile, UserName, ProjectName: string; L: TStrings);
+var
+  Dirs: TStringList;
+  I: Integer;
+begin
+  L.Add(HarnessDataFolder + UserName);
+  Dirs := TStringList.Create;
+  try
+    KitFolderChain(ProjectFile, Dirs);
+    for I := 0 to Dirs.Count - 1 do
+      L.Add(IncludeTrailingPathDelimiter(Dirs[I]) + ProjectHarnessFolder + '\' + ProjectName);
+  finally
+    Dirs.Free;
+  end;
 end;
 
 initialization

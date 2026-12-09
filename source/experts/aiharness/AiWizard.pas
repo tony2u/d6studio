@@ -18,7 +18,8 @@ unit AiWizard;
   window of TAiChatWindow, registered with the IDE's desktop. The code editor's local menu gets an AI
   Assistant submenu (the kit's TKitLocalMenu, in every edit window): Explain, Fix, Review, Document and Write
   Tests send the built-in slash commands (AiCommands) for the selection or the routine at the cursor, Ask
-  About the Selection shows the window; the Messages view's menu (Delphi 6's MsgViewPopupMenu, D6 Studio's
+  About the Selection shows the window, Ask About the Exception - also at the Run menu's end, after a separator -
+  sends the command exception while the debugger holds the program stopped; the Messages view's menu (Delphi 6's MsgViewPopupMenu, D6 Studio's
   MsgPopup) gets Fix with AI Assistant, the command fix-errors. With the environment variable
   AIHARNESS_SELFTEST_LOG set it also adds Tools | AI Harness Self-Test (AiSelfTest), and with
   AIHARNESS_SELFTEST_START set too it starts the self-test by itself once the IDE's main window has
@@ -33,7 +34,7 @@ implementation
 
 uses
   Windows, SysUtils, Classes, Menus, ActnList, ExtCtrls, Forms, ToolsAPI, AiUI, AiIde, AiChatWin, AiHost, AiCommands,
-  AiSelfTest;
+  AiDebugTools, AiSelfTest;
 
 const
   ActionCategory = 'AI Harness';
@@ -46,6 +47,8 @@ type
     FToolButtons: TKitToolButtons;  // AI Assistant's button at the end of the standard tool bar
     FTestAction: TAction;
     FTestItem: TMenuItem;
+    FRunSeparator: TMenuItem;   // the Run menu's Ask AI Assistant About the Exception, after a separator
+    FRunItem: TMenuItem;
     FActions: TList;            // the actions of the local menus
     FEditorMenu: TKitLocalMenu;
     FMessagesMenu: TKitLocalMenu;
@@ -54,6 +57,8 @@ type
     function MenuAction(const ACaption, AName: string; Handler, Update: TNotifyEvent): TAction;
     procedure EditorUpdate(Sender: TObject);
     procedure ProjectUpdate(Sender: TObject);
+    procedure StoppedUpdate(Sender: TObject);
+    procedure AskAboutException(Sender: TObject);
     procedure ExplainCode(Sender: TObject);
     procedure FixCode(Sender: TObject);
     procedure ReviewCode(Sender: TObject);
@@ -102,7 +107,20 @@ begin
   FEditorMenu.Add(MenuAction('Write &Tests', 'AiTestsCommand', WriteTests, EditorUpdate));
   FEditorMenu.Add(nil);
   FEditorMenu.Add(MenuAction('&Ask About the Selection', 'AiAskCommand', ShowWindow, nil));
+  FEditorMenu.Add(MenuAction('Ask About the E&xception', 'AiExceptionCommand', AskAboutException, StoppedUpdate));
   FEditorMenu.Install;
+  Parent := KitFindMenuItem(NTA.MainMenu.Items, 'RunMenu');
+  if Parent <> nil then
+  begin
+    FRunSeparator := TMenuItem.Create(nil);
+    FRunSeparator.Caption := '-';
+    Parent.Add(FRunSeparator);
+    FRunItem := TMenuItem.Create(nil);
+    FRunItem.Name := 'AiExceptionItem';
+    FRunItem.Action := MenuAction('Ask AI Assistant About the E&xception', 'AiRunExceptionCommand', AskAboutException,
+      StoppedUpdate);
+    Parent.Add(FRunItem);
+  end;
   FMessagesMenu := TKitLocalMenu.Create(['MsgViewPopupMenu', 'MsgPopup'], 'AiMessagesMenu', '', -1);
   FMessagesMenu.Add(MenuAction('Fix with AI Assistant', 'AiFixErrorsCommand', FixErrors, ProjectUpdate));
   FMessagesMenu.Install;
@@ -130,6 +148,8 @@ begin
   FreeAndNil(FToolButtons);
   FreeAndNil(FMessagesMenu);
   FreeAndNil(FEditorMenu);
+  FreeAndNil(FRunItem);
+  FreeAndNil(FRunSeparator);
   if FActions <> nil then
     for I := FActions.Count - 1 downto 0 do TObject(FActions[I]).Free;
   FreeAndNil(FActions);
@@ -170,6 +190,17 @@ end;
 procedure TAiExpert.ProjectUpdate(Sender: TObject);
 begin
   TAction(Sender).Enabled := ActiveProject <> nil;
+end;
+
+{ Ask About the Exception: while the debugger holds the program stopped }
+procedure TAiExpert.StoppedUpdate(Sender: TObject);
+begin
+  TAction(Sender).Enabled := ProgramStopped;
+end;
+
+procedure TAiExpert.AskAboutException(Sender: TObject);
+begin
+  RunChatCommand(CmdException);
 end;
 
 procedure TAiExpert.ExplainCode(Sender: TObject);

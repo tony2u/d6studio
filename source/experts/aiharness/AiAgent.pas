@@ -43,7 +43,10 @@ type
   TAiEventKind = (aeTurnStarted, aeBlockStarted, aeDelta, aeBlockFinished, aeToolStarted,
     aeToolFinished, aeStatus, aeUsage, aeTurnFinished, aeError,
     { a sub-agent of run_agents (AiAgents) began (Text: what it does) or ended (Text: its outcome, IsError) }
-    aeAgentStarted, aeAgentFinished);
+    aeAgentStarted, aeAgentFinished,
+    { a message the user sent while the turn ran (SendWhileBusy) went to the model, one event for each (Text: the
+      index of the conversation's message that holds it) }
+    aeUserText);
 
   { atrLimit: the tool-round limit; atrCostLimit: the chat's cost limit }
   TAiTurnResult = (atrNone, atrDone, atrError, atrCancelled, atrRefused, atrLimit, atrCostLimit);
@@ -54,8 +57,10 @@ type
     BlockKind: TAiBlockKind;
     Index: Integer;
     Text: string;            // UTF-8
-    Detail: string;          // UTF-8; aeBlockFinished of an abSummary block: the summary
-    Data: string;            // UTF-8; aeToolStarted: the call's input (JSON); aeToolFinished: the result's text
+    Detail: string;          // UTF-8; aeBlockFinished of an abSummary block: the summary; of an abServerCall /
+                             // abServerResult block: its Text
+    Data: string;            // UTF-8; aeToolStarted: the call's input (JSON); aeToolFinished: the result's text;
+                             // aeBlockFinished of an abServerCall / abServerResult block: its Summary
     Diff: string;            // aeToolFinished: the change made (TAiToolResult.Diff; '' none)
     IsError: Boolean;        // aeBlockFinished of an abSummary block: no summary was written
     Usage: TAiUsage;
@@ -71,8 +76,9 @@ type
 
   TAiEventHandler = procedure(Sender: TObject; Event: TAiEvent) of object;
 
-  { aaAllowAll: this call and every later one of its kind in this chat }
-  TAiApproval = (aaAllow, aaAllowAll, aaDeny);
+  { aaAllowAll: this call and every later one of its kind in this chat; aaRemember: this call, which the approver had
+    the tool remember as allowed (TAiTool.Remember) }
+  TAiApproval = (aaAllow, aaAllowAll, aaDeny, aaRemember);
 
   { asks the user to allow a change (main thread) }
   TAiApprover = class
@@ -92,6 +98,14 @@ const
   { the tags round the user message of the check after a turn: the compile's errors for the model }
   BuildCheckOpen = '<build_check>';
   BuildCheckClose = '</build_check>';
+  { the same for a check of the host's after the turn (TAiTurnCheck: the project's afterTurn hooks) that failed }
+  HookCheckOpen = '<hook_check>';
+  HookCheckClose = '</hook_check>';
+
+type
+  { asked in the worker thread when a turn that changed something ends: '' when all is well, else what failed (UTF-8),
+    which the model gets; Ran: how many checks ran }
+  TAiTurnCheck = function(Context: TAiToolContext; out Ran: Integer): string of object;
 
 { what the transcript shows of a tool's result (UTF-8): its summary, else 'done', or the first line of
   a failure }
@@ -108,6 +122,8 @@ type
     FWnd: HWND;
     FLock: TCriticalSection;
     FQueue: TList;
+    FPendingText: TStringList;  // the messages sent while the turn runs (UTF-8, under FLock) ...
+    FPendingContext: TStringList; // ... and what goes with each
     FPosted: Boolean;
     FCancelled: Boolean;
     FOnEvent: TAiEventHandler;
@@ -128,6 +144,8 @@ type
     FReadOnly: Boolean;
     FCheckCode: Boolean;
     FCodeChanged: Boolean;      // a call changed code that no call compiled since
+    FTurnChanged: Boolean;      // a call of this turn changed something (code, files, the repository, a command)
+    FTurnCheck: TAiTurnCheck;
     FChecks: Integer;           // the harness's compiles in this turn
     FCostLimit: Double;
     FTurnBase: TAiUsage;        // the chat's usage when the turn began
@@ -164,7 +182,10 @@ type
     procedure SetFiles(Value: TAiTextAccess);
     function ResultBudget: Integer;
     function CheckAfterTurn(Thread: TThread; Context: TAiToolContext): Boolean;
+    function CheckHooksAfterTurn(Context: TAiToolContext): Boolean;
     function CostReached(out Spent: Double): Boolean;
+    function TakePending(Msg: TAiMessage; const Intro: string): Integer;
+    procedure TellTaken(Count: Integer);
     { the usage the cost limit weighs: the chat's when the turn began, the turn's own and its sub-agents' }
     function TurnSpent: TAiUsage;
     { a sub-agent's request's usage added to the turn's (its worker thread) }
@@ -177,6 +198,12 @@ type
       pictures that go with it (abImage blocks of Pictures, nil: none; the message owns them from now
       on), and starts a turn }
     procedure Send(const UserText, Context: string; Pictures: TAiMessage = nil);
+    { a message of the user's (UTF-8; Context as Send's) while the turn runs: the model gets it with the next round's
+      tool results, or as the next message when it ends its turn before (aeUserText says when); main thread }
+    procedure SendWhileBusy(const UserText, Context: string);
+    { the messages sent while the turn ran that it did not take - it stopped, failed or paused before -, joined by
+      blank lines ('' none), and forgotten; main thread, after the turn }
+    function TakeUnsent: string;
     { sends the conversation again after a turn that failed, was stopped or hit MaxRounds }
     procedure Retry;
     { a note (UTF-8) that goes to the model with the next message, before the IDE's state: what
@@ -206,6 +233,9 @@ type
     { a sub-agent's: Parent's cost limit weighs its requests and Parent's together, and its requests count to Parent's
       turn (Parent outlives it) }
     procedure ShareCost(Parent: TAiSession);
+    { a sub-agent's usage U as its chat counts it: on another model than the chat's, as side work priced at its own
+      model's prices (UsageOnSide) }
+    function UsageForParent(const U: TAiUsage): TAiUsage;
     { the text of the last answer (UTF-8), its text blocks one after the other; '' none }
     function LastAnswer: string;
     property Conversation: TAiConversation read FConversation;
@@ -242,6 +272,9 @@ type
     { the chat stops before a request once its estimated cost reaches this many US dollars (0: no limit; a
       provider whose prices are unknown has none); set between turns }
     property CostLimit: Double read FCostLimit write FCostLimit;
+    { asked when a turn that changed something ends, after the compile's check (the project's afterTurn hooks); nil:
+      nothing; set between turns }
+    property TurnCheck: TAiTurnCheck read FTurnCheck write FTurnCheck;
   end;
 
 implementation
@@ -424,6 +457,12 @@ begin
   begin
     E.Detail := Block.Text;
     E.IsError := Block.Text = '';
+  end
+  else if Block.Kind in [abServerCall, abServerResult] then
+  begin
+    E.Detail := Block.Text;
+    E.Data := Block.Summary;
+    E.IsError := Block.IsError;
   end;
   FSession.Post(E);
 end;
@@ -447,6 +486,8 @@ begin
   FOwnsCheckpoints := True;
   FLock := TCriticalSection.Create;
   FQueue := TList.Create;
+  FPendingText := TStringList.Create;
+  FPendingContext := TStringList.Create;
   FAdopted := TList.Create;
   FMaxRounds := 60;
   FWnd := Classes.AllocateHWnd(WndProc);
@@ -469,6 +510,8 @@ begin
   if FWnd <> 0 then Classes.DeallocateHWnd(FWnd);
   for I := 0 to FQueue.Count - 1 do TObject(FQueue[I]).Free;
   FQueue.Free;
+  FPendingContext.Free;
+  FPendingText.Free;
   FLock.Free;
   FConversation.Free;
   if FOwnsCheckpoints then FCheckpoints.Free;
@@ -666,6 +709,14 @@ begin
   FCostParent := Parent;
 end;
 
+function TAiSession.UsageForParent(const U: TAiUsage): TAiUsage;
+begin
+  if (FCostParent <> nil) and (FBackend.ModelName <> FCostParent.Backend.ModelName) then
+    Result := UsageOnSide(FBackend, U)
+  else
+    Result := U;
+end;
+
 procedure TAiSession.AddTurnChildUsage(const U: TAiUsage);
 begin
   FLock.Enter;
@@ -731,6 +782,7 @@ begin
   FBackend.ResetCancel;
   FLastResult := atrNone;
   FChecks := 0;
+  FTurnChanged := False;
   FTurnBase := FTotal;
   FillChar(FTurnUsage, SizeOf(FTurnUsage), 0);
   FLock.Enter;
@@ -763,6 +815,66 @@ begin
   end;
   if FOwnsCheckpoints then FCheckpoints.BeginTurn(UserText);
   StartThread;
+end;
+
+procedure TAiSession.SendWhileBusy(const UserText, Context: string);
+begin
+  FLock.Enter;
+  try
+    FPendingText.Add(UserText);
+    FPendingContext.Add(Context);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TAiSession.TakeUnsent: string;
+var
+  I: Integer;
+begin
+  Result := '';
+  FLock.Enter;
+  try
+    for I := 0 to FPendingText.Count - 1 do
+    begin
+      if Result <> '' then Result := Result + #10#10;
+      Result := Result + FPendingText[I];
+    end;
+    FPendingText.Clear;
+    FPendingContext.Clear;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+{ worker thread: the messages sent while the turn runs added to Msg - Intro (UTF-8; '' none) and each one's context
+  as the harness's text, then its words -, and forgotten; how many }
+function TAiSession.TakePending(Msg: TAiMessage; const Intro: string): Integer;
+var
+  I: Integer;
+begin
+  FLock.Enter;
+  try
+    Result := FPendingText.Count;
+    for I := 0 to Result - 1 do
+    begin
+      if (I = 0) and (Intro <> '') then Msg.AddText(Intro).IsContext := True;
+      if FPendingContext[I] <> '' then Msg.AddText(FPendingContext[I]).IsContext := True;
+      Msg.AddText(FPendingText[I]);
+    end;
+    FPendingText.Clear;
+    FPendingContext.Clear;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+{ worker thread: Count messages of the user's went to the model in the conversation's last message }
+procedure TAiSession.TellTaken(Count: Integer);
+var
+  I: Integer;
+begin
+  for I := 1 to Count do PostSimple(aeUserText, IntToStr(FConversation.Count - 1), '', False);
 end;
 
 procedure TAiSession.AddNote(const Utf8: string);
@@ -884,7 +996,7 @@ var
   Msg, Results: TAiMessage;
   ResBlock: TAiBlock;
   Calls: TList;
-  Rounds, I, Budget: Integer;
+  Rounds, I, Budget, N: Integer;
   Res: TAiToolResult;
   Events: TAiSessionEvents;
   Context: TAiSessionContext;
@@ -913,7 +1025,7 @@ begin
         end;
         Msg := FBackend.Send(FConversation, FSystem, FTools, Events);
         AddUsage(FTurnUsage, Msg.Usage);
-        if FCostParent <> nil then FCostParent.AddTurnChildUsage(Msg.Usage);
+        if FCostParent <> nil then FCostParent.AddTurnChildUsage(UsageForParent(Msg.Usage));
         E := NewEvent(aeUsage);
         E.Usage := Msg.Usage;
         E.ContextTokens := Msg.ContextTokens;
@@ -954,7 +1066,20 @@ begin
         begin
           if Msg.StopReason = asMaxTokens then
             PostSimple(aeStatus, 'The answer reached the output token limit (max_tokens).', '', True)
-          else if CheckAfterTurn(Thread, Context) then Continue;
+          else
+          begin
+            { what the user sent meanwhile is the next message }
+            Results := TAiMessage.Create(arUser);
+            N := TakePending(Results, '');
+            if N > 0 then
+            begin
+              FConversation.Add(Results);
+              TellTaken(N);
+              Continue;
+            end;
+            Results.Free;
+            if CheckAfterTurn(Thread, Context) or CheckHooksAfterTurn(Context) then Continue;
+          end;
           Outcome := atrDone;
           Exit;
         end;
@@ -986,7 +1111,11 @@ begin
           Results.Free;
           raise;
         end;
+        { what the user sent meanwhile goes with the results, unless the turn stops here }
+        if FCancelled then N := 0
+        else N := TakePending(Results, 'The user wrote this while you were working. Read it before you go on:');
         FConversation.Add(Results);
+        if N > 0 then TellTaken(N);
         if FCancelled then raise EAiCancelled.Create('Cancelled.');
         Inc(Rounds);
         if Rounds >= FMaxRounds then
@@ -1088,6 +1217,41 @@ begin
   end;
 end;
 
+{ worker thread, the model ended its turn and the compile's check had nothing to say: when the turn changed something,
+  the host's check (TurnCheck). True when it failed: what it said went to the model as a user message of its own, and
+  the turn goes on - at most MaxChecks checks in a turn, the compile's counted }
+function TAiSession.CheckHooksAfterTurn(Context: TAiToolContext): Boolean;
+var
+  Msg: TAiMessage;
+  Problem: string;
+  Ran: Integer;
+begin
+  Result := False;
+  if not Assigned(FTurnCheck) or FReadOnly or not FTurnChanged or FCancelled then Exit;
+  FTurnChanged := False;
+  if FChecks >= MaxChecks then
+  begin
+    PostSimple(aeStatus, Format('The project''s checks still fail after %d tries: the assistant stops here.',
+      [MaxChecks]), '', True);
+    Exit;
+  end;
+  Problem := FTurnCheck(Context, Ran);
+  if FCancelled then raise EAiCancelled.Create('Cancelled.');
+  if Problem = '' then
+  begin
+    if Ran > 0 then PostSimple(aeStatus, 'The project''s afterTurn hooks ran.', '', False);
+    Exit;
+  end;
+  Inc(FChecks);
+  Msg := TAiMessage.Create(arUser);
+  Msg.AddText(HookCheckOpen + #10 + 'After your turn the harness ran the project''s afterTurn hooks, and one ' +
+    'failed:'#10 + Problem + #10 + 'Fix what it reports, then finish. If it cannot be fixed, say why.'#10 +
+    HookCheckClose).IsContext := True;
+  FConversation.Add(Msg);
+  PostSimple(aeStatus, 'The project''s afterTurn hook failed: the assistant gets its output.', '', False);
+  Result := True;
+end;
+
 procedure TAiSession.RunTool(Thread: TThread; Context: TAiToolContext; Call: TAiBlock; Res: TAiToolResult;
   var Budget: Integer);
 var
@@ -1163,6 +1327,8 @@ begin
                 if not Res.OtherProject then FCodeChanged := FCodeChanged and Res.Problems;
               end
               else if Tool.ChangesCode(FCurInput) then FCodeChanged := True;
+            if not Res.IsError and (Tool.ChangesCode(FCurInput) or Tool.ListsChange(FCurInput)) then
+              FTurnChanged := True;
           end;
         finally
           FCurInput := nil;
@@ -1229,7 +1395,7 @@ begin
       PreviewDiff(Change);
       FCurTitle := IdeToUtf8(Change.Title);
       Kind := FCurTool.ApprovalKind(FCurInput);
-      if Kind in FAllowed then
+      if (Kind in FAllowed) or Change.Allowed then
       begin
         FCurApproved := True;
         FCurDiff := Change.Diff;
@@ -1248,7 +1414,7 @@ begin
             Include(FAllowed, Kind);
             FCurApproved := True;
           end;
-        aaAllow: FCurApproved := True;
+        aaAllow, aaRemember: FCurApproved := True;
       else
         if Trim(Reason) <> '' then
           FCurResult.Fail('The user denied this change and said: ' + Reason)

@@ -436,7 +436,7 @@ end;
 
 const
   BlockKindNames: array[TAiBlockKind] of string = ('text', 'reasoning', 'tool_call', 'tool_result', 'summary',
-    'other', 'image');
+    'other', 'image', 'server_call', 'server_result');
 
 function BlockKindOf(const S: string): TAiBlockKind;
 var
@@ -472,6 +472,16 @@ begin
       U.PutInt('cacheRead', M.Usage.CacheReadTokens);
       U.PutInt('cacheWrite', M.Usage.CacheWriteTokens);
       U.PutInt('costMicro', Round(M.Usage.Cost * 1000000));
+      if M.Usage.WebSearches <> 0 then U.PutInt('searches', M.Usage.WebSearches);
+      if M.Turn.Seconds > 0 then
+      begin
+        U := O.PutObject('turn');
+        U.PutInt('seconds', M.Turn.Seconds);
+        U.PutInt('in', M.Turn.InTokens);
+        U.PutInt('cached', M.Turn.CachedTokens);
+        U.PutInt('out', M.Turn.OutTokens);
+        U.PutInt('costMicro', Round(M.Turn.Cost * 1000000));
+      end;
     end;
     Bs := O.PutArray('blocks');
     for K := 0 to M.Count - 1 do
@@ -528,6 +538,16 @@ begin
       M.Usage.CacheReadTokens := JsonInt64(U, 'cacheRead');
       M.Usage.CacheWriteTokens := JsonInt64(U, 'cacheWrite');
       M.Usage.Cost := JsonInt64(U, 'costMicro') / 1000000;
+      M.Usage.WebSearches := JsonInt64(U, 'searches');
+    end;
+    U := O.Obj('turn');
+    if U <> nil then
+    begin
+      M.Turn.Seconds := U.Int('seconds', 0);
+      M.Turn.InTokens := JsonInt64(U, 'in');
+      M.Turn.CachedTokens := JsonInt64(U, 'cached');
+      M.Turn.OutTokens := JsonInt64(U, 'out');
+      M.Turn.Cost := JsonInt64(U, 'costMicro') / 1000000;
     end;
     Bs := O.Arr('blocks');
     if Bs = nil then Continue;

@@ -21,6 +21,7 @@ uses
 
 const
   SettingsSubKey = 'AI Harness';
+  SoundWhenNeededName = 'SoundWhenNeeded';
   DefaultBackendId = 'Claude';
 
 type
@@ -60,12 +61,22 @@ function CostLimitSetting: Double;
 { the setting CheckAfterChanges: a turn that changed code ends with a compile of the project (default
   on) }
 function CheckAfterChangesSetting: Boolean;
+{ the setting SoundWhenNeeded: a sound with the taskbar's signal when the assistant needs the user (default off) }
+function SoundWhenNeededSetting: Boolean;
+{ the settings files the user trusted, as they were then (the setting TrustedSettings: entries 'file*hash', AiRules) }
+procedure ReadTrustedSettings(L: TStrings);
+procedure WriteTrustedSettings(L: TStrings);
+{ the settings file F (an IDE string) trusted as it is now }
+function SettingsTrusted(const F: string): Boolean;
+{ F trusted as it is now (Trust), or no longer, in TrustedSettings }
+procedure TrustSettings(const F: string; Trust: Boolean);
 
 implementation
 
 uses
   ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
-  AiProjectTools, AiDebugTools, AiGitTools, AiStudioTools, AiAgents;
+  AiProjectTools, AiDebugTools, AiGitTools, AiCommandTools, AiWebTools, AiStudioTools, AiAgents, AiRules, AiCommands,
+  Contnrs;
 
 type
   { a file's text as the IDE has it: its editor buffer, else the disk }
@@ -74,8 +85,20 @@ type
     function ReadText(const FileName: string; out Exists: Boolean): string; override;
   end;
 
+  { the session's check after a turn: the project's afterTurn hooks }
+  THookHost = class
+  public
+    function TurnCheck(Context: TAiToolContext; out Ran: Integer): string;
+  end;
+
 var
   FSettings: TAiSettings;
+  FHookHost: THookHost;
+
+function THookHost.TurnCheck(Context: TAiToolContext; out Ran: Integer): string;
+begin
+  Result := RunHooks(Context, heAfterTurn, '', Ran);
+end;
 
 function TIdeTextAccess.ReadText(const FileName: string; out Exists: Boolean): string;
 var
@@ -151,18 +174,26 @@ begin
   AddProjectTools(Result);
   AddDebugTools(Result);
   AddGitTools(Result);
+  AddCommandTools(Result);
+  AddWebTools(Result, HarnessSettings);
   { D6 Studio's own: none in Delphi 6's IDE }
   AddStudioTools(Result);
+  UpdateProjectTools(Result, nil);
 end;
 
 function ProjectSystemPrompt(Files: TStrings): string;
 var
-  P: IOTAProject;
   F: string;
+  Skills: TObjectList;
 begin
-  P := ActiveProject;
-  if P <> nil then F := KitProjectFile(P) else F := '';
-  Result := SystemPrompt(IdeName, ProjectInstructions(F, Files));
+  F := KitProjectFile(ActiveProject);
+  Skills := TObjectList.Create(True);
+  try
+    ListSkills(F, Skills);
+    Result := SystemPrompt(IdeName, ProjectInstructions(F, Files), SkillsPrompt(Skills));
+  finally
+    Skills.Free;
+  end;
 end;
 
 function CostLimitSetting: Double;
@@ -173,6 +204,63 @@ end;
 function CheckAfterChangesSetting: Boolean;
 begin
   Result := HarnessSettings.ReadBool('CheckAfterChanges', True);
+end;
+
+function SoundWhenNeededSetting: Boolean;
+begin
+  Result := HarnessSettings.ReadBool(SoundWhenNeededName, False);
+end;
+
+const
+  TrustedSetting = 'TrustedSettings';
+
+{ the entries are separated by '|', which no file name holds }
+procedure ReadTrustedSettings(L: TStrings);
+begin
+  L.Clear;
+  KitSplitFields(HarnessSettings.ReadString(TrustedSetting, ''), '|', L);
+  if (L.Count = 1) and (L[0] = '') then L.Clear;
+end;
+
+procedure WriteTrustedSettings(L: TStrings);
+var
+  I: Integer;
+  S: string;
+begin
+  S := '';
+  for I := 0 to L.Count - 1 do
+  begin
+    if S <> '' then S := S + '|';
+    S := S + L[I];
+  end;
+  HarnessSettings.WriteString(TrustedSetting, S);
+end;
+
+function SettingsTrusted(const F: string): Boolean;
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    ReadTrustedSettings(L);
+    Result := IsTrusted(L, F);
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TrustSettings(const F: string; Trust: Boolean);
+var
+  L: TStringList;
+begin
+  L := TStringList.Create;
+  try
+    ReadTrustedSettings(L);
+    TrustFile(L, F, Trust);
+    WriteTrustedSettings(L);
+  finally
+    L.Free;
+  end;
 end;
 
 function NewSession: TAiSession;
@@ -187,9 +275,12 @@ begin
   S.MaxRounds := HarnessSettings.ReadInteger('MaxRounds', 60);
   S.CheckCode := CheckAfterChangesSetting;
   S.CostLimit := CostLimitSetting * CostFactor;
+  if FHookHost = nil then FHookHost := THookHost.Create;
+  S.TurnCheck := FHookHost.TurnCheck;
 end;
 
 initialization
 finalization
   FreeHarnessSettings;
+  FreeAndNil(FHookHost);
 end.

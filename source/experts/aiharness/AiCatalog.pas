@@ -327,16 +327,8 @@ begin
 end;
 
 function LinkedProviderCatalog: string;
-var
-  R: HRSRC;
-  G: HGLOBAL;
 begin
-  Result := '';
-  R := FindResource(HInstance, 'AIPROVIDERS', RT_RCDATA);
-  if R = 0 then Exit;
-  G := LoadResource(HInstance, R);
-  if G = 0 then Exit;
-  Result := KitWidenBuf(LockResource(G), SizeofResource(HInstance, R));
+  Result := LinkedResource('AIPROVIDERS');
 end;
 
 function ProviderFile: string;

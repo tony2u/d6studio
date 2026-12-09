@@ -96,12 +96,92 @@ function ProjectOutputFile(P: IOTAProject): string;
 { the process the IDE's debugger runs (its current one); nil when it runs none }
 function DebugProcess: IOTAProcess;
 
+{ the files of L (IDE strings) saved, their unsaved changes written to disk: Saved and Failed get their names (UTF-8) }
+procedure SaveFiles(L, Saved, Failed: TStrings);
+{ the files open in the IDE with unsaved changes that lie in the folder Dir (with its trailing backslash) or under it,
+  into L }
+procedure ModifiedFilesIn(const Dir: string; L: TStrings);
+{ the open files that lie in Dir or under it and hold no unsaved changes read again from disk (after git changed them) }
+procedure ReloadFilesIn(const Dir: string);
+{ the file's text (an IDE string's name) set to Utf8: in its editor buffer when it is open - an edit Edit | Undo takes
+  back -, else on disk in the encoding it has, NewEncoding for a new file (its folder made) }
+procedure SetFileText(const FileName, Utf8: string; NewEncoding: TKitFileEncoding);
+
 implementation
 
 uses
   Variants, Messages, StdCtrls, ComCtrls, CommCtrl, ImgList, AiCompileCore, AiUI;
 
 {$I ..\kit\KitIde.inc}
+
+procedure SaveFiles(L, Saved, Failed: TStrings);
+var
+  I: Integer;
+  M: IOTAModule;
+begin
+  for I := 0 to L.Count - 1 do
+  begin
+    M := FindModuleOf(L[I]);
+    if (M <> nil) and M.Save(False, True) and not ModuleModified(M) then Saved.Add(IdeToUtf8(L[I]))
+    else Failed.Add(IdeToUtf8(L[I]));
+  end;
+end;
+
+function InFolder(const FileName, Dir: string): Boolean;
+begin
+  Result := (Dir <> '') and SameText(Copy(FileName, 1, Length(Dir)), Dir);
+end;
+
+procedure ModifiedFilesIn(const Dir: string; L: TStrings);
+var
+  All: TStringList;
+  I: Integer;
+begin
+  All := TStringList.Create;
+  try
+    ModifiedFiles(All);
+    for I := 0 to All.Count - 1 do
+      if InFolder(All[I], Dir) then L.Add(All[I]);
+  finally
+    All.Free;
+  end;
+end;
+
+procedure ReloadFilesIn(const Dir: string);
+var
+  All: TStringList;
+  I: Integer;
+begin
+  All := TStringList.Create;
+  try
+    OpenFiles(All);
+    for I := 0 to All.Count - 1 do
+      if (All.Objects[I] = nil) and InFolder(All[I], Dir) and FileExists(All[I]) then
+        KitReloadModule(FindModuleOf(All[I]));
+  finally
+    All.Free;
+  end;
+end;
+
+procedure SetFileText(const FileName, Utf8: string; NewEncoding: TKitFileEncoding);
+var
+  E: IOTASourceEditor;
+  Enc: TKitFileEncoding;
+begin
+  E := FindSourceEditor(FileName);
+  if E <> nil then
+  begin
+    ReplaceText(E, 0, Length(EditorText(E)), Utf8ToIde(Utf8));
+    Exit;
+  end;
+  if FileExists(FileName) then ReadTextFile(FileName, Enc)
+  else
+  begin
+    Enc := NewEncoding;
+    if ExtractFilePath(FileName) <> '' then ForceDirectories(ExtractFilePath(FileName));
+  end;
+  WriteFileBytes(FileName, EncodeText(Utf8, Enc));
+end;
 
 function IsOtherProject(const FileName: string): Boolean;
 var

@@ -58,6 +58,11 @@ type
 
   TAiHttpClient = class
   public
+    { False: a redirection is not followed - the 3xx answer comes back with its Location (True by default) }
+    FollowRedirects: Boolean;
+    { the most of a body read, in bytes; the rest is left unread (0: all) }
+    MaxBody: Integer;
+    constructor Create;
     { POSTs Body (bytes) to Url with the headers 'Name: value' of Headers. A 2xx body goes to
       OnData in parts when OnData is set; any other body is collected in Response.Body.
       Raises EAiHttpError for transport failures and EAiCancelled after Cancel. }
@@ -168,6 +173,8 @@ const
   WINHTTP_OPTION_PROXY = 38;
   WINHTTP_OPTION_AUTOLOGON_POLICY = 77;
   WINHTTP_OPTION_SECURE_PROTOCOLS = 84;
+  WINHTTP_OPTION_DISABLE_FEATURE = 63;
+  WINHTTP_DISABLE_REDIRECTS = $00000002;
   WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW = 1;
   WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 = $00000800;
   WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3 = $00002000;
@@ -534,6 +541,12 @@ begin
   GetTimeout := 30000;
 end;
 
+constructor TAiHttpClient.Create;
+begin
+  inherited Create;
+  FollowRedirects := True;
+end;
+
 destructor TAiWinHttpClient.Destroy;
 var
   I: Integer;
@@ -817,6 +830,11 @@ begin
     Req := WinHttpOpenRequest(Connect, PWideChar(WVerb), PWideChar(W), nil, nil, nil, Flags);
     if Req = nil then RaiseHttp('WinHttpOpenRequest', GetLastError);
     if Timeout > 0 then WinHttpSetTimeouts(Req, Timeout, Timeout, Timeout, Timeout);
+    if not FollowRedirects then
+    begin
+      Avail := WINHTTP_DISABLE_REDIRECTS;
+      WinHttpSetOption(Req, WINHTTP_OPTION_DISABLE_FEATURE, @Avail, SizeOf(Avail));
+    end;
     FLock.Enter;
     try
       FRequest := Req;
@@ -906,7 +924,7 @@ begin
             OnData(Chunk);
           end
           else Collected.AppendBytes(@Buf, Read);
-        until False;
+        until (MaxBody > 0) and not Streaming and (Collected.Length >= MaxBody);
         Response.Body := Collected.Text;
       finally
         Collected.Free;

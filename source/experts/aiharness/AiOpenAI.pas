@@ -97,7 +97,7 @@ type
     function Part(Index: Integer; Make: Boolean): TKitStringBuilder;
     function PartText(Index: Integer): string;
     procedure StreamDelta(Index: Integer; Kind: TAiBlockKind; const Utf8: string);
-    procedure ReportFinished(Index: Integer; Kind: TAiBlockKind; const Name: string);
+    procedure ReportFinished(Index: Integer; Kind: TAiBlockKind; const Name: string; Item: TJson = nil);
     function ChatBlock(Kind: TAiBlockKind; Native: TJson; const Name: string): Integer;
     procedure FinishOpenBlock;
     procedure ChatReasoning(const Text: string; Details: TJson);
@@ -116,6 +116,7 @@ type
     function CachedForm(Msg: TAiMessage): string;
     function History(Conversation: TAiConversation; const System: string): string;
     function ToolsJson(Tools: TAiToolList): string;
+    procedure AddToolEntry(Tool: TAiTool; Arr: TJson);
     procedure AddTools(Req: TJson; Tools: TAiToolList);
     function RespRequest(Conversation: TAiConversation; const System: string; Tools: TAiToolList): string;
     function ChatRequest(Conversation: TAiConversation; const System: string; Tools: TAiToolList): string;
@@ -130,6 +131,7 @@ type
     procedure HandleEvent(const EventName, Data: string); override;
     function BuildMessage: TAiMessage; override;
     procedure PrepareStream; override;
+    function ServerToolJson(Tool: TAiServerTool): string; override;
     procedure AskInfo(const Model: string); override;
     { what a provider's class says of the provider: }
     { the request's headers besides the content type: the key }
@@ -231,7 +233,26 @@ begin
   else if ItemType = 'reasoning' then Result := abReasoning
   else if ItemType = 'function_call' then Result := abToolCall
   else if ItemType = 'compaction' then Result := abSummary
+  else if ItemType = 'web_search_call' then Result := abServerCall
   else Result := abOther;
+end;
+
+{ a web_search_call item described in B for the transcript: what it looked for, and its outcome as its own result -
+  the pages it found come as the answer's citations }
+procedure DescribeWebSearchCall(Item: TJson; B: TAiBlock);
+var
+  A: TJson;
+begin
+  B.Id := Item.Str('id');
+  B.Name := 'web_search';
+  A := Item.Obj('action');
+  if A <> nil then
+  begin
+    B.Text := A.Str('query');
+    if B.Text = '' then B.Text := A.Str('url');
+  end;
+  B.IsError := Item.Str('status') = 'failed';
+  if B.IsError then B.Summary := 'failed' else B.Summary := 'done';
 end;
 
 { the Field values of the objects of Arr, joined with Sep }
@@ -851,36 +872,44 @@ end;
 { the tool list in the protocol's form (the same for every request of a session). Strict mode is
   off: the tools' schemas have optional members, which strict mode does not allow. }
 function TAiOpenAICompatible.ToolsJson(Tools: TAiToolList): string;
-var
-  Arr, S, T, F: TJson;
-  I: Integer;
-  P: TAiOpenAIProtocol;
 begin
-  P := FProto;
-  if CachedTools(Tools, Ord(P), Result) then Exit;
-  Arr := TJson.NewArray;
+  Result := BuildToolsJson(Tools, Ord(FProto), AddToolEntry);
+end;
+
+procedure TAiOpenAICompatible.AddToolEntry(Tool: TAiTool; Arr: TJson);
+var
+  S, T, F: TJson;
+begin
+  S := Tool.Schema;
   try
-    for I := 0 to Tools.Count - 1 do
-    begin
-      S := Tools[I].Schema;
-      try
-        T := Arr.AddObject;
-        T.PutStr('type', 'function');
-        if P = opResponses then F := T else F := T.PutObject('function');
-        F.PutStr('name', S.Str('name'));
-        F.PutStr('description', S.Str('description'));
-        if S.Obj('input_schema') <> nil then F.Put('parameters', S.Obj('input_schema').Clone)
-        else F.PutObject('parameters').PutStr('type', 'object');
-        if P = opResponses then F.PutBool('strict', False);
-      finally
-        S.Free;
-      end;
-    end;
-    Result := Arr.ToJson;
+    T := Arr.AddObject;
+    T.PutStr('type', 'function');
+    if FProto = opResponses then F := T else F := T.PutObject('function');
+    F.PutStr('name', S.Str('name'));
+    F.PutStr('description', S.Str('description'));
+    if S.Obj('input_schema') <> nil then F.Put('parameters', S.Obj('input_schema').Clone)
+    else F.PutObject('parameters').PutStr('type', 'object');
+    if FProto = opResponses then F.PutBool('strict', False);
   finally
-    Arr.Free;
+    S.Free;
   end;
-  StoreTools(Tools, Ord(P), Result);
+end;
+
+{ the Responses API's web_search, its sites as its filter's allowed_domains; Chat Completions has none }
+function TAiOpenAICompatible.ServerToolJson(Tool: TAiServerTool): string;
+var
+  T: TJson;
+begin
+  Result := '';
+  if (FProto <> opResponses) or (Tool.Name <> 'web_search') then Exit;
+  T := TJson.NewObject;
+  try
+    T.PutStr('type', 'web_search');
+    if Tool.Sites.Count > 0 then Tool.PutSites(T.PutObject('filters'), 'allowed_domains');
+    Result := T.ToJson;
+  finally
+    T.Free;
+  end;
 end;
 
 { the tools; a request for a summary calls none - tool_choice none, or no tools where the server
@@ -1158,8 +1187,8 @@ begin
 end;
 
 { the end of block Index reported; a summary - the provider's encrypted compaction item - with a
-  note for its text, as the transcript takes a summary without text for none }
-procedure TAiOpenAICompatible.ReportFinished(Index: Integer; Kind: TAiBlockKind; const Name: string);
+  note for its text, as the transcript takes a summary without text for none; a web search described from its Item }
+procedure TAiOpenAICompatible.ReportFinished(Index: Integer; Kind: TAiBlockKind; const Name: string; Item: TJson);
 var
   Done: TAiBlock;
 begin
@@ -1167,7 +1196,8 @@ begin
   Done := TAiBlock.Create(Kind);
   try
     Done.Name := Name;
-    if Kind = abSummary then Done.Text := EncryptedNote;
+    if Kind = abSummary then Done.Text := EncryptedNote
+    else if (Kind = abServerCall) and (Item <> nil) then DescribeWebSearchCall(Item, Done);
     FEvents.BlockFinished(Index, Done);
   finally
     Done.Free;
@@ -1239,7 +1269,7 @@ begin
     if (Index >= 0) and (It <> nil) then
     begin
       SetItem(Index, It.Clone);
-      ReportFinished(Index, RespKind(It.Str('type')), It.Str('name'));
+      ReportFinished(Index, RespKind(It.Str('type')), It.Str('name'), It);
     end;
   end
   else if (T = 'response.completed') or (T = 'response.incomplete') or (T = 'response.failed') then
@@ -1553,6 +1583,11 @@ begin
     B.Name := Native.Str('name');
     SetCallInput(B, Native.Str('arguments'));
     HasCall := True;
+  end
+  else if B.Kind = abServerCall then
+  begin
+    DescribeWebSearchCall(Native, B);
+    Inc(Msg.Usage.WebSearches);
   end
   else if T <> 'compaction' then
     B.Text := T;          // a compaction item's summary is encrypted: no text

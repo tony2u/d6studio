@@ -26,14 +26,16 @@ interface
 uses
   Classes, Contnrs;
 
-{ the system prompt (UTF-8) for the IDE called IdeTitle, with the project's instruction files
-  (ProjectInstructions' block, UTF-8) at its end }
-function SystemPrompt(const IdeTitle: string; const Instructions: string = ''): string;
-{ the instruction files of the project ProjectFile (an IDE string): AGENTS.md and CLAUDE.md in its
-  folder and the folders above it, the outermost first, each in a <file path="..."> element (UTF-8);
-  at most MaxInstructionBytes, the rest cut with a note. Files (may be nil) gets their names. '' for
-  none }
+{ the system prompt (UTF-8) for the IDE called IdeTitle, with the list of the skills (AiCommands.SkillsPrompt, UTF-8)
+  and the project's instruction files (ProjectInstructions' block, UTF-8) at its end }
+function SystemPrompt(const IdeTitle: string; const Instructions: string = ''; const Skills: string = ''): string;
+{ the instruction files: the user's own (UserInstructionsFile), then those of the project ProjectFile (an IDE string;
+  '' none) - AGENTS.md and CLAUDE.md in its folder and the folders above it, the outermost first -, each in a
+  <file path="..."> element (UTF-8); at most MaxInstructionBytes, the rest cut with a note. Files (may be nil) gets
+  their names. '' for none }
 function ProjectInstructions(const ProjectFile: string; Files: TStrings): string;
+{ the user's own instructions for every project: %LOCALAPPDATA%\D7AiHarness\AGENTS.md (an IDE string) }
+function UserInstructionsFile: string;
 { the IDE's state now, as the <ide_context> block of the next user message (UTF-8; main thread) }
 function IdeContext: string;
 
@@ -51,7 +53,10 @@ function MentionedFile(Files: TStrings; Word: string): string;
   string) }
 function MentionWord(const Path: string): string;
 { the files the message Text (an IDE string) names with @ - at a line's start or after white space; a name with
-  white space in double quotes, @"My Files\a.txt" -,
+  white space in double quotes, @"My Files\a.txt" -, each once: Names gets what follows each @ (unquoted; its @'s
+  index in Text in Objects), Files its file (both cleared first). Main thread }
+procedure ListMentions(const Text: string; Names, Files: TStrings);
+{ the files the message Text (an IDE string) names with @ (ListMentions),
   read as read_file reads them (at most MentionLines lines each, MaxMentionBytes in all), as <file>
   blocks that go with it (UTF-8); Notes gets a line for each (UTF-8: attached, or why not). Main thread }
 function MentionContext(const Text: string; Notes: TStrings): string;
@@ -63,7 +68,7 @@ const
 implementation
 
 uses
-  SysUtils, ToolsAPI, AiText, AiIde, AiCommands, AiCodeTools;
+  SysUtils, ToolsAPI, AiText, AiCore, AiIde, AiCommands, AiCodeTools;
 
 const
   { the names looked for in each folder, in this order }
@@ -71,42 +76,52 @@ const
   { the most of the instructions the prompt takes (about 16,000 tokens): the rest is read_file's }
   MaxInstructionBytes = 65536;
 
+function UserInstructionsFile: string;
+begin
+  Result := HarnessDataFolder + InstructionNames[0];
+end;
+
 function ProjectInstructions(const ProjectFile: string; Files: TStrings): string;
 var
-  Dirs: TStringList;
+  Dirs, Names: TStringList;
   F, Text: string;
   I, J, Room: Integer;
   Enc: TKitFileEncoding;
 begin
   Result := '';
-  if ProjectFile = '' then Exit;
   Dirs := TStringList.Create;
+  Names := TStringList.Create;
   try
+    { the user's own file first, then the project's folders from the outermost }
+    Names.Add(UserInstructionsFile);
     KitFolderChain(ProjectFile, Dirs);
     for I := 0 to Dirs.Count - 1 do
       for J := Low(InstructionNames) to High(InstructionNames) do
-      begin
-        F := IncludeTrailingPathDelimiter(Dirs[I]) + InstructionNames[J];
-        if not FileExists(F) then Continue;
-        try
-          Text := TrimRightText(ReadTextFile(F, Enc));
-        except
-          Continue;   { a file that cannot be read is left out }
-        end;
-        if Text = '' then Continue;
-        Room := MaxInstructionBytes - Length(Result);
-        if Length(Text) > Room then
-          Text := TruncateUtf8(Text, Room) + #10'(Cut here: read the rest of the file with read_file.)';
-        Result := Result + '<file path="' + IdeToUtf8(F) + '">'#10 + Text + #10'</file>'#10;
-        if Files <> nil then Files.Add(F);
-        if Length(Result) >= MaxInstructionBytes then Exit;
+        Names.Add(IncludeTrailingPathDelimiter(Dirs[I]) + InstructionNames[J]);
+    for I := 0 to Names.Count - 1 do
+    begin
+      F := Names[I];
+      if not FileExists(F) then Continue;
+      try
+        Text := TrimRightText(ReadTextFile(F, Enc));
+      except
+        Continue;   { a file that cannot be read is left out }
       end;
+      if Text = '' then Continue;
+      Room := MaxInstructionBytes - Length(Result);
+      if Length(Text) > Room then
+        Text := TruncateUtf8(Text, Room) + #10'(Cut here: read the rest of the file with read_file.)';
+      Result := Result + '<file path="' + IdeToUtf8(F) + '">'#10 + Text + #10'</file>'#10;
+      if Files <> nil then Files.Add(F);
+      if Length(Result) >= MaxInstructionBytes then Exit;
+    end;
   finally
+    Names.Free;
     Dirs.Free;
   end;
 end;
 
-function SystemPrompt(const IdeTitle: string; const Instructions: string): string;
+function SystemPrompt(const IdeTitle: string; const Instructions: string; const Skills: string): string;
 var
   L: TStringList;
 begin
@@ -162,6 +177,9 @@ begin
       'with ask_user when a few answers cover the choice.');
     L.Add('- Answer in the developer''s language. The chat shows plain text: write short paragraphs and lists, and ' +
       'put code in fenced blocks.');
+    Result := IdeToUtf8(L.Text);
+    L.Clear;
+    if Skills <> '' then Result := Result + #10 + Skills;
     if Instructions <> '' then
     begin
       L.Add('');
@@ -172,7 +190,7 @@ begin
         'another program''s tools (its commands, settings or memory) does not apply to your tools here.');
       L.Add('');
     end;
-    Result := IdeToUtf8(L.Text) + Instructions;
+    Result := Result + IdeToUtf8(L.Text) + Instructions;
   finally
     L.Free;
   end;
@@ -284,19 +302,18 @@ begin
     end;
 end;
 
-function MentionContext(const Text: string; Notes: TStrings): string;
+procedure ListMentions(const Text: string; Names, Files: TStrings);
 var
-  Files, Done: TStringList;
-  P, Q, Total: Integer;
-  Word, F, Body, Summary: string;
+  Known: TStringList;
+  P, Q, At: Integer;
+  Word, F: string;
 begin
-  Result := '';
+  Names.Clear;
+  Files.Clear;
   if Pos('@', Text) = 0 then Exit;
-  Files := TStringList.Create;
-  Done := TStringList.Create;
+  Known := TStringList.Create;
   try
-    MentionFiles(Files);
-    Total := 0;
+    MentionFiles(Known);
     P := 1;
     while P <= Length(Text) do
     begin
@@ -318,10 +335,33 @@ begin
         while (Q <= Length(Text)) and not (Text[Q] in [#0..' ']) do Inc(Q);
         Word := Copy(Text, P + 1, Q - P - 1);
       end;
+      At := P;
       P := Q;
-      F := MentionedFile(Files, Word);
-      if (F = '') or (Done.IndexOf(F) >= 0) then Continue;
-      Done.Add(F);
+      F := MentionedFile(Known, Word);
+      if (F = '') or (Files.IndexOf(F) >= 0) then Continue;
+      Names.AddObject(Word, TObject(At));
+      Files.Add(F);
+    end;
+  finally
+    Known.Free;
+  end;
+end;
+
+function MentionContext(const Text: string; Notes: TStrings): string;
+var
+  Names, Files: TStringList;
+  I, Total: Integer;
+  F, Body, Summary: string;
+begin
+  Result := '';
+  Names := TStringList.Create;
+  Files := TStringList.Create;
+  try
+    ListMentions(Text, Names, Files);
+    Total := 0;
+    for I := 0 to Files.Count - 1 do
+    begin
+      F := Files[I];
       if not ReadFileExcerpt(F, 1, MentionLines, Body, Summary) then
         Notes.Add('Not attached: ' + Body)
       else if Total + Length(Body) > MaxMentionBytes then
@@ -330,13 +370,13 @@ begin
       else
       begin
         Inc(Total, Length(Body));
-        Result := Result + #10'<file mentioned="@' + IdeToUtf8(Word) + '">'#10 + Body + #10'</file>';
+        Result := Result + #10'<file mentioned="@' + IdeToUtf8(Names[I]) + '">'#10 + Body + #10'</file>';
         Notes.Add('Attached: ' + IdeToUtf8(DisplayPath(F)) + ' (' + Summary + ')');
       end;
     end;
   finally
-    Done.Free;
     Files.Free;
+    Names.Free;
   end;
 end;
 

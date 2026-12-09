@@ -41,7 +41,8 @@ type
     FItems: TList;            // array items, object values (owned)
     FNames: TStringList;      // object member names, parallel to FItems
     procedure NeedItems;
-    procedure WriteTo(B: TKitStringBuilder);
+    { Level < 0: compact; else indented by two spaces a level, objects and arrays one item a line (CR LF) }
+    procedure WriteTo(B: TKitStringBuilder; Level: Integer);
   public
     constructor Create(AKind: TJsonKind);
     destructor Destroy; override;
@@ -61,6 +62,8 @@ type
     function Clone: TJson;
     { compact JSON text (UTF-8) }
     function ToJson: string;
+    { JSON text (UTF-8) for a person to read and edit: indented, an item a line, CR LF }
+    function ToPrettyJson: string;
     property Kind: TJsonKind read FKind;
     function IsNull: Boolean;
     function IsObject: Boolean;
@@ -555,10 +558,20 @@ begin
   end;
 end;
 
-procedure TJson.WriteTo(B: TKitStringBuilder);
+procedure TJson.WriteTo(B: TKitStringBuilder; Level: Integer);
 var
-  I: Integer;
+  I, Inner: Integer;
+
+  { before an item, or before the closing bracket (Depth: its level) }
+  procedure NewLine(Depth: Integer);
+  begin
+    if Level < 0 then Exit;
+    B.Append(#13#10);
+    B.Append(StringOfChar(' ', 2 * Depth));
+  end;
+
 begin
+  if Level < 0 then Inner := -1 else Inner := Level + 1;
   case FKind of
     jkNull: B.Append('null');
     jkFalse: B.Append('false');
@@ -571,8 +584,10 @@ begin
         for I := 0 to Count - 1 do
         begin
           if I > 0 then B.AppendChar(',');
-          Item(I).WriteTo(B);
+          NewLine(Inner);
+          Item(I).WriteTo(B, Inner);
         end;
+        if Count > 0 then NewLine(Level);
         B.AppendChar(']');
       end;
     jkObject:
@@ -581,10 +596,13 @@ begin
         for I := 0 to Count - 1 do
         begin
           if I > 0 then B.AppendChar(',');
+          NewLine(Inner);
           WriteQuoted(B, FNames[I]);
           B.AppendChar(':');
-          Item(I).WriteTo(B);
+          if Level >= 0 then B.AppendChar(' ');
+          Item(I).WriteTo(B, Inner);
         end;
+        if Count > 0 then NewLine(Level);
         B.AppendChar('}');
       end;
   end;
@@ -596,7 +614,21 @@ var
 begin
   B := TKitStringBuilder.Create;
   try
-    WriteTo(B);
+    WriteTo(B, -1);
+    Result := B.Text;
+  finally
+    B.Free;
+  end;
+end;
+
+function TJson.ToPrettyJson: string;
+var
+  B: TKitStringBuilder;
+begin
+  B := TKitStringBuilder.Create;
+  try
+    WriteTo(B, 0);
+    B.Append(#13#10);
     Result := B.Text;
   finally
     B.Free;

@@ -76,6 +76,11 @@ type
   other character -, I moved after it; ptEnd past the text's end }
 function NextPasToken(const S: string; var I: Integer): TAiPasToken;
 
+{ what puts UnitName into the uses clause of the interface of the unit's text Source: Text to insert at Pos (1-based) -
+  ', UnitName' before the clause's semicolon, or a new clause after the word interface; False when the clause lists
+  it already. A unit counts as listed under its name without the scope too (Menus for Vcl.Menus and back) }
+function UsesAddition(const Source, UnitName: string; out Pos: Integer; out Text: string): Boolean;
+
 { where the directive $R *.res goes into a project file's text (a 1-based position: the start of
   the line after its uses clause, else after its header 'program X;' / 'package X;'); 0 with Linked
   when the text links its .res already ($R or $RESOURCE naming *.res) }
@@ -273,6 +278,85 @@ begin
     Inc(I);
     Result := ptSymbol;
   end;
+end;
+
+{ a unit's name without its scope, in lower case: 'menus' for Vcl.Menus }
+function UnitShortName(const Name: string): string;
+var
+  I: Integer;
+begin
+  I := Length(Name);
+  while (I > 0) and (Name[I] <> '.') do Dec(I);
+  Result := LowerCase(Copy(Name, I + 1, MaxInt));
+end;
+
+function UsesAddition(const Source, UnitName: string; out Pos: Integer; out Text: string): Boolean;
+var
+  I, Start, AfterInterface, Semi: Integer;
+  Word, Name, Short: string;
+  InUses, Listed, Done: Boolean;
+begin
+  Result := False;
+  Pos := 0;
+  Text := '';
+  Short := UnitShortName(UnitName);
+  I := 1;
+  AfterInterface := 0;
+  Semi := 0;
+  InUses := False;
+  Listed := False;
+  Done := False;
+  Name := '';
+  while not Done do
+  begin
+    Start := I;
+    case NextPasToken(Source, I) of
+      ptEnd: Done := True;
+      ptWord:
+        begin
+          Word := LowerCase(Copy(Source, Start, I - Start));
+          if AfterInterface = 0 then
+          begin
+            if Word = 'interface' then AfterInterface := I;
+          end
+          else if InUses then
+          begin
+            { a dotted name's parts come one by one; "X in 'X.pas'" keeps X }
+            if (Name <> '') and (Name[Length(Name)] = '.') then Name := Name + Word
+            else if Word <> 'in' then Name := Word;
+          end
+          else if Word = 'uses' then InUses := True
+          else Done := True;
+        end;
+      ptSymbol:
+        if InUses then
+          case Source[Start] of
+            '.': Name := Name + '.';
+            ',', ';':
+              begin
+                if UnitShortName(Name) = Short then Listed := True;
+                Name := '';
+                if Source[Start] = ';' then
+                begin
+                  Semi := Start;
+                  Done := True;
+                end;
+              end;
+          end;
+    end;
+  end;
+  if Listed or (AfterInterface = 0) then Exit;
+  if Semi > 0 then
+  begin
+    Pos := Semi;
+    Text := ', ' + UnitName;
+  end
+  else
+  begin
+    Pos := AfterInterface;
+    Text := #13#10#13#10'uses'#13#10'  ' + UnitName + ';';
+  end;
+  Result := True;
 end;
 
 function ProjectResPlace(const Source: string; out Linked: Boolean): Integer;

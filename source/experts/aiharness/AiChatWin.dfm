@@ -97,6 +97,73 @@ object AiChatWindow: TAiChatWindow
     Ctl3D = False
     ParentCtl3D = False
     TabOrder = 1
+    object FindPanel: TPanel
+      Left = 0
+      Top = 0
+      Width = 590
+      Height = 36
+      Align = alTop
+      BevelOuter = bvNone
+      Color = clWindow
+      TabOrder = 3
+      Visible = False
+      object FindLine: TShape
+        Left = 0
+        Top = 35
+        Width = 590
+        Height = 1
+        Align = alBottom
+        Pen.Color = clBtnShadow
+      end
+      object FindCountLabel: TLabel
+        Left = 234
+        Top = 10
+        Width = 3
+        Height = 15
+      end
+      object FindEdit: TEdit
+        Left = 6
+        Top = 6
+        Width = 220
+        Height = 23
+        TabOrder = 0
+        OnChange = FindEditChange
+        OnKeyDown = FindEditKeyDown
+      end
+      object FindBar: TToolBar
+        Left = 320
+        Top = 7
+        Width = 72
+        Height = 22
+        Align = alNone
+        AutoSize = True
+        Color = clWindow
+        DisabledImages = IconsDisabled
+        EdgeBorders = []
+        Flat = True
+        Images = Icons
+        ParentColor = False
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+        Wrapable = False
+        object FindPreviousButton: TToolButton
+          Left = 0
+          Top = 0
+          Action = aFindPrevious
+        end
+        object FindNextButton: TToolButton
+          Left = 23
+          Top = 0
+          Action = aFindNext
+        end
+        object FindCloseButton: TToolButton
+          Left = 46
+          Top = 0
+          Action = aFindClose
+        end
+      end
+    end
     object Splitter: TSplitter
       Left = 0
       Top = 366
@@ -404,6 +471,31 @@ object AiChatWindow: TAiChatWindow
       OnExecute = aGoAheadExecute
       OnUpdate = aGoAheadUpdate
     end
+    object aFind: TAction
+      Caption = '&Find...'
+      Hint = 'Find text in the conversation (Ctrl+F)'
+      OnExecute = aFindExecute
+    end
+    object aFindPrevious: TAction
+      Caption = 'Previous Match'
+      Hint = 'The match before (Shift+F3, Shift+Enter)'
+      ImageIndex = 12
+      OnExecute = aFindPreviousExecute
+      OnUpdate = aFindMatchUpdate
+    end
+    object aFindNext: TAction
+      Caption = 'Next Match'
+      Hint = 'The next match (F3, Enter)'
+      ImageIndex = 13
+      OnExecute = aFindNextExecute
+      OnUpdate = aFindMatchUpdate
+    end
+    object aFindClose: TAction
+      Caption = 'Close'
+      Hint = 'Close the find bar (Esc)'
+      ImageIndex = 14
+      OnExecute = aFindCloseExecute
+    end
   end
   object Icons: TImageList
     Left = 64
@@ -427,6 +519,9 @@ object AiChatWindow: TAiChatWindow
     end
     object miSelectAll: TMenuItem
       Action = aSelectAll
+    end
+    object miFind: TMenuItem
+      Action = aFind
     end
     object miSep1: TMenuItem
       Caption = '-'
