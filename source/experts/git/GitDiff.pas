@@ -14,7 +14,7 @@ unit GitDiff;
   editor against HEAD - or a file's blame, as lines in the code editor's font. A dockable tool window
   (DockForm.TDockableForm) laid out as a view of D6 Studio (GitUI): its tool bar - Previous Change,
   Next Change, Open in Editor, Refresh - in IntelliJ's images, what is shown on its right; the
-  lines in a flat frame; the status line at the foot of D6 Studio's view, else the window's own.
+  lines in a flat frame; the status line at its foot, its own in every IDE (the kit's TKitStatusLine).
   * A diff: per file its name, its notes (new, deleted, renamed, binary), its hunks - the hunk's
     header on a shade, the lines with the old and the new line number, removed ones on red, added
     ones on green (KitDrawDiffLine, as the AI harness's approval).
@@ -28,7 +28,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
-  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost;
+  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost, GitUI;
 
 const
   GitDiffSection = 'GitDiffView';
@@ -55,8 +55,6 @@ type
     RefreshButton: TToolButton;
     InfoLabel: TLabel;
     DiffList: TListBox;
-    StatusPanel: TPanel;
-    StatusLabel: TLabel;
     Actions: TActionList;
     aPrev: TAction;
     aNext: TAction;
@@ -84,6 +82,7 @@ type
     procedure DiffListDblClick(Sender: TObject);
     procedure DiffListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
+    FStatus: TKitStatusLine;         // the status line at the view's foot (the kit's)
     FMode: TGitDiffMode;
     FDiff: TGitDiff;
     FBlame: TGitBlame;
@@ -150,7 +149,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews;
+  ToolsAPI, DeskUtil, GitText, GitIde, GitViews;
 
 const
   { the commands' images (GitIcons.bmp's cells), in the order of the actions' ImageIndex in the .dfm }
@@ -213,6 +212,7 @@ end;
 procedure TGitDiffView.InitLook;
 begin
   KitUseIdeFont(Self);
+  FStatus := KitNewStatusLine(Self);
   KitBitmapIcons(Actions, [DiffBar], [DiffMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFrameView(TopBar, DiffBar, DiffList, []);
   FitRows;
@@ -291,7 +291,7 @@ begin
   else
     S := 'Nothing shown';
   end;
-  ShowViewStatus(Self, StatusPanel, StatusLabel, S);
+  if FStatus <> nil then FStatus.Show(S);
 end;
 
 procedure TGitDiffView.SetInfo(const Full, Short, Hint: string);

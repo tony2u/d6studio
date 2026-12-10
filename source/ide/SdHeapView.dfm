@@ -61,11 +61,13 @@ inherited HeapView: THeapView
       Left = 85
       Top = 0
       Action = aHeapOpen
+      Caption = '&Open'
     end
     object tbCompare: TToolButton
       Left = 108
       Top = 0
       Action = aHeapCompare
+      Caption = 'Co&mpare'
     end
     object tbSep3: TToolButton
       Left = 131

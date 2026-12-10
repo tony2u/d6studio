@@ -297,7 +297,7 @@ end;
 function FloatText(X: Extended): string;
 begin
   Result := FloatToStr(X);
-  if KitDecimalSeparator <> '.' then Result := StringReplace(Result, KitDecimalSeparator, '.', []);
+  if AiDecimalSeparator <> '.' then Result := StringReplace(Result, AiDecimalSeparator, '.', []);
 end;
 
 function ValueText(Instance: TPersistent; Info: PPropInfo; FE: IOTAFormEditor): string;

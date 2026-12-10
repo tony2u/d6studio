@@ -1395,6 +1395,11 @@ type
     procedure ActInspView(Sender: TObject);
     procedure ActRepository(Sender: TObject);
     procedure ActGroup(Sender: TObject);
+    { the open page of the file of the Project Manager's chosen unit or resource script node; nil: none }
+    function ProjUnitPage: TEditorPage;
+    { P can be installed now: a design package (TSdProject.IsDesignPackage), no compile running, nothing debugged -
+      the Project menu's, the Project Manager's and the package editors' Install }
+    function CanInstallPackage(P: TSdProject): Boolean;
     procedure ActMsgHints(Sender: TObject);
     procedure ActBrowser(Sender: TObject);
     procedure ActCallHierarchy(Sender: TObject);
@@ -2315,6 +2320,8 @@ type
     procedure WriteNewComponent(const Info: TNewCompInfo);
     procedure ProjectSourceChangedOf(P: TSdProject; const Source: string);
     procedure RemoveProjectUnitOf(P: TSdProject; U: TProjectUnit);
+    { "Remove <What> from <P's file>?" answered Yes }
+    function ConfirmRemoveFrom(P: TSdProject; const What: string): Boolean;
     procedure ShowProjectOptionsOf(P: TSdProject; Page: Integer);
     procedure ViewProjectSource(P: TSdProject);
     procedure OpenProjectUnit(U: TProjectUnit);
@@ -8496,7 +8503,7 @@ const
   );
 var
   MacroRec: Boolean;
-  P: TEditorPage;
+  P, UnitPage: TEditorPage;
   R: TSdResPage;
   Doc: TWinControl;
   Marked: Boolean;
@@ -8701,7 +8708,7 @@ begin
   ProjectCompileCommand.Enabled := HasProj and not Dbg and not FCompiler.Running;
   ProjectBuildCommand.Enabled := ProjectCompileCommand.Enabled;
   ProjectSyntaxCommand.Enabled := ProjectCompileCommand.Enabled;
-  aInstallPackage.Enabled := ProjectCompileCommand.Enabled and FProject.IsPackage and (FProject.Platform = spWin32);
+  aInstallPackage.Enabled := CanInstallPackage(FProject);
   aUninstallPackage.Enabled := aInstallPackage.Enabled and (FPkgs.Installed(FProject) <> nil);
   { the package editors that are seen, each for its own package: Install is Uninstall while the
     package is installed }
@@ -8714,7 +8721,7 @@ begin
     V.aPkgCompile.Enabled := V.aPkgAdd.Enabled;
     V.aPkgBuild.Enabled := V.aPkgAdd.Enabled;
     V.aPkgRemove.Enabled := V.aPkgAdd.Enabled and ((V.SelectedUnit <> nil) or (V.SelectedPackage <> ''));
-    V.aPkgInstall.Enabled := V.aPkgAdd.Enabled and (V.Project.Platform = spWin32);
+    V.aPkgInstall.Enabled := CanInstallPackage(V.Project);
     if V.aPkgInstall.Enabled and (FPkgs.Installed(V.Project) <> nil) then
       S := 'Uninstall'
     else
@@ -8787,6 +8794,11 @@ begin
   ProjectAddNewProjectCommand.Enabled := HasProj and not FCompiler.Running;
   ProjectAddExistingProjectCommand.Enabled := ProjectAddNewProjectCommand.Enabled;
   FProjView.UpdateCommands(FCompiler.Running, Dbg, FProject);
+  FProjView.aPMInstall.Enabled := CanInstallPackage(FProjView.SelectedPackage);
+  FProjView.aPMUninstall.Enabled := FProjView.aPMInstall.Enabled and
+    (FPkgs.Installed(FProjView.SelectedPackage) <> nil);
+  UnitPage := ProjUnitPage;
+  FProjView.aPMSaveFile.Enabled := (UnitPage <> nil) and UnitPage.Modified;
   FInspector.aOIRevert.Enabled := aDsnRevert.Enabled and RevertableRow(FInspector.Grid.SelectedRow);
   { address and data breakpoints name memory of the program: while it is being debugged }
   RunAddAddressBreakpointCommand.Enabled := Dbg;
@@ -10760,12 +10772,37 @@ end;
 
 { project groups: Project | Add New / Existing Project, the Project Manager's Save Project Group
   (As), Activate, Remove Project, and the commands of the chosen project node - Save, Options,
-  Compile, Build, View Source, Package Editor - and D6 Studio's Configuration Manager and Build All Configurations -
-  act on that project, active or not (Delphi's TStdProjectContainer) }
+  Compile, Build, View Source, Package Editor - and D6 Studio's Configuration Manager, Build All Configurations,
+  Install and Uninstall -
+  act on that project, active or not (Delphi's TStdProjectContainer); those of a chosen unit or resource script
+  node - Open, Remove From Project, Save, Save As - on its file in the project it lies under }
 procedure TAppBuilder.ActGroup(Sender: TObject);
 var
   P: TSdProject;
+  Page: TEditorPage;
 begin
+  if Sender = FProjView.aPMOpenFile then
+  begin
+    if FProjView.SelectedUnit <> nil then
+      OpenProjectUnit(FProjView.SelectedUnit);
+    Exit;
+  end
+  else if Sender = FProjView.aPMSaveFile then
+  begin
+    if ProjUnitPage <> nil then
+      SaveDoc(ProjUnitPage);
+    Exit;
+  end
+  else if Sender = FProjView.aPMSaveFileAs then
+  begin
+    { not open: opened in the editor first, as Delphi 6 opens the module it saves }
+    Page := ProjUnitPage;
+    if (Page = nil) and (FProjView.SelectedUnit <> nil) then
+      Page := OpenFile(FProjView.SelectedUnit.FileName, True);
+    if Page <> nil then
+      SaveDocAs(Page);
+    Exit;
+  end;
   if Sender = ProjectAddNewProjectCommand then
     AddNewProject
   else if Sender = ProjectAddExistingProjectCommand then
@@ -10798,8 +10835,28 @@ begin
     else if Sender = FProjView.aPMBuildAllConfigs then
       BuildAllConfigsOf(P)
     else if Sender = FProjView.aPMViewSource then
-      ViewProjectSource(P);
+      ViewProjectSource(P)
+    else if Sender = FProjView.aPMInstall then
+      FPkgs.Install(P)
+    else if Sender = FProjView.aPMUninstall then
+      FPkgs.Uninstall(P)
+    else if (Sender = FProjView.aPMRemoveFile) and (FProjView.SelectedUnit <> nil) and
+      ConfirmRemoveFrom(P, ExtractFileName(FProjView.SelectedUnit.FileName)) then
+      RemoveProjectUnitOf(P, FProjView.SelectedUnit);
   end;
+end;
+
+function TAppBuilder.CanInstallPackage(P: TSdProject): Boolean;
+begin
+  Result := (P <> nil) and P.IsDesignPackage and not FDebug.Active and not FCompiler.Running;
+end;
+
+function TAppBuilder.ProjUnitPage: TEditorPage;
+begin
+  if FProjView.SelectedUnit <> nil then
+    Result := FindPage(FProjView.SelectedUnit.FileName)
+  else
+    Result := nil;
 end;
 
 { the Object Repository and the component templates: the designer's Add to Repository (a form),
@@ -11180,7 +11237,8 @@ begin
   end;
   if P <> nil then
   begin
-    Put('$EDNAME', P.FileName);
+    { its path quoted, both ends: a path with spaces stays one argument to the tool }
+    Put('$EDNAME', AnsiQuotedStr(P.FileName, '"'));
     if P.CodeView then
     begin
       Put('$ROW', IntToStr(P.Editor.CaretLine + 1));
@@ -15119,24 +15177,29 @@ begin
     MessageBox(Handle, PChar(Text), PChar(Command), MB_OK or MB_ICONINFORMATION);
 end;
 
-{ a double click in the Project Manager }
+{ a double click (or Enter) in the Project Manager on its chosen node: a project - of the group or a package beside
+  it - the active one's source, another one is activated (Delphi's); a unit or a resource script opened; the group's
+  node, Requires: nothing. The view's Activate and Open, their states made current first (the click may have changed
+  the selection since the last idle) }
 procedure TAppBuilder.ProjViewOpen(Sender: TObject; Node: TTreeNode);
+var
+  A: TAction;
 begin
+  A := nil;
   if FProjView.IsProjectNode(Node) then
   begin
-    { a project - of the group or a package beside it: the active one's source, another one is
-      activated (Delphi's): the view's Activate, its state made current first (the click may have
-      changed the selection since the last idle) }
     if (FProject <> nil) and SameText(FProjView.SelectedProject, FProject.FileName) then
       OpenFile(FProject.FileName, True)
     else
-    begin
-      UpdateActionStates;
-      FProjView.aActivateProject.Execute;
-    end;
+      A := FProjView.aActivateProject;
   end
   else if Node.Data <> nil then
-    OpenProjectUnit(TProjectUnit(Node.Data)); // the group's node, Requires: nothing
+    A := FProjView.aPMOpenFile;
+  if A <> nil then
+  begin
+    UpdateActionStates;
+    A.Execute;
+  end;
 end;
 
 { the project code insight works for (Delphi's kibitz compile, Pascodcmplt.DoKibitzCompile): the
@@ -21431,6 +21494,12 @@ begin
   end;
   ProjectSourceChangedOf(P, Src);
   OtaProjectFileChanged(FileName, False);
+end;
+
+function TAppBuilder.ConfirmRemoveFrom(P: TSdProject; const What: string): Boolean;
+begin
+  Result := MessageBox(Handle, PChar(Format('Remove %s from %s?', [What, ExtractFileName(P.FileName)])), 'Confirm',
+    MB_YESNO or MB_ICONQUESTION) = IDYES;
 end;
 
 { the Project Manager's Save on a project (Delphi's TStdProjectContainer.SaveProject, the project

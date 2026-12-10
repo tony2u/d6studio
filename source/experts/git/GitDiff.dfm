@@ -113,27 +113,6 @@ object GitDiffView: TGitDiffView
     OnDrawItem = DiffListDrawItem
     OnKeyDown = DiffListKeyDown
   end
-  object StatusPanel: TPanel
-    Left = 0
-    Top = 425
-    Width = 632
-    Height = 21
-    Align = alBottom
-    BevelOuter = bvNone
-    Color = clBtnFace
-    TabOrder = 2
-    DesignSize = (
-      632
-      21)
-    object StatusLabel: TLabel
-      Left = 4
-      Top = 3
-      Width = 624
-      Height = 15
-      Anchors = [akLeft, akTop, akRight]
-      AutoSize = False
-    end
-  end
   object Actions: TActionList
     Images = Icons
     Left = 32

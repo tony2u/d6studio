@@ -8,13 +8,15 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 
 ### Chatting
 
-- Type a message in the box at the bottom, which shows the Code editor's font and size. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. Under the box, after a line: the mode of your messages (**Agent** or **Ask**, see Ask mode below), the model they go to and the effort they go with (how much the model reasons, for a provider with such levels) - click one to choose another -, **Attach** (pictures go with the message, other files are named with **@**) and **Send**, with **Stop** beside it while the assistant works.
+- Type a message in the box at the bottom, which shows the conversation's font. **Enter** sends it; **Ctrl+Enter** or **Shift+Enter** starts a new line. At the box's bottom right, faded until you point at them: **Attach** (pictures go with the message, other files are named with **@**), **Stop**, which stops the assistant while it works, and **Send**. At the right of the status line, as links: the mode of your messages (**Agent** or **Ask**, see Ask mode below), the model they go to and the effort they go with (how much the model reasons, for a provider with such levels) - click one to choose another.
 - While the assistant works you can still send a message, to steer it: it shows in the conversation at once and reaches the assistant at its next step, with the results of the tools it is running, or as the next message when it finishes first. If it stops before it reads the message, the message goes back into the message box. While a change or a question waits for your answer, the message box holds your own answer, and Send waits.
 - **Up** in the message box (on its first line) brings back the messages you sent before, newest first, and **Down** goes forward again, back to what you had typed - your last 100, for every chat.
 - What goes with the next message shows above the message box: a chip for each picture and for each file named with **@**, with its size. Click a chip's **x** to take it away.
 - Each message carries the IDE's state: the active project, the file in the Code editor with the cursor's line and column, and the selected text. So "this", "here" and "the selection" mean what you see.
 - The assistant follows the instruction files: your own **%LOCALAPPDATA%\D7AiHarness\AGENTS.md**, then **AGENTS.md** and **CLAUDE.md** in the active project's folder and in the folders above it, the one nearer the project winning where two disagree. The AI Assistant reads them itself before each message, for every provider, and the conversation says which files it follows. Write in them what the assistant should always know: the project's rules, its style, what not to touch.
-- The answer appears as it streams in, formatted: headings, bold text, lists, tables, code on a shaded ground. A block of code shows its language and two commands: **Copy**, and **Insert at Cursor**, which puts the code into the Code editor in place of its selection, else at its cursor (Edit|Undo takes it back). The whole conversation shows the Code editor's font, as the message box does.
+- The answer appears as it streams in, formatted: headings, bold text, lists, tables, code on a shaded ground. A block of code shows its language and two commands: **Copy**, and **Insert at Cursor**, which puts the code into the Code editor in place of its selection, else at its cursor (Edit|Undo takes it back). The whole conversation and the message box show Courier New 9 by default, or the font **Conversation font** in Settings gives them.
+- By default the window has light colours on a white ground, the colours of Windows. **Colour scheme** in Settings chooses dark colours instead: a black ground, with orange for links, the selection and the buttons you answer with. The tool bar at the top, the status line and the menus keep the IDE's colours.
+- As in Claude Code, a dot begins each answer and each line of a tool: green when the tool succeeded, red when it failed, blue while it waits for your answer, blinking while it runs. The result under an open line begins with a grey corner under the dot, and your messages with **>**.
 - Your messages are in shaded boxes. Point at one for **Copy**, **Edit** (it goes back into the message box, as Edit and Resend) and **Retry** (it is sent again at once, in a new chat that goes on from before it); point at an answer for **Copy**.
 - The model's reasoning is one line, **Thought for 8 s**: click it to read the reasoning. The tools the assistant uses one after the other to read are one line too - **Read 3 files, searched twice** - that opens on each of them with its outcome; click one of those to see the start of its result. A change is a line of its own, opened on what changed: the lines removed on red, the lines added on green, and how many.
 - While the assistant works, a line at the foot of the conversation says what it does and for how long; **Esc** stops it. After an error or a stop, **Continue** under the conversation sends it again; after an answer in Ask mode, **Go Ahead** there lets the assistant carry out what it proposed.
@@ -40,18 +42,18 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 - Under each turn's last answer a grey line says how long it took and the tokens it read and wrote (cached: read from the prompt cache - each request reads the instructions and the tools' descriptions again, mostly from the cache), and the model when it is another than the chat's first; a reopened chat shows it too.
 - When a change or a question waits for your answer, or a turn ends, while the IDE is not the active window, the IDE's button on the taskbar flashes until you come back; **Play a sound when the assistant needs you** in Settings adds a sound.
 - **Ctrl+F** shows the find bar over the conversation: the matches of what you type are marked, folded lines of tools and reasoning included, and the current one is shown, with how many there are. **Enter** or **F3** goes to the next, **Shift+Enter** or **Shift+F3** to the one before; **Esc** closes the bar.
-- The status line counts the tokens of the chat, says how full the model's context window is and, last, a rough cost. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
+- The window's status line counts the tokens of the chat, says how full the model's context window is and, last, a rough cost. Long chats are summarized when the prompt reaches **Summarize at**, so a chat can go on past the context window.
 
 ### Commands and files in a message
 
 - A message that begins with **/** and a command's name sends the command's request: type **/** to see the commands, Up and Down to choose one, Enter to take it. What you write after the name goes with it, as its subject. The built-in commands are **/explain**, **/fix**, **/review**, **/document**, **/tests**, **/fix-errors**, **/agents**, which hands the work you write after it to sub-agents - without it, they review the active project -, **/commit**, which commits the work in the project's Git repository, **/init**, which writes the project's AGENTS.md, **/exception**, which explains why the program stopped in the debugger, and **/help**: alone it shows the AI Assistant's guide - these topics - in the conversation, at no cost; with a question after it, the assistant answers the question from the guide.
 - Commands of your own are Markdown files: the file's name is the command's, its text the request, where `$ARGUMENTS` stands for what you write after the name (without it, that follows the request). A first line `---`, a line `description: ...` and a line `---` say what the command does in the list. Put a project's commands into the folder **.d7ai\commands** in the project's folder or a folder above it, and your own into **%LOCALAPPDATA%\D7AiHarness\Commands**. A command of the project's folder takes the place of a command of the same name above it, of yours and of a built-in one.
-- A picture you paste into the message box (**Ctrl+V**) or a picture file you drop on it goes with your next message, for a model that sees pictures. A file of another kind dropped on the box is named with **@**.
+- A picture you paste into the message box (**Ctrl+V**, **Shift+Insert**, or *Paste* on the box's context menu) or a picture file you drop on it goes with your next message, for a model that sees pictures. A file of another kind dropped on the box is named with **@**.
 - **@** and a file's name, as in **@Unit1.pas**, sends the file with the message, as the assistant reads it, so that it needs no tool for it: type **@** to choose from the files of the active project and those open in the editor. A file not in the list is named by its path, relative to the project's folder; a path with spaces goes in double quotes, as in **@"My Notes\todo.txt"** (a file dropped on the box is named so). The conversation says which files went with the message.
 
 ### Ask mode
 
-In Ask mode the assistant only reads, explains and plans: the tools that would change something are not run, and it describes the change instead. Choose **Ask** or **Agent** in the message box (or on the conversation's context menu); the status line says when Ask mode is on. **Go Ahead** leaves Ask mode and tells the assistant to carry out what it proposed, each change shown to you first as ever.
+In Ask mode the assistant only reads, explains and plans: the tools that would change something are not run, and it describes the change instead. Choose **Ask** or **Agent** in the status line (or on the conversation's context menu); its link there shows the mode. **Go Ahead** leaves Ask mode and tells the assistant to carry out what it proposed, each change shown to you first as ever.
 
 ### From the Code editor, the Run menu and the Messages view
 
@@ -64,10 +66,10 @@ The Code editor's context menu has an **AI Assistant** submenu for the selected 
 | New Chat | Starts a new conversation. |
 | Chats | Lists the saved chats and reopens the one you choose. Its menu also has **Delete This Chat** (deletes the chat shown and starts a new one) and **Open Chats Folder**. |
 | Changes | Opens the Changes of This Chat dialog box (Changes of This Chat dialog box). |
-| Stop | In the message box while the assistant works: stops it (Esc). |
+| Stop | At the message box's bottom right, beside Send: stops the assistant while it works (Esc). |
 | Ask About the Exception | On the Code editor's AI Assistant submenu and, as Ask AI Assistant About the Exception, on the Run menu, while the program is stopped in the debugger: has the assistant explain why. |
 | Continue | Sends the conversation again after an error, a stop, the tool-round limit or the cost limit; also under the conversation then. |
-| Agent, Ask | In the message box and on the conversation's context menu: the mode of your next messages. |
+| Agent, Ask | In the status line and on the conversation's context menu: the mode of your next messages. |
 | Edit and Resend | In the conversation's context menu: lists your messages; the one you choose goes back into the message box, to change and send again, in a new chat that goes on from before it. The files, forms and project options the assistant changed from that message on can be put back first. The chat as it was stays in **Chats**. |
 | Fork Chat | In the conversation's context menu: goes on in a copy of the whole chat; the chat as it was stays in **Chats**. |
 | Go Ahead | Leaves Ask mode and lets the assistant carry out what it proposed. |
@@ -75,10 +77,10 @@ The Code editor's context menu has an **AI Assistant** submenu for the selected 
 | Find | On the conversation's context menu (Ctrl+F): shows the find bar over the conversation, with Previous Match, Next Match and Close. |
 | Select All | Selects the whole conversation. |
 | Settings | Opens the AI Assistant Settings dialog box. |
-| Send | In the message box: sends the message (Enter); while the assistant works, to it at its next step. |
-| Attach | In the message box: pictures to go with the next message; other files are named with @. |
+| Send | At the message box's bottom right: sends the message (Enter); while the assistant works, to it at its next step. |
+| Attach | At the message box's bottom right: pictures to go with the next message; other files are named with @. |
 
-The model in the message box is the one of the next message; its hint names the provider. Click it to choose another: its menu lists the providers, each with its model, the one in use checked, and **Settings**. The whole conversation goes to the one you choose. While the assistant works, it is not clickable.
+The model in the status line is the one of the next message. Click it to choose another: its menu lists the providers, each with its model, the one in use checked, and **Settings**. The whole conversation goes to the one you choose. While the assistant works, it is not clickable.
 
 ### What the assistant can do
 
@@ -130,7 +132,7 @@ The last five work with D6 Studio's code insight, Error Insight, refactorings an
 
 ## AI Assistant Settings dialog box
 
-Use the AI Assistant Settings dialog box to choose the provider and model of the AI Assistant, how it connects and what its tools may do. Choose **Settings** in the AI Assistant window to open it. Its groups lie in two columns: Model, Connection and Providers on the left, Limits, Tools and Sub-agents on the right. Each provider keeps its own values, the model of its sub-agents too; the Limits and Tools hold for every provider.
+Use the AI Assistant Settings dialog box to choose the provider and model of the AI Assistant, how it connects and what its tools may do. Choose **Settings** in the AI Assistant window to open it. Its groups lie in two columns - Model, Connection and Providers on the left, Limits, Tools and Sub-agents on the right - over the Window group, which lies across both. Each provider keeps its own values, the model of its sub-agents too; the Limits, Tools and Window hold for every provider.
 
 ### Model
 
@@ -150,7 +152,6 @@ Use the AI Assistant Settings dialog box to choose the provider and model of the
 | Summarize at (tokens) | The prompt size at which the conversation so far is summarized. 0: never. |
 | Cost limit per chat (US$) | The rough cost at which a chat stops before its next request; **Continue** lets it cost as much again. 0: no limit. A provider whose prices are unknown has none. |
 | Compile after the assistant changed code | After a turn that changed code, compile the active project unless the assistant compiled it since, and give the assistant the errors. On by default. |
-| Play a sound when the assistant needs you | A sound with the flashing taskbar button when a change or a question waits, or a turn ended, while the IDE is not the active window. Off by default. |
 
 ### Tools
 
@@ -184,6 +185,14 @@ The assistant reaches the server through the proxy it finds first of these: the 
 ### Providers
 
 The line says which list of providers and models applies. **Edit the list** opens a list of your own in the Code editor (AI Assistant providers and models).
+
+### Window
+
+| Option | Description |
+|---|---|
+| Colour scheme | The AI Assistant window's colours: **Light theme** (the default), the light colours of Windows, or **Dark theme**, light text on a black ground. They stay as chosen when the IDE's theme changes. |
+| Conversation font | The font of the conversation and the message box: its name and its size. Courier New, 9 by default. **(Default)** in the name box takes the Code editor's font, and follows a change of it; in the size box it is 9; Windows Terminal's font, for one, is Cascadia Mono, 12. |
+| Play a sound when the assistant needs you | A sound with the flashing taskbar button when a change or a question waits, or a turn ended, while the IDE is not the active window. Off by default. |
 
 **Note:** Local servers need a large context: give the model at least 32,768 tokens (Ollama's *Context length*, the context length LM Studio loads the model with). What does not fit is lost.
 

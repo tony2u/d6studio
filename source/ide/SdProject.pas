@@ -165,6 +165,7 @@ type
     function IsLibrary: Boolean;             // of the source last parsed (Load, ParseSource)
     function IsPackage: Boolean;             // a .dpk
     function IsRunOnly: Boolean;             // a package with {$RUNONLY}: cannot be installed
+    function IsDesignPackage: Boolean;       // a Win32 package: the IDE can install it (a Win64 build never is one)
     { the folders of a package's .bpl and .dcp: the options (Directories), else Delphi 6's
       (Tools | Environment Options | Library: Projects\Bpl) }
     function PackageOutputDir: string;
@@ -2630,6 +2631,11 @@ begin
   Result := IsPackage and FRunOnly;
 end;
 
+function TSdProject.IsDesignPackage: Boolean;
+begin
+  Result := IsPackage and (Platform = spWin32);
+end;
+
 { a package folder option as the compiler gets it: the project's - a Win64 build into its subfolder Win64 -, else
   the one of Environment Options | Library (Delphi 6's until changed; Win64's own for Win64) }
 function PackageDirOpt(Project: TSdProject; const Key: string; Bpl: Boolean): string;
@@ -3887,7 +3893,7 @@ begin
     Result := ExpandPathMacros(S);
     Exit;
   end;
-  { RAD Studio's names first: ExpandPathMacros would take $(BDS) for Delphi 7's folder. Their values may name
+  { RAD Studio's names first: ExpandPathMacros would take $(BDS) for Delphi 6's folder. Their values may name
     others ($(BDSLIB) in a variable of its own), expanded in turn by ExpandPathMacros }
   I := 1;
   while I <= Length(S) do

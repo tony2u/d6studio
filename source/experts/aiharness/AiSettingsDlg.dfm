@@ -3,7 +3,7 @@ object AiSettingsDialog: TAiSettingsDialog
   Top = 220
   BorderStyle = bsDialog
   Caption = 'AI Assistant Settings'
-  ClientHeight = 494
+  ClientHeight = 528
   ClientWidth = 916
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -95,7 +95,7 @@ object AiSettingsDialog: TAiSettingsDialog
     Left = 12
     Top = 164
     Width = 440
-    Height = 207
+    Height = 183
     Caption = 'Connection'
     TabOrder = 1
     object UrlLabel: TLabel
@@ -172,7 +172,7 @@ object AiSettingsDialog: TAiSettingsDialog
   end
   object ProvidersGroup: TGroupBox
     Left = 12
-    Top = 377
+    Top = 353
     Width = 440
     Height = 54
     Caption = 'Providers'
@@ -208,7 +208,7 @@ object AiSettingsDialog: TAiSettingsDialog
     Left = 464
     Top = 12
     Width = 440
-    Height = 193
+    Height = 169
     Caption = 'Limits'
     TabOrder = 3
     object MaxTokensLabel: TLabel
@@ -307,18 +307,10 @@ object AiSettingsDialog: TAiSettingsDialog
       Caption = 'Co&mpile after the assistant changed code'
       TabOrder = 4
     end
-    object SoundCheck: TCheckBox
-      Left = 157
-      Top = 166
-      Width = 274
-      Height = 19
-      Caption = 'Play a sou&nd when the assistant needs you'
-      TabOrder = 5
-    end
   end
   object ToolsGroup: TGroupBox
     Left = 464
-    Top = 211
+    Top = 187
     Width = 440
     Height = 160
     Caption = 'Tools'
@@ -381,7 +373,7 @@ object AiSettingsDialog: TAiSettingsDialog
   end
   object AgentsGroup: TGroupBox
     Left = 464
-    Top = 377
+    Top = 353
     Width = 440
     Height = 54
     Caption = 'Sub-agents'
@@ -403,15 +395,78 @@ object AiSettingsDialog: TAiSettingsDialog
       TabOrder = 0
     end
   end
+  object WindowGroup: TGroupBox
+    Left = 12
+    Top = 413
+    Width = 892
+    Height = 52
+    Caption = 'Window'
+    TabOrder = 6
+    object ColoursLabel: TLabel
+      Left = 9
+      Top = 23
+      Width = 82
+      Height = 15
+      Caption = 'Colour sc&heme:'
+      FocusControl = ColoursCombo
+    end
+    object FontLabel: TLabel
+      Left = 215
+      Top = 23
+      Width = 105
+      Height = 15
+      Caption = 'Con&versation font:'
+      FocusControl = FontNameCombo
+    end
+    object ColoursCombo: TComboBox
+      Left = 97
+      Top = 20
+      Width = 100
+      Height = 23
+      Style = csDropDownList
+      ItemHeight = 15
+      TabOrder = 0
+      Items.Strings = (
+        'Light theme'
+        'Dark theme')
+    end
+    object FontNameCombo: TComboBox
+      Left = 326
+      Top = 20
+      Width = 170
+      Height = 23
+      Style = csDropDownList
+      DropDownCount = 16
+      ItemHeight = 15
+      TabOrder = 1
+    end
+    object FontSizeCombo: TComboBox
+      Left = 502
+      Top = 20
+      Width = 84
+      Height = 23
+      Style = csDropDownList
+      DropDownCount = 16
+      ItemHeight = 15
+      TabOrder = 2
+    end
+    object SoundCheck: TCheckBox
+      Left = 604
+      Top = 22
+      Width = 279
+      Height = 19
+      Caption = 'Play a sou&nd when the assistant needs you'
+      TabOrder = 3
+    end
+  end
   object Footer: TPanel
     Left = 0
-    Top = 444
+    Top = 478
     Width = 916
     Height = 51
     Align = alBottom
     BevelOuter = bvNone
-    Color = clBtnFace
-    TabOrder = 6
+    TabOrder = 7
     object FooterLine: TShape
       Left = 0
       Top = 0

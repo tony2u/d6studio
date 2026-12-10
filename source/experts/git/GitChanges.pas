@@ -16,7 +16,7 @@ unit GitChanges;
   Pull, Push, Branch, Stash, History, Settings - in IntelliJ's images, the branch on its right (ahead and
   behind its upstream); the commit message with Commit and Amend, then the changes in groups -
   Merge Conflicts, Staged Changes, Changes, Untracked Files -, each in a flat frame; the status line
-  at the foot of D6 Studio's view (KitViewStatus), else the window's own.
+  at its foot, its own in every IDE (the kit's TKitStatusLine, drawn as D6 Studio's view status line).
   * The list: a group's header (a click opens or closes it, and does not select it) and its files -
     the state's letter, the name, the folder. Commands act on the selected files; a header selected
     with the keyboard stands for its group's files (not for Open). Double click / Enter: the diff
@@ -34,7 +34,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
-  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost;
+  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost, GitUI;
 
 const
   GitChangesSection = 'GitChangesView';
@@ -88,8 +88,6 @@ type
     EmptyPanel: TPanel;
     EmptyLabel: TLabel;
     EmptyButton: TButton;
-    StatusPanel: TPanel;
-    StatusLabel: TLabel;
     Actions: TActionList;
     aRefresh: TAction;
     aCommit: TAction;
@@ -179,6 +177,7 @@ type
     procedure BranchMenuPopup(Sender: TObject);
     procedure StashMenuPopup(Sender: TObject);
   private
+    FStatus: TKitStatusLine;            // the status line at the view's foot (the kit's)
     FRows: array of TGitRow;
     FRowCount: Integer;
     FKey: string;                       // the status shown (TGitStatus.Key) and the groups closed
@@ -229,6 +228,8 @@ type
     function RowIndex(G: TGitGroup; const Path: string): Integer;
     { that row alone selected, the caret on it }
     procedure SelectRow(Index: Integer);
+    { the status line at the view's foot }
+    property Status: TKitStatusLine read FStatus;
   end;
 
 var
@@ -243,7 +244,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews, GitDiff, GitHistory, GitBranchDlg,
+  ToolsAPI, DeskUtil, GitText, GitIde, GitViews, GitDiff, GitHistory, GitBranchDlg,
   GitStashDlg, GitSettingsDlg;
 
 const
@@ -354,6 +355,7 @@ end;
 procedure TGitChangesView.InitLook;
 begin
   KitUseIdeFont(Self);
+  FStatus := KitNewStatusLine(Self);
   KitBitmapIcons(Actions, [MainBar], [ChangesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFrameView(TopBar, MainBar, Body, [Splitter]);
   KitCueText(MessageMemo, 'Message (Ctrl+Enter commits)');
@@ -415,7 +417,7 @@ begin
       if St.CountConflicts > 0 then S := S + KitDot + Format('%d conflicts', [St.CountConflicts]);
     end;
   end;
-  ShowViewStatus(Self, StatusPanel, StatusLabel, S);
+  if FStatus <> nil then FStatus.Show(S);
 end;
 
 { the list, or the note why there is none }

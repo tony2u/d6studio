@@ -16,7 +16,7 @@ IDE. The same sources also build for RAD Studio's IDE, 32-bit and 64-bit (below)
 3. D6 Studio's Setup does this already: it installs `GitExpert.bpl` into Delphi 6's `Projects\Bpl` and lists
    it in `D6Studio.ini`, where D6 Studio loads it.
 4. **RAD Studio** (RAD Studio 13 was tested, its 32-bit and its 64-bit IDE): DXTools' setup, on the
-   [releases](https://github.com/iznoguuud/d7studio/releases/latest) page, installs it ready built into both IDEs of the
+   [releases](https://github.com/tony2u/d6studio/releases/latest) page, installs it ready built into both IDEs of the
    RAD Studio version it names. To build it yourself, compile `GitExpert.dpk` with RAD Studio's
    compiler for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and
    install the `.bpl` in that IDE (Component | Install Packages). The units use Delphi 6's unit names: the unit scope
@@ -42,7 +42,8 @@ bar, a tool bar with flat buttons on the view's grey ground inside one flat 1 px
 parts inside it without frames of their own - Changes' message and list, History's commits, the commit's text and
 its files - divided by a grey strip between two lines (the one under the message and the one over the commit's text
 move them), and the
-status line at the foot of the view. In Delphi 6 each view has a status line of its own. Every button
+status line at the foot of the view - each view's own in every IDE (the kit's `TKitStatusLine`, drawn as D6 Studio's view
+status line; D6 Studio's dock strip stays empty for them). Every button
 shows the image of its command - Fetch, Pull, Push, Branch, Stash ... from JetBrains' IntelliJ
 icons, as D6 Studio's icons -, greyed as
 Visual Studio greys it when the command is not available. Each button's hint names it.
@@ -151,7 +152,7 @@ The code editor's local menu ends with **Git**:
 | `GitText`, `GitProcess`, `GitUI`, `GitIde` | The code shared with the AI harness: text, console programs, the views' look, the Open Tools API (`..\kit\*.inc`, `..\kit\README.md`) |
 | `GitCore` | Git without the IDE: finding and running `git.exe`, a repository's commands, git's output read (status, branches, log, a commit's files, diffs, blame, stashes) |
 | `GitHost` | The expert in the IDE: its settings, the repository of the active project, the commands run in a worker thread, the watching of the work tree, saving and reading again the editor's files, the questions and messages to the user |
-| `GitViews` | What the views share: the branch's text, a changed file drawn in a list, the views' registration and status line, the editor's text of a file as git compares it |
+| `GitViews` | What the views share: the branch's text, a changed file drawn in a list, the views' registration, the editor's text of a file as git compares it |
 | `GitChanges` | The Git view |
 | `GitHistory` | The Git History view |
 | `GitDiff` | The Git Diff view: diffs and blame |

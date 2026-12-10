@@ -22,9 +22,12 @@ unit AiSettingsDlg;
   needs the user comes with a sound (SoundWhenNeeded) - the tools' (AiWebTools: search, read pages, ask
   before reading one, the sites allowed; AiGitTools: git.exe, empty: found) - and which list of providers and models
   applies: the one the harness came with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after
-  the values are saved; the model of sub-agents (AgentModel, empty: the chat's), a cheaper one for their side work. In
-  six group boxes - Model, Limits, Connection, Tools, Providers, Sub-agents - on clWindow; the buttons in
-  a footer below a flat line; the IDE's font (AiUI). }
+  the values are saved; the model of sub-agents (AgentModel, empty: the chat's), a cheaper one for their side work; the
+  chat window's colours (Colours: the dark or the light scheme) and its conversation's
+  font (FontName, FontSize: (Default) the code editor's, as in D6 Studio's Options - the kit's AiFillFontChoice). In
+  six group boxes in
+  two columns - Model, Connection, Providers | Limits, Tools, Sub-agents - and Window across both, on clWindow; the
+  buttons in a footer below a flat line; the IDE's font (AiUI). }
 
 interface
 
@@ -78,6 +81,12 @@ type
     AgentsGroup: TGroupBox;
     AgentModelLabel: TLabel;
     AgentModelCombo: TComboBox;
+    WindowGroup: TGroupBox;
+    ColoursLabel: TLabel;
+    ColoursCombo: TComboBox;
+    FontLabel: TLabel;
+    FontNameCombo: TComboBox;
+    FontSizeCombo: TComboBox;
     Footer: TPanel;
     FooterLine: TShape;
     OKButton: TButton;
@@ -110,6 +119,8 @@ uses
 class function TAiSettingsDialog.Execute(Settings: TAiSettings; out EditList: Boolean): Boolean;
 var
   D: TAiSettingsDialog;
+  FontName: string;
+  FontSize: Integer;
 begin
   D := TAiSettingsDialog.Create(Application);
   try
@@ -120,6 +131,11 @@ begin
     D.CostEdit.Text := DollarText(CostLimitSetting);
     D.CheckBuildCheck.Checked := CheckAfterChangesSetting;
     D.SoundCheck.Checked := SoundWhenNeededSetting;
+    { the box: Light theme, then Dark theme }
+    D.ColoursCombo.ItemIndex := Ord(ColoursDark(Settings.ReadString(ColoursName, '')));
+    AiFillFontChoice(D.FontNameCombo, D.FontSizeCombo, ConversationFontSizes);
+    ReadConversationFont(Settings, FontName, FontSize);
+    AiShowFontChoice(D.FontNameCombo, D.FontSizeCombo, FontName, FontSize);
     D.SearchCheck.Checked := Settings.ReadBool(WebSearchSetting, True);
     D.FetchCheck.Checked := Settings.ReadBool(WebFetchSetting, True);
     D.AskCheck.Checked := Settings.ReadBool(WebAskSetting, False);
@@ -325,6 +341,9 @@ begin
   FSettings.WriteString('CostLimit', DollarText(Cost));
   FSettings.WriteBool('CheckAfterChanges', CheckBuildCheck.Checked);
   FSettings.WriteBool(SoundWhenNeededName, SoundCheck.Checked);
+  FSettings.WriteString(ColoursName, ColoursValues[ColoursCombo.ItemIndex = 1]);
+  FSettings.WriteString(FontNameSetting, AiFontChoiceName(FontNameCombo));
+  FSettings.WriteInteger(FontSizeSetting, AiFontChoiceSize(FontSizeCombo));
   FSettings.WriteBool(WebSearchSetting, SearchCheck.Checked);
   FSettings.WriteBool(WebFetchSetting, FetchCheck.Checked);
   FSettings.WriteBool(WebAskSetting, AskCheck.Checked);

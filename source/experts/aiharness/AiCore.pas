@@ -1920,7 +1920,7 @@ end;
 
 function PointNumber(Value: Double; Decimals: Integer): string;
 begin
-  Result := StringReplace(FormatFloat('0.' + StringOfChar('0', Decimals), Value), KitDecimalSeparator, '.', []);
+  Result := StringReplace(FormatFloat('0.' + StringOfChar('0', Decimals), Value), AiDecimalSeparator, '.', []);
 end;
 
 function ParseDollars(const S: string; out Value: Double): Boolean;
@@ -1985,7 +1985,7 @@ begin
   L.Add(HarnessDataFolder + UserName);
   Dirs := TStringList.Create;
   try
-    KitFolderChain(ProjectFile, Dirs);
+    AiFolderChain(ProjectFile, Dirs);
     for I := 0 to Dirs.Count - 1 do
       L.Add(IncludeTrailingPathDelimiter(Dirs[I]) + ProjectHarnessFolder + '\' + ProjectName);
   finally

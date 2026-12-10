@@ -122,11 +122,10 @@ begin
   NewView('PackageEditor');
 end;
 
-{ (a design package is a 32-bit Delphi 6 package: a Win64 build never is one) }
 function TSdPackageTools.Installed(P: TSdProject): TPackageEntry;
 begin
   Result := nil;
-  if (P <> nil) and P.IsPackage and (P.Platform = spWin32) then
+  if (P <> nil) and P.IsDesignPackage then
     Result := DesignHost.FindPackage(P.ExeName);
 end;
 
@@ -508,8 +507,7 @@ begin
   if U <> nil then What := ExtractFileName(U.FileName)
   else if Pkg <> '' then What := Pkg + '.dcp'
   else Exit;
-  if MessageBox(App.Handle, PChar(Format('Remove %s from %s?', [What, ExtractFileName(P.FileName)])),
-    'Confirm', MB_YESNO or MB_ICONQUESTION) <> IDYES then Exit;
+  if not App.ConfirmRemoveFrom(P, What) then Exit;
   if U <> nil then App.RemoveProjectUnitOf(P, U)
   else
   begin
@@ -518,7 +516,7 @@ begin
   end;
 end;
 
-{ its tool bar (Compile | Add, Remove | Install, Options) and its menu, on its own package - active, another one of
+{ its tool bar (Compile | Add, Remove | Install | Options) and its menu, on its own package - active, another one of
   the group or one beside it: the Project menu's routines for that package }
 procedure TSdPackageTools.Act(Sender: TObject);
 var

@@ -132,7 +132,7 @@ var
 begin
   Parts := TStringList.Create;
   try
-    KitSplitFields(Line, #9, Parts);
+    AiSplitFields(Line, #9, Parts);
     Rest := '';
     if Parts.Count < 3 then
     begin
@@ -509,7 +509,7 @@ begin
     B.Add(FSummary + '.');
     for I := 0 to FResults.Count - 1 do
     begin
-      KitSplitFields(FResults[I], #9, Parts);
+      AiSplitFields(FResults[I], #9, Parts);
       if Parts.Count < 3 then Continue;
       State := Parts[0];
       Line := Format('%s %s (%s ms)', [State, Parts[1], Parts[2]]);

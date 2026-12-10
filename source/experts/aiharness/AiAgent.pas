@@ -1018,7 +1018,7 @@ begin
         if FCancelled then raise EAiCancelled.Create('Cancelled.');
         if CostReached(Spent) then
         begin
-          PostSimple(aeStatus, Format('This chat has cost about $%s, its limit is $%s (Settings): press Continue to ' +
+          PostSimple(aeStatus, Format('This chat has cost $%s, its limit is $%s (Settings): press Continue to ' +
             'allow as much again.', [DollarText(Spent), DollarText(FCostLimit)]), '', True);
           Outcome := atrCostLimit;
           Exit;

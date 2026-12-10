@@ -592,8 +592,8 @@ begin
     'compiler switch is 1 on, 0 off), True or False, or text (folders and paths separated by ";", conditional ' +
     'defines separated by ";"). Read the option first and give the whole new value: to add a folder or a define, ' +
     'keep the ones it has. Lists and sets (the version information''s keys) cannot be set. The user is asked to ' +
-    'approve it. The IDE writes the project''s options files (.dof, .cfg) itself - D6 Studio at once, Delphi 6 ' +
-    'when the project is saved -, and compile_project uses the options from there.';
+    'approve it. The IDE writes the project''s options files (' + ProjectOptionsFiles + ') itself - D6 Studio at ' +
+    'once, Delphi 6 and RAD Studio when the project is saved -, and compile_project uses the options from there.';
 end;
 
 procedure TSetProjectOptionTool.DefineInput(Schema: TJson);

@@ -89,11 +89,13 @@ inherited ProfilerView: TProfilerView
       Left = 177
       Top = 0
       Action = aProfOpen
+      Caption = 'Open'
     end
     object tbCompare: TToolButton
       Left = 200
       Top = 0
       Action = aProfCompare
+      Caption = 'Compare'
     end
     object tbSep3: TToolButton
       Left = 223

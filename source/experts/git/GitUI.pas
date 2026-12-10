@@ -18,7 +18,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ImgList, CommCtrl,
-  RichEdit, Menus, ActnList;
+  Menus, ActnList;
 
 {$DEFINE KIT_INTERFACE}
 {$I ..\kit\KitUI.inc}

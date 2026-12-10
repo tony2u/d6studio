@@ -447,22 +447,25 @@ begin
   end;
 end;
 
+{ a call of the tool Name with the JSON Input (its id Id) at the end of C's last message: the sample chats' }
+procedure AddSampleCall(C: TAiConversation; const Id, Name, Input: string);
+var
+  B: TAiBlock;
+begin
+  B := TAiBlock.Create(abToolCall);
+  B.Id := Id;
+  B.Name := Name;
+  B.InputText := Input;
+  B.Input := TJson.Parse(Input);
+  C.Last.Add(B);
+end;
+
 { A chat that shows every kind of block of the transcript, written to F: the user's message, the reasoning, a row of
   calls that read, a change with its lines, the answer's Markdown with a code block }
 procedure WriteSampleChat(const F: string);
 var
   C: TAiConversation;
   B: TAiBlock;
-
-  procedure Call(const Id, Name, Input: string);
-  begin
-    B := TAiBlock.Create(abToolCall);
-    B.Id := Id;
-    B.Name := Name;
-    B.InputText := Input;
-    B.Input := TJson.Parse(Input);
-    C.Last.Add(B);
-  end;
 
 begin
   C := TAiConversation.Create;
@@ -473,16 +476,18 @@ begin
     B := TAiBlock.Create(abReasoning);
     B.Text := 'The form is made in Unit1. I read it first and look for a caption that is set already.';
     C.Last.Add(B);
-    Call('p0', 'update_todos', '{"todos":[{"content":"Read Unit1","status":"completed"},{"content":"Set the caption ' +
-      'in FormCreate","status":"in_progress"},{"content":"Compile the project","status":"pending"}]}');
-    Call('p1', 'read_file', '{"path":"Unit1.pas"}');
-    Call('p2', 'search_code', '{"query":"Caption"}');
+    AddSampleCall(C, 'p0', 'update_todos', '{"todos":[{"content":"Read Unit1","status":"completed"},' +
+      '{"content":"Set the caption in FormCreate","status":"in_progress"},{"content":"Compile the project",' +
+      '"status":"pending"}]}');
+    AddSampleCall(C, 'p1', 'read_file', '{"path":"Unit1.pas"}');
+    AddSampleCall(C, 'p2', 'search_code', '{"query":"Caption"}');
     C.Add(TAiMessage.Create(arUser));
     C.Last.AddToolResult('p0', 'The task list has 3 tasks, 1 done.', False).Summary := '1 of 3 done';
     C.Last.AddToolResult('p1', 'unit Unit1;', False).Summary := 'lines 1-30 of 30';
     C.Last.AddToolResult('p2', 'Unit1.dfm(5):   Caption = ''Form1''', False).Summary := '1 match';
     C.Add(TAiMessage.Create(arAssistant));
-    Call('p3', 'edit_file', '{"path":"Unit1.pas","old_text":"begin\nend;","new_text":"begin\n  Caption := ''Hello'';\nend;"}');
+    AddSampleCall(C, 'p3', 'edit_file',
+      '{"path":"Unit1.pas","old_text":"begin\nend;","new_text":"begin\n  Caption := ''Hello'';\nend;"}');
     C.Add(TAiMessage.Create(arUser));
     B := C.Last.AddToolResult('p3', 'Edited.', False);
     B.Summary := 'edited lines 27-29';
@@ -509,16 +514,6 @@ var
   C: TAiConversation;
   B: TAiBlock;
 
-  procedure Call(const Id, Name, Input: string);
-  begin
-    B := TAiBlock.Create(abToolCall);
-    B.Id := Id;
-    B.Name := Name;
-    B.InputText := Input;
-    B.Input := TJson.Parse(Input);
-    C.Last.Add(B);
-  end;
-
 begin
   C := TAiConversation.Create;
   try
@@ -530,14 +525,16 @@ begin
       'the caption do it; then a compile shows that it builds.';
     C.Last.Add(B);
     if Done then
-      Call('s0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},{"content":' +
-        '"Add the click handler","status":"completed"},{"content":"Compile the project","status":"in_progress"}]}')
+      AddSampleCall(C, 's0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},' +
+        '{"content":"Add the click handler","status":"completed"},' +
+        '{"content":"Compile the project","status":"in_progress"}]}')
     else
-      Call('s0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},{"content":' +
-        '"Add the click handler","status":"in_progress"},{"content":"Compile the project","status":"pending"}]}');
-    Call('s1', 'read_file', '{"path":"Unit1.pas"}');
-    Call('s2', 'read_file', '{"path":"Unit1.dfm"}');
-    Call('s3', 'search_code', '{"query":"Button1"}');
+      AddSampleCall(C, 's0', 'update_todos', '{"todos":[{"content":"Read Unit1 and its form","status":"completed"},' +
+        '{"content":"Add the click handler","status":"in_progress"},' +
+        '{"content":"Compile the project","status":"pending"}]}');
+    AddSampleCall(C, 's1', 'read_file', '{"path":"Unit1.pas"}');
+    AddSampleCall(C, 's2', 'read_file', '{"path":"Unit1.dfm"}');
+    AddSampleCall(C, 's3', 'search_code', '{"query":"Button1"}');
     C.Add(TAiMessage.Create(arUser));
     C.Last.AddToolResult('s0', 'The task list has 3 tasks.', False).Summary := '1 of 3 done';
     C.Last.AddToolResult('s1', 'unit Unit1;', False).Summary := 'lines 1-24 of 24';
@@ -546,7 +543,7 @@ begin
     if Done then
     begin
       C.Add(TAiMessage.Create(arAssistant));
-      Call('s4', 'edit_file', '{"path":"Unit1.pas","old_text":"{$R *.dfm}","new_text":"x"}');
+      AddSampleCall(C, 's4', 'edit_file', '{"path":"Unit1.pas","old_text":"{$R *.dfm}","new_text":"x"}');
       C.Add(TAiMessage.Create(arUser));
       B := C.Last.AddToolResult('s4', 'Edited.', False);
       B.Summary := 'edited lines 20-26';
@@ -566,7 +563,7 @@ end;
 
 { what a test of the transcript reports of Row: its glyph, whether it is open, its body's paragraphs, its line; else
   the blocks' kinds }
-function RowDetail(V: TKitBlockView; Row: TKitBlock): string;
+function RowDetail(V: TAiBlockView; Row: TAiViewBlock): string;
 var
   I: Integer;
 begin
@@ -581,7 +578,7 @@ begin
 end;
 
 { the block that Data names among B and its children, B first, then each child's (nil: none) }
-function FindIn(B: TKitBlock; const Data: string): TKitBlock;
+function FindIn(B: TAiViewBlock; const Data: string): TAiViewBlock;
 var
   I: Integer;
 begin
@@ -596,7 +593,7 @@ begin
 end;
 
 { the transcript's block that Data names (the first, a block before its children; nil: none) }
-function FindBlock(V: TKitBlockView; const Data: string): TKitBlock;
+function FindBlock(V: TAiBlockView; const Data: string): TAiViewBlock;
 var
   I: Integer;
 begin
@@ -621,7 +618,7 @@ begin
 end;
 
 { button Index of B clicked (ClickAt) at its middle, the view at its end first; Pt: where (-1, -1: B not shown) }
-function ClickBlockButton(V: TKitBlockView; B: TKitBlock; Index: Integer; out Pt: TPoint): Boolean;
+function ClickBlockButton(V: TAiBlockView; B: TAiViewBlock; Index: Integer; out Pt: TPoint): Boolean;
 var
   R, BR: TRect;
 begin
@@ -719,7 +716,7 @@ var
   C: TAiConversation;
   B: TAiBlock;
   F, Unit1, Lines, Detail: string;
-  V: TKitBlockView;
+  V: TAiBlockView;
   I: Integer;
   Pt: TPoint;
   View: IOTAEditView;
@@ -761,7 +758,7 @@ begin
   try
     for I := 0 to V.LinkCount - 1 do
     begin
-      KitSplitFields(V.LinkTarget(I), #9, Parts);
+      AiSplitFields(V.LinkTarget(I), #9, Parts);
       Detail := Detail + V.LinkTarget(I) + ' | ';
       if (Parts.Count <> 3) or not SameText(Parts[0], Unit1) then Ok := False
       else Lines := Lines + Parts[1] + ' ';
@@ -788,17 +785,18 @@ end;
 procedure TSelfTest.TestTranscriptBlocks;
 const
   Code = 'Caption := ''Hello'';';
-  { the input box's height in AiChatWin.dfm }
-  InputDesignHeight = 82;
+  { the input panel's height as the window makes it: AiChatWin.dfm's 111 less half its message box's 95 }
+  InputDesignHeight = 64;
 var
   F, Unit1, Before, After, Detail: string;
-  V: TKitBlockView;
-  B, Tools, Change, CodeBlock: TKitBlock;
+  V: TAiBlockView;
+  B, Tools, Change, CodeBlock: TAiViewBlock;
   Pt: TPoint;
   E: IOTASourceEditor;
-  Box: TKitNewTextBox;
-  Need, W, H: Integer;
+  Box: TAiNewTextBox;
+  Need, W, H, I: Integer;
   R: TRect;
+  Fillers: TList;
 begin
   V := NewChat.Transcript;
   B := FindBlock(V, 'welcome');
@@ -816,7 +814,7 @@ begin
     AiChatWindow.Height, W, H, V.ClientWidth, V.ClientHeight]));
   Say(Format('NOTE welcome: needs %d of %d (window %d x %d, first %d x %d, transcript %d x %d)', [Need, H,
     AiChatWindow.Width, AiChatWindow.Height, W, H, V.ClientWidth, V.ClientHeight]));
-  CheckD((V.LinkCount = 1) and (V.LinkTarget(0) = 'https://github.com/iznoguuud/d7studio'),
+  CheckD((V.LinkCount = 1) and (V.LinkTarget(0) = 'https://github.com/tony2u/d6studio'),
     'transcript: a new chat links the repository', IntToStr(V.LinkCount));
   F := FDir + 'blocks-chat.json';
   WriteSampleChat(F);
@@ -862,17 +860,31 @@ begin
       Format('opened: bottom %d, %d high; closed: bottom %d; the splitter at %d', [Pt.X, Pt.Y,
       AiChatWindow.Todos.Top + AiChatWindow.Todos.Height, AiChatWindow.Splitter.Top]));
   end;
-  { text that comes while the reader is at the top: the New lines box over the transcript's foot, in the middle }
-  V.Perform(WM_VSCROLL, SB_TOP, 0);
-  B := V.Add(ksPlain);
-  B.Body.Add('more', kfText, ktText);
-  Box := V.NewTextBox;
-  Pt := Point(-1, -1);
-  if Box <> nil then Pt := V.ScreenToClient(Box.ClientToScreen(Point(0, 0)));
-  CheckD((Box <> nil) and Box.Visible and (Pt.Y > V.ClientHeight div 2) and (Pt.Y + Box.Height <= V.ClientHeight) and
-    (Abs(Pt.X + Box.Width div 2 - V.ClientWidth div 2) <= 2), 'transcript: the New lines box over its foot, centred',
-    Format('(%d,%d) in %d x %d', [Pt.X, Pt.Y, V.ClientWidth, V.ClientHeight]));
-  V.Remove(B);
+  { text that comes while the reader is at the top: the New lines box over the transcript's foot, in the middle - the
+    transcript made longer than the view first, so that its top is not its end }
+  Fillers := TList.Create;
+  try
+    while (V.BlockCount > 0) and (Fillers.Count < 40) do
+    begin
+      V.ScrollToBlock(V.GetBlock(0));
+      if not V.AtEnd then Break;
+      B := V.Add(ksPlain);
+      B.Body.Add('filler', kfText, ktText);
+      Fillers.Add(B);
+    end;
+    B := V.Add(ksPlain);
+    B.Body.Add('more', kfText, ktText);
+    Box := V.NewTextBox;
+    Pt := Point(-1, -1);
+    if Box <> nil then Pt := V.ScreenToClient(Box.ClientToScreen(Point(0, 0)));
+    CheckD((Box <> nil) and Box.Visible and (Pt.Y > V.ClientHeight div 2) and (Pt.Y + Box.Height <= V.ClientHeight) and
+      (Abs(Pt.X + Box.Width div 2 - V.ClientWidth div 2) <= 2), 'transcript: the New lines box over its foot, centred',
+      Format('(%d,%d) in %d x %d, %d block(s) added', [Pt.X, Pt.Y, V.ClientWidth, V.ClientHeight, Fillers.Count]));
+    V.Remove(B);
+    for I := 0 to Fillers.Count - 1 do V.Remove(TAiViewBlock(Fillers[I]));
+  finally
+    Fillers.Free;
+  end;
   V.ScrollToEnd;
   AiChatWindow.aNewChat.Execute;
   CheckD(not AiChatWindow.Todos.Visible, 'transcript: a new chat has no task list', '');
@@ -896,8 +908,8 @@ end;
 procedure TSelfTest.PrepareForPictures;
 var
   F: string;
-  V: TKitBlockView;
-  Tools: TKitBlock;
+  V: TAiBlockView;
+  Tools: TAiViewBlock;
 begin
   F := FDir + 'pictures-chat.json';
   WriteSampleChat(F);
@@ -1426,7 +1438,7 @@ begin
   while S.Busy and (GetTickCount - Start < Limit) do
   begin
     Application.ProcessMessages;
-    CheckSynchronize;               // Delphi 6's takes no timeout (Delphi 7's does)
+    CheckSynchronize;               // Delphi 6's takes no timeout (Delphi 6's does)
   end;
   S.DrainEvents;
 end;
@@ -1441,10 +1453,10 @@ begin
 end;
 
 { the agent rows under a run_agents call's row that ended well and, with Child, hold a row of that call }
-function AgentRows(Call: TKitBlock; const Child: string): Integer;
+function AgentRows(Call: TAiViewBlock; const Child: string): Integer;
 var
   I: Integer;
-  Agent: TKitBlock;
+  Agent: TAiViewBlock;
 begin
   Result := 0;
   if Call = nil then Exit;
@@ -2176,8 +2188,8 @@ procedure TSelfTest.TestTranscriptTurn;
 var
   S: TAiSession;
   Ap: TYesApprover;
-  V: TKitBlockView;
-  Row: TKitBlock;
+  V: TAiBlockView;
+  Row: TAiViewBlock;
   E: IOTASourceEditor;
   Before: string;
   WasWorking: Boolean;
@@ -2192,14 +2204,17 @@ begin
     S.Approver := Ap;
     S.OnEvent := AiChatWindow.SessionEvent;
     S.Send('Mark the unit as the assistant''s.', IdeContext);
-    { the turn's first events: the strip is there, Stop in Send's place }
+    { the turn's first events: the strip is there, Stop enabled beside Send }
     KitPause(300);
-    WasWorking := (V.Working and AiChatWindow.StopButton.Visible and not AiChatWindow.SendButton.Visible) or not S.Busy;
+    AiChatWindow.aStop.Update;
+    WasWorking := (V.Working and AiChatWindow.StopButton.Visible and AiChatWindow.aStop.Enabled and
+      AiChatWindow.SendButton.Visible) or not S.Busy;
     WaitSession(S);
     Row := FindBlock(V, 'edit_file');
     CheckD(WasWorking and not V.Working, 'transcript: the work strip while a turn runs, gone after it', '');
-    CheckD(AiChatWindow.SendButton.Visible and not AiChatWindow.StopButton.Visible,
-      'composer: Send in its place again after a turn, not Stop', '');
+    AiChatWindow.aStop.Update;
+    CheckD(AiChatWindow.SendButton.Visible and AiChatWindow.StopButton.Visible and not AiChatWindow.aStop.Enabled,
+      'composer: Stop still there after a turn, disabled, beside Send', '');
     CheckD((Row <> nil) and (Row.Glyph = kyOk) and Row.Expanded and (Row.Body.ParaCount >= 2) and
       (Pos('+1', WideToUtf8(Row.Header.Text)) > 0) and (FindBlock(V, 'welcome') = nil),
       'transcript: a change made in a turn shows its lines', RowDetail(V, Row));
@@ -2229,7 +2244,7 @@ type
 
 procedure TInlineClicker.Tick(Sender: TObject);
 var
-  B: TKitBlock;
+  B: TAiViewBlock;
   Pt: TPoint;
 begin
   if AiChatWindow = nil then Exit;
@@ -2257,8 +2272,8 @@ end;
 procedure TSelfTest.TestInlineApproval;
 var
   S: TAiSession;
-  V: TKitBlockView;
-  Row: TKitBlock;
+  V: TAiBlockView;
+  Row: TAiViewBlock;
   E: IOTASourceEditor;
   Clicker: TInlineClicker;
   Before, After, Got: string;
@@ -2297,6 +2312,10 @@ begin
           (AiChatWindow.Input.GetTextLen = 0) and (Row <> nil) and (Row.Glyph = kyFailed),
           'transcript: Deny clicked in the row, the input box''s text the reason', Got + ' | ' + RowDetail(V, Row));
       end;
+      { the turn ended in the window: its status line's links enabled again at once, with no update asked for }
+      CheckD(AiChatWindow.aModel.Enabled and AiChatWindow.aMode.Enabled,
+        'composer: the links enabled again when a turn ends', Format('mode %d, model %d',
+        [Ord(AiChatWindow.aMode.Enabled), Ord(AiChatWindow.aModel.Enabled)]));
     finally
       Clicker.Free;
       S.Free;
@@ -2317,7 +2336,7 @@ var
   Ap: TYesApprover;
   I: Integer;
   Told: Boolean;
-  Row: TKitBlock;
+  Row: TAiViewBlock;
   Pt: TPoint;
 begin
   if FTools = nil then FTools := NewTools;
@@ -2453,7 +2472,7 @@ begin
 end;
 
 { the last card of the user's in the transcript, nil none }
-function LastUserCard(V: TKitBlockView): TKitBlock;
+function LastUserCard(V: TAiBlockView): TAiViewBlock;
 var
   I: Integer;
 begin
@@ -2471,7 +2490,7 @@ end;
 procedure TSelfTest.TestSendWhileBusy;
 var
   S: TAiSession;
-  Card: TKitBlock;
+  Card: TAiViewBlock;
   M: TAiMessage;
 begin
   NewChat;
@@ -2535,9 +2554,9 @@ var
   F, Count: string;
   C: TAiConversation;
   B: TAiBlock;
-  V: TKitBlockView;
+  V: TAiBlockView;
   W: TAiChatWindow;
-  Tools, Table: TKitBlock;
+  Tools, Table: TAiViewBlock;
   I, N: Integer;
   Key: Word;
 begin
@@ -2595,7 +2614,7 @@ var
   B: TBitmap;
   Image: TAiImage;
   Problem, Caps: string;
-  Row: TKitBlock;
+  Row: TAiViewBlock;
   Pt: TPoint;
   I: Integer;
 begin
@@ -2645,12 +2664,16 @@ begin
   H.Add('Second message');
   W.UseHistory(H);
   try
+    CheckD(W.Input.ClientHeight >= 2 * KitTextHeight(W.Input.Font), 'composer: the input box at least two lines high',
+      Format('%d x %d', [W.Input.ClientWidth, W.Input.ClientHeight]));
     W.Input.Text := 'typed';
     W.Input.SelStart := 0;
     Press(VK_UP);
     CheckD(W.Input.Text = 'Second message', 'history: Up shows the message sent last', W.Input.Text);
     Press(VK_UP);
-    CheckD(W.Input.Text = 'First message', 'history: Up again, the one before', W.Input.Text);
+    CheckD(W.Input.Text = 'First message', 'history: Up again, the one before', Format('%s (the box %d x %d, the ' +
+      'caret''s line %d of %d)', [W.Input.Text, W.Input.Width, W.Input.Height,
+      SendMessage(W.Input.Handle, EM_LINEFROMCHAR, WPARAM(-1), 0), SendMessage(W.Input.Handle, EM_GETLINECOUNT, 0, 0)]));
     Press(VK_DOWN);
     Press(VK_DOWN);
     CheckD(W.Input.Text = 'typed', 'history: Down back to the text typed', W.Input.Text);
@@ -2669,11 +2692,11 @@ end;
   what it was, finished with the result's summary }
 procedure TSelfTest.TestServerBlocks;
 var
-  Turn: TKitBlock;
+  Turn: TAiViewBlock;
   C: TAiConversation;
   B: TAiBlock;
-  V: TKitBlockView;
-  Row: TKitBlock;
+  V: TAiBlockView;
+  Row: TAiViewBlock;
   F, Detail: string;
 begin
   F := FDir + 'search-chat.json';
@@ -2801,8 +2824,8 @@ end;
 procedure TSelfTest.TestAgents;
 var
   S: TAiSession;
-  V: TKitBlockView;
-  Call: TKitBlock;
+  V: TAiBlockView;
+  Call: TAiViewBlock;
   E: IOTASourceEditor;
   Clicker: TInlineClicker;
   Before, Got: string;
@@ -2859,7 +2882,7 @@ end;
 procedure TSelfTest.TestAsk;
 var
   S: TAiSession;
-  V: TKitBlockView;
+  V: TAiBlockView;
   Clicker: TInlineClicker;
   L, Chat: TAiToolList;
   Got, Detail: string;
@@ -2915,8 +2938,8 @@ var
   Settings: TAiMemorySettings;
   Denier: TYesApprover;
   S: TAiSession;
-  V: TKitBlockView;
-  Call: TKitBlock;
+  V: TAiBlockView;
+  Call: TAiViewBlock;
   Agents: Integer;
   Answer: string;
 begin
@@ -2955,9 +2978,9 @@ begin
   end;
 end;
 { the note a chat opened again shows (its date, in the machine's format) taken out of V, for the pictures }
-procedure DropNote(V: TKitBlockView);
+procedure DropNote(V: TAiBlockView);
 var
-  B: TKitBlock;
+  B: TAiViewBlock;
 begin
   B := FindBlock(V, 'note');
   if B <> nil then V.Remove(B);
@@ -2969,7 +2992,7 @@ end;
 { the window's task list opened or closed, as a click does (the assistant's updates keep it so) }
 procedure ShowTodosOpen(Open: Boolean);
 var
-  B: TKitBlock;
+  B: TAiViewBlock;
 begin
   B := AiChatWindow.FindTodosRow;
   if B = nil then Exit;
@@ -2977,15 +3000,23 @@ begin
   B.Changed;
 end;
 
+{ the window in the dark or the light colours (the setting Colours, as Settings writes it) }
+procedure ShowColours(Dark: Boolean);
+begin
+  HarnessSettings.WriteString(ColoursName, ColoursValues[Dark]);
+  AiChatWindow.LookChanged;
+end;
+
 procedure TSelfTest.ShowViews;
 var
   F: string;
-  V: TKitBlockView;
+  V: TAiBlockView;
   S: TAiSession;
   Clicker: TInlineClicker;
-  B: TKitBlock;
+  B: TAiViewBlock;
   G: IOTAProjectGroup;
   I: Integer;
+  Colours: string;
 begin
   { the scratch project the active one again (the tests leave its test project active): the change's file is its }
   G := ProjectGroup;
@@ -2994,6 +3025,9 @@ begin
       if SameText(G.Projects[I].FileName, FDir + 'Project1.dpr') then G.ActiveProject := G.Projects[I];
   F := FDir + 'showcase-chat.json';
   ShowChatWindow;
+  { every picture in the light colours; the colours as they were afterwards }
+  Colours := HarnessSettings.ReadString(ColoursName, '');
+  ShowColours(False);
   V := AiChatWindow.Transcript;
   WriteShowcaseChat(F, False);
   AiChatWindow.OpenChat(F);
@@ -3029,10 +3063,12 @@ begin
   if B <> nil then B.Expanded := True;
   B := FindBlock(V, 'thinking');
   if B <> nil then B.Expanded := True;
-  V.Perform(WM_VSCROLL, SB_TOP, 0);
+  if V.BlockCount > 0 then V.ScrollToBlock(V.GetBlock(0));
   ViewPicture('tools');
   AiChatWindow.aNewChat.Execute;
   ViewPicture('welcome');
+  HarnessSettings.WriteString(ColoursName, Colours);
+  AiChatWindow.LookChanged;
 end;
 
 function EndMenu: BOOL; stdcall; external user32 name 'EndMenu';
@@ -3058,66 +3094,62 @@ var
   W: TAiChatWindow;
   Closer: TMenuCloser;
   L, Levels: TStringList;
-  Dropped, Narrow, Effort: string;
+  Dropped, Effort: string;
   P: TAiProvider;
-  I, IconsH, CaptionsH, Need: Integer;
+  I, IconsH: Integer;
   R: TRect;
 
-  procedure Drop(Button: TToolButton; Menu: TPopupMenu);
+  procedure Drop(Action: TAction; Menu: TPopupMenu);
   begin
     Menu.PopupComponent := nil;
     Closer.Timer.Enabled := True;
-    Button.Click;
-    if Menu.PopupComponent <> Button then Dropped := Dropped + Button.Name + ' ';
+    Action.Execute;
+    if Menu.PopupComponent <> W.Status then Dropped := Dropped + Action.Name + ' ';
   end;
 
 begin
   W := NewChat;
-  CheckD((W.ComposerBar.Top >= W.InputPanel.Top + W.InputPanel.Height) and (W.ComposerLine.Top = 0) and
-    (W.ComposerLine.Width = W.ComposerBar.Width), 'composer: its row under the input box, a line along its top',
-    Format('%d %d %d', [W.ComposerBar.Top, W.InputPanel.Top, W.InputPanel.Height]));
-  IconsH := KitToolButtonsHeight(W.ActionBar);
-  CaptionsH := KitToolButtonsHeight(W.ModeBar);
-  CheckD((W.ActionBar.Height >= IconsH) and (W.ModeBar.Height >= CaptionsH) and (CaptionsH = IconsH),
-    'composer: its row as high as its buttons, all of them as high',
-    Format('row %d, icons %d, captions %d (bar %d, ButtonHeight %d)', [W.ActionBar.Height, IconsH, CaptionsH,
-    W.ModeBar.Height, W.ModeBar.ButtonHeight]));
-  { each caption button holds its text, the same room left and right of it (the kit draws it centred in the button) }
-  Narrow := '';
-  W.ModeBar.Canvas.Font := W.ModeBar.Font;
-  for I := 0 to W.ModeBar.ButtonCount - 1 do
-    if (W.ModeBar.Buttons[I].Style <> tbsSeparator) and W.ModeBar.Buttons[I].Visible then
-    begin
-      W.ModeBar.Perform(TB_GETITEMRECT, I, LPARAM(@R));
-      Need := W.ModeBar.Canvas.TextWidth(W.ModeBar.Buttons[I].Caption) + 4;
-      if R.Right - R.Left < Need then
-        Narrow := Narrow + Format('%s %d < %d ', [W.ModeBar.Buttons[I].Name, R.Right - R.Left, Need]);
-    end;
-  CheckD(Narrow = '', 'composer: its caption buttons hold their text', Narrow);
+  IconsH := AiToolButtonsHeight(W.ActionBar);
+  { over the box's bottom right corner, as far from the panel's edges as the box }
+  CheckD((W.ActionBar.Parent = W.InputPanel) and (W.Input.Parent = W.InputPanel) and (W.ActionBar.Align = alNone) and
+    (W.ActionBar.Left + W.ActionBar.Width = W.InputPanel.ClientWidth - W.InputPanel.BorderWidth) and
+    (W.ActionBar.Top + IconsH = W.InputPanel.ClientHeight - W.InputPanel.BorderWidth),
+    'composer: Attach, Stop and Send over the input box''s bottom right corner',
+    Format('bar %d,%d %d x %d, icons %d, panel %d x %d', [W.ActionBar.Left, W.ActionBar.Top, W.ActionBar.Width,
+    W.ActionBar.Height, IconsH, W.InputPanel.ClientWidth, W.InputPanel.ClientHeight]));
+  CheckD((W.Status.Parent = W) and (W.Status.Align = alBottom) and W.Status.Visible,
+    'composer: the status line at the window''s foot', '');
+  { each link as wide as its caption: shown where its action is visible; while the assistant waits, the links the status
+    line updates (as the VCL's idle update does) enabled }
+  W.Status.InitiateAction;
+  CheckD(((W.Session = nil) or not W.Session.Busy) and W.aMode.Enabled and W.aModel.Enabled and (W.aEffort.Enabled or not W.aEffort.Visible),
+    'composer: the links enabled while the assistant waits', Format('mode %d, model %d, effort %d (visible %d)',
+    [Ord(W.aMode.Enabled), Ord(W.aModel.Enabled), Ord(W.aEffort.Enabled), Ord(W.aEffort.Visible)]));
+  CheckD(W.Status.LinkRect(W.aMode, R) and W.Status.LinkRect(W.aModel, R) and (R.Right <= W.Status.ClientWidth) and
+    (W.Status.LinkRect(W.aEffort, R) = W.aEffort.Visible), 'composer: a link at the status line''s right for each visible action', '');
   W.aAskMode.Execute;
   W.aMode.Update;
-  CheckD((W.aMode.Caption = 'Ask') and (W.ModeButton.Caption = 'Ask'), 'composer: Ask mode on the mode''s button',
-    W.ModeButton.Caption);
+  CheckD(W.aMode.Caption = 'Ask', 'composer: Ask mode on the mode''s link', W.aMode.Caption);
   W.aAgentMode.Execute;
   W.aMode.Update;
-  CheckD(W.ModeButton.Caption = 'Agent', 'composer: Agent mode on the mode''s button', W.ModeButton.Caption);
+  CheckD(W.aMode.Caption = 'Agent', 'composer: Agent mode on the mode''s link', W.aMode.Caption);
   W.aSend.Update;
   W.aStop.Update;
   W.aModel.Update;
-  CheckD(W.SendButton.Visible and not W.StopButton.Visible and W.AttachButton.Visible and W.aModel.Enabled and
-    (W.ModelButton.Caption <> ''), 'composer: Send, Attach and the model while the assistant waits, no Stop',
-    W.ModelButton.Caption);
+  CheckD(W.SendButton.Visible and W.StopButton.Visible and not W.aStop.Enabled and W.AttachButton.Visible and
+    W.aModel.Enabled and (W.aModel.Caption <> ''),
+    'composer: Send, Attach, the model and Stop (disabled) while the assistant waits', W.aModel.Caption);
   Dropped := '';
   Closer := TMenuCloser.Create(300, False);
   try
-    Drop(W.ModeButton, W.ModeMenu);
-    Drop(W.ModelButton, W.ProviderMenu);
+    Drop(W.aMode, W.ModeMenu);
+    Drop(W.aModel, W.ProviderMenu);
     W.aEffort.Update;
-    if W.EffortButton.Visible then Drop(W.EffortButton, W.EffortMenu);
+    if W.aEffort.Visible then Drop(W.aEffort, W.EffortMenu);
   finally
     Closer.Free;
   end;
-  CheckD(Dropped = '', 'composer: the mode''s, the model''s and the effort''s menus drop under their buttons', Dropped);
+  CheckD(Dropped = '', 'composer: the mode''s, the model''s and the effort''s menus drop under their links', Dropped);
   { the effort: shown for a provider with levels, another chosen in its menu, then the one of before again }
   Effort := '';
   if W.Session <> nil then P := W.Session.Backend.Provider else P := SelectedProvider;
@@ -3125,7 +3157,7 @@ begin
   Levels := TStringList.Create;
   try
     if P <> nil then P.BackendClass.ListEfforts(Levels);
-    CheckD(W.EffortButton.Visible = (Levels.Count > 0), 'composer: the effort''s button where the provider has levels',
+    CheckD(W.aEffort.Visible = (Levels.Count > 0), 'composer: the effort''s link where the provider has levels',
       Levels.CommaText);
     if (Levels.Count > 1) and (W.EffortMenu.Items.Count = Levels.Count) then
     begin
@@ -3133,8 +3165,8 @@ begin
       if SameText(Levels[0], Effort) then I := 1;
       W.EffortMenu.Items[I].Click;
       W.aEffort.Update;
-      CheckD((P.EffortSetting(HarnessSettings) = Levels[I]) and (Pos(Levels[I], W.EffortButton.Caption) > 0),
-        'composer: an effort chosen in its menu', W.EffortButton.Caption);
+      CheckD((P.EffortSetting(HarnessSettings) = Levels[I]) and (Pos(Levels[I], W.aEffort.Caption) > 0),
+        'composer: an effort chosen in its menu', W.aEffort.Caption);
       HarnessSettings.WriteString(P.Id + '.Effort', Effort);
       W.aEffort.Update;
     end;

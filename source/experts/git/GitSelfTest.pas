@@ -269,9 +269,9 @@ begin
   Check(FindChange('Unit1.pas', C) and C.Untracked, 'Unit1.pas is untracked');
   Check(Host.Status.CountUntracked >= 3, 'the untracked files', IntToStr(Host.Status.CountUntracked));
   Check(V.RowIndex(ggUntracked, '') >= 0, 'the Untracked Files group');
-  { the status line: in D6 Studio's view's strip, in an IDE without one (Delphi 6's) the view's own }
-  Check(V.StatusPanel.Visible = not KitViewStatus(V, V.StatusLabel.Caption),
-    'the status line is the view''s strip in D6 Studio, else its own', V.StatusLabel.Caption);
+  { the status line: the view's own in every IDE (the kit's TKitStatusLine), at its foot, with a text }
+  Check((V.Status <> nil) and V.Status.Visible and (V.Status.Align = alBottom) and (V.Status.Text <> ''),
+    'the status line is the view''s own, at its foot', V.Status.Text);
   Check(not V.EmptyPanel.Visible and V.ChangesList.Visible, 'the list shows');
 
   { stage every untracked file through their group, then commit }

@@ -24,6 +24,31 @@ uses
 {$I ..\kit\KitIde.inc}
 {$UNDEF KIT_INTERFACE}
 
+{ the IDE's name (its title) }
+function IdeName: string;
+{ the files the IDE keeps a project's options in, as the model is told: '.dof, .cfg' in Delphi 6's IDE and D6 Studio,
+  '.dproj' in RAD Studio }
+function ProjectOptionsFiles: string;
+{ the project file first, then the files of its modules }
+procedure ProjectFiles(P: IOTAProject; L: TStrings);
+{ a creator's source Text as the IDE takes it (IOTAFile) }
+function AiSourceFile(const Text: string): IOTAFile;
+{ the files open in the IDE; Objects[i] <> nil when the file's module has unsaved changes (its
+  text or its form) }
+procedure OpenFiles(L: TStrings);
+{ the files open in the IDE whose module has unsaved changes }
+procedure ModifiedFiles(L: TStrings);
+{ a file's text as UTF-8: from its editor when the file is open (Modified: it has unsaved
+  changes), else from disk }
+function ReadFileUtf8(const FileName: string; out FromEditor, Modified: Boolean): string;
+{ the offset of the cursor of View }
+function CursorOffset(View: IOTAEditView): Integer;
+{ the code editor's selection as a range that can be replaced: a visible stream block (the
+  usual selection, inclusive or not), its offsets and text; False for no selection and for line
+  and column blocks }
+function SelectionOf(View: IOTAEditView; out StartPos, EndPos: Integer; out Text: string): Boolean;
+{ the text of the code editor's visible selection, whatever its kind; '' when there is none }
+function SelectedText(View: IOTAEditView): string;
 { the project called NameOrFile (its file, its file name or its name without extension); the
   active project when NameOrFile is empty; nil when there is none }
 function FindProject(const NameOrFile: string): IOTAProject;
@@ -113,6 +138,156 @@ uses
   Variants, Messages, StdCtrls, ComCtrls, CommCtrl, ImgList, AiCompileCore, AiUI;
 
 {$I ..\kit\KitIde.inc}
+
+function IdeName: string;
+begin
+  Result := Application.Title;
+  if Result = '' then Result := 'the Delphi IDE';
+end;
+
+function ProjectOptionsFiles: string;
+begin
+  {$IFDEF UNICODE}
+  Result := '.dproj';
+  {$ELSE}
+  Result := '.dof, .cfg';
+  {$ENDIF}
+end;
+
+procedure ProjectFiles(P: IOTAProject; L: TStrings);
+var
+  I: Integer;
+  F: string;
+begin
+  if P = nil then Exit;
+  L.Add(KitProjectFile(P));
+  for I := 0 to P.GetModuleCount - 1 do
+  begin
+    F := P.GetModule(I).FileName;
+    if (F <> '') and (L.IndexOf(F) < 0) then L.Add(F);
+  end;
+end;
+
+function AiSourceFile(const Text: string): IOTAFile;
+begin
+  Result := TKitFile.Create(Text, -1);
+end;
+
+procedure OpenFiles(L: TStrings);
+var
+  S: IOTAModuleServices;
+  I, J: Integer;
+  M: IOTAModule;
+  SE: IOTASourceEditor;
+  Changed: Boolean;
+begin
+  S := ModuleServices;
+  for I := 0 to S.ModuleCount - 1 do
+  begin
+    M := S.Modules[I];
+    if Supports(M, IOTAProjectGroup) then Continue;
+    Changed := ModuleModified(M);
+    for J := 0 to M.GetModuleFileCount - 1 do
+      if Supports(M.GetModuleFileEditor(J), IOTASourceEditor, SE) and (L.IndexOf(SE.FileName) < 0) then
+      begin
+        if Changed then L.AddObject(SE.FileName, TObject(1)) else L.Add(SE.FileName);
+      end;
+  end;
+end;
+
+procedure ModifiedFiles(L: TStrings);
+var
+  All: TStringList;
+  I: Integer;
+begin
+  All := TStringList.Create;
+  try
+    OpenFiles(All);
+    for I := 0 to All.Count - 1 do
+      if All.Objects[I] <> nil then L.Add(All[I]);
+  finally
+    All.Free;
+  end;
+end;
+
+{$IFDEF UNICODE}
+{ the position in the text (UTF-16 code units) of the buffer position BufPos (UTF-8 bytes) }
+function AiTextPos(E: IOTASourceEditor; BufPos: Integer): Integer;
+begin
+  if BufPos <= 0 then Result := 0
+  else Result := Length(Utf8ToWide(BufferBytes(E, BufPos)));
+end;
+{$ENDIF}
+
+function ReadFileUtf8(const FileName: string; out FromEditor, Modified: Boolean): string;
+var
+  E: IOTASourceEditor;
+  Enc: TKitFileEncoding;
+begin
+  E := FindSourceEditor(FileName);
+  FromEditor := E <> nil;
+  if FromEditor then
+  begin
+    Modified := E.Modified;
+    Result := IdeToUtf8(EditorText(E));
+  end
+  else
+  begin
+    Modified := False;
+    if not FileExists(FileName) then raise Exception.CreateFmt('There is no file %s.', [FileName]);
+    Result := ReadTextFile(FileName, Enc);
+  end;
+end;
+
+function CursorOffset(View: IOTAEditView): Integer;
+var
+  EP: TOTAEditPos;
+  CP: TOTACharPos;
+begin
+  EP := View.CursorPos;
+  CP.Line := 0;
+  CP.CharIndex := 0;
+  View.ConvertPos(True, EP, CP);
+  Result := View.CharPosToPos(CP);
+  {$IFDEF UNICODE}
+  Result := AiTextPos(View.Buffer as IOTASourceEditor, Result);
+  {$ENDIF}
+end;
+
+function SelectedText(View: IOTAEditView): string;
+var
+  B: IOTAEditBlock;
+begin
+  Result := '';
+  if View = nil then Exit;
+  B := View.Block;
+  if (B <> nil) and B.IsValid and B.Visible and (B.Size > 0) then Result := B.Text;
+end;
+
+function SelectionOf(View: IOTAEditView; out StartPos, EndPos: Integer; out Text: string): Boolean;
+var
+  B: IOTAEditBlock;
+  E: IOTASourceEditor;
+begin
+  Result := False;
+  StartPos := 0;
+  EndPos := 0;
+  Text := '';
+  if View = nil then Exit;
+  B := View.Block;
+  if (B = nil) or not B.IsValid or not B.Visible or (B.Size = 0) then Exit;
+  if not (B.Style in [btNonInclusive, btInclusive]) then Exit;
+  if not Supports(View.Buffer, IOTASourceEditor, E) then Exit;
+  StartPos := View.CharPosToPos(E.BlockStart);
+  EndPos := View.CharPosToPos(E.BlockAfter);
+  {$IFDEF UNICODE}
+  StartPos := AiTextPos(E, StartPos);
+  EndPos := AiTextPos(E, EndPos);
+  {$ENDIF}
+  if B.Style = btInclusive then Inc(EndPos);
+  Text := B.Text;
+  Result := EndPos > StartPos;
+end;
 
 procedure SaveFiles(L, Saved, Failed: TStrings);
 var
@@ -252,7 +427,7 @@ begin
   end;
   Base := ProjectFolder(ActiveProject);
   if Base = '' then Base := GetCurrentDir;
-  Result := KitPathAgainst(Base, P);
+  Result := AiPathAgainst(Base, P);
 end;
 
 function ArgIde(Input: TJson; const Name: string): string;
@@ -519,7 +694,7 @@ begin
     Dir := OptionText(ProjectOptionsOf(P), 'OutputDir');
   end;
   Dir := ExpandIdeMacros(Dir);
-  if Dir = '' then Dir := ProjectFolder(P) else Dir := KitPathAgainst(ProjectFolder(P), Dir);
+  if Dir = '' then Dir := ProjectFolder(P) else Dir := AiPathAgainst(ProjectFolder(P), Dir);
   Result := ExpandFileName(IncludeTrailingPathDelimiter(Dir) + ChangeFileExt(ExtractFileName(KitProjectFile(P)), Ext));
 end;
 

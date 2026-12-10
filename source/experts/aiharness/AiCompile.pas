@@ -149,7 +149,7 @@ var
   Dir: string;
 begin
   Dir := RadOptionValue(P, ProjectPlatform(P), ProjectConfig(P), 'DCC_DcuOutput');
-  if Dir = '' then Dir := ProjectFolder(P) else Dir := KitPathAgainst(ProjectFolder(P), Dir);
+  if Dir = '' then Dir := ProjectFolder(P) else Dir := AiPathAgainst(ProjectFolder(P), Dir);
   L := TStringList.Create;
   try
     ModifiedFiles(L);
@@ -290,7 +290,7 @@ begin
   Result := '';
   L := TStringList.Create;
   try
-    KitSplitList(Dirs, L);
+    AiSplitList(Dirs, L);
     for I := 0 to L.Count - 1 do
     begin
       if Result <> '' then Result := Result + ';';
@@ -582,8 +582,8 @@ begin
   Names := TStringList.Create;
   Paths := TStringList.Create;
   try
-    KitSplitList(Packages, Names);
-    KitSplitList(Dirs, Paths);
+    AiSplitList(Packages, Names);
+    AiSplitList(Dirs, Paths);
     for I := 0 to Names.Count - 1 do
     begin
       for K := 0 to Paths.Count - 1 do
@@ -651,7 +651,7 @@ var
     Result := '';
     Parts := TStringList.Create;
     try
-      KitSplitList(Value(Name), Parts);
+      AiSplitList(Value(Name), Parts);
       for K := 0 to Parts.Count - 1 do
         if Pos('$(', Parts[K]) = 0 then
         begin
@@ -886,7 +886,7 @@ begin
     Result := Copy(FBack[I], Length(FBack.Names[I]) + 2, MaxInt);
     Exit;
   end;
-  if KitIsAbsolutePath(F) then
+  if AiIsAbsolutePath(F) then
   begin
     Result := LongPath(F);
     Exit;

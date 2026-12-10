@@ -112,7 +112,7 @@ begin
   L.Clear;
   Parts := TStringList.Create;
   try
-    KitSplitList(StringReplace(StringReplace(StringReplace(StringReplace(S, ',', ';', [rfReplaceAll]), ' ', ';',
+    AiSplitList(StringReplace(StringReplace(StringReplace(StringReplace(S, ',', ';', [rfReplaceAll]), ' ', ';',
       [rfReplaceAll]), #13, ';', [rfReplaceAll]), #10, ';', [rfReplaceAll]), Parts);
     for I := 0 to Parts.Count - 1 do
     begin
@@ -156,7 +156,7 @@ begin
   Result := False;
   L := TStringList.Create;
   try
-    KitSplitFields(S, '.', L);
+    AiSplitFields(S, '.', L);
     if L.Count <> 4 then Exit;
     for I := 0 to 3 do
     begin

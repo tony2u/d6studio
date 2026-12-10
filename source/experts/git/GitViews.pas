@@ -13,7 +13,7 @@ unit GitViews;
 { What the Git expert's views share: the texts of the branch and of the status line, how a changed
   file is drawn in a list - its state's letter in a colour, its name, its folder in grey, in the
   list's colours (clHighlight when it is selected, no focus rectangle: D6 Studio's lists) -, the
-  views' registration with the IDE's desktop and their status line, and the editor's text of a file
+  views' registration with the IDE's desktop, and the editor's text of a file
   as git compares it. Text of git's is UTF-8 and drawn as UTF-16, so names beyond the IDE's code page
   show as they are. The questions and messages to the user are GitHost's (GitConfirm, GitInform,
   GitFail). }
@@ -21,7 +21,7 @@ unit GitViews;
 interface
 
 uses
-  Windows, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, DeskForm, GitCore;
+  Windows, SysUtils, Classes, Graphics, Controls, Forms, DeskForm, GitCore;
 
 const
   { why the files are saved first (GitHost.SaveFiles) }
@@ -83,8 +83,6 @@ procedure RegisterView(AClass: TDesktopFormClass; const Section: string; Field: 
 procedure UnregisterView(var Field);
 { a view goes: the host forgets it (Listener: its HostChanged, if it has one) }
 procedure ViewGoes(View: TCustomForm; Listener: TNotifyEvent);
-{ S in the view's status line: the foot of D6 Studio's view, else the view's own Panel }
-procedure ShowViewStatus(View: TCustomForm; Panel: TPanel; Lbl: TLabel; const S: string);
 
 { the text of file FileName (an IDE name) as git compares it: the editor's - also what is not
   saved - in the encoding of the file on disk, else the file's bytes; False when there is neither }
@@ -143,12 +141,6 @@ begin
     H.RemoveListener(Listener);
   end;
   H.ForgetOwner(View);
-end;
-
-procedure ShowViewStatus(View: TCustomForm; Panel: TPanel; Lbl: TLabel; const S: string);
-begin
-  Lbl.Caption := S;
-  Panel.Visible := not KitViewStatus(View, S);
 end;
 
 function FileBytes(const FileName: string; out Bytes: string): Boolean;

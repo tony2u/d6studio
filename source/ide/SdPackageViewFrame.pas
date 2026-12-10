@@ -11,7 +11,7 @@
 unit SdPackageViewFrame;
 
 { D6 Studio - Delphi 6's package editor as a view of the dock:
-  under its tool bar (Compile | Add, Remove | Install, Options) the package in two columns, Files
+  under its tool bar (Compile | Add, Remove | Install | Options) the package in two columns, Files
   and Path - Contains with the units of the contains clause, Requires with the packages of the
   requires clause (their .dcp where the compiler finds it). A frame inherited from the column
   tree's (SdColumnTreeFrame; SdPackageViewFrame.dfm: the columns, the tool bar), made by the main
@@ -56,6 +56,7 @@ type
     tbPkgAdd: TToolButton;
     tbPkgRemove: TToolButton;
     tbPkgSep2: TToolButton;
+    tbPkgSep3: TToolButton;
     tbPkgInstall: TToolButton;
     tbPkgOptions: TToolButton;
   private

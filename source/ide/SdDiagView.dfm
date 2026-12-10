@@ -57,6 +57,7 @@ inherited DiagToolsView: TDiagToolsView
       Left = 77
       Top = 0
       Action = aDiagExport
+      Caption = '&Export CSV'
     end
   end
   object CounterList: TListView

@@ -44,6 +44,7 @@ inherited MacrosView: TMacrosView
       Left = 46
       Top = 0
       Action = aMacRepeat
+      Caption = 'Repeat'
     end
     object tbSep1: TToolButton
       Left = 69
@@ -81,11 +82,13 @@ inherited MacrosView: TMacrosView
       Left = 177
       Top = 0
       Action = aMacImport
+      Caption = 'Import'
     end
     object tbExport: TToolButton
       Left = 200
       Top = 0
       Action = aMacExport
+      Caption = 'Export'
     end
   end
   object MacroList: TListView

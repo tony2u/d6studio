@@ -172,31 +172,11 @@ type
     {$ENDIF}
   end;
 
-  TAiModuleCreator = class(TInterfacedObject, IOTACreator, IOTAModuleCreator)
-  private
-    FFileName: string;
-    FFormName: string;
-    FAncestor: string;       // '' a unit without a form
-    FOwner: IOTAModule;
-    FMainForm: Boolean;
+  { a new unit or form of a project (the kit's module creator): RAD Studio's text for it, the IDE's own in Delphi 6 }
+  TAiModuleCreator = class(TKitModuleCreator)
   public
     constructor Create(const AFileName, AFormName, AAncestor: string; const AOwner: IOTAModule; AMainForm: Boolean);
-    function GetCreatorType: string;
-    function GetExisting: Boolean;
-    function GetFileSystem: string;
-    function GetOwner: IOTAModule;
-    function GetUnnamed: Boolean;
-    function GetAncestorName: string;
-    function GetImplFileName: string;
-    function GetIntfFileName: string;
-    function GetFormName: string;
-    function GetMainForm: Boolean;
-    function GetShowForm: Boolean;
-    function GetShowSource: Boolean;
-    function NewFormFile(const FormIdent, AncestorIdent: string): IOTAFile;
-    function NewImplSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
-    function NewIntfSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
-    procedure FormCreated(const FormEditor: IOTAFormEditor);
+    function NewImplSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile; override;
   end;
 
 procedure AddProjectTools(List: TAiToolList);
@@ -404,8 +384,7 @@ end;
 constructor TAiModuleCreator.Create(const AFileName, AFormName, AAncestor: string; const AOwner: IOTAModule;
   AMainForm: Boolean);
 begin
-  inherited Create;
-  FFileName := AFileName;
+  inherited Create(AFileName);
   FFormName := AFormName;
   FAncestor := AAncestor;
   {$IFDEF UNICODE}
@@ -417,23 +396,6 @@ begin
   FMainForm := AMainForm;
 end;
 
-function TAiModuleCreator.GetCreatorType: string;
-begin
-  if FAncestor = '' then Result := sUnit else Result := sForm;
-end;
-
-function TAiModuleCreator.GetExisting: Boolean; begin Result := False; end;
-function TAiModuleCreator.GetFileSystem: string; begin Result := ''; end;
-function TAiModuleCreator.GetOwner: IOTAModule; begin Result := FOwner; end;
-function TAiModuleCreator.GetUnnamed: Boolean; begin Result := False; end;
-function TAiModuleCreator.GetAncestorName: string; begin Result := FAncestor; end;
-function TAiModuleCreator.GetImplFileName: string; begin Result := FFileName; end;
-function TAiModuleCreator.GetIntfFileName: string; begin Result := ''; end;
-function TAiModuleCreator.GetFormName: string; begin Result := FFormName; end;
-function TAiModuleCreator.GetMainForm: Boolean; begin Result := FMainForm; end;
-function TAiModuleCreator.GetShowForm: Boolean; begin Result := FAncestor <> ''; end;
-function TAiModuleCreator.GetShowSource: Boolean; begin Result := True; end;
-function TAiModuleCreator.NewFormFile(const FormIdent, AncestorIdent: string): IOTAFile; begin Result := nil; end;
 {$IFDEF UNICODE}
 { RAD Studio's text of a new unit: a unit alone, or the class of a form, data module or frame (AncestorIdent: Form,
   DataModule, Frame) - its File | New's }
@@ -467,14 +429,9 @@ function TAiModuleCreator.NewImplSource(const ModuleIdent, FormIdent, AncestorId
 begin
   Result := nil;
   {$IFDEF UNICODE}
-  Result := KitSourceFile(RadModuleSource(ModuleIdent, FormIdent, AncestorIdent));
+  Result := AiSourceFile(RadModuleSource(ModuleIdent, FormIdent, AncestorIdent));
   {$ENDIF}
 end;
-function TAiModuleCreator.NewIntfSource(const ModuleIdent, FormIdent, AncestorIdent: string): IOTAFile;
-begin
-  Result := nil;
-end;
-procedure TAiModuleCreator.FormCreated(const FormEditor: IOTAFormEditor); begin end;
 
 { ---------------------------------------------------------------- open_project }
 
@@ -728,7 +685,8 @@ end;
 function TNewProjectTool.Description: string;
 begin
   Result := 'Makes a new project with the IDE''s own wizard, as File | New does - the project source, its options ' +
-    '(.dof, .cfg) and resource file (.res, with the icon and version information) as the IDE writes them -, saves ' +
+    '(' + ProjectOptionsFiles + ') and resource file (.res, with the icon and version information) as the IDE ' +
+    'writes them -, saves ' +
     'it under path and opens it as the active project. An application gets a main form (a unit with its .dfm, ' +
     'Unit1.pas or the next free name). Then change the units with edit_file and the forms with the form tools. By ' +
     'default the project group open now is closed first. The user is asked to approve it.';

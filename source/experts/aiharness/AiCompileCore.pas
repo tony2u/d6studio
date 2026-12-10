@@ -475,7 +475,7 @@ begin
               if Path <> '' then
               begin
                 { the path's arithmetic on IDE strings: ExpandFileName reads them in the process code page }
-                Full := IdeToSystem(KitPathAgainst(SystemToIde(ProjectDir), SystemToIde(Path)));
+                Full := IdeToSystem(AiPathAgainst(SystemToIde(ProjectDir), SystemToIde(Path)));
                 if Assigned(Normalize) then Key := Normalize(Full) else Key := Full;
                 if (Found <> nil) and (Found.IndexOf(Key) < 0) then Found.Add(Key);
                 Q := MapIndex(Key);

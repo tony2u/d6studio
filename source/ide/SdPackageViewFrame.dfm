@@ -67,8 +67,14 @@ inherited SdPackageView: TSdPackageView
       Left = 85
       Top = 0
     end
-    object tbPkgOptions: TToolButton
+    object tbPkgSep3: TToolButton
       Left = 108
+      Top = 0
+      Width = 8
+      Style = tbsSeparator
+    end
+    object tbPkgOptions: TToolButton
+      Left = 116
       Top = 0
     end
   end

@@ -71,11 +71,13 @@ inherited MetricsView: TMetricsView
       Left = 131
       Top = 0
       Action = aMetExport
+      Caption = 'Export'
     end
     object tbOptions: TToolButton
       Left = 154
       Top = 0
       Action = aMetOptions
+      Caption = 'Options'
     end
   end
   object MetricList: TListView

@@ -324,10 +324,14 @@ Choose View|Project Manager (Ctrl+Alt+F11) to display the Project Manager. It sh
 
 # Context menu
 
-A right click chooses the node under the mouse first.
+A right click chooses the node under the mouse first. The menu shows only the commands of the node chosen: the group's commands on the group, a project's on a project - a closed project offers only *Activate*, *Remove Project* and, for a package, *Package Editor* -, a file's on a unit or a resource script, and nothing of these on a required package. *Status Bar* and the docking commands are on every node. A command that cannot run at the moment is dimmed.
 
 | Command | Description |
 |---|---|
+| Open | Opens the selected unit or resource script; a unit with a form opens in the form designer. |
+| Remove From Project | Takes the selected unit or resource script out of its project, after asking. The file itself stays. |
+| Save | Saves the selected file. Available while it is open and modified. |
+| Save As... | Saves the selected unit under another name; the project's uses clause follows the new name. A unit that is not open is opened first. |
 | Add New Project... | Adds a new project, from the New Items dialog box. |
 | Add Existing Project... | Adds a project file to the group. |
 | Save Project Group, Save Project Group As... | Save the group's `.bpg` file. |
@@ -341,6 +345,8 @@ A right click chooses the node under the mouse first.
 | Build All Configurations | Builds the selected project in each of its build configurations. |
 | View Source | Opens the selected project's source. |
 | Package Editor | Shows the package editor of the selected package again, without activating it. |
+| Install | Compiles the selected package and installs it, active or not, then lists the components it registered. A run-time only package cannot be installed. |
+| Uninstall | Removes the selected package from the installed design packages. Available while it is installed. |
 | Remove Project | Takes the selected project out of the group, after asking. |
 | Status Bar | Shows the file of the selected node at the foot of the view. |
 

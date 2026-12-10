@@ -22,6 +22,14 @@ uses
 const
   SettingsSubKey = 'AI Harness';
   SoundWhenNeededName = 'SoundWhenNeeded';
+  { the chat window's colours: Light (the default) or Dark (AiUI's ColoursValues) }
+  ColoursName = 'Colours';
+  { the conversation's and the input box's font: its name ('': the code editor's; no setting: Courier New) and size
+    (0 or no setting: 9) - ReadConversationFont }
+  FontNameSetting = 'FontName';
+  FontSizeSetting = 'FontSize';
+  ConversationFontName = 'Courier New';
+  ConversationFontSize = 9;
   DefaultBackendId = 'Claude';
 
 type
@@ -63,6 +71,9 @@ function CostLimitSetting: Double;
 function CheckAfterChangesSetting: Boolean;
 { the setting SoundWhenNeeded: a sound with the taskbar's signal when the assistant needs the user (default off) }
 function SoundWhenNeededSetting: Boolean;
+{ the settings FontName and FontSize of Settings, as Settings shows them: the conversation's font ('': the code editor's
+  name; Size 0: the default, ConversationFontSize) }
+procedure ReadConversationFont(Settings: TAiSettings; out Name: string; out Size: Integer);
 { the settings files the user trusted, as they were then (the setting TrustedSettings: entries 'file*hash', AiRules) }
 procedure ReadTrustedSettings(L: TStrings);
 procedure WriteTrustedSettings(L: TStrings);
@@ -211,6 +222,12 @@ begin
   Result := HarnessSettings.ReadBool(SoundWhenNeededName, False);
 end;
 
+procedure ReadConversationFont(Settings: TAiSettings; out Name: string; out Size: Integer);
+begin
+  Name := Settings.ReadString(FontNameSetting, ConversationFontName);
+  Size := Settings.ReadInteger(FontSizeSetting, 0);
+end;
+
 const
   TrustedSetting = 'TrustedSettings';
 
@@ -218,7 +235,7 @@ const
 procedure ReadTrustedSettings(L: TStrings);
 begin
   L.Clear;
-  KitSplitFields(HarnessSettings.ReadString(TrustedSetting, ''), '|', L);
+  AiSplitFields(HarnessSettings.ReadString(TrustedSetting, ''), '|', L);
   if (L.Count = 1) and (L[0] = '') then L.Clear;
 end;
 

@@ -526,7 +526,7 @@ begin
   Name := ExtractFileName(FileName);
   L := TStringList.Create;
   try
-    KitSplitList(MaskList, L);
+    AiSplitList(MaskList, L);
     for I := 0 to L.Count - 1 do
     begin
       if (L[I] = '*') or (L[I] = '*.*') or SameText(L[I], Name) then Exit;

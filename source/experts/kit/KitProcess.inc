@@ -41,10 +41,6 @@ function RunProcess(const CommandLine, Dir: WideString; Env: TStrings; MergeErro
 function RunProcessEx(const CommandLine, Dir: WideString; Env: TStrings; MergeErrors: Boolean;
   out Output, Errors: string; TimeoutMs: Cardinal; Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
 
-{ RunProcessEx with CommandLine and Dir as IDE strings, stdout and stderr into Output }
-function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
-  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
-
 { Arg as Windows' command line rules read it back (CommandLineToArgvW, the C runtime): quoted when
   it is empty or holds a space, a tab or a quote }
 function KitQuoteArg(const Arg: WideString): WideString;
@@ -367,15 +363,6 @@ begin
     OutB.Free;
     ErrB.Free;
   end;
-end;
-
-function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
-  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
-var
-  Errors: string;
-begin
-  Result := RunProcessEx(CodePageToWide(CommandLine, CP_ACP), CodePageToWide(Dir, CP_ACP), nil, True,
-    Output, Errors, TimeoutMs, Cancelled, Ended);
 end;
 
 { ---------------------------------------------------------------- git.exe }

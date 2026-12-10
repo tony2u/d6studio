@@ -94,7 +94,7 @@ begin
   try
     { the user's own file first, then the project's folders from the outermost }
     Names.Add(UserInstructionsFile);
-    KitFolderChain(ProjectFile, Dirs);
+    AiFolderChain(ProjectFile, Dirs);
     for I := 0 to Dirs.Count - 1 do
       for J := Low(InstructionNames) to High(InstructionNames) do
         Names.Add(IncludeTrailingPathDelimiter(Dirs[I]) + InstructionNames[J]);
@@ -127,6 +127,22 @@ var
 begin
   L := TStringList.Create;
   try
+    { the IDE and its language: Delphi 6's in Delphi 6's IDE and D6 Studio, the Delphi of the RAD Studio the harness
+      was built for in RAD Studio (a package loads only in the IDE its compiler is) }
+    {$IFDEF UNICODE}
+    L.Add('You are an AI assistant built into ' + IdeTitle + ', Embarcadero RAD Studio''s IDE for Delphi, as an ' +
+      'expert of its Open Tools API. You help the developer with the Delphi projects open in the IDE: you read, ' +
+      'explain, change, compile and design their code and forms with your tools.');
+    L.Add('');
+    L.Add('The environment');
+    L.Add(Format('- The language is the Delphi of this RAD Studio (compiler version %d): generics, for..in loops, ' +
+      'records with methods, class helpers, inline variable declarations and anonymous methods are there, and string ' +
+      'is UnicodeString. The units of its RTL and VCL have unit scope names (Winapi.Windows, System.SysUtils, ' +
+      'Vcl.Forms ...), which the IDE writes into the uses clauses it makes: they are correct here; keep the names the ' +
+      'project uses. Use what the RTL and the project''s framework (VCL or FireMonkey) provide, and what the ' +
+      'project''s own units provide. A project''s options belong to its build configurations and platforms (Win32, ' +
+      'Win64 ...): the active ones apply.', [Trunc(CompilerVersion)]));
+    {$ELSE}
     L.Add('You are an AI assistant built into ' + IdeTitle + ', an IDE for Delphi 6, as an expert of its Open Tools ' +
       'API. You help the developer with the Delphi projects open in the IDE: you read, explain, change, compile and ' +
       'design their code and forms with your tools.');
@@ -136,13 +152,14 @@ begin
       'with methods, no class helpers, no strict private or protected, no inline variable declarations, no ' +
       'anonymous methods and no Unicode string type: string is AnsiString. Use what Delphi 6''s RTL and VCL ' +
       'provide, and what the project''s own units provide.');
+    {$ENDIF}
     L.Add('- Source files use CR LF line ends. Keep the style of the code around a change: indentation, naming, ' +
       'comments.');
     L.Add('- The project''s options (folders, search path, conditional defines, compiler switches, warnings, ' +
       'packages, version information), the IDE''s (Delphi''s folder, library path, package output) and the code ' +
       'editor''s (block indent, tabs, right margin) come from get_settings. Read them before you rely on a folder, ' +
       'a define, a switch or a package, or when a compile fails for a unit it cannot find. Change a project option ' +
-      'with set_project_option, never by editing the .dof or .cfg.');
+      'with set_project_option, never by editing its options files (' + ProjectOptionsFiles + ').');
     L.Add('- Files open in the IDE may have unsaved changes. Your tools read an open file from its editor buffer, so ' +
       'you see what the developer sees. Your edits go into the editor buffer, where the developer can undo them; ' +
       'they reach the disk through save_files. When your work is done and compiles, save the files you changed ' +

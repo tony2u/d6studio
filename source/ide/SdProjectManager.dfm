@@ -154,6 +154,47 @@ inherited ProjectManagerView: TProjectManagerView
       ImageIndex = 146
       OnExecute = CommandExecute
     end
+    object aPMInstall: TAction
+      Category = 'Project'
+      Caption = '&Install'
+      Hint = 'Compile the selected package and install its components'
+      ImageIndex = 146
+      OnExecute = CommandExecute
+    end
+    object aPMUninstall: TAction
+      Category = 'Project'
+      Caption = 'U&ninstall'
+      Hint = 'Remove the components of the selected package'
+      OnExecute = CommandExecute
+    end
+    object aPMOpenFile: TAction
+      Category = 'Project'
+      Caption = '&Open'
+      Hint = 'Open the selected file'
+      ImageIndex = 1
+      OnExecute = CommandExecute
+    end
+    object aPMRemoveFile: TAction
+      Category = 'Project'
+      Caption = '&Remove From Project'
+      Hint = 'Take the selected file out of its project'
+      ImageIndex = 6
+      OnExecute = CommandExecute
+    end
+    object aPMSaveFile: TAction
+      Category = 'Project'
+      Caption = '&Save'
+      Hint = 'Save the selected file'
+      ImageIndex = 2
+      OnExecute = CommandExecute
+    end
+    object aPMSaveFileAs: TAction
+      Category = 'Project'
+      Caption = 'Save &As...'
+      Hint = 'Save the selected unit under another name'
+      ImageIndex = 82
+      OnExecute = CommandExecute
+    end
     object aPMStatusBar: TAction
       Category = 'Project'
       Caption = 'Stat&us Bar'
@@ -165,6 +206,21 @@ inherited ProjectManagerView: TProjectManagerView
     OnPopup = MenuPopup
     Left = 72
     Top = 24
+    object pmProjU1: TMenuItem
+      Action = aPMOpenFile
+    end
+    object pmProjU2: TMenuItem
+      Action = aPMRemoveFile
+    end
+    object pmProjU3: TMenuItem
+      Action = aPMSaveFile
+    end
+    object pmProjU4: TMenuItem
+      Action = aPMSaveFileAs
+    end
+    object pmProjU5: TMenuItem
+      Caption = '-'
+    end
     object pmProjG1: TMenuItem
     end
     object pmProjG2: TMenuItem
@@ -221,6 +277,12 @@ inherited ProjectManagerView: TProjectManagerView
     end
     object pmProjP7: TMenuItem
       Action = aPMPackageEditor
+    end
+    object pmProjInstall: TMenuItem
+      Action = aPMInstall
+    end
+    object pmProjUninstall: TMenuItem
+      Action = aPMUninstall
     end
     object pmProjG7: TMenuItem
       Action = aRemoveProject

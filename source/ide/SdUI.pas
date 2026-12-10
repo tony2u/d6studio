@@ -677,6 +677,9 @@ procedure UIModernMenus(Form: TCustomForm);
 procedure UIOwnerDrawMenus(Owner: TComponent);
 { S as a menu item's caption, its "&" shown and no access key (a file's, a category's name) }
 function UINoAccel(const S: string): string;
+{ Items' separators shown only where they separate visible items: none first, last or after another - for a menu
+  whose items are shown or hidden by what it is about (Items: a menu's Items or a submenu) }
+procedure UIMenuLinesBetween(Items: TMenuItem);
 procedure UIModernToolBar(Bar: TToolBar);
 { Bar's buttons, while they show their icons alone, an even number of pixels wider and higher than an icon:
   comctl32 puts half the spare pixels, rounded down, before the image, so an odd spare (its default padding
@@ -6426,6 +6429,32 @@ end;
 function UINoAccel(const S: string): string;
 begin
   Result := StringReplace(S, '&', '&&', [rfReplaceAll]);
+end;
+
+procedure UIMenuLinesBetween(Items: TMenuItem);
+var
+  I: Integer;
+  It, Pending: TMenuItem;
+  AfterItem: Boolean;
+begin
+  AfterItem := False;                // a visible item since the last separator shown
+  Pending := nil;                    // the last separator shown, while no visible item follows it
+  for I := 0 to Items.Count - 1 do
+  begin
+    It := Items[I];
+    if It.IsLine then
+    begin
+      It.Visible := AfterItem;
+      if AfterItem then Pending := It;
+      AfterItem := False;
+    end
+    else if It.Visible then
+    begin
+      AfterItem := True;
+      Pending := nil;
+    end;
+  end;
+  if Pending <> nil then Pending.Visible := False;
 end;
 
 procedure UIModernMenus(Form: TCustomForm);

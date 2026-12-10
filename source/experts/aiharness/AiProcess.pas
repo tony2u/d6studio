@@ -22,11 +22,24 @@ uses
 {$I ..\kit\KitProcess.inc}
 {$UNDEF KIT_INTERFACE}
 
+{ RunProcessEx with CommandLine and Dir as IDE strings, stdout and stderr into Output }
+function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
+  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
+
 implementation
 
 uses
   Registry, AiText;
 
 {$I ..\kit\KitProcess.inc}
+
+function RunConsole(const CommandLine, Dir: string; out Output: string; TimeoutMs: Cardinal;
+  Cancelled: TKitCancelQuery; out Ended: TKitRunEnd): Integer;
+var
+  Errors: string;
+begin
+  Result := RunProcessEx(CodePageToWide(CommandLine, CP_ACP), CodePageToWide(Dir, CP_ACP), nil, True,
+    Output, Errors, TimeoutMs, Cancelled, Ended);
+end;
 
 end.

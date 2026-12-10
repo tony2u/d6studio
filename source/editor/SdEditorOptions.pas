@@ -127,9 +127,9 @@ const
   StickyLinesMin = 1;
   StickyLinesMax = 10;
   StickyLinesDefault = 5;
-  { TEditorOptions.FontName / FontSize: Delphi 6's editor font, the sizes offered }
+  { TEditorOptions.FontName / FontSize: Delphi 6's editor font at 9 points (Delphi 6's 10), the sizes offered }
   EditorFontNameDefault = 'Courier New';
-  EditorFontSizeDefault = 10;
+  EditorFontSizeDefault = 9;
   EditorFontSizes: array[0..12] of Integer = (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
   { TEditorOptions.PreviewFontSize: the size of its "(Default)", the sizes offered }
   PreviewFontSizeDefault = 10;

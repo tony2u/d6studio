@@ -135,6 +135,7 @@ object GitChangesView: TGitChangesView
         Left = 250
         Top = 0
         Action = aSettings
+        Caption = 'Se&ttings'
       end
     end
   end
@@ -261,27 +262,6 @@ object GitChangesView: TGitChangesView
         Action = aInit
         TabOrder = 0
       end
-    end
-  end
-  object StatusPanel: TPanel
-    Left = 0
-    Top = 505
-    Width = 352
-    Height = 21
-    Align = alBottom
-    BevelOuter = bvNone
-    Color = clBtnFace
-    TabOrder = 2
-    DesignSize = (
-      352
-      21)
-    object StatusLabel: TLabel
-      Left = 4
-      Top = 3
-      Width = 344
-      Height = 15
-      Anchors = [akLeft, akTop, akRight]
-      AutoSize = False
     end
   end
   object Actions: TActionList

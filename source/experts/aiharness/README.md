@@ -169,23 +169,21 @@ The format (`"format": 1`; a list of another format is not read):
   ground and shows images of its own (IntelliJ's, as D6 Studio's; the IDE's icons are not used). One flat 1 px frame runs from the
   tool bar round the conversation and the composer below it; the two have no frames of their own and lie on either
   side of a grey strip between two lines, which moves them.
-- **The composer**: the input box, without a frame of its own, and under it, after a 1 px line along the whole width, a
-  row in the IDE's font - the mode of the next messages (**Agent** / **Ask**), the model they go to (the providers), the
-  effort they go with (**Effort: high** ...: the levels of the provider, as Settings' *Effort*; hidden for a provider
-  without levels), separated by lines, each a button that drops its menu under it; then **Attach** (a file dialog:
-  pictures go with the next message, other files are named with `@`, as dropped ones) and **Send**, which is **Stop**
-  - all of them as high, the row as high as them (`FitComposerRow`: a form laid out for a small UI font lowers it) -
-  while the assistant works (their visibility set where the work starts and ends: the VCL updates an action only for a
-  visible control). Its row's panels carry the kit's
-  `KitEditGround` tag, so RAD Studio's theme gives them the edit's colour, from the IDE's start on. Links, the working
-  spinner and other accent marks take Windows' link colour, else the text colour, where the theme's highlight is too
-  pale on the ground (RAD Studio's light theme). The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
-
-  input box are in the code editor's font - one font name for all their text, headings larger, the small lines smaller
-  -, the rest in the IDE's font (its Editor Options; a change there shows at once, also in the text already in the
-  transcript - in Delphi 6 and RAD Studio within a second).
-
-- **The transcript is a view of blocks** (the experts' kit's `TKitBlockView`, `..\kit\KitBlocks.inc`, painted by
+- **The composer** (2026-12-09): the input box, without a frame of its own, and over its bottom right corner - the bar
+  `ActionBar` in `InputPanel` beside the memo, on top of it, no panel of its own; the text runs under it and shows through
+  it: `AiUI.AiSeeThroughBar` paints the memo's ground and picture (`WM_CTLCOLOREDIT`, `WM_PRINTCLIENT`) as the bar's
+  ground, again after whatever may draw in the memo - **Attach** (a file
+  dialog: pictures go with the next message, other files are named with `@`, as dropped ones), **Stop** (always there,
+  enabled while the assistant works) and **Send**, on its ground, their icons faded until the pointer is over them (the
+  `AiUI.AiFadeBarImages`: the faded images - the kit's `KitBitmapImages` at an opacity, again on a theme change -, the whole ones as the hot ones). **The status line** is the window's own in
+  every IDE, D6 Studio's too (the kit's `TKitStatusLine`, drawn as D6 Studio's view status line, in the IDE's colours): the chat's figures at its left, and at
+  its right as links (`TKitStatusLine.AddLink`: the actions `aMode`, `aModel`, `aEffort`; `DropMenu`) the mode of the next messages (**Agent** / **Ask**), the model they go to (the
+  providers) and the effort they go with (**high** ..., the level alone: the levels of the provider, as Settings' *Effort*; hidden
+  for a provider without levels), separated by grey dots, each dropping its menu under it; the bar is as high as its buttons and as far from the panel's edges as the memo (`PlaceInputButtons`: a form laid out for a small UI font lowers it; its anchors keep it in the corner, and it is placed again whenever its own size changes - D6 Studio evens its buttons' cells after the window is made, and an auto-sized bar keeps its left edge). The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
+  input box are in Courier New 9 by default (Settings' *Conversation font*) - one font name for all their text, headings larger, the small lines smaller
+  -, the rest in the IDE's font; with *(Default)* the code editor's (its Editor Options; a change there shows at once,
+  also in the text already in the transcript - in Delphi 6 and RAD Studio within a second).
+- **The transcript is a view of blocks** (`AiBlocks`' `TAiBlockView`, painted by
   itself with GDI, so it is the same in Delphi 6's IDE, D6 Studio and RAD Studio's): your messages in shaded cards; the
   answer's Markdown - headings, **bold**, `inline code`, lists whose lines hang after their mark -; a code block in a box
   with its language and **Copy** / **Insert at Cursor** (the code into the code editor, in place of its selection, else
@@ -200,9 +198,29 @@ The format (`"format": 1`; a list of another format is not read):
   read_file*, *Waiting for your approval*), the seconds and *Esc to stop*. After a turn that stopped short a
   **Continue** button follows it; after an answer in Ask mode **Go Ahead**. A new chat shows D6 Studio's repository as a link after its title (a click opens it in the browser), the provider and
   model of its first message, what to do - sub-agents mentioned - and seven commands to begin with (`/explain`, `/fix`, `/review`,
-  `/document`, `/tests`, `/fix-errors`, `/agents` as *Review the project with sub-agents*). The colours are the theme's when painted (RAD Studio's dark theme too).
-- **The model button** of the composer shows the model of the next message, its hint the provider and model
-  (`Claude (Anthropic API) · claude-opus-5-5`); its menu lists the providers, each with the model of its settings, the
+  `/document`, `/tests`, `/fix-errors`, `/agents` as *Review the project with sub-agents*).
+- **Two colour schemes and the marks** (2026-12-09): the window - the transcript, the task list, the attachments, the
+  input box, the find bar; not the tool bar at the top nor the status line, which keep the IDE's colours (`AiSetScheme`'s `Exclude`) - is painted in a dark or a light scheme
+  (`AiUI.ColourScheme`, through `AiSetScheme` on the kit's schemes). The dark one: a terminal's ground (`#0C0C0C`, text
+  `#CCCCCC`), an orange (`#D77757`) for the accent, the selection, the find's marks and the
+  buttons you answer with, a green, a red and a blue-violet for a success, an error and a question, strong diff grounds.
+  The light one (2026-12-10) is the colours the window had in the IDE's colours before the schemes, fixed: Windows'
+  default light system colours (the selection `#0078D7`) and the roles the kit makes of them - the accent and a question
+  `#0060AC`, an error `#BF0000`, a success `#157C15`, a diff's lines `#FFE0E0` and `#DBEDDB` -, the user's message framed
+  and inline code on its shaded ground; the marks stay.
+  Settings' *Colour scheme* (the setting `Colours`: `Light`, the default, or `Dark`; it does not follow the IDE's
+  theme) chooses it; a change applies at once. The bars' icons are drawn for it (dark ones on the dark
+  ground), the menus' stay the IDE's, and so do the menus and the dialogs. The transcript, the task list and the
+  attachments show the terminal's marks (`TAiBlockView.Markers`): a dot begins each answer - only its first part, an
+  answer's later text and tables keep its column (`AnswerMarker`) - and each tool's line, in its state's colour,
+  blinking while it runs; a grey corner begins an open line's result; `>` your messages. In D6 Studio the dock's caption
+  stays the IDE's. The transcript's scroll bar is `AiBlocks`' `TAiScrollBar`, drawn in its colours: Windows draws an ordinary window's scroll bars in its own light theme whatever the window's colours, so the view draws a slim thumb in a column at its right edge, wider under the pointer, dragged or paged with the mouse (no `WS_VSCROLL`). Settings'
+  *Conversation font* - a name and a size, each *(Default)* or a font of its own, as D6 Studio's Options (`AiUI`'s
+  `AiFillFontChoice`; the settings `FontName`, `FontSize`: '' the code editor's name, 0 size 9, none Courier New 9 -
+  `AiHost.ReadConversationFont`) - gives the transcript, the task
+  list, the attachments and the input box their font (the scheme's `CodeFontName` / `CodeFontSize`, the kit's
+  `KitViewCodeFont`); Windows Terminal's is Cascadia Mono 12.
+- **The model link** of the status line shows the model of the next message (the links show no hint); its menu lists the providers, each with the model of its settings, the
   one in use checked, then *Settings...*. The next message goes to the one you choose, with the whole conversation; the
   transcript says which provider and model answer from there on, and what is missing (an API key). The choice is saved,
   as Settings' Provider. It cannot be used while the assistant works; a provider chosen in Settings meanwhile is taken
@@ -260,7 +278,7 @@ The format (`"format": 1`; a list of another format is not read):
     `:12:5` after it; not a URL's path or a network path. A path is taken against the active project's folder, a
     name alone is looked for among the active project's files and the open ones. The answer is linked a line at a
     time as it streams in, a name coming in pieces.
-  A reopened chat's transcript gets its links too. The kit's `TKitLayout.AddLink` / `TKitBlockView.OnLinkClick`; the agent's
+  A reopened chat's transcript gets its links too. `AiBlocks`' `TAiLayout.AddLink` / `TAiBlockView.OnLinkClick`; the agent's
   `aeToolStarted` / `aeToolFinished` events carry the call's input and the whole result (`TAiEvent.Data`).
 - **Ask mode** (the composer's mode, *Ask*, or the transcript's menu; the status line says `Ask mode`): only the tools that read run - a
   call of another goes back to the model unrun, and each message tells it so - and the assistant explains,
@@ -291,7 +309,7 @@ The format (`"format": 1`; a list of another format is not read):
 - The answer's Markdown is formatted as it streams in (the blocks above). **A table** is drawn as one - its columns as
   wide as their text, narrowed to fit, the cells' text wrapped, the header shaded and ruled off, each cell's bold and
   code as the answer's -, its cells selected, copied and found as other text (`AiMarkdown`'s `OnTableRow` and
-  `TableCells`, the kit's `TKitBlock.MakeTable` / `AddCell`); `/help`'s guide shows its tables so. Select and copy the text with the mouse,
+  `TableCells`, `AiBlocks`' `TAiViewBlock.MakeTable` / `AddCell`); `/help`'s guide shows its tables so. Select and copy the text with the mouse,
   Ctrl+C or the transcript's menu (Copy, Select All, New Chat, Continue ...).
 - At the bottom, the transcript follows the answer as it streams in. Scrolled up, it stays where
   you are, without flicker. When text arrives below your place, a **New lines** box appears over
@@ -470,7 +488,9 @@ The format (`"format": 1`; a list of another format is not read):
   stops checking that turn. Not in Ask mode.
 - **The cost limit**: before each request the chat's rough cost is weighed against Settings' *Cost limit per
   chat*; once reached, the turn stops and says so, and **Continue** lets the chat cost as much again.
-- **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert), a picture file dropped on it or chosen with **Attach**
+- **Pictures.** A picture pasted into the input box (Ctrl+V, Shift+Insert, or *Paste* on the box's own menu - Undo,
+  Cut, Copy, Paste, Delete, Select All, in place of the edit control's; its shortcuts come before the IDE's Edit
+  commands, whose Paste stays disabled for a picture alone), a picture file dropped on it or chosen with **Attach**
   (PNG, JPEG, GIF, BMP) goes with the next message, for a model that sees pictures; another file dropped on
   the box is named with `@`. **The next message's attachments show as chips above the box** - each picture with its
   size (`Picture 640 x 480`), each file the message names with `@` with its size - and a chip's **x** takes it away:
@@ -511,7 +531,7 @@ The format (`"format": 1`; a list of another format is not read):
   the whole conversation, any case - folded rows of tools and reasoning too -, every match marked, the current one
   selected and shown, its rows opened, with how many there are (`2 of 7`). **Enter** or **F3** goes to the next,
   **Shift+Enter** or **Shift+F3** to the one before, round the end; **Esc** closes the bar. The window takes these keys
-  before the IDE's own Search commands (the kit's `TKitBlockView.Find`).
+  before the IDE's own Search commands (`TAiBlockView.Find`).
 - **Long chats are summarized.** When a request's prompt reaches *Summarize at* tokens, the model
   first summarizes the conversation so far, then answers. The transcript shows
   `(Summarizing the conversation to fit the context window ...)` and then whether it worked. The
@@ -649,7 +669,7 @@ projects.
 
 | Unit | What it holds |
 |---|---|
-| `AiText` | UTF-8 and code page conversions, files with their encodings, lines, Base64, DPAPI (`..\kit\KitText.inc`) |
+| `AiText` | UTF-8 and code page conversions, files with their encodings (`..\kit\KitText.inc`); its own: the system code page, paths (`AiPathAgainst`, `AiFolderChain`), lists, lines, Base64, DPAPI |
 | `AiJson` | JSON: a document tree, a parser and a writer (UTF-8, number literals kept) |
 | `AiHttp` | An abstract HTTP client, its WinHTTP implementation (cancellable from any thread; the proxy of the environment variables, Windows or netsh, its login), a parser of server-sent events |
 | `AiCore` | The provider-neutral model: the conversation, `TAiBackend` and its registry, context management (the window, summaries of long chats), `TAiTool` with schema validation and its bases (`TAiPathTool`, `TAiChangeTool`, `TAiServerTool` - a tool the provider runs, its calls and results `abServerCall` / `abServerResult` blocks -; `AsksFirst`: whether a call is approved first, `ApprovalKind`: what Allow all allows, `ChangedFiles`: the files Changes can put back, `TAiChangePreview.Allowed`: a rule allows it, `RememberText` / `Remember`: Always Allow), `TAiSettings`, the usage with its web searches and another model's side work (`SideTokens`, `SideCost`, `UsageOnSide`), a backend's `ModelOverride` and `NewAgentBackend`, `TAiToolList.Remove` and its `Version` (the tool list as sent is a version's), the places of the harness's own files (`HarnessPlaces`) |
@@ -663,8 +683,8 @@ projects.
 | `AiOpenAI` | `TAiOpenAICompatible`, the base class of the OpenAI-compatible backends (the Responses API and Chat Completions, summaries of their own), and the OpenAI backend |
 | `AiCompat` | The OpenAI-compatible providers: OpenRouter, Ollama, LM Studio, a custom endpoint |
 | `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 6's folder |
-| `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`) |
-| `AiIde` | The Open Tools API: projects, modules, editor buffers, the cursor and the selection (`..\kit\KitIde.inc`); the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
+| `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`; `RunConsole` its own) |
+| `AiIde` | The Open Tools API: projects, modules, editor buffers (`..\kit\KitIde.inc`); its own: the cursor and the selection, the open and modified files, a file's text from its editor or disk; the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
 | `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiGitTools`, `AiCommandTools`, `AiWebTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`). `AiCommandTools` also holds what `run_program` shares with `run_command` (`TimeoutArg`, `ProcessOutcome`), the one command runner of `run_command`, the project's tools and the hooks (`RunHooks`, `SaveWithHooks`, `LoadProjectRules`, `UpdateProjectTools`); `AiWebTools` the checks of an address (`UrlProblem`, `SiteAllowed`) |
 | `AiRules` | The rules of the harness's settings files (`settings.json`: the user's and the project's folders', `AiCore.HarnessPlaces`): `run_command`'s allow and deny patterns, a command line split into its commands, Always Allow written into a file, the hooks, the project's tools (`TAiToolDef`, its command line from the call's values), and the trust of a project's file (its hash; `SettingsSummary` for the question) |
 | `AiHtml` | A web page as text for `fetch_url`: its charset, its title, headings, lists, links with their addresses, entities |
@@ -676,16 +696,17 @@ projects.
 | `AiCompletion` | The input box's list of commands and files while `/` or `@` is typed |
 | `AiHost` | The settings (registry) and the sessions made from them |
 | `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`), the transcript's links to files |
-| `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, Visual Studio's images (`KitBitmapIcons`), the view's status line, the transcript (Rich Edit 4.1, Unicode, formats; kept as RTF while its window is made again), the approval's diff lines (`..\kit\KitUI.inc`) |
+| `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, IntelliJ's images (`KitBitmapIcons`), the view's status line (`..\kit\KitUI.inc`); its own: the window's colour scheme (`AiSetScheme` - `TAiScheme`, `ColourScheme` - on the kit's `TKitScheme`: the controls' own system colours mapped, the ones they had before kept, and the kit's painting mapped through it), the colours of a success, an error and a question (`AiOkColor`, `AiErrorColor`, `AiAskColor`), the font choice of Settings, the faded buttons, the approval's diff lines |
+| `AiBlocks` | The view of blocks of the transcript, the task list and the attachments (`TAiBlockView`: `TAiLayout` paragraphs of runs, `TAiViewBlock` blocks; painted by itself with GDI, the same in every IDE), its scroll bar (`TAiScrollBar`) and the box that says text came below (`TAiNewTextBox`); its marks put each line's capitals in its middle (`LayPara`) and each mark on its first line's middle (`FirstLineMiddle`) |
 | `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in; the files a line names (`NextTextPlace`, `LineStartPlace`) |
 | `AiWizard` | The expert: View \| AI Assistant, the window registered with the IDE's desktop, the AI Assistant submenu of the code editor's local menu, Fix with AI Assistant in the Messages view's (the kit's `TKitLocalMenu`), and Ask AI Assistant About the Exception at the Run menu's end |
 | `AiSelfTest` | The self-test in the IDE (on the kit's `TKitSelfTest`) |
 | `AiIcons.bmp`, `AiIcons.rc` | The window's images: JetBrains' IntelliJ icons and D6 Studio's own drawings, a row of 16 x 16 cells (`AiIcons.bmp`) and linked as the resource `AIICONS` (`AiHarness.dpk`). `AiChatWin` names the cells (`ai...`) and maps its actions' images to them |
 
-`AiText`, `AiUI`, `AiProcess` and the first part of `AiIde` are code the IDE experts share with
-the Git expert (`..\git`): their units compile the include files of `..\kit` under this package's names
-(`..\kit\README.md`). Their names begin with `Kit` (`KitFlatToolBar`, `TKitRichView`, `TKitStringBuilder`
-...); a change there changes both experts.
+`AiText`, `AiUI`, `AiProcess` and `AiIde` compile the include files of `..\kit`, the code the IDE experts share with
+the Git expert (`..\git`), under this package's names (`..\kit\README.md`). Their names begin with `Kit`
+(`KitFlatToolBar`, `TKitStatusLine`, `TKitStringBuilder` ...); a change there changes both experts. What only the harness
+uses is its own, in those units around the include files and in `AiBlocks`, its names beginning with `Ai`.
 
 **Images.** The window shows its own images, never the IDE's. `KitBitmapIcons` (`..\kit\KitUI.inc`)
 makes the image lists from the resource `AIICONS`: with alpha where comctl32 6 blends it (D6 Studio),
@@ -888,13 +909,18 @@ again.
 
 The same sources build for RAD Studio's IDE, its 32-bit and its 64-bit one (RAD Studio 13 was tested), with the same
 tools but those of D6 Studio's own services, as in Delphi 6's IDE. DXTools' setup, on the
-[releases](https://github.com/iznoguuud/d7studio/releases/latest) page, installs it ready built into both IDEs of the
+[releases](https://github.com/tony2u/d6studio/releases/latest) page, installs it ready built into both IDEs of the
 RAD Studio version it names. To build it yourself, compile `AiHarness.dpk` with RAD Studio's compiler
 for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and install the
 `.bpl` in that IDE (Component | Install Packages). The units use Delphi 6's unit names: the unit scope names must give
 them RAD Studio's (`Winapi`, `System.Win`, `System`, `Vcl`, `Vcl.Imaging`; the default of a new project of RAD
 Studio's). Delete an `AiHarness.cfg` that Delphi 6's IDE wrote beside the package: RAD Studio's compiler reads it and
 finds Delphi 6's units. Compile `AiIcons.rc` into `AiIcons.res` first. What differs there:
+- The system prompt tells the model it works in RAD Studio's IDE: the language is that Delphi's (its compiler version;
+  generics, inline variables, `string` as `UnicodeString`), the unit scope names (`Winapi.Windows`, `System.SysUtils`
+  ...) are right, a project's options belong to its build configurations and platforms, and its options file is the
+  `.dproj` (`AiIde.ProjectOptionsFiles`, which `set_project_option` and `new_project` name too). In Delphi 6's IDE and
+  D6 Studio it tells of Delphi 6's language and the `.dof` / `.cfg`.
 - `compile_project` compiles the scratch copy with RAD Studio's dcc32 or dcc64 - the project's platform, Windows 32-bit
   or 64-bit - and the options of the project's active build configuration: RAD Studio keeps no `.cfg`, and its Tools
   API hands an expert no compiler messages. A project that is not open is compiled for Windows 32-bit.
@@ -911,8 +937,8 @@ finds Delphi 6's units. Compile `AiIcons.rc` into `AiIcons.res` first. What diff
   folder, `.\$(Platform)\$(Config)` for a new project of RAD Studio's).
 - `set_project_option` sets the option in the active build configuration; what that configuration inherits (`Defines`
   from the base configuration) comes after the values set when the option is read back.
-- The assistant's window and the dialogs take RAD Studio's theme, light or dark, and take it again when it changes,
-  the transcript's colours too; the tool bar's icons are drawn in IntelliJ's dark colours on a dark theme. The first time
+- The dialogs and the menus take RAD Studio's theme, light or dark, and take it again when it changes; the assistant's
+  window keeps its own dark or light colours over it, and its bars' icons with them; the other icons are drawn in IntelliJ's dark colours on a dark ground. The first time
   the window opens (RAD Studio has no place saved for it) it comes at its own size, centred on the IDE.
 
 ## Limits

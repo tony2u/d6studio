@@ -15,8 +15,8 @@ unit GitHistory;
   files. A dockable tool window (DockForm.TDockableForm) laid out as a view of D6 Studio (GitUI): its
   tool bar - Refresh, All Branches, Whole Repository, Copy Commit Id - in IntelliJ's images,
   what is shown on its right; the commits (message, author, date, commit) in a flat frame, under them
-  the commit's message and its files in flat frames; the status line at the foot of D6 Studio's view,
-  else the window's own.
+  the commit's message and its files in flat frames; the status line at its foot,
+  its own in every IDE (the kit's TKitStatusLine).
   * Double click: a commit's changes - in a file's history the file's, under the name it had in that
     commit -, or a file's changes in the commit (GitDiff).
   * The history is read in pages of PageSize commits; "More ..." at the end reads the next page.
@@ -27,7 +27,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Contnrs, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
-  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost;
+  ToolWin, ImgList, Menus, ActnList, DockForm, GitCore, GitHost, GitUI;
 
 const
   GitHistorySection = 'GitHistoryView';
@@ -53,8 +53,6 @@ type
     InfoMemo: TMemo;
     Gap: TPaintBox;
     FilesList: TListBox;
-    StatusPanel: TPanel;
-    StatusLabel: TLabel;
     Actions: TActionList;
     aRefresh: TAction;
     aAllBranches: TAction;
@@ -100,6 +98,7 @@ type
     procedure FilesListDblClick(Sender: TObject);
     procedure ListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
+    FStatus: TKitStatusLine;     // the status line at the view's foot (the kit's)
     FCommits: TObjectList;       // TGitCommit, newest first
     FMore: Boolean;              // the last page was full: there may be more
     FPath: string;               // the file whose history is shown; '' the repository's
@@ -154,7 +153,7 @@ implementation
 {$R *.dfm}
 
 uses
-  ToolsAPI, DeskUtil, GitText, GitUI, GitIde, GitViews, GitDiff, GitBranchDlg;
+  ToolsAPI, DeskUtil, GitText, GitIde, GitViews, GitDiff, GitBranchDlg;
 
 const
   { the commands' images (GitIcons.bmp's cells), in the order of the actions' ImageIndex in the .dfm }
@@ -201,6 +200,7 @@ end;
 procedure TGitHistoryView.InitLook;
 begin
   KitUseIdeFont(Self);
+  FStatus := KitNewStatusLine(Self);
   KitBitmapIcons(Actions, [HistBar], [CommitMenu, FilesMenu], GitIconsResource, IconCells, Icons, IconsDisabled);
   KitFrameView(TopBar, HistBar, Body, [Splitter, Gap]);
   FilesList.Canvas.Font := FilesList.Font;
@@ -235,7 +235,7 @@ begin
   else if FCommits.Count = 1 then S := '1 commit'
   else if FMore then S := Format('%d commits shown', [FCommits.Count])
   else S := Format('%d commits', [FCommits.Count]);
-  ShowViewStatus(Self, StatusPanel, StatusLabel, S);
+  if FStatus <> nil then FStatus.Show(S);
 end;
 
 procedure TGitHistoryView.UpdateScope;

@@ -11,6 +11,28 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.3.3] - 2026-12-10
+
+### Added
+
+- **IDE**
+  - Project Manager: *Install* and *Uninstall* on a package's node, for any package of the group or beside it.
+  - Project Manager: *Open*, *Remove From Project*, *Save* and *Save As...* on a unit's node.
+
+### Changed
+
+- **IDE**
+  - Project Manager: the context menu shows only the commands of the node you right-click; its separators only where they separate visible items.
+  - The code editor's default font is Courier New 9 (Editor Options' *Size* (Default), 10 before).
+- **Experts**
+  - AI Assistant: the light colour scheme is Windows' light colours again; the mode, the model and the effort are links in the window's own status line, *Attach*, *Stop* and *Send* at the message box's bottom right; Ctrl+V and the message box's context menu paste a screenshot.
+  - Git: the Git, Git History and Git Diff views have a status line of their own.
+
+### Fixed
+
+- **Tools**
+  - *Configure Tools*: `$EDNAME` comes with a double quote at either end, so a file path with spaces stays one argument to the tool.
+
 ## [1.9.3.0] - 2026-12-09
 
 **Highlight: the AI Assistant at work in your project.** It runs your build scripts and tools under rules you set,

@@ -52,8 +52,19 @@ type
     aPMBuildAllConfigs: TAction;
     aPMViewSource: TAction;
     aPMPackageEditor: TAction;
+    aPMInstall: TAction;
+    aPMUninstall: TAction;
+    aPMOpenFile: TAction;
+    aPMRemoveFile: TAction;
+    aPMSaveFile: TAction;
+    aPMSaveFileAs: TAction;
     aPMStatusBar: TAction;
     ProjPopup: TPopupMenu;
+    pmProjU1: TMenuItem;
+    pmProjU2: TMenuItem;
+    pmProjU3: TMenuItem;
+    pmProjU4: TMenuItem;
+    pmProjU5: TMenuItem;
     pmProjG1: TMenuItem;
     pmProjG2: TMenuItem;
     pmProjG3: TMenuItem;
@@ -74,6 +85,8 @@ type
     pmProjBuildAllConfigs: TMenuItem;
     pmProjP6: TMenuItem;
     pmProjP7: TMenuItem;
+    pmProjInstall: TMenuItem;
+    pmProjUninstall: TMenuItem;
     pmProjG7: TMenuItem;
     pmProjG8: TMenuItem;
     pmProj1: TMenuItem;
@@ -110,8 +123,13 @@ type
     procedure MarkActive;
     { N is a project's node (a project of the group, a package beside it) }
     function IsProjectNode(N: TTreeNode): Boolean;
-    { the enabled states of the view's own commands }
+    { the enabled states of the view's own commands (Install's, Uninstall's and a file's Save: the IDE's, which knows
+      the installed packages and the open pages) }
     procedure UpdateCommands(Compiling, Debugging: Boolean; Active: TSdProject); reintroduce;
+    { the loaded project of the chosen node when it is a project's node itself (not a unit under it); nil none }
+    function SelectedNodeProject: TSdProject;
+    { ... when it is a design package (TSdProject.IsDesignPackage) }
+    function SelectedPackage: TSdProject;
     { the project file of the chosen project node (or of the project a chosen node belongs to);
       '' none }
     function SelectedProject: string;
@@ -267,9 +285,36 @@ begin
   if FPanel <> nil then FPanel.ShowStatus := not FPanel.ShowStatus;
 end;
 
+{ the menu shows what the chosen node is about: the group's commands on the group's node (or no node), a project's on
+  its node - those that need it loaded only when it is, a package's on a package's -, a file's on a unit's or a
+  resource script's (Save As on a unit's: the project's uses clause follows a unit's new name, not a $R), none of them
+  on a required package; Status Bar and the dock's commands on every node. A command that belongs to the node but
+  cannot run now stays, disabled }
 procedure TProjectManagerView.MenuOpening(Menu: TPopupMenu);
+
+  procedure Show(const Items: array of TMenuItem; Visible: Boolean);
+  var
+    I: Integer;
+  begin
+    for I := Low(Items) to High(Items) do Items[I].Visible := Visible;
+  end;
+
+var
+  N: TTreeNode;
+  I: Integer;
 begin
   aPMStatusBar.Checked := (FPanel <> nil) and FPanel.ShowStatus;
+  N := Tree.Selected;
+  I := ProjectNodeIndex(N);
+  Show([pmProjU1, pmProjU2, pmProjU3], SelectedUnit <> nil);
+  Show([pmProjU4], (SelectedUnit <> nil) and not (SelectedUnit is TProjectResScript));
+  Show([pmProjG1, pmProjG2, pmProjG3, pmProjG4, pmProjG10, pmProjG11], (N = nil) or (N = GroupNode));
+  Show([pmProjG6, pmProjG7], I >= 0);
+  Show([pmProjP1, pmProjP2, pmProjConfigs, pmProjConfigManager, pmProjP4, pmProjP5, pmProjBuildAllConfigs, pmProjP6],
+    SelectedNodeProject <> nil);
+  Show([pmProjP7], (I >= 0) and IsPackageFile(FTreeProjects[I]));
+  Show([pmProjInstall, pmProjUninstall], SelectedPackage <> nil);
+  UIMenuLinesBetween(Menu.Items);
 end;
 
 procedure TProjectManagerView.MarkActive;
@@ -455,6 +500,24 @@ begin
   aPMBuildAllConfigs.Enabled := aPMCompile.Enabled;
   { a package's editor: a closed package of the group is loaded for it (not while a compile runs) }
   aPMPackageEditor.Enabled := (S <> '') and IsPackageFile(S) and (aPMSave.Enabled or not Compiling);
+  { a unit's or a resource script's node: the file, in the project the node lies under }
+  aPMOpenFile.Enabled := SelectedUnit <> nil;
+  aPMRemoveFile.Enabled := aPMOpenFile.Enabled and not Compiling;
+  aPMSaveFileAs.Enabled := aPMRemoveFile.Enabled and not (SelectedUnit is TProjectResScript);
+end;
+
+function TProjectManagerView.SelectedNodeProject: TSdProject;
+var
+  I: Integer;
+begin
+  I := ProjectNodeIndex(Tree.Selected);
+  if I >= 0 then Result := FGroup.LoadedProjectOf(FTreeProjects[I]) else Result := nil;
+end;
+
+function TProjectManagerView.SelectedPackage: TSdProject;
+begin
+  Result := SelectedNodeProject;
+  if (Result <> nil) and not Result.IsDesignPackage then Result := nil;
 end;
 
 function TProjectManagerView.SelectedProject: string;
