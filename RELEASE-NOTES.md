@@ -11,6 +11,30 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.0] - 2026-12-11
+
+### Added
+
+- **Experts**
+  - AI Assistant:
+    - After a chat's first answer its model writes a short title for it, which *Chats* lists; *Chats ▸ Rename This
+      Chat...* gives it your own, *Chats ▸ Regenerate Title* asks the model again.
+    - Opening a project, or making another one active, shows its last chat, or a new chat when it has none.
+    - With no project open, a new chat offers your recent chats (opening one opens its project too) and the creation
+      of a VCL application, a console application or a package; with a project open, the project's chats above the
+      suggestions.
+    - *Chats* lists the pinned chats, the active project's, then the others by day (Today, Yesterday, This week,
+      Older); *Pin This Chat*, *Follow the Active Project* (on by default) and *Delete Old Chats...*.
+    - The window's caption shows the chat's title; following a project, the transcript says which chat it opened.
+    - New tools: *list_packages* (the installed design packages and their components), *find_component* (a
+      component's unit, source, package and ancestors) and *find_unit* (a unit's source on the search, library and
+      browsing paths); *search_code* searches the library path.
+
+### Changed
+
+- **Experts**
+  - AI Assistant: its window first opens wider (826 pixels), so the welcome's lines and buttons fit.
+
 ## [1.9.4.2] - 2026-12-11
 
 ### Changed
@@ -1863,7 +1887,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.4.2...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.5.0...HEAD
+[1.9.5.0]: https://github.com/tony2u/d6studio/compare/v1.9.4.2...v1.9.5.0
 [1.9.4.2]: https://github.com/tony2u/d6studio/compare/v1.9.4.0...v1.9.4.2
 [1.9.4.0]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...v1.9.4.0
 [1.9.0.0]: https://github.com/tony2u/d6studio/compare/v1.8.1.2...v1.9.0.0

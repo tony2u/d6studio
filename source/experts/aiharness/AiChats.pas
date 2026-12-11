@@ -21,7 +21,11 @@ unit AiChats;
       (every block as its provider sent it, so that the chat goes on where it was), the checkpoints
       and what the list of chats shows -, and index.json, that list, so that it is shown without
       reading every chat;
-    * DiffTexts: two texts compared line by line, for the review of a chat's changes.
+    * DiffTexts: two texts compared line by line, for the review of a chat's changes;
+    * a chat's title: who wrote it (TAiTitleBy) and a saved chat named again (RetitleChat);
+    * the list's order and choices: pinned chats (the index's pinned), a project's newest chat (LastChatOf), the
+      chats an empty chat offers (PickChats), the list's groups by date (ChatAgeOf) and the chats of a clean-up
+      (ChatsToDelete, DeleteChats).
   Nothing here knows the IDE. Text is UTF-8, file names are IDE strings. }
 
 interface
@@ -97,11 +101,20 @@ type
     Title: string;          // UTF-8
     Project: string;        // the project it was about (IDE string; '' none)
     Updated: TDateTime;
+    Pinned: Boolean;        // kept at the top of the list (Pin This Chat), never deleted by a clean-up
   end;
+
+  { the groups of the list by the day a chat was last saved: today, yesterday, the 7 days before, older }
+  TAiChatAge = (caToday, caYesterday, caThisWeek, caOlder);
+
+  { who named a chat: its first message, cut (until the model writes a title), the model, the user (Rename This
+    Chat: the model's titles never replace it unasked) }
+  TAiTitleBy = (tbMessage, tbModel, tbUser);
 
   { what a chat file holds besides the conversation and the checkpoints }
   TAiChatHeader = record
     Title: string;          // UTF-8
+    TitleBy: TAiTitleBy;
     Project: string;        // IDE string
     Provider: string;
     Model: string;
@@ -122,10 +135,35 @@ procedure WriteChat(const FileName: string; const Header: TAiChatHeader; Convers
 { the chat of FileName read into Conversation and Checkpoints (both emptied first) }
 procedure LoadChat(const FileName: string; out Header: TAiChatHeader; Conversation: TAiConversation;
   Checkpoints: TAiCheckpoints);
-{ the chat's file deleted and its line taken out of the list }
+{ the chat's file deleted and its line taken out of the list; DeleteChats: several, the list written once }
 procedure DeleteChat(const FileName: string);
+procedure DeleteChats(Files: TStrings);
+{ the saved chat FileName pinned or not (the list's pinned); ChatPinned: whether it is }
+procedure SetChatPinned(const FileName: string; Pinned: Boolean);
+function ChatPinned(const FileName: string): Boolean;
+{ the saved chat of FileName given the title Title (UTF-8) by By, in its file and its line of the list; the rest of the
+  chat and its time in the list as they were. KeepUserTitle: not when the user named it. False when the file is not a
+  chat that can be read, or keeps the user's title }
+function RetitleChat(const FileName, Title: string; By: TAiTitleBy; KeepUserTitle: Boolean = False): Boolean;
 { the chats (TAiChatInfo, owned by L), the newest first }
 procedure ListChats(L: TObjectList);
+{ the file of the newest saved chat about the project Project (an IDE string, case ignored); '' none, and for '' }
+function LastChatOf(const Project: string): string;
+{ L (ListChats', the newest first) reduced to what an empty chat offers: the pinned chats first - of Project only when
+  it is not '' -, then the newest others - of Project only, likewise - while L holds fewer than Max }
+procedure PickChats(L: TObjectList; const Project: string; Max: Integer);
+{ the group of a chat last saved at When, on the day of Today; its heading }
+function ChatAgeOf(When, Today: TDateTime): TAiChatAge;
+function ChatAgeText(Age: TAiChatAge): string;
+{ the files of the chats of L (ListChats') a clean-up deletes, into Files: last saved before Before, or about a project
+  that is no longer there with MissingProjects; never a pinned one nor Keep (the chat shown) }
+procedure ChatsToDelete(L: TObjectList; Before: TDateTime; MissingProjects: Boolean; const Keep: string;
+  Files: TStrings);
+
+{ B holds words the user typed (a text block that is not the IDE's context the harness added) }
+function IsTyped(B: TAiBlock): Boolean;
+{ the words the user typed in M, UTF-8, its blocks a line apart }
+function TypedText(M: TAiMessage): string;
 
 { the conversation as JSON and back }
 function ConversationToJson(C: TAiConversation): TJson;
@@ -159,6 +197,8 @@ implementation
 const
   ChatFormat = 1;
   IndexName = 'index.json';
+  { the values of a chat file's titleBy (none: tbMessage) }
+  TitleByNames: array[TAiTitleBy] of string = ('', 'model', 'user');
   { the largest middle part compared line by line (lines before x lines after); a larger one is
     shown as replaced whole }
   MaxDiffCells = 4000000;
@@ -732,6 +772,7 @@ begin
   try
     J.PutInt('format', ChatFormat);
     J.PutStr('title', Header.Title);
+    if Header.TitleBy <> tbMessage then J.PutStr('titleBy', TitleByNames[Header.TitleBy]);
     J.PutStr('project', IdeToUtf8(Header.Project));
     J.PutStr('provider', Header.Provider);
     J.PutStr('model', Header.Model);
@@ -745,6 +786,15 @@ begin
   finally
     J.Free;
   end;
+end;
+
+function TitleByOf(const Name: string): TAiTitleBy;
+var
+  B: TAiTitleBy;
+begin
+  Result := tbMessage;
+  for B := Succ(Low(TAiTitleBy)) to High(TAiTitleBy) do
+    if Name = TitleByNames[B] then Result := B;
 end;
 
 procedure LoadChat(const FileName: string; out Header: TAiChatHeader; Conversation: TAiConversation;
@@ -762,6 +812,7 @@ begin
     if J.Int('format', 0) <> ChatFormat then
       raise Exception.CreateFmt('The chat %s is of another format.', [FileName]);
     Header.Title := J.Str('title');
+    Header.TitleBy := TitleByOf(J.Str('titleBy'));
     Header.Project := Utf8ToIde(J.Str('project'));
     Header.Provider := J.Str('provider');
     Header.Model := J.Str('model');
@@ -776,28 +827,127 @@ end;
 
 procedure DeleteChat(const FileName: string);
 var
-  Chats, Kept: TJson;
-  I: Integer;
-  Name: string;
+  L: TStringList;
 begin
-  if FileExists(FileName) then DeleteFile(FileName);
-  Name := ExtractFileName(FileName);
+  L := TStringList.Create;
+  try
+    L.Add(FileName);
+    DeleteChats(L);
+  finally
+    L.Free;
+  end;
+end;
+
+procedure DeleteChats(Files: TStrings);
+var
+  Chats, Kept: TJson;
+  Names: TStringList;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  try
+    Names.Sorted := True;
+    Names.CaseSensitive := False;
+    for I := 0 to Files.Count - 1 do
+    begin
+      if FileExists(Files[I]) then DeleteFile(Files[I]);
+      Names.Add(ExtractFileName(Files[I]));
+    end;
+    Chats := ReadIndex;
+    try
+      { the array made again without them }
+      Kept := TJson.NewArray;
+      try
+        for I := 0 to Chats.Count - 1 do
+          if Names.IndexOf(Chats.Item(I).Str('file')) < 0 then Kept.Add(Chats.Item(I).Clone);
+        if Kept.Count < Chats.Count then WriteIndex(Kept);
+      finally
+        Kept.Free;
+      end;
+    finally
+      Chats.Free;
+    end;
+  finally
+    Names.Free;
+  end;
+end;
+
+procedure SetChatPinned(const FileName: string; Pinned: Boolean);
+var
+  Chats: TJson;
+  I: Integer;
+begin
   Chats := ReadIndex;
   try
-    I := IndexOfChat(Chats, Name);
+    I := IndexOfChat(Chats, ExtractFileName(FileName));
     if I < 0 then Exit;
-    { the array made again without it }
-    Kept := TJson.NewArray;
-    try
-      for I := 0 to Chats.Count - 1 do
-        if not SameText(Chats.Item(I).Str('file'), Name) then Kept.Add(Chats.Item(I).Clone);
-      WriteIndex(Kept);
-    finally
-      Kept.Free;
+    if Pinned then Chats.Item(I).PutBool('pinned', True) else Chats.Item(I).Remove('pinned');
+    WriteIndex(Chats);
+  finally
+    Chats.Free;
+  end;
+end;
+
+function ChatPinned(const FileName: string): Boolean;
+var
+  Chats: TJson;
+  I: Integer;
+begin
+  Chats := ReadIndex;
+  try
+    I := IndexOfChat(Chats, ExtractFileName(FileName));
+    Result := (I >= 0) and Chats.Item(I).Bool('pinned', False);
+  finally
+    Chats.Free;
+  end;
+end;
+
+function RetitleChat(const FileName, Title: string; By: TAiTitleBy; KeepUserTitle: Boolean): Boolean;
+var
+  J, Chats: TJson;
+  I: Integer;
+begin
+  Result := False;
+  J := ReadJsonFile(FileName);
+  try
+    if (J = nil) or not J.IsObject or (J.Int('format', 0) <> ChatFormat) then Exit;
+    if KeepUserTitle and (TitleByOf(J.Str('titleBy')) = tbUser) then Exit;
+    J.PutStr('title', Title);
+    if By = tbMessage then J.Remove('titleBy') else J.PutStr('titleBy', TitleByNames[By]);
+    WriteFileBytes(FileName, J.ToJson);
+  finally
+    J.Free;
+  end;
+  Chats := ReadIndex;
+  try
+    I := IndexOfChat(Chats, ExtractFileName(FileName));
+    if I >= 0 then
+    begin
+      Chats.Item(I).PutStr('title', Title);
+      WriteIndex(Chats);
     end;
   finally
     Chats.Free;
   end;
+  Result := True;
+end;
+
+function IsTyped(B: TAiBlock): Boolean;
+begin
+  Result := (B.Kind = abText) and not B.IsContext;
+end;
+
+function TypedText(M: TAiMessage): string;
+var
+  K: Integer;
+begin
+  Result := '';
+  for K := 0 to M.Count - 1 do
+    if IsTyped(M[K]) then
+    begin
+      if Result <> '' then Result := Result + #10;
+      Result := Result + M[K].Text;
+    end;
 end;
 
 function CompareChats(A, B: Pointer): Integer;
@@ -829,6 +979,7 @@ begin
       Info.Title := E.Str('title');
       Info.Project := Utf8ToIde(E.Str('project'));
       Info.Updated := DateOf(E.Str('updated'));
+      Info.Pinned := E.Bool('pinned', False);
       L.Add(Info);
     end;
   finally
@@ -958,6 +1109,92 @@ begin
     end;
   finally
     L.Free;
+  end;
+end;
+
+function LastChatOf(const Project: string): string;
+var
+  L: TObjectList;
+  I: Integer;
+begin
+  Result := '';
+  if Project = '' then Exit;
+  L := TObjectList.Create(True);
+  try
+    ListChats(L);
+    for I := 0 to L.Count - 1 do
+      if SameText(TAiChatInfo(L[I]).Project, Project) then
+      begin
+        Result := TAiChatInfo(L[I]).FileName;
+        Break;
+      end;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure PickChats(L: TObjectList; const Project: string; Max: Integer);
+var
+  Pinned, Others: TList;
+  I: Integer;
+  Info: TAiChatInfo;
+begin
+  Pinned := TList.Create;
+  Others := TList.Create;
+  try
+    L.OwnsObjects := False;
+    try
+      for I := 0 to L.Count - 1 do
+      begin
+        Info := TAiChatInfo(L[I]);
+        if (Project <> '') and not SameText(Info.Project, Project) then Info.Free
+        else if Info.Pinned then Pinned.Add(Info)
+        else Others.Add(Info);
+      end;
+      L.Clear;
+      for I := 0 to Pinned.Count - 1 do L.Add(Pinned[I]);
+      for I := 0 to Others.Count - 1 do
+        if L.Count < Max then L.Add(Others[I]) else TObject(Others[I]).Free;
+    finally
+      L.OwnsObjects := True;
+    end;
+  finally
+    Others.Free;
+    Pinned.Free;
+  end;
+end;
+
+function ChatAgeOf(When, Today: TDateTime): TAiChatAge;
+var
+  Days: Integer;
+begin
+  Days := Trunc(Today) - Trunc(When);
+  if Days <= 0 then Result := caToday
+  else if Days = 1 then Result := caYesterday
+  else if Days < 7 then Result := caThisWeek
+  else Result := caOlder;
+end;
+
+function ChatAgeText(Age: TAiChatAge): string;
+const
+  Texts: array[TAiChatAge] of string = ('Today', 'Yesterday', 'This week', 'Older');
+begin
+  Result := Texts[Age];
+end;
+
+procedure ChatsToDelete(L: TObjectList; Before: TDateTime; MissingProjects: Boolean; const Keep: string;
+  Files: TStrings);
+var
+  I: Integer;
+  Info: TAiChatInfo;
+begin
+  Files.Clear;
+  for I := 0 to L.Count - 1 do
+  begin
+    Info := TAiChatInfo(L[I]);
+    if Info.Pinned or SameText(Info.FileName, Keep) then Continue;
+    if (Info.Updated < Before) or (MissingProjects and (Info.Project <> '') and not FileExists(Info.Project)) then
+      Files.Add(Info.FileName);
   end;
 end;
 

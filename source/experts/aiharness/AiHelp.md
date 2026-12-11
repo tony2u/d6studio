@@ -38,7 +38,10 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 - **Changes** reviews the files the assistant changed in this chat and puts them back as they were (Changes of This Chat dialog box).
 - After a turn that changed code, the assistant's work is compiled before it ends, unless the assistant compiled it since: when the project does not compile, the assistant gets the errors and fixes them (**Compile the project after the assistant changed code** in Settings).
 - A chat stops before its next request once its rough cost reaches **Cost limit per chat** in Settings; **Continue** lets it cost as much again.
-- Every chat is saved after each answer. **Chats** lists the saved chats, the newest first, with their project and date; choose one and it goes on where it was. A tool's result too large for the model's context window is cut, and the assistant is told how to ask for less.
+- Every chat is saved after each answer. **Chats** lists the saved chats: the pinned ones, then those of the active project, then the others by the day they were last saved (Today, Yesterday, This week, Older); choose one and it goes on where it was. The window's caption shows the title of the chat shown. A tool's result too large for the model's context window is cut, and the assistant is told how to ask for less.
+- After a chat's first answer its model writes a title of a few words for it, which **Chats** lists in place of the first message. **Rename This Chat** gives the chat a title of your own, which the model does not replace; **Regenerate Title** asks the model for a new one.
+- The window follows the active project: when you open a project or make another one active, the window shows that project's last chat, and says so, or a new chat when it has none - unless the assistant is working or the message box holds a message. **Follow the Active Project** in the Chats menu turns this off and on.
+- A new chat lists chats to go on with: with a project open, its pinned and newest chats above the suggestions; with no project open, your pinned and most recent chats (choosing one opens its project too), and it offers to create a new VCL application, console application or package.
 - Under each turn's last answer a grey line says how long it took and the tokens it read and wrote (cached: read from the prompt cache - each request reads the instructions and the tools' descriptions again, mostly from the cache), and the model when it is another than the chat's first; a reopened chat shows it too.
 - When a change or a question waits for your answer, or a turn ends, while the IDE is not the active window, the IDE's button on the taskbar flashes until you come back; **Play a sound when the assistant needs you** in Settings adds a sound.
 - **Ctrl+F** shows the find bar over the conversation: the matches of what you type are marked, folded lines of tools and reasoning included, and the current one is shown, with how many there are. **Enter** or **F3** goes to the next, **Shift+Enter** or **Shift+F3** to the one before; **Esc** closes the bar.
@@ -68,7 +71,7 @@ In D6 Studio the AI Assistant can also suggest code as you type, once you turn i
 | Command | Description |
 |---|---|
 | New Chat | Starts a new conversation. |
-| Chats | Lists the saved chats and reopens the one you choose. Its menu also has **Delete This Chat** (deletes the chat shown and starts a new one) and **Open Chats Folder**. |
+| Chats | Lists the saved chats and reopens the one you choose. Its menu also has **Rename This Chat** (a title of your own for the chat shown), **Regenerate Title** (the model writes the chat's title again), **Pin This Chat** (keeps it at the top of the list and of a new chat), **Delete This Chat** (deletes the chat shown and starts a new one), **Follow the Active Project**, **Delete Old Chats** (the chats not saved for a week up to a year, and those of projects that are no longer there; never a pinned one nor the chat shown) and **Open Chats Folder**. |
 | Changes | Opens the Changes of This Chat dialog box (Changes of This Chat dialog box). |
 | Stop | At the message box's bottom right, beside Send: stops the assistant while it works (Esc). |
 | Ask About the Exception | On the Code editor's AI Assistant submenu and, as Ask AI Assistant About the Exception, on the Run menu, while the program is stopped in the debugger: has the assistant explain why. |
@@ -94,7 +97,10 @@ The model in the status line is the one of the next message. Click it to choose 
 | ask_user | Asks you a question with answers to click, or one of your own | No |
 | run_agents | Hands up to four independent tasks to sub-agents that work at the same time and gives back their reports | No; their changes ask |
 | get_ide_state | The project group, active project, open files, the Code editor's file, cursor and selection, the form shown | No |
-| list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor. search_code finds plain text or a regular expression | No |
+| list_project_files, read_file, search_code, list_folder | Read the project's files and folders; an open file from its editor. search_code finds plain text or a regular expression, also in every folder of the library and browsing paths | No |
+| list_packages | Lists the design packages installed in the IDE and the components each registers | No |
+| find_component | Follows a component class to its unit, that unit's source, its package, its palette page and its ancestors | No |
+| find_unit | Finds a unit's source - or its compiled unit - by its name, on the project's search path, the library path, the browsing path and in Delphi's Source | No |
 | open_file | Shows a file at a line in the Code editor | No |
 | edit_file, insert_text | Change text in the editor | Yes |
 | create_file | Creates a file, optionally added to the project. Not a project or form file: new_project and new_module make those | Yes |

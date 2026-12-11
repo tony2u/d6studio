@@ -437,6 +437,7 @@ begin
   P := TAiCheckpoints.Create;
   try
     H.Title := Title;
+    H.TitleBy := tbMessage;
     H.Project := '';
     H.Provider := '';
     H.Model := '';
@@ -655,6 +656,8 @@ var
   Dpr: string;
 begin
   Say('START ' + IdeName);
+  { the projects the tools open and close leave the assistant's window as the checks expect it }
+  ChatFollowsProjects := False;
   Dpr := FDir + 'Project1.dpr';
   CheckD(FileExists(Dpr), 'scratch project', Dpr);
   if not FileExists(Dpr) then Exit;
@@ -707,6 +710,7 @@ begin
   ShowChatWindow;
   CheckNewViewPlaces([AiChatWindow]);
   CheckThemeSwitch([AiChatWindow]);
+  ChatFollowsProjects := True;
 end;
 
 { The transcript's links to files, in a chat opened in the assistant's window (written beside the scratch project,
@@ -802,7 +806,9 @@ var
 begin
   V := NewChat.Transcript;
   B := FindBlock(V, 'welcome');
-  CheckD((V.BlockCount = 1) and (B <> nil) and (B.ButtonCount = 7), 'transcript: a new chat shows its suggestions',
+  { the project's saved chats come first, if it has any }
+  CheckD((V.BlockCount = 1) and (B <> nil) and (B.ButtonCount >= 7) and
+    (B.ButtonCaption(B.ButtonCount - 7) = 'Explain the selected code'), 'transcript: a new chat shows its suggestions',
     IntToStr(V.BlockCount));
   { the window's height the welcome needs at its first size: the window's own less the transcript's - the input box at
     its designed height, which a saved splitter may have changed -, plus the welcome laid out as wide as the transcript
@@ -1003,6 +1009,14 @@ begin
     not Has('Project1.dpr'), 'list_folder with wildcards');
   Check(Tool('search_code', '{"text":"TForm1","file_mask":"Proj*.dpr"}') and Has('Project1.dpr(') and
     not Has('Unit1.pas('), 'search_code with wildcards');
+  { outside the project: the installed packages, a component's unit and source, a unit by its name, the library }
+  Check(Tool('list_packages', '{}') and Has('component(s)'), 'list_packages');
+  Check(Tool('find_component', '{"class":"TButton"}') and Has('Unit: ') and Has('StdCtrls') and
+    Has('StdCtrls.pas') and Has('Ancestors: ') and Has('TButtonControl ('), 'find_component');
+  Check(Tool('find_unit', '{"unit":"Forms"}') and Has('Forms.pas'), 'find_unit');
+  Check(not Tool('find_unit', '{"unit":"NoSuchUnitAtAll"}') and Has('No file of the unit'), 'find_unit missing');
+  Check(Tool('search_code', '{"text":"TCustomForm = class(","scope":"library","include_delphi":true}') and
+    Has('Forms.pas('), 'search_code library');
   Check(Tool('open_file', '{"path":"Unit1.pas","line":9}') and (FindSourceEditor(Unit1) <> nil), 'open_file');
   Check(Tool('update_todos', '{"todos":[{"content":"Read it","status":"completed"},{"content":"Change it",' +
     '"status":"in_progress"}]}') and Has('2 tasks, 1 done') and Has('In progress: Change it'), 'update_todos');

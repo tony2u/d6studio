@@ -22,6 +22,8 @@ uses
 const
   SettingsSubKey = 'AI Harness';
   SoundWhenNeededName = 'SoundWhenNeeded';
+  { the setting of the chat window's following the active project (Chats' Follow the Active Project; default on) }
+  FollowProjectName = 'FollowProject';
   { the chat window's colours: Light (the default) or Dark (AiUI's ColoursValues) }
   ColoursName = 'Colours';
   { the conversation's and the input box's font: its name ('': the code editor's; no setting: ConversationFontName)
@@ -92,7 +94,7 @@ implementation
 uses
   Forms, ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
   AiProjectTools, AiDebugTools, AiGitTools, AiCommandTools, AiWebTools, AiStudioTools, AiAgents, AiRules, AiCommands,
-  Contnrs;
+  AiLibraryTools, Contnrs;
 
 type
   { a file's text as the IDE has it: its editor buffer, else the disk }
@@ -188,6 +190,7 @@ begin
   AddFormTools(Result);
   AddOptionTools(Result);
   AddProjectTools(Result);
+  AddLibraryTools(Result);
   AddDebugTools(Result);
   AddGitTools(Result);
   AddCommandTools(Result);

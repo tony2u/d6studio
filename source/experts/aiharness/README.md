@@ -509,10 +509,36 @@ The format (`"format": 1`; a list of another format is not read):
   stay. **Fork Chat** goes on in a copy of the whole chat. The chat as it was stays in Chats.
 - **Every chat is saved** after each answer, in `%LOCALAPPDATA%\D7AiHarness\Chats` (the
   conversation as the provider sent it, and the files' texts for Changes). **Chats** lists the saved
-  ones, the newest first, with their project and date: choose one and it goes on where it was - its
+  ones - under *Pinned* the pinned ones, under the active project's name its chats, then the others under *Today*,
+  *Yesterday*, *This week* and *Older* (by the day they were last saved, `AiChats.ChatAgeOf`), the newest first in
+  each, 30 at most -: choose one and it goes on where it was - its
   transcript drawn again, the next message with the whole conversation, to the provider of the
-  settings. **Delete This Chat** deletes the one shown and starts a new one; **Open Chats Folder**
-  shows the folder.
+  settings. **Pin This Chat** (checked while it is) keeps the one shown at the top of the list and of an empty chat's
+  offer (the index's `pinned`). **Delete This Chat** deletes the one shown and starts a new one; **Delete Old
+  Chats...** (`AiCleanChatsDlg`) the chats last saved more than a week to a year ago, and if you like those of projects
+  that are no longer there, counted as you choose - never a pinned one nor the one shown (`ChatsToDelete`,
+  `DeleteChats`: the list written once); **Open Chats Folder** shows the folder. The window's caption carries the
+  chat's title (`UpdateCaption`).
+- **A chat is named by its model** (`AiTitle`): it is listed under its first message until its first answer, then
+  the chat's provider and model write a title of a few words in a request of their own - the user's messages and the
+  last answer, no tools, the effort *low*, a small answer (`AiCore.SmallRequestSettings`, inline completion's too) -
+  in a worker thread, saved into the chat's file and the list (`AiChats.RetitleChat`; the file's `titleBy`: `model`).
+  The request does not count in the chat's cost. A chat whose title failed tries again after its next answer, an
+  older chat after its first answer reopened. **Rename This Chat...** in Chats' menu gives the chat shown a title of
+  your own (`titleBy`: `user`), which the model's never replace; **Regenerate Title** asks the model again, and its
+  title then replaces yours. A scripted backend's chat (the self-test's) gets none.
+- **The window follows the active project** (an `IOTAIDENotifier` of its own posts `WM_APP + 1` on a project opened,
+  closed or made active; `FollowProject`): while the assistant is idle and the message box empty, a project it has
+  not followed yet brings back its newest chat (`AiChats.LastChatOf`, by the chat's project) - the transcript says
+  so -, else a new chat; with no project open, a new chat. So does the window's first show. **Follow the Active
+  Project** in Chats' menu turns it off and on (the setting `FollowProject`, on by default; turned on, it follows the
+  project open then). A chat begun with no project open becomes the chat of
+  the project the assistant opened in it. Chats opens any chat whatever project is open, and the projects stay as
+  they are. The self-test turns it off (`ChatFollowsProjects`).
+- **An empty chat offers chats to go on with** (`PickChats`): with a project open its pinned chats and then its
+  newest, three in all, above the suggestions for the selected code; with no project open the pinned chats and then
+  the newest, five in all - one chosen opens its project too, then the chat - and three prompts of a new project (a
+  VCL application, a console application, a package) in place of the suggestions.
 - **Stop** (the composer's, beside Send while the assistant works), or **Esc** in the window (the input box, the transcript), ends the assistant's
   work. **Continue** sends the conversation again after an error, a stop, a declined answer, the
   tool-round limit or the cost limit. **New Chat** starts over.
@@ -562,8 +588,11 @@ The format (`"format": 1`; a list of another format is not read):
 | `get_ide_state` | The project group, active project, open files (unsaved ones marked), the code editor's file, cursor and selection, the form shown | no |
 | `list_project_files` | The files of a project, units with their forms | no |
 | `read_file` | A text file with line numbers, in parts of up to 2000 lines; an open file from its editor buffer | no |
-| `search_code` | Search in the project, the group, the open files or a folder: plain text, or a regular expression line by line (`regex`) | no |
+| `search_code` | Search in the project, the group, the open files, a folder, or the library (`scope: "library"`: every folder of the library and browsing paths, not the folders below them; Delphi's own only with `include_delphi`): plain text, or a regular expression line by line (`regex`) | no |
 | `list_folder` | The files and subfolders of a folder | no |
+| `list_packages` | The design packages the IDE has loaded (`IOTAPackageServices`) - name, description and file from its Known Packages - and the components each registers; with `package` all its components with their units and palette pages, with `filter` only the packages that match; then those installed but turned off (`AiLibraryTools`) | no |
+| `find_component` | A registered component class to its unit (the class's RTTI - the VCL's class group first, as the IDE's active one may be CLX's or FireMonkey's, which is named too when it has a class of that name; else the unit the IDE's saved palette names), that unit's source or compiled unit, its package, palette page and ancestors | no |
+| `find_unit` | A unit's file by its name: the project's units, its folder and search path, the library path, the browsing path (`AiIde.UnitFolders`), then Delphi's own Source; the source, else the `.dcu`; in RAD Studio a name without a unit scope tried with the project's scopes | no |
 | `open_file` | Shows a file at a line in the code editor | no |
 | `edit_file` | Replaces text that occurs once (or every occurrence) in the editor buffer | yes |
 | `insert_text` | Inserts at a line, at the cursor, or in place of the selection | yes |
@@ -698,6 +727,7 @@ projects.
 | `AiAgent` | `TAiSession`, the agent loop in a worker thread: approvals by kind, the user's own text, the checkpoints of the files changed, the cap on a round's results, Ask mode (`ReadOnly`: `TAiTool.ReadsOnly`), the compile after a turn's changes (`CheckCode`: `TAiTool.ChangesCode`, `ChecksCode`, `TAiToolResult.Problems`), the host's check after it (`TurnCheck`: the afterTurn hooks), the cost limit, an agent's usage priced at its model (`UsageForParent`), the messages sent while a turn runs (`SendWhileBusy`, `TakeUnsent`) |
 | `AiAgents` | Sub-agents: `run_agents`, the sessions it starts (on the agents' model: `TAiBackend.NewAgentBackend`), their events and approvals passed on to the chat's, their reports |
 | `AiChats` | The checkpoints of a chat's changes (each file's text before a turn's first change and after its last), the chats on disk (JSON, with an index), the conversation as JSON (each turn's figures with its last answer), the line diff of the review |
+| `AiTitle` | A chat's title written by its model: the request (`TitleRequest`), its answer cleaned (`CleanTitle`), the worker thread (`TAiTitleThread`, `NewTitleThread`) |
 | `AiHistory` | The messages sent, for the input box's Up and Down: newest first, each once, at most 100, in `history.json` |
 | `AiRegex` | The regular expressions of `search_code`: a parser, a Thompson automaton, a Pike machine |
 | `AiRemote` | What the backends behind an HTTP API share: the client, the settings' values, the streamed POST tried again with backoff, the API's errors as messages, the GET of a model's information, the tool list in the API's form (`BuildToolsJson`: the harness's tools, and the provider's own as `ServerToolJson` declares them) |
@@ -718,7 +748,7 @@ projects.
 
 | `AiCompletion` | The input box's list of commands and files while `/` or `@` is typed |
 | `AiHost` | The settings (registry) and the sessions made from them |
-| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`), the transcript's links to files |
+| `AiChatWin`, `AiApproveDlg`, `AiSettingsDlg`, `AiChangesDlg`, `AiTitleDlg`, `AiCleanChatsDlg` | The window and the dialogs: the chats saved and reopened, the files put back (`PutBackFile`), the transcript's links to files |
 | `AiUI` | Their look, after D6 Studio's views: flat frames and tool bars, the IDE's fonts, IntelliJ's images (`KitBitmapIcons`), the view's status line (`..\kit\KitUI.inc`); its own: the window's colour scheme (`AiSetScheme` - `TAiScheme`, `ColourScheme` - on the kit's `TKitScheme`: the controls' own system colours mapped, the ones they had before kept, and the kit's painting mapped through it), the colours of a success, an error and a question (`AiOkColor`, `AiErrorColor`, `AiAskColor`), the font choice of Settings, the faded buttons, the approval's diff lines |
 | `AiBlocks` | The view of blocks of the transcript, the task list and the attachments (`TAiBlockView`: `TAiLayout` paragraphs of runs, `TAiViewBlock` blocks; painted by itself with GDI, the same in every IDE), its scroll bar (`TAiScrollBar`) and the box that says text came below (`TAiNewTextBox`); its marks put each line's capitals in its middle (`LayPara`) and each mark on its first line's middle (`FirstLineMiddle`) |
 | `AiMarkdown` | The answer's Markdown as runs of styled text, while it streams in; the files a line names (`NextTextPlace`, `LineStartPlace`) |

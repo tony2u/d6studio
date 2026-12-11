@@ -25,7 +25,7 @@ interface
 {$I ..\kit\KitCompiler.inc}
 
 uses
-  AiCore, AiJson;
+  Classes, AiCore, AiJson;
 
 const
   { the tool whose calls the chat window shows as its task list }
@@ -45,6 +45,9 @@ procedure AddChatTools(List: TAiToolList);
 procedure CountTodos(Input: TJson; out Total, Done: Integer);
 { how far update_todos' Input is: '2 of 5 done' }
 function TodoProgress(Input: TJson): string;
+{ the files in Dir whose names match Masks (separated by semicolons), into L; with Recurse those of its subfolders too
+  (not __history nor a folder whose name begins with a dot); at most MaxSearchFiles in L }
+procedure FindFiles(const Dir, Masks: string; L: TStrings; Recurse: Boolean = True);
 { the lines Offset .. Offset + Limit - 1 of the text file F (an IDE string; an open file from its editor buffer)
   as read_file gives them: a line that names the file, where it was read and which lines, the lines numbered,
   and how to read on. Text: that (UTF-8), Summary: its short line; False with Text the problem when F is no text
@@ -54,7 +57,7 @@ function ReadFileExcerpt(const F: string; Offset, Limit: Integer; out Text, Summ
 implementation
 
 uses
-  Windows, SysUtils, Classes, Contnrs, Masks, ToolsAPI, AiText, AiIde, AiRegex, AiCommandTools, AiPrompt, AiCommands;
+  Windows, SysUtils, Contnrs, Masks, ToolsAPI, AiText, AiIde, AiRegex, AiCommandTools, AiPrompt, AiCommands;
 
 const
   DefaultReadLines = 2000;
@@ -488,7 +491,8 @@ begin
     'returns the matching lines as file(line): text. By default it searches the active project''s files; files open in the IDE are searched ' +
     'in their editor buffers. Use it to find declarations, the uses of an identifier, or where something is ' +
     'implemented. With scope "folder" it searches the Pascal files below a folder (e.g. Delphi''s Source or a ' +
-    'library on the search path).';
+    'library on the search path); with scope "library" those of every folder on the library path and the browsing ' +
+    'path - the installed components'' sources -, Delphi''s own folders only with include_delphi.';
 end;
 
 procedure TSearchTool.DefineInput(Schema: TJson);
@@ -498,9 +502,11 @@ begin
     'false): . [a-z] [^...] \d \w \s \b ^ $ ( ) (?: ) | * + ? {n,m}; no backreferences or lookarounds.', False);
   SchemaProp(Schema, 'case_sensitive', 'boolean', 'Match the case (default false).', False);
   SchemaProp(Schema, 'whole_word', 'boolean', 'Match whole identifiers only (default false).', False);
-  SchemaEnum(Schema, 'scope', 'project|group|open_files|folder',
+  SchemaEnum(Schema, 'scope', 'project|group|open_files|folder|library',
     'Where to search: the active project''s files (default), all projects of the group and the active one, the ' +
-    'files open in the editor, or a folder and its subfolders.', False);
+    'files open in the editor, a folder and its subfolders, or the folders of the library and browsing paths.', False);
+  SchemaProp(Schema, 'include_delphi', 'boolean', 'With scope "library": Delphi''s own folders on those paths too ' +
+    '(default false).', False);
   SchemaProp(Schema, 'folder', 'string', 'The folder for scope "folder".', False);
   SchemaProp(Schema, 'file_mask', 'string', 'File masks separated by semicolons (default ' +
     '"*.pas;*.dpr;*.dpk;*.inc;*.dfm").', False);
@@ -542,7 +548,7 @@ begin
   Result := False;
 end;
 
-procedure FindFiles(const Dir, Masks: string; L: TStrings);
+procedure FindFiles(const Dir, Masks: string; L: TStrings; Recurse: Boolean);
 var
   SR: TSearchRec;
   D: string;
@@ -555,7 +561,7 @@ begin
         if (SR.Name = '.') or (SR.Name = '..') then Continue;
         if (SR.Attr and faDirectory) <> 0 then
         begin
-          if (SR.Name <> '__history') and (SR.Name[1] <> '.') then FindFiles(D + SR.Name, Masks, L);
+          if Recurse and (SR.Name <> '__history') and (SR.Name[1] <> '.') then FindFiles(D + SR.Name, Masks, L, True);
         end
         else if NameMatches(SR.Name, Masks) then L.Add(D + SR.Name);
       until (FindNext(SR) <> 0) or (L.Count >= MaxSearchFiles);
@@ -568,7 +574,7 @@ procedure TSearchTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToo
 const
   IdentChars = ['A'..'Z', 'a'..'z', '0'..'9', '_'];
 var
-  Files, Open, Out: TStringList;
+  Files, Open, Out, Folders: TStringList;
   Needle, Scope, Masks, Text, Hay, F: string;
   CaseSensitive, WholeWord, FromEditor, Modified, Hit: Boolean;
   MaxResults, I, P, LineNo, Counted, LS, LE, NextLine, Matches, FilesHit: Integer;
@@ -639,11 +645,22 @@ begin
       end;
       FindFiles(F, Masks, Files);
     end
+    else if Scope = 'library' then
+    begin
+      { each folder a path names, not the folders below it }
+      Folders := TStringList.Create;
+      try
+        UnitFolders(nil, Input.Bool('include_delphi', False), Folders);
+        for I := 0 to Folders.Count - 1 do FindFiles(Folders[I], Masks, Files, False);
+      finally
+        Folders.Free;
+      end;
+    end
     else
     begin
       if ActiveProject = nil then
       begin
-        Res.Fail('No project is open: use scope "open_files" or "folder".');
+        Res.Fail('No project is open: use scope "open_files", "folder" or "library".');
         Exit;
       end;
       ProjectFiles(ActiveProject, Files);

@@ -214,22 +214,8 @@ begin
 end;
 
 function InlineSettings(P: TAiProvider; Base: TAiSettings): TAiSettings;
-var
-  S: TAiOverlaySettings;
-  L: TStringList;
 begin
-  S := TAiOverlaySettings.Create(Base);
-  S.WriteString(P.Id + '.Model', ModelOf(P, Base));
-  S.WriteString(P.Id + '.MaxTokens', IntToStr(InlineMaxTokens));
-  S.WriteString(P.Id + '.CompactAt', '0');
-  L := TStringList.Create;
-  try
-    P.BackendClass.ListEfforts(L);
-    if L.IndexOf('low') >= 0 then S.WriteString(P.Id + '.Effort', 'low');
-  finally
-    L.Free;
-  end;
-  Result := S;
+  Result := SmallRequestSettings(P, Base, ModelOf(P, Base), InlineMaxTokens);
 end;
 
 function InlineSystem: string;

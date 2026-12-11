@@ -1,7 +1,7 @@
 object AiChatWindow: TAiChatWindow
   Left = 300
   Top = 160
-  Width = 680
+  Width = 826
   Height = 660
   Caption = 'AI Assistant'
   Color = clBtnFace
@@ -325,6 +325,35 @@ object AiChatWindow: TAiChatWindow
       Caption = 'Open Chats &Folder'
       Hint = 'Show the folder of the saved chats in Explorer'
       OnExecute = aChatsFolderExecute
+    end
+    object aRenameChat: TAction
+      Caption = '&Rename This Chat...'
+      Hint = 'Give the chat shown a title of your own'
+      OnExecute = aRenameChatExecute
+      OnUpdate = aDeleteChatUpdate
+    end
+    object aRetitleChat: TAction
+      Caption = 'Re&generate Title'
+      Hint = 'Let the model write the chat'#39's title again'
+      OnExecute = aRetitleChatExecute
+      OnUpdate = aRetitleChatUpdate
+    end
+    object aPinChat: TAction
+      Caption = '&Pin This Chat'
+      Hint = 'Keep the chat shown at the top of Chats and of a new chat'
+      OnExecute = aPinChatExecute
+      OnUpdate = aPinChatUpdate
+    end
+    object aFollowProject: TAction
+      Caption = 'Follow the &Active Project'
+      Hint = 'Show the last chat of a project when it is opened or made active'
+      OnExecute = aFollowProjectExecute
+      OnUpdate = aFollowProjectUpdate
+    end
+    object aCleanChats: TAction
+      Caption = 'Delete &Old Chats...'
+      Hint = 'Delete the chats not saved for a while, or of projects that are no longer there'
+      OnExecute = aCleanChatsExecute
     end
     object aAskMode: TAction
       Caption = '&Ask Mode'

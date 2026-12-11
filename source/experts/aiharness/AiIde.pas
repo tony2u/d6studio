@@ -101,6 +101,15 @@ function RadOptionValue(P: IOTAProject; const Platform, Config, Name: string): s
 {$ENDIF}
 { the IDE's library path for Platform, expanded (Delphi 6's one library path for Win32) }
 function IdeLibraryPathFor(const Platform: string): string;
+{ the IDE's browsing path (Environment Options), expanded; RAD Studio's of the active project's platform }
+function IdeBrowsingPath: string;
+{ P's own unit search path (Project | Options | Directories / Conditionals), expanded, a folder relative to P's folder
+  made absolute; '' for none (P nil too) }
+function ProjectSearchPath(P: IOTAProject): string;
+{ the folders a unit is looked for in, each once and existing, into L: P's folder and its search path (none for P
+  nil), the library path, then the browsing path - the compiler's order, then the sources the IDE browses -; with
+  WithDelphi also those inside Delphi's own folder, else they are left out }
+procedure UnitFolders(P: IOTAProject; WithDelphi: Boolean; L: TStrings);
 { the command-line compiler of Platform: Delphi 6's dcc32; RAD Studio's dcc32 (Win32) or dcc64 (Win64); '' for another
   platform }
 function CompilerExe(const Platform: string): string;
@@ -589,6 +598,86 @@ begin
   {$ELSE}
   Result := ExpandIdeMacros(OptionText(EnvironmentOptions, 'LibraryPath'));
   {$ENDIF}
+end;
+
+function IdeBrowsingPath: string;
+begin
+  {$IFDEF UNICODE}
+  Result := ExpandBuildMacros(KitReadRegString(KitIdeRegKey('Library\' + ProjectPlatform(ActiveProject), ''),
+    'Browsing Path', ''), ProjectPlatform(ActiveProject), '');
+  {$ELSE}
+  Result := ExpandIdeMacros(OptionText(EnvironmentOptions, 'BrowsingPath'));
+  {$ENDIF}
+end;
+
+function ProjectSearchPath(P: IOTAProject): string;
+var
+  Parts: TStringList;
+  Dir, S: string;
+  I: Integer;
+begin
+  Result := '';
+  if P = nil then Exit;
+  {$IFDEF UNICODE}
+  S := RadOptionValue(P, ProjectPlatform(P), ProjectConfig(P), 'DCC_UnitSearchPath');
+  {$ELSE}
+  S := ExpandIdeMacros(OptionText(ProjectOptionsOf(P), 'UnitDir'));
+  {$ENDIF}
+  Dir := ExtractFilePath(P.FileName);
+  Parts := TStringList.Create;
+  try
+    AiSplitList(S, Parts);
+    for I := 0 to Parts.Count - 1 do
+    begin
+      S := Trim(Parts[I]);
+      { an option's macro the build would resolve and this cannot }
+      if (S = '') or (Pos('$(', S) > 0) then Continue;
+      if Result <> '' then Result := Result + ';';
+      Result := Result + AiPathAgainst(Dir, S);
+    end;
+  finally
+    Parts.Free;
+  end;
+end;
+
+procedure UnitFolders(P: IOTAProject; WithDelphi: Boolean; L: TStrings);
+var
+  Parts: TStringList;
+  Root, S: string;
+  I: Integer;
+
+  procedure AddFolder(const Folder: string);
+  var
+    K: Integer;
+  begin
+    if (Folder = '') or (Pos('$(', Folder) > 0) or not DirectoryExists(Folder) then Exit;
+    if not WithDelphi and (Root <> '') and SameText(Copy(IncludeTrailingPathDelimiter(Folder), 1, Length(Root)), Root) then
+      Exit;
+    for K := 0 to L.Count - 1 do
+      if SameText(ExcludeTrailingPathDelimiter(L[K]), ExcludeTrailingPathDelimiter(Folder)) then Exit;
+    L.Add(ExcludeTrailingPathDelimiter(Folder));
+  end;
+
+begin
+  Root := DelphiRootFolder;
+  Parts := TStringList.Create;
+  try
+    if P <> nil then
+    begin
+      AddFolder(ExtractFilePath(P.FileName));
+      AiSplitList(ProjectSearchPath(P), Parts);
+      for I := 0 to Parts.Count - 1 do AddFolder(Trim(Parts[I]));
+    end;
+    Parts.Clear;
+    AiSplitList(IdeLibraryPath + ';' + IdeBrowsingPath, Parts);
+    for I := 0 to Parts.Count - 1 do
+    begin
+      S := Trim(Parts[I]);
+      if S <> '' then AddFolder(ExpandFileName(S));
+    end;
+  finally
+    Parts.Free;
+  end;
 end;
 
 function CompilerExe(const Platform: string): string;

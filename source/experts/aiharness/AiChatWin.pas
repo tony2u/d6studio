@@ -31,7 +31,15 @@ unit AiChatWin;
   under its outcome) and the files the answer names that are there (AiMarkdown's NextTextPlace). Changes the assistant asks for
   are approved in TAiApproveDialog. Every chat is saved after each turn (AiChats); Chats lists the
   saved ones and reopens one - its transcript drawn again from its conversation, which goes on
-  where it was. Changes reviews the files the assistant changed (TAiChangesDialog) and puts them
+  where it was. A chat is named by its first message until its model writes a title after the first answer
+  (AiTitle); Rename This Chat gives it the user's own, which the model's never replace, and Regenerate Title asks
+  the model again. The window follows the active project (an IDE notifier of its own): a project opened or made
+  active while the assistant is idle and the message box empty brings its newest chat back (the transcript says so),
+  else a new chat - Chats' Follow the Active Project turns it off -; an empty chat offers the project's chats, pinned
+  ones first, above the suggestions for the selected code, and with no project the newest chats - one chosen opens its
+  project too - and a new project's prompts. Chats lists the pinned chats, the active project's, then the others by
+  the day they were last saved; Pin This Chat, Delete Old Chats (AiCleanChatsDlg). The window's caption carries the
+  chat's title. Changes reviews the files the assistant changed (TAiChangesDialog) and puts them
   back as they were before a message: their editor buffers given the old text (an edit the IDE can
   undo), a file it made deleted, a file deleted made again; the assistant is told with the next
   message.
@@ -51,7 +59,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
   ToolWin, ImgList, Menus, ActnList, Contnrs, DockForm, AiJson, AiCore, AiAgent, AiUI, AiBlocks, AiMarkdown, AiChats,
-  AiCompletion, AiImages, AiHistory;
+  AiCompletion, AiImages, AiHistory, AiTitle;
 
 const
   ChatWindowSection = 'AiHarnessChat';
@@ -100,6 +108,11 @@ type
     aChanges: TAction;
     aDeleteChat: TAction;
     aChatsFolder: TAction;
+    aRenameChat: TAction;
+    aRetitleChat: TAction;
+    aPinChat: TAction;
+    aFollowProject: TAction;
+    aCleanChats: TAction;
     aAskMode: TAction;
     aMode: TAction;
     aModel: TAction;
@@ -167,6 +180,14 @@ type
     procedure aDeleteChatExecute(Sender: TObject);
     procedure aDeleteChatUpdate(Sender: TObject);
     procedure aChatsFolderExecute(Sender: TObject);
+    procedure aRenameChatExecute(Sender: TObject);
+    procedure aRetitleChatExecute(Sender: TObject);
+    procedure aRetitleChatUpdate(Sender: TObject);
+    procedure aPinChatExecute(Sender: TObject);
+    procedure aPinChatUpdate(Sender: TObject);
+    procedure aFollowProjectExecute(Sender: TObject);
+    procedure aFollowProjectUpdate(Sender: TObject);
+    procedure aCleanChatsExecute(Sender: TObject);
     procedure aAskModeExecute(Sender: TObject);
     procedure aAskModeUpdate(Sender: TObject);
     procedure aAgentModeExecute(Sender: TObject);
@@ -210,6 +231,17 @@ type
     FTrustAsked: TStringList;     // the settings files asked about ('file*hash'), each once in the window's life
     FChatFile: string;            // where the chat is saved ('' until its first turn ends)
     FChatHeader: TAiChatHeader;   // its title, project and start
+    FTitleThread: TAiTitleThread; // the request of a chat's title running (nil: none)
+    FTitleDone: TAiTitleThread;   // ... the one that ended, freed by the next one or the window (its own OnTerminate)
+    FTitleAsked: Boolean;         // ... Regenerate Title asked for it: its outcome is shown
+    FIdeNotifier: Integer;        // the IDE's notifier of the window (projects opened, closed, made active; -1 none)
+    FFollowed: string;            // the active project the window last followed ('' none)
+    FFollowStarted: Boolean;      // ... it followed one (or none) once
+    FFollowOn: Boolean;           // ... the setting FollowProject
+    FRecent: TObjectList;         // the chats an empty chat offers (TAiChatInfo)
+    FWelcomeMade: Boolean;        // the empty chat's offer is made ...
+    FWelcomeFor: string;          // ... for this project ('' none)
+    FChatPinned: Boolean;         // the chat shown is pinned
     FChatList: TObjectList;       // the saved chats the Chats menu lists (TAiChatInfo)
     FSaveFailed: Boolean;         // the transcript said once that the chat could not be saved
     FCompletion: TAiCompletionList;  // the input box's list of commands and files
@@ -296,6 +328,9 @@ type
     function EscapeStops: Boolean;
     procedure ShowStatus(const S: string);
     procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
+    procedure WMFollowProject(var Message: TMessage); message WM_APP + 1;
+    procedure OpenRecentChat(Index: Integer);
+    procedure UpdateCaption;
     procedure CheckContext;
     procedure NeedSession;
     procedure MarkdownRun(const Text: WideString; Style: TAiMdStyle);
@@ -338,6 +373,10 @@ type
     procedure UpdateInfo;
     procedure ClearChat;
     procedure SaveCurrentChat;
+    function CanTitle: Boolean;
+    procedure StartTitle(Asked: Boolean);
+    procedure TitleDone(Sender: TObject);
+    procedure StopTitle;
     procedure ChatItemClick(Sender: TObject);
     procedure RenderConversation;
     function UndoChange(C: TAiCheckpoint; out Problem: string): Boolean;
@@ -364,6 +403,10 @@ type
     procedure AskSettingsTrust;
     { the saved chat FileName in place of the one shown, as Chats opens it; not while the assistant works }
     procedure OpenChat(const FileName: string);
+    { the active project followed (ChatFollowsProjects), when it is another than the one followed last: its newest
+      chat shown - a new chat when it has none, or with no project open -, unless the assistant works or the message
+      box holds a message; the IDE's notifier posts it }
+    procedure FollowProject;
     { a session's event in the transcript (the window's session's OnEvent; the self-test's session's too) }
     procedure SessionEvent(Sender: TObject; Event: TAiEvent);
     { Files (IDE strings) with the next message, as Attach and a drop give them: pictures attached, any other file
@@ -390,6 +433,8 @@ type
 
 var
   AiChatWindow: TAiChatWindow;
+  { the window follows the active project (TAiChatWindow.FollowProject); the self-test turns it off }
+  ChatFollowsProjects: Boolean = True;
 
 { the window's class and variable told to the IDE's desktop }
 procedure RegisterChatWindow;
@@ -413,7 +458,7 @@ implementation
 
 uses
   ShellAPI, Dialogs, ToolsAPI, DeskUtil, AiCodeTools, AiText, AiHost, AiCatalog, AiIde, AiPrompt, AiApproveDlg, AiSettingsDlg,
-  AiChangesDlg, AiProjectTools, AiCommands, AiAgents, Clipbrd, AiRules, AiCommandTools, AiInline;
+  AiChangesDlg, AiProjectTools, AiCommands, AiAgents, Clipbrd, AiRules, AiCommandTools, AiInline, AiRemote, AiTitleDlg, AiCleanChatsDlg;
 
 const
   { the window's images: IntelliJ's, the cells of the resource AiIconsResource (AiIcons.bmp,
@@ -487,9 +532,22 @@ const
   TrustBlockData = 'trust:';
   btnAnswer = 20;
   btnCommand = 100;
+  btnRecentChat = 200;
+  btnNewProject = 300;
   actCopy = 1;
   actEdit = 2;
   actRetry = 3;
+
+  { what an empty chat offers: with no project open the newest chats at most (the pinned ones besides) and the prompts
+  of a new project; with one its newest chats at most (its pinned ones besides) }
+  MaxRecentChats = 5;
+  MaxProjectChats = 3;
+  NewProjectCaptions: array[0..2] of string = ('Create a new VCL application', 'Create a console application',
+    'Create a package');
+  NewProjectPrompts: array[0..2] of string = (
+    'Create a new VCL application with a main form. Ask me what it is for and where to save it first.',
+    'Create a new console application. Ask me what it should do and where to save it first.',
+    'Create a new package. Ask me what it should contain and where to save it first.');
 
   { the window's name: its message boxes' title, a new chat's heading }
   AssistantTitle = 'AI Assistant';
@@ -501,6 +559,17 @@ const
     'Review the project with sub-agents');
 
 type
+  { the IDE's file notifications: a project opened, closed or made active - the window follows it once the IDE is done
+    (a message posted) }
+  TChatIdeNotifier = class(TNotifierObject, IOTAIDENotifier)
+  private
+    FWindow: TAiChatWindow;
+  public
+    procedure FileNotification(NotifyCode: TOTAFileNotification; const FileName: string; var Cancel: Boolean);
+    procedure BeforeCompile(const Project: IOTAProject; var Cancel: Boolean); overload;
+    procedure AfterCompile(Succeeded: Boolean); overload;
+  end;
+
   TChatApprover = class(TAiApprover)
   private
     FWindow: TAiChatWindow;
@@ -557,6 +626,36 @@ begin
 end;
 
 { the answer, and in the transcript what Allow all allows from now on; Always Allow has the tool remember the call }
+{ a saved chat as Chats and an empty chat list it (an IDE string): its title cut, with its project and when it was
+  last saved where the list's group does not say so }
+function ChatCaption(Info: TAiChatInfo; WithProject, WithDate: Boolean): string;
+begin
+  { cut at a character, not inside one }
+  Result := Utf8ToIde(TruncateUtf8(Info.Title, 60));
+  if Length(Info.Title) > 60 then Result := Result + '...';
+  if Result = '' then Result := '(untitled)';
+  if WithProject and (Info.Project <> '') then Result := Result + KitDot + ExtractFileName(Info.Project);
+  if WithDate then Result := Result + KitDot + FormatDateTime('ddddd t', Info.Updated);
+end;
+
+{ ---------------------------------------------------------------- TChatIdeNotifier }
+
+procedure TChatIdeNotifier.FileNotification(NotifyCode: TOTAFileNotification; const FileName: string;
+  var Cancel: Boolean);
+begin
+  if (NotifyCode in [ofnActiveProjectChanged, ofnFileOpened, ofnFileClosing]) and (FWindow <> nil) and
+    ChatFollowsProjects and FWindow.HandleAllocated then
+    PostMessage(FWindow.Handle, WM_APP + 1, 0, 0);
+end;
+
+procedure TChatIdeNotifier.BeforeCompile(const Project: IOTAProject; var Cancel: Boolean);
+begin
+end;
+
+procedure TChatIdeNotifier.AfterCompile(Succeeded: Boolean);
+begin
+end;
+
 function TChatApprover.Approve(Tool: TAiTool; Change: TAiChangePreview; Kind: TAiApprovalKind;
   out Reason: string): TAiApproval;
 begin
@@ -709,6 +808,8 @@ end;
 { ---------------------------------------------------------------- TAiChatWindow }
 
 constructor TAiChatWindow.Create(AOwner: TComponent);
+var
+  N: TChatIdeNotifier;
 begin
   inherited;
   { before OnCreate (OldCreateOrder is False): TDockableForm.FormCreate reads Dockable from this
@@ -718,6 +819,9 @@ begin
   FApprover := TChatApprover.Create;
   TChatApprover(FApprover).FWindow := Self;
   FChatList := TObjectList.Create(True);
+  FRecent := TObjectList.Create(True);
+  FFollowOn := HarnessSettings.ReadBool(FollowProjectName, True);
+  FIdeNotifier := -1;
   FCommands := TObjectList.Create(True);
   FTrustAsked := TStringList.Create;
   FPictures := TAiMessage.Create(arUser);
@@ -733,11 +837,18 @@ begin
   UpdateInfo;
   AddProvidersListener(ProvidersReloaded);
   WatchProviderFile;
+  N := TChatIdeNotifier.Create;
+  N.FWindow := Self;
+  FIdeNotifier := (BorlandIDEServices as IOTAServices).AddNotifier(N);
 end;
 
 destructor TAiChatWindow.Destroy;
 begin
   RemoveProvidersListener(ProvidersReloaded);
+  if FIdeNotifier >= 0 then (BorlandIDEServices as IOTAServices).RemoveNotifier(FIdeNotifier);
+  StopTitle;
+  FreeAndNil(FTitleDone);
+  FreeAndNil(FRecent);
   FreeAndNil(FSession);
   FreeAndNil(FApprover);
   FreeAndNil(FMarkdown);
@@ -1650,15 +1761,39 @@ end;
 procedure TAiChatWindow.ShowWelcome;
 var
   I: Integer;
-  S: string;
+  S, Project: string;
   P: TAiProvider;
 begin
+  if ActiveProject <> nil then Project := KitProjectFile(ActiveProject) else Project := '';
   if FWelcome = nil then
   begin
     FWelcome := FView.Add(ksPlain);
     FWelcome.Data := 'welcome';
     FWelcome.ButtonPlace := kbColumn;
-    for I := 0 to High(SuggestedCommands) do FWelcome.AddButton(WideString(SuggestedCaptions[I]), btnCommand + I);
+    FWelcomeMade := False;
+  end;
+  { the offer made again only when it changes: the status line shows the welcome again at every update }
+  if not FWelcomeMade or not SameText(Project, FWelcomeFor) then
+  begin
+    FWelcomeMade := True;
+    FWelcomeFor := Project;
+    FWelcome.ClearButtons;
+    ListChats(FRecent);
+    if Project <> '' then
+    begin
+      { the project's chats, pinned ones first, then what to do with the selected code }
+      PickChats(FRecent, Project, MaxProjectChats);
+      for I := 0 to FRecent.Count - 1 do
+        FWelcome.AddButton(WideIde(ChatCaption(TAiChatInfo(FRecent[I]), False, True)), btnRecentChat + I);
+      for I := 0 to High(SuggestedCommands) do FWelcome.AddButton(WideString(SuggestedCaptions[I]), btnCommand + I);
+    end
+    else
+    begin
+      PickChats(FRecent, '', MaxRecentChats);
+      for I := 0 to FRecent.Count - 1 do
+        FWelcome.AddButton(WideIde(ChatCaption(TAiChatInfo(FRecent[I]), True, True)), btnRecentChat + I);
+      for I := 0 to High(NewProjectCaptions) do FWelcome.AddButton(WideString(NewProjectCaptions[I]), btnNewProject + I);
+    end;
   end;
   P := CurrentProvider;
   if P <> nil then S := ProviderText(P) else S := 'No provider';
@@ -1669,9 +1804,13 @@ begin
   FWelcome.Header.Add(RepositoryUrl, kfSmall, ktAccent, kgNone, RepositoryUrl);
   FWelcome.Header.Add(#13 + WideIde(S), kfText, ktGrey);
   FWelcome.Body.Clear;
-  FWelcome.Body.Add('Ask about your code or have it changed: every change is shown to you first. Type / for a ' +
-    'command and @ to attach a file; Enter sends, Shift+Enter starts a new line. For larger work it can hand ' +
-    'independent tasks to up to four sub-agents that work at the same time.', kfText, ktGrey);
+  if Project = '' then
+    FWelcome.Body.Add('No project is open. Go on with a recent chat - its project opens with it -, have a new ' +
+      'project made, or ask anything about Delphi. Enter sends, Shift+Enter starts a new line.', kfText, ktGrey)
+  else
+    FWelcome.Body.Add('Ask about your code or have it changed: every change is shown to you first. Type / for a ' +
+      'command and @ to attach a file; Enter sends, Shift+Enter starts a new line. For larger work it can hand ' +
+      'independent tasks to up to four sub-agents that work at the same time.', kfText, ktGrey);
   FWelcome.Changed;
 end;
 
@@ -2083,7 +2222,10 @@ begin
         Block.Changed;
       end;
   else
-    if (Id >= btnCommand) and (Id - btnCommand <= High(SuggestedCommands)) then
+    if (Id >= btnNewProject) and (Id - btnNewProject <= High(NewProjectPrompts)) then
+      SendText(NewProjectPrompts[Id - btnNewProject])
+    else if (Id >= btnRecentChat) and (Id - btnRecentChat < FRecent.Count) then OpenRecentChat(Id - btnRecentChat)
+    else if (Id >= btnCommand) and (Id - btnCommand <= High(SuggestedCommands)) then
       RunCommand(SuggestedCommands[Id - btnCommand]);
   end;
 end;
@@ -2365,8 +2507,23 @@ begin
   { an empty chat shows the provider of its next message }
   if FWelcome <> nil then ShowWelcome;
   if (FSession = nil) or (FSession.TotalUsage.InputTokens = 0) then FStatus.TextHint := '';
+  UpdateCaption;
 
   ShowStatus(S);
+end;
+
+{ the window's caption: its name, and the title of the chat shown when it has one (cut) }
+procedure TAiChatWindow.UpdateCaption;
+var
+  S: string;
+begin
+  S := AssistantTitle;
+  if FChatHeader.Title <> '' then
+  begin
+    S := S + ' - ' + Utf8ToIde(TruncateUtf8(FChatHeader.Title, 60));
+    if Length(FChatHeader.Title) > 60 then S := S + '...';
+  end;
+  if Caption <> S then Caption := S;
 end;
 
 { S in the window's own status line, in every IDE (the kit's TKitStatusLine) }
@@ -2418,7 +2575,63 @@ end;
 procedure TAiChatWindow.CMShowingChanged(var Message: TMessage);
 begin
   inherited;
-  if Showing then UpdateInfo;
+  if Showing then
+  begin
+    UpdateInfo;
+    FollowProject;
+  end;
+end;
+
+procedure TAiChatWindow.WMFollowProject(var Message: TMessage);
+begin
+  FollowProject;
+end;
+
+procedure TAiChatWindow.FollowProject;
+var
+  P, F: string;
+begin
+  if not ChatFollowsProjects or not FFollowOn then Exit;
+  if ActiveProject <> nil then P := KitProjectFile(ActiveProject) else P := '';
+  if FFollowStarted and SameText(P, FFollowed) then Exit;
+  FFollowStarted := True;
+  FFollowed := P;
+  { not while the assistant works or the user writes; the chat shown about the project stays }
+  if SessionBusy or (Trim(Input.Text) <> '') or (FPictures.Count > 0) then Exit;
+  if (FChatFile <> '') and SameText(FChatHeader.Project, P) then Exit;
+  F := LastChatOf(P);
+  if F <> '' then
+  begin
+    OpenChat(F);
+    if SameText(F, FChatFile) then
+      PutNote(WideIde('The window follows the active project: this is the last chat of ' + ExtractFileName(P) + '.'));
+  end
+  else if (FChatFile <> '') or ((FSession <> nil) and (FSession.Conversation.Count > 0)) then aNewChat.Execute
+  else
+  begin
+    { the empty chat's offer of the project, or of none }
+    HideWelcome;
+    ShowWelcome;
+  end;
+end;
+
+{ the chat FRecent[Index] an empty chat offers, its project opened first when another is open or none: the window
+  does not follow that project then (the chat is its) }
+procedure TAiChatWindow.OpenRecentChat(Index: Integer);
+var
+  F, Project: string;
+begin
+  { ClearChat lists the chats again }
+  F := TAiChatInfo(FRecent[Index]).FileName;
+  Project := TAiChatInfo(FRecent[Index]).Project;
+  if (Project <> '') and FileExists(Project) and
+    not ((ActiveProject <> nil) and SameText(KitProjectFile(ActiveProject), Project)) then
+  begin
+    FFollowStarted := True;
+    FFollowed := Project;
+    (BorlandIDEServices as IOTAActionServices).OpenProject(Project, True);
+  end;
+  OpenChat(F);
 end;
 
 { the transcript says once when the context window is 80% full, and what comes next: a summary
@@ -2636,7 +2849,12 @@ begin
         FView.StopWork;
         if Sender is TAiSession then EndTurnStats(TAiSession(Sender));
         PutTurnEnd;
+        { a chat begun with no project open is the chat of the project the assistant opened }
+        if (FChatHeader.Project = '') and (ActiveProject <> nil) then
+          FChatHeader.Project := KitProjectFile(ActiveProject);
         SaveCurrentChat;
+        { the chat named by its model after its first answer (again after a later one while that failed) }
+        if FChatHeader.TitleBy = tbMessage then StartTitle(False);
         UpdateInfo;
       end;
   end;
@@ -2710,6 +2928,70 @@ begin
   end;
 end;
 
+{ the chat shown can be named by its model: it is saved, and its session speaks to a provider (not a script's) }
+function TAiChatWindow.CanTitle: Boolean;
+begin
+  Result := (FChatFile <> '') and (FSession <> nil) and (FSession.Backend is TAiRemoteBackend) and
+    (FSession.Backend.Provider <> nil);
+end;
+
+{ the chat shown named by its model in a request of its own (AiTitle), on the chat's provider and model; Asked
+  (Regenerate Title): its outcome shown, else it comes without a word }
+procedure TAiChatWindow.StartTitle(Asked: Boolean);
+var
+  Problem: string;
+begin
+  if not CanTitle or (FTitleThread <> nil) then Exit;
+  FreeAndNil(FTitleDone);
+  FTitleAsked := Asked;
+  FTitleThread := NewTitleThread(FSession.Backend.Provider, HarnessSettings, FSession.Backend.ModelName,
+    FSession.Conversation, FChatFile, TitleDone, Problem);
+  if FTitleThread = nil then
+  begin
+    if Asked then PutNoteUtf8('The chat''s title could not be written: ' + Problem);
+  end
+  else if Asked then ShowStatus('Writing the chat''s title ...');
+end;
+
+{ the title's request ended (its OnTerminate): the title into the chat's file - the chat may no longer be the one shown
+  - and its header when it is; a title the user gave since is kept, but Regenerate Title replaces it }
+procedure TAiChatWindow.TitleDone(Sender: TObject);
+var
+  T: TAiTitleThread;
+  Shown: Boolean;
+begin
+  T := TAiTitleThread(Sender);
+  if T = FTitleThread then FTitleThread := nil;
+  if (FTitleDone <> nil) and (FTitleDone <> T) then FreeAndNil(FTitleDone);
+  FTitleDone := T;
+  Shown := SameText(T.ChatFile, FChatFile);
+  if T.Title <> '' then
+  begin
+    if Shown and (FTitleAsked or (FChatHeader.TitleBy <> tbUser)) then
+    begin
+      FChatHeader.Title := T.Title;
+      FChatHeader.TitleBy := tbModel;
+      UpdateCaption;
+    end;
+    RetitleChat(T.ChatFile, T.Title, tbModel, not FTitleAsked);
+    if FTitleAsked and Shown then ShowStatus('The chat''s title: ' + Utf8ToIde(T.Title));
+  end
+  else if FTitleAsked and Shown then PutNoteUtf8('The chat''s title could not be written: ' + T.Problem);
+  FTitleAsked := False;
+end;
+
+{ the title's request running ended and dropped (the window goes, the user named the chat) }
+procedure TAiChatWindow.StopTitle;
+begin
+  if FTitleThread <> nil then
+  begin
+    FTitleThread.OnTerminate := nil;
+    FTitleThread.Cancel;
+    FTitleThread.WaitFor;
+    FreeAndNil(FTitleThread);
+  end;
+end;
+
 { the window as for a new chat: no transcript, no file; the session's conversation as it is }
 procedure TAiChatWindow.ClearChat;
 begin
@@ -2733,10 +3015,12 @@ begin
   FChatFile := '';
   FChatHeader.Created := 0;
   FChatHeader.Title := '';
+  FChatHeader.TitleBy := tbMessage;
   FChatHeader.Project := '';
   FChatHeader.Provider := '';
   FChatHeader.Model := '';
   FChatHeader.AskMode := False;
+  FChatPinned := False;
   FSaveFailed := False;
   FAskMode := False;
   FCostRaises := 0;
@@ -2747,25 +3031,6 @@ end;
 
 { a block of the words the user typed: a text block that is no context the harness added - one a message sent
   (TAiSession.Send), and so one a turn }
-function IsTyped(B: TAiBlock): Boolean;
-begin
-  Result := (B.Kind = abText) and not B.IsContext;
-end;
-
-{ the words the user typed in M, UTF-8 }
-function TypedText(M: TAiMessage): string;
-var
-  K: Integer;
-begin
-  Result := '';
-  for K := 0 to M.Count - 1 do
-    if IsTyped(M[K]) then
-    begin
-      if Result <> '' then Result := Result + #10;
-      Result := Result + M[K].Text;
-    end;
-end;
-
 { the transcript of a conversation read back: the user's own words (not the IDE's state the harness added), the
   answers, the reasoning shown, the tools with their outcomes and the summaries }
 procedure TAiChatWindow.RenderConversation;
@@ -2864,6 +3129,7 @@ begin
   end;
   FSession.Reloaded;
   FChatFile := FileName;
+  FChatPinned := ChatPinned(FileName);
   FChatHeader := Header;
   FAskMode := Header.AskMode;
   RenderConversation;
@@ -2884,34 +3150,87 @@ begin
   if (I >= 0) and (I < FChatList.Count) then OpenChat(TAiChatInfo(FChatList[I]).FileName);
 end;
 
-{ the saved chats under the button, the newest first, the one shown checked; then Delete This Chat
-  and Open Chats Folder }
+{ the saved chats under the button - the pinned ones, the active project's, then the others by the day they were last
+  saved, the newest first in each, at most MaxChatsListed -, the one shown checked; then the commands of the chat shown
+  and of the list }
 procedure TAiChatWindow.aChatsExecute(Sender: TObject);
 var
-  I: Integer;
+  I, Listed: Integer;
   Item: TMenuItem;
   Info: TAiChatInfo;
-  S: string;
-begin
-  ListChats(FChatList);
-  ChatsMenu.Items.Clear;
-  for I := 0 to FChatList.Count - 1 do
+  Project: string;
+  Age, Last: TAiChatAge;
+  Started: Boolean;
+
+  { a group's heading, after a line when something comes before it }
+  procedure Heading(const S: string);
   begin
-    if I >= MaxChatsListed then Break;
-    Info := TAiChatInfo(FChatList[I]);
-    { cut at a character, not inside one }
-    S := Utf8ToIde(TruncateUtf8(Info.Title, 60));
-    if Length(Info.Title) > 60 then S := S + '...';
-    if S = '' then S := '(untitled)';
-    if Info.Project <> '' then S := S + KitDot + ExtractFileName(Info.Project);
-    S := S + KitDot + FormatDateTime('ddddd t', Info.Updated);
+    if ChatsMenu.Items.Count > 0 then ChatsMenu.Items.Add(NewLine);
     Item := TMenuItem.Create(ChatsMenu);
     Item.Caption := KitMenuCaption(S);
-    Item.Tag := I;
+    Item.Enabled := False;
+    ChatsMenu.Items.Add(Item);
+  end;
+
+  procedure AddChat(Index: Integer; WithProject, WithDate: Boolean);
+  begin
+    Info := TAiChatInfo(FChatList[Index]);
+    Item := TMenuItem.Create(ChatsMenu);
+    Item.Caption := KitMenuCaption(ChatCaption(Info, WithProject, WithDate));
+    Item.Tag := Index;
     Item.RadioItem := True;
     Item.Checked := SameText(Info.FileName, FChatFile);
     Item.OnClick := ChatItemClick;
     ChatsMenu.Items.Add(Item);
+    Inc(Listed);
+  end;
+
+  procedure AddAction(A: TAction);
+  begin
+    Item := TMenuItem.Create(ChatsMenu);
+    Item.Action := A;
+    ChatsMenu.Items.Add(Item);
+  end;
+
+begin
+  ListChats(FChatList);
+  ChatsMenu.Items.Clear;
+  Listed := 0;
+  if ActiveProject <> nil then Project := KitProjectFile(ActiveProject) else Project := '';
+  { the pinned chats }
+  Started := False;
+  for I := 0 to FChatList.Count - 1 do
+    if TAiChatInfo(FChatList[I]).Pinned and (Listed < MaxChatsListed) then
+    begin
+      if not Started then Heading('Pinned');
+      Started := True;
+      AddChat(I, True, True);
+    end;
+  { the active project's }
+  Started := False;
+  if Project <> '' then
+    for I := 0 to FChatList.Count - 1 do
+    begin
+      Info := TAiChatInfo(FChatList[I]);
+      if not Info.Pinned and SameText(Info.Project, Project) and (Listed < MaxChatsListed) then
+      begin
+        if not Started then Heading(ExtractFileName(Project));
+        Started := True;
+        AddChat(I, False, True);
+      end;
+    end;
+  { the others by the day they were last saved (the list is the newest first) }
+  Started := False;
+  Last := caToday;
+  for I := 0 to FChatList.Count - 1 do
+  begin
+    Info := TAiChatInfo(FChatList[I]);
+    if Info.Pinned or ((Project <> '') and SameText(Info.Project, Project)) or (Listed >= MaxChatsListed) then Continue;
+    Age := ChatAgeOf(Info.Updated, Now);
+    if not Started or (Age <> Last) then Heading(ChatAgeText(Age));
+    Started := True;
+    Last := Age;
+    AddChat(I, True, Age = caOlder);
   end;
   if ChatsMenu.Items.Count = 0 then
   begin
@@ -2920,13 +3239,16 @@ begin
     Item.Enabled := False;
     ChatsMenu.Items.Add(Item);
   end;
+  { the chat shown's commands, then the list's }
   ChatsMenu.Items.Add(NewLine);
-  Item := TMenuItem.Create(ChatsMenu);
-  Item.Action := aDeleteChat;
-  ChatsMenu.Items.Add(Item);
-  Item := TMenuItem.Create(ChatsMenu);
-  Item.Action := aChatsFolder;
-  ChatsMenu.Items.Add(Item);
+  AddAction(aRenameChat);
+  AddAction(aRetitleChat);
+  AddAction(aPinChat);
+  AddAction(aDeleteChat);
+  ChatsMenu.Items.Add(NewLine);
+  AddAction(aFollowProject);
+  AddAction(aCleanChats);
+  AddAction(aChatsFolder);
   KitDropMenu(ChatsMenu, ChatsButton);
 end;
 
@@ -2945,9 +3267,85 @@ begin
   aNewChat.Execute;
 end;
 
+{ Delete This Chat's and Rename This Chat's: a saved chat shown }
 procedure TAiChatWindow.aDeleteChatUpdate(Sender: TObject);
 begin
-  aDeleteChat.Enabled := (FChatFile <> '') and not SessionBusy;
+  TAction(Sender).Enabled := (FChatFile <> '') and not SessionBusy;
+end;
+
+procedure TAiChatWindow.aRenameChatExecute(Sender: TObject);
+var
+  S: string;
+begin
+  if FChatFile = '' then Exit;
+  S := FChatHeader.Title;
+  if not TAiTitleDialog.Execute(S) then Exit;
+  FChatHeader.Title := S;
+  FChatHeader.TitleBy := tbUser;
+  RetitleChat(FChatFile, S, tbUser);
+  UpdateCaption;
+  { a title of the model's asked before comes too late }
+  StopTitle;
+end;
+
+procedure TAiChatWindow.aRetitleChatExecute(Sender: TObject);
+begin
+  StartTitle(True);
+end;
+
+procedure TAiChatWindow.aRetitleChatUpdate(Sender: TObject);
+begin
+  aRetitleChat.Enabled := CanTitle and (FTitleThread = nil);
+end;
+
+procedure TAiChatWindow.aPinChatExecute(Sender: TObject);
+begin
+  if FChatFile = '' then Exit;
+  FChatPinned := not FChatPinned;
+  SetChatPinned(FChatFile, FChatPinned);
+end;
+
+procedure TAiChatWindow.aPinChatUpdate(Sender: TObject);
+begin
+  aPinChat.Enabled := FChatFile <> '';
+  aPinChat.Checked := FChatPinned and (FChatFile <> '');
+end;
+
+{ following the active project on or off (kept in the settings); turned on, it follows the project open now }
+procedure TAiChatWindow.aFollowProjectExecute(Sender: TObject);
+begin
+  FFollowOn := not FFollowOn;
+  HarnessSettings.WriteBool(FollowProjectName, FFollowOn);
+  if FFollowOn then
+  begin
+    FFollowStarted := False;
+    FollowProject;
+  end;
+end;
+
+procedure TAiChatWindow.aFollowProjectUpdate(Sender: TObject);
+begin
+  aFollowProject.Checked := FFollowOn;
+end;
+
+procedure TAiChatWindow.aCleanChatsExecute(Sender: TObject);
+var
+  Files: TStringList;
+begin
+  Files := TStringList.Create;
+  try
+    if not TAiCleanChatsDialog.Execute(FChatFile, Files) then Exit;
+    DeleteChats(Files);
+    ShowStatus(Format('%d chat(s) deleted.', [Files.Count]));
+  finally
+    Files.Free;
+  end;
+  { an empty chat offers what is left }
+  if FWelcome <> nil then
+  begin
+    FWelcomeMade := False;
+    ShowWelcome;
+  end;
 end;
 
 procedure TAiChatWindow.aChatsFolderExecute(Sender: TObject);
@@ -3219,6 +3617,7 @@ begin
   if FChatHeader.Title = '' then
   begin
     FChatHeader.Title := TruncateUtf8(Trim(IdeToUtf8(Text)), 200);
+    FChatHeader.TitleBy := tbMessage;
     if ActiveProject <> nil then FChatHeader.Project := KitProjectFile(ActiveProject);
     FChatHeader.Created := Now;
   end;
@@ -3775,7 +4174,11 @@ begin
       end;
       FSession.Checkpoints.Truncate(Turn);
       { a chat that goes on from its first message is named by the message sent then }
-      if Index = 0 then Header.Title := '';
+      if Index = 0 then
+      begin
+        Header.Title := '';
+        Header.TitleBy := tbMessage;
+      end;
     end;
     FSession.Reloaded;
     ClearChat;

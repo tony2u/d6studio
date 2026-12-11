@@ -630,6 +630,11 @@ procedure ReloadAiProviders;
 procedure SetAiProviderLoader(Loader: TAiProviderLoader);
 { a model record of a provider's table }
 function ModelInfoOf(Window: Int64; InputPrice, CachedPrice, WritePrice, OutputPrice: Double): TAiModelInfo;
+{ the settings of a small request of P's own beside the chat (inline completion's, a chat's title): Base's, with
+  Model, at most MaxTokens in the answer, the effort 'low' where P's class offers it and no summaries (the caller
+  owns them) }
+function SmallRequestSettings(P: TAiProvider; Base: TAiSettings; const Model: string;
+  MaxTokens: Integer): TAiSettings;
 
 { the input checked against the tool's schema: required members present, members of the
   declared types (string, integer, number, boolean, array, object) and enum values; '' when it
@@ -1499,6 +1504,26 @@ function TAiProvider.NewBackend(Settings: TAiSettings): TAiBackend;
 begin
   Result := FBackendClass.Create(Settings);
   Result.FProvider := Self;
+end;
+
+function SmallRequestSettings(P: TAiProvider; Base: TAiSettings; const Model: string;
+  MaxTokens: Integer): TAiSettings;
+var
+  S: TAiOverlaySettings;
+  L: TStringList;
+begin
+  S := TAiOverlaySettings.Create(Base);
+  S.WriteString(P.Id + '.Model', Model);
+  S.WriteString(P.Id + '.MaxTokens', IntToStr(MaxTokens));
+  S.WriteString(P.Id + '.CompactAt', '0');
+  L := TStringList.Create;
+  try
+    P.BackendClass.ListEfforts(L);
+    if L.IndexOf('low') >= 0 then S.WriteString(P.Id + '.Effort', 'low');
+  finally
+    L.Free;
+  end;
+  Result := S;
 end;
 
 { ---------------------------------------------------------------- previews, results }
