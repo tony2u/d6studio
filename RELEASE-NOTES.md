@@ -11,6 +11,14 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.3] - 2026-12-11
+
+### Changed
+
+- **Start-up screen**
+  - The start-up picture is 450 x 300, as D7 Studio's; the copyright is at its bottom right and the
+    package loading at its bottom left.
+
 ## [1.9.5.2] - 2026-12-11
 
 ### Added
@@ -1938,7 +1946,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.5.2...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.5.3...HEAD
+[1.9.5.3]: https://github.com/tony2u/d6studio/compare/v1.9.5.2...v1.9.5.3
 [1.9.5.2]: https://github.com/tony2u/d6studio/compare/v1.9.5.1...v1.9.5.2
 [1.9.5.1]: https://github.com/tony2u/d6studio/compare/v1.9.5.0...v1.9.5.1
 [1.9.5.0]: https://github.com/tony2u/d6studio/compare/v1.9.4.2...v1.9.5.0

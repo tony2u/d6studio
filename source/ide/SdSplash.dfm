@@ -23,14 +23,14 @@ object SplashForm: TSplashForm
     Height = 300
   end
   object lblStatus: TLabel
-    Left = 200
-    Top = 257
-    Width = 239
+    Left = 12
+    Top = 282
+    Width = 279
     Height = 14
-    Alignment = taRightJustify
+    Alignment = taLeftJustify
     AutoSize = False
     Font.Charset = DEFAULT_CHARSET
-    Font.Color = 12880
+    Font.Color = 1973790
     Font.Height = -11
     Font.Name = 'Tahoma'
     Font.Style = [fsBold]
