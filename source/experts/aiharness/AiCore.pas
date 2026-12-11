@@ -408,7 +408,7 @@ type
     options and saves; files and projects made, closed, removed, deleted, renamed; builds and
     runs; the debugger's steps and evaluations that run code; command lines (run_command); changes of the
     Git repository (staging, commits, branches, stashes); web pages read (fetch_url, when the settings ask first) }
-  TAiApprovalKind = (akEdit, akFiles, akRun, akDebug, akCommand, akGit, akWeb);
+  TAiApprovalKind = (akEdit, akFiles, akRun, akDebug, akCommand, akGit, akWeb, akIde);
   TAiApprovalKinds = set of TAiApprovalKind;
 
   { what a change will do, for the approval }
@@ -919,7 +919,7 @@ end;
 function ApprovalKindText(K: TAiApprovalKind): string;
 const
   Names: array[TAiApprovalKind] of string = ('edits', 'file changes', 'builds and runs', 'debugger steps',
-    'commands', 'Git changes', 'web pages');
+    'commands', 'Git changes', 'web pages', 'IDE commands');
 begin
   Result := Names[K];
 end;

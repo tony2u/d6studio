@@ -157,11 +157,12 @@ type
     function CIKeyPress(Page: TEditorPage; var Key: Char): Boolean; override;
     procedure CIChanged(Page: TEditorPage); override;
     procedure CICancel(Page: TEditorPage); override;
-    function InlineCompletionOn: Boolean; override;
-    function AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
-      override;
-    procedure CancelInlineCompletion(Page: TEditorPage); override;
-    procedure InlineStateChanged(Page: TEditorPage); override;
+    procedure InlineChanged(Page: TEditorPage; Inserted: Boolean); override;
+    procedure InlineTyped(Page: TEditorPage; Enter: Boolean); override;
+    procedure InlinePlaced(Page: TEditorPage; Changed: Boolean); override;
+    function InlineKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean; override;
+    procedure InlineTrigger(Page: TEditorPage); override;
+    procedure InlineAnswer(Page: TEditorPage; const Text: string); override;
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); override;
     procedure PreviewViewMade(View: TSdRichView); override;
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
@@ -310,8 +311,6 @@ type
     aStickyScroll: TAction;
     aInlineSuggestions: TAction;
     aInlineSuggest: TAction;
-    miInlineSuggest: TMenuItem;
-    miInlineSuggestions: TMenuItem;
     aMinimapMenu: TAction;
     aMinimapShow: TAction;
     aMinimapPreview: TAction;
@@ -3794,25 +3793,34 @@ begin
   OtaCICancel(Page);
 end;
 
-function TMainServices.InlineCompletionOn: Boolean;
+procedure TMainServices.InlineChanged(Page: TEditorPage; Inserted: Boolean);
 begin
-  Result := OtaCompletionOn and EditorOptions.InlineSuggestions;
+  OtaEditorChanged(Page, Inserted);
 end;
 
-function TMainServices.AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string;
-  Avoid: TStrings): Integer;
+procedure TMainServices.InlineTyped(Page: TEditorPage; Enter: Boolean);
 begin
-  Result := OtaAskCompletion(Page, Before, After, Context, Avoid);
+  OtaEditorTyped(Page, Enter);
 end;
 
-procedure TMainServices.CancelInlineCompletion(Page: TEditorPage);
+procedure TMainServices.InlinePlaced(Page: TEditorPage; Changed: Boolean);
 begin
-  OtaCancelCompletion(Page);
+  OtaEditorPlaced(Page, Changed);
 end;
 
-procedure TMainServices.InlineStateChanged(Page: TEditorPage);
+function TMainServices.InlineKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean;
 begin
-  FMain.UpdateInlineStatus;
+  Result := OtaEditorKey(Page, Key, Shift);
+end;
+
+procedure TMainServices.InlineTrigger(Page: TEditorPage);
+begin
+  OtaEditorTrigger(Page);
+end;
+
+procedure TMainServices.InlineAnswer(Page: TEditorPage; const Text: string);
+begin
+  OtaEditorAnswer(Page, Text);
 end;
 
 procedure TMainServices.PreviewViewMade(View: TSdRichView);
@@ -8685,8 +8693,8 @@ begin
   aCodeFolding.Checked := EditorOptions.ShowFolding;
   aStickyScroll.Checked := EditorOptions.StickyScroll;
   aInlineSuggestions.Checked := EditorOptions.InlineSuggestions;
-  aInlineSuggestions.Enabled := OtaCompletionOn;
-  aInlineSuggest.Enabled := OtaCompletionOn and EditorOptions.InlineSuggestions and (ActivePage <> nil) and
+  aInlineSuggestions.Enabled := OtaEditorFollowed;
+  aInlineSuggest.Enabled := OtaEditorFollowed and EditorOptions.InlineSuggestions and (ActivePage <> nil) and
     ActivePage.CodeView;
   UpdateInlineStatus;
   aMinimapShow.Checked := EditorOptions.Minimap <> MinimapNone;
@@ -19472,22 +19480,21 @@ begin
   EditorOptionChanged;
 end;
 
-{ Search | Trigger Inline Suggestion: an expert's inline completion asked for at the caret of the page shown, now }
+{ Alt+\ (aInlineSuggest): an expert's inline completion asked for at the caret of the page shown, now }
 procedure TAppBuilder.ActInlineSuggest(Sender: TObject);
 begin
   if (ActivePage <> nil) and ActivePage.CodeView then ActivePage.TriggerInlineCompletion;
 end;
 
-{ the status bar's inline suggestions while an expert offers them: Suggestions, Suggestions off (Editor Options'
-  switch) or Suggesting... while the page shown asks; none without such an expert. A click turns them on or off }
+{ the status bar's inline completion while an expert offers it: Inline completion on or off (Editor Options'
+  switch); none without such an expert. A click turns it on or off }
 procedure TAppBuilder.UpdateInlineStatus;
 var
   S: string;
 begin
-  if not OtaCompletionOn then S := ''
-  else if not EditorOptions.InlineSuggestions then S := 'Suggestions off'
-  else if (ActivePage <> nil) and ActivePage.InlineWorking then S := 'Suggesting...'
-  else S := 'Suggestions';
+  if not OtaEditorFollowed then S := ''
+  else if EditorOptions.InlineSuggestions then S := 'Inline completion on'
+  else S := 'Inline completion off';
   SetStatusPanel(spInline, S);
 end;
 

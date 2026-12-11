@@ -35,10 +35,10 @@ The model backend is abstract (`TAiBackend`). The backends:
      side work; *The chat's model* (default) gives them the chat's. Their tokens are priced at their own model's
      prices, in the chat's cost and its cost limit; the status line's hint says what they spent. Summaries of a long
      chat stay with the chat's model, which has to read the whole conversation.
-   - **Inline completion (D6 Studio)**: **Complete code in the editor as you type** (off by default), its
+   - **Inline completion**: **Complete code in the editor as you type** (off by default), its
      **Model** - *The chat's model* (default) or a faster one of the provider's - and **Fill in the middle** (a code
-     model's endpoint; OpenAI-compatible providers) - see "Inline completion" below. Disabled in Delphi 6's and RAD
-     Studio's IDEs.
+     model's endpoint; OpenAI-compatible providers) - see "Inline completion" below. In every IDE but RAD Studio before
+     12, whose editor lets an expert draw nothing in it.
    - **Output limit**: 64000 tokens for Claude and OpenAI, 32000 for the others.
    - **Tool rounds per message**: 60, for all providers.
    - **Summarize at**: the prompt's size that sets a summary off. 0 means never; the minimum is the
@@ -461,6 +461,35 @@ The format (`"format": 1`; a list of another format is not read):
   for a model that sees them, to check a change of the user interface at run time (`AiImages.WindowImage`: PrintWindow,
   so also a window off the screen or under others). A program stopped in the debugger cannot paint: the tool says so
   (its window does not answer within a second) rather than wait.
+- **Input to the running program** (`program_input`, `AiDebugTools`, the same window as `program_screenshot` -
+  `ProgramWindow`, `PutWindowPicture` - never a search of its own): a list of steps - `key` (`"Ctrl+S"`, `"Left"`,
+  `"F5"`, a character: the names of `TextToShortCut` and a few more; a count, a time held with the key's repeats),
+  `text`, `click` (left, right, middle, double; at a point of the window as `program_screenshot` pictures it, or on a
+  windowed control by its caption or class), `drag`, `wheel`, `wait` -, then the window's picture (`picture` false:
+  none). By default the input is **posted** to the program's windows (`TInputPlayer`): the keys to the window that has
+  its thread's keyboard (`GetGUIThreadInfo`), the mouse to the deepest window under the point; Shift, Ctrl and Alt held
+  in the key state of the program's thread by a thread joined with its input while the key is posted
+  (`TKeyStateThread`, `AttachThreadInput`), so that `TranslateMessage` and the VCL's shift state and shortcuts see them;
+  after each step the program's thread answers twice before the next. It works with the window off the screen or behind
+  others and never touches the developer's mouse or keyboard; a program that polls `GetAsyncKeyState` or reads the
+  pointer's place does not see it. With `real` true the window comes to the front and `SendInput` is used, a point
+  only where the screen shows the window, every step only while it is still in front; the pointer and the window in
+  front of before are put back. Asked first, of the debugger's kind (`akDebug`).
+- **The IDE's commands** (`list_ide_commands`, `run_ide_command`, `AiIdeCommandTools`): every `TCustomAction` and
+  every menu item that runs something (not a separator, not a submenu's heading without a handler) of `Screen.Forms`
+  and `Screen.DataModules` - the IDE's own and what the design packages and experts made there (their menus, their
+  package editors, their views) -, each named `Owner.Name` (`Owner.#index` without a name), its state updated
+  (`Update`) before it is listed or run, and the module of its code: `FindHInstance` of its handler's address
+  (`OnExecute`, else `OnClick`), else of its class (a standard action). The harness's own commands are left out (their
+  code lies in its package). Running one asks first, of a kind of its own, *IDE commands* (`akIde`), so that Allow All
+  of builds and runs does not cover an expert's command; a command that opens a dialog waits until the developer
+  closes it.
+- **The editor follows the changes**: `edit_file` and `insert_text` show the file in the Code editor at the change's
+  first line (the kit's `ShowFileAt`), the form tools that change a form (`form_set_property`, `form_add_component`,
+  `form_delete_component`, and Changes' `form_restore_component`) show its Form Designer first; the reading tools
+  switch nothing, and `form_screenshot` shows again the editor that was shown. The system prompt asks for a form's
+  controls through `form_add_component`, in the `.dfm`, not created in code, unless the developer asks for code or their
+  number is known only at run time.
 - **Git's changes** (`AiGitTools`, on the kit's `KitRunGit` alone - nothing of the Git expert): `git_stage` and
   `git_unstage` (paths, or all), `git_commit` (the message, which you may change before allowing it; nothing staged:
   refused), `git_branch` (list, create and switch, switch) and `git_stash` (list, push with a message, pop). Each change
@@ -500,7 +529,10 @@ The format (`"format": 1`; a list of another format is not read):
   size (`Picture 640 x 480`), each file the message names with `@` with its size - and a chip's **x** takes it away:
   the picture, or the file's `@` name out of the text (`TAiChatWindow.UpdateChips`, the files found by
   `AiPrompt.ListMentions`, which the message's `<file>` blocks use too). Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
-  through GDI+). `form_screenshot` gives the model a picture of the designed form.
+  through GDI+). `form_screenshot` gives the model a picture of the designed form: in every IDE it shows the form's
+  designer for a moment, takes the picture from the screen and shows again the editor that was shown - in a picture the
+  VCL draws (`PaintTo`, only when the screen gives none) a hidden form's buttons and check boxes are missing, a combo
+  box has no text and an edit the old 3D border.
 - **Edit and Resend** (the transcript's menu) lists your messages; the one you choose goes back into the input
   box and a new chat goes on from before it - its pictures attached again; the files, forms and project
   options the assistant changed from it on are put back if you want, else the assistant is told that they stay.
@@ -612,6 +644,7 @@ The format (`"format": 1`; a list of another format is not read):
 | `debug_breakpoint` | Adds (with a condition or pass count), removes and lists source breakpoints | no |
 | `debug_evaluate` | Evaluates an expression in the stopped program, as Evaluate/Modify (`,h` and the other formats) | only when it may call code |
 | `program_screenshot` | A picture of the running program's window, for a model that sees pictures | no |
+| `program_input` | Keys, typed text, clicks, drags and the wheel given to that window, with waits, then its picture; posted to its windows, or real input with the window in front (`real`) | yes (debugger) |
 | `open_project` | Opens a project, package or project group as File \| Open Project; in a new group, or added to the open one | no |
 | `close_project` | Closes the projects as File \| Close All; unsaved files: the IDE asks, or their changes are dropped | yes |
 | `new_project` | A new application (with its main form), console application, library or package, made by the IDE's own wizard - the source, the `.dof`, the `.res` - and saved | yes |
@@ -627,6 +660,8 @@ The format (`"format": 1`; a list of another format is not read):
 | `form_add_component` | Adds a component of a registered class, with a parent, bounds and properties; a menu item into a menu or a menu item, an action into an action list, a field into a dataset (appended, named as the IDE names them); the class's unit into the form unit's interface uses clause when it is not there, as the IDE puts it at a save - `compile_project` compiles the editor's text before that | yes |
 | `form_delete_component` | Deletes a component; Changes makes it again in its parent, a menu item or an action at its place there | yes |
 | `get_settings` | A project's options (Project \| Options), the IDE's environment options (Delphi's folder, library and browsing paths, package output, compiling, the designer, code insight) and the code editor's (block indent, tabs, right margin, font); or the options named; or every option the IDE lists | no |
+| `list_ide_commands` | The IDE's commands - every action and menu item of its forms and data modules, its own and those of the installed packages and experts - as lines id, menu path or caption, category, shortcut, state and the module whose code runs it; filtered by a text or a module | no |
+| `run_ide_command` | One of them run by its id (`Owner.Name`), as a click on its menu item runs it; a disabled one is refused, the harness's own are left out | yes (IDE commands) |
 | `set_project_option` | Sets one option of a project: a number (a switch 1 on, 0 off), True / False, or text | yes |
 | `git_status` | The branch and the changed, staged and untracked files of the active project's Git repository | no |
 | `git_diff` | A unified diff: the work tree's changes, the staged ones, a commit's, or the work tree against a revision; `stat` for the counts | no |
@@ -647,25 +682,61 @@ are left out there. A place is a file, a line and the name on it (`occurrence` w
 | `rename_symbol` | D6 Studio's Rename: the rename planned and shown in the Refactorings view, where you apply it or not | no (you apply it there; not in Ask mode) |
 | `run_tests` | The DUnit tests of a test project, or one class or test (by its name, or as the results name it, after its unit), run in the Test Explorer, each one's result - those that did not run too, with the Test Explorer's own summary | yes |
 
-**Inline completion** (D6 Studio only, off until **Complete code in the editor as you type** is on in
-Settings), as Visual Studio Code's inline suggestions: D6 Studio asks the harness (`IKitCompletionProvider` of
-`KitStudio.inc`, registered through `IKitStudioCompletion` by `AiInline`) after a pause in the typing at the end of a
-line of Pascal code or before closing characters only, and shows the answer as grey text at the caret - Tab puts it
-in, Ctrl+Right its next word, Esc takes it away, Alt+] and Alt+[ step through other suggestions (the harness asks for
-another one with the ones shown); what was shown comes back without a request as you type through it. A request
-carries the 150 lines before the caret and the 40 after it and what else D6 Studio knows - the unit's interface section,
-code insight's declarations of the names near the caret, similar code of the other open files. A worker thread sends
-them, with a prompt of its own and no tools, to the chat's provider - its key and address - on the model of the setting
-`<Id>.CompletionModel` (empty: the chat's model), asking for a short answer (2048 tokens) at the lowest effort, never
-summarized; or, with **Fill in the middle** (`<Id>.CompletionFim`), to the provider's fill-in-the-middle endpoint
-(`TAiBackend.FillInMiddle`: `/completions` with a `suffix`, Mistral's `/fim/completions`), the context as comments
-above the code. The answer streams: each line that is complete is shown at once, and the request is ended as soon as
-the answer has said enough - more than 12 lines, the code after the caret written again, a code fence closed
-(`CleanAnswer`). One request at a time: a newer one cancels the one running. The requests share one backend, so one
-HTTP session - the connection kept open between them, the proxy found once - while the provider, the model and the
-endpoint stay the same; Settings' OK makes it again. The last failure's reason is in the hint of Settings' check box.
-Each suggestion is a billed request: a fast, inexpensive model - or a local code model - suits it.
-**A tool's result is cut** when the results of one round of tools would take more than a quarter of
+**Inline completion** (off until **Complete code in the editor as you type** is on in Settings), as Visual Studio
+Code's inline suggestions, in D6 Studio's, Delphi 6's and RAD Studio's code editors alike: one engine decides
+(`AiInlineEngine.TInlineEngine`), an editor bridge for each IDE reports the editor's events and does what the engine
+asks of the editor (`AiEditorBridges`; below). After a pause in the typing (250 ms, 30 after Enter; Alt+\ asks at once)
+with the caret at the end of a line of Pascal code or before closing characters only, nothing selected, the engine asks
+and shows the answer as grey text at the caret - Tab puts it in, Ctrl+Right its next word, Esc takes it away, Alt+] and
+Alt+[ step through other suggestions (another one is asked for with the ones shown). It is laid out as the code around
+the caret: before closing characters its first line alone, without what repeats them; else an answer that begins a
+statement of its own - after a line that ends with `;` or opens a block, or its first line indented - on a line of its
+own, its lines moved right to where Smart indent puts a new line; a line past the editor's right margin - which the request
+names - broken at a blank after a comma, a + or an and / or, outside strings and comments, the rest one Block indent in. The suggestions shown are kept (16): typing what one
+goes on with, deleting what was typed or putting a word of it in shows the rest at once, without a request, and typing
+what the answer coming goes on with keeps it coming. A request carries the 150 lines before the caret and the 40 after
+it and what else the bridge knows: in D6 Studio its code insight's - the unit's interface section, the declarations of
+the names near the caret, similar code of the other open files -, in Delphi 6 and RAD Studio the unit's interface
+section and the most similar lines of the other open files by their words (windows of 10 lines every 5, the share of
+their words - reserved words and names every unit has left out -, at least 0.2, the best two; no parser). A worker
+thread (`AiInline`) sends them, with a prompt of its own and no tools, to the chat's provider - its key and address - on
+the model of the setting `<Id>.CompletionModel` (empty: the chat's model), asking for a short answer (2048 tokens) at the
+lowest effort, never summarized; or, with **Fill in the middle** (`<Id>.CompletionFim`), to the provider's
+fill-in-the-middle endpoint (`TAiBackend.FillInMiddle`: `/completions` with a `suffix`, Mistral's `/fim/completions`),
+the context as comments above the code. The answer streams: each line that is complete is shown at once, and the
+request is ended as soon as the answer has said enough - more than 12 lines, the code after the caret written again, a
+code fence closed (`CleanAnswer`). The prompt asks for the code between `<completion>` and `</completion>`; only that
+is taken when the answer has the tags, and a block of reasoning an answer begins with (`<analysis>` ... `</analysis>`)
+is left out - nothing is shown while it is still open (`AnswerCode`). One request at a time: a newer one cancels the one
+running. The requests share one backend, so one HTTP session - the connection kept open between them, the proxy found
+once - while the provider, the model and the endpoint stay the same; Settings' OK makes it again. The last failure's
+reason is in the hint of Settings' check box. Each suggestion is a billed request: a fast, inexpensive model - or a
+local code model - suits it.
+The bridges:
+- **D6 Studio** (`TStudioBridge`): D6 Studio's `IKitStudioEditor` (the kit's `KitStudio.inc`) - its editor's own
+  events (a change of the text, a character typed, the caret placed) and keys through the harness's `IKitEditorSink`,
+  its Scintilla's ghost text (the first line inside the line, the others under it), its Smart indent and code insight's
+  context; its Editor Options' *Inline completion* and status bar switch it on and off.
+- **Delphi 6 and RAD Studio** (`TOtaBridge`), whose editors offer no such service. What was typed: a timer (75 ms) reads
+  the caret's file, line and column and the caret's line from the edit buffer itself (`IOTAEditReader` - never the
+  editor's paint state, current only after a repaint) and tells the engine of an edit of the caret's line - a character
+  typed, Enter (the buffer a line longer, or the line before split), something deleted - and of a move of the caret;
+  blanks the editor drops behind the caret (RAD Studio trims a line's end a moment after typing) are no change. A
+  caret past the line's end (the editor's virtual space) counts as spaces up to it, and the caret's column is turned into
+  its character with the IDE's `ConvertPos` (tabs). Its keys: a partial binding of the IDE's keyboard services
+  (`IOTAKeyboardBinding`, where a key is taken before the editor's own) - Tab, Ctrl+Right, Esc, Alt+], Alt+[, and Alt+\
+  -, each going on to the IDE when nothing is shown or the caret is no longer where it was shown. What is shown - the
+  first line in grey at the caret, the further lines and an answer that begins a statement of its own in a box over the
+  lines below, as neither editor can make room - is the one part each IDE draws its way. RAD Studio (`TRadBridge`): its
+  editor line events (`ToolsAPI.Editor`, RAD Studio 12 and later) draw it after a line's own painting
+  (`GetCharacterPosPx` counts columns as the caret does, from 1: measured), the canvas given back as it was. Delphi 6
+  (`TD7Bridge`): a hook of the messages of its editor window (the edit window's `Editor`) draws it after each of the
+  editor's own paints, in the editor's font (Editor Options) and grey half way to the ground the editor painted, clipped
+  at the gutter; the place is the caret's as Windows has it (`GetCaretPos`) while the editor has the keyboard, a line's
+  height measured as the caret moves to another line (the font's height plus 1 before: measured, 17 px rows for Courier
+  New 10's 16), a character's width the font's average; the hook follows the window's end and gives the window its
+  procedure back when no one hooked it after.
+The self-test drives it as the developer does, in every IDE: characters and keys posted to the editor's window.**A tool's result is cut** when the results of one round of tools would take more than a quarter of
 the model's context window (of 100,000 tokens when it is not known): at a line, with a note that
 tells the model how to ask for less (`read_file` with `offset` and `limit`, `search_code` with
 `max_results` or a narrower scope). The transcript marks such a result `(cut)`.
@@ -737,11 +808,13 @@ projects.
 | `AiCompileCore` | dcc32's messages, the project file's paths rewritten, where its `{$R *.res}` goes, Pascal comments, Delphi 6's folder |
 | `AiProcess` | Running a console program (dcc32) with its output captured (`..\kit\KitProcess.inc`; `RunConsole` its own) |
 | `AiIde` | The Open Tools API: projects, modules, editor buffers (`..\kit\KitIde.inc`); its own: the cursor and the selection, the open and modified files, a file's text from its editor or disk; the paths of the tools and of the compiler; the IDE's and a project's options, a project's output file, the IDE's actions, the debugged process |
-| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiGitTools`, `AiCommandTools`, `AiWebTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`). `AiCommandTools` also holds what `run_program` shares with `run_command` (`TimeoutArg`, `ProcessOutcome`), the one command runner of `run_command`, the project's tools and the hooks (`RunHooks`, `SaveWithHooks`, `LoadProjectRules`, `UpdateProjectTools`); `AiWebTools` the checks of an address (`UrlProblem`, `SiteAllowed`) |
+| `AiCodeTools`, `AiCompile`, `AiFormTools`, `AiOptionTools`, `AiProjectTools`, `AiDebugTools`, `AiIdeCommandTools`, `AiGitTools`, `AiCommandTools`, `AiWebTools` | The tools; `form_restore_component`, which Changes calls to make a deleted component again, is hidden from the model (`TAiToolList.AddHidden`). `AiCommandTools` also holds what `run_program` shares with `run_command` (`TimeoutArg`, `ProcessOutcome`), the one command runner of `run_command`, the project's tools and the hooks (`RunHooks`, `SaveWithHooks`, `LoadProjectRules`, `UpdateProjectTools`); `AiWebTools` the checks of an address (`UrlProblem`, `SiteAllowed`) |
 | `AiRules` | The rules of the harness's settings files (`settings.json`: the user's and the project's folders', `AiCore.HarnessPlaces`): `run_command`'s allow and deny patterns, a command line split into its commands, Always Allow written into a file, the hooks, the project's tools (`TAiToolDef`, its command line from the call's values), and the trust of a project's file (its hash; `SettingsSummary` for the question) |
 | `AiHtml` | A web page as text for `fetch_url`: its charset, its title, headings, lists, links with their addresses, entities |
 | `AiStudioTools` | The tools of D6 Studio's own services, which the kit's `KitStudio.inc` declares (`IKitStudioServices`: `Supports(BorlandIDEServices, ...)`; D6 Studio's `SdOtaStudio` answers it) |
-| `AiInline` | Inline completion in D6 Studio's code editor: the harness as D6 Studio's `IKitCompletionProvider` (through `IKitStudioCompletion`) while the setting is on, one backend kept, a request of its own in a worker thread - a chat's or a fill-in-the-middle one -, its answer streamed in parts and ended once it has said enough, cleaned (`CleanAnswer`) |
+| `AiInlineEngine` | Inline completion's engine, the same in every IDE (`TInlineEngine`): when it asks, the request's lines, the layout, the alternatives, the cache and type-through, the keys; `TInlineBridge`, an IDE's editor as it sees it; `IInlineProvider`, what asks a model |
+| `AiEditorBridges` | Inline completion's editor bridges: D6 Studio's (`TStudioBridge`, over its `IKitStudioEditor`), and `TOtaBridge` for RAD Studio's and Delphi 6's editors - the editor polled, a key binding, the context by the words of the open files -, drawn by RAD Studio's `ToolsAPI.Editor` events (`TRadBridge`) or in Delphi 6 by a hook of its editor window's messages (`TD7Bridge`) |
+| `AiInline` | Inline completion's provider and its engine on the IDE's code editor (`InlineEngine`) while the setting is on: one backend kept, a request of its own in a worker thread - a chat's or a fill-in-the-middle one -, its answer streamed in parts and ended once it has said enough, cleaned (`CleanAnswer`) |
 | `AiImages` | Pictures for the models: a control painted, a window as Windows shows it (`WindowImage`), a bitmap or a picture file as PNG in Base64, no larger than the models take (GDI+); a picture put into a tool's result (`PutImage`) |
 | `AiPrompt` | The system prompt and the IDE's state sent with each message, with the prompt of its slash command and the files it names with @ (`ListMentions`: the attachments' chips use it too) |
 | `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded; the skills, read from their folders the same way, and their list for the system prompt |
@@ -941,7 +1014,8 @@ And, where the server differs, it overrides:
 
 The harness works in Delphi 6's own IDE as well as in D6 Studio, with the same tools (checked on
 2026-12-03) but those of D6 Studio's own services (find_declaration, find_references, get_diagnostics, rename_symbol,
-run_tests) and inline completion, whose settings are disabled there. It compiles against Delphi 6's own units alone, and what differs there:
+run_tests); inline completion through the harness's own host of the code editor (above, "Inline completion"). It
+compiles against Delphi 6's own units alone, and what differs there:
 - Delphi 6 says *Cannot find resource file ... Recreated.* when `add_project_resource` saves a project
   whose `.res` is not there yet, and writes the `.res`; its Project Manager's Remove asks once more.
   Answer them as usual: the tool goes on.
@@ -961,7 +1035,7 @@ again.
 ## In RAD Studio's IDE
 
 The same sources build for RAD Studio's IDE, its 32-bit and its 64-bit one (RAD Studio 13 was tested), with the same
-tools but those of D6 Studio's own services and inline completion, as in Delphi 6's IDE. DXTools' setup, on the
+tools but those of D6 Studio's own services, as in Delphi 6's IDE; inline completion through the harness's own host of the code editor (below, "Inline completion"). DXTools' setup, on the
 [releases](https://github.com/tony2u/d6studio/releases/latest) page, installs it ready built into both IDEs of the
 RAD Studio version it names. To build it yourself, compile `AiHarness.dpk` with RAD Studio's compiler
 for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and install the
@@ -984,8 +1058,6 @@ finds Delphi 6's units. Compile `AiIcons.rc` into `AiIcons.res` first. What diff
   writes its `.res` with what RAD Studio's wizard gives an application, its manifest (visual styles, per-monitor DPI)
   and its icon; RAD Studio replaces them with its own when it writes the project's resources. `close_project` closes a project group RAD Studio made for a new project, and never saved, without
   asking to save it.
-- `form_screenshot` shows the form's designer for a moment and takes its picture from the screen, then shows again the
-  editor that was shown: a designed form that is not shown draws its buttons without their captions there.
 - `run_program` and the tools that name the built program find it where the active configuration puts it (its output
   folder, `.\$(Platform)\$(Config)` for a new project of RAD Studio's).
 - `set_project_option` sets the option in the active build configuration; what that configuration inherits (`Defines`

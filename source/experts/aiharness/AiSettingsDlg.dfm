@@ -400,7 +400,7 @@ object AiSettingsDialog: TAiSettingsDialog
     Top = 413
     Width = 892
     Height = 76
-    Caption = 'Inline completion (D6 Studio)'
+    Caption = 'Inline completion'
     TabOrder = 6
     object CompletionModelLabel: TLabel
       Left = 461

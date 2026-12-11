@@ -11,6 +11,57 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.2] - 2026-12-11
+
+### Added
+
+- **Code editor**
+  - Inline completion: an *Inline completion* check box on Editor Options' Code Insight page turns it on or off.
+- **Experts**
+  - AI Assistant:
+    - Inline completion in Delphi 6's and RAD Studio's code editors too (Settings, *Inline completion*): the suggestion in grey at the
+      end of the line or on the new line after Enter, Tab puts it in, Ctrl+Right its next word, Alt+] / Alt+[ other suggestions, Alt+\ asks at once;
+      the most similar code of the other open files goes with each request, as in D6 Studio.
+    - New tools *list_ide_commands* and *run_ide_command* - every command of the IDE's menus and windows,
+      the IDE's own and those of installed packages and experts, listed with the module it comes from, and run when you
+      allow it (a new kind of approval, *IDE commands*).
+
+### Changed
+
+- **Code editor**
+  - Inline completion: the status bar says *Inline completion on* or *off* (a click turns it on or off) and Alt+\ asks at once;
+    the Search menu's two items for it are gone; typing what a suggestion goes on with keeps it while it is still arriving;
+    a suggestion's lines are kept within the editor's right margin.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant: inline completion no longer shows a model's reasoning before the code, or its answer that nothing fits,
+    as the suggestion.
+
+## [1.9.5.1] - 2026-12-11
+
+### Added
+
+- **Experts**
+  - AI Assistant: new tool *program_input* - it plays the running program as a user would: keys, typed text, clicks,
+    drags and the mouse wheel, then takes the window's picture. Without touching your mouse and keyboard, or with them
+    for a program that reads them directly.
+
+### Changed
+
+- **Experts**
+  - AI Assistant:
+    - Shows each change where it makes it: the code editor at the changed line, the Form Designer for a form.
+    - Puts a form's controls on the form in the Form Designer rather than creating them in code, unless you ask for
+      code.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant: *form_screenshot* in Delphi 6 and D6 Studio shows the form's buttons, check boxes, combo boxes and
+    edits as the Form Designer does; they were missing from the picture.
+
 ## [1.9.5.0] - 2026-12-11
 
 ### Added
@@ -1887,18 +1938,75 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.5.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.5.2...HEAD
+[1.9.5.2]: https://github.com/tony2u/d6studio/compare/v1.9.5.1...v1.9.5.2
+[1.9.5.1]: https://github.com/tony2u/d6studio/compare/v1.9.5.0...v1.9.5.1
 [1.9.5.0]: https://github.com/tony2u/d6studio/compare/v1.9.4.2...v1.9.5.0
-[1.9.4.2]: https://github.com/tony2u/d6studio/compare/v1.9.4.0...v1.9.4.2
-[1.9.4.0]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...v1.9.4.0
+[1.9.4.2]: https://github.com/tony2u/d6studio/compare/v1.9.4.1...v1.9.4.2
+[1.9.4.1]: https://github.com/tony2u/d6studio/compare/v1.9.4.0...v1.9.4.1
+[1.9.4.0]: https://github.com/tony2u/d6studio/compare/v1.9.3.2...v1.9.4.0
+[1.9.3.2]: https://github.com/tony2u/d6studio/compare/v1.9.3.1...v1.9.3.2
+[1.9.3.1]: https://github.com/tony2u/d6studio/compare/v1.9.3.0...v1.9.3.1
+[1.9.3.0]: https://github.com/tony2u/d6studio/compare/v1.9.2.0...v1.9.3.0
+[1.9.2.0]: https://github.com/tony2u/d6studio/compare/v1.9.1.0...v1.9.2.0
+[1.9.1.0]: https://github.com/tony2u/d6studio/compare/v1.9.0.1...v1.9.1.0
+[1.9.0.1]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...v1.9.0.1
 [1.9.0.0]: https://github.com/tony2u/d6studio/compare/v1.8.1.2...v1.9.0.0
 [1.8.1.2]: https://github.com/tony2u/d6studio/compare/v1.8.1.1...v1.8.1.2
 [1.8.1.1]: https://github.com/tony2u/d6studio/compare/v1.8.1.0...v1.8.1.1
 [1.8.1.0]: https://github.com/tony2u/d6studio/compare/v1.8.0.0...v1.8.1.0
-[1.8.0.0]: https://github.com/tony2u/d6studio/compare/v1.7.1.0...v1.8.0.0
+[1.8.0.0]: https://github.com/tony2u/d6studio/compare/v1.7.1.1...v1.8.0.0
+[1.7.1.1]: https://github.com/tony2u/d6studio/compare/v1.7.1.0...v1.7.1.1
 [1.7.1.0]: https://github.com/tony2u/d6studio/compare/v1.7.0.0...v1.7.1.0
 [1.7.0.0]: https://github.com/tony2u/d6studio/compare/v1.6.6.2...v1.7.0.0
-[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
+[1.6.6.2]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...v1.6.6.2
+[1.6.6.1]: https://github.com/tony2u/d6studio/compare/v1.6.6.0...v1.6.6.1
+[1.6.6.0]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...v1.6.6.0
+[1.6.5.1]: https://github.com/tony2u/d6studio/compare/v1.6.5.0...v1.6.5.1
+[1.6.5.0]: https://github.com/tony2u/d6studio/compare/v1.6.4.0...v1.6.5.0
+[1.6.4.0]: https://github.com/tony2u/d6studio/compare/v1.6.3.0...v1.6.4.0
+[1.6.3.0]: https://github.com/tony2u/d6studio/compare/v1.6.2.0...v1.6.3.0
+[1.6.2.0]: https://github.com/tony2u/d6studio/compare/v1.6.1.0...v1.6.2.0
+[1.6.1.0]: https://github.com/tony2u/d6studio/compare/v1.6.0.0...v1.6.1.0
+[1.6.0.0]: https://github.com/tony2u/d6studio/compare/v1.5.0.0...v1.6.0.0
+[1.5.0.0]: https://github.com/tony2u/d6studio/compare/v1.4.0.0...v1.5.0.0
+[1.4.0.0]: https://github.com/tony2u/d6studio/compare/v1.3.0.0...v1.4.0.0
+[1.3.0.0]: https://github.com/tony2u/d6studio/compare/v1.2.1.0...v1.3.0.0
+[1.2.1.0]: https://github.com/tony2u/d6studio/compare/v1.2.0.0...v1.2.1.0
+[1.2.0.0]: https://github.com/tony2u/d6studio/compare/v1.1.1.0...v1.2.0.0
+[1.1.1.0]: https://github.com/tony2u/d6studio/compare/v1.1.0.5...v1.1.1.0
+[1.1.0.5]: https://github.com/tony2u/d6studio/compare/v1.1.0.4...v1.1.0.5
+[1.1.0.4]: https://github.com/tony2u/d6studio/compare/v1.1.0.3...v1.1.0.4
+[1.1.0.3]: https://github.com/tony2u/d6studio/compare/v1.1.0.2...v1.1.0.3
+[1.1.0.2]: https://github.com/tony2u/d6studio/compare/v1.1.0.1...v1.1.0.2
+[1.1.0.1]: https://github.com/tony2u/d6studio/compare/v1.1.0.0...v1.1.0.1
+[1.1.0.0]: https://github.com/tony2u/d6studio/compare/v1.0.9.3...v1.1.0.0
+[1.0.9.3]: https://github.com/tony2u/d6studio/compare/v1.0.9.2...v1.0.9.3
+[1.0.9.2]: https://github.com/tony2u/d6studio/compare/v1.0.9.1...v1.0.9.2
+[1.0.9.1]: https://github.com/tony2u/d6studio/compare/v1.0.9.0...v1.0.9.1
+[1.0.9.0]: https://github.com/tony2u/d6studio/compare/v1.0.8.0...v1.0.9.0
+[1.0.8.0]: https://github.com/tony2u/d6studio/compare/v1.0.7.0...v1.0.8.0
+[1.0.7.0]: https://github.com/tony2u/d6studio/compare/v1.0.6.4...v1.0.7.0
+[1.0.6.4]: https://github.com/tony2u/d6studio/compare/v1.0.6.3...v1.0.6.4
+[1.0.6.3]: https://github.com/tony2u/d6studio/compare/v1.0.6.2...v1.0.6.3
+[1.0.6.2]: https://github.com/tony2u/d6studio/compare/v1.0.6.1...v1.0.6.2
+[1.0.6.1]: https://github.com/tony2u/d6studio/compare/v1.0.6.0...v1.0.6.1
+[1.0.6.0]: https://github.com/tony2u/d6studio/compare/v1.0.5.1...v1.0.6.0
+[1.0.5.1]: https://github.com/tony2u/d6studio/compare/v1.0.5.0...v1.0.5.1
+[1.0.5.0]: https://github.com/tony2u/d6studio/compare/v1.0.4.1...v1.0.5.0
+[1.0.4.1]: https://github.com/tony2u/d6studio/compare/v1.0.4.0...v1.0.4.1
+[1.0.4.0]: https://github.com/tony2u/d6studio/compare/v1.0.3.4...v1.0.4.0
+[1.0.3.4]: https://github.com/tony2u/d6studio/compare/v1.0.3.3...v1.0.3.4
+[1.0.3.3]: https://github.com/tony2u/d6studio/compare/v1.0.3.2...v1.0.3.3
+[1.0.3.2]: https://github.com/tony2u/d6studio/compare/v1.0.3.1...v1.0.3.2
+[1.0.3.1]: https://github.com/tony2u/d6studio/compare/v1.0.3.0...v1.0.3.1
+[1.0.3.0]: https://github.com/tony2u/d6studio/compare/v1.0.2.2...v1.0.3.0
+[1.0.2.2]: https://github.com/tony2u/d6studio/compare/v1.0.2.1...v1.0.2.2
+[1.0.2.1]: https://github.com/tony2u/d6studio/compare/v1.0.2.0...v1.0.2.1
+[1.0.2.0]: https://github.com/tony2u/d6studio/compare/v1.0.1.1...v1.0.2.0
+[1.0.1.1]: https://github.com/tony2u/d6studio/compare/v1.0.1.0...v1.0.1.1
+[1.0.1.0]: https://github.com/tony2u/d6studio/compare/v1.0.0.0...v1.0.1.0
+[1.0.0.0]: https://github.com/tony2u/d6studio/releases/tag/v1.0.0.0
 [1.6.6.2]: https://github.com/tony2u/d6studio/compare/v1.6.6.1...v1.6.6.2
 [1.6.6.1]: https://github.com/tony2u/d6studio/compare/v1.6.6.0...v1.6.6.1
 [1.6.6.0]: https://github.com/tony2u/d6studio/compare/v1.6.5.1...v1.6.6.0

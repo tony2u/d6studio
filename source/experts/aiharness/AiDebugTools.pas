@@ -19,7 +19,10 @@ unit AiDebugTools;
     debug_state       where the program stopped: the line, the source around it, the call stack, the
                       threads, the IDE's exception notification;
     debug_breakpoint  source breakpoints added, removed, listed;
-    debug_evaluate    an expression evaluated in the stopped program.
+    debug_evaluate    an expression evaluated in the stopped program;
+    program_screenshot  the running program's window as a picture;
+    program_input     keys, text, clicks, drags, the wheel given to that window - posted to its windows, or real
+                      input (SendInput) with the window in front -, then its picture.
   The debugger answers an expert's command at once and runs on its own: run_program and debug_control
   wait in the worker thread - polling the debugger's state in the main thread - until the program
   stops, ends, or the time given runs out, then report the state. A stop is told from the state
@@ -45,7 +48,7 @@ var
 implementation
 
 uses
-  Windows, Messages, SysUtils, Classes, ActnList, Forms, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess,
+  Windows, Messages, SysUtils, Classes, ActnList, Forms, Menus, ToolsAPI, AiJson, AiText, AiIde, AiCompile, AiProcess,
   AiCommandTools, AiImages;
 
 const
@@ -156,6 +159,20 @@ type
     procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
   end;
 
+  { input to the running program's window - keys, text, clicks, drags, the wheel, waits -, then its picture }
+  TProgramInputTool = class(TAiTool)
+  public
+    function Name: string; override;
+    function Description: string; override;
+    procedure DefineInput(Schema: TJson); override;
+    function IsChange: Boolean; override;
+    { the debugger's kind: Allow All of the debugger covers a session of play-testing }
+    function ApprovalKind(Input: TJson): TAiApprovalKind; override;
+    function Summarize(Input: TJson): string; override;
+    function Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean; override;
+    procedure Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult); override;
+  end;
+
 procedure AddDebugTools(List: TAiToolList);
 begin
   List.Add(TRunProgramTool.Create);
@@ -164,6 +181,7 @@ begin
   List.Add(TBreakpointTool.Create);
   List.Add(TEvaluateTool.Create);
   List.Add(TProgramScreenshotTool.Create);
+  List.Add(TProgramInputTool.Create);
 end;
 
 { ---------------------------------------------------------------- program_screenshot }
@@ -223,6 +241,70 @@ begin
   CloseHandle(H);
 end;
 
+{ the window's thread answers a message within a second: it is not stopped in the debugger, nor busy }
+function WindowAnswers(Wnd: HWND): Boolean;
+var
+  Answer: KitNativeUInt;
+begin
+  Result := SendMessageTimeout_(Wnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG or SMTO_BLOCK, 1000, @Answer) <> 0;
+end;
+
+{ the window of the program the IDE debugs, else of the one run_program left running - its largest visible one, or the
+  one whose title holds Title (UTF-8) -, its thread answering; False with Problem (UTF-8) }
+function ProgramWindow(const Title: string; out Wnd: HWND; out Problem: string): Boolean;
+var
+  P: IOTAProcess;
+  S: TWindowSearch;
+begin
+  Result := False;
+  Wnd := 0;
+  Problem := '';
+  FillChar(S, SizeOf(S), 0);
+  P := DebugProcess;
+  if P <> nil then S.Pid := P.ProcessId
+  else if ProcessRuns(LastProgramPid) then S.Pid := LastProgramPid;
+  if S.Pid = 0 then
+  begin
+    Problem := 'No program runs: start it with run_program (on its own, or under the debugger).';
+    Exit;
+  end;
+  S.Title := LowerCase(Utf8ToIde(Title));
+  EnumWindows(@FindProgramWindow, LPARAM(@S));
+  if S.Found = 0 then
+  begin
+    if S.Title <> '' then Problem := 'The program shows no window whose title holds that text.'
+    else Problem := 'The program shows no window (yet).';
+    Exit;
+  end;
+  { a window whose thread does not answer (stopped in the debugger, busy) can neither paint nor take input }
+  if not WindowAnswers(S.Found) then
+  begin
+    Problem := 'The program''s window does not answer: it is stopped in the debugger (continue it with debug_control) ' +
+      'or busy.';
+    Exit;
+  end;
+  Wnd := S.Found;
+  Result := True;
+end;
+
+{ the window's picture as the result, Lead and SummaryLead (UTF-8) before its lines }
+procedure PutWindowPicture(Wnd: HWND; const Lead, SummaryLead: string; Res: TAiToolResult);
+var
+  Image: TAiImage;
+  Problem: string;
+  Buf: array[0..255] of Char;
+begin
+  if not WindowImage(Wnd, Image, Problem) then
+  begin
+    Res.Fail(Lead + 'The picture could not be made: ' + IdeToUtf8(Problem));
+    Exit;
+  end;
+  Buf[GetWindowText(Wnd, Buf, Length(Buf) - 1)] := #0;
+  Res.Ok(Lead + IdeToUtf8(Format('The picture of the window "%s" (%d x %d) follows.', [Buf, Image.Width,
+    Image.Height])), SummaryLead + Format('picture %d x %d', [Image.Width, Image.Height]));
+  PutImage(Res, Image, IdeToUtf8(Buf));
+end;
+
 function TProgramScreenshotTool.Name: string;
 begin
   Result := 'program_screenshot';
@@ -243,46 +325,931 @@ end;
 
 procedure TProgramScreenshotTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
 var
-  P: IOTAProcess;
-  S: TWindowSearch;
-  Image: TAiImage;
+  Wnd: HWND;
   Problem: string;
-  Answer: KitNativeUInt;
+begin
+  if ProgramWindow(Input.Str('window_title'), Wnd, Problem) then PutWindowPicture(Wnd, '', '', Res)
+  else Res.Fail(Problem);
+end;
+
+{ ---------------------------------------------------------------- program_input }
+
+type
+  TInputAction = (iaKey, iaText, iaClick, iaDrag, iaWheel, iaWait);
+
+  { one step of program_input, read from its input }
+  TInputStep = record
+    Action: TInputAction;
+    Vk: Word;                  // key: the virtual key
+    Shift: TShiftState;        // key: its modifiers
+    Count: Integer;            // key: presses
+    Hold: Integer;             // key: ms held down
+    Text: WideString;          // text
+    At, Till: TPoint;          // click, drag, wheel: the window's coordinates (-1: not given); drag: its end
+    Control: string;           // click: the windowed control (its caption or class, an IDE string) whose centre is At
+    Button: Integer;           // click: 0 left, 1 right, 2 middle
+    Twice: Boolean;            // click: a double click
+    Delta: Integer;            // wheel: notches, away from the user positive
+    Ms: Integer;               // wait
+  end;
+  TInputSteps = array of TInputStep;
+
+const
+  InputActionNames: array[TInputAction] of string = ('key', 'text', 'click', 'drag', 'wheel', 'wait');
+  ButtonNames: array[0..2] of string = ('left', 'right', 'middle');
+  MaxInputSteps = 200;
+  MaxInputMs = 10000;
+  MaxKeyCount = 100;
+  MaxInputText = 2000;
+  { the names TextToShortCut does not know, as it names those keys }
+  KeyAliases: array[0..8, 0..1] of string = (('escape', 'Esc'), ('return', 'Enter'), ('backspace', 'BkSp'),
+    ('back', 'BkSp'), ('delete', 'Del'), ('insert', 'Ins'), ('pageup', 'PgUp'), ('pagedown', 'PgDn'),
+    ('spacebar', 'Space'));
+  { SendInput's flags (Delphi 6's Windows unit lacks some) }
+  KeyEvExtended = $0001;
+  KeyEvUp = $0002;
+  KeyEvUnicode = $0004;
+  MouseEvWheel = $0800;
+  { the mouse messages and SendInput flags of the buttons: down, up, double click, the button's MK_ flag }
+  ButtonDown: array[0..2] of UINT = (WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN);
+  ButtonUp: array[0..2] of UINT = (WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP);
+  ButtonTwice: array[0..2] of UINT = (WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK, WM_MBUTTONDBLCLK);
+  ButtonKey: array[0..2] of WPARAM = (MK_LBUTTON, MK_RBUTTON, MK_MBUTTON);
+  ButtonEvDown: array[0..2] of DWORD = ($0002, $0008, $0020);
+  ButtonEvUp: array[0..2] of DWORD = ($0004, $0010, $0040);
+
+function Clamp(V, Lo, Hi: Integer): Integer;
+begin
+  if V < Lo then Result := Lo else if V > Hi then Result := Hi else Result := V;
+end;
+
+{ Keys - "Ctrl+S", "Shift+Tab", "Enter", "Left", "F5", "a", "Ctrl++" - as a virtual key and its modifiers: the names of
+  menus' shortcuts (TextToShortCut), a few more, a character }
+function ParseKeys(const Keys: string; out Vk: Word; out Shift: TShiftState): Boolean;
+var
+  S, Part: string;
+  P, I: Integer;
+  Scan: SmallInt;
+  C: Char;
+begin
+  Result := False;
+  Vk := 0;
+  Shift := [];
+  S := Trim(Keys);
+  { the modifiers before the last +, which may be the key itself (Ctrl++) }
+  repeat
+    P := Pos('+', S);
+    if (P <= 1) or (P = Length(S)) then Break;
+    Part := LowerCase(Trim(Copy(S, 1, P - 1)));
+    if (Part = 'ctrl') or (Part = 'control') then Include(Shift, ssCtrl)
+    else if Part = 'shift' then Include(Shift, ssShift)
+    else if Part = 'alt' then Include(Shift, ssAlt)
+    else Exit;
+    S := Trim(Copy(S, P + 1, MaxInt));
+  until False;
+  if S = '' then Exit;
+  if Length(S) = 1 then
+  begin
+    C := UpCase(S[1]);
+    if ((C >= 'A') and (C <= 'Z')) or ((C >= '0') and (C <= '9')) then Vk := Ord(C)
+    else
+    begin
+      { another character: its key and the modifiers it is typed with on this keyboard }
+      Scan := VkKeyScan(S[1]);
+      if Scan = -1 then Exit;
+      Vk := Scan and $FF;
+      if Scan and $100 <> 0 then Include(Shift, ssShift);
+      if Scan and $200 <> 0 then Include(Shift, ssCtrl);
+      if Scan and $400 <> 0 then Include(Shift, ssAlt);
+    end;
+  end
+  else
+  begin
+    for I := 0 to High(KeyAliases) do
+      if SameText(S, KeyAliases[I, 0]) then S := KeyAliases[I, 1];
+    Vk := TextToShortCut(S) and $FF;
+  end;
+  Result := Vk <> 0;
+end;
+
+function ParseStep(J: TJson; out S: TInputStep; out Problem: string): Boolean;
+var
+  A: TInputAction;
+  Name: string;
+  I: Integer;
+begin
+  Problem := '';
+  S.Vk := 0;
+  S.Shift := [];
+  S.Count := Clamp(J.Int('count', 1), 1, MaxKeyCount);
+  S.Hold := Clamp(J.Int('hold_ms', 0), 0, MaxInputMs);
+  S.Ms := Clamp(J.Int('ms', 0), 0, MaxInputMs);
+  S.Delta := Clamp(J.Int('delta', 0), -100, 100);
+  S.Text := '';
+  S.Control := Trim(Utf8ToIde(J.Str('control')));
+  S.At := Point(J.Int('x', -1), J.Int('y', -1));
+  S.Till := Point(J.Int('to_x', -1), J.Int('to_y', -1));
+  S.Twice := J.Bool('double', False);
+  S.Button := -1;
+  Name := LowerCase(J.Str('button', 'left'));
+  for I := 0 to High(ButtonNames) do
+    if Name = ButtonNames[I] then S.Button := I;
+  S.Action := iaWait;
+  Name := LowerCase(J.Str('action'));
+  for A := Low(TInputAction) to High(TInputAction) do
+    if Name = InputActionNames[A] then
+    begin
+      S.Action := A;
+      Name := '';
+    end;
+  if Name <> '' then Problem := '"' + J.Str('action') + '" is no action: key, text, click, drag, wheel or wait.'
+  else
+    case S.Action of
+      iaKey:
+        if not ParseKeys(Utf8ToIde(J.Str('keys')), S.Vk, S.Shift) then
+          Problem := '"' + J.Str('keys') + '" is no key: name it as Ctrl+S, Shift+Tab, Enter, Esc, Left, F5 or a ' +
+            'character.';
+      iaText:
+        begin
+          S.Text := CodePageToWide(J.Str('text'), CP_UTF8);
+          if S.Text = '' then Problem := 'The step has no text.'
+          else if Length(S.Text) > MaxInputText then Problem := Format('The text is longer than %d characters.', [MaxInputText]);
+        end;
+      iaClick:
+        if S.Button < 0 then Problem := 'The button is left, right or middle.'
+        else if (S.Control = '') and ((S.At.X < 0) or (S.At.Y < 0)) then Problem := 'Give x and y, or a control.';
+      iaDrag:
+        if (S.At.X < 0) or (S.At.Y < 0) or (S.Till.X < 0) or (S.Till.Y < 0) then Problem := 'Give x, y, to_x and to_y.';
+      iaWheel:
+        if S.Delta = 0 then Problem := 'Give delta, the notches to turn (positive: away from the user).';
+      iaWait:
+        if S.Ms <= 0 then Problem := 'Give ms, the milliseconds to wait.';
+    end;
+  Result := Problem = '';
+end;
+
+function ParseSteps(Input: TJson; out Steps: TInputSteps; out Problem: string): Boolean;
+var
+  L: TJson;
+  I: Integer;
+begin
+  Result := False;
+  Steps := nil;
+  L := Input.Arr('steps');
+  if (L = nil) or (L.Count = 0) then
+  begin
+    Problem := 'Give the steps.';
+    Exit;
+  end;
+  if L.Count > MaxInputSteps then
+  begin
+    Problem := Format('At most %d steps in one call.', [MaxInputSteps]);
+    Exit;
+  end;
+  SetLength(Steps, L.Count);
+  for I := 0 to L.Count - 1 do
+    if not ParseStep(L.Item(I), Steps[I], Problem) then
+    begin
+      Problem := Format('Step %d: %s', [I + 1, Problem]);
+      Exit;
+    end;
+  Result := True;
+end;
+
+{ a step as the approval lists it (UTF-8) }
+function StepText(J: TJson): string;
+var
+  A: string;
+begin
+  A := J.Str('action');
+  if A = 'key' then
+  begin
+    Result := 'key ' + J.Str('keys');
+    if J.Int('count', 1) > 1 then Result := Result + Format(' x%d', [J.Int('count', 1)]);
+    if J.Int('hold_ms', 0) > 0 then Result := Result + Format(', held %d ms', [J.Int('hold_ms', 0)]);
+  end
+  else if A = 'text' then Result := 'type "' + J.Str('text') + '"'
+  else if A = 'click' then
+  begin
+    Result := 'click';
+    if J.Bool('double', False) then Result := 'double ' + Result;
+    if J.Str('button', 'left') <> 'left' then Result := J.Str('button') + ' ' + Result;
+    if J.Str('control') <> '' then Result := Result + ' on "' + J.Str('control') + '"'
+    else Result := Result + Format(' at %d,%d', [J.Int('x', 0), J.Int('y', 0)]);
+  end
+  else if A = 'drag' then
+    Result := Format('drag %d,%d to %d,%d', [J.Int('x', 0), J.Int('y', 0), J.Int('to_x', 0), J.Int('to_y', 0)])
+  else if A = 'wheel' then
+  begin
+    Result := Format('wheel %d', [J.Int('delta', 0)]);
+    if J.Has('x') then Result := Result + Format(' at %d,%d', [J.Int('x', 0), J.Int('y', 0)]);
+  end
+  else Result := Format('wait %d ms', [J.Int('ms', 0)]);
+end;
+
+{ the keys whose messages carry the extended-key flag }
+function IsExtendedKey(Vk: Word): Boolean;
+begin
+  case Vk of
+    VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_PRIOR, VK_NEXT, VK_HOME, VK_END, VK_INSERT, VK_DELETE, VK_DIVIDE, VK_NUMLOCK,
+    VK_RCONTROL, VK_RMENU, VK_APPS: Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+{ a point as a mouse message's LPARAM: x in the low word, y in the high one }
+function PointParam(const P: TPoint): LPARAM;
+begin
+  Result := LPARAM(((P.Y and $FFFF) shl 16) or (P.X and $FFFF));
+end;
+
+type
+  { a thread whose input is joined with the program's thread while it lives, the modifiers held down in their common key
+    state: a posted key reaches the program with Shift, Ctrl and Alt as GetKeyState tells them - TranslateMessage's
+    characters, the VCL's shift state and shortcuts }
+  TKeyStateThread = class(TThread)
+  private
+    FTarget: DWORD;
+    FShift: TShiftState;
+    FReady, FDone: THandle;
+    procedure Mark(Down: Boolean);
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(Target: DWORD; Shift: TShiftState);
+    destructor Destroy; override;
+  end;
+
+  { plays the steps on the program's top-level window: posted to its windows, or with real input (SendInput) }
+  TInputPlayer = class
+  private
+    FTop: HWND;
+    FThread, FPid: DWORD;
+    FReal: Boolean;
+    FOldFront: HWND;
+    FOldCursor: TPoint;
+    function Settle: Boolean;
+    function InFront: Boolean;
+    function FocusWindow: HWND;
+    function WindowAt(const P: TPoint): HWND;
+    function PointOf(const S: TInputStep; const At: TPoint; out P: TPoint): string;
+    procedure PostKey(Wnd: HWND; Vk: Word; Down, Again, Alt: Boolean);
+    procedure PostMouse(Wnd: HWND; Msg: UINT; Keys: WPARAM; const P: TPoint);
+    procedure SendKey(Vk: Word; Up: Boolean);
+    procedure SendChar(C: WideChar; Up: Boolean);
+    procedure SendMouse(Flags, Data: DWORD);
+    procedure Modifiers(Wnd: HWND; Shift: TShiftState; Down: Boolean);
+    function PlayKey(const S: TInputStep): string;
+    function PlayText(const S: TInputStep): string;
+    function PlayClick(const S: TInputStep): string;
+    function PlayDrag(const S: TInputStep): string;
+    function PlayWheel(const S: TInputStep): string;
+  public
+    constructor Create(Top: HWND; Real: Boolean);
+    { real input: the window brought to the front; '' or the problem (UTF-8) }
+    function Start: string;
+    { real input: the pointer and the window in front of before put back }
+    procedure Finish;
+    { '' or the problem (UTF-8) }
+    function Play(const S: TInputStep): string;
+  end;
+
+constructor TKeyStateThread.Create(Target: DWORD; Shift: TShiftState);
+begin
+  { the fields first: Delphi 6's TThread starts in its constructor }
+  FTarget := Target;
+  FShift := Shift;
+  FReady := CreateEvent(nil, True, False, nil);
+  FDone := CreateEvent(nil, True, False, nil);
+  inherited Create(False);
+  WaitForSingleObject(FReady, 2000);
+end;
+
+destructor TKeyStateThread.Destroy;
+begin
+  SetEvent(FDone);
+  inherited Destroy;      // waits for the thread
+  CloseHandle(FReady);
+  CloseHandle(FDone);
+end;
+
+procedure TKeyStateThread.Mark(Down: Boolean);
+var
+  Keys: TKeyboardState;
+
+  procedure SetKey(Vk: Integer);
+  begin
+    if Down then Keys[Vk] := Keys[Vk] or $80 else Keys[Vk] := Keys[Vk] and not $80;
+  end;
+
+begin
+  GetKeyboardState(Keys);
+  if ssShift in FShift then
+  begin
+    SetKey(VK_SHIFT);
+    SetKey(VK_LSHIFT);
+  end;
+  if ssCtrl in FShift then
+  begin
+    SetKey(VK_CONTROL);
+    SetKey(VK_LCONTROL);
+  end;
+  if ssAlt in FShift then
+  begin
+    SetKey(VK_MENU);
+    SetKey(VK_LMENU);
+  end;
+  SetKeyboardState(Keys);
+end;
+
+procedure TKeyStateThread.Execute;
+var
+  Msg: TMsg;
+  Joined: Boolean;
+begin
+  { a message queue: AttachThreadInput joins only threads that have one }
+  PeekMessage(Msg, 0, 0, 0, PM_NOREMOVE);
+  Joined := AttachThreadInput(GetCurrentThreadId, FTarget, True);
+  if Joined then Mark(True);
+  SetEvent(FReady);
+  WaitForSingleObject(FDone, 60000);
+  if Joined then
+  begin
+    Mark(False);
+    AttachThreadInput(GetCurrentThreadId, FTarget, False);
+  end;
+end;
+
+constructor TInputPlayer.Create(Top: HWND; Real: Boolean);
+begin
+  inherited Create;
+  FTop := Top;
+  FThread := GetWindowThreadProcessId(Top, @FPid);
+  FReal := Real;
+end;
+
+function TInputPlayer.InFront: Boolean;
+var
+  Pid: DWORD;
+begin
+  Pid := 0;
+  GetWindowThreadProcessId(GetForegroundWindow, @Pid);
+  Result := Pid = FPid;
+end;
+
+function TInputPlayer.Start: string;
+begin
+  Result := '';
+  if not FReal then Exit;
+  FOldFront := GetForegroundWindow;
+  GetCursorPos(FOldCursor);
+  if IsIconic(FTop) then ShowWindow(FTop, SW_RESTORE);
+  SetForegroundWindow(FTop);
+  KitPause(150);
+  if not InFront then Result := 'Windows did not let the program''s window come to the front.';
+end;
+
+procedure TInputPlayer.Finish;
+begin
+  if not FReal then Exit;
+  SetCursorPos(FOldCursor.X, FOldCursor.Y);
+  if IsWindow(FOldFront) then SetForegroundWindow(FOldFront);
+end;
+
+{ the program took what was given so far: posted messages are handled once its thread answers a second message (the
+  first is answered before the posted ones are taken) }
+function TInputPlayer.Settle: Boolean;
+begin
+  if FReal then Result := True
+  else Result := WindowAnswers(FTop) and WindowAnswers(FTop);
+  { a window the input closed answers nothing: the input did what it does }
+  Result := Result or not IsWindow(FTop);
+  KitPause(20);
+end;
+
+{ the window of the program's thread that has the keyboard, else its active window, else the top-level one }
+function TInputPlayer.FocusWindow: HWND;
+var
+  Info: TGUIThreadInfo;
+begin
+  FillChar(Info, SizeOf(Info), 0);
+  Info.cbSize := SizeOf(Info);
+  Result := 0;
+  if GetGUIThreadInfo(FThread, Info) then
+  begin
+    Result := Info.hwndFocus;
+    if Result = 0 then Result := Info.hwndActive;
+  end;
+  if Result = 0 then Result := FTop;
+end;
+
+{ the deepest shown, enabled window of the top-level one under the screen point P }
+function TInputPlayer.WindowAt(const P: TPoint): HWND;
+var
+  C: HWND;
+  Pt: TPoint;
+begin
+  Result := FTop;
+  repeat
+    Pt := P;
+    Windows.ScreenToClient(Result, Pt);
+    C := ChildWindowFromPointEx(Result, Pt, CWP_SKIPINVISIBLE or CWP_SKIPDISABLED or CWP_SKIPTRANSPARENT);
+    if (C = 0) or (C = Result) then Break;
+    Result := C;
+  until False;
+end;
+
+type
+  { the shown child window whose caption (without its &) or class is Text (lower case) }
+  TControlSearch = record
+    Text: string;
+    Found: HWND;
+  end;
+  PControlSearch = ^TControlSearch;
+
+function FindControlWindow(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+var
+  S: PControlSearch;
   Buf: array[0..255] of Char;
 begin
-  FillChar(S, SizeOf(S), 0);
-  P := DebugProcess;
-  if P <> nil then S.Pid := P.ProcessId
-  else if ProcessRuns(LastProgramPid) then S.Pid := LastProgramPid;
-  if S.Pid = 0 then
+  Result := True;
+  S := PControlSearch(Param);
+  if not IsWindowVisible(Wnd) then Exit;
+  Buf[GetWindowText(Wnd, Buf, Length(Buf) - 1)] := #0;
+  if LowerCase(StringReplace(Buf, '&', '', [rfReplaceAll])) <> S^.Text then
   begin
-    Res.Fail('No program runs: start it with run_program (on its own, or under the debugger).');
+    Buf[GetClassName(Wnd, Buf, Length(Buf) - 1)] := #0;
+    if LowerCase(Buf) <> S^.Text then Exit;
+  end;
+  S^.Found := Wnd;
+  Result := False;
+end;
+
+{ the screen point of a step: its control's centre, else At in the window's coordinates (its top left corner 0,0, as
+  program_screenshot pictures it) }
+function TInputPlayer.PointOf(const S: TInputStep; const At: TPoint; out P: TPoint): string;
+var
+  Search: TControlSearch;
+  R: TRect;
+begin
+  Result := '';
+  if S.Control <> '' then
+  begin
+    Search.Text := LowerCase(StringReplace(S.Control, '&', '', [rfReplaceAll]));
+    Search.Found := 0;
+    EnumChildWindows(FTop, @FindControlWindow, LPARAM(@Search));
+    if Search.Found = 0 then
+    begin
+      Result := 'The window has no control "' + IdeToUtf8(S.Control) + '" (a windowed control, by its caption or ' +
+        'class: give x and y for another).';
+      Exit;
+    end;
+    GetWindowRect(Search.Found, R);
+    P := Point((R.Left + R.Right) div 2, (R.Top + R.Bottom) div 2);
     Exit;
   end;
-  S.Title := LowerCase(Utf8ToIde(Input.Str('window_title')));
-  EnumWindows(@FindProgramWindow, LPARAM(@S));
-  if S.Found = 0 then
+  GetWindowRect(FTop, R);
+  if (At.X < 0) or (At.Y < 0) then
   begin
-    if S.Title <> '' then Res.Fail('The program shows no window whose title holds that text.')
-    else Res.Fail('The program shows no window (yet).');
+    P := Point((R.Left + R.Right) div 2, (R.Top + R.Bottom) div 2);
     Exit;
   end;
-  { a window whose thread does not answer (stopped in the debugger, busy) cannot paint itself for the picture }
-  if SendMessageTimeout_(S.Found, WM_NULL, 0, 0, SMTO_ABORTIFHUNG or SMTO_BLOCK, 1000, @Answer) = 0 then
+  P := Point(R.Left + At.X, R.Top + At.Y);
+  if (P.X >= R.Right) or (P.Y >= R.Bottom) then
+    Result := Format('%d,%d lies outside the window (%d x %d).', [At.X, At.Y, R.Right - R.Left, R.Bottom - R.Top])
+  else if FReal and (GetAncestor(WindowFromPoint(P), GA_ROOT) <> FTop) then
+    Result := Format('%d,%d is not on the window on the screen: it is covered or off the screen.', [At.X, At.Y]);
+end;
+
+procedure TInputPlayer.PostKey(Wnd: HWND; Vk: Word; Down, Again, Alt: Boolean);
+var
+  L: Cardinal;
+  Msg: UINT;
+begin
+  { the repeat count 1, the scan code, the extended-key flag, the context code (Alt held), the previous state, the
+    transition }
+  L := 1 or (Cardinal(MapVirtualKey(Vk, 0) and $FF) shl 16);
+  if IsExtendedKey(Vk) then L := L or $01000000;
+  if Alt then L := L or $20000000;
+  if Again then L := L or $40000000;
+  if not Down then L := L or $C0000000;
+  if Alt or (Vk = VK_MENU) then
   begin
-    Res.Fail('The program''s window does not answer: it is stopped in the debugger (continue it with debug_control) ' +
-      'or busy.');
+    if Down then Msg := WM_SYSKEYDOWN else Msg := WM_SYSKEYUP;
+  end
+  else if Down then Msg := WM_KEYDOWN
+  else Msg := WM_KEYUP;
+  PostMessage(Wnd, Msg, Vk, LPARAM(L));
+end;
+
+procedure TInputPlayer.PostMouse(Wnd: HWND; Msg: UINT; Keys: WPARAM; const P: TPoint);
+var
+  Pt: TPoint;
+begin
+  Pt := P;
+  Windows.ScreenToClient(Wnd, Pt);
+  PostMessage(Wnd, Msg, Keys, PointParam(Pt));
+end;
+
+procedure TInputPlayer.SendKey(Vk: Word; Up: Boolean);
+var
+  I: TInput;
+begin
+  FillChar(I, SizeOf(I), 0);
+  I.Itype := INPUT_KEYBOARD;
+  I.ki.wVk := Vk;
+  I.ki.wScan := MapVirtualKey(Vk, 0);
+  if IsExtendedKey(Vk) then I.ki.dwFlags := KeyEvExtended;
+  if Up then I.ki.dwFlags := I.ki.dwFlags or KeyEvUp;
+  SendInput(1, I, SizeOf(I));
+end;
+
+procedure TInputPlayer.SendChar(C: WideChar; Up: Boolean);
+var
+  I: TInput;
+begin
+  FillChar(I, SizeOf(I), 0);
+  I.Itype := INPUT_KEYBOARD;
+  I.ki.wScan := Ord(C);
+  I.ki.dwFlags := KeyEvUnicode;
+  if Up then I.ki.dwFlags := I.ki.dwFlags or KeyEvUp;
+  SendInput(1, I, SizeOf(I));
+end;
+
+procedure TInputPlayer.SendMouse(Flags, Data: DWORD);
+var
+  I: TInput;
+begin
+  FillChar(I, SizeOf(I), 0);
+  I.Itype := INPUT_MOUSE;
+  I.mi.dwFlags := Flags;
+  I.mi.mouseData := Data;
+  SendInput(1, I, SizeOf(I));
+end;
+
+{ the modifiers' keys pressed (Down: Ctrl, Alt, Shift) or let go (the other way round): posted to Wnd, or real. Alt
+  is not posted: its press and release alone would open the window's menu - the keys carry it (the context code) and
+  the key state holds it }
+procedure TInputPlayer.Modifiers(Wnd: HWND; Shift: TShiftState; Down: Boolean);
+const
+  Keys: array[0..2] of Word = (VK_CONTROL, VK_MENU, VK_SHIFT);
+var
+  I, K: Integer;
+  Has: Boolean;
+begin
+  for I := 0 to 2 do
+  begin
+    if Down then K := I else K := 2 - I;
+    case K of
+      0: Has := ssCtrl in Shift;
+      1: Has := ssAlt in Shift;
+    else
+      Has := ssShift in Shift;
+    end;
+    if not Has then Continue;
+    if FReal then SendKey(Keys[K], not Down)
+    else if Keys[K] <> VK_MENU then PostKey(Wnd, Keys[K], Down, False, ssAlt in Shift);
+  end;
+end;
+
+function TInputPlayer.PlayKey(const S: TInputStep): string;
+var
+  Wnd: HWND;
+  Holder: TKeyStateThread;
+  I: Integer;
+  Alt: Boolean;
+  Start: Cardinal;
+begin
+  Result := '';
+  Wnd := FocusWindow;
+  Alt := ssAlt in S.Shift;
+  Holder := nil;
+  if not FReal and (S.Shift <> []) then Holder := TKeyStateThread.Create(FThread, S.Shift);
+  try
+    Modifiers(Wnd, S.Shift, True);
+    for I := 1 to S.Count do
+    begin
+      if FReal then SendKey(S.Vk, False) else PostKey(Wnd, S.Vk, True, False, Alt);
+      { held: the key's repeats, as the keyboard sends them }
+      if S.Hold > 0 then
+      begin
+        Start := GetTickCount;
+        repeat
+          KitPause(33);
+          if FReal then SendKey(S.Vk, False) else PostKey(Wnd, S.Vk, True, True, Alt);
+        until GetTickCount - Start >= Cardinal(S.Hold);
+      end;
+      if FReal then SendKey(S.Vk, True) else PostKey(Wnd, S.Vk, False, False, Alt);
+      if not Settle then Break;
+    end;
+    Modifiers(Wnd, S.Shift, False);
+    if not Settle then Result := 'The program''s window no longer answers.';
+  finally
+    Holder.Free;
+  end;
+end;
+
+function TInputPlayer.PlayText(const S: TInputStep): string;
+var
+  Wnd: HWND;
+  I: Integer;
+  C: WideChar;
+begin
+  Result := '';
+  Wnd := FocusWindow;
+  for I := 1 to Length(S.Text) do
+  begin
+    C := S.Text[I];
+    if C = #10 then
+    begin
+      if (I > 1) and (S.Text[I - 1] = #13) then Continue;
+      C := #13;
+    end;
+    if not FReal then PostMessageW(Wnd, WM_CHAR, Ord(C), 1)
+    else if C = #13 then
+    begin
+      SendKey(VK_RETURN, False);
+      SendKey(VK_RETURN, True);
+    end
+    else
+    begin
+      SendChar(C, False);
+      SendChar(C, True);
+    end;
+    if (I mod 20 = 0) and not Settle then
+    begin
+      Result := 'The program''s window no longer answers.';
+      Exit;
+    end;
+  end;
+  if not Settle then Result := 'The program''s window no longer answers.';
+end;
+
+function TInputPlayer.PlayClick(const S: TInputStep): string;
+var
+  P: TPoint;
+  Wnd: HWND;
+  B: Integer;
+begin
+  Result := PointOf(S, S.At, P);
+  if Result <> '' then Exit;
+  B := S.Button;
+  if FReal then
+  begin
+    SetCursorPos(P.X, P.Y);
+    KitPause(30);
+    SendMouse(ButtonEvDown[B], 0);
+    SendMouse(ButtonEvUp[B], 0);
+    if S.Twice then
+    begin
+      SendMouse(ButtonEvDown[B], 0);
+      SendMouse(ButtonEvUp[B], 0);
+    end;
+  end
+  else
+  begin
+    Wnd := WindowAt(P);
+    PostMouse(Wnd, WM_MOUSEMOVE, 0, P);
+    PostMouse(Wnd, ButtonDown[B], ButtonKey[B], P);
+    PostMouse(Wnd, ButtonUp[B], 0, P);
+    if S.Twice then
+    begin
+      { the second press: a double click for a class that asks for them, else a press }
+      if GetClassLong(Wnd, GCL_STYLE) and CS_DBLCLKS <> 0 then PostMouse(Wnd, ButtonTwice[B], ButtonKey[B], P)
+      else PostMouse(Wnd, ButtonDown[B], ButtonKey[B], P);
+      PostMouse(Wnd, ButtonUp[B], 0, P);
+    end;
+  end;
+  if not Settle then Result := 'The program''s window no longer answers.';
+end;
+
+function TInputPlayer.PlayDrag(const S: TInputStep): string;
+const
+  Moves = 10;
+var
+  A, Z, P: TPoint;
+  Wnd: HWND;
+  I: Integer;
+begin
+  Wnd := 0;
+  Result := PointOf(S, S.At, A);
+  if Result = '' then Result := PointOf(S, S.Till, Z);
+  if Result <> '' then Exit;
+  if FReal then
+  begin
+    SetCursorPos(A.X, A.Y);
+    KitPause(30);
+    SendMouse(ButtonEvDown[0], 0);
+  end
+  else
+  begin
+    { every message to the window pressed, as the mouse's capture sends them }
+    Wnd := WindowAt(A);
+    PostMouse(Wnd, WM_MOUSEMOVE, 0, A);
+    PostMouse(Wnd, WM_LBUTTONDOWN, MK_LBUTTON, A);
+  end;
+  for I := 1 to Moves do
+  begin
+    P := Point(A.X + MulDiv(Z.X - A.X, I, Moves), A.Y + MulDiv(Z.Y - A.Y, I, Moves));
+    if FReal then SetCursorPos(P.X, P.Y) else PostMouse(Wnd, WM_MOUSEMOVE, MK_LBUTTON, P);
+    KitPause(15);
+  end;
+  if FReal then SendMouse(ButtonEvUp[0], 0) else PostMouse(Wnd, WM_LBUTTONUP, 0, Z);
+  if not Settle then Result := 'The program''s window no longer answers.';
+end;
+
+function TInputPlayer.PlayWheel(const S: TInputStep): string;
+var
+  P: TPoint;
+begin
+  Result := PointOf(S, S.At, P);
+  if Result <> '' then Exit;
+  if FReal then
+  begin
+    SetCursorPos(P.X, P.Y);
+    KitPause(30);
+    SendMouse(MouseEvWheel, DWORD(S.Delta * WHEEL_DELTA));
+  end
+  else
+    PostMessage(WindowAt(P), WM_MOUSEWHEEL, WPARAM(Cardinal((S.Delta * WHEEL_DELTA) and $FFFF) shl 16), PointParam(P));
+  if not Settle then Result := 'The program''s window no longer answers.';
+end;
+
+function TInputPlayer.Play(const S: TInputStep): string;
+begin
+  if not IsWindow(FTop) then
+  begin
+    Result := 'The program''s window is gone.';
     Exit;
   end;
-  if not WindowImage(S.Found, Image, Problem) then
+  { real input goes to the window in front: the developer may have chosen another one meanwhile }
+  if FReal and not InFront then
   begin
-    Res.Fail('The picture could not be made: ' + IdeToUtf8(Problem));
+    Result := 'The program''s window is no longer in front.';
     Exit;
   end;
-  Buf[GetWindowText(S.Found, Buf, Length(Buf) - 1)] := #0;
-  Res.Ok(IdeToUtf8(Format('The picture of the window "%s" (%d x %d) follows.', [Buf, Image.Width, Image.Height])),
-    Format('picture %d x %d', [Image.Width, Image.Height]));
-  PutImage(Res, Image, IdeToUtf8(Buf));
+  case S.Action of
+    iaKey: Result := PlayKey(S);
+    iaText: Result := PlayText(S);
+    iaClick: Result := PlayClick(S);
+    iaDrag: Result := PlayDrag(S);
+    iaWheel: Result := PlayWheel(S);
+  else
+    KitPause(S.Ms);
+    Result := '';
+  end;
+end;
+
+function TProgramInputTool.Name: string;
+begin
+  Result := 'program_input';
+end;
+
+function TProgramInputTool.Description: string;
+begin
+  Result := 'Gives the running program input as a user would - keys, typed text, mouse clicks, drags, the wheel, ' +
+    'waits between them - on the window program_screenshot pictures (the program the IDE debugs, else the one ' +
+    'run_program started on its own), then returns its picture (picture false: none). A point is x, y in that ' +
+    'window as program_screenshot shows it at full size, its top left corner (frame included) 0,0, or for a click ' +
+    'the centre of a windowed control named by its caption or class (not a TLabel or TSpeedButton: give their point). ' +
+    'The input is posted to the program''s windows: it works with the window off the screen or behind others and ' +
+    'never touches the developer''s mouse or keyboard, but a program that polls the keyboard (GetAsyncKeyState) or ' +
+    'reads the mouse''s place does not see it - then set real true: the window comes to the front and the system''s ' +
+    'mouse and keyboard are used, the pointer and the window in front put back afterwards. A program stopped in the ' +
+    'debugger takes no input: continue it first (debug_control).';
+end;
+
+procedure TProgramInputTool.DefineInput(Schema: TJson);
+var
+  Items: TJson;
+begin
+  SchemaArray(Schema, 'steps', 'object', 'The steps, played in their order.', True);
+  Items := Schema.Obj('properties').Obj('steps').Obj('items');
+  SchemaEnum(Items, 'action', 'key|text|click|drag|wheel|wait', 'What the step does.', True);
+  SchemaProp(Items, 'keys', 'string', 'key: the key with its modifiers, e.g. "Ctrl+S", "Shift+Tab", "Enter", "Esc", ' +
+    '"Left", "F5", "a".', False);
+  SchemaProp(Items, 'count', 'integer', 'key: how many times it is pressed (default 1).', False);
+  SchemaProp(Items, 'hold_ms', 'integer', 'key: how long it is held down, repeating as a held key does (default 0).',
+    False);
+  SchemaProp(Items, 'text', 'string', 'text: the characters typed into the control that has the keyboard.', False);
+  SchemaProp(Items, 'x', 'integer', 'click, drag (its start), wheel: the point''s x in the window (default for the ' +
+    'wheel: the window''s centre).', False);
+  SchemaProp(Items, 'y', 'integer', 'click, drag, wheel: the point''s y in the window.', False);
+  SchemaProp(Items, 'to_x', 'integer', 'drag: where it ends, x.', False);
+  SchemaProp(Items, 'to_y', 'integer', 'drag: where it ends, y.', False);
+  SchemaProp(Items, 'control', 'string', 'click: a windowed control''s caption or class, clicked in its centre ' +
+    '(instead of x and y).', False);
+  SchemaEnum(Items, 'button', 'left|right|middle', 'click: the mouse button (default left).', False);
+  SchemaProp(Items, 'double', 'boolean', 'click: a double click.', False);
+  SchemaProp(Items, 'delta', 'integer', 'wheel: the notches turned, positive away from the user (up).', False);
+  SchemaProp(Items, 'ms', 'integer', 'wait: the milliseconds to wait (at most 10000).', False);
+  SchemaProp(Schema, 'window_title', 'string', 'A text the window''s title holds (default: its largest window).', False);
+  SchemaProp(Schema, 'real', 'boolean', 'Real input through the system''s mouse and keyboard, the window brought to ' +
+    'the front (default false: posted to the program''s windows).', False);
+  SchemaProp(Schema, 'picture', 'boolean', 'Return the window''s picture after the last step (default true).', False);
+end;
+
+function TProgramInputTool.IsChange: Boolean;
+begin
+  Result := True;
+end;
+
+function TProgramInputTool.ApprovalKind(Input: TJson): TAiApprovalKind;
+begin
+  Result := akDebug;
+end;
+
+function TProgramInputTool.Summarize(Input: TJson): string;
+var
+  L: TJson;
+begin
+  L := Input.Arr('steps');
+  if (L <> nil) and (L.Count = 1) then Result := StepText(L.Item(0))
+  else if L <> nil then Result := Format('%d steps', [L.Count])
+  else Result := '';
+  if Input.Bool('real', False) then Result := Result + ' (real input)';
+end;
+
+function TProgramInputTool.Preview(Input: TJson; Change: TAiChangePreview; Res: TAiToolResult): Boolean;
+var
+  Steps: TInputSteps;
+  Problem, Text: string;
+  Wnd: HWND;
+  L: TJson;
+  I: Integer;
+  Buf: array[0..255] of Char;
+begin
+  Result := ParseSteps(Input, Steps, Problem) and ProgramWindow(Input.Str('window_title'), Wnd, Problem);
+  if not Result then
+  begin
+    Res.Fail(Problem);
+    Exit;
+  end;
+  Buf[GetWindowText(Wnd, Buf, Length(Buf) - 1)] := #0;
+  Change.IsAction := True;
+  Change.Title := 'Input to the program''s window "' + string(Buf) + '"';
+  L := Input.Arr('steps');
+  Text := '';
+  for I := 0 to L.Count - 1 do Text := Text + StepText(L.Item(I)) + #13#10;
+  Change.After := Utf8ToIde(Text);
+  if Input.Bool('real', False) then
+    Change.Notes := 'Real input: the window comes to the front and your mouse and keyboard are used while it runs - ' +
+      'do not use them meanwhile; the pointer and the window in front are put back afterwards.';
+end;
+
+procedure TProgramInputTool.Execute(Context: TAiToolContext; Input: TJson; Res: TAiToolResult);
+var
+  Steps: TInputSteps;
+  Problem, Lead: string;
+  Wnd: HWND;
+  Player: TInputPlayer;
+  I, Done: Integer;
+begin
+  if not ParseSteps(Input, Steps, Problem) or not ProgramWindow(Input.Str('window_title'), Wnd, Problem) then
+  begin
+    Res.Fail(Problem);
+    Exit;
+  end;
+  Done := 0;
+  Player := TInputPlayer.Create(Wnd, Input.Bool('real', False));
+  try
+    Problem := Player.Start;
+    if Problem = '' then
+      for I := 0 to High(Steps) do
+      begin
+        if Context.Cancelled then
+        begin
+          Problem := 'Stopped.';
+          Break;
+        end;
+        Problem := Player.Play(Steps[I]);
+        if Problem <> '' then
+        begin
+          Problem := Format('Step %d: %s', [I + 1, Problem]);
+          Break;
+        end;
+        Inc(Done);
+      end;
+  finally
+    Player.Finish;
+    Player.Free;
+  end;
+  Lead := Format('Did %d of %d steps.', [Done, Length(Steps)]);
+  if Problem <> '' then
+  begin
+    Res.Fail(Lead + ' ' + Problem);
+    Exit;
+  end;
+  if not Input.Bool('picture', True) then
+  begin
+    Res.Ok(Lead, Format('%d steps', [Done]));
+    Exit;
+  end;
+  { what the input did painted first }
+  KitPause(250);
+  if IsWindow(Wnd) and WindowAnswers(Wnd) then PutWindowPicture(Wnd, Lead + ' ', Format('%d steps, ', [Done]), Res)
+  else Res.Ok(Lead + ' The window is gone or does not answer: no picture.', Format('%d steps', [Done]));
 end;
 
 { ---------------------------------------------------------------- the debugger's state }

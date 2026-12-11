@@ -64,7 +64,7 @@ The Code editor's context menu has an **AI Assistant** submenu for the selected 
 
 ### Inline completion
 
-In D6 Studio the AI Assistant can also suggest code as you type, once you turn it on in Settings (**Complete code in the editor as you type**, AI Assistant Settings dialog box). It uses the chat's provider, and the chat's model unless you choose a faster one there - or a code model's fill-in-the-middle endpoint (**Fill in the middle**). The suggestion appears in grey at the cursor; **Tab** puts it in, **Ctrl+Right** its next word, **Esc** takes it away, **Alt+]** and **Alt+[** step through other suggestions. See Inline suggestions. Each suggestion is a request to the provider, which may cost money. Delphi 6's and RAD Studio's IDEs have no such feature.
+In the code editor of D6 Studio, Delphi 6 and RAD Studio (12 or later) the AI Assistant can also suggest code as you type, once you turn it on in Settings (**Complete code in the editor as you type**, AI Assistant Settings dialog box). It uses the chat's provider, and the chat's model unless you choose a faster one there - or a code model's fill-in-the-middle endpoint (**Fill in the middle**). The suggestion appears in grey at the cursor; **Tab** puts it in, **Ctrl+Right** its next word, **Esc** takes it away, **Alt+]** and **Alt+[** step through other suggestions. See Inline completion. Each suggestion is a request to the provider, which may cost money. Delphi 6's and RAD Studio's IDEs have no such feature of their own: there the AI Assistant draws the suggestion in their editor itself, its further lines in a box over the lines below, and **Alt+\** asks for one at once. It works the same in every IDE; to help the model it sends the code around the cursor and, in D6 Studio, what its code insight knows of it, in Delphi 6 and RAD Studio the unit's interface section and the most similar code of your other open files.
 
 ### Commands
 
@@ -102,7 +102,7 @@ The model in the status line is the one of the next message. Click it to choose 
 | find_component | Follows a component class to its unit, that unit's source, its package, its palette page and its ancestors | No |
 | find_unit | Finds a unit's source - or its compiled unit - by its name, on the project's search path, the library path, the browsing path and in Delphi's Source | No |
 | open_file | Shows a file at a line in the Code editor | No |
-| edit_file, insert_text | Change text in the editor | Yes |
+| edit_file, insert_text | Change text in the editor, which shows the change | Yes |
 | create_file | Creates a file, optionally added to the project. Not a project or form file: new_project and new_module make those | Yes |
 | save_files | Saves files with unsaved changes; the project's afterSave hooks run for them | Yes |
 | remember | Adds a note to the Notes of the project's AGENTS.md or your own | Yes |
@@ -117,14 +117,17 @@ The model in the status line is the one of the next message. Click it to choose 
 | debug_control | Continues, steps over, traces into, runs to a line, pauses or resets the program | Yes, but pausing |
 | debug_state, debug_breakpoint, debug_evaluate | Where the program stopped, with its call stack and threads; source breakpoints; an expression evaluated | No, but an evaluation that calls code in the program |
 | program_screenshot | A picture of the running program's window, for a model that sees pictures | No |
+| program_input | Gives the running program's window keys, typed text, mouse clicks, drags and the wheel, with waits between them, then takes its picture. The input goes to the program's windows and leaves your mouse and keyboard alone; for a program that reads the keyboard or the mouse directly, it can use them instead, the window brought to the front, and puts the pointer and the window in front back afterwards | Yes, with the debugger's commands |
 | open_project, close_project | Open a project or project group, close the projects | Closing |
 | new_project, new_module | Create a project, form, data module, frame or unit as File\|New does, and save them | Yes |
 | add_project_resource | Gives a project its resource file (the icon and version information) | Yes |
 | remove_from_project, delete_file, rename_file | Take a file out of a project, delete it, rename a unit with its form | Yes |
 | form_list_components, form_get_properties | Read a form's components and properties | No |
 | form_screenshot | A picture of the form in the Form Designer, for a model that sees pictures | No |
-| form_set_property, form_add_component, form_delete_component | Change a form. An event's value is the name of its handler: the Form Designer makes the method in the unit when it has none. A menu item goes into a menu or a menu item, an action into an action list, a field into a dataset; a component's unit goes into the unit's uses clause at once | Yes |
+| form_set_property, form_add_component, form_delete_component | Change a form, shown in the Form Designer. The AI Assistant puts a form's controls on it this way, not in code, unless you ask for code. An event's value is the name of its handler: the Form Designer makes the method in the unit when it has none. A menu item goes into a menu or a menu item, an action into an action list, a field into a dataset; a component's unit goes into the unit's uses clause at once | Yes |
 | get_settings | Reads the project's, the IDE's and the Code editor's options | No |
+| list_ide_commands | Lists the IDE's commands - the actions and menu items of its windows, also those installed packages and experts add - each with its menu path, shortcut, state and the package or expert whose code runs it | No |
+| run_ide_command | Runs one of those commands, as a click on its menu item runs it; a command that opens a dialog box waits until you close it | Yes, as IDE commands |
 | set_project_option | Sets one option of a project | Yes |
 | git_status, git_diff, git_log | Read the Git repository of the project: the changed files, the differences, the commits | No |
 | git_stage, git_unstage, git_commit | Stage files or take them out of the index, commit what is staged; nothing is pushed | Yes |
@@ -196,11 +199,11 @@ The assistant reaches the server through the proxy it finds first of these: the 
 
 The line says which list of providers and models applies. **Edit the list** opens a list of your own in the Code editor (AI Assistant providers and models).
 
-### Inline completion (D6 Studio)
+### Inline completion
 
 | Option | Description |
 |---|---|
-| Complete code in the editor as you type | Suggests code at the end of a line after a pause in the typing; **Tab** puts it in (AI Assistant window). Off by default. Its hint tells why the last request failed, if it did. Unavailable in Delphi 6's IDE. |
+| Complete code in the editor as you type | Suggests code at the end of a line after a pause in the typing; **Tab** puts it in (AI Assistant window). Off by default. Its hint tells why the last request failed, if it did. Unavailable in RAD Studio before version 12. |
 | Model | The model of the suggestions: one of the provider's, or typed. **The chat's model**, the default, uses the chat's. The suggestions go to the provider chosen under Model, with its key and connection; each asks for a short answer at the lowest effort, so a fast, inexpensive model suits them best. |
 | Fill in the middle (code models only) | Sends each suggestion to the provider's fill-in-the-middle endpoint instead of its chat: the code before and after the cursor, for a code model trained to fill the gap - such as Qwen2.5-Coder in Ollama, or Mistral's Codestral -, which answers in a fraction of a chat model's time. Only for providers that speak OpenAI's API (Ollama, LM Studio, OpenRouter, your own endpoint). |
 
@@ -224,7 +227,7 @@ The AI Assistant asks about every change it makes, build and run - an edit, a ne
 |---|---|
 | Edit Text | Shows the text the assistant proposes - an edit's new text, an insert, a new file's content - in a box where you can change it. **Allow** then makes the change with your text, and the assistant is told what was applied. **Show Changes** shows the lines again. |
 | Allow | Makes this change. |
-| Allow all | Makes this change and every later one of its kind in this chat without asking. The button names the kind: edits (text, forms, options, saves), file changes (new projects and modules, removing, deleting, renaming, closing), builds and runs, or debugger steps. |
+| Allow all | Makes this change and every later one of its kind in this chat without asking. The button names the kind: edits (text, forms, options, saves), file changes (new projects and modules, removing, deleting, renaming, closing), builds and runs, debugger steps, commands, Git changes, web pages, or IDE commands (the IDE's own commands and those of its packages and experts). |
 | Deny | Refuses the change. Type in the box why, if you like: the reason goes to the assistant. |
 
 ## Changes of This Chat dialog box

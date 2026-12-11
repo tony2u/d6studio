@@ -1183,6 +1183,8 @@ begin
     end;
     FirstLine := LineOfPos(Text, Integer(Starts[0]));
     ReplaceTexts(E, S, En, Texts);
+    { the change made where the developer sees it: the code editor shown at its first line }
+    ShowFileAt(F, FirstLine, 1);
     After := EditorText(E);
     Res.Ok(Format('Edited %s: %d occurrence(s) replaced. The change is in the editor, not saved. The lines now:',
       [IdeToUtf8(F), Starts.Count]) + #10 + IdeToUtf8(Snippet(After, FirstLine, FirstLine + CountLines(New))),
@@ -1382,6 +1384,7 @@ begin
   ReplaceText(E, S, En, T);
   After := EditorText(E);
   Line := LineOfPos(After, S + 1);
+  ShowFileAt(E.FileName, Line, 1);
   Res.Ok(Format('Inserted into %s. The change is in the editor, not saved. The lines now:', [IdeToUtf8(Where)]) + #10 +
     IdeToUtf8(Snippet(After, Line, Line + CountLines(T))), 'inserted');
 end;

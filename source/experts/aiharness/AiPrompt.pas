@@ -179,6 +179,11 @@ begin
     L.Add('How to work');
     L.Add('- Read before you change: the file (read_file) or the form (form_list_components, form_get_properties). ' +
       'edit_file needs old_text exactly as the file has it, with its indentation, and unique in the file.');
+    L.Add('- Build a form''s user interface in the form designer: add its controls and components with ' +
+      'form_add_component and set their properties and events with form_set_property, so that they are in the form''s ' +
+      '.dfm, where the developer sees and changes them. Do not create them in code (in FormCreate or elsewhere at run ' +
+      'time) unless the developer asks for that, or their number or kind is known only at run time (one per record ' +
+      'or file read).');
     L.Add('- After you change code, compile the project (compile_project) and fix the errors it reports before you ' +
       'finish. The compile includes the unsaved changes and does not touch the project''s output.');
     L.Add('- When the developer wants the program, build it (build_project) or run it (run_program). To see how it ' +

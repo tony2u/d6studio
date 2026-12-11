@@ -28,8 +28,8 @@ uses
 procedure AddStudioTools(List: TAiToolList);
 { D6 Studio's services; False in another IDE }
 function StudioServices(out S: IKitStudioServices): Boolean;
-{ D6 Studio's inline completion in the code editor; False in another IDE or a D6 Studio without it }
-function StudioCompletion(out S: IKitStudioCompletion): Boolean;
+{ D6 Studio's code editor, for inline completion; False in another IDE or a D6 Studio without it }
+function StudioEditor(out S: IKitStudioEditor): Boolean;
 
 implementation
 
@@ -114,9 +114,9 @@ begin
   Result := (BorlandIDEServices <> nil) and Supports(BorlandIDEServices, IKitStudioServices, S);
 end;
 
-function StudioCompletion(out S: IKitStudioCompletion): Boolean;
+function StudioEditor(out S: IKitStudioEditor): Boolean;
 begin
-  Result := (BorlandIDEServices <> nil) and Supports(BorlandIDEServices, IKitStudioCompletion, S);
+  Result := (BorlandIDEServices <> nil) and Supports(BorlandIDEServices, IKitStudioEditor, S);
 end;
 
 procedure AddStudioTools(List: TAiToolList);

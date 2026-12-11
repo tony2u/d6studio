@@ -9,8 +9,8 @@
 {**********************************************************}
 
 { D6 Studio's services for its own experts, beside the Open Tools API: code insight, Error Insight, the
-  Rename refactoring, the Test Explorer (IKitStudioServices) and an expert's inline completion in the code editor
-  (IKitStudioCompletion). D6 Studio's BorlandIDEServices answers them (Supports(BorlandIDEServices,
+  Rename refactoring, the Test Explorer (IKitStudioServices) and the code editor shown, for an expert's inline
+  completion (IKitStudioEditor). D6 Studio's BorlandIDEServices answers them (Supports(BorlandIDEServices,
   IKitStudioServices, S)); Delphi 6's IDE does not, so an expert that uses them leaves those features out there.
   Both sides include this file in a unit's interface (it needs Classes): D6 Studio's SdOtaStudio, the AI
   harness's AiStudioTools. Each GUID names its interface; a declaration may only grow at its end.
@@ -19,22 +19,6 @@
   editor, unsaved changes included. }
 
 type
-  { an expert's inline completion, which D6 Studio asks after a pause in the typing with the caret at the end of a
-    line of Pascal code and no selection (IKitStudioServices.SetCompletionProvider); its GUID names it, it may only
-    grow at its end }
-  IKitCompletionProvider = interface
-    ['{9DBB13E3-67E5-4400-9E03-5FFBB0DD1D90}']
-    { the text to put in at the caret of FileName, Before and After the code before and after the caret (lines of
-      it), Context what else the IDE knows of it - the unit's interface section where it lies above those lines, the
-      declarations of the names near the caret that lie outside them -, Pascal text with comments that say where each
-      part comes from ('' none); Avoid the suggestions already shown there, which this one must differ from (nil:
-      none; valid during the call only); IDE strings. Answered later - from the main thread - by
-      IKitStudioCompletion.ShowCompletion with the same Request; it must not block }
-    procedure CompletionRequested(const FileName, Before, After, Context: string; Avoid: TStrings; Request: Integer);
-    { request Request is not wanted any more (the text or the caret changed, another was asked) }
-    procedure CompletionCancelled(Request: Integer);
-  end;
-
   IKitStudioServices = interface
     ['{0307469A-C8BE-46C1-8178-48B6CD5653C7}']
     { the declaration of the name: Location 'file'#9'line'#9'column', Text the declaration as code insight
@@ -64,18 +48,55 @@ type
     procedure TestResults(Results: TStrings; out Summary: string);
   end;
 
-  { the code editor's inline completion by an expert: an interface of its own, so that a D6 Studio of before it
-    answers IKitStudioServices without it and an expert finds out through Supports }
-  IKitStudioCompletion = interface
-    ['{0A155F7D-D57A-45EA-BAF3-475798579952}']
-    { the expert that completes the code inline (nil: none): one at a time, the last one set; an expert sets nil
+  { the code editor's events, which an expert's inline completion follows (IKitStudioEditor.SetEditorSink): those of
+    the editor of the file shown, in the order they come - a change of its text, then the character typed, then the
+    caret placed }
+  IKitEditorSink = interface
+    ['{957D3081-3219-4471-813A-60A78FCB20F2}']
+    { the text changed: Inserted text went in or out (not only its styles) }
+    procedure EditorChanged(Inserted: Boolean);
+    { a character was typed (Enter: a line break) }
+    procedure EditorTyped(Enter: Boolean);
+    { the caret or the text was placed after a change of either (Changed: the text changed with it) }
+    procedure EditorPlaced(Changed: Boolean);
+    { a key pressed in the code editor: True when the expert took it - the editor then does nothing with it, nor with
+      its character }
+    function EditorKey(Key: Word; Shift: TShiftState): Boolean;
+    { a suggestion asked for at the caret now (Alt+\) }
+    procedure EditorTrigger;
+    { Text shown at the caret as a whole answer would be (D6 Studio's test channel) }
+    procedure EditorAnswer(const Text: string);
+  end;
+
+  { the code editor of the file shown, for an expert's inline completion: an interface of its own, so that a D6 Studio
+    of before it answers IKitStudioServices without it and an expert finds out through Supports. Lines are 1-based, a
+    character's index in its line's IDE string 0-based; the caret is the editor's one caret }
+  IKitStudioEditor = interface
+    ['{A878D294-BB2C-4BD8-BA7C-C0BDA1EB4DC6}']
+    { the expert that follows the editor's events (nil: none): one at a time, the last one set; an expert sets nil
       before it is unloaded }
-    procedure SetCompletionProvider(const Provider: IKitCompletionProvider);
-    { the answer to the provider's request Request: Text (its lines CR LF or #10 apart; '' none) shown as ghost text
-      at the caret - the first line inside the caret's line, the others under it - while the request is the one
-      wanted; Final: the whole answer - before it, the part that has come (shown again as more comes). Tab puts it
-      in, Esc, typing something else or a move of the caret take it away }
-    procedure ShowCompletion(Request: Integer; const Text: string; Final: Boolean);
-    { the suggestion shown in the code editor of the file shown, as it would go in ('' none) }
-    function ShownCompletion: string;
+    procedure SetEditorSink(const Sink: IKitEditorSink);
+    { the code editor shown, when it may be completed inline now - Editor Options' switch on, a Pascal file's code
+      shown and editable, no completion list, peek or incremental search -: its file; False none }
+    function EditorFile(out FileName: string): Boolean;
+    { the caret's line and character; text is selected (or there are carets more than one) }
+    procedure EditorCaret(out Line, Ch: Integer);
+    function EditorSelected: Boolean;
+    { the text's lines, and line Line without its line break ('' past the end) }
+    function EditorLineCount: Integer;
+    function EditorLine(Line: Integer): string;
+    { Text put in at the caret, the caret after it, one undo step }
+    procedure EditorInsert(const Text: string);
+    { Text shown as ghost text at the caret - its first line inside the caret's line, the others under it ('' none) }
+    procedure EditorShowGhost(const Text: string);
+    { where Smart indent puts a new line after line Line, and the last word of its code in lower case, or its last
+      character when that is no word's ('' none) }
+    function EditorNewLineIndent(Line: Integer; out LastWord: string): Integer;
+    { the editor's tab width and line break }
+    function EditorTabWidth: Integer;
+    function EditorEol: string;
+    { what the IDE knows of the caret besides lines First .. Last around it - the unit's interface section, code
+      insight's declarations of the names near the caret, the most similar lines of the other open files -, Pascal
+      text with comments that say where each part comes from ('' none) }
+    function EditorContext(First, Last: Integer): string;
   end;

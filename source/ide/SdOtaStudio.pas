@@ -10,11 +10,12 @@
 
 unit SdOtaStudio;
 
-{ D6 Studio's services for its own experts beside the Open Tools API (IKitStudioServices and IKitStudioCompletion,
+{ D6 Studio's services for its own experts beside the Open Tools API (IKitStudioServices and IKitStudioEditor,
   declared in the experts' kit, KitStudio.inc): BorlandIDEServices answers them through TSdOtaStudio, a service of its
   aggregate (SdOtaServices). Code insight's declaration and places of a name, Error Insight's errors,
   warnings and hints of a file's text, a rename planned and shown in the Refactorings view, a run of the
-  Test Explorer's tests, an expert's inline completion (the code editor's ghost text). A place is given as a
+  Test Explorer's tests; the code editor of the page shown for an expert's inline completion - its events passed to
+  the expert's sink, its text, caret and ghost text, what code insight knows of the caret. A place is given as a
   line and the name on it; the texts are the editor's (an open file's unsaved changes included), converted
   from and into the experts' IDE strings. Main thread only. }
 
@@ -26,7 +27,7 @@ uses
 {$I ..\experts\kit\KitStudio.inc}
 
 type
-  TSdOtaStudio = class(TAggregatedObject, IKitStudioServices, IKitStudioCompletion)
+  TSdOtaStudio = class(TAggregatedObject, IKitStudioServices, IKitStudioEditor)
   public
     function FindDeclaration(const FileName: string; Line: Integer; const Name: string; Occurrence: Integer;
       out Location, Text, Problem: string): Boolean;
@@ -38,113 +39,234 @@ type
     function StartTests(const ProjectFile, Test: string; out Problem: string): Boolean;
     function TestsDone: Boolean;
     procedure TestResults(Results: TStrings; out Summary: string);
-    procedure SetCompletionProvider(const Provider: IKitCompletionProvider);
-    procedure ShowCompletion(Request: Integer; const Text: string; Final: Boolean);
-    function ShownCompletion: string;
+    procedure SetEditorSink(const Sink: IKitEditorSink);
+    function EditorFile(out FileName: string): Boolean;
+    procedure EditorCaret(out Line, Ch: Integer);
+    function EditorSelected: Boolean;
+    function EditorLineCount: Integer;
+    function EditorLine(Line: Integer): string;
+    procedure EditorInsert(const Text: string);
+    procedure EditorShowGhost(const Text: string);
+    function EditorNewLineIndent(Line: Integer; out LastWord: string): Integer;
+    function EditorTabWidth: Integer;
+    function EditorEol: string;
+    function EditorContext(First, Last: Integer): string;
   end;
 
-{ inline completion: an expert's provider is set; a request for Page's caret, Before and After the code around it,
-  Context what else the IDE knows of it and Avoid the suggestions already shown there (nil: none), as the editor
-  holds them - its id, answered through Page.ShowInlineCompletion (0: none asked) -; Page's request not wanted any
-  more }
-function OtaCompletionOn: Boolean;
-function OtaAskCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
-procedure OtaCancelCompletion(Page: TEditorPage);
+{ inline completion: an expert follows the code editor; Page's events passed to it while Page is the one shown (its
+  text changed, a character typed, the caret or the text placed, a key - True: the expert took it -, Alt+\, an answer
+  of the test channel) }
+function OtaEditorFollowed: Boolean;
+procedure OtaEditorChanged(Page: TEditorPage; Inserted: Boolean);
+procedure OtaEditorTyped(Page: TEditorPage; Enter: Boolean);
+procedure OtaEditorPlaced(Page: TEditorPage; Changed: Boolean);
+function OtaEditorKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean;
+procedure OtaEditorTrigger(Page: TEditorPage);
+procedure OtaEditorAnswer(Page: TEditorPage; const Text: string);
 
 implementation
 
 uses
   SysUtils, SdFileNames, SdOtaCore, SdCodeInsight, SdUnused, SdInspect, SdEditorOptions, SdDelphiDir, SdRefactor,
-  SdProject;
+  SdProject, SdSciEdit, SdSciDefs;
 
 var
-  Provider: IKitCompletionProvider;
-  AskPage: TEditorPage;       // the page whose request is wanted (nil: none)
-  AskId: Integer;             // ... that request
-  LastId: Integer;
+  Sink: IKitEditorSink;       // the expert that follows the code editor (nil: none)
 
-function OtaCompletionOn: Boolean;
+function OtaEditorFollowed: Boolean;
 begin
-  Result := Provider <> nil;
+  Result := Sink <> nil;
 end;
 
-procedure OtaCancelCompletion(Page: TEditorPage);
-var
-  Id: Integer;
+{ Page is the page shown, and an expert follows its editor }
+function Followed(Page: TEditorPage): Boolean;
 begin
-  if (AskPage = nil) or ((Page <> nil) and (Page <> AskPage)) then Exit;
-  Id := AskId;
-  AskPage := nil;
-  AskId := 0;
-  if Provider <> nil then
+  Result := (Sink <> nil) and (Page <> nil) and (Page = OtaHost.ActivePage);
+end;
+
+procedure OtaEditorChanged(Page: TEditorPage; Inserted: Boolean);
+begin
+  if Followed(Page) then
   try
-    Provider.CompletionCancelled(Id);
+    Sink.EditorChanged(Inserted);
   except
-    OtaCaught('IKitCompletionProvider.CompletionCancelled', False);
+    OtaCaught('IKitEditorSink.EditorChanged', False);
   end;
 end;
 
-function OtaAskCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
+procedure OtaEditorTyped(Page: TEditorPage; Enter: Boolean);
+begin
+  if Followed(Page) then
+  try
+    Sink.EditorTyped(Enter);
+  except
+    OtaCaught('IKitEditorSink.EditorTyped', False);
+  end;
+end;
+
+procedure OtaEditorPlaced(Page: TEditorPage; Changed: Boolean);
+begin
+  if Followed(Page) then
+  try
+    Sink.EditorPlaced(Changed);
+  except
+    OtaCaught('IKitEditorSink.EditorPlaced', False);
+  end;
+end;
+
+function OtaEditorKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean;
+begin
+  Result := False;
+  if Followed(Page) then
+  try
+    Result := Sink.EditorKey(Key, Shift);
+  except
+    OtaCaught('IKitEditorSink.EditorKey', False);
+  end;
+end;
+
+procedure OtaEditorTrigger(Page: TEditorPage);
+begin
+  if Followed(Page) then
+  try
+    Sink.EditorTrigger;
+  except
+    OtaCaught('IKitEditorSink.EditorTrigger', False);
+  end;
+end;
+
+procedure OtaEditorAnswer(Page: TEditorPage; const Text: string);
+begin
+  if Followed(Page) then
+  try
+    Sink.EditorAnswer(Text);
+  except
+    OtaCaught('IKitEditorSink.EditorAnswer', False);
+  end;
+end;
+
+{ the page shown (nil: none) }
+function ShownPage: TEditorPage;
+begin
+  Result := nil;
+  if OtaHost <> nil then Result := OtaHost.ActivePage;
+end;
+
+procedure TSdOtaStudio.SetEditorSink(const Sink: IKitEditorSink);
+begin
+  SdOtaStudio.Sink := Sink;
+end;
+
+function TSdOtaStudio.EditorFile(out FileName: string): Boolean;
 var
-  Shown: TStringList;
-  I: Integer;
+  Page: TEditorPage;
+begin
+  FileName := '';
+  Page := ShownPage;
+  Result := (Page <> nil) and EditorOptions.InlineSuggestions and Page.IsPascal and Page.InlineAllowed;
+  if Result then FileName := Page.FileName;
+end;
+
+procedure TSdOtaStudio.EditorCaret(out Line, Ch: Integer);
+var
+  Page: TEditorPage;
+  Ed: TSciEdit;
+  P, L: Integer;
+begin
+  Line := 0;
+  Ch := 0;
+  Page := ShownPage;
+  if Page = nil then Exit;
+  Ed := Page.Editor;
+  P := Ed.CaretPos;
+  L := Ed.LineFromPos(P);
+  Line := L + 1;
+  Ch := Length(OtaFromEditor(Page, Ed.GetRange(Ed.PosFromLine(L), P)));
+end;
+
+function TSdOtaStudio.EditorSelected: Boolean;
+var
+  Page: TEditorPage;
+begin
+  Page := ShownPage;
+  Result := (Page <> nil) and ((Page.Editor.SelStart <> Page.Editor.SelEnd) or
+    (Page.Editor.Sci(SCI_GETSELECTIONS) > 1));
+end;
+
+function TSdOtaStudio.EditorLineCount: Integer;
+var
+  Page: TEditorPage;
 begin
   Result := 0;
-  OtaCancelCompletion(nil);
-  if (Provider = nil) or (Page = nil) then Exit;
-  Inc(LastId);
-  AskPage := Page;
-  AskId := LastId;
-  Shown := nil;
-  try
-    try
-      if Avoid <> nil then
-      begin
-        Shown := TStringList.Create;
-        for I := 0 to Avoid.Count - 1 do Shown.Add(OtaFromEditor(Page, Avoid[I]));
-      end;
-      Provider.CompletionRequested(Page.FileName, OtaFromEditor(Page, Before), OtaFromEditor(Page, After),
-        OtaFromEditor(Page, Context), Shown, AskId);
-      Result := AskId;
-    except
-      AskPage := nil;
-      AskId := 0;
-      OtaCaught('IKitCompletionProvider.CompletionRequested', False);
-    end;
-  finally
-    Shown.Free;
-  end;
+  Page := ShownPage;
+  if Page <> nil then Result := Page.Editor.LineCount;
 end;
 
-procedure TSdOtaStudio.SetCompletionProvider(const Provider: IKitCompletionProvider);
-begin
-  OtaCancelCompletion(nil);
-  SdOtaStudio.Provider := Provider;
-end;
-
-function TSdOtaStudio.ShownCompletion: string;
+function TSdOtaStudio.EditorLine(Line: Integer): string;
 var
   Page: TEditorPage;
 begin
   Result := '';
-  Page := OtaHost.ActivePage;
-  if Page <> nil then Result := OtaFromEditor(Page, Page.ShownSuggestion);
+  Page := ShownPage;
+  if Page <> nil then Result := OtaFromEditor(Page, Page.Editor.GetLineText(Line - 1));
 end;
 
-procedure TSdOtaStudio.ShowCompletion(Request: Integer; const Text: string; Final: Boolean);
+procedure TSdOtaStudio.EditorInsert(const Text: string);
 var
   Page: TEditorPage;
 begin
-  if (AskPage = nil) or (Request <> AskId) then Exit;
-  Page := AskPage;
-  if Final then
-  begin
-    AskPage := nil;
-    AskId := 0;
-  end;
-  Page.ShowInlineCompletion(Request, OtaToEditor(Page, Text), Final);
+  Page := ShownPage;
+  if (Page <> nil) and (Text <> '') then Page.Editor.ReplaceSel(OtaToEditor(Page, Text));
 end;
 
+procedure TSdOtaStudio.EditorShowGhost(const Text: string);
+var
+  Page: TEditorPage;
+begin
+  Page := ShownPage;
+  if Page = nil then Exit;
+  if Text = '' then Page.Editor.HideGhost
+  else Page.Editor.ShowGhost(Page.Editor.CaretPos, OtaToEditor(Page, Text));
+end;
+
+function TSdOtaStudio.EditorNewLineIndent(Line: Integer; out LastWord: string): Integer;
+var
+  Page: TEditorPage;
+begin
+  Result := 0;
+  LastWord := '';
+  Page := ShownPage;
+  if Page = nil then Exit;
+  Result := Page.Editor.NewLineIndent(Line - 1, LastWord);
+  LastWord := OtaFromEditor(Page, LastWord);
+end;
+
+function TSdOtaStudio.EditorTabWidth: Integer;
+var
+  Page: TEditorPage;
+begin
+  Result := 8;
+  Page := ShownPage;
+  if Page <> nil then Result := Page.Editor.Sci(SCI_GETTABWIDTH);
+end;
+
+function TSdOtaStudio.EditorEol: string;
+var
+  Page: TEditorPage;
+begin
+  Result := #13#10;
+  Page := ShownPage;
+  if Page <> nil then Result := Page.Editor.EolText;
+end;
+
+function TSdOtaStudio.EditorContext(First, Last: Integer): string;
+var
+  Page: TEditorPage;
+begin
+  Result := '';
+  Page := ShownPage;
+  if Page <> nil then Result := OtaFromEditor(Page, Page.InlineContextAt(First - 1, Last - 1));
+end;
 { a file's text as code insight reads it (the editor's), and the open page of the file (nil: none) }
 function SourceAndPage(const FileName: string; out Page: TEditorPage): string;
 begin

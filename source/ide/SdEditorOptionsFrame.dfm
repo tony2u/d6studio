@@ -1059,7 +1059,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
         Left = 9
         Top = 9
         Width = 620
-        Height = 245
+        Height = 265
         Caption = ' Automatic features '
         TabOrder = 0
         object ciLabel13: TLabel
@@ -1212,10 +1212,18 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Caption = 'Show o&verride markers in the gutter'
           TabOrder = 11
         end
+        object cbInlineCompletion: TCheckBox
+          Left = 9
+          Top = 238
+          Width = 385
+          Height = 19
+          Caption = 'Inline co&mpletion'
+          TabOrder = 12
+        end
       end
       object lblInsightNote: TLabel
         Left = 9
-        Top = 262
+        Top = 282
         Width = 620
         Height = 30
         AutoSize = False

@@ -36,7 +36,7 @@ const
 { C painted as it is shown (its client area, with its controls) }
 function ControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 { C as it is on screen: its client area cut from a picture of its top-level window as Windows shows it; False (Problem)
-  when it is not shown - a designed form's native controls in RAD Studio draw their content into no other picture }
+  when it is not shown - a hidden designed form's native controls draw their content into no other picture }
 function ScreenControlImage(C: TWinControl; out Image: TAiImage; out Problem: string): Boolean;
 function BitmapImage(B: TBitmap; out Image: TAiImage; out Problem: string): Boolean;
 { the top-level window H as Windows shows it, its frame too (PrintWindow: also a window off the screen or under others) }
@@ -223,7 +223,10 @@ begin
     B.Height := C.ClientHeight;
     B.Canvas.Brush.Color := clBtnFace;
     B.Canvas.FillRect(Rect(0, 0, B.Width, B.Height));
-    C.PaintTo(B.Canvas.Handle, 0, 0);
+    { through the canvas, which PaintTo locks: a native control sends its parent messages while it paints, and the
+      VCL frees an unlocked bitmap canvas's device context after each one (FreeMemoryContexts) - the controls after
+      the first native one went nowhere }
+    C.PaintTo(B.Canvas, 0, 0);
     Result := BitmapImage(B, Image, Problem);
   finally
     B.Free;
@@ -243,7 +246,14 @@ begin
   B.PixelFormat := pf32bit;
   B.Width := R.Right - R.Left;
   B.Height := R.Bottom - R.Top;
-  Result := PrintWindow_(H, B.Canvas.Handle, 2) or PrintWindow_(H, B.Canvas.Handle, 0);
+  { locked: a window of the IDE's own process paints through its window procedure, which frees an unlocked bitmap
+    canvas's device context (ControlImage) }
+  B.Canvas.Lock;
+  try
+    Result := PrintWindow_(H, B.Canvas.Handle, 2) or PrintWindow_(H, B.Canvas.Handle, 0);
+  finally
+    B.Canvas.Unlock;
+  end;
 end;
 
 function WindowImage(H: HWND; out Image: TAiImage; out Problem: string): Boolean;

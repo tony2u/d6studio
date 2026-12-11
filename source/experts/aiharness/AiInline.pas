@@ -10,26 +10,25 @@
 
 unit AiInline;
 
-{ Inline completion in D6 Studio's code editor: the harness is D6 Studio's IKitCompletionProvider (the kit's
-  KitStudio.inc) while the setting Completion.Enabled is on. After a pause in the typing D6 Studio asks for the
-  code at the caret; a worker thread sends the code around it and what else D6 Studio knows of it (the unit's
-  interface section, the declarations of the names near the caret, similar code of the other open files; the
-  suggestions already shown, when another one is asked for) - a prompt of its own, no tools - to the chat's provider
-  with its key and address, on the model of the setting <Id>.CompletionModel (none: the chat's), at the lowest
-  effort, with a small answer and no summaries - or, with <Id>.CompletionFim on, to its fill-in-the-middle endpoint
-  (a code model's: the code before the caret, what else is known as comments above it, and the code after it). The
-  answer streams in: each line that is complete is shown at once
-  (IKitStudioCompletion.ShowCompletion, not final), and the request is ended as soon as the answer has said enough -
-  more lines than are shown, the code after the caret written again, a code fence closed -; the whole answer, cleaned,
-  is the final one. One request at a time: a newer one cancels the one running and starts when it has ended. The
-  requests share one backend - its HTTP session, so its connection and the proxy found - while the provider and the
-  model stay the same; the settings changed, it is made again. None in Delphi 6's and RAD Studio's IDEs, which offer
-  no such service. }
+{ Inline completion's provider and its engine on the IDE's code editor (AiInlineEngine's TInlineEngine, its editor
+  through AiEditorBridges: D6 Studio's, Delphi 6's, RAD Studio's) while the setting Completion.Enabled is on. After a
+  pause in the typing the engine asks for the code at the caret; a worker thread sends the code around it and what
+  else is known of it (the unit's interface section, in D6 Studio the declarations of the names near the caret, similar
+  code of the other open files; the suggestions already shown, when another one is asked for) - a prompt of its own,
+  no tools - to the chat's provider with its key and address, on the model of the setting <Id>.CompletionModel (none:
+  the chat's), at the lowest effort, with a small answer and no summaries - or, with <Id>.CompletionFim on, to its
+  fill-in-the-middle endpoint (a code model's: the code before the caret, what else is known as comments above it,
+  and the code after it). The answer streams in: each line that is complete is shown at once (TInlineEngine.Answer,
+  not final), and the request is ended as soon as the answer has said enough - more lines than are shown, the code
+  after the caret written again, a code fence closed -; the whole answer, cleaned, is the final one. One request at a
+  time: a newer one cancels the one running and starts when it has ended. The requests share one backend - its HTTP
+  session, so its connection and the proxy found - while the provider and the model stay the same; the settings
+  changed, it is made again. }
 
 interface
 
 uses
-  Classes, AiCore;
+  Classes, AiCore, AiInlineEngine;
 
 {$I ..\kit\KitCompiler.inc}
 
@@ -42,21 +41,30 @@ const
   NoCompletion = '<none>';
   { the setting that turns it on }
   InlineEnabledSetting = 'Completion.Enabled';
+  { the tags the code of an answer stands between }
+  CompletionOpen = '<completion>';
+  CompletionClose = '</completion>';
 
-{ the provider registered with D6 Studio while the settings ask for it, taken away when they do not (main thread;
-  again after the settings changed) }
+{ the engine on the IDE's code editor with the provider while the settings ask for it, taken away when they do not
+  (main thread; again after the settings changed) }
 procedure UpdateInlineCompletion;
 { taken away whatever the settings say, a request running ended (the package goes) }
 procedure StopInlineCompletion;
+{ the engine running (nil: none); one on the IDE's code editor with P (nil: none, as StopInlineCompletion) - False when
+  the IDE has no editor it can work in (the self-test) }
+function InlineEngine: TInlineEngine;
+function UseInlineProvider(const P: IInlineProvider): Boolean;
 { the settings: on; the model of P's requests (<Id>.CompletionModel, else P's model of the chat); P's requests go to
   its fill-in-the-middle endpoint (<Id>.CompletionFim, where its class has one) }
 function InlineEnabled: Boolean;
 function InlineModel(P: TAiProvider): string;
 function InlineFim(P: TAiProvider): Boolean;
-{ the IDE lets an expert complete code inline (D6 Studio) }
+{ the IDE has a code editor inline completion can work in (AiEditorBridges) }
 function InlineAvailable: Boolean;
 { why the last request got no answer ('' none: it got one, or none was sent) }
 function InlineProblem: string;
+{ what the provider did last - requests, cancels, parts, ends -, for the self-test }
+function InlineTrail: string;
 { the settings of a request to P: Base's, with the model Base gives P's requests, a small answer, the lowest effort
   and no summaries of its own (the caller owns them) }
 function InlineSettings(P: TAiProvider; Base: TAiSettings): TAiSettings;
@@ -75,7 +83,7 @@ function CleanAnswer(const Answer, Before, After: string; out Ended: Boolean): s
 implementation
 
 uses
-  Windows, Messages, SysUtils, SyncObjs, AiText, AiHttp, AiHost, AiStudioTools;
+  Windows, Messages, SysUtils, SyncObjs, AiText, AiHttp, AiHost, AiEditorBridges;
 
 const
   InlineMaxTokens = 2048;
@@ -126,7 +134,7 @@ type
     property Problem: string read FProblem;
   end;
 
-  TInlineProvider = class(TInterfacedObject, IKitCompletionProvider)
+  TInlineProvider = class(TInterfacedObject, IInlineProvider)
   private
     FThread: TInlineThread;   // the request running (nil: none)
     FDone: TList;             // threads that have ended, freed later (not inside their own OnTerminate)
@@ -154,9 +162,11 @@ type
   end;
 
 var
-  Provider: TInlineProvider;             // the one registered (nil: none) ...
-  ProviderRef: IKitCompletionProvider;   // ... kept alive by this reference
+  Engine: TInlineEngine;                 // the engine running (nil: none) ...
+  Provider: TInlineProvider;             // ... with this provider (nil: another, the self-test's) ...
+  ProviderRef: IInlineProvider;          // ... kept alive by this reference
   LastProblem: string;
+  Trail: string;
 
 function InlineEnabled: Boolean;
 begin
@@ -201,16 +211,31 @@ begin
   Result := Result + #13#10;
 end;
 
-function InlineAvailable: Boolean;
-var
-  Services: IKitStudioCompletion;
+{ the answer to request Request given to the engine, while one runs }
+procedure ShowAnswer(Request: Integer; const Text: string; Final: Boolean);
 begin
-  Result := StudioCompletion(Services);
+  if Engine <> nil then Engine.Answer(Request, Text, Final);
+end;
+
+function InlineAvailable: Boolean;
+begin
+  Result := EditorBridgeAvailable;
 end;
 
 function InlineProblem: string;
 begin
   Result := LastProblem;
+end;
+
+function InlineTrail: string;
+begin
+  Result := Trail;
+end;
+
+procedure Note(const S: string);
+begin
+  Trail := Trail + S + ' ';
+  if Length(Trail) > 4000 then Delete(Trail, 1, Length(Trail) - 2000);
 end;
 
 function InlineSettings(P: TAiProvider; Base: TAiSettings): TAiSettings;
@@ -222,8 +247,9 @@ function InlineSystem: string;
 begin
   Result :=
     'You are the code completion of a Delphi 6 IDE. You see a Pascal source file around the cursor and write the ' +
-    'code that most likely comes next at the cursor. Answer with that code only: no explanation, no Markdown, no ' +
-    'code fences, nothing that is already before or after the cursor. Use the declarations you are given for the ' +
+    'code that most likely comes next at the cursor. Answer with that code only, between ' + CompletionOpen + ' and ' +
+    CompletionClose + ': no analysis, no reasoning, no explanation, no Markdown, no code fences, nothing that is ' +
+    'already before or after the cursor. Use the declarations you are given for the ' +
     'names, types, members and parameters, and invent none. Write a few lines at most - the rest of the ' +
     'statement, or the next statements of the block -, indented as the code around it, in Delphi 6''s language ' +
     '(no generics, no for-in loops, no inline variables). When nothing sensible comes next, answer exactly ' +
@@ -242,9 +268,13 @@ end;
 
 function InlineRequest(const FileName, Before, After, Context: string; Shown: TStrings): string;
 var
-  Known, Other: string;
+  Known, Other, Width: string;
   I: Integer;
 begin
+  Width := '';
+  if EditorRightMargin > 0 then
+    Width := ' Keep each line within column ' + IntToStr(EditorRightMargin) + ' (the editor''s right margin): break a ' +
+      'longer statement over lines as the code around it does.';
   Known := '';
   if Trim(Context) <> '' then
     Known := '<declarations>' + #13#10 + TrimRight(Context) + #13#10 + '</declarations>' + #13#10#13#10;
@@ -258,7 +288,7 @@ begin
   Result := IdeToUtf8('File: ' + ExtractFileName(FileName) + #13#10#13#10 + Known +
     '<code_before_cursor>' + #13#10 + Before + '</code_before_cursor>' + #13#10 +
     '<code_after_cursor>' + After + #13#10 + '</code_after_cursor>' + #13#10#13#10 +
-    'The cursor is at the end of the line "' + TrimLeft(LastLine(Before)) + '". Write what comes next.' + Other);
+    'The cursor is at the end of the line "' + TrimLeft(LastLine(Before)) + '". Write what comes next.' + Width + Other);
 end;
 
 { the first line of S that is not blank, without its trailing blanks ('' none) }
@@ -278,22 +308,94 @@ begin
   Result := '';
 end;
 
-function CleanAnswer(const Answer, Before, After: string; out Ended: Boolean): string;
+{ the name of the tag S begins with (<analysis>, <thinking> ...: a letter, then letters, digits or _ up to its >); ''
+  when S begins with no tag - code such as "<> nil" }
+function LeadingTag(const S: string): string;
 var
-  L: TStringList;
-  Cur, Next: string;
   I: Integer;
 begin
   Result := '';
-  Ended := False;
-  if (Trim(Answer) = '') or SameText(Trim(Answer), NoCompletion) then
+  if (Length(S) < 3) or (S[1] <> '<') or not (S[2] in ['A'..'Z', 'a'..'z']) then Exit;
+  I := 2;
+  while (I <= Length(S)) and (S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '-']) do Inc(I);
+  if (I <= Length(S)) and (S[I] = '>') then Result := Copy(S, 2, I - 2);
+end;
+
+{ the code of an answer: what stands between <completion> and </completion> when it marks it (Closed: its closing tag
+  came), else the answer after the blocks of reasoning it begins with (<analysis> ... </analysis>); '' while such a
+  block is still open }
+function AnswerCode(const Answer: string; out Closed: Boolean): string;
+var
+  P: Integer;
+  Tag: string;
+begin
+  Closed := False;
+  Result := Answer;
+  { the opening tag streamed in part: nothing yet }
+  Tag := TrimLeft(Result);
+  if (Tag <> '') and (Length(Tag) < Length(CompletionOpen)) and (Copy(CompletionOpen, 1, Length(Tag)) = Tag) then
   begin
-    Ended := SameText(Trim(Answer), NoCompletion);
+    Result := '';
+    Exit;
+  end;
+  P := Pos(CompletionOpen, Result);
+  if P > 0 then
+  begin
+    Result := Copy(Result, P + Length(CompletionOpen), MaxInt);
+    P := Pos(CompletionClose, Result);
+    if P > 0 then
+    begin
+      Result := Copy(Result, 1, P - 1);
+      Closed := True;
+    end;
+    if Copy(Result, 1, 2) = #13#10 then Delete(Result, 1, 2)
+    else if Copy(Result, 1, 1) = #10 then Delete(Result, 1, 1);
+    Exit;
+  end;
+  repeat
+    Tag := LeadingTag(TrimLeft(Result));
+    if Tag = '' then Exit;
+    P := Pos('</' + Tag + '>', Result);
+    if P = 0 then
+    begin
+      Result := '';
+      Exit;
+    end;
+    Result := TrimLeft(Copy(Result, P + Length(Tag) + 3, MaxInt));
+  until False;
+end;
+
+{ a line that is a tag alone - <none>, the completion's tags, a closing tag streamed in part ("</", "</compl") -: no
+  code a Pascal line could be }
+function IsTagLine(const T: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (T = '') or (T[1] <> '<') then Exit;
+  I := 2;
+  if (I <= Length(T)) and (T[I] = '/') then Inc(I);
+  while (I <= Length(T)) and (T[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '-']) do Inc(I);
+  if (I <= Length(T)) and (T[I] = '>') then Inc(I);
+  Result := I > Length(T);
+end;
+
+function CleanAnswer(const Answer, Before, After: string; out Ended: Boolean): string;
+var
+  L: TStringList;
+  Cur, Next, Code: string;
+  I: Integer;
+begin
+  Result := '';
+  Code := AnswerCode(Answer, Ended);
+  if (Trim(Code) = '') or SameText(Trim(Code), NoCompletion) then
+  begin
+    Ended := Ended or SameText(Trim(Code), NoCompletion);
     Exit;
   end;
   L := TStringList.Create;
   try
-    L.Text := TrimRight(Answer);
+    L.Text := TrimRight(Code);
     { a code fence round it: its closing one ends the answer }
     if (L.Count > 0) and KitStartsWith(TrimLeft(L[0]), '```') then L.Delete(0);
     for I := 0 to L.Count - 1 do
@@ -303,6 +405,14 @@ begin
         Ended := True;
         Break;
       end;
+    { <none> on a line of its own, in a fence or beside a tag: nothing fits; a tag alone is no code }
+    for I := L.Count - 1 downto 0 do
+      if SameText(Trim(L[I]), NoCompletion) then
+      begin
+        Ended := True;
+        Exit;
+      end
+      else if IsTagLine(Trim(L[I])) then L.Delete(I);
     if L.Count = 0 then Exit;
     { the caret's line written again in front of what follows it - its indentation alone too }
     Cur := LastLine(Before);
@@ -552,7 +662,6 @@ var
   B: TAiBackend;
   Problem: string;
   R: Integer;
-  Services: IKitStudioCompletion;
 begin
   FreeDone;
   R := FNext;
@@ -562,8 +671,9 @@ begin
   if B = nil then
   begin
     LastProblem := Problem;
-    { the request is over: D6 Studio told, with nothing to show }
-    if (R = FWanted) and StudioCompletion(Services) then Services.ShowCompletion(R, '', True);
+    { the request is over: the engine told, with nothing to show }
+    Note(Format('nobackend:%d[%s]', [R, Problem]));
+    if R = FWanted then ShowAnswer(R, '', True);
     FWanted := 0;
     Exit;
   end;
@@ -575,7 +685,6 @@ end;
 procedure TInlineProvider.WndProc(var Msg: TMessage);
 var
   S: string;
-  Services: IKitStudioCompletion;
 begin
   if Msg.Msg <> WM_INLINEPART then
   begin
@@ -585,22 +694,23 @@ begin
   if (FThread = nil) or (FThread.Request <> Integer(Msg.WParam)) or (FThread.Request <> FWanted) or (FNext <> 0) then
     Exit;
   S := FThread.TakePart;
-  if (S <> '') and StudioCompletion(Services) then Services.ShowCompletion(FWanted, S, False);
+  Note(Format('part:%d:%d', [FWanted, Length(S)]));
+  if S <> '' then ShowAnswer(FWanted, S, False);
 end;
 
 procedure TInlineProvider.ThreadDone(Sender: TObject);
 var
   T: TInlineThread;
-  Services: IKitStudioCompletion;
 begin
   T := TInlineThread(Sender);
+  Note(Format('done:%d:wanted %d:text %d[%s]:problem[%s]', [T.Request, FWanted, Length(T.Text), Copy(T.Text, 1, 40), T.Problem]));
   if T = FThread then FThread := nil;
   if T.Problem <> '' then LastProblem := T.Problem
   else if T.Request = FWanted then LastProblem := '';
   if (T.Request = FWanted) and (FNext = 0) then
   begin
     FWanted := 0;
-    if StudioCompletion(Services) then Services.ShowCompletion(T.Request, T.Text, True);
+    ShowAnswer(T.Request, T.Text, True);
   end;
   if FNext <> 0 then Start;
   { freed by the next Start or Stop: this is its own OnTerminate }
@@ -610,6 +720,7 @@ end;
 procedure TInlineProvider.CompletionRequested(const FileName, Before, After, Context: string; Avoid: TStrings;
   Request: Integer);
 begin
+  Note(Format('ask:%d', [Request]));
   FWanted := Request;
   FNext := Request;
   FNextFile := FileName;
@@ -623,6 +734,7 @@ end;
 
 procedure TInlineProvider.CompletionCancelled(Request: Integer);
 begin
+  Note(Format('cancel:%d', [Request]));
   if FWanted = Request then FWanted := 0;
   if FNext = Request then FNext := 0;
   if (FThread <> nil) and (FThread.Request = Request) then FThread.Cancel;
@@ -631,34 +743,49 @@ end;
 { ---------------------------------------------------------------- the registration }
 
 procedure StopInlineCompletion;
-var
-  Services: IKitStudioCompletion;
 begin
-  if Provider = nil then Exit;
-  if StudioCompletion(Services) then Services.SetCompletionProvider(nil);
-  Provider.Stop;
+  FreeAndNil(Engine);
+  if Provider <> nil then Provider.Stop;
   Provider := nil;
   ProviderRef := nil;
 end;
 
+function InlineEngine: TInlineEngine;
+begin
+  Result := Engine;
+end;
+
+function UseInlineProvider(const P: IInlineProvider): Boolean;
+var
+  B: TInlineBridge;
+begin
+  StopInlineCompletion;
+  Result := P = nil;
+  if Result then Exit;
+  B := NewEditorBridge;
+  Result := B <> nil;
+  if not Result then Exit;
+  ProviderRef := P;
+  Engine := TInlineEngine.Create(B, P);
+end;
+
 procedure UpdateInlineCompletion;
 var
-  Services: IKitStudioCompletion;
+  P: TInlineProvider;
 begin
-  if not StudioCompletion(Services) or not InlineEnabled then
+  if not InlineEnabled or not EditorBridgeAvailable then
   begin
     StopInlineCompletion;
     Exit;
   end;
-  if Provider <> nil then
+  if (Engine <> nil) and (Provider <> nil) then
   begin
     { the settings may have changed: the next request makes its backend again }
     Provider.Stop;
     Exit;
   end;
-  Provider := TInlineProvider.Create;
-  ProviderRef := Provider;
-  Services.SetCompletionProvider(ProviderRef);
+  P := TInlineProvider.Create;
+  if UseInlineProvider(P) then Provider := P;
 end;
 
 end.

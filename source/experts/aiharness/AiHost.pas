@@ -94,7 +94,7 @@ implementation
 uses
   Forms, ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
   AiProjectTools, AiDebugTools, AiGitTools, AiCommandTools, AiWebTools, AiStudioTools, AiAgents, AiRules, AiCommands,
-  AiLibraryTools, Contnrs;
+  AiLibraryTools, AiIdeCommandTools, Contnrs;
 
 type
   { a file's text as the IDE has it: its editor buffer, else the disk }
@@ -191,6 +191,7 @@ begin
   AddOptionTools(Result);
   AddProjectTools(Result);
   AddLibraryTools(Result);
+  AddIdeCommandTools(Result);
   AddDebugTools(Result);
   AddGitTools(Result);
   AddCommandTools(Result);

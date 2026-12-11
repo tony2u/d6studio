@@ -144,16 +144,16 @@ type
     function CIKeyPress(Page: TEditorPage; var Key: Char): Boolean; virtual;
     procedure CIChanged(Page: TEditorPage); virtual;
     procedure CICancel(Page: TEditorPage); virtual;
-    { an expert's inline completion (SdOtaStudio): a provider is set; a request for Page's caret - Before and After
-      the code around it, Context what else the IDE knows of it (GhostContext), as the editor holds them -, its id (0:
-      not asked), answered through
-      Page.ShowInlineCompletion; Page's request not wanted any more. The defaults: none }
-    function InlineCompletionOn: Boolean; virtual;
-    function AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
-      virtual;
-    procedure CancelInlineCompletion(Page: TEditorPage); virtual;
-    { Page's inline completion asked or answered (a request runs or not: TSdGhost.Working) }
-    procedure InlineStateChanged(Page: TEditorPage); virtual;
+    { an expert's inline completion follows the editor of the page shown (SdOtaStudio's IKitStudioEditor): Page's text
+      changed (Inserted: text went in or out), a character typed (Enter: a line break), the caret or the text placed
+      (Changed: with a change of the text); a key - True: the expert took it -; a suggestion asked for at the caret now
+      (Alt+\); Text shown as an answer would be (the test channel). The defaults do nothing }
+    procedure InlineChanged(Page: TEditorPage; Inserted: Boolean); virtual;
+    procedure InlineTyped(Page: TEditorPage; Enter: Boolean); virtual;
+    procedure InlinePlaced(Page: TEditorPage; Changed: Boolean); virtual;
+    function InlineKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean; virtual;
+    procedure InlineTrigger(Page: TEditorPage); virtual;
+    procedure InlineAnswer(Page: TEditorPage; const Text: string); virtual;
     { a link of Page's Preview tab to the file FileName (it is there): opened - a Markdown file in
       its Preview tab at the heading Anchor ('' its top) -; the default does nothing }
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); virtual;
@@ -295,8 +295,6 @@ type
     LensTimer: TTimer;           // Code Lens after a text without errors (2 s more), then step by step
     OverrideTimer: TTimer;       // the override markers after a text without errors (2 s more)
     SpellTimer: TTimer;          // the spelling after a pause of the text (1 s)
-    GhostTimer: TTimer;          // an expert's inline completion asked after a pause of the typing (FGhost's)
-    procedure GhostTimerTick(Sender: TObject);
     procedure HintTimerTick(Sender: TObject);
     procedure DocTimerTick(Sender: TObject);
     procedure IdentTimerTick(Sender: TObject);
@@ -343,8 +341,8 @@ type
     FFormTextPage: TEditorPage;  // View as Text: the page that shows this unit's form as text
     FFormOwner: TEditorPage;     // ... this page is it: the unit whose form it shows
     FSwallowChar: Boolean;
-    { an expert's inline completion in the editor }
-    FGhost: TSdGhost;
+    { what an expert's inline completion is told of the caret besides the lines around it }
+    FInline: TSdInlineContext;
     FIncSearch: Boolean;           // Search | Incremental Search is on
     FIncPending: string;           // the bytes of a character typed so far (TypedIdeChar)
     FIncText: string;
@@ -838,20 +836,16 @@ type
       only a later run's (another Gen) is shown }
     procedure ShowTestMarks(const Lines, Images: array of Integer; Count: Integer);
     procedure ShowCoverage(C: TSdFileCoverage; Gen: Integer);
-    { the answer to the inline completion this page asked for (IDEServices.AskInlineCompletion): Shown (an IDE string)
-      as the editor's ghost text and Insert (the editor's text) put in by Tab, while Request is the one asked and the
-      caret has not moved; '' none }
-    procedure ShowInlineCompletion(Request: Integer; const Text: string; Final: Boolean);
     { an expert's inline completion may be asked for: the code is shown and can be edited, no incremental search,
       peek or completion list }
     function InlineAllowed: Boolean;
-    { an expert's inline completion asked for at the caret now; a request of it runs }
+    { an expert's inline completion asked for at the caret now }
     procedure TriggerInlineCompletion;
-    function InlineWorking: Boolean;
-    { the suggestion shown (the editor's text; '' none); one shown at the caret as an answer would be (the test
-      channel) }
-    function ShownSuggestion: string;
+    { a suggestion shown at the caret as an answer would be (the test channel; an IDE string) }
     procedure ShowSuggestion(const Text: string);
+    { what an expert's inline completion is told at the caret besides the lines First .. Last around it (0-based; the
+      editor's text) }
+    function InlineContextAt(First, Last: Integer): string;
     { the ghost text shown as <line>: <text> (1-based, its line breaks as \n; 0 none), for the state dump }
     function GhostDump: string;
     { what an expert's inline completion would be told at the caret besides the lines around it (GhostContext), for
@@ -1361,22 +1355,28 @@ procedure TIDEServices.CICancel(Page: TEditorPage);
 begin
 end;
 
-function TIDEServices.InlineCompletionOn: Boolean;
+procedure TIDEServices.InlineChanged(Page: TEditorPage; Inserted: Boolean);
+begin
+end;
+
+procedure TIDEServices.InlineTyped(Page: TEditorPage; Enter: Boolean);
+begin
+end;
+
+procedure TIDEServices.InlinePlaced(Page: TEditorPage; Changed: Boolean);
+begin
+end;
+
+function TIDEServices.InlineKey(Page: TEditorPage; Key: Word; Shift: TShiftState): Boolean;
 begin
   Result := False;
 end;
 
-function TIDEServices.AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string;
-  Avoid: TStrings): Integer;
-begin
-  Result := 0;
-end;
-
-procedure TIDEServices.CancelInlineCompletion(Page: TEditorPage);
+procedure TIDEServices.InlineTrigger(Page: TEditorPage);
 begin
 end;
 
-procedure TIDEServices.InlineStateChanged(Page: TEditorPage);
+procedure TIDEServices.InlineAnswer(Page: TEditorPage; const Text: string);
 begin
 end;
 
@@ -1850,7 +1850,7 @@ begin
   FSlot.Parent := FCodeArea;
   FSlot.Align := alClient;
   FSlot.Edit := FEditor;
-  FGhost := TSdGhost.Create(Self, FEditor, GhostTimer);
+  FInline := TSdInlineContext.Create(Self, FEditor);
   FEditor.OnCharAdded := EditorCharAdded;
   FEditor.OnUpdateUI := EditorUpdateUI;
   FEditor.OnViewApplied := EditorViewApplied;
@@ -1875,7 +1875,7 @@ var
 begin
   DetachFormText;
   CloseCodePopups;
-  FreeAndNil(FGhost);
+  FreeAndNil(FInline);
   if (CompletionPopup <> nil) and (TMethod(CompletionPopup.OnSelect).Data = Self) then CompletionPopup.OnSelect := nil;
   { the peek goes with its editor released; the other file's page stays (the IDE is closing it, or keeps it) }
   if FPeekPage <> nil then FPeekPage.RemoveFreeNotification(Self);
@@ -4305,7 +4305,7 @@ var
   S: Integer;
 begin
   { an expert's inline completion: asked after a pause of the typing }
-  if FGhost <> nil then FGhost.CharAdded(Ch);
+  if IDE <> nil then IDE.InlineTyped(Self, (Ch = 10) or (Ch = 13));
   { the Open Tools API: an expert's list follows the text at once; '.' and '(' go to the file's
     code insight manager first, as Delphi's key mapping binds them to code completion }
   if IDE <> nil then
@@ -4348,7 +4348,7 @@ begin
     HideTips(True);
     CompletionTextChanged;
     if IDE <> nil then IDE.CIChanged(Self);
-    if FGhost <> nil then FGhost.UpdateUI((Updated and SC_UPDATE_CONTENT) <> 0);
+    if IDE <> nil then IDE.InlinePlaced(Self, (Updated and SC_UPDATE_CONTENT) <> 0);
     IdentCaretMoved;
     UpdateQuickFixMark;
     { the parameter hint: asked again after a pause of the text or of the caret (keys typed in a row or held down
@@ -5510,16 +5510,12 @@ begin
   if DeclPages.IndexOf(Self) < 0 then DeclPages.Add(Self);
   NamesChanged;
   ErrorsChanged;
-  if FGhost <> nil then FGhost.Modified(ModType, Position, Len);
+  if FInline <> nil then FInline.Modified;
+  if IDE <> nil then IDE.InlineChanged(Self, (ModType and (SC_MOD_INSERTTEXT or SC_MOD_DELETETEXT)) <> 0);
   if IDE <> nil then IDE.PageEdited(Self, Position, LinesAdded);
 end;
 
-{ --- an expert's inline completion (TSdGhost) --- }
-
-procedure TEditorPage.GhostTimerTick(Sender: TObject);
-begin
-  FGhost.TimerTick;
-end;
+{ --- an expert's inline completion (SdOtaStudio's IKitStudioEditor) --- }
 
 function TEditorPage.InlineAllowed: Boolean;
 begin
@@ -5527,39 +5523,32 @@ begin
     not ((CompletionPopup <> nil) and CompletionPopup.Active);
 end;
 
-procedure TEditorPage.ShowInlineCompletion(Request: Integer; const Text: string; Final: Boolean);
-begin
-  FGhost.Answer(Request, Text, Final);
-end;
-
 procedure TEditorPage.TriggerInlineCompletion;
 begin
-  FGhost.Trigger;
-end;
-
-function TEditorPage.InlineWorking: Boolean;
-begin
-  Result := (FGhost <> nil) and FGhost.Working;
-end;
-
-function TEditorPage.ShownSuggestion: string;
-begin
-  Result := FGhost.Text;
+  if IDE <> nil then IDE.InlineTrigger(Self);
 end;
 
 procedure TEditorPage.ShowSuggestion(const Text: string);
 begin
-  FGhost.ShowAt(FEditor.CaretPos, Text);
+  if IDE <> nil then IDE.InlineAnswer(Self, Text);
 end;
 
 function TEditorPage.InlineContext: string;
 begin
-  Result := FGhost.ContextAtCaret;
+  Result := FInline.ContextAtCaret;
+end;
+
+function TEditorPage.InlineContextAt(First, Last: Integer): string;
+begin
+  Result := FInline.Context(FEditor.CaretPos, First, Last);
 end;
 
 function TEditorPage.GhostDump: string;
 begin
-  Result := FGhost.Dump;
+  Result := IntToStr(FEditor.GhostLine + 1);
+  if FEditor.GhostLine >= 0 then
+    Result := Result + ': ' + StringReplace(StringReplace(FEditor.GhostText, #13#10, '\n', [rfReplaceAll]), #10, '\n',
+      [rfReplaceAll]);
 end;
 procedure TEditorPage.EditorSavePoint(Sender: TObject);
 begin
@@ -5635,7 +5624,7 @@ begin
     Exit;
   end;
   { an inline completion's keys: Tab, Ctrl+Right, Esc, Alt+] / Alt+[ / Alt+\ }
-  if (FGhost <> nil) and FGhost.KeyDown(Key, Shift) then
+  if (IDE <> nil) and IDE.InlineKey(Self, Key, Shift) then
   begin
     Key := 0;
     FSwallowChar := True;

@@ -77,7 +77,7 @@ While a program is being debugged, and **Rearrange editor local menu on run** is
 
 # The status bar
 
-While the Code editor has the keyboard, the status bar shows the caret's line and column; Modified when the file has unsaved changes (and Recording while a keystroke macro records); Insert or Overwrite (Ins switches them); the count of Error Insight's errors; the active project's build configuration, when it has configurations of its own (click it to choose another; see [[build_configurations]]); the file's encoding; and, while an expert offers them, the state of [[inline_suggestions]] - Suggestions, Suggesting... or Suggestions off (click it to turn them on or off).
+While the Code editor has the keyboard, the status bar shows the caret's line and column; Modified when the file has unsaved changes (and Recording while a keystroke macro records); Insert or Overwrite (Ins switches them); the count of Error Insight's errors; the active project's build configuration, when it has configurations of its own (click it to choose another; see [[build_configurations]]); the file's encoding; and, while an expert offers them, the state of [[inline_suggestions]] - Inline completion on or Inline completion off (click it to turn it on or off).
 
 # Features
 
@@ -100,11 +100,11 @@ While the program you debug is stopped, the values of the variables a line names
 Note: F1 in the Code editor is Topic Search: it looks the word at the caret up in the language and VCL reference installed with Delphi 6, not in this help.
 
 @topic inline_suggestions
-@title Inline suggestions
-@keywords inline suggestions; inline completion; ghost text (Code editor); suggestions, code; Trigger Inline Suggestion command (Search menu); Inline Suggestions command (Search menu); Alt+\; status bar, suggestions
+@title Inline completion
+@keywords inline completion; inline suggestions; ghost text (Code editor); suggestions, code; Alt+\; status bar, inline completion
 @see code_insight_editor; ai_assistant; ai_settings
 
-An expert can suggest the code that comes next at the caret as you type - the AI Assistant does, once you turn it on in its Settings ([[ai_settings]]). The suggestion is shown in grey where it would go: its first line inside the line, after the caret, the rest of the line moved to make room; its further lines under the line, indented as your code there. Nothing is put in until you accept it.
+An expert can suggest the code that comes next at the caret as you type - the AI Assistant does, once you turn it on in its Settings ([[ai_settings]]). The suggestion is shown in grey where it would go: its first line inside the line, after the caret, the rest of the line moved to make room; its further lines under the line, indented as your code there, and within the right margin of Editor Options: a longer line is broken after a comma, a + or an and / or. Nothing is put in until you accept it.
 
 A suggestion is asked for after a short pause in the typing, and at once after Enter, when the caret is at the end of a line of Pascal code - or before closing characters only, such as `)` or `;` - with nothing selected. Its first line shows as soon as it arrives, the rest as it comes.
 
@@ -115,15 +115,15 @@ A suggestion is asked for after a short pause in the typing, and at once after E
 | Esc | Takes the suggestion away. |
 | Alt+] | Shows the next suggestion for the place; after the last, asks for another one. |
 | Alt+[ | Shows the previous suggestion. |
-| Alt+\ | Asks for a suggestion at the caret now (Search\|Trigger Inline Suggestion). |
+| Alt+\ | Asks for a suggestion at the caret now. |
 
 While a suggestion is shown, Alt+[ and Alt+] step through suggestions; otherwise they are Match Brace as before.
 
-Typing what the suggestion goes on with keeps it: it gets shorter as you type, without asking again. Deleting what you typed, or a word put in with Ctrl+Right, shows the rest again. Typing something else, moving the caret or another edit takes it away, and a new suggestion is asked for after the next pause.
+Typing what the suggestion goes on with keeps it: it gets shorter as you type, without asking again - also while it is still arriving. Deleting what you typed, or a word put in with Ctrl+Right, shows the rest again. Typing something else, moving the caret or another edit takes it away, and a new suggestion is asked for after the next pause.
 
 To help the expert, D6 Studio sends the code around the caret and what else it knows: the unit's interface section, the declarations of the names you use near the caret - a type's routines and properties, or a record's fields - and the most similar code of your other open files. Delphi 6's own units are not sent: the expert knows them.
 
-Search\|Inline Suggestions, or a click on the status bar's Suggestions, turns inline suggestions on or off for every file; the choice is kept. The status bar shows Suggesting... while a suggestion is asked for.
+The Inline completion check box of the Code Insight page of Editor Options, or a click on the status bar's Inline completion on / off, turns inline completion on or off for every file; the choice is kept.
 
 @topic code_insight_editor
 @title Code Insight in the Code editor
@@ -136,7 +136,7 @@ Code Insight is the help the Code editor gives you from what it knows of your Pa
 |---|---|
 | Code completion | A list of the names that fit where the caret is. Ctrl+Space, or by itself after a dot and, after the delay, while you type a name. See [[code_completion]]. |
 | Code parameters | The parameters of the routine you are calling, the current one marked. Shift+Ctrl+Space, or by itself after the opening bracket. |
-| Inline suggestions | Code an expert such as the AI Assistant suggests at the caret as you type, shown in grey inside the line; Tab puts it in. Alt+\ asks at once. See [[inline_suggestions]]. |
+| Inline completion | Code an expert such as the AI Assistant suggests at the caret as you type, shown in grey inside the line; Tab puts it in. Alt+\ asks at once. See [[inline_suggestions]]. |
 | Code templates | Ctrl+J lists the templates of the file's type whose names start with the word at the caret; choose one to put its code in. A word that is a template's whole name is replaced by its code at once. See [[code_templates_dialog]]. |
 | Tooltip symbol insight | Rest the pointer on a name to see its declaration. |
 | Tooltip expression evaluation | While the program you debug is stopped, rest the pointer on an expression to see its value. |
@@ -1127,6 +1127,7 @@ Use the Code Insight page of Editor Options to turn the code insight features of
 | Show parameter names | Shows the names of the parameters before the arguments of calls. See [[parameter_names]]. |
 | Complete names from all units (adds the unit to uses) | Offers the names of units the file does not use, and adds the unit when you choose one. |
 | Show override markers in the gutter | Marks the methods that override an ancestor's or are overridden; click a marker for a menu of them. See [[type_hierarchy]]. |
+| Inline completion | Lets an expert such as the AI Assistant suggest code at the caret as you type, shown in grey; the same switch as a click on the status bar's Inline completion on / off. See [[inline_suggestions]]. |
 
 Fade unused code and Code Lens need Error Insight. The colours of the completion list are part of the colour theme (Color page, Code Insight).
 

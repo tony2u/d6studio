@@ -12863,15 +12863,15 @@ object AppBuilder: TAppBuilder
       OnExecute = ActEditorSwitch
     end
     object aInlineSuggestions: TAction
-      Caption = 'I&nline Suggestions'
-      Hint = 
-        'Turn on or off the code an AI expert suggests at the cursor as y' +
-        'ou type'
+      Caption = 'I&nline Completion'
+      Hint =
+        'Turn on or off inline completion: the code an AI expert offers a' +
+        't the cursor as you type'
       OnExecute = ActEditorSwitch
     end
     object aInlineSuggest: TAction
-      Caption = 'Trigger Inline Su&ggestion'
-      Hint = 'Ask the AI expert for a suggestion at the cursor now'
+      Caption = 'Tri&gger Inline Completion'
+      Hint = 'Ask the AI expert for an inline completion at the cursor now'
       ShortCut = 32988
       OnExecute = ActInlineSuggest
     end
@@ -15773,12 +15773,6 @@ object AppBuilder: TAppBuilder
       end
       object miParams: TMenuItem
         Action = aParams
-      end
-      object miInlineSuggest: TMenuItem
-        Action = aInlineSuggest
-      end
-      object miInlineSuggestions: TMenuItem
-        Action = aInlineSuggestions
       end
     end
     object ViewsMenu: TMenuItem

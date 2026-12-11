@@ -9,24 +9,15 @@
 {**********************************************************}
 
 unit SdInlineCompletion;
-
-{ An expert's inline completion in a page's code editor, as Visual Studio Code's inline suggestions. A page owns a
-  TSdGhost and hands it its editor's events. It asks the IDE's services (TIDEServices.AskInlineCompletion: an
-  expert's IKitCompletionProvider) after a pause in the typing - at once after Enter, and on Alt+\ - with the caret at
-  the end of a line of Pascal code or before closing characters only; the answer is shown at the caret, laid out as
-  the code around it: its first line inside the line (D6 Studio's Scintilla, SCI_GHOSTADD: the caret before it, the
-  rest of the line after it), the others on rows under the line. An answer may come in parts, shown as they come.
-  Tab puts it in, Ctrl+Right its next word, Esc takes it away, Alt+] and Alt+[ show the next and the previous one for
-  the place - another asked for after the last, the ones shown named so that it differs. The suggestions shown are
-  kept: typing what one goes on with, deleting what was typed or putting a word of it in shows the rest at once, with
-  no request. A request carries what else the IDE knows of the caret (Context): the unit's interface section, code
-  insight's declarations of the names near the caret - a type's whole declaration -, the most similar lines of the
-  other open files. }
+{ What D6 Studio tells an expert's inline completion of the caret besides the lines around it (IKitStudioEditor's
+  EditorContext; the decisions are the expert's): the unit's interface section, code insight's declarations of the
+  names near the caret - a type's whole declaration -, the most similar lines of the other open files. A page owns a
+  TSdInlineContext and tells it when its text changes; the other pages' windows of lines are kept until theirs does. }
 
 interface
 
 uses
-  Windows, SysUtils, Classes, ExtCtrls, SdSciEdit;
+  Windows, SysUtils, Classes, SdSciEdit;
 
 type
   TCardinalArray = array of Cardinal;
@@ -37,70 +28,23 @@ type
     Names: TCardinalArray;
   end;
 
-  { a suggestion shown before: Full the text of its line up to its caret and the suggestion, Rest what followed the
-    caret on that line }
-  TGhostCacheEntry = record
-    Line: Integer;
-    Full, Rest: string;
-  end;
-
-  TSdGhost = class
+  TSdInlineContext = class
   private
     FPage: TObject;           // the TEditorPage
     FEditor: TSciEdit;
-    FTimer: TTimer;
-    FRequest: Integer;        // the request asked (0: none)
-    FPos: Integer;            // the caret it is asked for, the suggestion's
-    FText: string;            // the suggestion shown: the editor's text, its line ends the editor's ('' none)
-    FAlts: TStringList;       // the suggestions received for FPos, in order; FAlt the one shown (-1: none)
-    FAlt: Integer;
-    FMore: Boolean;           // the request asks for another one than FAlts
-    FCache: array of TGhostCacheEntry;   // newest first
-    FRecheck: Boolean;        // the text changed: the cache looked at once the caret is placed
     FVersion: Integer;        // the text's version ...
     FWinVersion: Integer;     // ... and the one FWindows were made of (-1: none)
     FWindows: array of TGhostWindow;
-    function Enabled: Boolean;
-    function Allowed(P: Integer): Boolean;
-    function Placed(P: Integer): Boolean;
-    function RestOfLine(P: Integer): string;
-    procedure Show(const Text: string);
-    procedure AddToCache(const Text: string);
-    function FromCache: Boolean;
-    procedure Request(More: Boolean);
-    procedure Accept(const Part: string);
-    procedure Cycle(Delta: Integer);
-    function Layout(const Text: string): string;
     procedure MakeWindows;
-    procedure StateChanged;
   public
-    constructor Create(APage: TObject; AEditor: TSciEdit; ATimer: TTimer);
+    constructor Create(APage: TObject; AEditor: TSciEdit);
     destructor Destroy; override;
-    { the editor's events: a character typed, a change of the text, the caret or the text placed (ContentChanged:
-      the text changed with it); a key - True: taken }
-    procedure CharAdded(Ch: Integer);
-    procedure Modified(ModType, Position, Len: Integer);
-    procedure UpdateUI(ContentChanged: Boolean);
-    function KeyDown(Key: Word; Shift: TShiftState): Boolean;
-    { the pause is over: asked, when it may be (the page's timer); asked at once (Search | Trigger Inline
-      Suggestion) }
-    procedure TimerTick;
-    procedure Trigger;
-    { the provider's answer to request Request: the editor's text; Final: the whole of it }
-    procedure Answer(Request: Integer; const Text: string; Final: Boolean);
-    { Text shown at P as a whole answer would be (the test channel) }
-    procedure ShowAt(P: Integer; const Text: string);
-    { the suggestion, the pause and the request gone; AskAgain: a new pause begins }
-    procedure Clear(AskAgain: Boolean);
+    { the page's text changed }
+    procedure Modified;
     { what a request at P is told besides the lines First .. Last around it (0-based) }
     function Context(P, First, Last: Integer): string;
-    { ... at the caret (the test channel); the suggestion shown as <line>: <text> (1-based, \n its line breaks; 0
-      none), for the state dump }
+    { ... at the caret, with the lines a request is sent (the test channel) }
     function ContextAtCaret: string;
-    function Dump: string;
-    { a request runs }
-    function Working: Boolean;
-    property Text: string read FText;
   end;
 
 { the lines a request at P is sent of Editor's text: the 150 before it, the 40 after it (0-based) }
@@ -112,11 +56,6 @@ uses
   Messages, SdSciDefs, SdPasLex, SdCodeInsight, SdDelphiDir, SdHash, SdEditorPage;
 
 const
-  { the pause after a character typed, and after Enter, in ms }
-  AskPause = 250;
-  EnterPause = 30;
-  { the suggestions kept for the cache }
-  CacheSize = 16;
   { the windows of the other open files compared with the lines before the caret: their size and step, the most
     taken and the least likeness (the names shared of all the names of both) }
   SnippetLines = 10;
@@ -124,22 +63,16 @@ const
   MaxSnippets = 2;
   MinLikeness = 0.2;
   MaxPages = 10;
-  { the keys [ and ] of a US keyboard (Delphi 6's Windows unit has no names for them) }
-  KeyOpenBracket = $DB;
-  KeyCloseBracket = $DD;
-  { the closing characters a suggestion may come before }
-  ClosingChars = [')', ']', '}', ';', ',', '''', '"', ' ', #9];
-
 type
   { an open file's window found like the lines before the caret }
   TGhostSnippet = record
-    Ghost: TObject;   // its TSdGhost (nil: taken)
+    Owner: TObject;   // its TSdInlineContext (nil: taken)
     Line: Integer;
     Score: Double;
   end;
 
 var
-  Ghosts: TList = nil;               // every page's, for the other open files
+  Contexts: TList = nil;               // every page's, for the other open files
   KeywordHashes: TCardinalArray;     // the hashes of the reserved words and of names every unit has, sorted
 
 const
@@ -287,349 +220,31 @@ begin
   Last := Line + LinesAfter;
   if Last > Editor.LineCount - 1 then Last := Editor.LineCount - 1;
 end;
+{ ---------------------------------------------------------------- TSdInlineContext }
 
-{ ---------------------------------------------------------------- TSdGhost }
-
-constructor TSdGhost.Create(APage: TObject; AEditor: TSciEdit; ATimer: TTimer);
+constructor TSdInlineContext.Create(APage: TObject; AEditor: TSciEdit);
 begin
   inherited Create;
   FPage := APage;
   FEditor := AEditor;
-  FTimer := ATimer;
-  FAlts := TStringList.Create;
-  FAlt := -1;
   FWinVersion := -1;
-  Ghosts.Add(Self);
+  Contexts.Add(Self);
 end;
 
-destructor TSdGhost.Destroy;
+destructor TSdInlineContext.Destroy;
 begin
-  Ghosts.Remove(Self);
-  if (FRequest <> 0) and (IDE <> nil) then IDE.CancelInlineCompletion(TEditorPage(FPage));
-  FAlts.Free;
+  Contexts.Remove(Self);
   inherited;
 end;
 
-function TSdGhost.Enabled: Boolean;
-begin
-  Result := (IDE <> nil) and IDE.InlineCompletionOn and TEditorPage(FPage).IsPascal;
-end;
-
-{ the text after P on its line }
-function TSdGhost.RestOfLine(P: Integer): string;
-begin
-  Result := FEditor.GetRange(P, FEditor.LineEndPos(FEditor.LineFromPos(P)));
-end;
-
-{ a request may be made at P: an expert offers suggestions, and one may be shown there (Placed) }
-function TSdGhost.Allowed(P: Integer): Boolean;
-begin
-  Result := Enabled and Placed(P);
-end;
-
-{ a suggestion may be shown at P: a page that lets it, one caret, nothing selected, only closing characters after it }
-function TSdGhost.Placed(P: Integer): Boolean;
-var
-  Rest: string;
-  I: Integer;
-begin
-  Result := False;
-  if not TEditorPage(FPage).InlineAllowed or (FEditor.SelStart <> FEditor.SelEnd) or
-    (FEditor.Sci(SCI_GETSELECTIONS) > 1) then
-    Exit;
-  Rest := RestOfLine(P);
-  for I := 1 to Length(Rest) do
-    if not (Rest[I] in ClosingChars) then Exit;
-  Result := True;
-end;
-
-procedure TSdGhost.StateChanged;
-begin
-  if IDE <> nil then IDE.InlineStateChanged(TEditorPage(FPage));
-end;
-
-function TSdGhost.Working: Boolean;
-begin
-  Result := FRequest <> 0;
-end;
-
-procedure TSdGhost.Clear(AskAgain: Boolean);
-var
-  Was: Boolean;
-begin
-  FTimer.Enabled := False;
-  FEditor.HideGhost;
-  FText := '';
-  FAlts.Clear;
-  FAlt := -1;
-  Was := FRequest <> 0;
-  if Was then
-  begin
-    FRequest := 0;
-    if IDE <> nil then IDE.CancelInlineCompletion(TEditorPage(FPage));
-  end;
-  if AskAgain and Enabled then
-  begin
-    FTimer.Interval := AskPause;
-    FTimer.Enabled := True;
-  end;
-  if Was then StateChanged;
-end;
-
-procedure TSdGhost.Show(const Text: string);
-begin
-  FText := Text;
-  if Text = '' then FEditor.HideGhost else FEditor.ShowGhost(FPos, Text);
-end;
-
-{ ---------------------------------------------------------------- the editor's events }
-
-procedure TSdGhost.CharAdded(Ch: Integer);
-begin
-  if not Enabled then Exit;
-  Clear(True);
-  { a new line: asked at once (Smart indent has placed the caret) }
-  if Ch in [10, 13] then FTimer.Interval := EnterPause;
-end;
-
-procedure TSdGhost.Modified(ModType, Position, Len: Integer);
+procedure TSdInlineContext.Modified;
 begin
   Inc(FVersion);
-  if (FText = '') and (FRequest = 0) and not FTimer.Enabled and (Length(FCache) = 0) then Exit;
-  Clear(False);
-  FRecheck := (ModType and (SC_MOD_INSERTTEXT or SC_MOD_DELETETEXT)) <> 0;
 end;
-
-procedure TSdGhost.UpdateUI(ContentChanged: Boolean);
-begin
-  if ContentChanged then
-  begin
-    if FRecheck then
-    begin
-      FRecheck := False;
-      if FromCache then FTimer.Enabled := False;
-    end;
-  end
-  { the caret moved with no edit: the suggestion, its request and its pause end }
-  else if (FEditor.CaretPos <> FPos) and ((FText <> '') or (FRequest <> 0) or FTimer.Enabled) then
-    Clear(False);
-end;
-
-function TSdGhost.KeyDown(Key: Word; Shift: TShiftState): Boolean;
-var
-  I: Integer;
-begin
-  Result := FText <> '';
-  if not Result then Exit;
-  if (Key = VK_TAB) and (Shift = []) then Accept(FText)
-  else if (Key = VK_ESCAPE) and (Shift = []) then Clear(False)
-  else if (Key = VK_RIGHT) and (Shift = [ssCtrl]) then
-  begin
-    { the next word: line breaks and blanks before it, then a name, or one other character }
-    I := 1;
-    while (I <= Length(FText)) and (FText[I] in [#9, #10, #13, ' ']) do Inc(I);
-    if (I <= Length(FText)) and IdentTab[FText[I]] then
-      while (I <= Length(FText)) and IdentTab[FText[I]] do Inc(I)
-    else if I <= Length(FText) then Inc(I);
-    Accept(Copy(FText, 1, I - 1));
-  end
-  else if (Key = KeyCloseBracket) and (Shift = [ssAlt]) then Cycle(1)
-  else if (Key = KeyOpenBracket) and (Shift = [ssAlt]) then Cycle(-1)
-  else Result := False;
-end;
-
-{ Part of the suggestion put in at the caret, one undo step; the rest shown again from the cache }
-procedure TSdGhost.Accept(const Part: string);
-begin
-  if Part = '' then Exit;
-  FEditor.ReplaceSel(Part);
-end;
-
-{ the next (Delta 1) or the previous (-1) suggestion of the place; after the last, another asked for }
-procedure TSdGhost.Cycle(Delta: Integer);
-begin
-  if FAlts.Count = 0 then Exit;
-  if (Delta > 0) and (FAlt >= FAlts.Count - 1) then
-  begin
-    if FRequest = 0 then Request(True);
-    Exit;
-  end;
-  FAlt := (FAlt + Delta + FAlts.Count) mod FAlts.Count;
-  Show(FAlts[FAlt]);
-end;
-
-{ ---------------------------------------------------------------- requests }
-
-procedure TSdGhost.Trigger;
-begin
-  if not Allowed(FEditor.CaretPos) then Exit;
-  Clear(False);
-  FPos := FEditor.CaretPos;
-  Request(False);
-end;
-
-procedure TSdGhost.TimerTick;
-var
-  P: Integer;
-begin
-  FTimer.Enabled := False;
-  P := FEditor.CaretPos;
-  if not Allowed(P) then Exit;
-  FPos := P;
-  Request(False);
-end;
-
-{ a request at FPos: the lines around it and what else the IDE knows of it; More: another than the ones received }
-procedure TSdGhost.Request(More: Boolean);
-var
-  First, Last: Integer;
-  Before, After: string;
-begin
-  if IDE = nil then Exit;
-  GhostWindow(FEditor, FPos, First, Last);
-  Before := FEditor.GetRange(FEditor.PosFromLine(First), FPos);
-  After := FEditor.GetRange(FPos, FEditor.LineEndPos(Last));
-  FMore := More;
-  if More then FRequest := IDE.AskInlineCompletion(TEditorPage(FPage), Before, After, Context(FPos, First, Last), FAlts)
-  else FRequest := IDE.AskInlineCompletion(TEditorPage(FPage), Before, After, Context(FPos, First, Last), nil);
-  StateChanged;
-end;
-
-procedure TSdGhost.Answer(Request: Integer; const Text: string; Final: Boolean);
-var
-  S: string;
-begin
-  if (Request = 0) or (Request <> FRequest) then Exit;
-  if Final then
-  begin
-    FRequest := 0;
-    if Request > 0 then StateChanged;
-  end;
-  if (FEditor.CaretPos <> FPos) or not Placed(FPos) then Exit;
-  S := Layout(Text);
-  if S = '' then Exit;
-  if FMore and (FAlts.IndexOf(S) >= 0) then Exit;
-  Show(S);
-  if Final then
-  begin
-    if FAlts.IndexOf(S) < 0 then FAlts.Add(S);
-    FAlt := FAlts.IndexOf(S);
-    AddToCache(S);
-  end;
-end;
-
-procedure TSdGhost.ShowAt(P: Integer; const Text: string);
-begin
-  Clear(False);
-  FPos := P;
-  FRequest := -1;
-  Answer(-1, Text, True);
-end;
-
-{ ---------------------------------------------------------------- the cache }
-
-procedure TSdGhost.AddToCache(const Text: string);
-var
-  E: TGhostCacheEntry;
-  I, Line: Integer;
-begin
-  Line := FEditor.LineFromPos(FPos);
-  E.Line := Line;
-  E.Full := FEditor.GetRange(FEditor.PosFromLine(Line), FPos) + Text;
-  E.Rest := RestOfLine(FPos);
-  for I := 0 to High(FCache) do
-    if (FCache[I].Line = E.Line) and (FCache[I].Full = E.Full) and (FCache[I].Rest = E.Rest) then Exit;
-  if Length(FCache) < CacheSize then SetLength(FCache, Length(FCache) + 1);
-  for I := High(FCache) downto 1 do FCache[I] := FCache[I - 1];
-  FCache[0] := E;
-end;
-
-{ a suggestion shown before that goes on from the text before the caret - the same line, its text up to the caret a
-  part of it, the same text after it -: what it still adds, shown; False none }
-function TSdGhost.FromCache: Boolean;
-var
-  P, Line, I: Integer;
-  Cur, Rest: string;
-begin
-  Result := False;
-  if Length(FCache) = 0 then Exit;
-  P := FEditor.CaretPos;
-  if not Allowed(P) then Exit;
-  Line := FEditor.LineFromPos(P);
-  Cur := FEditor.GetRange(FEditor.PosFromLine(Line), P);
-  Rest := RestOfLine(P);
-  for I := 0 to High(FCache) do
-    if (FCache[I].Line = Line) and (FCache[I].Rest = Rest) and (Length(FCache[I].Full) > Length(Cur)) and
-      (Copy(FCache[I].Full, 1, Length(Cur)) = Cur) then
-    begin
-      FPos := P;
-      FAlts.Clear;
-      FAlts.Add(Copy(FCache[I].Full, Length(Cur) + 1, MaxInt));
-      FAlt := 0;
-      Show(FAlts[0]);
-      Result := True;
-      Exit;
-    end;
-end;
-
-{ ---------------------------------------------------------------- the layout }
-
-{ a suggestion laid out as the code around FPos, its line ends the editor's: tabs as spaces (the editor's tab width);
-  before closing characters its first line alone, without what repeats them; else one that begins a new statement -
-  after a line whose code ends a statement (';') or opens a block, or its first line indented - begins on a line of
-  its own; the lines on rows of their own moved right together when the least indented of them lies left of where
-  Smart indent would put a new line (the model counted from the margin) - lines the model indented further are kept }
-function TSdGhost.Layout(const Text: string): string;
-var
-  L: TStringList;
-  Last, Rest, Eol: string;
-  I, Line, Base, Least, Indent, Tab: Integer;
-begin
-  Result := '';
-  if Text = '' then Exit;
-  Tab := FEditor.Sci(SCI_GETTABWIDTH);
-  Line := FEditor.LineFromPos(FPos);
-  Rest := Trim(RestOfLine(FPos));
-  L := TStringList.Create;
-  try
-    L.Text := Text;
-    for I := 0 to L.Count - 1 do L[I] := TabsToSpaces(L[I], Tab);
-    if L.Count = 0 then Exit;
-    if Rest <> '' then
-    begin
-      Result := TrimRight(L[0]);
-      if (Length(Result) >= Length(Rest)) and (Copy(Result, Length(Result) - Length(Rest) + 1, MaxInt) = Rest) then
-        Result := TrimRight(Copy(Result, 1, Length(Result) - Length(Rest)));
-      if Trim(Result) = '' then Result := '';
-      Exit;
-    end;
-    Base := FEditor.NewLineIndent(Line, Last);
-    if (Last <> '') and (L[0] <> '') and ((L[0][1] = ' ') or (Last = ';') or
-      (Base > FEditor.Sci(SCI_GETLINEINDENTATION, Line))) then
-      L.Insert(0, '');
-    Least := MaxInt;
-    for I := 1 to L.Count - 1 do
-      if Trim(L[I]) <> '' then
-      begin
-        Indent := Length(L[I]) - Length(TrimLeft(L[I]));
-        if Indent < Least then Least := Indent;
-      end;
-    if (Least <> MaxInt) and (Least < Base) then
-      for I := 1 to L.Count - 1 do
-        if Trim(L[I]) <> '' then L[I] := StringOfChar(' ', Base - Least) + L[I];
-    Eol := FEditor.EolText;
-    Result := L[0];
-    for I := 1 to L.Count - 1 do Result := Result + Eol + L[I];
-    if Trim(Result) = '' then Result := '';
-  finally
-    L.Free;
-  end;
-end;
-
 { ---------------------------------------------------------------- the context }
 
 { this page's text in windows of SnippetLines lines every SnippetStep lines, made again when the text changed }
-procedure TSdGhost.MakeWindows;
+procedure TSdInlineContext.MakeWindows;
 var
   S: string;
   Starts: array of Integer;
@@ -722,7 +337,7 @@ begin
   end;
 end;
 
-function TSdGhost.Context(P, First, Last: Integer): string;
+function TSdInlineContext.Context(P, First, Last: Integer): string;
 const
   ContextLines = 150;
   MaxContextLines = 250;
@@ -738,7 +353,7 @@ var
   Item: TCIItem;
   T0: Cardinal;
   Query: TCardinalArray;
-  G: TSdGhost;
+  G: TSdInlineContext;
   Score, BestScore: Double;
   Found: array of TGhostSnippet;
 
@@ -913,9 +528,9 @@ begin
       if K < 0 then K := 0;
       Query := NameHashes(Source, FEditor.PosFromLine(K) + 1, P);
       SetLength(Found, 0);
-      for I := 0 to Ghosts.Count - 1 do
+      for I := 0 to Contexts.Count - 1 do
       begin
-        G := TSdGhost(Ghosts[I]);
+        G := TSdInlineContext(Contexts[I]);
         if (G = Self) or not TEditorPage(G.FPage).IsPascal or (Length(Found) >= MaxPages) then Continue;
         G.MakeWindows;
         Best := -1;
@@ -932,7 +547,7 @@ begin
         if Best >= 0 then
         begin
           SetLength(Found, Length(Found) + 1);
-          Found[High(Found)].Ghost := G;
+          Found[High(Found)].Owner := G;
           Found[High(Found)].Line := G.FWindows[Best].Line;
           Found[High(Found)].Score := BestScore;
         end;
@@ -942,14 +557,14 @@ begin
       begin
         Best := -1;
         for I := 0 to High(Found) do
-          if (Found[I].Ghost <> nil) and ((Best < 0) or (Found[I].Score > Found[Best].Score)) then Best := I;
+          if (Found[I].Owner <> nil) and ((Best < 0) or (Found[I].Score > Found[Best].Score)) then Best := I;
         if Best < 0 then Break;
-        G := TSdGhost(Found[Best].Ghost);
+        G := TSdInlineContext(Found[Best].Owner);
         L.Add('// Similar code in ' + ExtractFileName(TEditorPage(G.FPage).FileName) + ', line ' +
           IntToStr(Found[Best].Line + 1) + ':');
         for I := Found[Best].Line to Found[Best].Line + SnippetLines - 1 do
           if I < G.FEditor.LineCount then L.Add(G.FEditor.GetLineText(I));
-        Found[Best].Ghost := nil;
+        Found[Best].Owner := nil;
       end;
     end;
     while L.Count > MaxContextLines do L.Delete(L.Count - 1);
@@ -967,7 +582,7 @@ begin
   end;
 end;
 
-function TSdGhost.ContextAtCaret: string;
+function TSdInlineContext.ContextAtCaret: string;
 var
   First, Last: Integer;
 begin
@@ -975,13 +590,6 @@ begin
   Result := Context(FEditor.CaretPos, First, Last);
 end;
 
-function TSdGhost.Dump: string;
-begin
-  Result := IntToStr(FEditor.GhostLine + 1);
-  if FEditor.GhostLine >= 0 then
-    Result := Result + ': ' + StringReplace(StringReplace(FEditor.GhostText, #13#10, '\n', [rfReplaceAll]), #10, '\n',
-      [rfReplaceAll]);
-end;
 
 { the reserved words' hashes, for the names }
 procedure MakeKeywordHashes;
@@ -1005,10 +613,10 @@ begin
 end;
 
 initialization
-  Ghosts := TList.Create;
+  Contexts := TList.Create;
   Hashes := THashTable.Create;
   MakeKeywordHashes;
 finalization
   FreeAndNil(Hashes);
-  FreeAndNil(Ghosts);
+  FreeAndNil(Contexts);
 end.

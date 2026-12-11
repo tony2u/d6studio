@@ -165,6 +165,7 @@ type
     cbCodeLens: TCheckBox;
     cbParamNames: TCheckBox;
     cbOverrideMarks: TCheckBox;
+    cbInlineCompletion: TCheckBox;
     tsInspections: TTabSheet;
     cbInspections: TCheckBox;
     gbInspBugs: TGroupBox;
@@ -670,6 +671,7 @@ begin
   cbCodeLensClick(nil);
   cbParamNames.Checked := FOpts.ParamNames;
   cbOverrideMarks.Checked := FOpts.OverrideMarks;
+  cbInlineCompletion.Checked := FOpts.InlineSuggestions;
   cbInspections.Checked := FOpts.Inspections;
   for K := Low(TInspection) to High(TInspection) do
     InspectionBox(K).Checked := K in InspectionsFromText(FOpts.InspectionsOff);
@@ -760,6 +762,7 @@ begin
   FOpts.CodeLensPlace := cbCodeLensPlace.ItemIndex;
   FOpts.ParamNames := cbParamNames.Checked;
   FOpts.OverrideMarks := cbOverrideMarks.Checked;
+  FOpts.InlineSuggestions := cbInlineCompletion.Checked;
   FOpts.Inspections := cbInspections.Checked;
   Insp := [];
   for K := Low(TInspection) to High(TInspection) do

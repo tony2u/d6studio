@@ -1068,10 +1068,8 @@ var
   Root: TComponent;
   Problem: string;
   Image: TAiImage;
-  {$IFDEF UNICODE}
   Before: IOTAEditor;
   Shown: Boolean;
-  {$ENDIF}
 begin
   if not FormEditorFor(Input, FE, Problem) then
   begin
@@ -1085,17 +1083,15 @@ begin
       'lists its components.'));
     Exit;
   end;
-  {$IFDEF UNICODE}
-  { RAD Studio: the form as its designer shows it on screen, the editor shown before shown again - a hidden designed
-    form's native controls (buttons, edits) come without their content in a picture drawn by the VCL }
+  { the form as its designer shows it on screen, the editor shown before shown again: in a picture the VCL draws
+    (PaintTo) a hidden form's native controls (buttons, check boxes) are missing, a combo box has no text - its edit is
+    no VCL control - and an edit has the old 3D border instead of the theme's }
   Before := FE.Module.CurrentEditor;
   FE.Show;
   KitPause(300);
   Shown := ScreenControlImage(TWinControl(Root), Image, Problem);
   if (Before <> nil) and ((Before as IUnknown) <> (FE as IUnknown)) then Before.Show;
-  if not Shown then
-  {$ENDIF}
-  if not ControlImage(TWinControl(Root), Image, Problem) then
+  if not Shown and not ControlImage(TWinControl(Root), Image, Problem) then
   begin
     Res.Fail('The picture could not be made: ' + IdeToUtf8(Problem));
     Exit;
@@ -1220,6 +1216,8 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
+  { the change made where the developer sees it: the form's designer shown }
+  FE.Show;
   HasUndo := UndoValue(Target, Info, FE, Old, Raw);
   Handler := Trim(Utf8ToIde(Input.Str('value')));
   D := DesignerOf(FE);
@@ -1267,8 +1265,8 @@ begin
     'parent container (default: the form), at a position and size (default: the designer''s), with a name ' +
     '(default: the designer''s, e.g. Button2) and with initial properties as in form_set_property. A menu item ' +
     '(TMenuItem) goes into a menu or another menu item, an action (TAction) into an action list, a field into a ' +
-    'dataset: name it as the parent; items and actions are appended in the order they are added. The user is ' +
-    'asked to approve it.';
+    'dataset: name it as the parent; items and actions are appended in the order they are added. The way to put ' +
+    'controls on a form: prefer it to creating them in code. The user is asked to approve it.';
 end;
 
 procedure TAddComponentTool.DefineInput(Schema: TJson);
@@ -1416,6 +1414,7 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
+  FE.Show;
   Group := UseClassGroupOf(Root);
   Errors := '';
   CompName := Utf8ToIde(Input.Str('name'));
@@ -1570,6 +1569,7 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
+  FE.Show;
   { what makes it again: its text, its parent, its handlers; a component that cannot be written has none }
   Root := RootOf(FE);
   Undo := TJson.NewObject;
@@ -1670,6 +1670,7 @@ begin
     Res.Fail(Problem);
     Exit;
   end;
+  FE.Show;
   Group := UseClassGroupOf(Root);
   Text := Utf8ToIde(Input.Str('text'));
   Txt := TMemoryStream.Create;
