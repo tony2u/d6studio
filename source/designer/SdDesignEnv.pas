@@ -50,6 +50,7 @@ type
     function FindGlobalComponent(const Name: string): TComponent;    // "Form1.Button1"
     procedure OpenRootByName(const RootName: string; Show: Boolean);
     procedure DesignDialog(Dialog: TDesignDialog);
+    function FormDesigner: IDesigner;               // the form being designed, nil without one
   end;
 
   TSdDesignEnvironment = class(TInterfacedObject, IDesignEnvironment)
@@ -99,11 +100,12 @@ type
   { The designer of the framework, the object ComponentDesigner.ActiveDesigner returns. Borland's
     TComponentDesigner brings most of IComponentDesigner; what it leaves to the framework (VCL,
     CLX) is added here. D6 Studio's forms are not "roots" of this designer - they are designed
-    by TFormDesigner - so everything about roots is empty; the designer exists for the design
-    windows, which need the environment and SetSelection. }
+    by TFormDesigner - so no root is created or opened; the designer exists for the design
+    windows, which need the environment, SetSelection and the active root (GetActiveRoot). }
   TSdComponentDesigner = class(TComponentDesigner, IComponentDesigner, IInternalComponentDesigner)
   public
     { IComponentDesigner }
+    function GetActiveRoot: IRoot;
     function CreateRoot(const AModule: IDesignerModule; const AFileName: string; Existing: Boolean;
       const ARootName, AAncestor, AFileSystem: string): IRoot;
     function CreateFromStream(const AModule: IDesignerModule; const AFileName, AFileSystem: string;
@@ -143,7 +145,7 @@ procedure UninstallComponentDesigner;
 implementation
 
 uses
-  Graphics, SdDesignHost, SdUI;
+  Graphics, ToolsAPI, SdDesignHost, SdUI;
 
 type
   { A palette item as Borland's code and experts ask for one (GetPaletteItem): its class, the
@@ -185,6 +187,265 @@ end;
 procedure TSdPaletteItem.Paint(Canvas: TCanvas; X, Y: Integer; Style: TPaintItemStyle);
 begin
   UIDrawComponentTile(Canvas.Handle, Rect(X, Y, X + 28, Y + 28), DesignHost.ComponentBitmap(FClass));
+end;
+
+type
+  { The active root as Borland's design windows ask for it (ComponentDesigner.ActiveRoot, which is
+    ActiveDesigner.GetActiveRoot). The collection editor compares its GetDesigner with its own
+    designer at every change to a form, without checking the root for nil; the help of designide,
+    coreide70, vcldesigner70 and dclwbm70 check it first. It stands for the form the host designs,
+    asked again at each call: its designer, the form, its name, class and components. A root of
+    the framework's own reads, writes and shows its file - TFormDesigner and the editor pages do
+    that here -, so the rest answers empty. The methods are IRoot's, in their order. }
+  TSdRoot = class(TInterfacedObject, IRoot)
+  private
+    function Root: TComponent;
+  public
+    function FormFileOpen: ComponentDesigner.IStream;
+    function GetFileName: string;
+    function GetTimeAtLoad: Integer;
+    function GetModifyTime: Integer;
+    function CheckFileDate: Boolean;
+    procedure Rename(const NewFileName: string);
+    procedure Save;
+    procedure Close;
+    procedure CreateComponent(Item: IPaletteItem);
+    function FindCompClass(const ClassName: string): string;
+    function GetAncestorName: string;
+    function GetCompCount: Integer;
+    procedure GetDependentRoots(Proc: TGetRootProc);
+    function GetDesignClassName: string;
+    procedure GetDependencies(Proc: TGetRootProc);
+    function GetCompInfo(Index: Integer): ICompInfo;
+    function GetModule: IDesignerModule;
+    function GetCompName(Index: Integer): string;
+    function GetFileSystem: string;
+    function GetRoot: TComponent;
+    function GetRootName: string;
+    procedure GetUnits(Proc: TGetStrProc);
+    function GetState: TDesignerState;
+    procedure Hide;
+    procedure GoDormant;
+    procedure RenameRootMethod(const CurName, NewName: string);
+    function RenameComponent(const CurName, NewName: string): Boolean;
+    procedure RemoveDependentLinks;
+    procedure SetFileSystem(const FileSystem: string);
+    procedure SetRootName(const AName: string);
+    procedure SetSelection(const Name: string);
+    procedure Show;
+    procedure ShowAs(ShowState: TShowState);
+    procedure ShowComponentHelp;
+    function SpecialPropertyHelp(const Member: string; out HelpFile, Context: string;
+      out HelpType: THelpType): Boolean;
+    function GetDesigner: IDesigner;
+    function GetFormEditor: IOTAFormEditor;
+  end;
+
+function TSdRoot.GetDesigner: IDesigner;
+begin
+  if (DesignEnvironment <> nil) and (DesignEnvironment.Host <> nil) then
+    Result := DesignEnvironment.Host.FormDesigner
+  else
+    Result := nil;
+end;
+
+function TSdRoot.Root: TComponent;
+var
+  D: IDesigner;
+begin
+  D := GetDesigner;
+  if D <> nil then Result := D.Root else Result := nil;
+end;
+
+function TSdRoot.FormFileOpen: ComponentDesigner.IStream;
+begin
+  Result := nil;
+end;
+
+function TSdRoot.GetFileName: string;
+begin
+  Result := '';
+end;
+
+function TSdRoot.GetTimeAtLoad: Integer;
+begin
+  Result := 0;
+end;
+
+function TSdRoot.GetModifyTime: Integer;
+begin
+  Result := 0;
+end;
+
+function TSdRoot.CheckFileDate: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TSdRoot.Rename(const NewFileName: string);
+begin
+end;
+
+procedure TSdRoot.Save;
+begin
+end;
+
+procedure TSdRoot.Close;
+begin
+end;
+
+procedure TSdRoot.CreateComponent(Item: IPaletteItem);
+begin
+end;
+
+function TSdRoot.FindCompClass(const ClassName: string): string;
+begin
+  Result := '';
+end;
+
+function TSdRoot.GetAncestorName: string;
+begin
+  Result := '';
+end;
+
+function TSdRoot.GetCompCount: Integer;
+var
+  R: TComponent;
+begin
+  R := Root;
+  if R <> nil then Result := R.ComponentCount else Result := 0;
+end;
+
+procedure TSdRoot.GetDependentRoots(Proc: TGetRootProc);
+begin
+end;
+
+function TSdRoot.GetDesignClassName: string;
+var
+  R: TComponent;
+begin
+  R := Root;
+  if R <> nil then Result := R.ClassName else Result := '';
+end;
+
+procedure TSdRoot.GetDependencies(Proc: TGetRootProc);
+begin
+end;
+
+function TSdRoot.GetCompInfo(Index: Integer): ICompInfo;
+begin
+  Result := nil;
+end;
+
+function TSdRoot.GetModule: IDesignerModule;
+begin
+  Result := nil;
+end;
+
+function TSdRoot.GetCompName(Index: Integer): string;
+var
+  R: TComponent;
+begin
+  R := Root;
+  if (R <> nil) and (Index >= 0) and (Index < R.ComponentCount) then
+    Result := R.Components[Index].Name
+  else
+    Result := '';
+end;
+
+function TSdRoot.GetFileSystem: string;
+begin
+  Result := '';
+end;
+
+function TSdRoot.GetRoot: TComponent;
+begin
+  Result := Root;
+end;
+
+function TSdRoot.GetRootName: string;
+var
+  R: TComponent;
+begin
+  R := Root;
+  if R <> nil then Result := R.Name else Result := '';
+end;
+
+procedure TSdRoot.GetUnits(Proc: TGetStrProc);
+begin
+end;
+
+function TSdRoot.GetState: TDesignerState;
+begin
+  Result := [];
+end;
+
+procedure TSdRoot.Hide;
+begin
+end;
+
+procedure TSdRoot.GoDormant;
+begin
+end;
+
+procedure TSdRoot.RenameRootMethod(const CurName, NewName: string);
+begin
+end;
+
+function TSdRoot.RenameComponent(const CurName, NewName: string): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TSdRoot.RemoveDependentLinks;
+begin
+end;
+
+procedure TSdRoot.SetFileSystem(const FileSystem: string);
+begin
+end;
+
+procedure TSdRoot.SetRootName(const AName: string);
+begin
+end;
+
+{ selects the form's component of that name }
+procedure TSdRoot.SetSelection(const Name: string);
+var
+  D: IDesigner;
+  C: TComponent;
+begin
+  D := GetDesigner;
+  if (D = nil) or (D.Root = nil) then Exit;
+  C := D.Root.FindComponent(Name);
+  if C <> nil then D.SelectComponent(C);
+end;
+
+procedure TSdRoot.Show;
+begin
+end;
+
+procedure TSdRoot.ShowAs(ShowState: TShowState);
+begin
+end;
+
+procedure TSdRoot.ShowComponentHelp;
+begin
+end;
+
+{ no help of its own for a property: the caller falls back to the component's help }
+function TSdRoot.SpecialPropertyHelp(const Member: string; out HelpFile, Context: string;
+  out HelpType: THelpType): Boolean;
+begin
+  HelpFile := '';
+  Context := '';
+  HelpType := htContext;
+  Result := False;
+end;
+
+function TSdRoot.GetFormEditor: IOTAFormEditor;
+begin
+  Result := nil;
 end;
 
 var
@@ -396,6 +657,18 @@ begin
 end;
 
 { ---------------------------------------------------------------- TSdComponentDesigner }
+
+{ ComponentDesigner.ActiveRoot: the root of the form being designed, nil while none is - as
+  Delphi's, whose active root is the form designer activated last. Borland's own GetActiveRoot
+  answers the roots this designer creates, and it creates none. }
+function TSdComponentDesigner.GetActiveRoot: IRoot;
+begin
+  if (DesignEnvironment <> nil) and (DesignEnvironment.Host <> nil) and
+    (DesignEnvironment.Host.FormDesigner <> nil) then
+    Result := TSdRoot.Create
+  else
+    Result := nil;
+end;
 
 function TSdComponentDesigner.CreateRoot(const AModule: IDesignerModule; const AFileName: string;
   Existing: Boolean; const ARootName, AAncestor, AFileSystem: string): IRoot;

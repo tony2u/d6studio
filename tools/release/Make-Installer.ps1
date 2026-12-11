@@ -97,8 +97,8 @@ foreach ($n in 'D6Studio.hlp', 'D6Studio.cnt') {
 
 # the experts
 foreach ($e in 'source\experts\aiharness\AiHarness.bpl', 'source\experts\git\GitExpert.bpl',
-               'components\W11\W11Components.bpl', 'components\W11\W11Components.dcp',
-               'components\W11\dclW11Components.bpl') {
+               'components\W11\W11Components60.bpl', 'components\W11\W11Components.dcp',
+               'components\W11\dclW11Components60.bpl') {
   $f = Need (Join-Path $repo $e) (Split-Path $e -Leaf)
   CopyTo $f.FullName $bpl
 }
@@ -168,7 +168,7 @@ Get-ChildItem -LiteralPath $help -File | Sort-Object Name |
 # the experts and the components: each on its Components page
 foreach ($f in 'AiHarness.bpl') { Add-One $f 'Projects\Bpl' '{app}\Projects\Bpl' 'aiharness' 'Projects\Bpl\' }
 foreach ($f in 'GitExpert.bpl') { Add-One $f 'Projects\Bpl' '{app}\Projects\Bpl' 'gitexpert' 'Projects\Bpl\' }
-foreach ($f in 'W11Components.bpl', 'W11Components.dcp', 'dclW11Components.bpl') {
+foreach ($f in 'W11Components60.bpl', 'W11Components.dcp', 'dclW11Components60.bpl') {
   Add-One $f 'Projects\Bpl' '{app}\Projects\Bpl' 'w11' 'Projects\Bpl\'
 }
 Add-Tree 'Components\W11' '{app}\Components\W11' 'w11' 'Components\W11\'

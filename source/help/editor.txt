@@ -639,7 +639,7 @@ Both list the system code page, UTF-8, UTF-8 with BOM, UTF-16 LE and BE, and the
 
 Delphi 6's compiler reads code-page text only. When you compile, D6 Studio gives it a copy of each source in the code page the program uses, and leaves your files as they are:
 
-- for a program for Windows 10 1903 or later (the default Target Windows), its sources go to the compiler in UTF-8, so its strings may hold any character;
+- for a program for Windows 10 1903 or later (a new project's default Target Windows), its sources go to the compiler in UTF-8, so its strings may hold any character;
 - for a program for Windows Vista or XP, they go in the system code page. A character the code page lacks is compiled as Delphi 6 would compile it, and a warning on its line in Messages says so.
 
 See [[target_windows]].

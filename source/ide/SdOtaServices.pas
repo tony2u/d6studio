@@ -1973,6 +1973,7 @@ var
   P: IOTAProject;
   G: IOTAProjectGroup;
   C50: IOTAProjectCreator50;
+  Prj: TSdProject;
 begin
   Result := nil;
   if OtaHost = nil then Exit;
@@ -2005,6 +2006,15 @@ begin
   if not OtaHost.OpenProject(FileName, not Supports(C.GetOwner, IOTAProjectGroup, G)) then Exit;
   Result := OtaModules.ModuleIntf(FileName);
   if not Supports(Result, IOTAProject, P) or C.GetExisting then Exit;
+  { a new project's Target Windows into its .dof; a .dof that cannot be written leaves it to the next save,
+    the project built meanwhile in the system code page, as a .dof without the key is }
+  Prj := OtaHost.GroupProject(FileName);
+  if Prj <> nil then
+    try
+      Prj.InitNewProject;
+    except
+      on EInOutError do ;
+    end;
   try
     C.NewProjectResource(P);
     if Supports(C, IOTAProjectCreator50, C50) then C50.NewDefaultProjectModule(P)

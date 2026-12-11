@@ -11,6 +11,38 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.4.2] - 2026-12-11
+
+### Changed
+
+- **IDE**
+  - Target Windows: a project made by Delphi 6 keeps the system code page (*Windows Vista or later*) until you choose
+    otherwise; new projects are still *Windows 10 1903 or later (UTF-8 code page)*, now written into their options.
+- **Components**
+  - Windows 11 components: the packages have a file name of their own - `W11Components60.bpl` and
+    `dclW11Components60.bpl`; a program built with run-time packages ships `W11Components60.bpl`; Setup replaces the
+    old files on an update.
+- **RTL/VCL**
+  - The `FastMM4` unit uses FullDebugMode only while the program runs under the debugger of D6 Studio or Delphi 6;
+    run any other way, the program keeps the normal memory manager at full speed. Libraries that list `FastMM4` first
+    for speed, such as mORMot, are no longer slowed down.
+
+### Fixed
+
+- **Form designer**
+  - Collection editors (a status bar's *Panels*, a list view's *Columns* ...) no longer raise an access violation at
+    every change to the form while they are open, and their selection follows the form's again.
+- **Components**
+  - D6 Studio's IDE no longer stops at start with "Entry Point Not Found" in `dclW11Components.bpl` when another
+    IDE's build of the components comes first on the `PATH`.
+  - `TW11Window`: a 64-bit program built with range checking (RAD Studio's Debug configuration) no longer raises
+    "Range check error" while it composes the standard VCL controls on a backdrop, which then stay opaque.
+  - `TW11TeachingTip`: the tip no longer shows in a grey-framed rectangle; Windows' rounded corners and border are off
+    for its window.
+- **Setup**
+  - An update from 1.9.4.0 installs: the patch takes the earlier patch back once, when it applies the new one, and no
+    longer a second time, which stopped the update and left Delphi 6 without the modernized RTL/VCL.
+
 ## [1.9.4.0] - 2026-12-11
 
 ### Added
@@ -1831,7 +1863,9 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 6's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v1.9.4.2...HEAD
+[1.9.4.2]: https://github.com/tony2u/d6studio/compare/v1.9.4.0...v1.9.4.2
+[1.9.4.0]: https://github.com/tony2u/d6studio/compare/v1.9.0.0...v1.9.4.0
 [1.9.0.0]: https://github.com/tony2u/d6studio/compare/v1.8.1.2...v1.9.0.0
 [1.8.1.2]: https://github.com/tony2u/d6studio/compare/v1.8.1.1...v1.8.1.2
 [1.8.1.1]: https://github.com/tony2u/d6studio/compare/v1.8.1.0...v1.8.1.1
@@ -1887,6 +1921,5 @@ The first release.
 [1.0.2.0]: https://github.com/tony2u/d6studio/compare/v1.0.1.1...v1.0.2.0
 [1.0.1.1]: https://github.com/tony2u/d6studio/compare/v1.0.1.0...v1.0.1.1
 [1.0.1.0]: https://github.com/tony2u/d6studio/compare/v1.0.0.0...v1.0.1.0
-[1.0.0.0]: https://github.com/iznoguuud/d7studio/releases/tag/v1.0.0.0
 
 

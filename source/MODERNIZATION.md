@@ -244,7 +244,10 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   (`ReportMemoryLeaksOnShutdown`), sharing with DLLs without `borlndmm.dll`.
 - `System` has Delphi 2006's memory manager declarations (`GetMemoryManagerState`,
   `RegisterExpectedMemoryLeak` ...).
-- The `FastMM4` unit is FastMM4 in FullDebugMode; `FastMM_FullDebugMode.dll` gives its stack
+- The `FastMM4` unit is FastMM4 in FullDebugMode, **only while the program runs under the debugger of Delphi 6's or D6
+  Studio's IDE** (FastMM4's `FullDebugModeInIDE`). Anywhere else it does not install itself, and the program runs on
+  `System`'s FastMM4 at full speed: a library that lists `FastMM4` first to get a fast memory manager (mORMot does) is
+  not slowed down by FullDebugMode, and a program built for debugging can be deployed as it is. `FastMM_FullDebugMode.dll` gives its stack
   traces, `FastMM_FullDebugMode64.dll` a Win64 program's (both in Delphi 6's `Bin`: a program run elsewhere needs
   its DLL beside it). Its leak report names a leaked object's class with its unit (`Classes.TStringList`); FastMM4 4.993 made
   that name through temporary strings in Delphi 6 and ended the program with runtime error 203.

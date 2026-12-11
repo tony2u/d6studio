@@ -80,8 +80,8 @@ Setup changes Delphi 6's own folder:
 - **The Windows 11 components**: controls for programs with the look of Windows 11 - drawn as
   WinUI 3 draws them, with the Mica backdrop, the title bar and light and dark themes -, on four
   palette pages (W11 Input, W11 Collections, W11 Status, W11 Layout). Their packages go into
-  `Projects\Bpl` (`W11Components.bpl` with its `.dcp`, and `dclW11Components.bpl`, added to Delphi
-  6's installed packages like the experts), their units into `Components\W11`, which Setup adds to
+  `Projects\Bpl` (`W11Components60.bpl` with its `.dcp`, and `dclW11Components60.bpl`, added to Delphi
+  6's installed packages like the experts; RAD Studio's builds of them carry its own suffix, so the two never mix), their units into `Components\W11`, which Setup adds to
   Delphi 6's library path, and their gallery, `W11Demo`, into Delphi 6's `Demos`. For Win64 programs
   their run-time package goes into `Projects\Bpl\Win64` and its units into `Components\W11\Win64`,
   which D6 Studio's Win64 builds find (built with RAD Studio's dcc64, they suit that RAD Studio
@@ -228,7 +228,9 @@ Project options that D6 Studio applies when it builds a program (each per projec
   VirtualStore redirection of writes into Program Files and HKLM, and no elevation prompt for a
   program named like `setup` or `update`) and long paths.
 - **Target Windows** (*Application*, *Output settings*): the Windows the program is for.
-  - *Windows 10 1903 or later (UTF-8 code page)*, the default: the program's manifest asks for
+  - *Windows 10 1903 or later (UTF-8 code page)*, the default of a project D6 Studio makes. A
+    project made by Delphi 6, whose options do not say it, keeps the system code page (*Windows
+    Vista or later*) until you choose this entry. The program's manifest asks for
     UTF-8, and the sources go to the compiler in UTF-8. On older Windows, which ignore that code
     page, the program does not start: it says "This program requires Windows 10 version 1903 or
     later." (the modernized RTL; exit code 1150). Choose Vista or XP for a program that must run

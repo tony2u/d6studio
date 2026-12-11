@@ -16,16 +16,16 @@
 
 [Setup]
 AppName=D6 Studio
-AppVerName=D6 Studio 1.9.4.0
+AppVerName=D6 Studio 1.9.4.2
 AppId={{A6299721-8ECC-4022-BA1A-92E417AFEE55}
-AppVersion=1.9.4.0
+AppVersion=1.9.4.2
 AppPublisher=iznoguuud
 AppPublisherURL=https://github.com/tony2u/d6studio
 AppSupportURL=https://github.com/tony2u/d6studio
 AppUpdatesURL=https://github.com/tony2u/d6studio/releases/latest
 DefaultDirName={code:DelphiDir}
 DefaultGroupName=D6 Studio
-OutputBaseFilename=D6Studio-1.9.4.0-setup
+OutputBaseFilename=D6Studio-1.9.4.2-setup
 OutputDir=..\dist
 UninstallDisplayIcon={app}\Bin\D6Studio.exe
 UninstallDisplayName=D6 Studio
@@ -76,8 +76,8 @@ Name: "{app}\D6Studio"; Flags: uninsneveruninstall
 ; load the design packages of this list (Components | Install Packages)
 Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\AiHarness.bpl"; ValueData: "AI Harness"; Tasks: aiharness; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\GitExpert.bpl"; ValueData: "Git"; Tasks: gitexpert; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\W11Components.bpl"; ValueData: "Windows 11 Components"; Tasks: w11; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\dclW11Components.bpl"; ValueData: "Windows 11 Components (design)"; Tasks: w11; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\W11Components60.bpl"; ValueData: "Windows 11 Components"; Tasks: w11; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Borland\Delphi\6.0\Known Packages"; ValueType: string; ValueName: "{app}\Projects\Bpl\dclW11Components60.bpl"; ValueData: "Windows 11 Components (design)"; Tasks: w11; Flags: uninsdeletevalue
 
 ; the file associations, each off by default
 Root: HKA; Subkey: "Software\Classes\.dpr"; ValueType: String; ValueData: "D6Studio.dpr"; Tasks: assoc\dpr; Flags: uninsdeletevalue uninsdeletekeyifempty
@@ -578,13 +578,28 @@ end;
 
 procedure RemoveW11;
 begin
-  DeleteFile(BplPath + '\W11Components.bpl');
+  DeleteFile(BplPath + '\W11Components60.bpl');
   DeleteFile(BplPath + '\W11Components.dcp');
+  DeleteFile(BplPath + '\dclW11Components60.bpl');
+  { the names before 1.9.4.2 }
+  DeleteFile(BplPath + '\W11Components.bpl');
   DeleteFile(BplPath + '\dclW11Components.bpl');
+  RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\W11Components60.bpl');
+  RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\dclW11Components60.bpl');
   RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\W11Components.bpl');
   RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\dclW11Components.bpl');
   DelTree(DelphiPath + '\Components\W11', True, True, True);
   DelTree(DelphiPath + '\Demos\W11Demo', True, True, True);
+end;
+
+{ the old package names an update from before 1.9.4.2 leaves beside the new ones }
+procedure RemoveOldW11;
+begin
+  if not IsUpdate then Exit;
+  DeleteFile(BplPath + '\W11Components.bpl');
+  DeleteFile(BplPath + '\dclW11Components.bpl');
+  RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\W11Components.bpl');
+  RegDeleteValue(HKCU, DelphiKey + '\' + KnownPackagesKey, BplPath + '\dclW11Components.bpl');
 end;
 
 procedure RemoveLeftOut;
@@ -862,6 +877,7 @@ begin
     else if IsUpdate then
       RemoveLibraryPath;
     RemoveLeftOut;
+    RemoveOldW11;
     SaveStringToFile(StudioPath + '\setup.txt',
       'SystemFolder=' + SystemOverride + CRLF +
       'WinHelp=' + IntToStr(Ord(not SkipWinHelp)) + CRLF +

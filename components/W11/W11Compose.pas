@@ -189,9 +189,11 @@ begin
   if W11GroundPass <> gpNone then
   begin
     { in a pass the control paints as it does; a child that asks for its ground with WM_PRINTCLIENT
-      alone (a track bar) gets this control's ground first, which the VCL's paint leaves out }
+      alone (a track bar) gets this control's ground first, which the VCL's paint leaves out. The DC
+      goes as the LPARAM too, cast: a Win64 handle has its high bits set, which fails a range check
+      as a WPARAM taken for an LPARAM }
     if Msg.Msg = WM_PRINTCLIENT then
-      FControl.Perform(WM_ERASEBKGND, Msg.WParam, Msg.WParam);
+      FControl.Perform(WM_ERASEBKGND, Msg.WParam, LPARAM(Msg.WParam));
     Exit;
   end;
   if FComposition <> wcPasses then Exit;
@@ -529,7 +531,7 @@ begin
       { a child that asks for its ground with WM_PRINTCLIENT alone (a track bar): the form's ground
         first, the pass's colour, which the VCL's paint leaves out }
       if W11GroundPass <> gpNone then
-        FForm.Perform(WM_ERASEBKGND, Msg.WParam, Msg.WParam);
+        FForm.Perform(WM_ERASEBKGND, Msg.WParam, LPARAM(Msg.WParam));
     CM_W11COMPOSESCAN:
       begin
         Scan;

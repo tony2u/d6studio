@@ -208,14 +208,20 @@ type
       script's, a file of its own -; False when none of them holds one }
     function LinkedManifest(const Source: string; const E: TSdEncoding; out Data: string): Boolean;
     { Project | Options | Application: Target Windows, as it is set (a Win64 program, a library or
-      a package has it set, and it does nothing there); Windows 10 1903 or later by default. The
-      .dof keeps it as two keys, Utf8CodePage and WindowsXP }
+      a package has it set, and it does nothing there). The .dof keeps it as two keys, Utf8CodePage
+      and WindowsXP. A project D6 Studio makes has Utf8CodePage (InitNewProject: Windows 10 1903 or
+      later by default); a .dof without it is Delphi 6's, built in the system code page as Delphi 6
+      builds it }
     function TargetWindows: TSdTargetWindows;
     procedure SetTargetWindows(Value: TSdTargetWindows);
+    { a project D6 Studio has just made: Utf8CodePage written into its .dof and saved - the default
+      options' value, else Utf8Default -, as TargetWindows takes a .dof without it for Delphi 6's;
+      EInOutError as SaveOptions }
+    procedure InitNewProject;
     { Project | Options | Application: the program runs with UTF-8 as its code page - its manifest
       says so (Windows 10 1903 on) and dcc32 compiles its sources as UTF-8: Target Windows is
-      Windows 10 1903 or later, the default; a Win32 program only (a library or a package runs in
-      its host's code page) }
+      Windows 10 1903 or later, a new project's default; a Win32 program only (a library or a
+      package runs in its host's code page) }
     function Utf8CodePage: Boolean;
     { Project | Options | Linker: the program's PE header as for Windows Vista and later - version
       6.0, DEP, ASLR, terminal-server aware (SdPEHeader); on by default; a Win32 program only }
@@ -2970,14 +2976,29 @@ begin
   end;
 end;
 
-{ WindowsXP=1 is Windows XP; otherwise Utf8CodePage (Utf8Default unless the project says
-  otherwise) chooses between Windows 10 1903 and Vista - a .dof of before Target Windows has
-  Utf8CodePage alone }
+{ WindowsXP=1 is Windows XP; otherwise Utf8CodePage chooses between Windows 10 1903 and Vista - a
+  .dof of before Target Windows has Utf8CodePage alone. The project's own key only, not the default
+  options': a .dof without it is one Delphi 6 made, Vista (the system code page); the default
+  options without it are Utf8Default, what InitNewProject gives a new project }
 function TSdProject.TargetWindows: TSdTargetWindows;
+var
+  Utf8: Integer;
 begin
+  if IsDefaults then Utf8 := OptInt(ThemeSection, Utf8Key, Utf8Default)
+  else if FDof <> nil then Utf8 := StrToIntDef(FDof.ReadString(ThemeSection, Utf8Key, ''), 0)
+  else Utf8 := 0;
   if OptInt(ThemeSection, WindowsXPKey, 0) <> 0 then Result := twWindowsXP
-  else if OptInt(ThemeSection, Utf8Key, Utf8Default) <> 0 then Result := twWindows10Utf8
+  else if Utf8 <> 0 then Result := twWindows10Utf8
   else Result := twVista;
+end;
+
+procedure TSdProject.InitNewProject;
+begin
+  if (FDof = nil) or IsDefaults then Exit;
+  { a project without a .dof has the default options' copy already (ReadOptions), which may hold it }
+  if FDof.ReadString(ThemeSection, Utf8Key, '') = '' then
+    SetOptInt(ThemeSection, Utf8Key, StrToIntDef(DefaultOptStr(ThemeSection, Utf8Key, ''), Utf8Default));
+  SaveOptions;
 end;
 
 procedure TSdProject.SetTargetWindows(Value: TSdTargetWindows);

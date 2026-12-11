@@ -669,7 +669,7 @@ Use the Application page of Project Options to set the program's title, icon and
 |---|---|
 | Target file extension | An extension for the compiled file other than the usual one, such as `ocx` or `cpl` for a library. Empty: `.exe`, `.dll` or `.bpl`. |
 | Target platform | 32-bit Windows, built by Delphi 6's dcc32 (the default), or 64-bit Windows, built by the dcc64 of an installed RAD Studio. See [[target_platform]]. |
-| Target Windows | The Windows a Win32 program is for: Windows 10 1903 or later (UTF-8 code page, the default), Windows Vista or later, or Windows XP or later. See [[target_windows]]. |
+| Target Windows | The Windows a Win32 program is for: Windows 10 1903 or later (UTF-8 code page, a new project's default), Windows Vista or later, or Windows XP or later. See [[target_windows]]. |
 | DPI awareness | What the program's manifest says about the display scale: Unaware, System aware, Per monitor, or Per monitor V2 (the default). See [[dpi_awareness]]. |
 | Execution level | The rights the program asks for when it starts: As invoker (the default), Highest available, or Require administrator. See [[program_manifest]]. |
 
@@ -948,8 +948,8 @@ The command-line build, d6build, runs the same commands.
 
 | Option | Description |
 |---|---|
-| Windows 10 1903 or later (UTF-8 code page) | The default. The manifest asks Windows for UTF-8 as the program's code page, and the sources go to the compiler in UTF-8, so the program shows any character. Before Windows 10 1903 the program ends at its start with a message. |
-| Windows Vista or later (system code page) | The program runs in the system code page, and the sources go to the compiler in it. |
+| Windows 10 1903 or later (UTF-8 code page) | The default of a new project. The manifest asks Windows for UTF-8 as the program's code page, and the sources go to the compiler in UTF-8, so the program shows any character. Before Windows 10 1903 the program ends at its start with a message. |
+| Windows Vista or later (system code page) | The program runs in the system code page, and the sources go to the compiler in it. A project made by Delphi 6, whose options do not name Target Windows, is built this way, as Delphi 6 builds it. |
 | Windows XP or later (system code page, program header 5.1) | As Vista, and the modern program header gets version 5.1, which Windows XP loads. |
 
 A program in the UTF-8 code page is compiled by the UTF-8 compiler that Setup puts beside Delphi 6's dcc32, so that resource strings and WideString literals keep their characters. In UTF-8 an AnsiString holds UTF-8: `Length` counts bytes. See [[modern_rtl]].

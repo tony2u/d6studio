@@ -35,6 +35,17 @@ package W11Components;
 {$WRITEABLECONST OFF}
 {$MINENUMSIZE 1}
 {$IMAGEBASE $400000}{$DESCRIPTION 'Windows 11 Components'}
+{ The file name per IDE - W11Components60.bpl for Delphi 6, W11Components370.bpl for RAD Studio 37 ...: another IDE's
+  Projects\Bpl may lie on the PATH too, where a design package finds the run-time package it requires by name, so one
+  name would load another IDE's build. The .dcp keeps the package's name. }
+{$IFDEF VER140}
+  {$DEFINE W11_DELPHI6}
+{$ENDIF}
+{$IFDEF W11_DELPHI6}
+  {$LIBSUFFIX '60'}
+{$ELSE}
+  {$LIBSUFFIX AUTO}
+{$ENDIF}
 {$RUNONLY}
 {$IMPLICITBUILD OFF}
 

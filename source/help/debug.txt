@@ -546,7 +546,7 @@ To record the allocation stacks:
 3. Choose Yes to confirm. D6 Studio puts the `FastMM4` unit first in the uses clause of the program, inside `{$IFDEF FULLDEBUG}`, adds `FULLDEBUG` to the project's conditional defines and runs the program again.
 4. End the program. Each leaked block now shows its allocation stack.
 
-Delphi 6, as D6 Studio's Setup patches it, has everything FastMM4 needs for this. A release build leaves FastMM4 out when you take `FULLDEBUG` off the conditional defines (Project|Options, Directories/Conditionals page).
+Delphi 6, as D6 Studio's Setup patches it, has everything FastMM4 needs for this. Its `FastMM4` unit uses FullDebugMode only while the program runs under the debugger of D6 Studio or Delphi 6: run any other way, the program uses the normal memory manager at full speed, and its leak report has no stacks. A release build leaves FastMM4 out when you take `FULLDEBUG` off the conditional defines (Project|Options, Directories/Conditionals page).
 
 Note: Record Stacks is refused for a package (its blocks leak in the program that loads it), for a program whose uses clause begins with `ShareMem` (FastMM4 would have to come before it), and while the program is running.
 

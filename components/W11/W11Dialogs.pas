@@ -173,6 +173,7 @@ type
     procedure Present;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
+    procedure CreateWnd; override;
     procedure Paint; override;
     function PartAt(X, Y: Integer): Integer; override;
     procedure PartClick(Part: Integer); override;
@@ -771,6 +772,18 @@ begin
   { per-pixel alpha (UpdateLayeredWindow): the tail and the shadow need it }
   Params.ExStyle := Params.ExStyle or WS_EX_LAYERED;
   Params.WindowClass.Style := Params.WindowClass.Style and not CS_DROPSHADOW;
+end;
+
+procedure TW11TeachingTipWindow.CreateWnd;
+var
+  None: COLORREF;
+begin
+  inherited CreateWnd;
+  { the window is the body, the tail and the shadow's margin, drawn with their alpha: Windows' rounded
+    corners and border, which the flyouts ask for, would frame all of it }
+  SetWindowCornerPreference(Handle, DWMWCP_DONOTROUND);
+  None := DWMWA_COLOR_NONE;
+  DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, @None, SizeOf(None));
 end;
 
 function TW11TeachingTipWindow.LayoutTip: TSize;

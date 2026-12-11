@@ -328,20 +328,6 @@ try {
     rtl60 = @('6.0.6.243'); vcl60 = @('6.0.6.240'); dbrtl60 = @('6.0.6.240')
     vcldb60 = @('6.0.6.240'); vclx60 = @('6.0.6.163')
   }
-  # an earlier D6 Studio's patch still on Delphi 6 (its backup is there, the installed packages are
-  # the modernized ones): put Delphi 6 back first, so the checks below see Update 2's files
-  if (-not $Check -and (Test-Path -LiteralPath (Join-Path $backup 'System\rtl60.bpl') -PathType Leaf)) {
-    $installed = Join-Path $systemX86 'rtl60.bpl'
-    $v = if (Test-Path -LiteralPath $installed -PathType Leaf) { [Diagnostics.FileVersionInfo]::GetVersionInfo($installed) } else { $null }
-    $ver = if ($v) { '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart } else { '' }
-    if (($v -eq $null) -or ($v.CompanyName -ne 'Borland Software Corporation') -or ($ver -notin $update2['rtl60'])) {
-      'Delphi 6 carries an earlier D6 Studio patch: putting Delphi 6 back first'
-      Test-Running
-      Test-Writable -System
-      Restore-Patch
-      if ($script:restoreFailed.Count) { Stop-NotRestored 'These files could not be put back:' }
-    }
-  }
   $problems = New-Object System.Collections.Generic.List[string]
   foreach ($name in $update2.Keys) {
     $path = Find-Original "System\$name.bpl"

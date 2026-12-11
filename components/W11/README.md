@@ -61,20 +61,27 @@ The source lies in this folder:
 
 | File | What it is |
 |---|---|
-| `W11Components.dpk` | the run-time package: every unit below except `W11Reg`; for Win32 (Delphi 6) and Win64 (RAD Studio's dcc64) |
-| `dclW11Components.dpk` | the design-time package: `W11Reg` (palette pages, editors); requires `W11Components` |
+| `W11Components.dpk` | the run-time package: every unit below except `W11Reg`; for Win32 (Delphi 6) and Win64 (RAD Studio's dcc64) - `W11Components60.bpl` for Delphi 6, `W11Components370.bpl` for RAD Studio 37 ... (below) |
+| `dclW11Components.dpk` | the design-time package: `W11Reg` (palette pages, editors); requires `W11Components` - `dclW11Components60.bpl`, `dclW11Components370.bpl` ... |
 | `W11Reg.dcr` | the palette bitmaps: a 24 x 24 bitmap per component, drawn from the icon font |
 | `demo\` | W11Demo, the gallery (section 3) |
 
 **D6 Studio's Setup installs them** (its Components page, *Windows 11 components*, on by default):
-`W11Components.bpl`, its `W11Components.dcp` and `dclW11Components.bpl` in Delphi 6's
+`W11Components60.bpl`, its `W11Components.dcp` and `dclW11Components60.bpl` in Delphi 6's
 `Projects\Bpl`, the design-time package added to Delphi 6's installed packages; the units' `.dcu`
 files in Delphi 6's `Components\W11`, which Setup adds to Delphi 6's library path; and the demo in
 Delphi 6's `Demos\W11Demo`. The four palette pages are there at the next start of D6 Studio or
 Delphi 6, and programs compile against the components with or without run-time packages. Leaving
 them out of a later update, or uninstalling D6 Studio, takes all of it out again.
 
-For Win64 programs Setup installs the run-time package built by RAD Studio's dcc64 as well: `W11Components.bpl`
+**Each IDE's packages have a file name of their own**: Delphi 6's end in `60` (`W11Components60.bpl`,
+`dclW11Components60.bpl`), RAD Studio's in its version (`W11Components370.bpl` for RAD Studio 37), set by
+`{$LIBSUFFIX}` in the `.dpk` files. Every IDE's package folder lies on the `PATH`, where a design package finds the
+run-time package it requires by name: with one name for all, Delphi 6's IDE could load RAD Studio's build and stop
+with *Entry Point Not Found*. The `.dcp` files keep the packages' names, so a package that `requires W11Components`
+needs no change. A program built with run-time packages ships `W11Components60.bpl`.
+
+For Win64 programs Setup installs the run-time package built by RAD Studio's dcc64 as well: `W11Components60.bpl`
 and `W11Components.dcp` in Delphi 6's `Projects\Bpl\Win64` - D6 Studio's folder of Win64 packages - and the units
 in `Components\W11\Win64`, which every Win64 build of D6 Studio finds, as it finds the modernized RTL/VCL's units.
 A `.dcu` is bound to the compiler that made it: these suit the RAD Studio version Setup was built with. With another
@@ -87,9 +94,9 @@ beside the sources (**Project | Options | Directories/Conditionals** changes tha
 
 To install what you built (Setup does it for its own build):
 
-1. Copy `W11Components.bpl` into a folder on the `PATH` - Delphi 6's `Projects\Bpl` is the usual one -
+1. Copy `W11Components60.bpl` into a folder on the `PATH` - Delphi 6's `Projects\Bpl` is the usual one -
    so that the IDE and the programs built with run-time packages find it.
-2. **Component | Install Packages | Add...** and choose `dclW11Components.bpl`. The pages
+2. **Component | Install Packages | Add...** and choose `dclW11Components60.bpl`. The pages
    **W11 Input**, **W11 Collections**, **W11 Status** and **W11 Layout** appear in the Components view (D6 Studio) or
    the palette (Delphi 6).
 3. Add this folder (or the folder of the `.dcu` files) to **Tools | Environment Options | Library |
@@ -101,7 +108,7 @@ path, as the demo does.
 For Win64, compile `W11Components.dpk` with dcc64: the unit scopes
 `System;System.Win;Winapi;Vcl;Vcl.Imaging`, and the folder of the modernized units RAD Studio lacks (`DwmApi`,
 `ShellScaling`, `ShLwApi`, `Utf8Mode`, `WindowsEx` from the patch's `Source\Rtl\Win`) on its unit path. Compile a
-copy of the sources without the `.cfg` files Delphi 6 writes beside them: dcc64 reads them, and they name Delphi$16's `Lib`. The demo builds for Win64 the same way.
+copy of the sources without the `.cfg` files Delphi 6 writes beside them: dcc64 reads them, and they name Delphi 6's `Lib`. The demo builds for Win64 the same way. For D6 Studio's Win64 programs, define `W11_DELPHI6`, which gives `W11Components60.bpl`, the name D6 Studio's Setup installs; without it RAD Studio's suffix.
 
 ## 3. Using the components
 

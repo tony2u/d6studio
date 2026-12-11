@@ -35,6 +35,16 @@ package dclW11Components;
 {$WRITEABLECONST OFF}
 {$MINENUMSIZE 1}
 {$IMAGEBASE $400000}{$DESCRIPTION 'Windows 11 Components'}
+{ The file name per IDE, as W11Components': dclW11Components60.bpl for Delphi 6, dclW11Components370.bpl for RAD
+  Studio 37 ... }
+{$IFDEF VER140}
+  {$DEFINE W11_DELPHI6}
+{$ENDIF}
+{$IFDEF W11_DELPHI6}
+  {$LIBSUFFIX '60'}
+{$ELSE}
+  {$LIBSUFFIX AUTO}
+{$ENDIF}
 {$DESIGNONLY}
 {$IMPLICITBUILD OFF}
 

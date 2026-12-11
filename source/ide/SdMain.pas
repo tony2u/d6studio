@@ -19,7 +19,7 @@ interface
 
 uses
   SdCompat,
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
+  DesignIntf, Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
   Menus, ActnList, AppEvnts, ShellAPI, IniFiles, Clipbrd, SdDock, SdFileNames,
   SdUI, SdIcons, SdSettings, SdCrashLog, SdCompBar, SdTabStrip, SdSciEdit, SdEncoding, SdCodeInsight, SdFormSrc,
   SdCompletion, SdDesignHost, SdDelphiDir, SdDesignEnv, SdFormDesigner, SdDfmConvert, SdObjInsp, SdCodeExplorer, SdObjTreeView, SdExplorerEdit,
@@ -104,6 +104,7 @@ type
     function FindGlobalComponent(const Name: string): TComponent;
     procedure OpenRootByName(const RootName: string; Show: Boolean);
     procedure DesignDialog(Dialog: TDesignDialog);
+    function FormDesigner: IDesigner;
   end;
 
   TMainServices = class(TIDEServices)
@@ -12813,6 +12814,24 @@ procedure TDesignWindowHost.DesignDialog(Dialog: TDesignDialog);
 begin
 end;
 
+{ the form the design windows work on: the Object Inspector's, which stays while the form's code
+  is shown, else the design view shown }
+function TDesignWindowHost.FormDesigner: IDesigner;
+var
+  D: TFormDesigner;
+begin
+  Result := nil;
+  if FMain.FClosing then
+    Exit;
+  D := nil;
+  if FMain.FInspector <> nil then
+    D := FMain.FInspector.Designer;
+  if D = nil then
+    D := FMain.ActiveDesigner;
+  if D <> nil then
+    Result := D;
+end;
+
 function TAppBuilder.FindPage(const FileName: string): TEditorPage;
 var
   I: Integer;
@@ -21850,23 +21869,27 @@ begin
 end;
 
 { a project File | New made (New Application, a project of one file, a project template of the
-  repository), opened as FNewProjectMode says; with Environment Options | Preferences | New projects get
-  Debug and Release configurations it gets them }
+  repository), opened as FNewProjectMode says; its Target Windows written into its .dof
+  (TSdProject.InitNewProject); with Environment Options | Preferences | New projects get Debug and Release
+  configurations it gets them }
 procedure TAppBuilder.OpenNewProject(const FileName: string);
 var
   P: TSdProject;
 begin
   OpenProject(FileName, FNewProjectMode);
   P := FGroup.LoadedProjectOf(FileName);
-  if (P = nil) or not EnvOptions.NewProjectConfigs then
+  if P = nil then
     Exit;
   try
-    AddDebugAndRelease(P);
+    P.InitNewProject;
+    if EnvOptions.NewProjectConfigs then
+      AddDebugAndRelease(P);
   except
     on E: EInOutError do
       OptionsNotSaved(Self, E);
   end;
-  BuildConfigChanged;
+  if EnvOptions.NewProjectConfigs then
+    BuildConfigChanged;
 end;
 
 { Build All Configurations - of the Project menu (the active project) and of the Project Manager (the
