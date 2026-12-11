@@ -37,7 +37,7 @@ uses
   Windows, Messages, SysUtils, Classes, Controls, Forms, ExtCtrls, StdCtrls, ActnList, ToolsAPI, AiJson, AiText, AiCore, AiAgent, AiClaude,
   AiOpenAI, AiIde, AiHost, AiPrompt, AiApproveDlg, AiSettingsDlg, AiChatWin, AiChats, AiRegex, AiChangesDlg, Menus,
   Contnrs, ComCtrls, CommCtrl, AiCommands, AiProcess, AiStudioTools, AiImages, AiUI, AiBlocks, AiAgents, AiCompletion, AiCodeTools,
-  AiRules, AiCommandTools, AiHistory, Graphics;
+  AiRules, AiCommandTools, AiHistory, Graphics, AiInline;
 
 type
   TSelfTest = class(TKitSelfTest)
@@ -82,6 +82,7 @@ type
     procedure TestAgents;
     procedure TestLiveAgents;
     procedure TestAsk;
+    procedure TestInline;
     { a tool called as Tool does, the call that undoes it in UndoTool / UndoInput ('' none) }
     function UndoableTool(const Name, InputJson: string; out UndoTool, UndoInput: string): Boolean;
     { the undoing call made, as Changes makes it }
@@ -698,6 +699,7 @@ begin
   TestFind;
   TestHelp;
   TestServerBlocks;
+  TestInline;
   TestStudioTools;
   TestTranscriptLinks;
   TestTranscriptBlocks;
@@ -3185,6 +3187,292 @@ begin
   W.Input.Clear;
 end;
 
+type
+  { D6 Studio's inline completion asks it, and the test answers }
+  TFakeCompletion = class(TInterfacedObject, IKitCompletionProvider)
+  public
+    Request, Asked, Shown: Integer;    // the request wanted, how many were asked, how many shown before it
+    FileName, Before, After, Context: string;
+    procedure CompletionRequested(const AFileName, ABefore, AAfter, AContext: string; AAvoid: TStrings;
+      ARequest: Integer);
+    procedure CompletionCancelled(ARequest: Integer);
+  end;
+
+procedure TFakeCompletion.CompletionRequested(const AFileName, ABefore, AAfter, AContext: string; AAvoid: TStrings;
+  ARequest: Integer);
+begin
+  Request := ARequest;
+  Inc(Asked);
+  FileName := AFileName;
+  Before := ABefore;
+  After := AAfter;
+  Context := AContext;
+  Shown := 0;
+  if AAvoid <> nil then Shown := AAvoid.Count;
+end;
+
+procedure TFakeCompletion.CompletionCancelled(ARequest: Integer);
+begin
+  if Request = ARequest then Request := 0;
+end;
+
+{ the window of the code editor that shows the top view (0: none) }
+function EditorWindow: HWND;
+var
+  V: IOTAEditView;
+  W: INTAEditWindow;
+  C: TComponent;
+begin
+  Result := 0;
+  V := TopView;
+  if V = nil then Exit;
+  W := V.GetEditWindow;
+  if (W = nil) or (W.Form = nil) then Exit;
+  C := W.Form.FindComponent('Editor');
+  if C is TWinControl then Result := TWinControl(C).Handle;
+end;
+
+{ an annotation's text (Msg: Scintilla's message that gets it) of line Line (0-based) }
+function AnnotationText(W: HWND; Msg: Cardinal; Line: Integer): string;
+var
+  N: Integer;
+begin
+  N := SendMessage(W, Msg, Line, 0);
+  if N < 0 then N := 0;
+  SetLength(Result, N);
+  if N > 0 then SendMessage(W, Msg, Line, Integer(PChar(Result)));
+end;
+
+
+{ a key pressed in window W with Ctrl or Alt held, as this thread sees them: Ctrl in the thread's key state (no other
+  thread's), Alt as a system key }
+procedure SendKeyWith(W: HWND; Key: Word; Ctrl, Alt: Boolean);
+var
+  State, Was: TKeyboardState;
+begin
+  GetKeyboardState(Was);
+  State := Was;
+  if Ctrl then State[VK_CONTROL] := $80;
+  if Alt then State[VK_MENU] := $80;
+  SetKeyboardState(State);
+  try
+    if Alt then SendMessage(W, WM_SYSKEYDOWN, Key, Integer($20000000))
+    else SendMessage(W, WM_KEYDOWN, Key, 0);
+  finally
+    SetKeyboardState(Was);
+  end;
+end;
+
+{ messages handled for Ms, or until Fake (nil: none) was asked }
+procedure Pump(Ms: Cardinal; Fake: TFakeCompletion = nil);
+var
+  T: Cardinal;
+begin
+  T := GetTickCount;
+  while (GetTickCount - T < Ms) and ((Fake = nil) or (Fake.Request = 0)) do
+  begin
+    Application.ProcessMessages;
+    Sleep(20);
+  end;
+end;
+
+{ messages handled until the fake was asked or Ms went by }
+procedure WaitAsked(Fake: TFakeCompletion; Ms: Cardinal);
+begin
+  Pump(Ms, Fake);
+end;
+
+{ inline completion: the answer cleaned, the request's text and settings (both IDEs); in D6 Studio, typing at a line's
+  end asks with the code around the caret, a part of the answer shows before the whole, a new statement goes on a line
+  of its own at the code's indentation, Tab puts in what was shown, typing what a suggestion goes on with shows the
+  rest with no request, another is asked for with the ones shown, Esc takes it away }
+procedure TSelfTest.TestInline;
+const
+  SciAnnotationGetText = 2541;
+  SciGotoPos = 2025;
+  SciGetLineEndPosition = 2136;
+  SciUndo = 2176;
+  SciGetTabWidth = 2121;
+var
+  T, Was, Pad1, Pad2: string;
+  I, Line, Asked, Indent: Integer;
+  P: TAiProvider;
+  Base: TAiMemorySettings;
+  Req: TAiSettings;
+  S: IKitStudioCompletion;
+  Fake: TFakeCompletion;
+  Ref: IKitCompletionProvider;
+  E: IOTASourceEditor;
+  W: HWND;
+  Ended: Boolean;
+  L: TStringList;
+begin
+  CheckD(CleanCompletion(NoCompletion, 'begin', '') = '', 'inline: nothing fits', '');
+  T := CleanCompletion('```pascal'#10'  Caption := ''Hi'';'#10'```', 'begin'#13#10'  ', '');
+  CheckD(T = 'Caption := ''Hi'';', 'inline: a fence and the indentation taken off', T);
+  T := CleanCompletion('  if A then'#10'    B;', 'begin'#13#10'  if A then', '');
+  CheckD(T = #13#10'    B;', 'inline: the caret''s line written again', T);
+  T := CleanAnswer('X;'#10'  Y;'#10'end;', '  ', #13#10'end;', Ended);
+  CheckD((T = 'X;'#13#10'  Y;') and Ended, 'inline: the code after the caret written again ends it', T);
+  T := CleanAnswer('X;'#10'  Y;', '  ', #13#10'end;', Ended);
+  CheckD((T = 'X;'#13#10'  Y;') and not Ended, 'inline: an answer that may go on', T);
+  T := '';
+  for I := 1 to 20 do T := T + 'L' + IntToStr(I) + ';'#10;
+  T := CleanAnswer(T, '', '', Ended);
+  CheckD((Pos('L12;', T) > 0) and (Pos('L13;', T) = 0) and Ended, 'inline: at most MaxCompletionLines lines', T);
+  T := InlineRequest('Unit1.pas', 'begin'#13#10'  ', #13#10'end;', '// Foo, declared in Unit2.pas, line 3:'#13#10 +
+    'procedure Foo;', nil);
+  CheckD(Contains(T, '<declarations>'#13#10'// Foo, declared in Unit2.pas') and Contains(T, '<code_before_cursor>'),
+    'inline: the declarations sent with the code', T);
+  L := TStringList.Create;
+  try
+    L.Add('Foo;');
+    T := InlineRequest('Unit1.pas', 'begin'#13#10'  ', #13#10'end;', '', L);
+  finally
+    L.Free;
+  end;
+  CheckD(not Contains(T, '<declarations>') and Contains(T, '<suggestion>'#13#10'Foo;'),
+    'inline: no declarations, the suggestions shown', T);
+  P := SelectedProvider;
+  Base := TAiMemorySettings.Create;
+  try
+    Base.WriteString(P.Id + '.Model', 'chat-model');
+    Base.WriteString(P.Id + '.BaseUrl', 'https://example.invalid/');
+    Req := InlineSettings(P, Base);
+    try
+      CheckD(P.ModelSetting(Req) = 'chat-model', 'inline: the chat''s model without one of its own', P.ModelSetting(Req));
+    finally
+      Req.Free;
+    end;
+    Base.WriteString(P.Id + '.CompletionModel', 'fast-model');
+    Req := InlineSettings(P, Base);
+    try
+      CheckD(P.ModelSetting(Req) = 'fast-model', 'inline: a model of its own', P.ModelSetting(Req));
+      CheckD(Req.ReadString(P.Id + '.CompactAt', '') = '0', 'inline: no summaries', '');
+      I := StrToIntDef(Req.ReadString(P.Id + '.MaxTokens', ''), 0);
+      CheckD((I > 0) and (I <= 4096), 'inline: a small answer', IntToStr(I));
+      CheckD(Req.ReadString(P.Id + '.BaseUrl', '') = 'https://example.invalid/', 'inline: the provider''s address kept',
+        Req.ReadString(P.Id + '.BaseUrl', ''));
+    finally
+      Req.Free;
+    end;
+  finally
+    Base.Free;
+  end;
+  if not StudioCompletion(S) then Exit;
+  E := FindSourceEditor(FDir + 'Unit1.pas');
+  if E = nil then E := OpenSourceEditor(FDir + 'Unit1.pas');
+  Line := 0;
+  if E <> nil then Line := LineHolding(EditorText(E), 'Form1: TForm1;');
+  CheckD(Line > 0, 'inline: the line of Form1', '');
+  if Line = 0 then Exit;
+  StopInlineCompletion;
+  Fake := TFakeCompletion.Create;
+  Ref := Fake;
+  S.SetCompletionProvider(Ref);
+  Was := EditorText(E);
+  W := 0;
+  try
+    ShowFileAt(FDir + 'Unit1.pas', Line, 1);
+    W := EditorWindow;
+    CheckD(W <> 0, 'inline: the code editor''s window', '');
+    if W = 0 then Exit;
+    SendMessage(W, SciGotoPos, SendMessage(W, SciGetLineEndPosition, Line - 1, 0), 0);
+    SendMessage(W, WM_CHAR, Ord(' '), 0);
+    WaitAsked(Fake, 5000);
+    CheckD(Fake.Request <> 0, 'inline: asked after a pause in the typing', '');
+    if Fake.Request = 0 then Exit;
+    CheckD(SameText(ExtractFileName(Fake.FileName), 'Unit1.pas'), 'inline: the file asked about', Fake.FileName);
+    CheckD(Contains(Fake.Before, 'unit Unit1;') and (Copy(Fake.Before, Length(Fake.Before) - 14, 15) = 'Form1: TForm1; '),
+      'inline: the code before the caret', Copy(Fake.Before, Length(Fake.Before) - 40, 41));
+    CheckD(Contains(Fake.After, 'implementation'), 'inline: the code after the caret', Copy(Fake.After, 1, 40));
+    { Form1's line lies in the interface section, its names declared in the lines sent or in Delphi's own units }
+    CheckD(not Contains(Fake.Context, 'Forms.pas') and not Contains(Fake.Context, 'The interface section'),
+      'inline: no context the model has or knows', Fake.Context);
+    Asked := Fake.Request;
+    S.ShowCompletion(Asked + 1000, '// stale', True);
+    CheckD(S.ShownCompletion = '', 'inline: an answer not asked for', S.ShownCompletion);
+    { a part, then the whole: after a line that ends a statement the answer - from the margin, a tab in it - begins on
+      a line of its own, under the line's code, the tab as spaces }
+    T := EditorText(E);
+    I := Pos('Form1: TForm1;', T);
+    Indent := 0;
+    while (I - Indent > 1) and (T[I - Indent - 1] = ' ') do Inc(Indent);
+    Pad1 := StringOfChar(' ', Indent);
+    Pad2 := StringOfChar(' ', Indent + SendMessage(W, SciGetTabWidth, 0, 0));
+    S.ShowCompletion(Asked, '// first', False);
+    CheckD(S.ShownCompletion = #13#10 + Pad1 + '// first', 'inline: a part shown as it comes', S.ShownCompletion);
+    S.ShowCompletion(Asked, '// first'#13#10#9'// second', True);
+    T := S.ShownCompletion;
+    CheckD(T = #13#10 + Pad1 + '// first'#13#10 + Pad2 + '// second', 'inline: a new statement under the line', T);
+    T := AnnotationText(W, SciAnnotationGetText, Line - 1);
+    CheckD(Contains(T, Pad1 + '// first'#10) and Contains(T, Pad2 + '// second'), 'inline: its rows at the code''s indentation', T);
+    CheckD(not Contains(EditorText(E), '// first'), 'inline: shown, not put in', '');
+    { a key's character follows it, as typed }
+    SendMessage(W, WM_KEYDOWN, VK_TAB, 0);
+    SendMessage(W, WM_CHAR, 9, 0);
+    T := EditorText(E);
+    CheckD(Contains(T, 'Form1: TForm1; '#13#10 + Pad1 + '// first'#13#10 + Pad2 + '// second') and
+      not Contains(T, '// second'#9), 'inline: Tab puts in what was shown, not a tab', Copy(T, Pos('Form1: TForm1;', T), 60));
+    CheckD(S.ShownCompletion = '', 'inline: gone once put in', S.ShownCompletion);
+    { asked again at the end of what was put in, a comment's line: the answer goes on inside the line }
+    Fake.Request := 0;
+    SendMessage(W, WM_CHAR, Ord(' '), 0);
+    WaitAsked(Fake, 5000);
+    CheckD(Fake.Request <> 0, 'inline: asked again', '');
+    if Fake.Request <> 0 then
+    begin
+      S.ShowCompletion(Fake.Request, 'Third;', True);
+      CheckD(S.ShownCompletion = 'Third;', 'inline: shown again, inside the line', S.ShownCompletion);
+      { typing what it goes on with: the rest at once, no request }
+      Asked := Fake.Asked;
+      SendMessage(W, WM_CHAR, Ord('T'), 0);
+      Pump(60);
+      CheckD(S.ShownCompletion = 'hird;', 'inline: typed through, the rest shown', S.ShownCompletion);
+      Pump(600);
+      CheckD(Fake.Asked = Asked, 'inline: typed through without a request', IntToStr(Fake.Asked - Asked));
+      { a character it does not go on with: none shown, asked again }
+      SendMessage(W, WM_CHAR, Ord('x'), 0);
+      Pump(60);
+      CheckD(S.ShownCompletion = '', 'inline: another character takes it away', S.ShownCompletion);
+      { deleted again: the rest of the one shown before }
+      SendMessage(W, WM_KEYDOWN, VK_BACK, 0);
+      Pump(60);
+      CheckD(S.ShownCompletion = 'hird;', 'inline: shown again when deleted', S.ShownCompletion);
+      { Ctrl+Right: its next word put in, the rest shown }
+      SendKeyWith(W, VK_RIGHT, True, False);
+      Pump(60);
+      CheckD(S.ShownCompletion = ';', 'inline: Ctrl+Right puts in a word', S.ShownCompletion);
+      CheckD(Contains(EditorText(E), '// second Third'), 'inline: the word put in', '');
+      { Alt+]: another asked for, with the one shown; Alt+[: back to that one }
+      Fake.Request := 0;
+      SendKeyWith(W, $DD, False, True);
+      WaitAsked(Fake, 2000);
+      CheckD((Fake.Request <> 0) and (Fake.Shown = 1), 'inline: Alt+] asks for another, with the one shown',
+        IntToStr(Fake.Shown));
+      if Fake.Request <> 0 then
+      begin
+        S.ShowCompletion(Fake.Request, ' := 1;', True);
+        CheckD(S.ShownCompletion = ' := 1;', 'inline: the other one shown', S.ShownCompletion);
+        SendKeyWith(W, $DB, False, True);
+        Pump(60);
+        CheckD(S.ShownCompletion = ';', 'inline: Alt+[ shows the one before', S.ShownCompletion);
+      end;
+      SendMessage(W, WM_KEYDOWN, VK_ESCAPE, 0);
+      SendMessage(W, WM_CHAR, 27, 0);
+      CheckD(S.ShownCompletion = '', 'inline: Esc takes it away', S.ShownCompletion);
+      CheckD(not Contains(EditorText(E), 'hird;'), 'inline: Esc puts nothing in', '');
+    end;
+  finally
+    if W <> 0 then
+      for I := 1 to 20 do
+        if EditorText(E) <> Was then SendMessage(W, SciUndo, 0, 0);
+    S.SetCompletionProvider(nil);
+    Ref := nil;
+    UpdateInlineCompletion;
+  end;
+  CheckD(EditorText(E) = Was, 'inline: the unit as it was', '');
+end;
 procedure TSelfTest.TestSession;
 var
   S: TAiSession;

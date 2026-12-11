@@ -16,16 +16,16 @@
 
 [Setup]
 AppName=D6 Studio
-AppVerName=D6 Studio 1.9.3.3
+AppVerName=D6 Studio 1.9.4.0
 AppId={{A6299721-8ECC-4022-BA1A-92E417AFEE55}
-AppVersion=1.9.3.3
+AppVersion=1.9.4.0
 AppPublisher=iznoguuud
 AppPublisherURL=https://github.com/tony2u/d6studio
 AppSupportURL=https://github.com/tony2u/d6studio
 AppUpdatesURL=https://github.com/tony2u/d6studio/releases/latest
 DefaultDirName={code:DelphiDir}
 DefaultGroupName=D6 Studio
-OutputBaseFilename=D6Studio-1.9.3.3-setup
+OutputBaseFilename=D6Studio-1.9.4.0-setup
 OutputDir=..\dist
 UninstallDisplayIcon={app}\Bin\D6Studio.exe
 UninstallDisplayName=D6 Studio
@@ -48,6 +48,11 @@ CloseApplications=yes
 RestartApplications=no
 
 [Files]
+; the JetBrains Mono font, the code editor's default: Windows' Fonts folder, kept when D6 Studio goes
+Source: "fonts\JetBrainsMono-Regular.ttf"; DestDir: "{commonfonts}"; FontInstall: "JetBrains Mono"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "fonts\JetBrainsMono-Bold.ttf"; DestDir: "{commonfonts}"; FontInstall: "JetBrains Mono"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "fonts\JetBrainsMono-Italic.ttf"; DestDir: "{commonfonts}"; FontInstall: "JetBrains Mono"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "fonts\JetBrainsMono-BoldItalic.ttf"; DestDir: "{commonfonts}"; FontInstall: "JetBrains Mono"; Flags: onlyifdoesntexist uninsneveruninstall
 ; the patch and the WinHelp viewer are only extracted (ExtractTemporaryFiles in [Code]); the
 ; path after {tmp} keeps the {app} of DestDir as it stands, which is how Setup finds them again
 Source: "payload\patch\*"; DestDir: "{app}\D6Studio\Patch"; Flags: dontcopy recursesubdirs createallsubdirs

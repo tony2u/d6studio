@@ -647,7 +647,7 @@ begin
     cbMinimapLayout.ItemIndex := Ord(FOpts.MinimapEntire);
     chkMinimapLarge.Checked := FOpts.MinimapLarge;
     cbMinimapChange(nil);
-    { the editor's font as "(Default)" while it is the default, Courier New 9 (BoxFonts gives that back) }
+    { the editor's font as "(Default)" while it is the default, EditorFontNameDefault 9 (BoxFonts gives that back) }
     if SameText(FOpts.FontName, EditorFontNameDefault) then S := '' else S := FOpts.FontName;
     if FOpts.FontSize = EditorFontSizeDefault then N := 0 else N := FOpts.FontSize;
     ShowFontChoice(FontName, FontSize, S, N);

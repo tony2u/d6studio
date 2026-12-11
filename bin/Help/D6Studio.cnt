@@ -4,14 +4,14 @@
 :Link D6Studio.hlp
 1 Getting started
 2 Welcome to D6 Studio=main
-2 What D6 Studio adds to Delphi 7=whats_new
+2 What D6 Studio adds to Delphi 6=whats_new
 2 Getting help=using_help
 2 Installing D6 Studio=setup
 2 Updating D6 Studio=updates
 2 Update D6 Studio dialog box=update_dialog
 2 The modernized RTL/VCL=modern_rtl
-2 D6 Studio's settings and Delphi 7's=shared_settings
-2 Tools|Import Delphi 7 Settings=import_settings
+2 D6 Studio's settings and Delphi 6's=shared_settings
+2 Tools|Import Delphi 6 Settings=import_settings
 1 The IDE
 2 Main window=main_window
 2 Customize dialog box=customize_toolbars
@@ -52,6 +52,7 @@
 1 Code Insight in the editor
 2 Code Insight in the Code editor=code_insight_editor
 2 Code completion and code tips=code_completion
+2 Inline suggestions=inline_suggestions
 2 Search|Go to Symbol=goto_symbol
 2 Search|Peek Definition=peek_definition
 2 Code Lens=code_lens
@@ -84,6 +85,7 @@
 2 Highlighting=ed_highlighting
 2 Typing=ed_typing
 2 Inspections=ed_inspections
+2 Win64 Inspections=ed_win64_inspections
 2 Your Inspections=ed_patterns
 2 Spelling=ed_spelling
 2 Code Templates dialog box=code_templates_dialog
@@ -221,6 +223,7 @@
 2 Remote debugging=remote_debugging
 2 Call Stack window=call_stack
 2 Inline values=inline_values
+2 Edit and Continue=edit_continue
 2 Debugger visualizers=debug_visualizers
 2 Local Variables window=debug_locals
 2 Watch List=watch_list

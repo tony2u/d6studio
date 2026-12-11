@@ -23,9 +23,13 @@ In RAD Studio a `WideChar` tested against a set of characters is compiled right,
 
 `KitStudio.inc` is a declaration alone, of no expert's unit names: the interface of D6 Studio's own services for
 its experts (`IKitStudioServices`: code insight, Error Insight, Rename into the Refactorings view, the Test
-Explorer). D6 Studio's `SdOtaStudio` implements it, the AI harness's `AiStudioTools` includes it and finds it with
-`Supports(BorlandIDEServices, ...)`, leaving those features out in Delphi 6's IDE. Its GUID names it; it may only
-grow at its end.
+Explorer; `IKitStudioCompletion`: an expert's inline completion - `IKitCompletionProvider`, which D6 Studio asks
+for the code at the caret with what else it knows of it, and whose answer, in parts and then whole, it shows as ghost
+text; the suggestion shown). D6 Studio's `SdOtaStudio` implements both, the
+AI harness's `AiStudioTools` includes the file and finds each with `Supports(BorlandIDEServices, ...)`, leaving
+those features out in Delphi 6's and RAD Studio's IDEs. Each GUID names its interface; a declaration may only grow
+at its end, and a new group of methods is a new interface, so that an older D6 Studio answers `Supports` with False
+instead of lacking a method an expert calls.
 
 ## How a unit takes a file
 

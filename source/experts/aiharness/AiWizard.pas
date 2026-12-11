@@ -20,7 +20,8 @@ unit AiWizard;
   Tests send the built-in slash commands (AiCommands) for the selection or the routine at the cursor, Ask
   About the Selection shows the window, Ask About the Exception - also at the Run menu's end, after a separator -
   sends the command exception while the debugger holds the program stopped; the Messages view's menu (Delphi 6's MsgViewPopupMenu, D6 Studio's
-  MsgPopup) gets Fix with AI Assistant, the command fix-errors. With the environment variable
+  MsgPopup) gets Fix with AI Assistant, the command fix-errors. In D6 Studio the harness also completes code inline
+  in the editor while its settings ask for it (AiInline). With the environment variable
   AIHARNESS_SELFTEST_LOG set it also adds Tools | AI Harness Self-Test (AiSelfTest), and with
   AIHARNESS_SELFTEST_START set too it starts the self-test by itself once the IDE's main window has
   been shown for a while - in Delphi 6's and RAD Studio's IDEs, whose menus a script cannot reach. Removing the
@@ -34,7 +35,7 @@ implementation
 
 uses
   Windows, SysUtils, Classes, Menus, ActnList, ExtCtrls, Forms, ToolsAPI, AiUI, AiIde, AiChatWin, AiHost, AiCommands,
-  AiDebugTools, AiSelfTest;
+  AiDebugTools, AiInline, AiSelfTest;
 
 const
   ActionCategory = 'AI Harness';
@@ -124,6 +125,8 @@ begin
   FMessagesMenu := TKitLocalMenu.Create(['MsgViewPopupMenu', 'MsgPopup'], 'AiMessagesMenu', '', -1);
   FMessagesMenu.Add(MenuAction('Fix with AI Assistant', 'AiFixErrorsCommand', FixErrors, ProjectUpdate));
   FMessagesMenu.Install;
+  UpdateConversationFontDefault;
+  UpdateInlineCompletion;
   if GetEnvironmentVariable('AIHARNESS_SELFTEST_LOG') <> '' then
   begin
     FTestAction := NewAction('AI Harness Self-Test', 'AiHarnessSelfTestCommand', SelfTest);
@@ -145,6 +148,7 @@ var
 begin
   FreeAndNil(FStarter);
   StopSelfTest;
+  StopInlineCompletion;
   FreeAndNil(FToolButtons);
   FreeAndNil(FMessagesMenu);
   FreeAndNil(FEditorMenu);

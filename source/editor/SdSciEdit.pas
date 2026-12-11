@@ -109,7 +109,10 @@ const
   SCI_INLINEHINTCLEARRANGE = 2991;   // wParam .. lParam (excluded)
   SCI_INLINEHINTCLEARALL = 2992;
   SCI_SETINLINEHINTSTYLE = 2993;     // the view's style of them (0: not shown)
-  SCI_INLINEHINTSUPPORTED = 2994;
+  SCI_INLINEHINTSUPPORTED = 2994;    // 1: inline hints; 2: ghost texts too
+  SCI_GHOSTADD = 2995;               // wParam: the position the text goes before (the caret before it), lParam: the text
+  SCI_GHOSTCLEARALL = 2996;
+  SCI_SETGHOSTSTYLE = 2997;          // the view's style of them (0: not shown)
   { the styles of the names by kind, Type .. Unit (ShowNameKinds): their kinds' colours and font
     styles; above every lexer's and a comparison's. StyleAt gives them as SCE_PAS_IDENTIFIER }
   STYLE_NAMES = 210;
@@ -126,6 +129,9 @@ const
   { ... on a line with a band (LineBands: the execution point, an error line, a breakpoint) in the band's text colour,
     a changed one bold: STYLE_LINE_VALUES_BAND + 2 * band (+ 1 changed) }
   STYLE_LINE_VALUES_BAND = 225;
+  { an inline completion's ghost text (ShowGhost): the text's font in the Code lens colour; after the bands' styles
+    (STYLE_LINE_VALUES_BAND + 2 * band + 1) }
+  STYLE_GHOST = 240;
   RainbowColours = 3;
   SampleScrollBar = -2;      // TSciSampleClickEvent's Margin of a scroll bar
   SampleLens = -3;           // ... of a lens (its line: the lens's)
@@ -410,6 +416,15 @@ type
       known (FAnnoKnown) and have not moved since (FAnnoMoved: lines inserted or deleted) }
     FAnnoLines: array[Boolean] of TSciLineArray;
     FAnnoKnown, FAnnoMoved: array[Boolean] of Boolean;
+    { Code Lens's notes on rows below their lines (ShowLenses) }
+    FLensRowLines: array of Integer;
+    FLensRowTexts: array of string;
+    { an inline completion's ghost text (ShowGhost): its place and line (-1: none), its lines #10 apart }
+    FGhostPos, FGhostLine: Integer;
+    FGhostText: string;
+    function GhostAtLineEnd: Boolean;
+    procedure WriteNotes;
+    function GhostPart(Rows: Boolean): string;
     procedure WriteLineNotes;
     procedure SyncAnnotations(EndOfLine: Boolean; Notes: TSciLineNotes; ForceLine: Integer);
     { the strip of MARGIN_HEAT: as wide as HeatMarginWidth while it shows heat or coverage, else none }
@@ -501,6 +516,8 @@ type
     function AutoCloseChar(var Ch: Char): Boolean;
     function AutoCloseBack: Boolean;
     procedure TypedLineEnd;
+    function LineEndOpener(Prev: Integer; const Last: string; WS: Integer; out Bl: TPasBlocks): Integer;
+    function SmartIndentAfter(Prev: Integer; const Last: string; Opener: Integer): Integer;
     procedure TypedWordEnd(EndPos: Integer);
     procedure InsertCloser(Bl: TPasBlocks; Opener, Line: Integer);
     function LineIndent(Line: Integer): Integer;
@@ -833,8 +850,22 @@ type
       in the Code lens colour (STYLE_CODE_LENS), those of before gone; the lines shown stay where they are }
     procedure ShowLenses(const Lines: array of Integer; const Texts: array of string; const AtEnd: array of Boolean;
       Count: Integer);
+    { an inline completion's text shown, not put in, at Pos: its first line inside the line before Pos, the caret
+      before it (SciGhostSupported; else the line's note at its end, in place of the note there), its other lines
+      (#10 or CR LF apart) on rows below the line before a lens there - in the text's font in the Code lens colour
+      (STYLE_GHOST); the ghost there was gone. HideGhost: none }
+    procedure ShowGhost(Pos: Integer; const Text: string);
+    procedure HideGhost;
+    { the indentation Smart indent gives a new line after line Line (Pascal: a Block indent in after a word that opens a
+      block, back after the one statement of then / do / else; else Line's own), whatever the option says; Last: Line's
+      last code word (a reserved word in lower case, 'x' another word, else its last character; '' none) }
+    function NewLineIndent(Line: Integer; out Last: string): Integer;
     { the text's line break (its EOL mode) }
     function EolText: string;
+    { the ghost text's place and line (-1: none) and its text, its lines #10 apart }
+    property GhostPos: Integer read FGhostPos;
+    property GhostLine: Integer read FGhostLine;
+    property GhostText: string read FGhostText;
     { the lens at client X, Y (its text, not the blanks before it): its line, whether at the line's end }
     function LensAt(X, Y: Integer; out Line: Integer; out AtEnd: Boolean): Boolean;
     { the values of a stop: Texts[K] at the end of line Lines[K], in the Changed inline values colour where
@@ -1228,8 +1259,10 @@ var
 
 function ScintillaAvailable: Boolean;
 function ScintillaLoadError: string;
-{ the Scintilla.dll shows texts inside lines (D6 Studio's own build: the parameter names) }
+{ the Scintilla.dll shows texts inside lines (D6 Studio's own build: the parameter names), ghost texts too (inline
+  completion: SCI_GHOSTADD) }
 function SciInlineHintsSupported: Boolean;
+function SciGhostSupported: Boolean;
 { a name by kind's number, Type 0 .. Unit 8: its indicator IND_NAMES + it, its style STYLE_NAMES + it }
 function NameKind(E: TEditorElement): Integer;
 function LanguageFromFileName(const FileName: string): TSciLanguage;
@@ -1246,6 +1279,10 @@ function IsPascalKeyword(const S: string): Boolean;
 { Editor Options | Zoom on every editor that takes the editors' zoom (OnZoom: a file's page, a text
   resource's) }
 procedure SciApplyZoom;
+{ S with its tabs as spaces to their stops, every byte one column (Delphi 6's editor control gives its lines so; an
+  expert's ghost text is laid out so). Experts read lines while the editor paints: the length is counted first, and
+  the result made in one piece }
+function TabsToSpaces(const S: string; TabWidth: Integer): string;
 
 const
   PascalKeywords =
@@ -1309,7 +1346,7 @@ begin
 end;
 
 var
-  SciInlineHints: Integer = -1;    // the Scintilla.dll shows inline hints: -1 not asked yet, 0, 1
+  SciInlineHints: Integer = -1;    // what Scintilla.dll shows: -1 not asked yet, 0 none, 1 inline hints, 2 ghost texts too
 
 function SciInlineHintsSupported: Boolean;
 var
@@ -1323,12 +1360,17 @@ begin
       H := CreateWindowEx(0, 'Scintilla', '', WS_POPUP, 0, 0, 1, 1, 0, 0, HInstance, nil);
       if H <> 0 then
       begin
-        if SendMessage(H, SCI_INLINEHINTSUPPORTED, 0, 0) = 1 then SciInlineHints := 1;
+        SciInlineHints := SendMessage(H, SCI_INLINEHINTSUPPORTED, 0, 0);
         DestroyWindow(H);
       end;
     end;
   end;
-  Result := SciInlineHints = 1;
+  Result := SciInlineHints >= 1;
+end;
+
+function SciGhostSupported: Boolean;
+begin
+  Result := SciInlineHintsSupported and (SciInlineHints >= 2);
 end;
 
 { --- the names by kind in their styles ---
@@ -2041,6 +2083,37 @@ begin
   Result := (E <> nil) and (SciEdits <> nil) and (SciEdits.IndexOf(E) >= 0);
 end;
 
+function TabsToSpaces(const S: string; TabWidth: Integer): string;
+var
+  I, Col, N: Integer;
+  P: PChar;
+begin
+  if System.Pos(#9, S) = 0 then
+  begin
+    Result := S;
+    Exit;
+  end;
+  if TabWidth < 1 then TabWidth := 8;
+  Col := 0;
+  for I := 1 to Length(S) do
+    if S[I] = #9 then Inc(Col, TabWidth - Col mod TabWidth) else Inc(Col);
+  SetLength(Result, Col);
+  P := PChar(Result);
+  Col := 0;
+  for I := 1 to Length(S) do
+    if S[I] = #9 then
+    begin
+      N := TabWidth - Col mod TabWidth;
+      FillChar(P[Col], N, ' ');
+      Inc(Col, N);
+    end
+    else
+    begin
+      P[Col] := S[I];
+      Inc(Col);
+    end;
+end;
+
 procedure SciApplyZoom;
 var
   I: Integer;
@@ -2074,6 +2147,8 @@ begin
   FAutoCloseLine := -1;
   FGuideFocus := -1;
   FGuidePos := -1;
+  FGhostLine := -1;
+  FGhostPos := -1;
 end;
 
 destructor TSciEdit.Destroy;
@@ -5845,8 +5920,8 @@ end;
   the line before and not closed yet }
 procedure TSciEdit.TypedLineEnd;
 var
-  Line, Prev, Prev2, Indent, NewIndent, K, WS, WS2, C: Integer;
-  Last, Last2: string;
+  Line, Prev, Indent, NewIndent, WS, C: Integer;
+  Last: string;
   Bl: TPasBlocks;
   Opener: Integer;
 begin
@@ -5858,40 +5933,10 @@ begin
   if LineBlank(Prev) then Exit;               // no line above, or only blank ones
   Last := LastCodeWord(Prev, WS);
   Indent := LineIndent(Prev);
-  { the block opened at the end of that line: its word last - or case ... of, class(TBase); the
-    text's block structure is made only for a line that can end so }
-  Bl := nil;
-  if (Last = 'begin') or (Last = 'try') or (Last = 'repeat') or (Last = 'asm') or (Last = 'record') or
-    (Last = 'class') or (Last = 'object') or (Last = 'interface') or (Last = 'dispinterface') or
-    (Last = 'of') or (Last = ')') then
-    Bl := Blocks;
-  Opener := -1;
-  if Bl <> nil then
-  begin
-    K := Bl.LastWordBefore(LineEndPos(Prev));
-    while (K >= 0) and (Bl.Words[K].Line = Prev) and (Bl.Words[K].Role <> wrOpen) do Dec(K);
-    if (K >= 0) and (Bl.Words[K].Line = Prev) and ((Bl.Words[K].Start = WS) or
-      ((Bl.Words[K].Kind = bkCase) and (Last = 'of')) or
-      ((Bl.Words[K].Kind in [bkClass, bkObject, bkInterface]) and (Last = ')'))) then Opener := K;
-  end;
+  Opener := LineEndOpener(Prev, Last, WS, Bl);
   if EditorOptions.SmartIndent then
   begin
-    NewIndent := -1;
-    if (Opener >= 0) or (Last = 'then') or (Last = 'do') or (Last = 'else') or (Last = 'of') or
-      (Last = 'except') or (Last = 'finally') or (Last = 'var') or (Last = 'const') or (Last = 'type') or
-      (Last = 'label') or (Last = 'resourcestring') or (Last = 'threadvar') or (Last = 'uses') or
-      (Last = 'private') or (Last = 'protected') or (Last = 'public') or (Last = 'published') then
-      NewIndent := Indent + FFileType.BlockIndent
-    else if Last = ';' then
-    begin
-      { the one statement after then / do / else: the line after it goes back }
-      Prev2 := PrevTextLine(Prev);
-      if (Prev2 >= 0) and (LineIndent(Prev2) < Indent) then
-      begin
-        Last2 := LastCodeWord(Prev2, WS2);
-        if (Last2 = 'then') or (Last2 = 'do') or (Last2 = 'else') then NewIndent := LineIndent(Prev2);
-      end;
-    end;
+    NewIndent := SmartIndentAfter(Prev, Last, Opener);
     if NewIndent >= 0 then
     begin
       Sci(SCI_SETLINEINDENTATION, Line, NewIndent);
@@ -5905,6 +5950,65 @@ begin
     C := Bl.Words[Opener].Closer;
     if (C < 0) or (LineIndent(Bl.Words[C].Line) <> Indent) then InsertCloser(Bl, Opener, Line);
   end;
+end;
+
+{ the block opened at the end of line Prev, whose last code word Last starts at WS - its word last, or case ... of,
+  class(TBase): its opening word's index in Bl, the text's block structure (-1 none); the structure is made only for a
+  line that can end so (Bl nil otherwise) }
+function TSciEdit.LineEndOpener(Prev: Integer; const Last: string; WS: Integer; out Bl: TPasBlocks): Integer;
+var
+  K: Integer;
+begin
+  Result := -1;
+  Bl := nil;
+  if (Last = 'begin') or (Last = 'try') or (Last = 'repeat') or (Last = 'asm') or (Last = 'record') or
+    (Last = 'class') or (Last = 'object') or (Last = 'interface') or (Last = 'dispinterface') or
+    (Last = 'of') or (Last = ')') then
+    Bl := Blocks;
+  if Bl = nil then Exit;
+  K := Bl.LastWordBefore(LineEndPos(Prev));
+  while (K >= 0) and (Bl.Words[K].Line = Prev) and (Bl.Words[K].Role <> wrOpen) do Dec(K);
+  if (K >= 0) and (Bl.Words[K].Line = Prev) and ((Bl.Words[K].Start = WS) or
+    ((Bl.Words[K].Kind = bkCase) and (Last = 'of')) or
+    ((Bl.Words[K].Kind in [bkClass, bkObject, bkInterface]) and (Last = ')'))) then Result := K;
+end;
+
+{ Smart indent's indentation of a new line after line Prev (Last its last code word, Opener the block opened at its
+  end, LineEndOpener's): one Block indent in after a line that opens a block or ends with then / do / else / of / a
+  section's word, back after the one statement of then / do / else; -1 none of these }
+function TSciEdit.SmartIndentAfter(Prev: Integer; const Last: string; Opener: Integer): Integer;
+var
+  Prev2, WS2, Indent: Integer;
+  Last2: string;
+begin
+  Result := -1;
+  Indent := LineIndent(Prev);
+  if (Opener >= 0) or (Last = 'then') or (Last = 'do') or (Last = 'else') or (Last = 'of') or
+    (Last = 'except') or (Last = 'finally') or (Last = 'var') or (Last = 'const') or (Last = 'type') or
+    (Last = 'label') or (Last = 'resourcestring') or (Last = 'threadvar') or (Last = 'uses') or
+    (Last = 'private') or (Last = 'protected') or (Last = 'public') or (Last = 'published') then
+    Result := Indent + FFileType.BlockIndent
+  else if Last = ';' then
+  begin
+    { the one statement after then / do / else: the line after it goes back }
+    Prev2 := PrevTextLine(Prev);
+    if (Prev2 >= 0) and (LineIndent(Prev2) < Indent) then
+    begin
+      Last2 := LastCodeWord(Prev2, WS2);
+      if (Last2 = 'then') or (Last2 = 'do') or (Last2 = 'else') then Result := LineIndent(Prev2);
+    end;
+  end;
+end;
+
+function TSciEdit.NewLineIndent(Line: Integer; out Last: string): Integer;
+var
+  WS: Integer;
+  Bl: TPasBlocks;
+begin
+  Last := LastCodeWord(Line, WS);
+  Result := -1;
+  if FLanguage = slPascal then Result := SmartIndentAfter(Line, Last, LineEndOpener(Line, Last, WS, Bl));
+  if Result < 0 then Result := LineIndent(Line);
 end;
 
 { the closing lines of a block, after the caret's line at its opener's indentation: end; (end
@@ -7503,8 +7607,7 @@ end;
 procedure TSciEdit.ShowLenses(const Lines: array of Integer; const Texts: array of string;
   const AtEnd: array of Boolean; Count: Integer);
 var
-  I, E, Top, TopDoc, TopSub, Force: Integer;
-  Above: TSciLineNotes;
+  I, E, R, Top, TopDoc, TopSub: Integer;
 begin
   if not Ready then Exit;
   { the line at the window's top and how far into it: the lines above it get or lose lens lines }
@@ -7513,33 +7616,120 @@ begin
   TopSub := Top - Sci(SCI_VISIBLEFROMDOCLINE, TopDoc);
   SetLength(FLensEndLines, Count);
   SetLength(FLensEndTexts, Count);
+  SetLength(FLensRowLines, Count);
+  SetLength(FLensRowTexts, Count);
   E := 0;
-  Above := TSciLineNotes.Create;
-  try
-    for I := 0 to Count - 1 do
-      if AtEnd[I] then
-      begin
-        FLensEndLines[E] := Lines[I];
-        FLensEndTexts[E] := Texts[I];
-        Inc(E);
-      end
-      else
-        Above.Add(Lines[I], Texts[I], STYLE_CODE_LENS);
-    SetLength(FLensEndLines, E);
-    SetLength(FLensEndTexts, E);
-    Above.Sort;
-    { the line of a control laid into the text holds its room before its lens: written again, then the room }
-    Force := -1;
-    if FInset <> nil then Force := FInset.FLine;
-    SyncAnnotations(False, Above, Force);
-  finally
-    Above.Free;
-  end;
-  WriteLineNotes;
-  if FInset <> nil then FInset.WriteRoom;
+  R := 0;
+  for I := 0 to Count - 1 do
+    if AtEnd[I] then
+    begin
+      FLensEndLines[E] := Lines[I];
+      FLensEndTexts[E] := Texts[I];
+      Inc(E);
+    end
+    else
+    begin
+      FLensRowLines[R] := Lines[I];
+      FLensRowTexts[R] := Texts[I];
+      Inc(R);
+    end;
+  SetLength(FLensEndLines, E);
+  SetLength(FLensEndTexts, E);
+  SetLength(FLensRowLines, R);
+  SetLength(FLensRowTexts, R);
+  WriteNotes;
   if TopSub >=Sci(SCI_WRAPCOUNT, TopDoc) + Sci(SCI_ANNOTATIONGETLINES, TopDoc) then TopSub := 0;
   I := Sci(SCI_VISIBLEFROMDOCLINE, TopDoc) + TopSub;
   if I <> Sci(SCI_GETFIRSTVISIBLELINE) then Sci(SCI_SETFIRSTVISIBLELINE, I);
+end;
+
+{ the notes on rows below the lines - the lenses', and the ghost text's other lines before the lens on its line -,
+  then those at the lines' ends, then the room of a control laid into the text }
+procedure TSciEdit.WriteNotes;
+var
+  I, Force: Integer;
+  Rows, Lens: string;
+  Notes: TSciLineNotes;
+begin
+  Notes := TSciLineNotes.Create;
+  try
+    Lens := '';
+    for I := 0 to High(FLensRowLines) do
+    begin
+      Notes.Add(FLensRowLines[I], FLensRowTexts[I], STYLE_CODE_LENS);
+      if FLensRowLines[I] = FGhostLine then Lens := FLensRowTexts[I];
+    end;
+    Rows := GhostPart(True);
+    if (Rows <> '') and ((FInset = nil) or (FInset.FLine <> FGhostLine)) then
+    begin
+      if Lens <> '' then Rows := Rows + #10 + Lens;
+      Notes.Add(FGhostLine, Rows, STYLE_GHOST);
+    end;
+    Notes.Sort;
+    { the line of a control laid into the text holds its room before its lens: written again, then the room }
+    Force := -1;
+    if FInset <> nil then Force := FInset.FLine;
+    SyncAnnotations(False, Notes, Force);
+  finally
+    Notes.Free;
+  end;
+  WriteLineNotes;
+  if FInset <> nil then FInset.WriteRoom;
+end;
+
+{ the ghost text's first line (Rows False) or its other lines (True; '' none) }
+function TSciEdit.GhostPart(Rows: Boolean): string;
+var
+  P: Integer;
+begin
+  P := System.Pos(#10, FGhostText);
+  if P = 0 then
+  begin
+    if Rows then Result := '' else Result := FGhostText;
+  end
+  else if Rows then Result := System.Copy(FGhostText, P + 1, MaxInt)
+  else Result := System.Copy(FGhostText, 1, P - 1);
+end;
+
+{ the ghost text's first line is the note at its line's end (a Scintilla.dll without ghost texts) }
+function TSciEdit.GhostAtLineEnd: Boolean;
+begin
+  Result := (FGhostLine >= 0) and not SciGhostSupported;
+end;
+
+procedure TSciEdit.ShowGhost(Pos: Integer; const Text: string);
+var
+  T, First: string;
+begin
+  if not Ready then Exit;
+  T := StringReplace(StringReplace(Text, #13#10, #10, [rfReplaceAll]), #13, #10, [rfReplaceAll]);
+  if (Pos < 0) or (Pos > TextLength) or (T = '') then
+  begin
+    HideGhost;
+    Exit;
+  end;
+  if (Pos = FGhostPos) and (FGhostLine >= 0) and (T = FGhostText) then Exit;
+  FGhostPos := Pos;
+  FGhostLine := LineFromPos(Pos);
+  FGhostText := T;
+  if SciGhostSupported then
+  begin
+    Sci(SCI_GHOSTCLEARALL);
+    First := GhostPart(False);
+    if First <> '' then Sci(SCI_GHOSTADD, Pos, Integer(PChar(First)));
+  end;
+  WriteNotes;
+end;
+
+procedure TSciEdit.HideGhost;
+begin
+  if FGhostLine < 0 then Exit;
+  FGhostLine := -1;
+  FGhostPos := -1;
+  FGhostText := '';
+  if not Ready then Exit;
+  if SciGhostSupported then Sci(SCI_GHOSTCLEARALL);
+  WriteNotes;
 end;
 
 procedure TSciEdit.ShowLineValues(const Lines: array of Integer; const Texts: array of string;
@@ -7897,7 +8087,7 @@ const
   LineNoteGap = '   ';   // between the parts of a line's note: the heat, the values, a lens
 
 { the notes at the lines' ends, one a line: a profile's heat, then the values of a stop, then a lens's - in the colour
-  of the first of them }
+  of the first of them; on the ghost text's line its first line alone }
 procedure TSciEdit.WriteLineNotes;
 var
   I, K, H: Integer;
@@ -7935,6 +8125,8 @@ begin
       Join(LensEndText(FHeatLines[H]));
       Notes.Add(FHeatLines[H], Text, STYLE_PROFILE_HEAT);
     end;
+    { the ghost text's first line last: the line's note in place of the others }
+    if GhostAtLineEnd then Notes.Add(FGhostLine, GhostPart(False), STYLE_GHOST);
     Notes.Sort;
     SyncAnnotations(True, Notes, -1);
   finally
@@ -8021,7 +8213,7 @@ var
   V: string;
 begin
   Result := False;
-  if not LineRowAt(X, Y, Line, Sub, Wraps) or (Sub <> Wraps - 1) then Exit;
+  if not LineRowAt(X, Y, Line, Sub, Wraps) or (Sub <> Wraps - 1) or (GhostAtLineEnd and (Line = FGhostLine)) then Exit;
   V := LineValues(Line);
   if V = '' then Exit;
   XA := NotePartLeft(Line, [LineHeat(Line)], Style);
@@ -8065,7 +8257,7 @@ var
 begin
   Result := False;
   AtEnd := False;
-  if not LineRowAt(X, Y, Line, Sub, Wraps) then Exit;
+  if not LineRowAt(X, Y, Line, Sub, Wraps) or (GhostAtLineEnd and (Line = FGhostLine)) then Exit;
   if Sub >= Wraps then
   begin
     { a line of its own below the line - the annotation's row under the pointer (rows of a control laid
@@ -8736,6 +8928,7 @@ begin
   Sci(SCI_INDICSETSTYLE, IND_AUTOCLOSE, INDIC_HIDDEN);
   { Code Lens: the editor's font in the Code lens colour on the text's ground; the values of a stop in theirs }
   DiffStyle(STYLE_CODE_LENS, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
+  DiffStyle(STYLE_GHOST, ThemeFore(eeCodeLens), ThemeBack(eePlainText));
   ElementNoteStyle(STYLE_LINE_VALUES, eeInlineValue, ThemeFore(eeInlineValue), False);
   ElementNoteStyle(STYLE_LINE_VALUES_CHANGED, eeInlineValueChanged, ThemeFore(eeInlineValueChanged), False);
   ElementNoteStyle(STYLE_PROFILE_HEAT, eeProfileHeat, ThemeFore(eeProfileHeat), False);
@@ -8755,6 +8948,7 @@ begin
     Sci(SCI_STYLESETSIZE, STYLE_PARAM_NAMES, Max(6, EditorOptions.FontSize - 1));
     if EditorOptions.ParamNames and not FDiffView then Sci(SCI_SETINLINEHINTSTYLE, STYLE_PARAM_NAMES)
     else Sci(SCI_SETINLINEHINTSTYLE, 0);
+    if SciGhostSupported then Sci(SCI_SETGHOSTSTYLE, STYLE_GHOST);
   end;
   if FDiffView then DiffMarkers;
 end;

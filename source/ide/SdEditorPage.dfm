@@ -83,4 +83,11 @@ object EditorPage: TEditorPage
     Left = 296
     Top = 8
   end
+  object GhostTimer: TTimer
+    Enabled = False
+    Interval = 250
+    OnTimer = GhostTimerTick
+    Left = 328
+    Top = 8
+  end
 end

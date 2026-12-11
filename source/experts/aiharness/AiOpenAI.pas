@@ -123,7 +123,7 @@ type
     function NeedsSummary(Conversation: TAiConversation): Boolean;
     function Summarize(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
       Events: TAiBackendEvents): TAiBlock;
-    function Post(const Body: string; Events: TAiBackendEvents): TAiMessage;
+    function Post(const Body: string; Events: TAiBackendEvents; const Url: string = ''): TAiMessage;
     procedure CheckWindow(Events: TAiBackendEvents);
   protected
     procedure ResetStream; override;
@@ -168,6 +168,9 @@ type
     class function SupportsCompaction: Boolean; override;
     class function DefaultCompactAt: Integer; override;
     class function MinCompactAt: Integer; override;
+    class function FillsInMiddle: Boolean; override;
+    function FillInMiddle(const Prefix, Suffix: string; Tokens: Integer; Varied: Boolean;
+      Events: TAiBackendEvents): TAiMessage; override;
     function Ready(out Problem: string): Boolean; override;
     function CompactAt: Integer; override;
     function Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
@@ -201,6 +204,7 @@ type
     class function DefaultProtocol: string; override;
     class function DefaultCompactAt: Integer; override;
     class function MinCompactAt: Integer; override;
+    class function FillsInMiddle: Boolean; override;
   end;
 
 { a server's root: Base without a trailing /v1 (Ollama's and LM Studio's own APIs lie there) }
@@ -1060,8 +1064,8 @@ end;
 
 { ---------------------------------------------------------------- sending }
 
-{ Body (BuildRequest's: it prepared FProto and FOwn, which the stream is read with) POSTed }
-function TAiOpenAICompatible.Post(const Body: string; Events: TAiBackendEvents): TAiMessage;
+{ Body (BuildRequest's: it prepared FProto and FOwn, which the stream is read with) POSTed to Url ('': EndpointUrl) }
+function TAiOpenAICompatible.Post(const Body: string; Events: TAiBackendEvents; const Url: string = ''): TAiMessage;
 var
   Headers: TStringList;
 begin
@@ -1070,10 +1074,51 @@ begin
     AddHeaders(Headers);
     Headers.Add('content-type: application/json');
     Headers.Add('accept: text/event-stream');
-    Result := PostStream(EndpointUrl, Headers, Body, Events);
+    if Url = '' then Result := PostStream(EndpointUrl, Headers, Body, Events)
+    else Result := PostStream(Url, Headers, Body, Events);
   finally
     Headers.Free;
   end;
+end;
+
+class function TAiOpenAICompatible.FillsInMiddle: Boolean;
+begin
+  Result := True;
+end;
+
+{ OpenAI's own: its completions endpoint takes a suffix only with models it retired }
+class function TAiOpenAIBackend.FillsInMiddle: Boolean;
+begin
+  Result := False;
+end;
+
+{ the completions endpoint with a suffix (Mistral's: /fim/completions), its stream read as Chat Completions' - a
+  chunk's choices[0].text, or its delta's content }
+function TAiOpenAICompatible.FillInMiddle(const Prefix, Suffix: string; Tokens: Integer; Varied: Boolean;
+  Events: TAiBackendEvents): TAiMessage;
+var
+  Req: TJson;
+  Url, Body, Problem: string;
+begin
+  if not Ready(Problem) then raise EAiBackendError.Create(Problem);
+  FProto := opChat;
+  FOwn := Provider.Id + '/fim';
+  Url := BaseUrl;
+  if Pos('mistral.ai', LowerCase(Url)) > 0 then Url := Url + '/fim/completions' else Url := Url + '/completions';
+  Req := TJson.NewObject;
+  try
+    Req.PutStr('model', ModelName);
+    Req.PutStr('prompt', Prefix);
+    Req.PutStr('suffix', Suffix);
+    Req.PutInt('max_tokens', Tokens);
+    if Varied then Req.Put('temperature', TJson.NewNumber('0.8'))
+    else Req.Put('temperature', TJson.NewNumber('0.1'));
+    Req.PutBool('stream', True);
+    Body := Req.ToJson;
+  finally
+    Req.Free;
+  end;
+  Result := Post(Body, Events, Url);
 end;
 
 function TAiOpenAICompatible.Send(Conversation: TAiConversation; const System: string; Tools: TAiToolList;
@@ -1350,6 +1395,8 @@ begin
   Ch := Arr.Item(0);
   D := Ch.Obj('delta');
   if D = nil then D := Ch.Obj('message');     // a server that answers in one piece
+  { a completion's chunk (fill in the middle): its text }
+  if (D = nil) and (Ch.Str('text') <> '') then ChatText(Ch.Str('text'));
   if D <> nil then
   begin
     S := D.Str('reasoning_content');

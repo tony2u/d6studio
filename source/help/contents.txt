@@ -49,6 +49,7 @@
 1 Code Insight in the editor
 2 Code Insight in the Code editor=code_insight_editor
 2 Code completion and code tips=code_completion
+2 Inline suggestions=inline_suggestions
 2 Search|Go to Symbol=goto_symbol
 2 Search|Peek Definition=peek_definition
 2 Code Lens=code_lens

@@ -77,7 +77,7 @@ While a program is being debugged, and **Rearrange editor local menu on run** is
 
 # The status bar
 
-While the Code editor has the keyboard, the status bar shows the caret's line and column; Modified when the file has unsaved changes (and Recording while a keystroke macro records); Insert or Overwrite (Ins switches them); the count of Error Insight's errors; the active project's build configuration, when it has configurations of its own (click it to choose another; see [[build_configurations]]); and the file's encoding.
+While the Code editor has the keyboard, the status bar shows the caret's line and column; Modified when the file has unsaved changes (and Recording while a keystroke macro records); Insert or Overwrite (Ins switches them); the count of Error Insight's errors; the active project's build configuration, when it has configurations of its own (click it to choose another; see [[build_configurations]]); the file's encoding; and, while an expert offers them, the state of [[inline_suggestions]] - Suggestions, Suggesting... or Suggestions off (click it to turn them on or off).
 
 # Features
 
@@ -99,6 +99,32 @@ While the program you debug is stopped, the values of the variables a line names
 
 Note: F1 in the Code editor is Topic Search: it looks the word at the caret up in the language and VCL reference installed with Delphi 6, not in this help.
 
+@topic inline_suggestions
+@title Inline suggestions
+@keywords inline suggestions; inline completion; ghost text (Code editor); suggestions, code; Trigger Inline Suggestion command (Search menu); Inline Suggestions command (Search menu); Alt+\; status bar, suggestions
+@see code_insight_editor; ai_assistant; ai_settings
+
+An expert can suggest the code that comes next at the caret as you type - the AI Assistant does, once you turn it on in its Settings ([[ai_settings]]). The suggestion is shown in grey where it would go: its first line inside the line, after the caret, the rest of the line moved to make room; its further lines under the line, indented as your code there. Nothing is put in until you accept it.
+
+A suggestion is asked for after a short pause in the typing, and at once after Enter, when the caret is at the end of a line of Pascal code - or before closing characters only, such as `)` or `;` - with nothing selected. Its first line shows as soon as it arrives, the rest as it comes.
+
+| Key | Action |
+|---|---|
+| Tab | Puts the whole suggestion in, as one step that Undo takes back. |
+| Ctrl+Right | Puts its next word in; the rest stays shown. |
+| Esc | Takes the suggestion away. |
+| Alt+] | Shows the next suggestion for the place; after the last, asks for another one. |
+| Alt+[ | Shows the previous suggestion. |
+| Alt+\ | Asks for a suggestion at the caret now (Search\|Trigger Inline Suggestion). |
+
+While a suggestion is shown, Alt+[ and Alt+] step through suggestions; otherwise they are Match Brace as before.
+
+Typing what the suggestion goes on with keeps it: it gets shorter as you type, without asking again. Deleting what you typed, or a word put in with Ctrl+Right, shows the rest again. Typing something else, moving the caret or another edit takes it away, and a new suggestion is asked for after the next pause.
+
+To help the expert, D6 Studio sends the code around the caret and what else it knows: the unit's interface section, the declarations of the names you use near the caret - a type's routines and properties, or a record's fields - and the most similar code of your other open files. Delphi 6's own units are not sent: the expert knows them.
+
+Search\|Inline Suggestions, or a click on the status bar's Suggestions, turns inline suggestions on or off for every file; the choice is kept. The status bar shows Suggesting... while a suggestion is asked for.
+
 @topic code_insight_editor
 @title Code Insight in the Code editor
 @keywords Code Insight; Code editor, Code Insight; code parameters; code templates, inserting; tooltip symbol insight; Find Declaration command
@@ -110,6 +136,7 @@ Code Insight is the help the Code editor gives you from what it knows of your Pa
 |---|---|
 | Code completion | A list of the names that fit where the caret is. Ctrl+Space, or by itself after a dot and, after the delay, while you type a name. See [[code_completion]]. |
 | Code parameters | The parameters of the routine you are calling, the current one marked. Shift+Ctrl+Space, or by itself after the opening bracket. |
+| Inline suggestions | Code an expert such as the AI Assistant suggests at the caret as you type, shown in grey inside the line; Tab puts it in. Alt+\ asks at once. See [[inline_suggestions]]. |
 | Code templates | Ctrl+J lists the templates of the file's type whose names start with the word at the caret; choose one to put its code in. A word that is a template's whole name is replaced by its code at once. See [[code_templates_dialog]]. |
 | Tooltip symbol insight | Rest the pointer on a name to see its declaration. |
 | Tooltip expression evaluation | While the program you debug is stopped, rest the pointer on an expression to see its value. |
@@ -1005,7 +1032,7 @@ Use the Display page of Editor Options to set what the Code editor shows.
 
 | Option | Description |
 |---|---|
-| Editor font | The typeface of the code. The list holds the fonts installed on your computer whose characters all have one width; (Default) is Courier New. |
+| Editor font | The typeface of the code. The list holds the fonts installed on your computer whose characters all have one width; (Default) is JetBrains Mono, which Setup installs. |
 | Size | The size of the code in points; (Default) is 9. The sample (AaBbYyZz) beside the lists shows your choice. |
 | Markdown preview font | The typeface of the text of the Preview tab. See [[markdown_preview]]. (Default) is the font of menus and dialogs. |
 | Size | The size of that text in points; (Default) is 10. Headings and code grow and shrink with it. |

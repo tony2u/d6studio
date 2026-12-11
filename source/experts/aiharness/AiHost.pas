@@ -24,11 +24,10 @@ const
   SoundWhenNeededName = 'SoundWhenNeeded';
   { the chat window's colours: Light (the default) or Dark (AiUI's ColoursValues) }
   ColoursName = 'Colours';
-  { the conversation's and the input box's font: its name ('': the code editor's; no setting: Courier New) and size
-    (0 or no setting: 9) - ReadConversationFont }
+  { the conversation's and the input box's font: its name ('': the code editor's; no setting: ConversationFontName)
+    and size (0 or no setting: 9) - ReadConversationFont }
   FontNameSetting = 'FontName';
   FontSizeSetting = 'FontSize';
-  ConversationFontName = 'Courier New';
   ConversationFontSize = 9;
   DefaultBackendId = 'Claude';
 
@@ -74,6 +73,12 @@ function SoundWhenNeededSetting: Boolean;
 { the settings FontName and FontSize of Settings, as Settings shows them: the conversation's font ('': the code editor's
   name; Size 0: the default, ConversationFontSize) }
 procedure ReadConversationFont(Settings: TAiSettings; out Name: string; out Size: Integer);
+{ the conversation's font when the settings name none, or one that is not installed: JetBrains Mono, which the setups
+  install, else Consolas }
+function ConversationFontName: string;
+{ once: the settings of a version before 1.9.4.0 that kept its default font, Courier New 9, given the new default
+  (the setting FontDefaultChecked) }
+procedure UpdateConversationFontDefault;
 { the settings files the user trusted, as they were then (the setting TrustedSettings: entries 'file*hash', AiRules) }
 procedure ReadTrustedSettings(L: TStrings);
 procedure WriteTrustedSettings(L: TStrings);
@@ -85,7 +90,7 @@ procedure TrustSettings(const F: string; Trust: Boolean);
 implementation
 
 uses
-  ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
+  Forms, ToolsAPI, AiText, AiClaude, AiOpenAI, AiCompat, AiIde, AiPrompt, AiCodeTools, AiCompile, AiFormTools, AiOptionTools,
   AiProjectTools, AiDebugTools, AiGitTools, AiCommandTools, AiWebTools, AiStudioTools, AiAgents, AiRules, AiCommands,
   Contnrs;
 
@@ -222,10 +227,34 @@ begin
   Result := HarnessSettings.ReadBool(SoundWhenNeededName, False);
 end;
 
+function FontInstalled(const Name: string): Boolean;
+begin
+  Result := (Screen = nil) or (Screen.Fonts.IndexOf(Name) >= 0);
+end;
+
+function ConversationFontName: string;
+begin
+  if FontInstalled('JetBrains Mono') then Result := 'JetBrains Mono' else Result := 'Consolas';
+end;
+
 procedure ReadConversationFont(Settings: TAiSettings; out Name: string; out Size: Integer);
 begin
-  Name := Settings.ReadString(FontNameSetting, ConversationFontName);
+  Name := Settings.ReadString(FontNameSetting, '?');
+  if Name = '?' then Name := ConversationFontName
+  else if (Name <> '') and not FontInstalled(Name) then Name := ConversationFontName;
   Size := Settings.ReadInteger(FontSizeSetting, 0);
+end;
+
+const
+  FontDefaultChecked = 'FontDefaultChecked';
+
+procedure UpdateConversationFontDefault;
+begin
+  if HarnessSettings.ReadBool(FontDefaultChecked, False) then Exit;
+  if SameText(HarnessSettings.ReadString(FontNameSetting, ''), 'Courier New') and
+    (HarnessSettings.ReadInteger(FontSizeSetting, 0) in [0, ConversationFontSize]) then
+    HarnessSettings.WriteString(FontNameSetting, ConversationFontName);
+  HarnessSettings.WriteBool(FontDefaultChecked, True);
 end;
 
 const

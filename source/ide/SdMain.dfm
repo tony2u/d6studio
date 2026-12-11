@@ -890,6 +890,10 @@ object AppBuilder: TAppBuilder
         Width = 110
       end
       item
+        Alignment = taCenter
+        Width = 0
+      end
+      item
         Style = psOwnerDraw
         Width = 400
       end>
@@ -12858,6 +12862,19 @@ object AppBuilder: TAppBuilder
       Hint = 'Turn code folding on or off'
       OnExecute = ActEditorSwitch
     end
+    object aInlineSuggestions: TAction
+      Caption = 'I&nline Suggestions'
+      Hint = 
+        'Turn on or off the code an AI expert suggests at the cursor as y' +
+        'ou type'
+      OnExecute = ActEditorSwitch
+    end
+    object aInlineSuggest: TAction
+      Caption = 'Trigger Inline Su&ggestion'
+      Hint = 'Ask the AI expert for a suggestion at the cursor now'
+      ShortCut = 32988
+      OnExecute = ActInlineSuggest
+    end
     object aStickyScroll: TAction
       Caption = 'Stic&ky Scroll'
       Hint = 
@@ -15756,6 +15773,12 @@ object AppBuilder: TAppBuilder
       end
       object miParams: TMenuItem
         Action = aParams
+      end
+      object miInlineSuggest: TMenuItem
+        Action = aInlineSuggest
+      end
+      object miInlineSuggestions: TMenuItem
+        Action = aInlineSuggestions
       end
     end
     object ViewsMenu: TMenuItem

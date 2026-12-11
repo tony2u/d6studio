@@ -413,7 +413,7 @@ implementation
 
 uses
   ShellAPI, Dialogs, ToolsAPI, DeskUtil, AiCodeTools, AiText, AiHost, AiCatalog, AiIde, AiPrompt, AiApproveDlg, AiSettingsDlg,
-  AiChangesDlg, AiProjectTools, AiCommands, AiAgents, Clipbrd, AiRules, AiCommandTools;
+  AiChangesDlg, AiProjectTools, AiCommands, AiAgents, Clipbrd, AiRules, AiCommandTools, AiInline;
 
 const
   { the window's images: IntelliJ's, the cells of the resource AiIconsResource (AiIcons.bmp,
@@ -1074,7 +1074,7 @@ end;
 
 { the window in the dark or the light colours as the setting Colours chooses (light by default), the controls made since included (the bars'
   icons follow a change: InitIcons), the conversation and the input box in the font of the settings FontName and
-  FontSize (Courier New 9 by default); the tool bar at the top and the status line keep the IDE's }
+  FontSize (JetBrains Mono 9 by default, else Consolas); the tool bar at the top and the status line keep the IDE's }
 procedure TAiChatWindow.ApplyColours;
 var
   Name: string;
@@ -3876,6 +3876,7 @@ begin
   Was := '';
   if CurrentProvider <> nil then Was := CurrentProvider.Id;
   if not TAiSettingsDialog.Execute(HarnessSettings, EditList) then Exit;
+  UpdateInlineCompletion;
   LookChanged;
   FillProviders;
   Chosen := '';

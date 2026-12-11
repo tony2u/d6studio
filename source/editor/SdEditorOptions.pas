@@ -92,6 +92,8 @@ type
     NavigationBar: Boolean;         // the Class and Methods/functions boxes over a Pascal file's code
     StickyScroll: Boolean;          // the first lines of the scopes scrolled out at the top drawn over it (SdSciSticky)
     StickyLines: Integer;           // ... as many at most, StickyLinesMin .. StickyLinesMax
+    InlineSuggestions: Boolean;     // an expert's inline completion asked for as one types (SdInlineCompletion)
+    FontDefaultChecked: Boolean;    // settings of before 1.9.4.0 that kept Courier New 9 were given the new default
     MultiLineTabs: Boolean;        // the file tabs in as many rows as they need (off: one row, scrolled)
     SelectionButton: Boolean;       // a button by the selection that opens the menu of its commands (TSciEdit.SelectionButton)
     PreviewFontName: string;        // the Markdown preview's text (SdRichView): its face ('': the UI font's) ...
@@ -127,8 +129,7 @@ const
   StickyLinesMin = 1;
   StickyLinesMax = 10;
   StickyLinesDefault = 5;
-  { TEditorOptions.FontName / FontSize: Delphi 6's editor font at 9 points (Delphi 6's 10), the sizes offered }
-  EditorFontNameDefault = 'Courier New';
+  { TEditorOptions.FontSize: 9 points (Delphi 6's 10), the sizes offered (FontName: EditorFontNameDefault) }
   EditorFontSizeDefault = 9;
   EditorFontSizes: array[0..12] of Integer = (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24);
   { TEditorOptions.PreviewFontSize: the size of its "(Default)", the sizes offered }
@@ -141,6 +142,9 @@ var
 { the values in the settings, else Delphi 6's factory defaults }
 procedure LoadEditorOptions(Ini: TCustomIniFile);
 procedure SaveEditorOptions(Ini: TCustomIniFile);
+{ the code editor's font when the settings name none, or one that is not installed: JetBrains Mono, which Setup
+  installs, else Consolas }
+function EditorFontNameDefault: string;
 { the file type of a file name (by its extension; the Default type else) }
 function EditorFileType(const FileName: string): TEditorFileType;
 function EditorFileTypeIndex(const FileName: string): Integer;
@@ -205,6 +209,12 @@ implementation
 
 uses
   Forms, SdSettings, SdUI, SdFileNames, SdStructSearch;
+
+function EditorFontNameDefault: string;
+begin
+  if (Screen = nil) or (Screen.Fonts.IndexOf('JetBrains Mono') >= 0) then Result := 'JetBrains Mono'
+  else Result := 'Consolas';
+end;
 
 const
   SecEditor = 'Editor';
@@ -339,6 +349,7 @@ begin
   O.NavigationBar := True;
   O.StickyScroll := True;
   O.StickyLines := StickyLinesDefault;
+  O.InlineSuggestions := True;
   O.PreviewFontName := '';
   O.PreviewFontSize := 0;
   O.MultiLineTabs := False;
@@ -507,6 +518,8 @@ begin
     OptFlag('NavigationBar', O.NavigationBar, -1),
     OptFlag('StickyScroll', O.StickyScroll, -1),
     OptInt('StickyLines', O.StickyLines, -1),
+    OptFlag('InlineSuggestions', O.InlineSuggestions, -1),
+    OptFlag('FontDefaultChecked', O.FontDefaultChecked, -1),
     OptStr('PreviewFont', O.PreviewFontName, -1),
     OptInt('PreviewFontSize', O.PreviewFontSize, -1),
     OptFlag('MultiLineTabs', O.MultiLineTabs, -1),
@@ -809,6 +822,13 @@ begin
     O.PreviewFontName := '';
   if (O.Zoom < -10) or (O.Zoom > 20) then O.Zoom := 0;     // Scintilla's range
   if (Screen <> nil) and (Screen.Fonts.IndexOf(O.FontName) < 0) then O.FontName := EditorFontNameDefault;
+  { the default of before 1.9.4.0, kept: the new one, once }
+  if not O.FontDefaultChecked then
+  begin
+    if SameText(O.FontName, 'Courier New') and (O.FontSize = EditorFontSizeDefault) then
+      O.FontName := EditorFontNameDefault;
+    O.FontDefaultChecked := True;
+  end;
   ReadThemes(Ini, O);
   ConvertOldColors(Ini, O);
   if not SelectTheme(O, O.ColorTheme) then SelectTheme(O, DefaultThemeName);

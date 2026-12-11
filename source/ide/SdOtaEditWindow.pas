@@ -124,44 +124,10 @@ var
   TakenMenus: array of TComponent; // the menus the window took ... 
   MenusOwner: TComponent;          // ... and their owner before
 
-{ S with its tabs as spaces to their stops, every byte one column (Delphi 6's editor control
-  gives its lines so). Experts read lines while the editor paints: the length is counted first,
-  and the result made in one piece. }
-function ExpandTabs(const S: string; TabWidth: Integer): string;
-var
-  I, Col, N: Integer;
-  P: PChar;
-begin
-  if Pos(#9, S) = 0 then
-  begin
-    Result := S;
-    Exit;
-  end;
-  if TabWidth < 1 then TabWidth := 8;
-  Col := 0;
-  for I := 1 to Length(S) do
-    if S[I] = #9 then Inc(Col, TabWidth - Col mod TabWidth) else Inc(Col);
-  SetLength(Result, Col);
-  P := PChar(Result);
-  Col := 0;
-  for I := 1 to Length(S) do
-    if S[I] = #9 then
-    begin
-      N := TabWidth - Col mod TabWidth;
-      FillChar(P[Col], N, ' ');
-      Inc(Col, N);
-    end
-    else
-    begin
-      P[Col] := S[I];
-      Inc(Col);
-    end;
-end;
-
-{ line Line (0-based) of E, tabs as spaces }
+{ line Line (0-based) of E, tabs as spaces (as Delphi 6's editor control gives its lines) }
 function EdLine(E: TSciEdit; Line: Integer): string;
 begin
-  Result := ExpandTabs(E.GetLineText(Line), E.Sci(SCI_GETTABWIDTH));
+  Result := TabsToSpaces(E.GetLineText(Line), E.Sci(SCI_GETTABWIDTH));
 end;
 
 { ---------------------------------------------------------------- TEditControl }

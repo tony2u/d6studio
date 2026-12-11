@@ -10,22 +10,23 @@
 
 unit SdOtaStudio;
 
-{ D6 Studio's services for its own experts beside the Open Tools API (IKitStudioServices, declared in the
-  experts' kit, KitStudio.inc): BorlandIDEServices answers it through TSdOtaStudio, a service of its
+{ D6 Studio's services for its own experts beside the Open Tools API (IKitStudioServices and IKitStudioCompletion,
+  declared in the experts' kit, KitStudio.inc): BorlandIDEServices answers them through TSdOtaStudio, a service of its
   aggregate (SdOtaServices). Code insight's declaration and places of a name, Error Insight's errors,
   warnings and hints of a file's text, a rename planned and shown in the Refactorings view, a run of the
-  Test Explorer's tests. A place is given as a line and the name on it; the texts are the editor's (an open
-  file's unsaved changes included), converted from and into the experts' IDE strings. Main thread only. }
+  Test Explorer's tests, an expert's inline completion (the code editor's ghost text). A place is given as a
+  line and the name on it; the texts are the editor's (an open file's unsaved changes included), converted
+  from and into the experts' IDE strings. Main thread only. }
 
 interface
 
 uses
-  Classes;
+  Classes, SdEditorPage;
 
 {$I ..\experts\kit\KitStudio.inc}
 
 type
-  TSdOtaStudio = class(TAggregatedObject, IKitStudioServices)
+  TSdOtaStudio = class(TAggregatedObject, IKitStudioServices, IKitStudioCompletion)
   public
     function FindDeclaration(const FileName: string; Line: Integer; const Name: string; Occurrence: Integer;
       out Location, Text, Problem: string): Boolean;
@@ -37,13 +38,112 @@ type
     function StartTests(const ProjectFile, Test: string; out Problem: string): Boolean;
     function TestsDone: Boolean;
     procedure TestResults(Results: TStrings; out Summary: string);
+    procedure SetCompletionProvider(const Provider: IKitCompletionProvider);
+    procedure ShowCompletion(Request: Integer; const Text: string; Final: Boolean);
+    function ShownCompletion: string;
   end;
+
+{ inline completion: an expert's provider is set; a request for Page's caret, Before and After the code around it,
+  Context what else the IDE knows of it and Avoid the suggestions already shown there (nil: none), as the editor
+  holds them - its id, answered through Page.ShowInlineCompletion (0: none asked) -; Page's request not wanted any
+  more }
+function OtaCompletionOn: Boolean;
+function OtaAskCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
+procedure OtaCancelCompletion(Page: TEditorPage);
 
 implementation
 
 uses
-  SysUtils, SdFileNames, SdOtaCore, SdEditorPage, SdCodeInsight, SdUnused, SdInspect, SdEditorOptions, SdDelphiDir,
-  SdRefactor, SdProject;
+  SysUtils, SdFileNames, SdOtaCore, SdCodeInsight, SdUnused, SdInspect, SdEditorOptions, SdDelphiDir, SdRefactor,
+  SdProject;
+
+var
+  Provider: IKitCompletionProvider;
+  AskPage: TEditorPage;       // the page whose request is wanted (nil: none)
+  AskId: Integer;             // ... that request
+  LastId: Integer;
+
+function OtaCompletionOn: Boolean;
+begin
+  Result := Provider <> nil;
+end;
+
+procedure OtaCancelCompletion(Page: TEditorPage);
+var
+  Id: Integer;
+begin
+  if (AskPage = nil) or ((Page <> nil) and (Page <> AskPage)) then Exit;
+  Id := AskId;
+  AskPage := nil;
+  AskId := 0;
+  if Provider <> nil then
+  try
+    Provider.CompletionCancelled(Id);
+  except
+    OtaCaught('IKitCompletionProvider.CompletionCancelled', False);
+  end;
+end;
+
+function OtaAskCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
+var
+  Shown: TStringList;
+  I: Integer;
+begin
+  Result := 0;
+  OtaCancelCompletion(nil);
+  if (Provider = nil) or (Page = nil) then Exit;
+  Inc(LastId);
+  AskPage := Page;
+  AskId := LastId;
+  Shown := nil;
+  try
+    try
+      if Avoid <> nil then
+      begin
+        Shown := TStringList.Create;
+        for I := 0 to Avoid.Count - 1 do Shown.Add(OtaFromEditor(Page, Avoid[I]));
+      end;
+      Provider.CompletionRequested(Page.FileName, OtaFromEditor(Page, Before), OtaFromEditor(Page, After),
+        OtaFromEditor(Page, Context), Shown, AskId);
+      Result := AskId;
+    except
+      AskPage := nil;
+      AskId := 0;
+      OtaCaught('IKitCompletionProvider.CompletionRequested', False);
+    end;
+  finally
+    Shown.Free;
+  end;
+end;
+
+procedure TSdOtaStudio.SetCompletionProvider(const Provider: IKitCompletionProvider);
+begin
+  OtaCancelCompletion(nil);
+  SdOtaStudio.Provider := Provider;
+end;
+
+function TSdOtaStudio.ShownCompletion: string;
+var
+  Page: TEditorPage;
+begin
+  Result := '';
+  Page := OtaHost.ActivePage;
+  if Page <> nil then Result := OtaFromEditor(Page, Page.ShownSuggestion);
+end;
+
+procedure TSdOtaStudio.ShowCompletion(Request: Integer; const Text: string; Final: Boolean);
+var
+  Page: TEditorPage;
+begin
+  if (AskPage = nil) or (Request <> AskId) then Exit;
+  Page := AskPage;
+  if Final then
+  begin
+    AskPage := nil;
+    AskId := 0;
+  end;
+  Page.ShowInlineCompletion(Request, OtaToEditor(Page, Text), Final);
+end;
 
 { a file's text as code insight reads it (the editor's), and the open page of the file (nil: none) }
 function SourceAndPage(const FileName: string; out Page: TEditorPage): string;

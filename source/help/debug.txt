@@ -809,7 +809,7 @@ D6 Studio's own experts, the AI Assistant and Git, are expert packages in Delphi
 
 @topic ai_assistant
 @title AI Assistant window
-@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant); Chats command (AI Assistant); AI Assistant, saved chats; AI Assistant, slash commands; AI Assistant, Ask mode; Ask mode (AI Assistant); Go Ahead command (AI Assistant); Fix with AI Assistant command (Messages view); AI Assistant command (Code editor menu); AI Assistant, pictures; Edit and Resend command (AI Assistant); Fork Chat command (AI Assistant); AI Assistant, links to files; Insert at Cursor command (AI Assistant); Retry command (AI Assistant); AI Assistant, code blocks; AI Assistant, changes shown; AI Assistant, message box; Attach command (AI Assistant); Agent mode (AI Assistant); AI Assistant, task list; AI Assistant, project tools; AI Assistant, skills; AI Assistant, messages while it works; AI Assistant, history of messages; AI Assistant, attachments; AI Assistant, finding text; Find command (AI Assistant); AI Assistant, taskbar signal; Ask About the Exception command (AI Assistant); Ask AI Assistant About the Exception command (Run menu); AI Assistant, colours
+@keywords AI Assistant; AI Assistant window; AI Assistant command (View menu); chat, AI Assistant; New Chat command (AI Assistant); Chats command (AI Assistant); AI Assistant, saved chats; AI Assistant, slash commands; AI Assistant, Ask mode; Ask mode (AI Assistant); Go Ahead command (AI Assistant); Fix with AI Assistant command (Messages view); AI Assistant command (Code editor menu); AI Assistant, pictures; Edit and Resend command (AI Assistant); Fork Chat command (AI Assistant); AI Assistant, links to files; Insert at Cursor command (AI Assistant); Retry command (AI Assistant); AI Assistant, code blocks; AI Assistant, changes shown; AI Assistant, message box; Attach command (AI Assistant); Agent mode (AI Assistant); AI Assistant, task list; AI Assistant, project tools; AI Assistant, skills; AI Assistant, messages while it works; AI Assistant, history of messages; AI Assistant, attachments; AI Assistant, finding text; Find command (AI Assistant); AI Assistant, taskbar signal; Ask About the Exception command (AI Assistant); Ask AI Assistant About the Exception command (Run menu); AI Assistant, colours; AI Assistant, inline completion; inline completion; ghost text (Code editor)
 @f1 TAiChatWindow
 @see ai_settings; ai_approve; ai_changes; ai_providers; experts
 
@@ -825,7 +825,7 @@ Before the first chat, choose **Settings** and enter the API key of your provide
 - What goes with the next message shows above the message box: a chip for each picture and for each file named with **@**, with its size. Click a chip's **x** to take it away.
 - Each message carries the IDE's state: the active project, the file in the Code editor with the cursor's line and column, and the selected text. So "this", "here" and "the selection" mean what you see.
 - The assistant follows the instruction files: your own **%LOCALAPPDATA%\D7AiHarness\AGENTS.md**, then **AGENTS.md** and **CLAUDE.md** in the active project's folder and in the folders above it, the one nearer the project winning where two disagree. The AI Assistant reads them itself before each message, for every provider, and the conversation says which files it follows. Write in them what the assistant should always know: the project's rules, its style, what not to touch.
-- The answer appears as it streams in, formatted: headings, bold text, lists, tables, code on a shaded ground. A block of code shows its language and two commands: **Copy**, and **Insert at Cursor**, which puts the code into the Code editor in place of its selection, else at its cursor (Edit|Undo takes it back). The whole conversation and the message box show Courier New 9 by default, or the font **Conversation font** in Settings gives them.
+- The answer appears as it streams in, formatted: headings, bold text, lists, tables, code on a shaded ground. A block of code shows its language and two commands: **Copy**, and **Insert at Cursor**, which puts the code into the Code editor in place of its selection, else at its cursor (Edit|Undo takes it back). The whole conversation and the message box show JetBrains Mono 9 by default, which Setup installs, or the font **Conversation font** in Settings gives them.
 - By default the window has light colours on a white ground, the colours of Windows. **Colour scheme** in Settings chooses dark colours instead: a black ground, with orange for links, the selection and the buttons you answer with. The tool bar at the top, the status line and the menus keep the IDE's colours.
 - As in Claude Code, a dot begins each answer and each line of a tool: green when the tool succeeded, red when it failed, blue while it waits for your answer, blinking while it runs. The result under an open line begins with a grey corner under the dot, and your messages with **>**.
 - Your messages are in shaded boxes. Point at one for **Copy**, **Edit** (it goes back into the message box, as Edit and Resend) and **Retry** (it is sent again at once, in a new chat that goes on from before it); point at an answer for **Copy**.
@@ -869,6 +869,10 @@ In Ask mode the assistant only reads, explains and plans: the tools that would c
 # From the Code editor, the Run menu and the Messages view
 
 The Code editor's context menu has an **AI Assistant** submenu for the selected text, or without a selection the routine at the cursor: **Explain**, **Fix**, **Review**, **Document** and **Write Tests** send the commands of these names, and **Ask About the Selection** shows the AI Assistant to type a question. While the integrated debugger holds the program stopped - at an exception or a breakpoint -, **Ask About the Exception** has the assistant read where and why it stopped, look at the values that matter and propose a fix, changing nothing until you ask; the Run menu has it too, as **Ask AI Assistant About the Exception**. In the Messages view's context menu, **Fix with AI Assistant** has the assistant compile the active project and fix its errors.
+
+# Inline completion
+
+In D6 Studio the AI Assistant can also suggest code as you type, once you turn it on in Settings (**Complete code in the editor as you type**, [[ai_settings]]). It uses the chat's provider, and the chat's model unless you choose a faster one there - or a code model's fill-in-the-middle endpoint (**Fill in the middle**). The suggestion appears in grey at the cursor; **Tab** puts it in, **Ctrl+Right** its next word, **Esc** takes it away, **Alt+]** and **Alt+[** step through other suggestions. See [[inline_suggestions]]. Each suggestion is a request to the provider, which may cost money. Delphi 6's and RAD Studio's IDEs have no such feature.
 
 # Commands
 
@@ -943,12 +947,12 @@ Note: The git tools read the files on disk, not the unsaved changes in the edito
 
 @topic ai_settings
 @title AI Assistant Settings dialog box
-@keywords AI Assistant Settings dialog box; AI Assistant, API key; AI Assistant, providers; AI Assistant, model; Colour scheme (AI Assistant Settings)
+@keywords AI Assistant Settings dialog box; AI Assistant, API key; AI Assistant, providers; AI Assistant, model; Colour scheme (AI Assistant Settings); Inline completion (AI Assistant Settings)
 @f1 TAiSettingsDialog
 @see ai_assistant; ai_providers
 @link ai_assistant AI Assistant window
 
-Use the AI Assistant Settings dialog box to choose the provider and model of the AI Assistant, how it connects and what its tools may do. Choose **Settings** in the AI Assistant window to open it. Its groups lie in two columns - Model, Connection and Providers on the left, Limits, Tools and Sub-agents on the right - over the Window group, which lies across both. Each provider keeps its own values, the model of its sub-agents too; the Limits, Tools and Window hold for every provider.
+Use the AI Assistant Settings dialog box to choose the provider and model of the AI Assistant, how it connects and what its tools may do. Choose **Settings** in the AI Assistant window to open it. Its groups lie in two columns - Model, Connection and Providers on the left, Limits, Tools and Sub-agents on the right - over the Inline completion and Window groups, which lie across both. Each provider keeps its own values, the models of its sub-agents and of its inline completion too; the Limits, Tools, Window and whether inline completion is on hold for every provider.
 
 # Model
 
@@ -1002,12 +1006,20 @@ The assistant reaches the server through the proxy it finds first of these: the 
 
 The line says which list of providers and models applies. **Edit the list** opens a list of your own in the Code editor ([[ai_providers]]).
 
+# Inline completion (D6 Studio)
+
+| Option | Description |
+|---|---|
+| Complete code in the editor as you type | Suggests code at the end of a line after a pause in the typing; **Tab** puts it in ([[ai_assistant]]). Off by default. Its hint tells why the last request failed, if it did. Unavailable in Delphi 6's IDE. |
+| Model | The model of the suggestions: one of the provider's, or typed. **The chat's model**, the default, uses the chat's. The suggestions go to the provider chosen under Model, with its key and connection; each asks for a short answer at the lowest effort, so a fast, inexpensive model suits them best. |
+| Fill in the middle (code models only) | Sends each suggestion to the provider's fill-in-the-middle endpoint instead of its chat: the code before and after the cursor, for a code model trained to fill the gap - such as Qwen2.5-Coder in Ollama, or Mistral's Codestral -, which answers in a fraction of a chat model's time. Only for providers that speak OpenAI's API (Ollama, LM Studio, OpenRouter, your own endpoint). |
+
 # Window
 
 | Option | Description |
 |---|---|
 | Colour scheme | The AI Assistant window's colours: **Light theme** (the default), the light colours of Windows, or **Dark theme**, light text on a black ground. They stay as chosen when the IDE's theme changes. |
-| Conversation font | The font of the conversation and the message box: its name and its size. Courier New, 9 by default. **(Default)** in the name box takes the Code editor's font, and follows a change of it; in the size box it is 9; Windows Terminal's font, for one, is Cascadia Mono, 12. |
+| Conversation font | The font of the conversation and the message box: its name and its size. JetBrains Mono, 9 by default - Setup installs it. **(Default)** in the name box takes the Code editor's font, and follows a change of it; in the size box it is 9; Windows Terminal's font, for one, is Cascadia Mono, 12. |
 | Play a sound when the assistant needs you | A sound with the flashing taskbar button when a change or a question waits, or a turn ended, while the IDE is not the active window. Off by default. |
 
 Note: Local servers need a large context: give the model at least 32,768 tokens (Ollama's *Context length*, the context length LM Studio loads the model with). What does not fit is lost.

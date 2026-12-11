@@ -211,6 +211,16 @@ type
     procedure WriteString(const Name, Value: string); override;
   end;
 
+  { values of their own over another settings object's, which gives the rest (it is not owned): what is written
+    stays here }
+  TAiOverlaySettings = class(TAiMemorySettings)
+  private
+    FBase: TAiSettings;
+  public
+    constructor Create(ABase: TAiSettings);
+    function ReadString(const Name, Default: string): string; override;
+  end;
+
   TAiTool = class;
   TAiToolList = class;
 
@@ -273,6 +283,12 @@ type
       (with some of its models at least): the settings dialog offers CompactAt, the prompt's
       size in tokens that sets a summary off - 0 never, else at least MinCompactAt }
     class function SupportsCompaction: Boolean; virtual;
+    { a fill-in-the-middle request, a code model's completion (inline completion's): the text between Prefix and Suffix
+      (UTF-8), at most Tokens, streamed as a message's text (Events: its deltas); Varied: an answer less like the
+      likeliest one. FillsInMiddle: the class has such an endpoint - else FillInMiddle raises EAiBackendError }
+    class function FillsInMiddle: Boolean; virtual;
+    function FillInMiddle(const Prefix, Suffix: string; Tokens: Integer; Varied: Boolean;
+      Events: TAiBackendEvents): TAiMessage; virtual;
     class function DefaultCompactAt: Integer; virtual;
     class function MinCompactAt: Integer; virtual;
     { the class's provider: the environment variable that holds the API key when the settings
@@ -365,8 +381,10 @@ type
       defaults when they give none (Settings nil too) }
     function ModelSetting(Settings: TAiSettings): string;
     function EffortSetting(Settings: TAiSettings): string;
-    { the model of sub-agents ('<Id>.AgentModel', trimmed); '' the chat's }
+    { the model of sub-agents ('<Id>.AgentModel', trimmed) and of the inline completion ('<Id>.CompletionModel');
+      '' the chat's }
     function AgentModelSetting(Settings: TAiSettings): string;
+    function CompletionModelSetting(Settings: TAiSettings): string;
     property BackendClass: TAiBackendClass read FBackendClass;
     { made from a catalog's data, not from its class }
     property Defined: Boolean read FDefined;
@@ -1158,6 +1176,21 @@ begin
   if I >= 0 then FValues[I] := Name + '=' + Value else FValues.Add(Name + '=' + Value);
 end;
 
+{ ---------------------------------------------------------------- TAiOverlaySettings }
+
+constructor TAiOverlaySettings.Create(ABase: TAiSettings);
+begin
+  inherited Create;
+  FBase := ABase;
+end;
+
+function TAiOverlaySettings.ReadString(const Name, Default: string): string;
+begin
+  if FValues.IndexOfName(Name) >= 0 then Result := inherited ReadString(Name, Default)
+  else if FBase <> nil then Result := FBase.ReadString(Name, Default)
+  else Result := Default;
+end;
+
 { ---------------------------------------------------------------- TAiBackendEvents }
 
 procedure TAiBackendEvents.BlockStarted(Index: Integer; Kind: TAiBlockKind; const Name: string);
@@ -1221,6 +1254,17 @@ end;
 class function TAiBackend.SupportsCompaction: Boolean;
 begin
   Result := False;
+end;
+
+class function TAiBackend.FillsInMiddle: Boolean;
+begin
+  Result := False;
+end;
+
+function TAiBackend.FillInMiddle(const Prefix, Suffix: string; Tokens: Integer; Varied: Boolean;
+  Events: TAiBackendEvents): TAiMessage;
+begin
+  raise EAiBackendError.Create(Provider.DisplayName + ' has no fill-in-the-middle endpoint.');
 end;
 
 class function TAiBackend.DefaultCompactAt: Integer;
@@ -1428,10 +1472,21 @@ begin
   if Result = '' then Result := FDefaultModel;
 end;
 
-function TAiProvider.AgentModelSetting(Settings: TAiSettings): string;
+{ a model of the settings for a side use of this provider (Key: '<Id>.' + Key, trimmed); '' the chat's }
+function ModelOfUse(Settings: TAiSettings; const Id, Key: string): string;
 begin
   Result := '';
-  if Settings <> nil then Result := Trim(Settings.ReadString(FId + '.AgentModel', ''));
+  if Settings <> nil then Result := Trim(Settings.ReadString(Id + '.' + Key, ''));
+end;
+
+function TAiProvider.AgentModelSetting(Settings: TAiSettings): string;
+begin
+  Result := ModelOfUse(Settings, FId, 'AgentModel');
+end;
+
+function TAiProvider.CompletionModelSetting(Settings: TAiSettings): string;
+begin
+  Result := ModelOfUse(Settings, FId, 'CompletionModel');
 end;
 
 function TAiProvider.EffortSetting(Settings: TAiSettings): string;

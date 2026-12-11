@@ -3,7 +3,7 @@ object AiSettingsDialog: TAiSettingsDialog
   Top = 220
   BorderStyle = bsDialog
   Caption = 'AI Assistant Settings'
-  ClientHeight = 528
+  ClientHeight = 610
   ClientWidth = 916
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -395,13 +395,54 @@ object AiSettingsDialog: TAiSettingsDialog
       TabOrder = 0
     end
   end
-  object WindowGroup: TGroupBox
+  object CompletionGroup: TGroupBox
     Left = 12
     Top = 413
     Width = 892
+    Height = 76
+    Caption = 'Inline completion (D6 Studio)'
+    TabOrder = 6
+    object CompletionModelLabel: TLabel
+      Left = 461
+      Top = 23
+      Width = 37
+      Height = 15
+      Caption = 'Model:'
+      FocusControl = CompletionModelCombo
+    end
+    object CompletionCheck: TCheckBox
+      Left = 9
+      Top = 22
+      Width = 422
+      Height = 19
+      Caption = 'Complete code in the editor as you t&ype (Tab puts it in)'
+      TabOrder = 0
+      OnClick = CompletionCheckClick
+    end
+    object CompletionModelCombo: TComboBox
+      Left = 609
+      Top = 20
+      Width = 274
+      Height = 23
+      ItemHeight = 15
+      TabOrder = 1
+    end
+    object FimCheck: TCheckBox
+      Left = 609
+      Top = 49
+      Width = 274
+      Height = 19
+      Caption = 'Fill in the middle (code models only)'
+      TabOrder = 2
+    end
+  end
+  object WindowGroup: TGroupBox
+    Left = 12
+    Top = 495
+    Width = 892
     Height = 52
     Caption = 'Window'
-    TabOrder = 6
+    TabOrder = 7
     object ColoursLabel: TLabel
       Left = 9
       Top = 23
@@ -461,12 +502,12 @@ object AiSettingsDialog: TAiSettingsDialog
   end
   object Footer: TPanel
     Left = 0
-    Top = 478
+    Top = 560
     Width = 916
     Height = 51
     Align = alBottom
     BevelOuter = bvNone
-    TabOrder = 7
+    TabOrder = 8
     object FooterLine: TShape
       Left = 0
       Top = 0

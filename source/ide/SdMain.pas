@@ -156,6 +156,11 @@ type
     function CIKeyPress(Page: TEditorPage; var Key: Char): Boolean; override;
     procedure CIChanged(Page: TEditorPage); override;
     procedure CICancel(Page: TEditorPage); override;
+    function InlineCompletionOn: Boolean; override;
+    function AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string; Avoid: TStrings): Integer;
+      override;
+    procedure CancelInlineCompletion(Page: TEditorPage); override;
+    procedure InlineStateChanged(Page: TEditorPage); override;
     procedure OpenLink(Page: TEditorPage; const FileName: string; const Anchor: WideString); override;
     procedure PreviewViewMade(View: TSdRichView); override;
     procedure QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint); override;
@@ -302,6 +307,10 @@ type
     aFoldRegions: TAction;
     aCodeFolding: TAction;
     aStickyScroll: TAction;
+    aInlineSuggestions: TAction;
+    aInlineSuggest: TAction;
+    miInlineSuggest: TMenuItem;
+    miInlineSuggestions: TMenuItem;
     aMinimapMenu: TAction;
     aMinimapShow: TAction;
     aMinimapPreview: TAction;
@@ -1365,6 +1374,7 @@ type
     procedure ActEdit(Sender: TObject);
     procedure ActEditor(Sender: TObject);
     procedure ActEditorSwitch(Sender: TObject);
+    procedure ActInlineSuggest(Sender: TObject);
     procedure StickyJumped(Sender: TObject);
     procedure ActMinimap(Sender: TObject);
     procedure ActMinimapMenu(Sender: TObject);
@@ -1731,6 +1741,8 @@ type
     procedure FileExpRenamed(const OldName, NewName: string; Folder: Boolean);
     procedure FitStatusPanel(Index, MinWidth: Integer);
     procedure UpdateStatusConfig;
+    procedure UpdateInlineStatus;
+    procedure SetStatusPanel(Index: Integer; const S: string);
     procedure UpdateErrorInsight;
     procedure FillErrorList;
     procedure UpdateCaption;
@@ -2352,7 +2364,7 @@ uses
   ShlObj, WindowsEx, SdDbgTD32, SdCompInfoDlg, SdNewItemsDlg, SdNewThreadDlg,
   SdPrintDlg, SdPasLex, SdDfmText, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, ToolsAPI, SdOtaModules, SdOtaServices,
-  SdOtaDesktop, SdOtaCodeInsight, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
+  SdOtaDesktop, SdOtaCodeInsight, SdOtaStudio, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
   SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes, SdDiag;
 
 {$R *.dfm}
@@ -2426,7 +2438,8 @@ const
   spErrors = 3; // Error Insight's errors of the file shown
   spConfig = 4; // the active project's build configuration (none: no text, no width)
   spEncoding = 5; // the encoding, the zoom
-  spMessage = 6; // hints, the compiler's and the debugger's state
+  spInline = 6; // an expert's inline suggestions: on, off, asking (none: no text, no width)
+  spMessage = 7; // hints, the compiler's and the debugger's state
   CompSection = 'Components'; // the Components view: its look, the components added from it
   ToolbarSection = 'Toolbars'; // Customize | Options: ShowTooltips, ShowShortcuts
   InspSection = 'PropertyInspector'; // the Object Inspector's ArrangeBy, HiddenCategories (Delphi's)
@@ -3778,6 +3791,27 @@ end;
 procedure TMainServices.CICancel(Page: TEditorPage);
 begin
   OtaCICancel(Page);
+end;
+
+function TMainServices.InlineCompletionOn: Boolean;
+begin
+  Result := OtaCompletionOn and EditorOptions.InlineSuggestions;
+end;
+
+function TMainServices.AskInlineCompletion(Page: TEditorPage; const Before, After, Context: string;
+  Avoid: TStrings): Integer;
+begin
+  Result := OtaAskCompletion(Page, Before, After, Context, Avoid);
+end;
+
+procedure TMainServices.CancelInlineCompletion(Page: TEditorPage);
+begin
+  OtaCancelCompletion(Page);
+end;
+
+procedure TMainServices.InlineStateChanged(Page: TEditorPage);
+begin
+  FMain.UpdateInlineStatus;
 end;
 
 procedure TMainServices.PreviewViewMade(View: TSdRichView);
@@ -7162,6 +7196,24 @@ begin
     FInspector.Grid.SelectByName(Arg)
   else if Verb = 'oicategory' then // oicategory -|c|cs <category>: a click on it in View
     FInspector.Grid.ClickCategory(A2, ShiftOf(A1)) // (with Ctrl, Ctrl+Shift: a posted click has neither)
+  else if Verb = 'ghost' then // ghost <text>: an inline suggestion at the caret, as an answer, \n a line break
+  begin
+    if (Page <> nil) and Page.CodeView then
+      Page.ShowSuggestion(StringReplace(Arg, '\n', #13#10, [rfReplaceAll]));
+  end
+  else if Verb = 'ghostcontext' then // ghostcontext <file>: what an inline completion at the caret is told besides its lines
+  begin
+    if (Page <> nil) and Page.CodeView then
+    begin
+      Names := TStringList.Create;
+      try
+        Names.Text := Page.InlineContext;
+        Names.SaveToFile(Arg);
+      finally
+        Names.Free;
+      end;
+    end;
+  end
   else if Verb = 'key' then // key <virtual key> [c][s][a]: an editor key with modifiers
   begin
     if (Page <> nil) and Page.CodeView then
@@ -7996,6 +8048,8 @@ begin
       L.Add('testmarks=' + ActivePage.TestMarksDump);
     if ActivePage <> nil then
       L.Add('encmarks=' + ActivePage.AppliedMarksDump);
+    if ActivePage <> nil then
+      L.Add('ghost=' + ActivePage.GhostDump);
     { the resource page shown: kind of editor|title|modified|key, and its editor's state }
     RP := ActiveResPage;
     S := '';
@@ -8629,6 +8683,11 @@ begin
     FoldAction(FA).Enabled := (Ed <> nil) and Ed.CanFold(FA);
   aCodeFolding.Checked := EditorOptions.ShowFolding;
   aStickyScroll.Checked := EditorOptions.StickyScroll;
+  aInlineSuggestions.Checked := EditorOptions.InlineSuggestions;
+  aInlineSuggestions.Enabled := OtaCompletionOn;
+  aInlineSuggest.Enabled := OtaCompletionOn and EditorOptions.InlineSuggestions and (ActivePage <> nil) and
+    ActivePage.CodeView;
+  UpdateInlineStatus;
   aMinimapShow.Checked := EditorOptions.Minimap <> MinimapNone;
   aMinimapPreview.Enabled := aMinimapShow.Checked;
   aMinimapPreview.Checked := EditorOptions.Minimap = MinimapPreview;
@@ -9014,10 +9073,16 @@ begin
     S := ActiveBuildConfig(FProject)
   else
     S := '';
-  if (StatusBar.Panels[spConfig].Text = S) and ((S = '') = (StatusBar.Panels[spConfig].Width = 0)) then
+  SetStatusPanel(spConfig, S);
+end;
+
+{ the status bar's panel Index shows S, as wide as it (none: no width); laid out only when it changes }
+procedure TAppBuilder.SetStatusPanel(Index: Integer; const S: string);
+begin
+  if (StatusBar.Panels[Index].Text = S) and ((S = '') = (StatusBar.Panels[Index].Width = 0)) then
     Exit;
-  StatusBar.Panels[spConfig].Text := S;
-  FitStatusPanel(spConfig, 0);
+  StatusBar.Panels[Index].Text := S;
+  FitStatusPanel(Index, 0);
 end;
 
 { the status bar's panel Index as wide as its text, MinWidth at least (no text: MinWidth) }
@@ -9157,6 +9222,8 @@ begin
     Exit;
   if I = spErrors then
     ShowBottom(BT_ERRORS)
+  else if I = spInline then
+    aInlineSuggestions.Execute
   else if I = spConfig then
   begin
     Pt := StatusBar.ClientToScreen(Point(X, Y));
@@ -19376,9 +19443,33 @@ begin
     EditorOptions.ShowFolding := not EditorOptions.ShowFolding
   else if Sender = aStickyScroll then
     EditorOptions.StickyScroll := not EditorOptions.StickyScroll
+  else if Sender = aInlineSuggestions then
+  begin
+    EditorOptions.InlineSuggestions := not EditorOptions.InlineSuggestions;
+    UpdateInlineStatus;
+  end
   else
     Exit;
   EditorOptionChanged;
+end;
+
+{ Search | Trigger Inline Suggestion: an expert's inline completion asked for at the caret of the page shown, now }
+procedure TAppBuilder.ActInlineSuggest(Sender: TObject);
+begin
+  if (ActivePage <> nil) and ActivePage.CodeView then ActivePage.TriggerInlineCompletion;
+end;
+
+{ the status bar's inline suggestions while an expert offers them: Suggestions, Suggestions off (Editor Options'
+  switch) or Suggesting... while the page shown asks; none without such an expert. A click turns them on or off }
+procedure TAppBuilder.UpdateInlineStatus;
+var
+  S: string;
+begin
+  if not OtaCompletionOn then S := ''
+  else if not EditorOptions.InlineSuggestions then S := 'Suggestions off'
+  else if (ActivePage <> nil) and ActivePage.InlineWorking then S := 'Suggesting...'
+  else S := 'Suggestions';
+  SetStatusPanel(spInline, S);
 end;
 
 { a sticky line clicked (TSciWindow.OnStickyJump): Back returns to where the caret was }

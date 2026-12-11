@@ -154,7 +154,7 @@ Close D6 Studio, Delphi 6, any WinHelp window and every program built with runti
 
 # What Setup changes in Delphi 6's folder
 - **The RTL and VCL are patched in place.** Setup carries none of Borland's files, only the differences: it makes each modernized file from Delphi 6's own, checks both by SHA-256 and puts the result in the original's place. It patches the runtime packages and `borlndmm.dll` in `Bin`, the DCUs and DCPs in `Lib` and `Lib\Debug`, the changed sources in `Source`, and the runtime packages in the 32-bit system folder where Delphi 6's installer put them there. The new units (`ModernMan`, `ModernManUtf8`, `Utf8Mode`, `ShellScaling`, `FastMM4` ...) come whole. See [[modern_rtl]].
-- **D6 Studio** goes into `Bin`: `D6Studio.exe`, its Scintilla editing component, `bugreport.exe`, the documents `README.md`, `FEATURES.md`, `RELEASE-NOTES.md` and `MODERNIZATION.md`, and the license.
+- **D6 Studio** goes into `Bin`: `D6Studio.exe`, its Scintilla editing component, `bugreport.exe`, the documents `README.md`, `FEATURES.md`, `RELEASE-NOTES.md` and `MODERNIZATION.md`, and the license. The JetBrains Mono font, the code editor's, is installed into Windows' `Fonts` folder for all users, and stays there when D6 Studio is removed.
 - **This help** goes into Delphi 6's `Help` folder.
 - **The UTF-8 compiler** `dcc32u8.exe`, Delphi 6's own `dcc32.exe` under another name with a manifest that starts it with UTF-8 as its code page, goes into `Bin`. D6 Studio compiles programs that run in UTF-8 with it. See [[target_windows]].
 - **Microsoft's WinHelp viewer** takes the place of Windows' stub of it, for every program. A Windows update may put the stub back; installing D6 Studio again brings the viewer back.
@@ -899,6 +899,6 @@ bugreport [<error.log>] [-Out <file>] [-Last N] [-Source <folder>] [-Context N] 
 Choose Help|About to display the About D6 Studio dialog box. It shows:
 - D6 Studio's version, its copyright and its license, the MIT License;
 - the address of its GitHub repository - click it to open the page in your browser;
-- in a box under them, D6 Studio's license and those of the parts made by others: Scintilla and Lexilla, FastMM4, the Fastcode project's routines (FastMove and the Fastcode Libraries), the icons made from JetBrains' IntelliJ Platform icons, and Microsoft's WinHelp viewer; and thanks to Synopse's Enhanced Run-Time Library for Delphi 7 (Arnaud Bouchez) and VCLFixPack (Andreas Hausladen), which showed which Delphi 6 bugs the modernized RTL/VCL fixes - none of their code is included.
+- in a box under them, D6 Studio's license and those of the parts made by others: Scintilla and Lexilla, FastMM4, the Fastcode project's routines (FastMove and the Fastcode Libraries), the icons made from JetBrains' IntelliJ Platform icons, the JetBrains Mono font, and Microsoft's WinHelp viewer; and thanks to Synopse's Enhanced Run-Time Library for Delphi 7 (Arnaud Bouchez) and VCLFixPack (Andreas Hausladen), which showed which Delphi 6 bugs the modernized RTL/VCL fixes - none of their code is included.
 
 Choose Personal Note to read a note from the author. Choose Close to close the dialog box.

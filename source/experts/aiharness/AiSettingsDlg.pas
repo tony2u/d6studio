@@ -22,12 +22,14 @@ unit AiSettingsDlg;
   needs the user comes with a sound (SoundWhenNeeded) - the tools' (AiWebTools: search, read pages, ask
   before reading one, the sites allowed; AiGitTools: git.exe, empty: found) - and which list of providers and models
   applies: the one the harness came with, or the user's own (AiCatalog.ProviderFile), which Edit the List opens after
-  the values are saved; the model of sub-agents (AgentModel, empty: the chat's), a cheaper one for their side work; the
-  chat window's colours (Colours: the dark or the light scheme) and its conversation's
-  font (FontName, FontSize: (Default) the code editor's, as in D6 Studio's Options - the kit's AiFillFontChoice). In
-  six group boxes in
-  two columns - Model, Connection, Providers | Limits, Tools, Sub-agents - and Window across both, on clWindow; the
-  buttons in a footer below a flat line; the IDE's font (AiUI). }
+  the values are saved; the model of sub-agents (AgentModel, empty: the chat's), a cheaper one for their side work;
+  D6 Studio's inline completion in the code editor (Completion.Enabled; AiInline), its model (CompletionModel,
+  empty: the chat's) and its provider's fill-in-the-middle endpoint (CompletionFim, where the provider's class has one)
+  - disabled in an IDE without it -; the chat window's colours (Colours: the dark or the light
+  scheme) and its conversation's font (FontName, FontSize: (Default) the code editor's, as in D6 Studio's Options -
+  the kit's AiFillFontChoice). In seven group boxes: two columns - Model, Connection, Providers | Limits, Tools,
+  Sub-agents -, then Inline completion and Window across both, on clWindow; the buttons in a footer below a flat
+  line; the IDE's font (AiUI). }
 
 interface
 
@@ -81,6 +83,11 @@ type
     AgentsGroup: TGroupBox;
     AgentModelLabel: TLabel;
     AgentModelCombo: TComboBox;
+    CompletionGroup: TGroupBox;
+    CompletionCheck: TCheckBox;
+    CompletionModelLabel: TLabel;
+    CompletionModelCombo: TComboBox;
+    FimCheck: TCheckBox;
     WindowGroup: TGroupBox;
     ColoursLabel: TLabel;
     ColoursCombo: TComboBox;
@@ -95,6 +102,7 @@ type
     procedure OKButtonClick(Sender: TObject);
     procedure EditListButtonClick(Sender: TObject);
     procedure FetchCheckClick(Sender: TObject);
+    procedure CompletionCheckClick(Sender: TObject);
   private
     FSettings: TAiSettings;
     FEditList: Boolean;
@@ -114,7 +122,7 @@ implementation
 {$R *.dfm}
 
 uses
-  AiHttp, AiHost, AiCatalog, AiUI, AiWebTools, AiGitTools;
+  AiHttp, AiHost, AiCatalog, AiUI, AiWebTools, AiGitTools, AiInline;
 
 class function TAiSettingsDialog.Execute(Settings: TAiSettings; out EditList: Boolean): Boolean;
 var
@@ -144,6 +152,14 @@ begin
     D.GitEdit.Text := Settings.ReadString(GitPathSetting, '');
     KitCueText(D.GitEdit, 'On the PATH, else Git for Windows''');
     D.FetchCheckClick(nil);
+    D.CompletionCheck.Checked := Settings.ReadBool(InlineEnabledSetting, False);
+    if not InlineAvailable then
+    begin
+      D.CompletionCheck.Enabled := False;
+      D.CompletionCheck.Hint := 'Only in D6 Studio: this IDE does not let an expert complete code in its editor.';
+    end
+    else if InlineProblem <> '' then D.CompletionCheck.Hint := 'The last request failed: ' + InlineProblem;
+    D.CompletionCheck.ShowHint := D.CompletionCheck.Hint <> '';
     { the file's name only; its path in the hint }
     if ProviderFileApplies then D.ProvidersNote.Caption := 'Your own list applies: ' + ExtractFileName(ProviderFile)
     else if FileExists(ProviderFile) then
@@ -195,7 +211,7 @@ begin
 end;
 
 const
-  { the choice of the sub-agents' model that is the chat's }
+  { the choice of the sub-agents' and the inline completion's model that is the chat's }
   ChatModelChoice = 'The chat''s model';
 
 { the address the dialog shows: the setting, else the provider's own }
@@ -203,6 +219,19 @@ function ShownUrl(Settings: TAiSettings; Prov: TAiProvider): string;
 begin
   Result := Trim(Settings.ReadString(Prov.Id + '.BaseUrl', ''));
   if Result = '' then Result := Prov.DefaultBaseUrl;
+end;
+
+{ a box of the model of a side use: Choices, Value ('' the chat's) }
+procedure FillModelOfUse(C: TComboBox; Choices: TStrings; const Value: string);
+begin
+  if Value = '' then FillCombo(C, Choices, ChatModelChoice) else FillCombo(C, Choices, Value);
+end;
+
+{ the model of a side use a box gives: '' the chat's }
+function ModelOfUse(C: TComboBox): string;
+begin
+  Result := Trim(C.Text);
+  if SameText(Result, ChatModelChoice) then Result := '';
 end;
 
 procedure TAiSettingsDialog.LoadBackend;
@@ -221,8 +250,9 @@ begin
     Prov.ListModels(L);
     FillCombo(ModelCombo, L, Prov.ModelSetting(FSettings));
     L.Insert(0, ChatModelChoice);
-    if Prov.AgentModelSetting(FSettings) = '' then FillCombo(AgentModelCombo, L, ChatModelChoice)
-    else FillCombo(AgentModelCombo, L, Prov.AgentModelSetting(FSettings));
+    FillModelOfUse(AgentModelCombo, L, Prov.AgentModelSetting(FSettings));
+    FillModelOfUse(CompletionModelCombo, L, Prov.CompletionModelSetting(FSettings));
+    FimCheck.Checked := B.FillsInMiddle and FSettings.ReadBool(P + InlineFimSetting, False);
     L.Clear;
     B.ListEfforts(L);
     FillCombo(EffortCombo, L, Prov.EffortSetting(FSettings));
@@ -274,6 +304,8 @@ begin
       KeyNote.Caption := 'No key is saved.';
     ForgetKeyCheck.Enabled := False;
   end;
+  { FillCombo enabled it }
+  CompletionCheckClick(nil);
 end;
 
 procedure TAiSettingsDialog.BackendComboChange(Sender: TObject);
@@ -332,8 +364,10 @@ begin
   if ProtocolCombo.Enabled and (ProtocolCombo.ItemIndex >= 0) then FSettings.WriteString(P + 'Protocol', ProtocolCombo.Text);
   if B.SupportsCompaction then FSettings.WriteInteger(P + 'CompactAt', CompactAt);
   FSettings.WriteString(P + 'Model', Trim(ModelCombo.Text));
-  if SameText(Trim(AgentModelCombo.Text), ChatModelChoice) then FSettings.WriteString(P + 'AgentModel', '')
-  else FSettings.WriteString(P + 'AgentModel', Trim(AgentModelCombo.Text));
+  FSettings.WriteString(P + 'AgentModel', ModelOfUse(AgentModelCombo));
+  FSettings.WriteString(P + 'CompletionModel', ModelOfUse(CompletionModelCombo));
+  if CompletionCheck.Enabled then FSettings.WriteBool(InlineEnabledSetting, CompletionCheck.Checked);
+  if B.FillsInMiddle then FSettings.WriteBool(P + InlineFimSetting, FimCheck.Checked);
   if EffortCombo.ItemIndex >= 0 then FSettings.WriteString(P + 'Effort', EffortCombo.Text);
   if ReasoningCombo.ItemIndex >= 0 then FSettings.WriteString(P + 'Reasoning', ReasoningCombo.Text);
   FSettings.WriteInteger(P + 'MaxTokens', MaxTokens);
@@ -363,6 +397,15 @@ end;
 procedure TAiSettingsDialog.FetchCheckClick(Sender: TObject);
 begin
   AskCheck.Enabled := FetchCheck.Checked;
+end;
+
+{ the model of the inline completion means something only while it is on (and the IDE has it), its
+  fill-in-the-middle only where the provider's class has an endpoint for it }
+procedure TAiSettingsDialog.CompletionCheckClick(Sender: TObject);
+begin
+  CompletionModelCombo.Enabled := CompletionCheck.Enabled and CompletionCheck.Checked;
+  CompletionModelLabel.Enabled := CompletionModelCombo.Enabled;
+  FimCheck.Enabled := CompletionModelCombo.Enabled and (Provider <> nil) and Provider.BackendClass.FillsInMiddle;
 end;
 
 { the values saved as OK saves them, then the dialog closed for the list to be opened in the editor }

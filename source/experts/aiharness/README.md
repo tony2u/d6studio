@@ -35,6 +35,10 @@ The model backend is abstract (`TAiBackend`). The backends:
      side work; *The chat's model* (default) gives them the chat's. Their tokens are priced at their own model's
      prices, in the chat's cost and its cost limit; the status line's hint says what they spent. Summaries of a long
      chat stay with the chat's model, which has to read the whole conversation.
+   - **Inline completion (D6 Studio)**: **Complete code in the editor as you type** (off by default), its
+     **Model** - *The chat's model* (default) or a faster one of the provider's - and **Fill in the middle** (a code
+     model's endpoint; OpenAI-compatible providers) - see "Inline completion" below. Disabled in Delphi 6's and RAD
+     Studio's IDEs.
    - **Output limit**: 64000 tokens for Claude and OpenAI, 32000 for the others.
    - **Tool rounds per message**: 60, for all providers.
    - **Summarize at**: the prompt's size that sets a summary off. 0 means never; the minimum is the
@@ -180,7 +184,7 @@ The format (`"format": 1`; a list of another format is not read):
   its right as links (`TKitStatusLine.AddLink`: the actions `aMode`, `aModel`, `aEffort`; `DropMenu`) the mode of the next messages (**Agent** / **Ask**), the model they go to (the
   providers) and the effort they go with (**high** ..., the level alone: the levels of the provider, as Settings' *Effort*; hidden
   for a provider without levels), separated by grey dots, each dropping its menu under it; the bar is as high as its buttons and as far from the panel's edges as the memo (`PlaceInputButtons`: a form laid out for a small UI font lowers it; its anchors keep it in the corner, and it is placed again whenever its own size changes - D6 Studio evens its buttons' cells after the window is made, and an auto-sized bar keeps its left edge). The dialogs' boxes keep Windows' themed frame, as D6 Studio's own dialogs do, so the focused one shows. The conversation and the
-  input box are in Courier New 9 by default (Settings' *Conversation font*) - one font name for all their text, headings larger, the small lines smaller
+  input box are in JetBrains Mono 9 by default, which Setup installs (Settings' *Conversation font*) - one font name for all their text, headings larger, the small lines smaller
   -, the rest in the IDE's font; with *(Default)* the code editor's (its Editor Options; a change there shows at once,
   also in the text already in the transcript - in Delphi 6 and RAD Studio within a second).
 - **The transcript is a view of blocks** (`AiBlocks`' `TAiBlockView`, painted by
@@ -216,7 +220,7 @@ The format (`"format": 1`; a list of another format is not read):
   blinking while it runs; a grey corner begins an open line's result; `>` your messages. In D6 Studio the dock's caption
   stays the IDE's. The transcript's scroll bar is `AiBlocks`' `TAiScrollBar`, drawn in its colours: Windows draws an ordinary window's scroll bars in its own light theme whatever the window's colours, so the view draws a slim thumb in a column at its right edge, wider under the pointer, dragged or paged with the mouse (no `WS_VSCROLL`). Settings'
   *Conversation font* - a name and a size, each *(Default)* or a font of its own, as D6 Studio's Options (`AiUI`'s
-  `AiFillFontChoice`; the settings `FontName`, `FontSize`: '' the code editor's name, 0 size 9, none Courier New 9 -
+  `AiFillFontChoice`; the settings `FontName`, `FontSize`: '' the code editor's name, 0 size 9, none JetBrains Mono 9 (`ConversationFontName`; a font not installed: it too) -
   `AiHost.ReadConversationFont`) - gives the transcript, the task
   list, the attachments and the input box their font (the scheme's `CodeFontName` / `CodeFontSize`, the kit's
   `KitViewCodeFont`); Windows Terminal's is Cascadia Mono 12.
@@ -614,6 +618,24 @@ are left out there. A place is a file, a line and the name on it (`occurrence` w
 | `rename_symbol` | D6 Studio's Rename: the rename planned and shown in the Refactorings view, where you apply it or not | no (you apply it there; not in Ask mode) |
 | `run_tests` | The DUnit tests of a test project, or one class or test (by its name, or as the results name it, after its unit), run in the Test Explorer, each one's result - those that did not run too, with the Test Explorer's own summary | yes |
 
+**Inline completion** (D6 Studio only, off until **Complete code in the editor as you type** is on in
+Settings), as Visual Studio Code's inline suggestions: D6 Studio asks the harness (`IKitCompletionProvider` of
+`KitStudio.inc`, registered through `IKitStudioCompletion` by `AiInline`) after a pause in the typing at the end of a
+line of Pascal code or before closing characters only, and shows the answer as grey text at the caret - Tab puts it
+in, Ctrl+Right its next word, Esc takes it away, Alt+] and Alt+[ step through other suggestions (the harness asks for
+another one with the ones shown); what was shown comes back without a request as you type through it. A request
+carries the 150 lines before the caret and the 40 after it and what else D6 Studio knows - the unit's interface section,
+code insight's declarations of the names near the caret, similar code of the other open files. A worker thread sends
+them, with a prompt of its own and no tools, to the chat's provider - its key and address - on the model of the setting
+`<Id>.CompletionModel` (empty: the chat's model), asking for a short answer (2048 tokens) at the lowest effort, never
+summarized; or, with **Fill in the middle** (`<Id>.CompletionFim`), to the provider's fill-in-the-middle endpoint
+(`TAiBackend.FillInMiddle`: `/completions` with a `suffix`, Mistral's `/fim/completions`), the context as comments
+above the code. The answer streams: each line that is complete is shown at once, and the request is ended as soon as
+the answer has said enough - more than 12 lines, the code after the caret written again, a code fence closed
+(`CleanAnswer`). One request at a time: a newer one cancels the one running. The requests share one backend, so one
+HTTP session - the connection kept open between them, the proxy found once - while the provider, the model and the
+endpoint stay the same; Settings' OK makes it again. The last failure's reason is in the hint of Settings' check box.
+Each suggestion is a billed request: a fast, inexpensive model - or a local code model - suits it.
 **A tool's result is cut** when the results of one round of tools would take more than a quarter of
 the model's context window (of 100,000 tokens when it is not known): at a line, with a note that
 tells the model how to ask for less (`read_file` with `offset` and `limit`, `search_code` with
@@ -689,6 +711,7 @@ projects.
 | `AiRules` | The rules of the harness's settings files (`settings.json`: the user's and the project's folders', `AiCore.HarnessPlaces`): `run_command`'s allow and deny patterns, a command line split into its commands, Always Allow written into a file, the hooks, the project's tools (`TAiToolDef`, its command line from the call's values), and the trust of a project's file (its hash; `SettingsSummary` for the question) |
 | `AiHtml` | A web page as text for `fetch_url`: its charset, its title, headings, lists, links with their addresses, entities |
 | `AiStudioTools` | The tools of D6 Studio's own services, which the kit's `KitStudio.inc` declares (`IKitStudioServices`: `Supports(BorlandIDEServices, ...)`; D6 Studio's `SdOtaStudio` answers it) |
+| `AiInline` | Inline completion in D6 Studio's code editor: the harness as D6 Studio's `IKitCompletionProvider` (through `IKitStudioCompletion`) while the setting is on, one backend kept, a request of its own in a worker thread - a chat's or a fill-in-the-middle one -, its answer streamed in parts and ended once it has said enough, cleaned (`CleanAnswer`) |
 | `AiImages` | Pictures for the models: a control painted, a window as Windows shows it (`WindowImage`), a bitmap or a picture file as PNG in Base64, no larger than the models take (GDI+); a picture put into a tool's result (`PutImage`) |
 | `AiPrompt` | The system prompt and the IDE's state sent with each message, with the prompt of its slash command and the files it names with @ (`ListMentions`: the attachments' chips use it too) |
 | `AiCommands` | The slash commands: the built-in ones, the files of the user's and the project's folders, a message parsed, a prompt expanded; the skills, read from their folders the same way, and their list for the system prompt |
@@ -888,7 +911,7 @@ And, where the server differs, it overrides:
 
 The harness works in Delphi 6's own IDE as well as in D6 Studio, with the same tools (checked on
 2026-12-03) but those of D6 Studio's own services (find_declaration, find_references, get_diagnostics, rename_symbol,
-run_tests). It compiles against Delphi 6's own units alone, and what differs there:
+run_tests) and inline completion, whose settings are disabled there. It compiles against Delphi 6's own units alone, and what differs there:
 - Delphi 6 says *Cannot find resource file ... Recreated.* when `add_project_resource` saves a project
   whose `.res` is not there yet, and writes the `.res`; its Project Manager's Remove asks once more.
   Answer them as usual: the tool goes on.
@@ -908,7 +931,7 @@ again.
 ## In RAD Studio's IDE
 
 The same sources build for RAD Studio's IDE, its 32-bit and its 64-bit one (RAD Studio 13 was tested), with the same
-tools but those of D6 Studio's own services, as in Delphi 6's IDE. DXTools' setup, on the
+tools but those of D6 Studio's own services and inline completion, as in Delphi 6's IDE. DXTools' setup, on the
 [releases](https://github.com/tony2u/d6studio/releases/latest) page, installs it ready built into both IDEs of the
 RAD Studio version it names. To build it yourself, compile `AiHarness.dpk` with RAD Studio's compiler
 for the IDE that loads it - Windows 32-bit for `bin\bds.exe`, Windows 64-bit for `bin64\bds.exe` - and install the

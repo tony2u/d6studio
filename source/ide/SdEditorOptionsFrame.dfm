@@ -715,7 +715,7 @@ object EditorOptionsFrame: TEditorOptionsFrame
           Top = 36
           Width = 217
           Height = 24
-          Hint = 'The font of the code editor; (Default) is Courier New'
+          Hint = 'The font of the code editor; (Default) is JetBrains Mono'
           Style = csDropDownList
           ItemHeight = 0
           TabOrder = 0

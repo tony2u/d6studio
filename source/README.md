@@ -119,6 +119,10 @@ are kept in `<Delphi 6>\D6Studio\WinHelp`, and the new files get their owner and
 Windows update or `sfc /scannow` may put the stub back; installing D6 Studio again brings the
 viewer back.
 
+**Font.** Setup installs **JetBrains Mono** (SIL Open Font License 1.1) for all users, into Windows' `Fonts`
+folder: it is the default font of the code editor and of the AI Assistant's conversation. Uninstalling D6 Studio leaves
+it installed, as other programs may use it.
+
 Uninstalling D6 Studio puts Delphi 6's `Bin`, `Lib` and `Source` back as they were:
 - The patched files get Borland's back from the backup; the files Setup added go.
 - Windows' stub of the WinHelp viewer comes back, with its owner and permissions; the viewer's
@@ -407,7 +411,10 @@ IDE, area by area: what is new and what works better.
   code editor's menu has an *AI Assistant* submenu
   and the Messages view's *Fix with AI Assistant*. The files its conversation names - a tool's file, search
   hits and errors, the files of its answers - open in the code editor at their line with a click. Each change
-  shows its lines in the conversation, and a code block goes into the code editor with *Insert at Cursor*.
+  shows its lines in the conversation, and a code block goes into the code editor with *Insert at Cursor*. Turned
+  on in Settings (*Inline completion*), it suggests code as you type, with the chat's model, a faster one you choose or
+  a code model's fill-in-the-middle endpoint: the suggestion shows in grey at the cursor, Tab puts it in, Ctrl+Right its
+  next word, Alt+] shows another.
 - **Git** (View ▸ Git, View ▸ Git History): the changes of the active project's repository in a
   dockable view - stage, commit, discard, branches, fetch, pull, push, stashes -, the history,
   diffs and blame, and Git in the code editor's local menu (the editor's unsaved text included). It

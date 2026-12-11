@@ -83,6 +83,7 @@ contains
   AiCommands in 'AiCommands.pas',
   AiMarkdown in 'AiMarkdown.pas',
   AiUI in 'AiUI.pas',
+  AiInline in 'AiInline.pas',
   AiBlocks in 'AiBlocks.pas',
   AiCompletion in 'AiCompletion.pas',
   AiApproveDlg in 'AiApproveDlg.pas' {AiApproveDialog},

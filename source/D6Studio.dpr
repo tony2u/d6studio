@@ -246,6 +246,7 @@ uses
   SdUndo in 'ide\SdUndo.pas',
   SdPageFileSystem in 'ide\SdPageFileSystem.pas',
   SdEditorPage in 'ide\SdEditorPage.pas' {EditorPage: TFrame},
+  SdInlineCompletion in 'ide\SdInlineCompletion.pas',
   SdPEHeader in 'ide\SdPEHeader.pas',
   SdProject in 'ide\SdProject.pas',
   SdBuildConfigs in 'ide\SdBuildConfigs.pas',
