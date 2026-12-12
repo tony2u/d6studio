@@ -783,7 +783,7 @@ var
   P: TOTAEditPos;
   Lines, OldLine, OldLines: Integer;
   OldText: string;
-  SameFile, Edit, TextChanged: Boolean;
+  SameFile, Edit, TextChanged, Opened: Boolean;
 begin
   if Engine = nil then Exit;
   Polled;
@@ -827,24 +827,41 @@ begin
   OldLines := FLastLines;
   Edit := False;
   TextChanged := False;
+  Opened := False;
+  { text that went in is typed - also lines the editor put in itself with it (a block it completed after begin, a
+    template Tab expanded); the caret on a later line with lines more, or on the next line after the line before was
+    split, is Enter. Text that only went out is no typing }
   if SameFile then
     if P.Line = OldLine then
     begin
       TextChanged := (S <> OldText) or (Lines <> OldLines);
-      Edit := (S <> OldText) and (Length(S) > Length(OldText));
+      Edit := ((S <> OldText) and (Length(S) > Length(OldText))) or (Lines > OldLines);
     end
-    else if P.Line = OldLine + 1 then
+    else if P.Line > OldLine then
     begin
-      Edit := (Lines = OldLines + 1) or (BufferLineText(V, OldLine) <> OldText);
+      Edit := (Lines > OldLines) or ((P.Line = OldLine + 1) and (BufferLineText(V, OldLine) <> OldText));
       TextChanged := Edit or (Lines <> OldLines);
+      { the caret moved, the text as it was, from a line that opens a block onto the blank line under it - a
+        template's next field (RAD Studio's if ... then): as after Enter }
+      Opened := not TextChanged and (P.Line = OldLine + 1) and (Trim(S) = '') and
+        OpensBlock(LastCodeWord(OldText));
     end
     else TextChanged := Lines <> OldLines;
   Trace(Format('tick(%s %d:%d->%d:%d len %d->%d lines %d->%d) ', [ExtractFileName(F), OldLine, FLastCol, P.Line, P.Col,
     Length(OldText), Length(S), OldLines, Lines]));
   Remember(F, P, S, Lines);
-  if TextChanged then Engine.Changed(True);
-  if Edit then Engine.Typed(P.Line = OldLine + 1);
-  Engine.Placed(TextChanged);
+  if TextChanged then
+  begin
+    Engine.Changed(True);
+    if Edit then Engine.Typed(P.Line > OldLine);
+    Engine.Placed(True);
+  end
+  else
+  begin
+    { the move first (it ends what was asked at the line before), then the new line's pause }
+    Engine.Placed(False);
+    if Opened then Engine.Typed(True);
+  end;
 end;
 
 procedure TOtaBridge.Insert(const Text: string);

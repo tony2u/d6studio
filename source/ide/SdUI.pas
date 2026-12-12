@@ -455,6 +455,10 @@ procedure UIFreezeRedraw(Container: TWinControl; Freeze: Boolean; PaintNow: Bool
   swap inside another (a page's view changed while its page comes up) ends with the outer one }
 procedure UIBeginSwap(Container: TWinControl);
 procedure UIEndSwap(Container: TWinControl);
+{ Wnd has a pixel format (OpenGL): it presents its frames on the window itself (SwapBuffers), not in
+  the DC a paint gives it - a buffer it is painted through (TWinControl.WMPaint's, WS_EX_COMPOSITED's)
+  stays black there and covers them when it is copied to the screen }
+function UIDrawsOnWindow(Wnd: HWND): Boolean;
 { a swap of Container (UIBeginSwap) for as long as the result is held: UIEndSwap when it is
   released - at the end of the routine that holds it, an exception too, or when set to nil. nil for
   no container }
@@ -3758,24 +3762,45 @@ begin
   FCompanions := nil;
 end;
 
-{ the shown windows with a client edge into the TList Param }
-function AddClientEdge(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+function UIDrawsOnWindow(Wnd: HWND): Boolean;
+var
+  DC: HDC;
 begin
-  if IsWindowVisible(Wnd) and (GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_CLIENTEDGE <> 0) then
-    TList(Param).Add(Pointer(Wnd));
+  Result := False;
+  DC := GetDC(Wnd);
+  if DC = 0 then Exit;
+  Result := GetPixelFormat(DC) <> 0;
+  ReleaseDC(Wnd, DC);
+end;
+
+type
+  { what the buffer of a swap's paint covers, listed before it }
+  TSwapCovered = record
+    Edges: TList;                    // the shown windows with a client edge
+    OnWindow: TList;                 // the shown windows that draw on themselves (UIDrawsOnWindow)
+  end;
+  PSwapCovered = ^TSwapCovered;
+
+function AddSwapCovered(Wnd: HWND; Param: LPARAM): BOOL; stdcall;
+begin
+  if IsWindowVisible(Wnd) then
+  begin
+    if GetWindowLong(Wnd, GWL_EXSTYLE) and WS_EX_CLIENTEDGE <> 0 then PSwapCovered(Param).Edges.Add(Pointer(Wnd));
+    if UIDrawsOnWindow(Wnd) then PSwapCovered(Param).OnWindow.Add(Pointer(Wnd));
+  end;
   Result := True;
 end;
 
-{ The themed client edge of comctl32's controls does not survive the paint through the buffer:
-  painted in it, through the window's DC, it is covered by the buffer's black when the buffer
-  comes to the screen (measured: a list view in report view, which makes its frame invalid when
-  it is shown - the user saw the black edge until something repainted it). Those frames are
-  painted again at once after it; the windows are listed before, so that only the frames are
-  painted then. }
+{ What is painted through the window's DC does not survive the paint through the buffer: it is
+  covered by the buffer's black when the buffer comes to the screen. The themed client edge of
+  comctl32's controls (measured: a list view in report view, which makes its frame invalid when it
+  is shown - the user saw the black edge until something repainted it), and the whole of a window
+  that draws on itself (an OpenGL control on a designed form). Those are painted again at once after
+  it, without the style; the windows are listed before, so that only they are painted then. }
 procedure TSwapPaint.Hook(var Message: TMessage);
 var
   H: HWND;
-  Edges: TList;
+  Covered: TSwapCovered;
   I: Integer;
 begin
   if Message.Msg <> WM_SDSWAPPAINT then
@@ -3785,16 +3810,21 @@ begin
   end;
   FPending := False;
   H := FControl.Handle;
-  Edges := TList.Create;
+  Covered.Edges := TList.Create;
+  Covered.OnWindow := TList.Create;
   try
-    EnumChildWindows(H, @AddClientEdge, LPARAM(Edges));
+    EnumChildWindows(H, @AddSwapCovered, LPARAM(@Covered));
     RedrawWindow(H, nil, 0, RDW_UPDATENOW or RDW_ALLCHILDREN);
     ReleaseCompanions(True);
     SetWindowLong(H, GWL_EXSTYLE, GetWindowLong(H, GWL_EXSTYLE) and not WS_EX_COMPOSITED);
-    for I := 0 to Edges.Count - 1 do
-      if IsWindow(HWND(Edges[I])) then SendMessage(HWND(Edges[I]), WM_NCPAINT, 1, 0);
+    for I := 0 to Covered.Edges.Count - 1 do
+      if IsWindow(HWND(Covered.Edges[I])) then SendMessage(HWND(Covered.Edges[I]), WM_NCPAINT, 1, 0);
+    for I := 0 to Covered.OnWindow.Count - 1 do
+      if IsWindow(HWND(Covered.OnWindow[I])) then
+        RedrawWindow(HWND(Covered.OnWindow[I]), nil, 0, RDW_INVALIDATE or RDW_UPDATENOW);
   finally
-    Edges.Free;
+    Covered.OnWindow.Free;
+    Covered.Edges.Free;
   end;
 end;
 

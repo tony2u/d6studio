@@ -3615,6 +3615,49 @@ begin
         Copy(T, Pos('Form1: TForm1;', T), 60));
     end;
     Restore;
+    { Enter where the editor completes a block (begin ... end): two lines more at once, the caret on the first - asked }
+    CaretAtFormLine(0);
+    Fake.Request := 0;
+    T := EditorText(E);
+    I := Pos('Form1: TForm1;', T) - 1 + Length('Form1: TForm1;');
+    ReplaceText(E, I, I, #13#10 + Pad + '  ' + #13#10 + Pad + 'end;');
+    P := TopView.CursorPos;
+    P.Line := Line + 1;
+    P.Col := Length(Pad) + 3;
+    TopView.CursorPos := P;
+    CheckD(Asked(2000), 'host inline: asked on the new line of a block the editor completed', 'keys [' + H.KeyTrace + ']');
+    Restore;
+    { a template the editor expanded (if ... then and a line under it), the caret two lines down - asked }
+    CaretAtFormLine(0);
+    Fake.Request := 0;
+    T := EditorText(E);
+    I := Pos('Form1: TForm1;', T) - 1 + Length('Form1: TForm1;');
+    ReplaceText(E, I, I, #13#10 + Pad + 'if True then' + #13#10 + Pad + '  ');
+    P := TopView.CursorPos;
+    P.Line := Line + 2;
+    P.Col := Length(Pad) + 3;
+    TopView.CursorPos := P;
+    CheckD(Asked(2000), 'host inline: asked on the line of a template the editor expanded', 'keys [' + H.KeyTrace + ']');
+    Restore;
+    { a live template: if ... then and a blank line under it put in, the caret in its condition - not asked there -,
+      then moved to the line under it, the text as it was (the template's next field) - asked }
+    CaretAtFormLine(0);
+    Fake.Request := 0;
+    T := EditorText(E);
+    I := Pos('Form1: TForm1;', T) - 1 + Length('Form1: TForm1;');
+    ReplaceText(E, I, I, #13#10 + Pad + 'if True then' + #13#10);
+    P := TopView.CursorPos;
+    P.Line := Line + 1;
+    P.Col := Length(Pad) + 4;
+    TopView.CursorPos := P;
+    KitPause(700);
+    CheckD(Fake.Request = 0, 'host inline: not asked in a template''s condition', 'keys [' + H.KeyTrace + ']');
+    P.Line := Line + 2;
+    P.Col := Length(Pad) + 3;
+    TopView.CursorPos := P;
+    CheckD(Asked(2000), 'host inline: asked on the line a template''s next field moved to',
+      'keys [' + H.KeyTrace + '] ' + EN.Trail);
+    Restore;
     { the caret past the line's end (the editor's virtual space): put in right there }
     CaretAtFormLine(5);
     Fake.Request := 0;

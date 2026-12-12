@@ -764,6 +764,8 @@ begin
   end;
   Say(Format('DONE passed=%d failed=%d', [FPassed, FFailed]));
   if FPictures then ShowForPictures;
+  { the checks are over: the IDE's questions from now on - its own when it closes - are the IDE's to ask }
+  if FWatchdog <> nil then FWatchdog.Enabled := False;
   Finished;
 end;
 

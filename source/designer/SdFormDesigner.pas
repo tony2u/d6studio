@@ -155,6 +155,8 @@ type
     procedure DesignStyle(var Style, ExStyle: DWORD);
     function ClientInWindow: TPoint;     // the client area's origin in window coordinates
     function FramedRect: TRect;          // the client area with its scroll bars, window coordinates
+    function BandRect: TRect;            // FramedRect with BorderWidth's band around it: inside the frame
+    procedure PaintBorderBand(PrintDC: HDC = 0);
     function ScrollBarRgn(Clip: HRGN): HRGN;
     function BarWanted: Boolean;
     function BarRect: TRect;             // window coordinates
@@ -1363,6 +1365,35 @@ begin
   end;
 end;
 
+{ BorderWidth's band lies between the frame (and a menu bar) and the client area with its scroll
+  bars (TWinControl.WMNCCalcSize insets the client after the default window procedure): the frame
+  goes around it, as on the running program's window }
+function TSdDesignForm.BandRect: TRect;
+begin
+  Result := FramedRect;
+  InflateRect(Result, BorderWidth, BorderWidth);
+end;
+
+{ the band filled with the form's brush, as TWinControl.WMNCPaint does at run time }
+procedure TSdDesignForm.PaintBorderBand(PrintDC: HDC);
+var
+  DC: HDC;
+  Inner: TRect;
+  Saved: Integer;
+begin
+  if BorderWidth <= 0 then Exit;
+  Inner := FramedRect;
+  DC := FrameDC(PrintDC);
+  Saved := SaveDC(DC);
+  try
+    ExcludeClipRect(DC, Inner.Left, Inner.Top, Inner.Right, Inner.Bottom);
+    FillRect(DC, BandRect, Brush.Handle);
+  finally
+    RestoreDC(DC, Saved);
+    ReleaseFrameDC(DC, PrintDC);
+  end;
+end;
+
 { the scroll bars and the box between them as a region in screen coordinates, the form of
   WM_NCPAINT's region, limited to Clip (WM_NCPAINT's; 1 = the whole frame); 0 = no scroll bar.
   The caller deletes it. }
@@ -1387,12 +1418,13 @@ begin
   if Clip > 1 then CombineRgn(Result, Result, Clip, RGN_AND);
 end;
 
-{ the menu bar spans the client area and its vertical scroll bar, as on a top-level window }
+{ the menu bar spans the client area and its vertical scroll bar, as on a top-level window - with
+  BorderWidth's band, above it }
 function TSdDesignForm.BarRect: TRect;
 var
   R: TRect;
 begin
-  R := FramedRect;
+  R := BandRect;
   Result := Rect(R.Left, R.Top - FBarHeight, R.Right, R.Top);
 end;
 
@@ -1534,7 +1566,7 @@ var
   Saved: Integer;
 begin
   GetWindowRect(Handle, WR);
-  Inner := FramedRect;
+  Inner := BandRect;
   DC := FrameDC(PrintDC);
   Saved := SaveDC(DC);
   try
@@ -1577,8 +1609,8 @@ begin
   FillChar(F, SizeOf(F), 0);
   F.Width := WR.Right - WR.Left;
   F.Height := WR.Bottom - WR.Top;
-  F.Client := FramedRect;
-  F.TitleBottom := P.Y - FBarHeight;
+  F.Client := BandRect;
+  F.TitleBottom := P.Y - BorderWidth - FBarHeight;
   F.Caption := Caption;
   Style := GetWindowLong(Handle, GWL_STYLE);
   Ex := GetWindowLong(Handle, GWL_EXSTYLE);
@@ -1813,6 +1845,7 @@ end;
 procedure TSdDesignForm.PaintFrame(PrintDC: HDC);
 begin
   if OsFrameWanted then PaintOsFrame(PrintDC) else PaintNoFrame(PrintDC);
+  PaintBorderBand(PrintDC);
   PaintBar(PrintDC);
 end;
 
@@ -4243,12 +4276,18 @@ begin
   if Style and WS_CLIPCHILDREN = 0 then SetWindowLong(W.Handle, GWL_STYLE, Style or WS_CLIPCHILDREN);
 end;
 
+{ W draws on its window (SdUI.UIDrawsOnWindow: OpenGL): TWinControl.WMPaint's buffer would cover it }
+function DrawsOnWindow(W: TWinControl): Boolean;
+begin
+  Result := W.HandleAllocated and UIDrawsOnWindow(W.Handle);
+end;
+
 { A designed control that paints its own ground paints through a buffer, copied around its controls
   (IsDesignMsg, WM_PAINT): DoubleBuffered, which the .dfm does not store, and ClipChildren - again
-  after a new window }
+  after a new window. Not one that draws on its window (DrawsOnWindow) }
 procedure BufferDesigned(W: TWinControl);
 begin
-  if not W.DoubleBuffered then W.DoubleBuffered := True;
+  if not W.DoubleBuffered and not DrawsOnWindow(W) then W.DoubleBuffered := True;
   ClipChildren(W);
 end;
 
@@ -4990,11 +5029,12 @@ var
   C: TControl;
 
   { the containers the VCL paints itself (TWinControl.WMPaint's buffer works for them); a
-    comctl32 control painted through it lost part of its face (a themed button) }
+    comctl32 control painted through it lost part of its face (a themed button), an OpenGL one
+    all of it (DrawsOnWindow) }
   procedure Buffer(W: TWinControl);
   begin
     if (W <> nil) and ((W is TCustomControl) or (W is TTabSheet) or (W is TScrollingWinControl)) and
-      not W.DoubleBuffered and (FBuffered.IndexOf(W) < 0) then
+      not W.DoubleBuffered and (FBuffered.IndexOf(W) < 0) and not DrawsOnWindow(W) then
     begin
       W.DoubleBuffered := True;
       FBuffered.Add(W);

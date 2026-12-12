@@ -720,7 +720,9 @@ The bridges:
 - **Delphi 6 and RAD Studio** (`TOtaBridge`), whose editors offer no such service. What was typed: a timer (75 ms) reads
   the caret's file, line and column and the caret's line from the edit buffer itself (`IOTAEditReader` - never the
   editor's paint state, current only after a repaint) and tells the engine of an edit of the caret's line - a character
-  typed, Enter (the buffer a line longer, or the line before split), something deleted - and of a move of the caret;
+  typed - also lines the editor put in with it, a block it completed after begin or a template Tab expanded -, Enter
+  (the caret on a later line with lines more, or the line before split; also a move, the text as it was, from a line that
+  opens a block onto the blank line under it: a live template's next field), something deleted - and of a move of the caret;
   blanks the editor drops behind the caret (RAD Studio trims a line's end a moment after typing) are no change. A
   caret past the line's end (the editor's virtual space) counts as spaces up to it, and the caret's column is turned into
   its character with the IDE's `ConvertPos` (tabs). Its keys: a partial binding of the IDE's keyboard services

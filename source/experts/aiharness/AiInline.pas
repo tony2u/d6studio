@@ -788,4 +788,10 @@ begin
   if UseInlineProvider(P) then Provider := P;
 end;
 
+initialization
+finalization
+  { the package goes: nothing of it may stay registered with the IDE (the editor's events, the key binding), also
+    when the IDE did not destroy the expert first }
+  StopInlineCompletion;
+
 end.
