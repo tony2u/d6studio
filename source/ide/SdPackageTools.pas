@@ -134,6 +134,7 @@ function TSdPackageTools.Install(P: TSdProject): Boolean;
 var
   E: TPackageEntry;
   Err: string;
+  Rebuilt: Boolean;
 begin
   Result := False;
   if P.IsRunOnly then
@@ -142,6 +143,9 @@ begin
       [ExtractFileName(P.FileName)])), AppTitle, MB_OK or MB_ICONINFORMATION);
     Exit;
   end;
+  { one that is loaded already: its compile tells what changed in its components }
+  E := Installed(P);
+  Rebuilt := (E <> nil) and E.Loaded;
   if not TAppBuilder(FMain).CompileProject(P, False, False, False) then Exit;
   Screen.Cursor := crHourGlass;
   try
@@ -154,7 +158,7 @@ begin
   if not Result then
     MessageBox(FMain.Handle, PChar(Format('%s cannot be installed.'#13#10#13#10'%s', [ExtractFileName(P.ExeName),
       Err])), AppTitle, MB_OK or MB_ICONERROR)
-  else
+  else if not Rebuilt then
     MessageBox(FMain.Handle, PChar(DesignHost.InstallReport(E)), AppTitle, MB_OK or MB_ICONINFORMATION);
 end;
 

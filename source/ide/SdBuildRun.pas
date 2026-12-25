@@ -212,6 +212,9 @@ procedure SourceSearchDirs(P: TSdProject; Dirs: TStrings);
   SourceSearchDirs and its units' files; each set only when it differs (a change makes code insight resolve the
   units' names again) }
 procedure ConfigureCodeInsight(CI: TCodeInsight; P: TSdProject);
+{ a code insight of its own for P, beside the editor's: it reads the files as they are on the disk, through the IDE's
+  file access (the caller's to free) }
+function ProjectCodeInsight(P: TSdProject): TCodeInsight;
 { where the debugger looks for the sources of P's program (Dirs cleared first): SourceSearchDirs, the folders of P's
   units, its Debug source path, Library | Browsing path, Debugger Options | Debug Symbols Search Path (P nil: the
   last two) }
@@ -383,6 +386,14 @@ begin
     Files.Free;
     Dirs.Free;
   end;
+end;
+
+function ProjectCodeInsight(P: TSdProject): TCodeInsight;
+begin
+  Result := TCodeInsight.Create;
+  Result.ReadFileFunc := ReadFileU;
+  Result.FileAgeFunc := FileAgeU;
+  ConfigureCodeInsight(Result, P);
 end;
 
 procedure DebugSourceDirsOf(P: TSdProject; Dirs: TStrings);

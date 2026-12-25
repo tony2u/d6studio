@@ -468,6 +468,13 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   modernized VCL's routines RAD Studio does not have. In an Android project the _Android_ tab's checks warn, as you
   type, of what the Android compiler refuses - `asm` and `exports` -, in the words
   its build would use.
+- **Inspect a whole project** (_Project ▸ Inspect Project_): the code inspections and the search for unused code over
+  every unit of the project, or of the project group, in a view of its own - by inspection, unit or folder, a double
+  click opens the code. _Accept_ makes what is there a baseline, a text file beside the project to commit with it; from
+  then on the view tells what is new, known and fixed, so that an old project with thousands of findings can keep new
+  ones out. Lines that move do not count as new. The baseline also holds the inspections that are on, the same for
+  everyone on the project. _Fix_ makes the quick fixes of all chosen findings at once, previewed in the _Refactorings_
+  view, and `d6build -inspect` stops a build server's build at new findings.
 - **Spelling** (_Tools ▸ Editor Options ▸ Spelling_, on by default): the comments and string literals of every language,
   the text of Markdown and plain text files and, in the Object Inspector, captions, hints and texts are checked with
   Windows' spell checker - the lines in view first, the rest of the file in small steps while you work. A misspelled

@@ -89,7 +89,6 @@ uses
   SysUtils, Graphics, StdCtrls, ComCtrls;
 
 const
-  SepWidth = 8;                   // a tool bar separator's (TToolButton, tbsSeparator)
   Margin = PageBarMargin;         // around what the bar holds (UIPageBar's)
 
 type
@@ -362,7 +361,7 @@ begin
   begin
     C := TControl(FItems[I]);
     if C <> FStretch then Inc(Fixed, PageBarItemWidth(C));
-    if I > 0 then Inc(Fixed, SepWidth);
+    if I > 0 then Inc(Fixed, UIToolSeparatorWidth);
     if C is TToolBar then FSepHeight := TToolBar(C).ButtonHeight;
   end;
   SetLength(FSeps, 0);
@@ -377,7 +376,7 @@ begin
       N := Length(FSeps);
       SetLength(FSeps, N + 1);
       FSeps[N] := X;
-      Inc(X, SepWidth);
+      Inc(X, UIToolSeparatorWidth);
     end;
     if C = FStretch then W := InnerWidth - Fixed else W := PageBarItemWidth(C);
     if W < 0 then W := 0;
@@ -422,7 +421,7 @@ begin
   UIFill(DC, ClientRect, Color);
   Top := (FInner - FSepHeight) div 2;
   for I := 0 to High(FSeps) do
-    UIDrawToolSeparator(DC, Rect(FSeps[I], Top, FSeps[I] + SepWidth, Top + FSepHeight), Color);
+    UIDrawToolSeparator(DC, Rect(FSeps[I], Top, FSeps[I] + UIToolSeparatorWidth, Top + FSepHeight), Color);
 end;
 
 { also the ground a flat tool bar on it asks for (DrawThemeParentBackground: WM_ERASEBKGND, then

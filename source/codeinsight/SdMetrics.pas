@@ -84,7 +84,7 @@ type
   end;
 
   { Done of Total units analysed, the next one UnitName; Cancel stops the run }
-  TMetricProgress = procedure(Done, Total: Integer; const UnitName: string; var Cancel: Boolean) of object;
+  TMetricProgress = TCIProgress;
 
   TMetricsRun = class
   private

@@ -47,6 +47,7 @@ version.
 | `-coverage` | Runs the tests and measures which lines of the projects' other units ran. |
 | `-junit <file>` | Writes the test results as JUnit XML (runs the tests). |
 | `-cobertura <file>` | Writes the coverage as Cobertura XML (runs the tests with coverage). |
+| `-inspect` | Runs the code inspections over each project after its build and reports the findings its baseline does not have ([below](#inspections)). |
 | `-format text` | Messages as D6 Studio shows them: `[Error] Unit1.pas(24): ...` (the default). |
 | `-format msbuild` | Messages as MSBuild writes them: `C:\...\Unit1.pas(24): error D7: ...` - Azure DevOps, Jenkins and TeamCity read them as errors and warnings of the build. |
 | `-format github` | Messages as GitHub Actions' workflow commands: `::error file=src/Unit1.pas,line=24::...` - the errors and warnings are marked on the lines of the files, in the run and in a pull request. |
@@ -62,9 +63,10 @@ folder.
 | Code | Meaning |
 |---|---|
 | 0 | Every project was built and every test passed. |
-| 1 | A build failed - also a build event's command (or a project or its configuration could not be read). |
+| 1 | A build failed - also a build event's command (or a project, its configuration or its baseline could not be read). |
 | 2 | Every build succeeded, but a test failed, raised an exception or could not run. |
 | 3 | The command line is wrong, a file is missing, or no Delphi 6 was found. |
+| 4 | Every build succeeded and every test passed, but `-inspect` found something new. |
 
 ## Tests
 
@@ -90,6 +92,22 @@ runs no test or does not end within `-timeout` counts as a failed test run.
 
 With `-coverage` the host runs under D6 Studio's coverage: each line of the test project's units -
 its test units left out - is counted the first time it runs, at almost full speed.
+
+## Inspections
+
+With `-inspect` the code inspections and the search for unused code run over the units of each project that was built,
+as *Project ▸ Inspect Project* does in the IDE, and are compared with the project's baseline, `<project>.d6baseline`
+beside it:
+
+- a finding the baseline does not have is written as a warning (unused code as a hint) at its line, in the format
+  `-format` gives - also with `-quiet` -, and `d6build` ends with exit code 4 unless a build or a test failed;
+- the inspections that run are the baseline's, so the build server finds what the IDE finds; without a baseline they
+  are those of `D6Studio.ini` beside `d6build.exe`, and every finding is new;
+- a file with errors in code insight's eyes is not inspected: a warning says so and fails nothing;
+- `d6build` never writes the baseline: accept findings in the IDE and commit the file. One that cannot be read - a
+  merge left unfinished - fails the build.
+
+With `-all-configs` the active configuration is inspected.
 
 ## Reports
 
@@ -130,6 +148,12 @@ Every configuration, the tests with their coverage, and both reports:
 
 ```
 d6build App.bpg -all-configs -coverage -junit out\test-results.xml -cobertura out\coverage.xml
+```
+
+A build that also stops at new findings of the code inspections, each marked on its line in a pull request:
+
+```
+d6build App.bpg -config Release -inspect -format github
 ```
 
 ### GitHub Actions (self-hosted runner)

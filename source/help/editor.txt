@@ -343,7 +343,7 @@ An error without a fix shows "No quick fix for this error". Fixes are offered on
 
 Code inspections find code that compiles but is likely wrong or unclear. Such code gets an amber wavy underline (the theme's Warnings colour), its message under the pointer and a [Warning] row in the [[error_list]]. Warnings are not counted as errors.
 
-The inspections run after Error Insight finds no errors in the file. Each can be turned off on the [[ed_inspections]] page of Editor Options. Your own saved patterns of [[structural_search|Structural Search]] can be inspections too: see [[ed_patterns]].
+The inspections run after Error Insight finds no errors in the file. Each can be turned off on the [[ed_inspections]] page of Editor Options. Your own saved patterns of [[structural_search|Structural Search]] can be inspections too: see [[ed_patterns]]. Project|Inspect Project runs them over a whole project: see [[inspect_project]].
 
 | Inspection | Quick fix |
 |---|---|

@@ -266,46 +266,6 @@ end;
 
 { ---------------------------------------------------------------- routines and types }
 
-function IsIdentChar(C: Char): Boolean;
-begin
-  Result := C in ['A'..'Z', 'a'..'z', '0'..'9', '_'];
-end;
-
-{ a routine's name from its heading at P (1-based): [class] procedure|function|constructor|
-  destructor Name[.Name ...] }
-function HeadingName(const Text: string; P: Integer): string;
-var
-  N, S: Integer;
-  W: string;
-
-  procedure SkipBlanks;
-  begin
-    while (P <= N) and (Text[P] in [' ', #9, #13, #10]) do Inc(P);
-  end;
-
-  function Word: string;
-  begin
-    SkipBlanks;
-    S := P;
-    while (P <= N) and IsIdentChar(Text[P]) do Inc(P);
-    Result := Copy(Text, S, P - S);
-  end;
-
-begin
-  N := Length(Text);
-  W := LowerCase(Word);
-  if W = 'class' then W := LowerCase(Word);
-  Result := '';
-  repeat
-    W := Word;
-    if W = '' then Break;
-    if Result <> '' then Result := Result + '.';
-    Result := Result + W;
-    SkipBlanks;
-    if (P <= N) and (Text[P] = '.') then Inc(P) else Break;
-  until False;
-end;
-
 { a type's name before its opening word at P (1-based): Name = [packed] class|record|... }
 function TypeName(const Text: string; P: Integer): string;
 var

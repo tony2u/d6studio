@@ -220,6 +220,9 @@ type
   end;
 
   TCIGetSourceEvent = function(const FileName: string; var Source: string): Boolean of object;
+  { a step of a run over many units (the metrics, Inspect Project): Done of Total read, UnitName the next one ('' the
+    steps after them); Cancel stops the run }
+  TCIProgress = procedure(Done, Total: Integer; const UnitName: string; var Cancel: Boolean) of object;
   { a file's stamp: the same while code insight's text of it is (an open page's text version, else the file's age) }
   TCIStampFunc = function(const FileName: string): string of object;
   { the units the IDE puts into the interface uses clause of an open file before it is saved or

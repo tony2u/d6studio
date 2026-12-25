@@ -577,6 +577,70 @@ The status strip at the foot of the view shows how far a run is, then how many u
 | Export | Writes the results as an HTML file (the tree indented, the limits' colours) or a CSV file, by the extension you give. |
 | Options | Opens the Metrics page of the Environment Options dialog box. |
 
+@topic inspect_project
+@title Project|Inspect Project
+@keywords Inspect Project command (Project menu); code inspections, of a project; unused code, in a project; baseline of findings; .d6baseline files; legacy code, inspecting
+@see inspect_view; code_inspections; unused_code; ed_inspections; command_line_build
+@link inspect_view Inspect Project view
+
+Choose Project|Inspect Project to run the code inspections and the search for unused code over every unit of the active project and show what they find in the [[inspect_view|Inspect Project view]]. The Code editor shows the same warnings and hints, but only of the file you are in.
+
+The run reads the project's units one after the other, with their unsaved changes; the view's status strip tells how far it is, and Esc stops it. The units of the library path are not inspected. A file with errors is not inspected either: it is listed under Not inspected with its first error.
+
+# The baseline
+
+In a large project that has never been inspected the findings are many, and most of them will stay. A baseline tells what is new from what was there:
+
+1. Choose Project|Inspect Project.
+2. Click Accept on the view's tool bar. The findings are written to a file beside the project, *project*.d6baseline.
+3. Add the file to your version control system with the project.
+
+From then on each finding is New (not in the baseline), Known (in the baseline) or Fixed (in the baseline, and not found any more). Accept again after a clean-up, so that what was fixed cannot come back unseen.
+
+- A finding is recognized by its file, its inspection, its routine and the code of its line, not by its line number: code added above it, or laid out anew, does not make it new. A routine or unit that is renamed or moved, or a line whose code changes, does.
+- The file also holds the rules: the inspections that are off, and those of your structural patterns that are inspections. Everyone who works on the project, and its build server, then finds the same. Without a baseline the rules are those of the [[ed_inspections]] page of the Editor Options dialog box.
+- The file remembers the build configuration and the platform it was made with. Under others different code is compiled, so fixed findings are not shown.
+
+On a build server, `d6build -inspect` reports the new findings and ends with an exit code of its own. See [[command_line_build]].
+
+@topic inspect_view
+@title Inspect Project view
+@where View|Code Windows|Inspect Project
+@keywords Inspect Project view; findings, viewing; findings, fixing many; quick fixes, of many findings; baseline of findings, accepting
+@see inspect_project; code_inspections; quick_fixes; refactorings_view
+@link inspect_project Project|Inspect Project
+@f1 TInspectView
+
+Choose View|Code Windows|Inspect Project to display the Inspect Project view. Project|Inspect Project shows it with new results.
+
+The view lists the findings as a tree, grouped by inspection, by unit or by folder, with the number of new, known and fixed ones in each row. Rows with something new are bold once the project has a baseline. Click a column's header to sort by it. Double-click a finding, or press Enter, to open its code.
+
+# Tool bar and context menu
+
+The commands marked with a star work on the chosen row: a finding, or everything shown below a group.
+
+| Command | Description |
+|---|---|
+| Go to Code | Opens the code of the finding. |
+| Copy | * Copies the findings as text. |
+| Fix | * Makes the quick fixes of the findings that have one. The changes show in the [[refactorings_view]] first, and nothing changes before you click Apply. |
+| Accept as Baseline | * Puts the new findings into the baseline and takes the fixed ones out of it. |
+| Leave Out This Inspection | Turns the inspection of the chosen group off in the baseline and inspects again. |
+| Run on Project | Inspects the active project (Run on the tool bar). |
+| Run on Group | Inspects every project of the project group, each against its own baseline (Group on the tool bar). |
+| Accept Everything as Baseline | Makes everything found the baseline (Accept on the tool bar). |
+| Take Rules from Editor Options | Gives the baseline the inspections and patterns you have on in Editor Options, and inspects again. |
+| New Only | Shows only what the baseline does not have. |
+| By Inspection, By Unit, By Folder | How the findings are grouped. |
+| Expand All, Collapse All | Opens or closes every row. |
+| Export | Writes the findings as a CSV file. |
+
+# Fixing many findings
+
+A finding's fix goes in whole or not at all, and the text of each file is checked after it. A finding whose fix cannot be made - the type of a with statement's object is not known, say - stays as it is. After Apply, choose Run to inspect the project again.
+
+Note: To leave a finding unfixed, choose the others. A fix may change several places, and clearing the check box of one of them in the Refactorings view leaves the fix incomplete.
+
 @topic env_metrics
 @title Metrics
 @where Tools|Environment Options

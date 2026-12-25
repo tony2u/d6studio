@@ -116,13 +116,60 @@ type
     function ExpandRange(var A, B: Integer): Boolean;
   end;
 
+{ a character of a Pascal name }
+function IsIdentChar(C: Char): Boolean;
+{ a routine's name from its heading at P (1-based): [class] procedure|function|constructor|
+  destructor Name[.Name ...] }
+function HeadingName(const Text: string; P: Integer): string;
+
 implementation
+
+uses
+  SysUtils;
 
 const
   StatementKinds = [bkBegin, bkCase, bkTry, bkAsm, bkRepeat];
   TypeKinds = [bkRecord, bkClass, bkObject, bkInterface];
   { a block's fold: a type's (True), else a statement block's }
   BlockFoldKinds: array[Boolean] of TPasFoldKind = (fkStatement, fkType);
+
+function IsIdentChar(C: Char): Boolean;
+begin
+  Result := C in ['A'..'Z', 'a'..'z', '0'..'9', '_'];
+end;
+
+function HeadingName(const Text: string; P: Integer): string;
+var
+  N, S: Integer;
+  W: string;
+
+  procedure SkipBlanks;
+  begin
+    while (P <= N) and (Text[P] in [' ', #9, #13, #10]) do Inc(P);
+  end;
+
+  function Word: string;
+  begin
+    SkipBlanks;
+    S := P;
+    while (P <= N) and IsIdentChar(Text[P]) do Inc(P);
+    Result := Copy(Text, S, P - S);
+  end;
+
+begin
+  N := Length(Text);
+  W := LowerCase(Word);
+  if W = 'class' then W := LowerCase(Word);
+  Result := '';
+  repeat
+    W := Word;
+    if W = '' then Break;
+    if Result <> '' then Result := Result + '.';
+    Result := Result + W;
+    SkipBlanks;
+    if (P <= N) and (Text[P] = '.') then Inc(P) else Break;
+  until False;
+end;
 
 { the line breaks in Len characters at P, counted as the lexer counts them (CR LF, CR, LF) }
 function LineBreaks(P: PChar; Len: Integer): Integer;

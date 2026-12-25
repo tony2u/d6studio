@@ -140,6 +140,8 @@ type
     procedure ReadPaletteSettings(Cfg: TStrings);
     procedure WritePaletteSettings(const Text: string);
     procedure PaletteChanged(ItemsGone: Boolean = False);
+    { the lines of a report on E's components: the new ones, the gone ones (Before nil: it had none); '' no change }
+    function ComponentChanges(E: TPackageEntry; Before: TStringList): string;
   public
     constructor Create;
     destructor Destroy; override;
@@ -189,6 +191,11 @@ type
     function ItemPackageName(Item: TPaletteItem): string;
     { what Delphi says after installing: the package and the components it registered }
     function InstallReport(E: TPackageEntry): string;
+    { ... and after rebuilding an installed one: the components it registers now and did not before, and those gone.
+      Before: its GetComponentNames of before the rebuild; '' when they are the same }
+    function RebuildReport(E: TPackageEntry; Before: TStringList): string;
+    { the components a loaded package registered as "Unit.TClass", sorted: names only, valid after it was unloaded }
+    procedure GetComponentNames(E: TPackageEntry; Names: TStringList);
     procedure SavePackageList;
     procedure SyncDesignWindows;       // call when a component or property editor has returned
     procedure AddComponents(const Page: string; const Classes: array of TComponentClass);
@@ -1759,37 +1766,68 @@ begin
   Result := E.Components;
 end;
 
-function TDesignHost.InstallReport(E: TPackageEntry): string;
+procedure TDesignHost.GetComponentNames(E: TPackageEntry; Names: TStringList);
 var
-  L: TStringList;
+  L: TStrings;
   I: Integer;
+  C: TClass;
 begin
-  L := TStringList.Create;
-  try
-    GetPackageComponents(E, L);
-    Result := Format('Package %s has been installed.', [E.FileName]);
-    if L.Count = 0 then
-      Result := Result + #13#10 + 'No new components were registered.'
-    else
-    begin
-      Result := Result + #13#10 + 'The following new component(s) have been registered: ';
-      for I := 0 to L.Count - 1 do
-      begin
-        if I > 0 then Result := Result + ', ';
-        if I = 12 then
-        begin
-          Result := Result + '...';
-          Break;
-        end;
-        Result := Result + L.Names[I];
-      end;
-      Result := Result + '.';
-    end;
-  finally
-    L.Free;
+  Names.Clear;
+  Names.Sorted := True;
+  Names.Duplicates := dupIgnore;
+  L := PackageComponents(E);
+  for I := 0 to L.Count - 1 do
+  begin
+    C := TClass(L.Objects[I]);
+    Names.Add(ClassUnitName(C) + '.' + C.ClassName);
   end;
 end;
 
+function TDesignHost.ComponentChanges(E: TPackageEntry; Before: TStringList): string;
+var
+  Now: TStringList;
+
+  { a line with Text and the names of List that Other lacks; '' when there are none }
+  function Difference(const Text: string; List, Other: TStringList): string;
+  var
+    I: Integer;
+  begin
+    Result := '';
+    for I := 0 to List.Count - 1 do
+      if (Other = nil) or (Other.IndexOf(List[I]) < 0) then
+      begin
+        if Result <> '' then Result := Result + ', ';
+        Result := Result + List[I];
+      end;
+    if Result <> '' then Result := #13#10 + Text + Result + '.';
+  end;
+
+begin
+  Now := TStringList.Create;
+  try
+    GetComponentNames(E, Now);
+    Result := Difference('The following new component(s) have been registered: ', Now, Before);
+    if Before <> nil then
+      Result := Result + Difference('The following component(s) are no longer registered: ', Before, Now);
+  finally
+    Now.Free;
+  end;
+end;
+
+function TDesignHost.InstallReport(E: TPackageEntry): string;
+begin
+  Result := ComponentChanges(E, nil);
+  if Result = '' then Result := #13#10 + 'No new components were registered.';
+  Result := Format('Package %s has been installed.', [E.FileName]) + Result;
+end;
+
+function TDesignHost.RebuildReport(E: TPackageEntry; Before: TStringList): string;
+begin
+  Result := ComponentChanges(E, Before);
+  if Result <> '' then
+    Result := Format('The component palette has been updated as a result of rebuilding installed package %s.',
+      [E.FileName]) + Result;
+end;
 { Takes a package out of the process: its design windows, its palette entries, its editors,
   then the code itself (finalization and FreeLibrary, which also releases the file). Refused
   while a form that is open contains one of its components or another package is built on it. }

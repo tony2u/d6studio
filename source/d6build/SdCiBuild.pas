@@ -23,20 +23,22 @@ unit SdCiBuild;
 interface
 
 { the command line run; the exit code: 0 everything built and every test passed, 1 a build failed, 2 a test failed
-  or could not run, 3 the command line or a file is wrong }
+  or could not run, 3 the command line or a file is wrong, 4 new findings of -inspect }
 function RunCommandLine: Integer;
 
 implementation
 
 uses
   Windows, SysUtils, Classes, SdEncoding, SdFileNames, SdSettings, SdDelphiDir, SdEnvOptions, SdDebuggerOptions,
-  SdHash, SdProject, SdProjectGroup, SdBuildConfigs, SdBuildRun, SdSysInfo, SdTests, SdCiReport, SdCiTests;
+  SdHash, SdProject, SdProjectGroup, SdBuildConfigs, SdBuildRun, SdSysInfo, SdTests, SdCiReport, SdCiTests,
+  SdInspectRun, SdProjectInspect;
 
 const
   ExitOk = 0;
   ExitBuildFailed = 1;
   ExitTestsFailed = 2;
   ExitUsage = 3;
+  ExitNewFindings = 4;
 
 type
   TCiOptions = record
@@ -50,6 +52,7 @@ type
     JUnit, Cobertura: string;     // the reports' files ('' none)
     Format: TCiFormat;
     Quiet: Boolean;               // errors only (and the summary)
+    Inspect: Boolean;             // the code inspections against the projects' baselines, after their build
     TimeoutSec: Integer;          // a test host's run at most
   end;
 
@@ -121,11 +124,13 @@ begin
   CiWrite('  -coverage          ... and measure the coverage of their projects'' other units');
   CiWrite('  -junit <file>      write the test results as JUnit XML (runs the tests)');
   CiWrite('  -cobertura <file>  write the coverage as Cobertura XML (runs the tests with coverage)');
+  CiWrite('  -inspect           report the code inspections'' findings the project''s baseline does not have');
   CiWrite('  -format <f>        messages as text (Delphi''s, the default), msbuild or github');
   CiWrite('  -timeout <s>       stop a test run after <s> seconds (default 600; 0: no limit)');
   CiWrite('  -quiet             errors only');
   CiWrite('');
-  CiWrite('Exit code: 0 all built and every test passed, 1 a build failed, 2 a test failed, 3 a wrong command line.');
+  CiWrite('Exit code: 0 all built and every test passed, 1 a build failed, 2 a test failed, 3 a wrong command line,');
+  CiWrite('4 new findings of -inspect.');
 end;
 
 { the options of the command line; False when there is nothing to build - Code: 0 after -help, else ExitUsage (why on
@@ -164,6 +169,7 @@ begin
   Opt.Cobertura := '';
   Opt.Format := cfText;
   Opt.Quiet := False;
+  Opt.Inspect := False;
   Opt.TimeoutSec := 600;
   I := 1;
   while I <= ParamCount do
@@ -187,6 +193,7 @@ begin
         end;
       end
       else if Name = 'tests' then Opt.Tests := True
+      else if Name = 'inspect' then Opt.Inspect := True
       else if Name = 'coverage' then
       begin
         Opt.Tests := True;
@@ -418,6 +425,72 @@ begin
     Run.Seconds]));
 end;
 
+{ of the exit codes of two steps the one that counts: a failed build, a failed test, new findings }
+function WorseExit(A, B: Integer): Integer;
+const
+  Order: array[0..2] of Integer = (ExitBuildFailed, ExitTestsFailed, ExitNewFindings);
+var
+  I: Integer;
+begin
+  Result := ExitOk;
+  for I := High(Order) downto 0 do
+    if (A = Order[I]) or (B = Order[I]) then Result := Order[I];
+end;
+
+{ the inspections of P's files against its baseline (SdInspectRun): what is new on the output - also with -quiet, as it
+  is what the exit code is about -, the files that could not be inspected, a summary. The baseline is never written }
+function InspectProject(Builder: TSdBuilder; P: TSdProject): Integer;
+const
+  Kinds: array[Boolean] of TMsgKind = (mkWarning, mkHint);
+var
+  Run: TSdInspectRun;
+  Found: TProjectInspection;
+  Rules: TInspectRules;
+  I: Integer;
+  F: TFinding;
+  S: string;
+begin
+  Result := ExitOk;
+  Rules := TInspectRules.Create;
+  Run := nil;
+  try
+    try
+      Run := TSdInspectRun.Create(Builder, P);
+    except
+      on E: EInspectBaseline do
+      begin
+        CiWrite(CiMessage(Opt.Format, mkFatal, ChangeFileExt(P.FileName, BaselineExt), 0, 0, 'cannot be read: ' + E.Message));
+        Result := ExitBuildFailed;
+        Exit;
+      end;
+    end;
+    ReadOwnRules(Settings, Rules);
+    Run.Run(Rules);
+    Found := Run.Inspection;
+    for I := 0 to Found.NotInspectedCount - 1 do
+      if not Opt.Quiet then
+        CiWrite(CiMessage(Opt.Format, mkWarning, Found.NotInspected[I].FileName, Found.NotInspected[I].Line, 0,
+          'Not inspected: ' + Found.NotInspected[I].Reason));
+    for I := 0 to Found.Count - 1 do
+    begin
+      F := Found.Findings[I];
+      if F.State <> fsNew then Continue;
+      S := F.Error.Msg;
+      if F.SameNew < F.Same then S := S + Format(' (%d of %d the same are new)', [F.SameNew, F.Same]);
+      CiWrite(CiMessage(Opt.Format, Kinds[F.IsHint], F.FileName, F.Error.Line, F.Error.Col, S));
+    end;
+    if Found.CountOf(fsNew) > 0 then Result := ExitNewFindings;
+    if Run.Baseline = nil then S := ', no baseline: every finding is new'
+    else if not Run.SameBuild then
+      S := Format(' (the baseline is of %s, %s)', [Run.Baseline.Config, Run.Baseline.Platform])
+    else S := '';
+    CiWrite(Format('%s: inspected %s - %s%s', [Run.ProjectName + CompileSuffix(P), CountText(Found.Files, 'file'), Run.Summary, S]));
+  finally
+    Run.Free;
+    Rules.Free;
+  end;
+end;
+
 { builds the project ProjectFile - its configurations as the options ask -, then its tests; Runs gets its test run }
 function DoProject(Builder: TSdBuilder; const ProjectFile: string; Runs: TList): Integer;
 var
@@ -478,7 +551,20 @@ begin
             Result := ExitBuildFailed;
           end;
         end;
-      if (Result = ExitOk) and Opt.Tests and IsTestProject(P, Builder.FirstNameOf) then
+      { inspected under the configuration asked for, else the active one }
+      if (Result = ExitOk) and Opt.Inspect then
+        try
+          if Opt.Config = '' then Name := Active else Name := Configs[0];
+          if not SameText(Name, ActiveBuildConfig(P)) then ActivateBuildConfig(P, Name);
+          Result := InspectProject(Builder, P);
+        except
+          on E: Exception do
+          begin
+            CiWrite(CiMessage(Opt.Format, mkFatal, P.FileName, 0, 0, E.Message));
+            Result := ExitBuildFailed;
+          end;
+        end;
+      if (Result <> ExitBuildFailed) and Opt.Tests and IsTestProject(P, Builder.FirstNameOf) then
       begin
         { the tests under the configuration asked for, else the active one }
         if Opt.Config = '' then Name := Active else Name := Configs[0];
@@ -503,7 +589,7 @@ begin
         end;
         WriteTestResults(Run);
         Run.Counts(Total, Failed, Errors, Skipped);
-        if (Run.Problem <> '') or (Failed + Errors > 0) then Result := ExitTestsFailed;
+        if (Run.Problem <> '') or (Failed + Errors > 0) then Result := WorseExit(Result, ExitTestsFailed);
       end;
     finally
       RestoreFiles(Kept);
@@ -569,7 +655,7 @@ begin
     for I := 0 to Files.Count - 1 do
     begin
       R := DoProject(Builder, Files[I], Runs);
-      if (R = ExitBuildFailed) or ((R = ExitTestsFailed) and (Result = ExitOk)) then Result := R;
+      Result := WorseExit(Result, R);
     end;
     Builder.Scratch.ForgetAll;
     if Opt.JUnit <> '' then

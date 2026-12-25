@@ -493,9 +493,13 @@ procedure UIEmptyPicture(Container: TWinControl; const PictureName: string; Heig
   program's RCDATA resources in any format GDI+ reads, over the whole container, without the border
   - as large as that needs, what overflows cut equally at two opposite sides }
 procedure UIEmptyPhoto(Container: TWinControl; const PictureName: string);
+const
+  { a tool bar separator's width: Delphi's 8 px made odd, as the line in it has a middle only in an odd
+    width. UIModernToolBar's bars make every separator of theirs with an even width 1 px narrower }
+  UIToolSeparatorWidth = 7;
 { a tool bar separator in R, a TToolButton separator's place: a 1 px line in the separators' grey on
-  Back (UISeparatorColor) where the theme's separator has its line - 2 px left of R's middle, 2 px
-  short of its ends -, across R when R is wider than high (between the rows of a wrapped bar) }
+  Back (UISeparatorColor) in R's middle, 2 px short of its ends, across R when R is wider than high
+  (between the rows of a wrapped bar) }
 procedure UIDrawToolSeparator(DC: HDC; const R: TRect; Back: TColor);
 { the grey of the menus' and the tool bars' separators on Back }
 function UISeparatorColor(Back: TColor): TColor;
@@ -4386,16 +4390,15 @@ end;
 
 procedure UIDrawToolSeparator(DC: HDC; const R: TRect; Back: TColor);
 const
-  Inset = 2;                        // the line's ends from R's, and its place left of R's middle:
-                                    // where the theme's separator has its line
+  Inset = 2;                        // the line's ends from R's
 var
   C: TColor;
 begin
   C := UISeparatorColor(Back);
   if R.Right - R.Left > R.Bottom - R.Top then
-    UIHLine(DC, R.Left + Inset, R.Right - Inset, R.Top + (R.Bottom - R.Top) div 2 - Inset, C)
+    UIHLine(DC, R.Left + Inset, R.Right - Inset, (R.Top + R.Bottom) div 2, C)
   else
-    UIVLine(DC, R.Left + (R.Right - R.Left) div 2 - Inset, R.Top + Inset, R.Bottom - Inset, C);
+    UIVLine(DC, (R.Left + R.Right) div 2, R.Top + Inset, R.Bottom - Inset, C);
 end;
 
 function UISeparatorColor(Back: TColor): TColor;
@@ -6941,6 +6944,14 @@ begin
   Result := True;
 end;
 
+{ Button, a tool bar's, is a separator and Width, its width, even. Not another control on the bar (a combo box):
+  the VCL gives it a separator's place in its own width }
+function EvenSeparator(Button: TObject; Width: Integer): Boolean;
+begin
+  Result := (Button is TToolButton) and (TToolButton(Button).Style in [tbsSeparator, tbsDivider]) and
+    (Width > 0) and not Odd(Width);
+end;
+
 { The bar paints double-buffered (comctl32 6: TBSTYLE_EX_DOUBLEBUFFER - its ground, the parent's,
   comes into the buffer too) and erases nothing on the screen: the VCL's erase painted the ground
   there first and the buttons came after it - a docked view's bar flickered at every step of a
@@ -6952,6 +6963,15 @@ var
   S: UINT;
 begin
   case Message.Msg of
+    { a separator given to the bar gets an odd width (UIToolSeparatorWidth), one added later or scaled with the
+      DPI too; the VCL takes the width of its button from the bar }
+    TB_INSERTBUTTON:
+      with PTBButton(Message.LParam)^ do
+        if EvenSeparator(TObject(dwData), iBitmap) then Dec(iBitmap);
+    TB_SETBUTTONINFO:
+      with PTBButtonInfo(Message.LParam)^ do
+        if (dwMask and (TBIF_SIZE or TBIF_LPARAM) = TBIF_SIZE or TBIF_LPARAM) and
+          EvenSeparator(TObject(lParam), cx) then Dec(cx);
     WM_CREATE:
       begin
         FOldProc(Message);
@@ -6960,6 +6980,13 @@ begin
       end;
     TB_SETEXTENDEDSTYLE:
       Message.LParam := Message.LParam or TBSTYLE_EX_DOUBLEBUFFER;
+    { a bar with a non-client area (a view's: its frame) loses the style each time it is sized }
+    WM_SIZE:
+      begin
+        FOldProc(Message);
+        FControl.Perform(TB_SETEXTENDEDSTYLE, TBSTYLE_EX_DOUBLEBUFFER, TBSTYLE_EX_DOUBLEBUFFER);
+        Exit;
+      end;
     WM_ERASEBKGND:
       begin
         Message.Result := 1;
@@ -7065,6 +7092,8 @@ begin
 end;
 
 procedure UIModernToolBar(Bar: TToolBar);
+var
+  I: Integer;
 begin
   if UIFindHook(Bar, TToolBarLook) = nil then TToolBarLook.Create(Bar, True);
   UIEvenToolButtons(Bar);
@@ -7073,6 +7102,10 @@ begin
   begin
     { through the hook: double-buffered from now on }
     Bar.Perform(TB_SETEXTENDEDSTYLE, 0, Bar.Perform(TB_GETEXTENDEDSTYLE, 0, 0));
+    { the separators the bar has already (the hook sees the others) }
+    for I := 0 to Bar.ButtonCount - 1 do
+      with Bar.Buttons[I] do
+        if EvenSeparator(Bar.Buttons[I], Width) then Width := Width - 1;
     Bar.Invalidate;
   end;
 end;

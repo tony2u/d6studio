@@ -139,7 +139,6 @@ const
   { the page's bar leaves no margin left and right of the palette bar nor above it (ISdPageBarLayout): it keeps
     PageBarMargin there itself - the tabs alone go on to the page's frame and up to the line above }
   BoxLeft = PageBarMargin + 4;        // the box from the bar's left edge
-  SepWidth = 8;                       // a tool bar separator's, after the box
   TabsGap = 2;                        // between the tabs' line and the buttons: the page's bar's margin under them
   DefaultCategory = 'Standard';
 
@@ -418,7 +417,7 @@ end;
   categories are tabs }
 function TSdPaletteBar.ButtonsLeft: Integer;
 begin
-  if TabsShown then Result := PageBarMargin else Result := FBox.Left + FBox.Width + SepWidth;
+  if TabsShown then Result := PageBarMargin else Result := FBox.Left + FBox.Width + UIToolSeparatorWidth;
 end;
 
 { where the buttons and their arrows end: the page's bar's margin before the bar's right edge }
@@ -508,7 +507,7 @@ var
 begin
   UIFill(C.Handle, ClientRect, Color);
   if not TabsShown then
-    UIDrawToolSeparator(C.Handle, Rect(ButtonsLeft - SepWidth, FTabsHeight, ButtonsLeft, BarHeight), Color);
+    UIDrawToolSeparator(C.Handle, Rect(ButtonsLeft - UIToolSeparatorWidth, FTabsHeight, ButtonsLeft, BarHeight), Color);
   for I := FFirst to FFirst + ShownCount - 1 do
   begin
     if I >= FItems.Count then Break;

@@ -91,6 +91,9 @@ const
   Enabled }
 function InspectionsFromText(const Off: string): TInspections;
 function InspectionsText(Enabled: TInspections): string;
+{ those of Enabled that run in the code CI reads: a platform's only while it has its compiler's symbol (the project's
+  target platform is that one) }
+function RunningInspections(CI: TCodeInsight; Enabled: TInspections): TInspections;
 { the warnings of FileName's text Source of the inspections Enabled; nil when code insight cannot read it }
 function Inspect(CI: TCodeInsight; const FileName, Source: string; Enabled: TInspections): TInspectResult;
 { ... of the text of a snapshot, with its tokens and block structure }
@@ -1354,6 +1357,15 @@ begin
   end;
 end;
 
+function RunningInspections(CI: TCodeInsight; Enabled: TInspections): TInspections;
+var
+  K: Integer;
+begin
+  Result := Enabled;
+  for K := Low(PlatformInspections) to High(PlatformInspections) do
+    if CI.Defines.IndexOf(PlatformInspections[K].Define) < 0 then Result := Result - PlatformInspections[K].Kinds;
+end;
+
 function Inspect(CI: TCodeInsight; const FileName, Source: string; Enabled: TInspections): TInspectResult;
 var
   Snap: TCISnapshot;
@@ -1382,10 +1394,7 @@ begin
     Ins.CI := Snap.CI;
     Ins.FileName := Snap.FileName;
     Ins.Src := Snap.Source;
-    { a platform's only while code insight has its compiler's symbols: the project's target platform is that one }
-    for K := Low(PlatformInspections) to High(PlatformInspections) do
-      if Snap.CI.Defines.IndexOf(PlatformInspections[K].Define) < 0 then
-        Enabled := Enabled - PlatformInspections[K].Kinds;
+    Enabled := RunningInspections(Snap.CI, Enabled);
     Ins.Enabled := Enabled;
     Ins.RT := Snap.Tokens;
     Ins.Bl := Snap.Blocks;

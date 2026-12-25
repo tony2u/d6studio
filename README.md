@@ -75,7 +75,8 @@ Uninstalling takes the packages and library paths out again.
     unit dependency graph and matrix with its circular references and a source formatter; Find and Replace in Forms
     finds components across the forms by class, name and property and sets a property, replaces their class
     or renames them, previewed first; Structural Search and Replace find and rewrite code by patterns with
-    placeholders, and a saved pattern can be a code inspection of your own.
+    placeholders, and a saved pattern can be a code inspection of your own; Inspect Project runs the inspections
+    over a whole project, tells new findings from known ones by a baseline file and fixes many at once.
   - **Building**: build configurations - Debug, Release or your own - for each project, switched in
     the Project Manager; pre-build and post-build commands with macros.
   - **Win64**: 64-bit programs built with RAD Studio's 64-bit compiler, then run, debugged, profiled and

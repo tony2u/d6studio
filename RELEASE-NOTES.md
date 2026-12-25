@@ -11,6 +11,30 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.7.0]
+
+> **Old projects, no new problems.** *Project | Inspect Project* runs the code inspections over a whole project.
+> Accept what is there as a baseline, and from then on you see only what is new - on your build server too, with
+> `d6build -inspect`. The quick fixes of many findings are made at once, previewed first.
+
+### Added
+
+- **IDE**
+  - Inspect Project (*Project | Inspect Project*):
+    - The code inspections and unused code of a whole project or project group in a view of its own, by inspection,
+      unit or folder.
+    - A baseline file beside the project (`.d6baseline`): new, known and fixed findings told apart, the inspections
+      that run the same for everyone.
+    - *Fix*: the quick fixes of many findings at once, previewed in the Refactorings view.
+- **Command-line build**
+  - `d6build -inspect` reports the findings the baseline does not have, with exit code 4.
+
+### Changed
+
+- **IDE**
+  - Packages: compiling an installed package reports the components it added and those no longer registered; the
+    report of an install names all components, with their units.
+
 ## [2.2.6.0]
 
 > **Icons for every scale, from the form designer.** `TImageCollection` and `TVirtualImageList` hold your pictures at
@@ -2574,7 +2598,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.2.6.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.2.7.0...HEAD
+[2.2.7.0]: https://github.com/tony2u/d6studio/compare/v2.2.6.0...v2.2.7.0
 [2.2.6.0]: https://github.com/tony2u/d6studio/compare/v2.2.5.0...v2.2.6.0
 [2.2.5.0]: https://github.com/tony2u/d6studio/compare/v2.2.4.2...v2.2.5.0
 [2.2.4.4]: https://github.com/tony2u/d6studio/compare/v2.2.4.3...v2.2.4.4

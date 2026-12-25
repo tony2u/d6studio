@@ -828,7 +828,7 @@ The list of design packages is Delphi 6's own: a package installed or removed in
 
 - **Changes take effect at once**: **Add** loads the package and reports the components it registered, its check box loads or unloads it, and **Remove** unloads it.
 - **Forms that use a package**: when you remove a package, or clear its check box, while open forms contain its components, a message lists their files and offers to close them, saving the changes first if you choose. Cancel keeps the package and the forms. Project|Uninstall Package does the same.
-- **Rebuilding an installed package**: when you compile an installed package, the forms that use it leave the Form Designer during the compile and come back with the new build of its components. Their unsaved changes and selection are kept; their undo history is cleared.
+- **Rebuilding an installed package**: when you compile an installed package, the forms that use it leave the Form Designer during the compile and come back with the new build of its components. Their unsaved changes and selection are kept; their undo history is cleared. When the new build registers other components than before, a message lists the new ones and those no longer registered; nothing is said when they are the same. A build that an expert such as the AI Assistant starts may write the list in the Messages view instead.
 - **Show in Folder** opens Explorer on the package's folder with the package selected.
 - **Edit** opens the package in its package editor.
 - A run-time only package is refused by **Add**.

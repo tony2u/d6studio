@@ -3,7 +3,7 @@
   D6Studio.hlp's context number, or 0 with Keyword '-': F1 there is the IDE's own command }
 
 const
-  HelpMapCount = 174;
+  HelpMapCount = 175;
   HelpMap: array[0..HelpMapCount - 1] of THelpMapEntry = (
     (Key: 'TAboutDlg'; Context: 9211082; Keyword: ''),
     (Key: 'TAddCodeTemplateDlg'; Context: 8772405; Keyword: ''),
@@ -109,6 +109,7 @@ const
     (Key: 'TImportDelphiDlg'; Context: 10395204; Keyword: ''),
     (Key: 'TImportTypeLibDlg'; Context: 15132755; Keyword: ''),
     (Key: 'TInsightForm'; Context: 4783524; Keyword: ''),
+    (Key: 'TInspectView'; Context: 7506027; Keyword: ''),
     (Key: 'TInstallCompDlg'; Context: 5661134; Keyword: ''),
     (Key: 'TLeaksView'; Context: 13576046; Keyword: ''),
     (Key: 'TListEditDlg'; Context: 11474608; Keyword: ''),

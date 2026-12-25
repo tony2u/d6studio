@@ -164,7 +164,9 @@ type
     { Run | Apply Form Changes }
     iiApplyFormChanges,
     { the Diagram tab: the units by folder, the lines other lines imply hidden }
-    iiDiagFolders, iiDiagIndirect);
+    iiDiagFolders, iiDiagIndirect,
+    { Project | Inspect Project and its view }
+    iiInspectProject);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the

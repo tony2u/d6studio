@@ -37,13 +37,10 @@ var
   Model: TCIBrowseModel;
   I: Integer;
 begin
-  CI := TCodeInsight.Create;
+  CI := ProjectCodeInsight(P);
   Files := TStringList.Create;
   Units := TStringList.Create;
   try
-    CI.ReadFileFunc := ReadFileU;
-    CI.FileAgeFunc := FileAgeU;
-    ConfigureCodeInsight(CI, P);
     for I := 0 to P.UnitCount - 1 do Units.Add(P.Units[I].FileName);
     Files.Add(P.FileName);
     Files.AddStrings(Units);

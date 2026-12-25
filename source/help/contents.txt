@@ -128,6 +128,9 @@
 2 Metrics command=metrics
 2 Metrics view=metrics_view
 2 Metrics page (Environment Options)=env_metrics
+1 Inspecting a project
+2 Inspect Project command=inspect_project
+2 Inspect Project view=inspect_view
 1 Formatter
 2 Source formatter=formatter
 2 Formatter Options=formatter_options

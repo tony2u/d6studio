@@ -30,7 +30,7 @@ uses
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdPaletteEngine, SdPaletteBar, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdRunTools, SdEncTools, SdFormReload, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
+  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdInspectView, SdInspectTools, SdRunTools, SdEncTools, SdFormReload, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdLogcatView, SdMacroPlayDlg, SdFileExplorer, SdDataExplorer, SdDataDrivers, SdDataDrop, SdQueryResults, SdSqlScript, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBar, SdHash, SdPanels;
 
@@ -1002,6 +1002,7 @@ type
     miViewDataExplorer: TMenuItem;
     miViewQueryResults: TMenuItem;
     miViewMetrics: TMenuItem;
+    miViewInspect: TMenuItem;
     miViewProfiler: TMenuItem;
     miViewLeaks: TMenuItem;
     miViewCrashReports: TMenuItem;
@@ -1011,6 +1012,7 @@ type
     miViewCallHierarchy: TMenuItem;
     miViewTypeHierarchy: TMenuItem;
     miProjectMetrics: TMenuItem;
+    miInspectProject: TMenuItem;
     miUnitDependencies: TMenuItem;
     miCheckSpelling: TMenuItem;
     ThreadList: TListView;
@@ -1059,6 +1061,7 @@ type
     tbSqlRun: TToolButton;
     tbSqlRunScript: TToolButton;
     aViewMetrics: TAction;
+    aViewInspect: TAction;
     aViewProfiler: TAction;
     aViewLeaks: TAction;
     aViewCrashReports: TAction;
@@ -1071,6 +1074,7 @@ type
     aViewCallHierarchy: TAction;
     aViewTypeHierarchy: TAction;
     aProjectMetrics: TAction;
+    aInspectProject: TAction;
     aCheckSpelling: TAction;
     aUnitDependencies: TAction;
     aMacroMenu: TAction;
@@ -1361,6 +1365,7 @@ type
     pmTmCover: TMenuItem;
     N17: TMenuItem;
     N16: TMenuItem;
+    ToolButton1: TToolButton;
     procedure FormCreate(Sender: TObject);
     procedure UnitIndexTimerTick(Sender: TObject);
     procedure TestTimerTick(Sender: TObject);
@@ -1527,7 +1532,7 @@ type
     FNewProjectMode: TOpenMode; // Add New Project: the project New Items makes joins the group
     FDebugProject: TSdProject; // the project whose program the debug session runs (nil: none, an attach)
     FDeployProject: TSdProject; // an Android Run's project while it compiles: DeployToDevice follows the compile ...
-    FDeployDebug: Boolean;      // ... the program waits for the debugger
+    FDeployDebug: Boolean; // ... the program waits for the debugger
     FCIProject: TSdProject; // the project code insight is configured for (the page shown's)
     FPaletteAndroid: Boolean; // the palette offers the Android runtime's components only (UpdatePaletteFilter)
     FBuildHost: TSdBuildHost; // what the compiles take from the IDE: its pages, forms, unsaved resources
@@ -1621,6 +1626,7 @@ type
     FRefs: TSdRefactorTools; // the refactorings, the Refactorings view (SdRefactorTools)
     FForms: TSdFormTools; // Search | Find in Forms and Replace in Forms (SdFormTools)
     FStruct: TSdStructTools; // Search | Structural Search and Replace, the saved patterns (SdStructTools)
+    FInspect: TSdInspectTools; // Project | Inspect Project and its view (SdInspectTools)
     FMacros: TSdMacroLibrary; // the keystroke macros kept (SdMacros), [Macros] of the settings
     FMacroView: TMacrosView; // ... the Macro Library view (SdMacrosView)
     FMacroPanel: TSdDockPanel; // ... its view of the dock
@@ -1634,11 +1640,11 @@ type
     FBookmarkView: TBookmarksView; // View | Code Windows | Bookmarks: the open files' bookmarks (SdBookmarksView)
     FBookmarkPanel: TSdDockPanel; // ... its view of the dock
     FBookmarkHost: TBookmarkHost; // ... what it asks of the IDE
-    FLogcatView: TLogcatView;     // View | Debug Windows | Logcat: the Android device's log (SdLogcatView)
-    FLogcatPanel: TSdDockPanel;   // ... its view of the dock
-    FLogcatHost: TLogcatHost;     // ... what it asks of the IDE
-    FDevices: TStringList;        // Run | Android Device's devices: serial=description, as the menu lists them
-    FMetricsCancel: Boolean; // ... Esc pressed while they are computed
+    FLogcatView: TLogcatView; // View | Debug Windows | Logcat: the Android device's log (SdLogcatView)
+    FLogcatPanel: TSdDockPanel; // ... its view of the dock
+    FLogcatHost: TLogcatHost; // ... what it asks of the IDE
+    FDevices: TStringList; // Run | Android Device's devices: serial=description, as the menu lists them
+    FStepsCancel: Boolean; // Esc pressed in a run over many units (RunStep)
     FRun: TSdRunTools; // the program the IDE runs: profiler, Diagnostic Tools, leaks (SdRunTools)
     FTests: TSdTestExplorer; // the Test Explorer: its tests, runs, marks and commands (SdTestExplorer)
     FEnc: TSdEncTools; // Edit and Continue: Run | Apply Code Changes (SdEncTools)
@@ -2334,6 +2340,10 @@ type
     procedure ShowStatus(const Text: string);
     procedure ShowDockPanel(P: TSdDockPanel; Slide: Boolean = True);
     procedure ViewDockPanel(P: TSdDockPanel);
+    { a run over many units that works in the main thread (the metrics, Inspect Project): RunStepsBegin, then RunStep
+      before each - Text in Panel's status line; True: Esc was pressed, the run stops }
+    procedure RunStepsBegin;
+    function RunStep(Panel: TSdDockPanel; const Text: string): Boolean;
     { a line of a message group of the IDE's own (TSdMessageGroup: Tests, SQL): its place shown }
     procedure MsgGroupDblClick(Sender: TObject);
     procedure UpdateActionStates;
@@ -2393,6 +2403,7 @@ type
     property FormMapStale: Boolean read FFormMapStale write FFormMapStale;
     property MainServices: TMainServices read FServices;
     property Refactorings: TSdRefactorTools read FRefs;
+    property Builder: TSdBuilder read FBuilder;
     property SearchResults: TSearchResultsView read FSearchView;
     procedure AddMessage(const Text: string; Obj: TObject);
     function DoCompile(Build, ForDebug, SyntaxOnly: Boolean; ForRun: Boolean = False): Boolean;
@@ -2465,7 +2476,7 @@ type
   TIdeBuildHost = class(TSdBuildHost)
   private
     FMain: TAppBuilder;
-    FPasswords: TStringList;       // the keystores' passwords given in this session: path=password
+    FPasswords: TStringList; // the keystores' passwords given in this session: path=password
   public
     constructor Create(Main: TAppBuilder);
     destructor Destroy; override;
@@ -3144,7 +3155,8 @@ end;
 function TOtaMainHost.StudioAndroidGuide: string;
 begin
   Result := FMain.InstalledDocument('ANDROID.md');
-  if not FileExistsU(Result) then Result := '';
+  if not FileExistsU(Result) then
+    Result := '';
 end;
 
 function TOtaMainHost.StudioAndroidLog(Lines: TStrings; MaxLines: Integer; ProgramOnly: Boolean;
@@ -3578,13 +3590,16 @@ end;
 
 function TLogcatMainHost.ProgramPackage: string;
 begin
-  if (FMain.FProject <> nil) and (FMain.FProject.Platform = spAndroid) then Result := AndroidPackage(FMain.FProject)
-  else Result := '';
+  if (FMain.FProject <> nil) and (FMain.FProject.Platform = spAndroid) then
+    Result := AndroidPackage(FMain.FProject)
+  else
+    Result := '';
 end;
 
 procedure TLogcatMainHost.ShowStatus(const Text: string);
 begin
-  if FMain.FLogcatPanel <> nil then FMain.FLogcatPanel.StatusText := Text;
+  if FMain.FLogcatPanel <> nil then
+    FMain.FLogcatPanel.StatusText := Text;
 end;
 
 function TTodoMainHost.CanEdit(Item: TSdTodoItem): Boolean;
@@ -3868,7 +3883,10 @@ end;
   tabs (1, and a value it does not know) }
 function PaletteCategoryStyle: TPaletteCategories;
 begin
-  if DesignEnv.PaletteCategories = 0 then Result := pgList else Result := pgTabs;
+  if DesignEnv.PaletteCategories = 0 then
+    Result := pgList
+  else
+    Result := pgTabs;
 end;
 
 { none while Environment Options | Designer | Show palette bar is off: the design view's second bar hidden; its
@@ -3876,7 +3894,10 @@ end;
 function TMainServices.PaletteBar: TWinControl;
 begin
   FMain.FPaletteBar.Categories := PaletteCategoryStyle;
-  if DesignEnv.ShowPaletteBar then Result := FMain.FPaletteBar else Result := nil;
+  if DesignEnv.ShowPaletteBar then
+    Result := FMain.FPaletteBar
+  else
+    Result := nil;
 end;
 
 function TMainServices.ViewTabsMenu: TPopupMenu;
@@ -4089,13 +4110,16 @@ var
   U: TProjectUnit;
   P: TEditorPage;
 begin
-  if FMain.FClosing then Exit;
+  if FMain.FClosing then
+    Exit;
   for I := 0 to Roots.Count - 1 do
   begin
     U := FMain.UnitOfForm(Roots[I], FMain.ProjectOfFile(Page.FileName));
-    if (U = nil) or SameText(U.FileName, Page.FileName) then Continue;
+    if (U = nil) or SameText(U.FileName, Page.FileName) then
+      Continue;
     P := FMain.OpenFile(U.FileName, False);
-    if P <> nil then P.EnsureDesigner;
+    if P <> nil then
+      P.EnsureDesigner;
   end;
 end;
 
@@ -4287,6 +4311,7 @@ begin
   FRefs := TSdRefactorTools.Create(Self);
   FForms := TSdFormTools.Create(Self);
   FStruct := TSdStructTools.Create(Self);
+  FInspect := TSdInspectTools.Create(Self);
   FRun := TSdRunTools.Create(Self);
   UIApplyFont(Self);
   { the dialogs' Help buttons: what F1 shows }
@@ -4880,6 +4905,8 @@ begin
   FMetricsPanel.PopupMenu := FMetricsView.MetricsPopup;
   FMetricsPanel.ShowStatus := True;
   FDock.HidePanel(FMetricsPanel);
+  { Project | Inspect Project: what the inspections find in the project, against its baseline }
+  FInspect.MakeView(FDock, FBottomPanels[BT_MESSAGES]);
   { a .sql page's results, in the bottom group, hidden until a query shows rows }
   FData.MakeResultsView(FDock, FBottomPanels[BT_MESSAGES]);
   { Run | Profile, the Memory Leaks in the bottom group, the Diagnostic Tools in their column at the right edge }
@@ -4933,7 +4960,7 @@ begin
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FTests.View.TestPopup, FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
     MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FRes.View.ResPopup, MsgPopup, FBreakView.BreakPopup,
-    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.CrashView.CrashPopup, FRun.HeapView.HeapPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FLogcatView.LogcatPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
+    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FInspect.View.InspectPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.CrashView.CrashPopup, FRun.HeapView.HeapPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FLogcatView.LogcatPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
   FDock.CaptionMenu := DockPopup;
@@ -7200,6 +7227,7 @@ begin
   FPkgs.Free;
   FRefs.Free;
   FForms.Free;
+  FInspect.Free;
   FStruct.Free;
   FRun.Free;
   inherited;
@@ -7240,7 +7268,8 @@ var
   X, Y: Integer;
 begin
   Message.Result := 0;
-  if Message.CopyDataStruct = nil then Exit;
+  if Message.CopyDataStruct = nil then
+    Exit;
   { a Win32 program's answer to Run | Apply Form Changes }
   if Message.CopyDataStruct^.dwData = FormReloadAnswerId then
   begin
@@ -7677,7 +7706,8 @@ begin
     FDebug.BreakWhenChanged
   else if Verb = 'showthread' then // showthread <id>: the thread inspected, as the view's double click (5: refused)
   begin
-    if not FDebug.ShowThread(StrToIntDef(Arg, 0)) then FTestResult := 5;
+    if not FDebug.ShowThread(StrToIntDef(Arg, 0)) then
+      FTestResult := 5;
   end
   else if Verb = 'bpprops' then // bpprops <pass count> <condition>: the last breakpoint's, as its Properties dialog
   begin // sets them (3: no breakpoint)
@@ -8368,6 +8398,8 @@ begin
       L.Add('pkgview=|');
     L.Add('resview=' + FRes.View.DebugText);
     L.Add('metrics=' + FMetricsView.DebugText);
+    L.Add('inspect=' + FInspect.View.DebugText);
+    L.Add('inspectstatus=' + FInspect.Panel.StatusText);
     L.Add('profiler=' + FRun.ProfView.DebugText);
     FTests.DumpState(L);
     L.Add('leaks=' + FRun.LeaksView.DebugText);
@@ -8495,8 +8527,8 @@ begin
       OptInt('SnapMargin', SnapMargin)]);
 end;
 
-{ the switches of the History tabs (SdHistoryFrame) and of the Refactorings view's comparison
-  (SdRefactorView) in [Layout], for reading and for writing }
+{ the switches of the History tabs (SdHistoryFrame), of the Refactorings view's comparison
+  (SdRefactorView) and of the Inspect Project view (SdInspectView) in [Layout], for reading and for writing }
 function HistorySwitchTable: TSdOptions;
 begin
   Result := nil;
@@ -8504,7 +8536,9 @@ begin
     OptFlag('HistorySideBySide', HistorySideBySide, -1),
     OptFlag('HistoryIgnoreBlanks', HistoryIgnoreBlanks, -1),
     OptFlag('HistoryComparePrevious', HistoryComparePrevious, -1),
-    OptFlag('RefactorSideBySide', RefactorSideBySide, -1)]);
+    OptFlag('RefactorSideBySide', RefactorSideBySide, -1),
+    OptFlag('InspectNewOnly', InspectNewOnly, -1),
+    OptInt('InspectGrouping', InspectGrouping, -1)]);
 end;
 
 procedure TAppBuilder.LoadState;
@@ -8870,7 +8904,8 @@ begin
   LogException(E, 'ui', ErrorLogFile);
   { after the message loop (the IDE closing, the experts unloading) the error is only logged: a box's
     own message loop would dispatch the same message again, and each error would open another box }
-  if Application.Terminated then Exit;
+  if Application.Terminated then
+    Exit;
   MessageBox(Handle, PChar(E.Message), AppTitle, MB_OK or MB_ICONERROR);
 end;
 
@@ -8986,7 +9021,7 @@ begin
   EditWnd := EditCommandWindow(IsEdit);
   if IsEdit then
   begin
-    SendMessage(EditWnd, EM_GETSEL, WPARAM(@SelFrom), LPARAM(@SelTo));
+    SendMessage(EditWnd, EM_GETSEL, wParam(@SelFrom), LPARAM(@SelTo));
     Writable := GetWindowLong(EditWnd, GWL_STYLE) and ES_READONLY = 0;
     EditCopyCommand.Enabled := SelTo > SelFrom;
     EditCutCommand.Enabled := Writable and EditCopyCommand.Enabled;
@@ -9273,6 +9308,7 @@ begin
   aGotoSymbol.Enabled := SearchSymbolCommand.Enabled;
   ProjectInformationCommand.Enabled := HasProj;
   aProjectMetrics.Enabled := HasProj;
+  aInspectProject.Enabled := HasProj;
   aUnitDependencies.Enabled := HasProj;
   aCheckSpelling.Enabled := HasProj and EditorOptions.SpellCheck;
   if FMetricsView <> nil then
@@ -10049,7 +10085,8 @@ var
   Chosen: string;
   I: Integer;
 begin
-  if FDevices = nil then FDevices := TStringList.Create;
+  if FDevices = nil then
+    FDevices := TStringList.Create;
   AdbDevices(AdbExe, FDevices);
   Chosen := Settings.ReadString('Android', 'Device', '');
   aRunDeviceAuto.Checked := Chosen = '';
@@ -10068,7 +10105,8 @@ end;
   Logcat too }
 procedure TAppBuilder.ActRunDevice(Sender: TObject);
 begin
-  if Sender = aRunDeviceAuto then Settings.WriteString('Android', 'Device', '')
+  if Sender = aRunDeviceAuto then
+    Settings.WriteString('Android', 'Device', '')
   else if (FDevices <> nil) and (TAction(Sender).Tag >= 0) and (TAction(Sender).Tag < FDevices.Count) then
     Settings.WriteString('Android', 'Device', FDevices.Names[TAction(Sender).Tag]);
   FLogcatView.Start(True);
@@ -11918,8 +11956,10 @@ procedure TAppBuilder.StudioHelpTopic(const Key: string);
 var
   E: THelpMapEntry;
 begin
-  if FindHelpEntry(Key, E) and (E.Context <> 0) then StudioHelp(HELP_CONTEXT, E.Context)
-  else StudioHelp(HELP_FINDER, 0);
+  if FindHelpEntry(Key, E) and (E.Context <> 0) then
+    StudioHelp(HELP_CONTEXT, E.Context)
+  else
+    StudioHelp(HELP_FINDER, 0);
 end;
 
 function TAppBuilder.StudioHelp(Command: UINT; Data: DWORD; const Macro: WideString): Boolean;
@@ -13069,7 +13109,7 @@ procedure TAppBuilder.HostPackageUnloading(Sender: TObject);
 begin
   { while closing, an inspector without a designer holds nothing of the package: its grid is not built again for
     each package unloaded }
-  if (FInspector <> nil) and not (FClosing and (FInspector.Designer = nil)) then
+  if (FInspector <> nil) and not(FClosing and (FInspector.Designer = nil)) then
     FInspector.SetDesigner(nil);
   DropVerbs;
 end;
@@ -14028,7 +14068,7 @@ function TAppBuilder.CloseAllDocs(Prompt: Boolean): Boolean;
     for I := AllDocCount - 1 downto 0 do
     begin
       Result := AllDoc(I);
-      if not (Result is TEditorPage) or (TEditorPage(Result).Designer = nil) or
+      if not(Result is TEditorPage) or (TEditorPage(Result).Designer = nil) or
         not TEditorPage(Result).Designer.HasLinkedForms then
         Exit;
     end;
@@ -14423,7 +14463,8 @@ begin
   if LinksProjectRes(SourceOf(FileName)) and not FileExistsU(ChangeFileExt(FileName, '.res')) then
   begin
     NewProjectRes(FileName);
-    if FResRecreated = nil then FResRecreated := TStringList.Create;
+    if FResRecreated = nil then
+      FResRecreated := TStringList.Create;
     FResRecreated.Add(ChangeFileExt(FileName, '.res'));
     PostMessage(Handle, WM_SDRESRECREATED, 0, 0);
   end;
@@ -16619,7 +16660,8 @@ var
   I: Integer;
 begin
   Result := inherited KeystorePassword(Keystore, Password);
-  if Result then Exit;
+  if Result then
+    Exit;
   if FPasswords = nil then
   begin
     FPasswords := TStringList.Create;
@@ -16682,9 +16724,10 @@ end;
 function TAppBuilder.CompileNow(P: TSdProject; Build, ForDebug, SyntaxOnly, ForRun: Boolean;
   out Cancelled: Boolean): Boolean;
 var
-  Err, Status, VerNote: string;
+  Err, Status, VerNote, Changes: string;
   I, FirstErr: Integer;
   Hinted, Released: TList;
+  Before: TStringList;
   Reload: TPackageEntry;
   Job: TSdBuildJob;
 
@@ -16710,6 +16753,8 @@ begin
   for I := 0 to FPages.Count - 1 do
     Pages[I].AddPlacedUnits;
   Released := nil;
+  Before := nil;
+  Changes := '';
   Job := TSdBuildJob.Create(FBuilder, P);
   try
     Job.Build := Build;
@@ -16771,6 +16816,8 @@ begin
     if Reload <> nil then
     begin
       Released := TList.Create;
+      Before := TStringList.Create;
+      DesignHost.GetComponentNames(Reload, Before);
       ReleasePackageForms(Reload, Released);
       if not DesignHost.EnablePackage(Reload, False, Err) then
       begin
@@ -16832,6 +16879,8 @@ begin
       if (Released <> nil) and Reload.Loaded then
         RestorePackageForms(Released);
     end;
+    if Result and (Reload <> nil) and Reload.Loaded then
+      Changes := DesignHost.RebuildReport(Reload, Before);
     if FCompiler.Cancelled then
     begin
       StatusBar.Panels[spMessage].Text := 'Compile cancelled.';
@@ -16898,10 +16947,21 @@ begin
   finally
     Job.Free;
     Released.Free;
+    Before.Free;
   end;
   { the Browser shows what was compiled (as Delphi's) }
   if Result and FBrowserPanel.Showing then
     RebuildBrowser;
+  { the components an installed package gained or lost: a box, as Delphi's - a line of Messages for an expert's
+    compile that does not wait, which a box would hold up }
+  if Changes <> '' then
+    if FCompileNoWait then
+    begin
+      AddMessage(StringReplace(Changes, #13#10, ' ', [rfReplaceAll]), nil);
+      ShowBottom(BT_MESSAGES, False);
+    end
+    else
+      MessageBox(Handle, PChar(Changes), AppTitle, MB_OK or MB_ICONINFORMATION);
 end;
 
 { where the debugger looks for sources: the project's folders and search path, the folders of
@@ -16993,13 +17053,16 @@ var
   I: Integer;
 begin
   Result := nil;
-  if P <> nil then Result := P.FindUnitByForm(FormName);
-  if (Result <> nil) or (FGroup = nil) then Exit;
+  if P <> nil then
+    Result := P.FindUnitByForm(FormName);
+  if (Result <> nil) or (FGroup = nil) then
+    Exit;
   for I := 0 to FGroup.AllCount - 1 do
     if FGroup.AllProject(I) <> nil then
     begin
       Result := FGroup.AllProject(I).FindUnitByForm(FormName);
-      if Result <> nil then Exit;
+      if Result <> nil then
+        Exit;
     end;
 end;
 
@@ -17390,7 +17453,8 @@ begin
   { a Win64 program's run-time packages are RAD Studio's 64-bit ones }
   if (FProject <> nil) and (FProject.Platform = spWin64) then
   begin
-    if Win64PackageDir <> '' then Dirs.Add(Win64PackageDir);
+    if Win64PackageDir <> '' then
+      Dirs.Add(Win64PackageDir);
   end
   else
     Dirs.Add(ExcludeTrailingPathDelimiter(DelphiBin));
@@ -18767,7 +18831,7 @@ begin
       Title := FProject.Name;
     end;
     ViewDockPanel(FMetricsPanel);
-    FMetricsCancel := False;
+    RunStepsBegin;
     T0 := GetTickCount;
     Screen.Cursor := crHourGlass;
     try
@@ -18791,20 +18855,31 @@ begin
   end;
 end;
 
-{ a step of the metrics' run: the keys pressed meanwhile are taken from the queue - Esc stops the
-  run, the others would reach the editor afterwards -, the status line says where it is }
+{ a step of the metrics' run: the status line says where it is }
 procedure TAppBuilder.MetricsProgress(Done, Total: Integer; const UnitName: string; var Cancel: Boolean);
+begin
+  if UnitName <> '' then
+    Cancel := RunStep(FMetricsPanel, Format('Unit %d of %d: %s - Esc stops', [Done + 1, Total, UnitName]))
+  else
+    Cancel := RunStep(FMetricsPanel, 'The classes'' ancestors - Esc stops');
+end;
+
+procedure TAppBuilder.RunStepsBegin;
+begin
+  FStepsCancel := False;
+end;
+
+{ the keys pressed since the last step are taken from the queue - Esc stops the run, the others would reach the
+  editor afterwards }
+function TAppBuilder.RunStep(Panel: TSdDockPanel; const Text: string): Boolean;
 var
   Msg: TMsg;
 begin
   while PeekMessage(Msg, 0, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE) do
     if (Msg.Message = WM_KEYDOWN) and (Msg.wParam = VK_ESCAPE) then
-      FMetricsCancel := True;
-  Cancel := FMetricsCancel;
-  if UnitName <> '' then
-    FMetricsPanel.StatusText := Format('Unit %d of %d: %s - Esc stops', [Done + 1, Total, UnitName])
-  else
-    FMetricsPanel.StatusText := 'The classes'' ancestors - Esc stops';
+      FStepsCancel := True;
+  Result := FStepsCancel;
+  Panel.StatusText := Text;
   UIPaintNow(Self);
 end;
 
@@ -19277,7 +19352,10 @@ begin
   else
     WriteFileU(FileName, 'library ' + ProjName + ';'#13#10#13#10 + DllSource);
   end;
-  if Kind = npAndroidLibrary then OpenNewProject(FileName, spAndroid) else OpenNewProject(FileName);
+  if Kind = npAndroidLibrary then
+    OpenNewProject(FileName, spAndroid)
+  else
+    OpenNewProject(FileName);
 end;
 
 procedure TAppBuilder.ActNewUnit(Sender: TObject);
@@ -20233,7 +20311,8 @@ end;
 { Alt+\ (aInlineSuggest): an expert's inline completion asked for at the caret of the page shown, now }
 procedure TAppBuilder.ActInlineSuggest(Sender: TObject);
 begin
-  if (ActivePage <> nil) and ActivePage.CodeView then ActivePage.TriggerInlineCompletion;
+  if (ActivePage <> nil) and ActivePage.CodeView then
+    ActivePage.TriggerInlineCompletion;
 end;
 
 { the status bar's inline completion while an expert offers it: Inline completion on or off (Editor Options'
@@ -20242,9 +20321,12 @@ procedure TAppBuilder.UpdateInlineStatus;
 var
   S: string;
 begin
-  if not OtaEditorFollowed then S := ''
-  else if EditorOptions.InlineSuggestions then S := 'Inline completion on'
-  else S := 'Inline completion off';
+  if not OtaEditorFollowed then
+    S := ''
+  else if EditorOptions.InlineSuggestions then
+    S := 'Inline completion on'
+  else
+    S := 'Inline completion off';
   SetStatusPanel(spInline, S);
 end;
 
@@ -22059,6 +22141,8 @@ begin
     ViewDockPanel(FData.ResultsPanel)
   else if Sender = aViewMetrics then
     ViewDockPanel(FMetricsPanel)
+  else if Sender = aViewInspect then
+    ViewDockPanel(FInspect.Panel)
   else if Sender = aViewProfiler then
     ViewDockPanel(FRun.ProfPanel)
   else if Sender = aViewLeaks then
@@ -22528,6 +22612,8 @@ begin
     DoCompile(False, False, True)
   else if Sender = aProjectMetrics then
     MetricsRun(Self, False)
+  else if Sender = aInspectProject then
+    FInspect.InspectProject
   else if Sender = aCheckSpelling then
     CheckProjectSpelling
   else if Sender = aUnitDependencies then
@@ -23007,6 +23093,7 @@ begin
     Commands.Free;
   end;
 end;
+
 procedure TAppBuilder.ActRun(Sender: TObject);
 var
   P: TEditorPage;
