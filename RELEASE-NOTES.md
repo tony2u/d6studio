@@ -11,6 +11,19 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.7.1]
+
+A service release: the editor's Scintilla component, built again, and the version. Nothing else changed - the
+modernized RTL/VCL, Setup's patch and every unit of the IDE are as 2.2.7.0 left them.
+
+### Changed
+
+- **Code editor**
+  - `Scintilla.dll` is built again from Scintilla 5.6.9 and D6 Studio's changes to it; the editor is the same, and
+    the file no longer carries the path of the machine the previous build was made on.
+- **Setup**
+  - The version *Help | About* shows, and that Setup's file name carries, is 2.2.7.1.
+
 ## [2.2.7.0]
 
 > **Old projects, no new problems.** *Project | Inspect Project* runs the code inspections over a whole project.
@@ -2598,7 +2611,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.2.7.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.2.7.1...HEAD
+[2.2.7.1]: https://github.com/tony2u/d6studio/compare/v2.2.7.0...v2.2.7.1
 [2.2.7.0]: https://github.com/tony2u/d6studio/compare/v2.2.6.0...v2.2.7.0
 [2.2.6.0]: https://github.com/tony2u/d6studio/compare/v2.2.5.0...v2.2.6.0
 [2.2.5.0]: https://github.com/tony2u/d6studio/compare/v2.2.4.2...v2.2.5.0
