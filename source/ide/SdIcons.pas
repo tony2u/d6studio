@@ -166,7 +166,9 @@ type
     { the Diagram tab: the units by folder, the lines other lines imply hidden }
     iiDiagFolders, iiDiagIndirect,
     { Project | Inspect Project and its view }
-    iiInspectProject);
+    iiInspectProject,
+    { Project | Find Duplicate Code and its view; Merge into One Routine }
+    iiDuplicateCode, iiMergeCopies);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the

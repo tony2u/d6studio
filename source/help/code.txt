@@ -104,7 +104,7 @@ A refactoring that needs to know something asks in a dialog box whose title is t
 
 # Values of a declaration
 
-Declare Variable, Declare Field, Extract Method, Introduce Variable, Extract Constant, Extract Resource String and Encapsulate Field ask for the values of what they declare.
+Declare Variable, Declare Field, Extract Method, Introduce Variable, Extract Constant, Extract Resource String, Encapsulate Field and [[merge_copies|Merge into One Routine]] ask for the values of what they declare.
 
 | Option | Description |
 |---|---|
@@ -113,6 +113,7 @@ Declare Variable, Declare Field, Extract Method, Introduce Variable, Extract Con
 | Visibility | The section of the class the new member goes into: published, private, protected or public. |
 | Declare it in | (Extract Constant) Where the constant is declared: the routine, the unit's implementation or the unit's interface. |
 | Value, Expression, String, Field | The value, expression, string or field the refactoring is about, for you to read. |
+| Differs | (Merge into One Routine) The parameters the routine gets for what differs between the copies, for you to read. |
 | Replace every occurrence in the routine | (Introduce Variable) Also replaces the same expression further on in the routine. |
 | Replace the same value everywhere there | (Extract Constant) Also replaces the same value in the routine, or in the unit's code, by the constant. |
 | Write through a setter method | (Encapsulate Field) The property writes the field through a new Set method instead of directly. |
@@ -585,7 +586,7 @@ The status strip at the foot of the view shows how far a run is, then how many u
 
 Choose Project|Inspect Project to run the code inspections and the search for unused code over every unit of the active project and show what they find in the [[inspect_view|Inspect Project view]]. The Code editor shows the same warnings and hints, but only of the file you are in.
 
-The run reads the project's units one after the other, with their unsaved changes; the view's status strip tells how far it is, and Esc stops it. The units of the library path are not inspected. A file with errors is not inspected either: it is listed under Not inspected with its first error.
+The run reads the project's units one after the other, with their unsaved changes; the view's status strip tells how far it is, and Esc stops it. The project's units are those its source lists and those that only a uses clause names, when they are in the project's folder or on its own search path (Directories/Conditionals page of the Project Options dialog box). The units of the library path are not inspected. A file with errors is not inspected either: it is listed under Not inspected with its first error.
 
 # The baseline
 
@@ -640,6 +641,98 @@ The commands marked with a star work on the chosen row: a finding, or everything
 A finding's fix goes in whole or not at all, and the text of each file is checked after it. A finding whose fix cannot be made - the type of a with statement's object is not known, say - stays as it is. After Apply, choose Run to inspect the project again.
 
 Note: To leave a finding unfixed, choose the others. A fix may change several places, and clearing the check box of one of them in the Refactorings view leaves the fix incomplete.
+
+@topic find_duplicates
+@title Project|Find Duplicate Code
+@keywords Find Duplicate Code command (Project menu); duplicate code; copied code, finding; copy and paste, finding copies; legacy code, copied; baseline of findings, copied code
+@see duplicates_view; merge_copies; inspect_project; code_lens; command_line_build
+@link duplicates_view Duplicate Code view
+
+Choose Project|Find Duplicate Code to find the statements that are in the active project more than once and show them in the [[duplicates_view|Duplicate Code view]]. A mistake that was corrected in one copy is often still in the others.
+
+The search reads the bodies of the routines of every unit of the project, with their unsaved changes - also of the units that only a uses clause names, when they are in the project's folder or on its own search path. Layout, comments and upper or lower case do not matter, and other names, numbers and texts do not keep two places from being copies; other called routines, other members and other statements do. Code that conditional compilation leaves out, assembler and the units of the library path are not searched.
+
+The results are of two kinds:
+
+- **Copies That Differ** are two routines with the same statements but for a few that are changed, added or left out in one of them. Read these first: the difference may be a correction that never reached the other copy, or it may be meant.
+- **Copies** have the same statements. Names and values may be others.
+
+A copy has 75 tokens or more - about ten lines. **Small Copies** in the view finds copies of 50 tokens too.
+
+Lines that a routine repeats itself, and code that is alike in its form only (a list of assignments, each with other names), are left out. The view's status strip tells how many there were.
+
+# The baseline
+
+Accept in the view puts the copies you want to keep into the project's baseline, the file *project*.d6baseline that [[inspect_project|Inspect Project]] uses too. From then on the view and `d6build -duplicates` tell new copies from known ones. A copy is known by the routines it is in, so that you can go on editing accepted copies. It becomes new when the code is copied to one more place, or when copies that were the same begin to differ.
+
+# While you edit
+
+Code Lens shows above a routine how many copies its code has, and when it was changed and the copies were not. See [[code_lens]].
+
+@topic duplicates_view
+@title Duplicate Code view
+@where View|Code Windows|Duplicate Code
+@keywords Duplicate Code view; copies, comparing; copies, taking a change over; Take Over Change command; baseline of findings, copied code
+@see find_duplicates; merge_copies; refactorings_view; inspect_view
+@link find_duplicates Project|Find Duplicate Code
+@f1 TDuplicatesView
+
+Choose View|Code Windows|Duplicate Code to display the Duplicate Code view. Project|Find Duplicate Code shows it with new results.
+
+The list on the left has a row for each group of copies, with its places below it. Rows with something new are bold once the project has a baseline. Click a column's header to sort by it.
+
+| Column | What it shows |
+|---|---|
+| Lines | How long the copy is. |
+| Places | How often the code is there. |
+| Names | How many names are others in some of the copies. |
+| Values | How many numbers and texts are others in some of the copies. |
+| Changes | In how many places one copy has other statements than the other. |
+
+On the right the chosen place is compared with the first one of its group. Lines that differ only in names that stand for one another count as the same. Double-click a line, or press Enter, to open it in the Code editor.
+
+# Tool bar and context menu of the list
+
+| Command | Description |
+|---|---|
+| Go to Code | Opens the code of the copy. |
+| Copy | Copies the row as text, a group with its places. |
+| Merge into One Routine | Makes the copies one routine that each place calls. See [[merge_copies]]. |
+| Accept as Baseline | Puts the chosen copies into the baseline. |
+| Run on Project | Searches the active project (Run on the tool bar). |
+| Run on Group | Searches all projects of the project group together, so that code copied from one project into another is found too (Group on the tool bar). The baseline is the active project's. |
+| Accept Everything as Baseline | Makes everything found the baseline (Accept on the tool bar). |
+| New Only | Shows only what the baseline does not have. |
+| Small Copies | Finds copies of 50 tokens too, not only of 75. |
+| Export | Writes the copies as a CSV file. |
+
+# Context menu of the comparison
+
+| Command | Description |
+|---|---|
+| Take Over Change into *routine* | Makes the change at the caret in that copy as it is in the other one, with the names the copy uses. The change shows in the [[refactorings_view]] first; when you click Apply, the search runs again. |
+| Next Change, Previous Change | Go from change to change. |
+| Side by Side | Shows the two texts side by side, or one above the other. |
+
+@topic merge_copies
+@title Merge into One Routine
+@keywords Merge into One Routine; copies, merging; duplicate code, removing; refactoring, merging copies
+@see duplicates_view; find_duplicates; refactorings_view; refactoring
+
+Merge into One Routine makes the copies of a group one routine and replaces each of them by a call. Choose the group in the [[duplicates_view|Duplicate Code view]] and click Merge. The dialog box asks for the routine's name - and for its visibility when it becomes a method - and shows the parameters it gets for what differs. The changes show in the Refactorings view first, and nothing changes before you click Apply.
+
+- The variables of the routines that a copy needs from before, or that are needed after it, become parameters or the result. A variable only the copy uses moves into the new routine.
+- What differs between the copies becomes a parameter: a value, a constant, or another field or variable.
+- Copies in methods of one class become a method of the class. Others become a routine of the unit of the first copy, and the other units get that unit into the uses clause of their implementation.
+
+Copies cannot be merged, and a message says why, when:
+
+- they differ in statements: take the changes over first, so that they are the same;
+- they have no whole statements in common, or leave their routine with Exit in the middle of it;
+- more than six names and values differ;
+- they are in methods of several classes and use Self or call methods of their class;
+- a property that is no object differs, a value differs in a case statement's label, or the type of what differs is not known;
+- not every project that has one of the copies has all of them.
 
 @topic env_metrics
 @title Metrics

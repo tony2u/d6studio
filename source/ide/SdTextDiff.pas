@@ -79,7 +79,9 @@ type
     procedure Normalize;
     procedure Count;
   public
-    constructor Create(const OldText, NewText: string; IgnoreBlanks: Boolean = False);
+    { OldKey, NewKey: texts of as many lines that are compared in the place of these ('': the texts themselves) }
+    constructor Create(const OldText, NewText: string; IgnoreBlanks: Boolean = False; const OldKey: string = '';
+      const NewKey: string = '');
     destructor Destroy; override;
     { a side's text }
     function Lines(Side: TDiffSide): TTextLines;
@@ -512,7 +514,7 @@ end;
 
 { ---------------------------------------------------------------- TLineDiff }
 
-constructor TLineDiff.Create(const OldText, NewText: string; IgnoreBlanks: Boolean);
+constructor TLineDiff.Create(const OldText, NewText: string; IgnoreBlanks: Boolean; const OldKey, NewKey: string);
 var
   Names: TInterner;
   IdA, IdB: TIntArray;
@@ -520,10 +522,20 @@ var
   C: TCommon;
 
   { the lines as numbers: alike lines - blanks ignored, alike but for their blanks - one number }
-  function LineIds(L: TTextLines): TIntArray;
+  function LineIds(L: TTextLines; const Key: string): TIntArray;
   var
     K: Integer;
+    KeyLines: TTextLines;
   begin
+    KeyLines := nil;
+    if Key <> '' then KeyLines := TTextLines.Create(Key);
+    if (KeyLines <> nil) and (KeyLines.Count = L.Count) then
+    begin
+      Result := LineIds(KeyLines, '');
+      KeyLines.Free;
+      Exit;
+    end;
+    KeyLines.Free;
     SetLength(Result, L.Count);
     for K := 0 to L.Count - 1 do
       if IgnoreBlanks then Result[K] := Names.Id(NormalizeBlanks(L.Line(K))) else Result[K] := Names.Id(L.Line(K));
@@ -535,8 +547,8 @@ begin
   FNew := TTextLines.Create(NewText);
   Names := TInterner.Create(FOld.Count + FNew.Count);
   try
-    IdA := LineIds(FOld);
-    IdB := LineIds(FNew);
+    IdA := LineIds(FOld, OldKey);
+    IdB := LineIds(FNew, NewKey);
     C := TCommon.Create(IdA, IdB, FOld.Count, FNew.Count, Names.Count, True);
     try
       FComplete := C.Complete;

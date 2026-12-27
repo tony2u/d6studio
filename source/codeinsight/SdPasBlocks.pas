@@ -109,6 +109,8 @@ type
     { the routine whose body (its begin to its end) holds line Line (0-based): the innermost - a nested routine's
       body lies before its outer one's -; -1 none }
     function RoutineBodyAt(Line: Integer): Integer;
+    { the routine around Ofs (0-based) with those it is nested in: 'Outer.Inner'; '' none. Text: the text it was made of }
+    function RoutinePath(const Text: string; Ofs: Integer): string;
     { the next larger part of the text around A..B for Expand Selection: the token, a dotted
       name, a string's text, the inside of brackets and the brackets, a statement or
       declaration, a part of a block (between its words) and the block, a routine, the whole
@@ -636,6 +638,30 @@ begin
   end;
   Result := Lo - 1;
   if (Result >= 0) and (Brackets[Result].Start <> Pos) and (Brackets[Result].Start <> Pos - 1) then Result := -1;
+end;
+
+function TPasBlocks.RoutinePath(const Text: string; Ofs: Integer): string;
+var
+  I, At, Best, Last: Integer;
+begin
+  Result := '';
+  Last := -1;
+  { from the outermost in: each time the first heading after the last one's whose routine holds the place }
+  repeat
+    Best := -1;
+    At := MaxInt;
+    for I := 0 to RoutineCount - 1 do
+      with Routines[I] do
+        if (Start > Last) and (Start <= Ofs) and (Ofs < Stop) and (Start < At) then
+        begin
+          Best := I;
+          At := Start;
+        end;
+    if Best < 0 then Exit;
+    if Result <> '' then Result := Result + '.';
+    Result := Result + HeadingName(Text, At + 1);
+    Last := At;
+  until False;
 end;
 
 function TPasBlocks.RoutineBodyAt(Line: Integer): Integer;

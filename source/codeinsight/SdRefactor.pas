@@ -174,12 +174,81 @@ function ChangeParamsTarget(R: TRefactoring; CI: TCodeInsight; const FileName, S
 function PlanChangeParams(R: TRefactoring; CI: TCodeInsight; const Info: TCISymbolInfo; Places, NewParams: TList;
   out Error: string): Boolean;
 
+type
+  { a local variable or parameter that the statements of an extraction use }
+  TExtractVar = class
+  public
+    Key, Name, TypeText, Modifier: string;
+    IsParam, Written, Before, After: Boolean;
+    ReadFirst: Boolean;              // the value it has before matters: it is read, or not always assigned, first
+    Assigned_: Boolean;              // Written otherwise than as a for loop's variable, which has no value after it
+    GoesIn, GoesOut: Boolean;        // the statements need its value; it is needed after them
+  end;
+
+  { statements of a routine made ready to be a routine of their own - Extract Method's, or one of the copies that
+    become one routine (SdRefactorMerge) -: which of the routine's variables they use and how, the new routine's text,
+    the call that takes their place }
+  TExtraction = class
+  private
+    FCI: TCodeInsight;
+    FNewNames: TStringList;          // names put otherwise in the new routine: the new name, Objects: its offset
+    function TextOf(P0, P1: Integer): string;
+    procedure Header(const Extra: string; out Params, Locals, ResType, Keyword: string);
+  public
+    FileName, Source, EOL: string;
+    RT: TRawToks;
+    U: TUnitInfo;
+    K0, K1: Integer;                 // the statements' tokens ...
+    Start, Stop: Integer;            // ... and offsets
+    Routine, Method, Top: TRoutineSym;   // the routine they are in, the method it is (nil: none), the outermost one
+    ClassName: string;               // the method's class ('': a plain routine)
+    Uses_: TList;                    // the names in the statements (TCINameUse)
+    Vars: TStringList;               // by their keys; Objects: TExtractVar
+    ResultVar: TExtractVar;          // the one the new routine gives back as its result (nil: none)
+    constructor Create(CI: TCodeInsight; const AFileName, ASource: string);
+    destructor Destroy; override;
+    { the statements A .. B taken; WholeBody: they are all of the routine, which they may leave (Exit) }
+    function Take(A, B: Integer; WholeBody: Boolean; out Error: string): Boolean;
+    function VarOf(const Key: string): TExtractVar;
+    { which variable comes out as the result: the only one that comes out and does not go in }
+    procedure ChooseResult;
+    { a new method or routine may have the name Name }
+    function NameIsFree(const Name: string; out Error: string): Boolean;
+    { the name at offset Ofs of the statements is NewName in the new routine }
+    procedure PutName(Ofs: Integer; const NewName: string);
+    { the new routine's heading ('procedure Name(...);', Class_: with the class) and its text; Extra: parameters after
+      those of the variables ('; ' between them) }
+    function Heading(const Name, Extra: string; Class_: Boolean): string;
+    function RoutineText(const Name, Extra: string): string;
+    { the call of it in the statements' place: Args for the variables, ExtraArgs after them; ResultName: what takes its
+      result ('': none) }
+    procedure PutCall(R: TRefactoring; const Name, ExtraArgs: string; const Args: array of string; const ResultName: string);
+    { the new routine into the text: a method declared in the class with its body after the routine, a plain routine
+      before the text's offset Before (-1: before the routine) }
+    function PutRoutine(R: TRefactoring; const Name, Extra: string; Access, Before: Integer; out Error: string): Boolean;
+    { the variables that go in or out, in their order }
+    function IsPassed(V: TExtractVar): Boolean;
+    { the variables handed over have types that can stand in the new routine's heading: a name, known where the heading
+      goes - in the class, else at offset HeadingOfs }
+    function TypesFit(HeadingOfs: Integer; out Error: string): Boolean;
+    function TypeFits(const TypeText, VarName: string; HeadingOfs: Integer; out Error: string): Boolean;
+    { Vars[I] is used by the statements alone }
+    function IsInside(V: TExtractVar): Boolean;
+    function Item(I: Integer): TExtractVar;
+  end;
+
+{ the type - and the name - of what the value at token K goes to when it is a whole one: the variable it is assigned
+  to, the parameter it is passed to; '' unknown }
+function SlotTypeAt(CI: TCodeInsight; const FileName, Source: string; RT: TRawToks; K: Integer; out Name: string): string;
+
 { Extract Method: the statements A .. B checked; ClassName - the class whose method they are in ('':
   a plain routine) }
 function ExtractTarget(CI: TCodeInsight; const FileName, Source: string; A, B: Integer;
   out ClassName: string; out Error: string): Boolean;
 function PlanExtractMethod(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; A, B: Integer;
   const Name: string; Access: Integer; out Error: string): Boolean;
+{ the declarations of the variables X's statements alone used leave the routine }
+procedure DropInsideVars(R: TRefactoring; X: TExtraction);
 
 { Introduce Variable: the expression A .. B, its type ('': unknown) and a name for it }
 function IntroduceTarget(CI: TCodeInsight; const FileName, Source: string; A, B: Integer;
@@ -252,9 +321,9 @@ function RemoveDecl(R: TRefactoring; const FileName, Src: string; RT: TRawToks; 
   WithComments: Boolean): Boolean;
 { the declarations of U's sections whose names begin at the offsets Decls (Integer values) taken out
   together, each as RemoveDecl takes one: a declaration whose names all go goes whole, a section whose
-  declarations all go goes with its word. False: one was left }
+  declarations all go goes with its word. Of the sections of the routine Rou when it is given. False: one was left }
 function RemoveDecls(R: TRefactoring; const FileName, Src: string; RT: TRawToks; U: TUnitInfo; Decls: TList;
-  WithComments: Boolean): Boolean;
+  WithComments: Boolean; Rou: TRoutineSym = nil): Boolean;
 { the word (kwType, kwConst, kwVar, kwResourcestring, kwThreadvar) of the section of U's declaration
   whose name begins at DeclOfs: the word before the first declaration of the section; kwNone - none }
 function SectionWordOf(RT: TRawToks; U: TUnitInfo; DeclOfs: Integer): TKeyword;
@@ -324,7 +393,7 @@ function ExprCheck(RT: TRawToks; U: TUnitInfo; A, B: Integer; out K0, K1, St: In
 implementation
 
 uses
-  SdDfmText;
+  SdDfmText, SdPasBlocks;
 
 const
   WrapColumn = 75;
@@ -1221,9 +1290,9 @@ begin
   Result := TSymbol(Item1).DeclStart - TSymbol(Item2).DeclStart;
 end;
 
-{ the declarations of U's sections - constants, resource strings, variables, types -, in the text's
-  order }
-procedure SectionSyms(U: TUnitInfo; Syms: TList);
+{ the declarations of U's sections - constants, resource strings, variables, types -, or of the routine Rou's, in the
+  text's order }
+procedure SectionSyms(U: TUnitInfo; Syms: TList; Rou: TRoutineSym = nil);
 
   procedure Collect(Tab: TSymTable);
   var
@@ -1231,13 +1300,17 @@ procedure SectionSyms(U: TUnitInfo; Syms: TList);
   begin
     if Tab <> nil then
       for I := 0 to Tab.Count - 1 do
-        if (Tab[I].Kind in [skConst, skResStr, skVar, skType]) and (Tab[I].FullEnd > Tab[I].DeclStart) then
+        if (Tab[I].Kind in [skConst, skResStr, skVar, skType, skLocal]) and (Tab[I].FullEnd > Tab[I].DeclStart) then
           Syms.Add(Tab[I]);
   end;
 
 begin
-  Collect(U.IntfSyms);
-  Collect(U.ImplSyms);
+  if Rou <> nil then Collect(Rou.Locals)
+  else
+  begin
+    Collect(U.IntfSyms);
+    Collect(U.ImplSyms);
+  end;
   Syms.Sort(CompareDeclStart);
 end;
 
@@ -1284,7 +1357,7 @@ begin
 end;
 
 function RemoveDecls(R: TRefactoring; const FileName, Src: string; RT: TRawToks; U: TUnitInfo; Decls: TList;
-  WithComments: Boolean): Boolean;
+  WithComments: Boolean; Rou: TRoutineSym): Boolean;
 var
   Syms, Taken: TList;
   I, J, F, L, X, Y, W, N: Integer;
@@ -1320,7 +1393,7 @@ begin
   Syms := TList.Create;
   Taken := TList.Create;
   try
-    SectionSyms(U, Syms);
+    SectionSyms(U, Syms, Rou);
     for I := 0 to Syms.Count - 1 do
     begin
       if not Goes(I) or (Taken.IndexOf(Pointer(Sym(I).DeclStart)) >= 0) then Continue;
@@ -1347,6 +1420,34 @@ begin
       if All then
       begin
         if not Cut(X, Y, Sym(X).DeclStart, Sym(Y).FullEnd) then Exit;
+        Continue;
+      end;
+      { several of its names: each run of them with the commas between }
+      N := 0;
+      for J := X to Y do
+        if Goes(J) then Inc(N);
+      if N > 1 then
+      begin
+        J := X;
+        while J <= Y do
+        begin
+          if Goes(J) then
+          begin
+            F := J;
+            while (J < Y) and Goes(J + 1) do Inc(J);
+            for L := F to J do Taken.Add(Pointer(Sym(L).DeclStart));
+            if J < Y then
+            begin
+              if R.AddEdit(FileName, Sym(F).DeclStart, Sym(J + 1).DeclStart - Sym(F).DeclStart, '') = nil then Exit;
+            end
+            else
+            begin
+              L := RT.EndOf(RT.FirstAt(Sym(F - 1).DeclStart));
+              if R.AddEdit(FileName, L, RT.EndOf(RT.FirstAt(Sym(J).DeclStart)) - L, '') = nil then Exit;
+            end;
+          end;
+          Inc(J);
+        end;
         Continue;
       end;
       Taken.Add(Pointer(Sym(I).DeclStart));
@@ -1428,20 +1529,35 @@ begin
   Result := DeclaredAt(U, Ofs, False);
 end;
 
-{ the type text of the parameter ArgIdx of a routine whose parameter list Params is (code
-  insight's TCIItem.Params) }
-function ParamTypeOf(const Params: string; ArgIdx: Integer): string;
+function SlotTypeAt(CI: TCodeInsight; const FileName, Source: string; RT: TRawToks; K: Integer; out Name: string): string;
 var
+  J, NameTok, ArgIdx: Integer;
+  Item: TCIItem;
   L: TList;
 begin
   Result := '';
-  L := TList.Create;
-  try
-    ReadParamList(Params, L);
-    if (ArgIdx >= 0) and (ArgIdx < L.Count) then Result := TRefParam(L[ArgIdx]).TypeText;
-  finally
-    FreeObjects(L);
-    L.Free;
+  Name := '';
+  if RT.IsSy(K - 1, syAssign) then
+  begin
+    J := K - 2;
+    while (J > 0) and not BeginsStatement(RT, J - 1) do Dec(J);
+    if J < 0 then Exit;
+    if RT.IsIdent(K - 2) then Name := RT.Txt(K - 2);
+    Result := CI.ExprTypeName(FileName, Source, RT.T[J].Start, RT.EndOf(K - 2));
+  end
+  else if (RT.IsSy(K - 1, syLParen) or RT.IsSy(K - 1, syComma)) and RT.ArgumentOf(K, NameTok, ArgIdx) and
+    CI.FindDeclaration(FileName, Source, RT.EndOf(NameTok), Item) and (Item.Params <> '') then
+  begin
+    L := TList.Create;
+    try
+      ReadParamList(Item.Params, L);
+      if (ArgIdx < 0) or (ArgIdx >= L.Count) then Exit;
+      Name := TRefParam(L[ArgIdx]).Name;
+      Result := TRefParam(L[ArgIdx]).TypeText;
+    finally
+      FreeObjects(L);
+      L.Free;
+    end;
   end;
 end;
 
@@ -1804,11 +1920,12 @@ end;
 function DeclareTarget(CI: TCodeInsight; const FileName, Source: string; Pos: Integer;
   out Name, TypeName: string; out InMethod: Boolean; out Error: string): Boolean;
 var
-  A, E, K, J, NameTok, ArgIdx, X: Integer;
+  A, E, K, J: Integer;
   RT: TRawToks;
   U: TUnitInfo;
   Rou: TRoutineSym;
   Item: TCIItem;
+  SlotName: string;
 begin
   Result := False;
   Name := '';
@@ -1855,18 +1972,7 @@ begin
       if J > K + 2 then TypeName := CI.ExprTypeName(FileName, Source, RT.T[K + 2].Start, RT.EndOf(J - 1));
       if RT.IsKw(K - 1, kwFor) then TypeName := 'Integer';
     end
-    else if RT.IsSy(K - 1, syAssign) then
-    begin
-      J := K - 2;
-      while (J > 0) and not BeginsStatement(RT, J - 1) do Dec(J);
-      if J >= 0 then TypeName := CI.ExprTypeName(FileName, Source, RT.T[J].Start, RT.EndOf(K - 2));
-    end
-    else if (RT.IsSy(K - 1, syLParen) or RT.IsSy(K - 1, syComma)) and RT.ArgumentOf(K, NameTok, ArgIdx) then
-    begin
-      X := RT.EndOf(NameTok);
-      if CI.FindDeclaration(FileName, Source, X, Item) and (Item.Params <> '') then
-        TypeName := ParamTypeOf(Item.Params, ArgIdx);
-    end;
+    else TypeName := SlotTypeAt(CI, FileName, Source, RT, K, SlotName);
     Result := True;
   finally
     U.Free;
@@ -2747,14 +2853,6 @@ end;
 { ---------------------------------------------------------------------------- }
 { Extract Method, Introduce Variable, Inline Variable: the statements of a selection }
 
-type
-  { a local variable or parameter the extracted statements use }
-  TExtractVar = class
-  public
-    Key, Name, TypeText, Modifier: string;
-    IsParam, ReadFirst, Written, Before, After: Boolean;
-  end;
-
 const
   { the parameter the function's Result becomes when it is passed in }
   ResultParam = 'AResult';
@@ -2835,7 +2933,7 @@ begin
 end;
 
 function ExtractCheck(CI: TCodeInsight; const Source: string; RT: TRawToks; U: TUnitInfo; A, B: Integer;
-  out K0, K1: Integer; out Rou: TRoutineSym; out InLoop: Boolean; out Error: string): Boolean;
+  MayExit: Boolean; out K0, K1: Integer; out Rou: TRoutineSym; out InLoop: Boolean; out Error: string): Boolean;
 var
   K, Loops, Depth: Integer;
   Stack: string;
@@ -2929,12 +3027,17 @@ begin
       begin
         if Symbol in [syLParen, syLBracket] then Inc(Depth)
         else if Symbol in [syRParen, syRBracket] then Dec(Depth)
-        else if (Symbol = sySemicolon) and (Stack = '') and (Depth = 0) and (K < K1) then Single := False;
+        else if (Symbol = sySemicolon) and (Stack = '') and (Depth = 0) and (K < K1) then Single := False
+        else if (Symbol = syColon) and (Stack = '') and (Depth = 0) then
+        begin
+          Error := 'The selection has branches of a case statement around it';
+          Exit;
+        end;
       end
       else if (Kind = tkIdent) and not RT.IsSy(K - 1, syDot) then
       begin
         SetString(W, Ptr, PLen);
-        if SameText(W, 'Exit') then
+        if SameText(W, 'Exit') and not MayExit then
         begin
           Error := 'The selection leaves the routine (Exit)';
           Exit;
@@ -2988,7 +3091,7 @@ begin
   RT := TRawToks.Create(Source, False);
   U := ParseText(CI, FileName, Source);
   try
-    Result := ExtractCheck(CI, Source, RT, U, A, B, K0, K1, Rou, InLoop, Error);
+    Result := ExtractCheck(CI, Source, RT, U, A, B, False, K0, K1, Rou, InLoop, Error);
     if Result then
     begin
       M := MethodOf(Rou);
@@ -3000,21 +3103,66 @@ begin
   end;
 end;
 
-function PlanExtractMethod(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; A, B: Integer;
-  const Name: string; Access: Integer; out Error: string): Boolean;
-var
-  RT: TRawToks;
-  U: TUnitInfo;
-  K0, K1, I, J, A2, B2, Start, Mins, Ind, P: Integer;
-  Rou, M, Top: TRoutineSym;
-  InLoop, Lines, RenameResult: Boolean;
-  Sel, Bef, Aft: TList;
-  Vars: TStringList;
-  V, ResultVar: TExtractVar;
-  NU: TCINameUse;
-  EOL, ParamList, ArgList, LocalList, Kw, Prefix, Heading, Body, Call, Text, Line, ResType, ClassName: string;
-  SL: TStringList;
+{ --- TExtraction --- }
 
+constructor TExtraction.Create(CI: TCodeInsight; const AFileName, ASource: string);
+begin
+  inherited Create;
+  FCI := CI;
+  FileName := AFileName;
+  Source := ASource;
+  EOL := DetectEOL(Source);
+  RT := TRawToks.Create(Source, False);
+  U := ParseText(CI, FileName, Source);
+  Uses_ := TList.Create;
+  Vars := TStringList.Create;
+  FNewNames := TStringList.Create;
+end;
+
+destructor TExtraction.Destroy;
+var
+  I: Integer;
+begin
+  for I := 0 to Vars.Count - 1 do Vars.Objects[I].Free;
+  Vars.Free;
+  FNewNames.Free;
+  FreeObjects(Uses_);
+  Uses_.Free;
+  U.Free;
+  RT.Free;
+  inherited Destroy;
+end;
+
+function TExtraction.Item(I: Integer): TExtractVar;
+begin
+  Result := TExtractVar(Vars.Objects[I]);
+end;
+
+function TExtraction.VarOf(const Key: string): TExtractVar;
+var
+  X: Integer;
+begin
+  X := Vars.IndexOf(Key);
+  if X >= 0 then Result := Item(X) else Result := nil;
+end;
+
+function TExtraction.IsPassed(V: TExtractVar): Boolean;
+begin
+  Result := (V <> ResultVar) and (V.GoesIn or V.GoesOut);
+end;
+
+function TExtraction.IsInside(V: TExtractVar): Boolean;
+begin
+  Result := not (V.IsParam or V.Before or V.After);
+end;
+
+function TExtraction.Take(A, B: Integer; WholeBody: Boolean; out Error: string): Boolean;
+var
+  Bef, Aft: TList;
+  I: Integer;
+  InLoop, OutParam: Boolean;
+  V: TExtractVar;
+  NU: TCINameUse;
 
   { the name declares its variable (its own place in the var section) }
   function OwnDecl(NU: TCINameUse): Boolean;
@@ -3022,89 +3170,62 @@ var
     Result := KeyOffset(NU.Key) = NU.Start;
   end;
 
-  function VarOf(const Key: string): TExtractVar;
+  { the assignment to NU is made whenever the statements run: it is one of them, or a call of theirs - not in an if, a
+    case, a loop or a try, which may leave the variable as it was -, or a loop gives it its values }
+  function AlwaysWritten(NU: TCINameUse): Boolean;
   var
-    X: Integer;
+    K, S, E: Integer;
   begin
-    X := Vars.IndexOf(Key);
-    if X >= 0 then Result := TExtractVar(Vars.Objects[X]) else Result := nil;
-  end;
-
-  { the text of P0 .. P1 for the new routine: the function's Result named ResultParam there when it
-    is passed in }
-  function Region(P0, P1: Integer): string;
-  var
-    X: Integer;
-    U2: TCINameUse;
-  begin
-    Result := Copy(Source, P0 + 1, P1 - P0);
-    if not RenameResult then Exit;
-    for X := Sel.Count - 1 downto 0 do
+    K := RT.FirstAt(NU.Start);
+    Result := RT.IsKw(K - 1, kwFor);
+    S := K0;
+    while not Result and (S <= K) do
     begin
-      U2 := TCINameUse(Sel[X]);
-      if (U2.Key = 'RESULT') and (U2.Start >= P0) and (U2.Start + U2.Len <= P1) then
-        Result := Copy(Result, 1, U2.Start - P0) + ResultParam + Copy(Result, U2.Start - P0 + U2.Len + 1, MaxInt);
+      E := StatementEnd(RT, S);
+      if K < E then
+      begin
+        Result := RT.T[S].Kind = tkIdent;
+        Exit;
+      end;
+      S := E + 1;
     end;
   end;
 
 begin
   Result := False;
-  RenameResult := False;
-  Error := CheckNewName(Name);
-  if Error <> '' then Exit;
-  R.SetSource(FileName, Source);
-  EOL := DetectEOL(Source);
-  RT := TRawToks.Create(Source, False);
-  U := ParseText(CI, FileName, Source);
-  Sel := TList.Create;
+  if not ExtractCheck(FCI, Source, RT, U, A, B, WholeBody, K0, K1, Routine, InLoop, Error) then Exit;
+  Start := RT.T[K0].Start;
+  Stop := RT.EndOf(K1);
+  Method := MethodOf(Routine);
+  Top := Outermost(Routine);
+  if Method <> nil then ClassName := Method.ClassQual else ClassName := '';
+  if (Method <> nil) and (U.FindTypeSym(ClassName, [tyClass, tyObject, tyRecord]) = nil) then
+  begin
+    Error := Format('%s is not declared in this unit', [ClassName]);
+    Exit;
+  end;
   Bef := TList.Create;
   Aft := TList.Create;
-  Vars := TStringList.Create;
-  SL := TStringList.Create;
   try
-    if not ExtractCheck(CI, Source, RT, U, A, B, K0, K1, Rou, InLoop, Error) then Exit;
-    A2 := RT.T[K0].Start;
-    B2 := RT.EndOf(K1);
-    M := MethodOf(Rou);
-    if M <> nil then ClassName := M.ClassQual else ClassName := '';
-    Top := Outermost(Rou);
-    if (M <> nil) and (U.FindTypeSym(ClassName, [tyClass, tyObject, tyRecord]) = nil) then
-    begin
-      Error := Format('%s is not declared in this unit', [ClassName]);
-      Exit;
-    end;
-    if M <> nil then
-    begin
-      if U.FindTypeSym(ClassName, [tyClass, tyObject, tyRecord]).TypeDesc.Members.Find(Name) <> nil then
-      begin
-        Error := Format('%s already has a member named %s', [ClassName, Name]);
-        Exit;
-      end;
-    end
-    else if (U.IntfSyms.Find(Name) <> nil) or (U.ImplSyms.Find(Name) <> nil) then
-    begin
-      Error := Format('%s already declares %s', [U.Name, Name]);
-      Exit;
-    end;
-    if not CI.NameUses(FileName, Source, A2, B2, Sel) or
-      not CI.NameUses(FileName, Source, Rou.FullEnd, A2, Bef) or
-      not CI.NameUses(FileName, Source, B2, Rou.BodyEnd, Aft) then
+    if not FCI.NameUses(FileName, Source, Start, Stop, Uses_) or
+      not FCI.NameUses(FileName, Source, Routine.FullEnd, Start, Bef) or
+      not FCI.NameUses(FileName, Source, Stop, Routine.BodyEnd, Aft) then
     begin
       Error := 'Code insight could not read the routine';
       Exit;
     end;
     { the routine's variables the statements use, in the order they come }
-    for I := 0 to Sel.Count - 1 do
+    for I := 0 to Uses_.Count - 1 do
     begin
-      NU := TCINameUse(Sel[I]);
+      NU := TCINameUse(Uses_[I]);
       if NU.NestedRoutine then
       begin
-        Error := Format('The selection calls %s, a routine nested in %s', [NU.Name, Rou.Name]);
+        Error := Format('The selection calls %s, a routine nested in %s', [NU.Name, Routine.Name]);
         Exit;
       end;
       if NU.LocalType and not NU.Qualified then
       begin
-        Error := Format('The selection uses %s, declared in %s', [NU.Name, Rou.Name]);
+        Error := Format('The selection uses %s, declared in %s', [NU.Name, Routine.Name]);
         Exit;
       end;
       if NU.Key = 'RESULT' then
@@ -3118,16 +3239,17 @@ begin
           Vars.AddObject('RESULT', V);
           V.Key := 'RESULT';
           V.Name := 'Result';
-          V.TypeText := ResultTypeOf(U, Rou);
+          V.TypeText := ResultTypeOf(U, Routine);
           if V.TypeText = '' then
           begin
             Error := 'The type of the function''s Result is not known';
             Exit;
           end;
-          V.ReadFirst := NU.Read;
+          V.ReadFirst := NU.Read or not AlwaysWritten(NU);
           V.After := True;
         end;
         if NU.Written then V.Written := True;
+        V.Assigned_ := V.Written;
         Continue;
       end;
       if SameText(NU.Name, ResultParam) then
@@ -3151,9 +3273,10 @@ begin
         V.TypeText := NU.TypeText;
         V.Modifier := NU.Modifier;
         V.IsParam := NU.Kind = ckParam;
-        V.ReadFirst := NU.Read;
+        V.ReadFirst := NU.Read or not AlwaysWritten(NU);
       end;
       if NU.Written then V.Written := True;
+      if NU.Written and not RT.IsKw(RT.FirstAt(NU.Start) - 1, kwFor) then V.Assigned_ := True;
     end;
     for I := 0 to Bef.Count - 1 do
     begin
@@ -3165,73 +3288,156 @@ begin
       V := VarOf(TCINameUse(Aft[I]).Key);
       if (V <> nil) and not OwnDecl(TCINameUse(Aft[I])) then V.After := True;
     end;
-    { which go in, which come out: one that only comes out is the result of a function }
-    ResultVar := nil;
-    J := 0;
-    for I := 0 to Vars.Count - 1 do
+  finally
+    FreeObjects(Bef);
+    FreeObjects(Aft);
+    Bef.Free;
+    Aft.Free;
+  end;
+  { which go in, which come out }
+  for I := 0 to Vars.Count - 1 do
+  begin
+    V := Item(I);
+    { a variable of the routine this one is nested in: that one uses it too }
+    if (V.Key <> 'RESULT') and ((KeyOffset(V.Key) < Routine.HeadStart) or (KeyOffset(V.Key) > Routine.BodyEnd)) then
     begin
-      V := TExtractVar(Vars.Objects[I]);
-      if V.Written and (V.After or (V.IsParam and ((V.Modifier = 'var') or (V.Modifier = 'out'))) or
-        (V.Before and InLoop)) then
-      begin
-        Inc(J);
-        if not (V.ReadFirst and (V.IsParam or V.Before or V.After)) then ResultVar := V;
-      end;
+      V.Before := True;
+      V.After := True;
     end;
-    if J <> 1 then ResultVar := nil;
-    ParamList := '';
-    ArgList := '';
-    LocalList := '';
-    for I := 0 to Vars.Count - 1 do
+    OutParam := V.IsParam and ((V.Modifier = 'var') or (V.Modifier = 'out'));
+    V.GoesIn := V.ReadFirst and (V.IsParam or V.Before or V.After);
+    V.GoesOut := V.Assigned_ and (V.After or OutParam or (V.Before and InLoop));
+  end;
+  ChooseResult;
+  Result := True;
+end;
+
+procedure TExtraction.ChooseResult;
+var
+  I, N: Integer;
+begin
+  ResultVar := nil;
+  N := 0;
+  for I := 0 to Vars.Count - 1 do
+    if Item(I).GoesOut then
     begin
-      V := TExtractVar(Vars.Objects[I]);
-      if V = ResultVar then
-      begin
-        if V.Key <> 'RESULT' then LocalList := LocalList + '  ' + V.Name + ': ' + V.TypeText + ';' + EOL;
-        Continue;
-      end;
-      if V.ReadFirst and (V.IsParam or V.Before or V.After) or
-        V.Written and (V.After or (V.IsParam and ((V.Modifier = 'var') or (V.Modifier = 'out'))) or (V.Before and InLoop)) then
-      begin
-        if ParamList <> '' then
-        begin
-          ParamList := ParamList + '; ';
-          ArgList := ArgList + ', ';
-        end;
-        if V.Written and (V.After or (V.IsParam and ((V.Modifier = 'var') or (V.Modifier = 'out'))) or (V.Before and InLoop)) then
-          ParamList := ParamList + 'var '
-        else if V.Modifier = 'const' then
-          ParamList := ParamList + 'const ';
-        if V.Key = 'RESULT' then ParamList := ParamList + ResultParam + ': ' + V.TypeText
-        else ParamList := ParamList + V.Name + ': ' + V.TypeText;
-        ArgList := ArgList + V.Name;
-      end
-      else
-        LocalList := LocalList + '  ' + V.Name + ': ' + V.TypeText + ';' + EOL;
+      Inc(N);
+      if not Item(I).GoesIn then ResultVar := Item(I);
     end;
-    if ParamList <> '' then
+  if N <> 1 then ResultVar := nil;
+end;
+
+function TExtraction.NameIsFree(const Name: string; out Error: string): Boolean;
+begin
+  Result := False;
+  Error := CheckNewName(Name);
+  if Error <> '' then Exit;
+  if (ClassName <> '') and (U.FindTypeSym(ClassName, [tyClass, tyObject, tyRecord]).TypeDesc.Members.Find(Name) <> nil) then
+  begin
+    Error := Format('%s already has a member named %s', [ClassName, Name]);
+    Exit;
+  end;
+  if (ClassName = '') and ((U.IntfSyms.Find(Name) <> nil) or (U.ImplSyms.Find(Name) <> nil)) then
+  begin
+    Error := Format('%s already declares %s', [U.Name, Name]);
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure TExtraction.PutName(Ofs: Integer; const NewName: string);
+begin
+  FNewNames.AddObject(NewName, TObject(Ofs));
+end;
+
+{ the text P0 .. P1 as the new routine has it }
+function TExtraction.TextOf(P0, P1: Integer): string;
+var
+  E: TEdits;
+  I, Ofs: Integer;
+begin
+  Result := Copy(Source, P0 + 1, P1 - P0);
+  E := TEdits.Create;
+  try
+    for I := 0 to FNewNames.Count - 1 do
     begin
-      ParamList := '(' + ParamList + ')';
-      ArgList := '(' + ArgList + ')';
+      Ofs := Integer(FNewNames.Objects[I]);
+      if (Ofs >= P0) and (Ofs < P1) then E.Add(Ofs - P0, RT.T[RT.FirstAt(Ofs)].Len, FNewNames[I]);
     end;
-    if ResultVar <> nil then
+    E.Apply(Result);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TExtraction.Header(const Extra: string; out Params, Locals, ResType, Keyword: string);
+var
+  I: Integer;
+  V: TExtractVar;
+  S: string;
+begin
+  Params := '';
+  Locals := '';
+  for I := 0 to Vars.Count - 1 do
+  begin
+    V := Item(I);
+    if IsPassed(V) then
     begin
-      Kw := 'function';
-      ResType := ': ' + ResultVar.TypeText;
+      if V.Key = 'RESULT' then S := ResultParam else S := V.Name;
+      S := S + ': ' + V.TypeText;
+      if V.GoesOut then S := 'var ' + S
+      else if V.Modifier = 'const' then S := 'const ' + S;
+      if Params <> '' then Params := Params + '; ';
+      Params := Params + S;
     end
-    else
-    begin
-      Kw := 'procedure';
-      ResType := '';
-    end;
-    Prefix := '';
-    if (M <> nil) and (sfClassMethod in M.Flags) then Prefix := 'class ';
-    { the body: the statements indented for it }
-    RenameResult := (VarOf('RESULT') <> nil) and (VarOf('RESULT') <> ResultVar);
-    Lines := FirstOnLine(Source, A2) and LastOnLine(Source, B2);
-    if Lines then
-    begin
-      SL.Text := Region(LineStartOf(Source, A2), LineEndOf(Source, B2));
+    else if V.Key <> 'RESULT' then Locals := Locals + '  ' + V.Name + ': ' + V.TypeText + ';' + EOL;
+  end;
+  if (Params <> '') and (Extra <> '') then Params := Params + '; ';
+  Params := Params + Extra;
+  if Params <> '' then Params := '(' + Params + ')';
+  Keyword := '';
+  if (ClassName <> '') and (Method <> nil) and (sfClassMethod in Method.Flags) then Keyword := 'class ';
+  if ResultVar <> nil then
+  begin
+    Keyword := Keyword + 'function';
+    ResType := ': ' + ResultVar.TypeText;
+  end
+  else
+  begin
+    Keyword := Keyword + 'procedure';
+    ResType := '';
+  end;
+end;
+
+function TExtraction.Heading(const Name, Extra: string; Class_: Boolean): string;
+var
+  Params, Locals, ResType, Keyword: string;
+begin
+  Header(Extra, Params, Locals, ResType, Keyword);
+  Result := Keyword + ' ';
+  if Class_ and (ClassName <> '') then Result := Result + ClassName + '.';
+  Result := Result + Name + Params + ResType + ';';
+end;
+
+function TExtraction.RoutineText(const Name, Extra: string): string;
+var
+  SL: TStringList;
+  I, Mins, Ind: Integer;
+  Params, Locals, ResType, Keyword, Text, Line: string;
+  V: TExtractVar;
+begin
+  Header(Extra, Params, Locals, ResType, Keyword);
+  { the function's Result is a parameter there when it is passed in }
+  V := VarOf('RESULT');
+  if (V <> nil) and (V <> ResultVar) then
+    for I := 0 to Uses_.Count - 1 do
+      if TCINameUse(Uses_[I]).Key = 'RESULT' then PutName(TCINameUse(Uses_[I]).Start, ResultParam);
+  { the statements indented for the body }
+  if FirstOnLine(Source, Start) and LastOnLine(Source, Stop) then
+  begin
+    SL := TStringList.Create;
+    try
+      SL.Text := TextOf(LineStartOf(Source, Start), LineEndOf(Source, Stop));
       Mins := MaxInt;
       for I := 0 to SL.Count - 1 do
         if Trim(SL[I]) <> '' then
@@ -3248,70 +3454,160 @@ begin
         Text := Text + Line;
         if I < SL.Count - 1 then Text := Text + EOL;
       end;
-    end
-    else
-      Text := '  ' + Region(A2, B2);
-    if (ResultVar <> nil) and (ResultVar.Key <> 'RESULT') then
-    begin
-      if (TrimRight(Text) <> '') and (TrimRight(Text)[Length(TrimRight(Text))] <> ';') then Text := TrimRight(Text) + ';';
-      Text := Text + EOL + '  Result := ' + ResultVar.Name + ';';
+    finally
+      SL.Free;
     end;
-    if ClassName <> '' then
-      Heading := Prefix + Kw + ' ' + ClassName + '.' + Name + ParamList + ResType + ';'
-    else
-      Heading := Kw + ' ' + Name + ParamList + ResType + ';';
-    Body := Heading + EOL;
-    if LocalList <> '' then Body := Body + 'var' + EOL + LocalList;
-    Body := Body + 'begin' + EOL + Text + EOL + 'end;';
-    { the call in the statements' place }
-    Call := Name + ArgList;
-    if ResultVar <> nil then Call := ResultVar.Name + ' := ' + Call;
-    if RT.IsSy(K1, sySemicolon) then Call := Call + ';';
-    if ClassName <> '' then
-    begin
-      { a method: declared in its class, its body after the routine it comes from }
-      if not ExplorerMemberEdit(U, ClassName, Access, False, '    ' + Prefix + Kw + ' ' + Name + ParamList + ResType + ';',
-        Start, Text, Error) then Exit;
-      if R.AddEdit(FileName, Start, 0, Text) = nil then
+  end
+  else
+    Text := '  ' + TextOf(Start, Stop);
+  if (ResultVar <> nil) and (ResultVar.Key <> 'RESULT') then
+  begin
+    if (TrimRight(Text) <> '') and (TrimRight(Text)[Length(TrimRight(Text))] <> ';') then Text := TrimRight(Text) + ';';
+    Text := Text + EOL + '  Result := ' + ResultVar.Name + ';';
+  end;
+  Result := Heading(Name, Extra, True) + EOL;
+  if Locals <> '' then Result := Result + 'var' + EOL + Locals;
+  Result := Result + 'begin' + EOL + Text + EOL + 'end;';
+end;
+
+procedure TExtraction.PutCall(R: TRefactoring; const Name, ExtraArgs: string; const Args: array of string;
+  const ResultName: string);
+var
+  Call: string;
+  I: Integer;
+begin
+  Call := '';
+  for I := 0 to High(Args) do
+  begin
+    if Call <> '' then Call := Call + ', ';
+    Call := Call + Args[I];
+  end;
+  if (Call <> '') and (ExtraArgs <> '') then Call := Call + ', ';
+  Call := Call + ExtraArgs;
+  if Call <> '' then Call := '(' + Call + ')';
+  Call := Name + Call;
+  if ResultName <> '' then Call := ResultName + ' := ' + Call;
+  if RT.IsSy(K1, sySemicolon) then Call := Call + ';';
+  R.AddEdit(FileName, Start, Stop - Start, Call);
+end;
+
+function TExtraction.TypeFits(const TypeText, VarName: string; HeadingOfs: Integer; out Error: string): Boolean;
+var
+  I: Integer;
+begin
+  Error := '';
+  Result := TypeText <> '';
+  for I := 1 to Length(TypeText) do
+    if not (IsIdentChar(TypeText[I]) or (TypeText[I] = '.')) then Result := False;
+  if not Result then
+  begin
+    Error := Format('%s has the type %s: a parameter needs a type with a name', [VarName, TypeText]);
+    Exit;
+  end;
+  { a type of the implementation is not known in a class of the interface }
+  if ClassName <> '' then HeadingOfs := U.FindTypeSym(ClassName, [tyClass, tyObject, tyRecord]).DeclStart;
+  if (HeadingOfs < 0) or (FCI.TypeCategory(FileName, Source, HeadingOfs, TypeText) <> tcUnknown) or
+    (FCI.TypeCategory(FileName, Source, Start, TypeText) = tcUnknown) then Exit;
+  Result := False;
+  if ClassName <> '' then Error := Format('%s is not known where %s is declared', [TypeText, ClassName])
+  else Error := Format('%s is not known in the interface of %s: use its unit there first', [TypeText, U.Name]);
+end;
+
+function TExtraction.TypesFit(HeadingOfs: Integer; out Error: string): Boolean;
+var
+  I: Integer;
+  V: TExtractVar;
+begin
+  Result := False;
+  for I := 0 to Vars.Count - 1 do
+  begin
+    V := Item(I);
+    { an open array goes on as one }
+    if V.IsParam and (Copy(LowerCase(V.TypeText), 1, 5) = 'array') then Continue;
+    if (IsPassed(V) or (V = ResultVar)) and not TypeFits(V.TypeText, V.Name, HeadingOfs, Error) then Exit;
+  end;
+  Result := True;
+end;
+
+function TExtraction.PutRoutine(R: TRefactoring; const Name, Extra: string; Access, Before: Integer; out Error: string): Boolean;
+var
+  Body, Text: string;
+  At, J: Integer;
+begin
+  Result := False;
+  Body := RoutineText(Name, Extra);
+  if ClassName = '' then
+  begin
+    { before the routine it comes from (and the comment lines above it) }
+    if Before < 0 then Before := Top.HeadStart;
+    R.AddEdit(FileName, CommentStart(Source, Before), 0, Body + EOL + EOL);
+    Result := True;
+    Exit;
+  end;
+  if not ExplorerMemberEdit(U, ClassName, Access, False, '    ' + Heading(Name, Extra, False), At, Text, Error) then Exit;
+  if R.AddEdit(FileName, At, 0, Text) = nil then
+  begin
+    Error := 'Could not declare the method';
+    Exit;
+  end;
+  J := RT.FirstAt(Top.BodyEnd);
+  if RT.IsSy(J, sySemicolon) then At := LineEndOf(Source, RT.T[J].Start) else At := LineEndOf(Source, Top.BodyEnd);
+  R.AddEdit(FileName, At, 0, EOL + EOL + Body);
+  Result := True;
+end;
+
+procedure DropInsideVars(R: TRefactoring; X: TExtraction);
+var
+  I: Integer;
+  Decls: TList;
+begin
+  Decls := TList.Create;
+  try
+    for I := 0 to X.Vars.Count - 1 do
+      if X.IsInside(X.Item(I)) and SameText(ExpandFileName(KeyFile(X.Item(I).Key)), ExpandFileName(X.FileName)) then
+        Decls.Add(Pointer(KeyOffset(X.Item(I).Key)));
+    RemoveDecls(R, X.FileName, X.Source, X.RT, X.U, Decls, False, X.Routine);
+  finally
+    Decls.Free;
+  end;
+end;
+
+function PlanExtractMethod(R: TRefactoring; CI: TCodeInsight; const FileName, Source: string; A, B: Integer;
+  const Name: string; Access: Integer; out Error: string): Boolean;
+var
+  X: TExtraction;
+  Args: array of string;
+  I, N: Integer;
+  ResultName: string;
+begin
+  Result := False;
+  R.SetSource(FileName, Source);
+  X := TExtraction.Create(CI, FileName, Source);
+  try
+    Error := CheckNewName(Name);
+    if (Error <> '') or not X.Take(A, B, False, Error) or not X.NameIsFree(Name, Error) or
+      not X.TypesFit(-1, Error) then Exit;
+    if not X.PutRoutine(R, Name, '', Access, -1, Error) then Exit;
+    N := 0;
+    SetLength(Args, X.Vars.Count);
+    for I := 0 to X.Vars.Count - 1 do
+      if X.IsPassed(X.Item(I)) then
       begin
-        Error := 'Could not declare the method';
-        Exit;
+        Args[N] := X.Item(I).Name;
+        Inc(N);
       end;
-      J := RT.FirstAt(Top.BodyEnd);
-      if RT.IsSy(J, sySemicolon) then P := LineEndOf(Source, RT.T[J].Start) else P := LineEndOf(Source, Top.BodyEnd);
-      R.AddEdit(FileName, P, 0, EOL + EOL + Body);
-    end
-    else
-    begin
-      { a plain routine: before the routine it comes from (and the comment lines above it) }
-      R.AddEdit(FileName, CommentStart(Source, Top.HeadStart), 0, Body + EOL + EOL);
-    end;
-    R.AddEdit(FileName, A2, B2 - A2, Call);
+    SetLength(Args, N);
+    if X.ResultVar <> nil then ResultName := X.ResultVar.Name else ResultName := '';
+    X.PutCall(R, Name, '', Args, ResultName);
     { the variables that moved: their declarations leave the routine }
-    for I := 0 to Vars.Count - 1 do
-    begin
-      V := TExtractVar(Vars.Objects[I]);
-      if V.IsParam or V.Before or V.After then Continue;
-      if SameText(ExpandFileName(KeyFile(V.Key)), ExpandFileName(FileName)) then
-        RemoveDecl(R, FileName, Source, RT, KeyOffset(V.Key), -1, False);
-    end;
-    if ClassName <> '' then
-      R.Title := Format('Extract method %s.%s', [ClassName, Name])
+    DropInsideVars(R, X);
+    if X.ClassName <> '' then
+      R.Title := Format('Extract method %s.%s', [X.ClassName, Name])
     else
       R.Title := Format('Extract routine %s', [Name]);
     Result := True;
   finally
-    for I := 0 to Vars.Count - 1 do Vars.Objects[I].Free;
-    Vars.Free;
-    SL.Free;
-    FreeObjects(Sel);
-    FreeObjects(Bef);
-    FreeObjects(Aft);
-    Sel.Free;
-    Bef.Free;
-    Aft.Free;
-    U.Free;
-    RT.Free;
+    X.Free;
   end;
 end;
 

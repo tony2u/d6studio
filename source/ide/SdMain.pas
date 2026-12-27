@@ -30,7 +30,7 @@ uses
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
   SdResImage, SdResPage, SdOtaPalette, SdPaletteEngine, SdPaletteBar, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
-  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdInspectView, SdInspectTools, SdRunTools, SdEncTools, SdFormReload, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
+  SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdDiffView, SdDuplicateTools, SdDuplicatesView, SdDupWatch, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdInspectView, SdInspectTools, SdRunTools, SdEncTools, SdFormReload, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdLogcatView, SdMacroPlayDlg, SdFileExplorer, SdDataExplorer, SdDataDrivers, SdDataDrop, SdQueryResults, SdSqlScript, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBar, SdHash, SdPanels;
 
@@ -1003,6 +1003,7 @@ type
     miViewQueryResults: TMenuItem;
     miViewMetrics: TMenuItem;
     miViewInspect: TMenuItem;
+    miViewDuplicates: TMenuItem;
     miViewProfiler: TMenuItem;
     miViewLeaks: TMenuItem;
     miViewCrashReports: TMenuItem;
@@ -1013,6 +1014,7 @@ type
     miViewTypeHierarchy: TMenuItem;
     miProjectMetrics: TMenuItem;
     miInspectProject: TMenuItem;
+    miFindDuplicates: TMenuItem;
     miUnitDependencies: TMenuItem;
     miCheckSpelling: TMenuItem;
     ThreadList: TListView;
@@ -1062,6 +1064,7 @@ type
     tbSqlRunScript: TToolButton;
     aViewMetrics: TAction;
     aViewInspect: TAction;
+    aViewDuplicates: TAction;
     aViewProfiler: TAction;
     aViewLeaks: TAction;
     aViewCrashReports: TAction;
@@ -1075,6 +1078,8 @@ type
     aViewTypeHierarchy: TAction;
     aProjectMetrics: TAction;
     aInspectProject: TAction;
+    aFindDuplicates: TAction;
+    aCompareCopies: TAction;
     aCheckSpelling: TAction;
     aUnitDependencies: TAction;
     aMacroMenu: TAction;
@@ -1627,6 +1632,7 @@ type
     FForms: TSdFormTools; // Search | Find in Forms and Replace in Forms (SdFormTools)
     FStruct: TSdStructTools; // Search | Structural Search and Replace, the saved patterns (SdStructTools)
     FInspect: TSdInspectTools; // Project | Inspect Project and its view (SdInspectTools)
+    FDuplicates: TSdDuplicateTools; // Project | Find Duplicate Code and its view (SdDuplicateTools)
     FMacros: TSdMacroLibrary; // the keystroke macros kept (SdMacros), [Macros] of the settings
     FMacroView: TMacrosView; // ... the Macro Library view (SdMacrosView)
     FMacroPanel: TSdDockPanel; // ... its view of the dock
@@ -1831,7 +1837,7 @@ type
     procedure ShowQuickFixMenu(P: TEditorPage; const ScreenPt: TPoint);
     function LensStamp(const FileName: string): string;
     procedure ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
-    procedure ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; Lead: TAction; LeadExecute: TNotifyEvent;
+    procedure ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; const Leads: array of TAction; LeadExecute: TNotifyEvent;
       Captions: TStrings; const Empty: string);
     function ProjectOfFile(const FileName: string): TSdProject;
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
@@ -1843,7 +1849,7 @@ type
     procedure OverrideHierarchyExecute(Sender: TObject);
     procedure ShowTypeHierarchy(const FileName, Source: string; Pos: Integer);
     procedure LensPlaceExecute(Sender: TObject);
-    procedure LensHierarchyExecute(Sender: TObject);
+    procedure LensLeadExecute(Sender: TObject);
     procedure ShowCallHierarchy(const FileName, Source: string; Pos: Integer);
     procedure CallHierarchyFiles(Sender: TObject; Files: TStrings);
     procedure QuickFixFill(Menu: TMenuItem; P: TEditorPage; const E: TCIError; GoToError: Boolean);
@@ -2404,6 +2410,8 @@ type
     property MainServices: TMainServices read FServices;
     property Refactorings: TSdRefactorTools read FRefs;
     property Builder: TSdBuilder read FBuilder;
+    { Sender - Inspect Project or Find Duplicate Code - wrote the baseline file FileName: the other one reads it again }
+    procedure BaselineWritten(Sender: TObject; const FileName: string);
     property SearchResults: TSearchResultsView read FSearchView;
     procedure AddMessage(const Text: string; Obj: TObject);
     function DoCompile(Build, ForDebug, SyntaxOnly: Boolean; ForRun: Boolean = False): Boolean;
@@ -4312,6 +4320,7 @@ begin
   FForms := TSdFormTools.Create(Self);
   FStruct := TSdStructTools.Create(Self);
   FInspect := TSdInspectTools.Create(Self);
+  FDuplicates := TSdDuplicateTools.Create(Self);
   FRun := TSdRunTools.Create(Self);
   UIApplyFont(Self);
   { the dialogs' Help buttons: what F1 shows }
@@ -4907,6 +4916,8 @@ begin
   FDock.HidePanel(FMetricsPanel);
   { Project | Inspect Project: what the inspections find in the project, against its baseline }
   FInspect.MakeView(FDock, FBottomPanels[BT_MESSAGES]);
+  { Project | Find Duplicate Code: the copies in the project's code }
+  FDuplicates.MakeView(FDock, FBottomPanels[BT_MESSAGES]);
   { a .sql page's results, in the bottom group, hidden until a query shows rows }
   FData.MakeResultsView(FDock, FBottomPanels[BT_MESSAGES]);
   { Run | Profile, the Memory Leaks in the bottom group, the Diagnostic Tools in their column at the right edge }
@@ -4960,7 +4971,7 @@ begin
   FBottomPanels[BT_TODO].PopupMenu := FTodoView.TodoPopup;
   AddDockItems([FTests.View.TestPopup, FProjView.ProjPopup, FCodeExp.ExpPopup, FObjTree.ObjTreePopup, FInspector.InspPopup, FCompBar.CompPopup, FWatchView.WatchPopup, FDebugInsp.DebugInspPopup,
     MsgHintsPopup, FBrowser.BrowserPopup, FCallView.CallPopup, FTypeView.TypePopup, FTypeLibView.TypeLibPopup, FRes.View.ResPopup, MsgPopup, FBreakView.BreakPopup,
-    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FInspect.View.InspectPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.CrashView.CrashPopup, FRun.HeapView.HeapPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FLogcatView.LogcatPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
+    FBreakView.BreakItemPopup, StackPopup, LocalsPopup, LogPopup, FTodoView.TodoPopup, FCpuView.CpuPopup, FRefs.View.RefPopup, FMacroView.MacroPopup, FMetricsView.MetricsPopup, FInspect.View.InspectPopup, FDuplicates.View.CopyPopup, FRun.ProfView.ProfPopup, FRun.LeaksView.LeakPopup, FRun.CrashView.CrashPopup, FRun.HeapView.HeapPopup, FRun.DiagView.DiagPopup, FBookmarkView.BookmarkPopup, FLogcatView.LogcatPopup, FFileExp.FxPopup, FData.Explorer.DxPopup, FData.Results.ResultsPopup, DockPopup]);
   { a view without a menu of its own - an expert's, made later too - has the dock's commands alone
     on its caption, its tab and its auto-hide tab (TSdDock.CaptionMenu) }
   FDock.CaptionMenu := DockPopup;
@@ -7228,6 +7239,7 @@ begin
   FRefs.Free;
   FForms.Free;
   FInspect.Free;
+  FDuplicates.Free;
   FStruct.Free;
   FRun.Free;
   inherited;
@@ -8400,6 +8412,9 @@ begin
     L.Add('metrics=' + FMetricsView.DebugText);
     L.Add('inspect=' + FInspect.View.DebugText);
     L.Add('inspectstatus=' + FInspect.Panel.StatusText);
+    L.Add('duplicates=' + FDuplicates.View.DebugText);
+    L.Add('duplicatesstatus=' + FDuplicates.Panel.StatusText);
+    L.Add('duplicatespair=' + FDuplicates.View.PairLabel.Caption);
     L.Add('profiler=' + FRun.ProfView.DebugText);
     FTests.DumpState(L);
     L.Add('leaks=' + FRun.LeaksView.DebugText);
@@ -8527,8 +8542,8 @@ begin
       OptInt('SnapMargin', SnapMargin)]);
 end;
 
-{ the switches of the History tabs (SdHistoryFrame), of the Refactorings view's comparison
-  (SdRefactorView) and of the Inspect Project view (SdInspectView) in [Layout], for reading and for writing }
+{ the switches of the History tabs (SdHistoryFrame), of the other comparisons (SdDiffView) and of the Inspect Project
+  and Duplicate Code views (SdInspectView, SdDuplicatesView) in [Layout], for reading and for writing }
 function HistorySwitchTable: TSdOptions;
 begin
   Result := nil;
@@ -8536,9 +8551,11 @@ begin
     OptFlag('HistorySideBySide', HistorySideBySide, -1),
     OptFlag('HistoryIgnoreBlanks', HistoryIgnoreBlanks, -1),
     OptFlag('HistoryComparePrevious', HistoryComparePrevious, -1),
-    OptFlag('RefactorSideBySide', RefactorSideBySide, -1),
+    OptFlag('RefactorSideBySide', DiffSideBySide, -1),
     OptFlag('InspectNewOnly', InspectNewOnly, -1),
-    OptInt('InspectGrouping', InspectGrouping, -1)]);
+    OptInt('InspectGrouping', InspectGrouping, -1),
+    OptFlag('DuplicatesNewOnly', DuplicatesNewOnly, -1),
+    OptInt('DuplicatesLeast', DuplicatesLeast, -1)]);
 end;
 
 procedure TAppBuilder.LoadState;
@@ -9309,6 +9326,8 @@ begin
   ProjectInformationCommand.Enabled := HasProj;
   aProjectMetrics.Enabled := HasProj;
   aInspectProject.Enabled := HasProj;
+  aFindDuplicates.Enabled := HasProj;
+  aCompareCopies.Enabled := HasProj and (ActivePage <> nil) and ActivePage.CodeView and ActivePage.IsPascal;
   aUnitDependencies.Enabled := HasProj;
   aCheckSpelling.Enabled := HasProj and EditorOptions.SpellCheck;
   if FMetricsView <> nil then
@@ -10669,22 +10688,56 @@ begin
 end;
 
 { the places of a lens (TCIPlace; the menu takes them) at ScreenPt; a routine's lens (Routine: the offset of its name
-  in FileName; -1 none) first Call Hierarchy }
+  in FileName; -1 none) first Call Hierarchy, and its copies with Compare Copies }
 procedure TAppBuilder.ShowLensPlaces(Places: TList; const ScreenPt: TPoint; const FileName: string; Routine: Integer);
+const
+  Changed: array[Boolean] of string = ('', ' (differs now)');
+var
+  Copies: TList;
+  Captions: TStringList;
+  C: TDupCopy;
+  P: TCIPlace;
+  I: Integer;
+  Mine: Boolean;
 begin
   FLensFile := FileName;
   FLensRoutine := Routine;
-  if Routine >= 0 then
-    ShowPlaceMenu(Places, ScreenPt, aCallHierarchy, LensHierarchyExecute, nil, 'No references')
-  else
-    ShowPlaceMenu(Places, ScreenPt, nil, nil, nil, 'No references');
+  if Routine < 0 then
+  begin
+    ShowPlaceMenu(Places, ScreenPt, [], nil, nil, 'No references');
+    Exit;
+  end;
+  Copies := TList.Create;
+  Captions := TStringList.Create;
+  try
+    FLensCache.Copies.CopiesOf(FileName, Routine, Copies, Mine);
+    for I := 0 to Copies.Count - 1 do
+    begin
+      C := TDupCopy(Copies[I]);
+      P := TCIPlace.Create;
+      P.FileName := C.FileName;
+      P.Line := C.Line;
+      P.Col := 1;
+      Places.Insert(I, P);
+      Captions.AddObject(Format('Copy in %s(%d): %s%s', [ExtractFileName(C.FileName), C.Line, C.Routine,
+        Changed[C.Differs]]), TObject(IconIndex(iiDuplicateCode)));
+    end;
+    if Copies.Count > 0 then
+      ShowPlaceMenu(Places, ScreenPt, [aCallHierarchy, aCompareCopies], LensLeadExecute, Captions, 'No references')
+    else
+      ShowPlaceMenu(Places, ScreenPt, [aCallHierarchy], LensLeadExecute, nil, 'No references');
+  finally
+    Captions.Free;
+    FreeObjects(Copies);
+    Copies.Free;
+  end;
 end;
 
 { Places (TCIPlace; the menu takes them) as LensPopup at ScreenPt, a choice going there: an action each
   (LensActions) - Captions[I] with the icon index its object holds, else "File(line): text" with the go-to-line
-  icon -, at most MaxLensItems; first a copy of Lead running LeadExecute (nil: none); Empty: the note when there are
-  no places }
-procedure TAppBuilder.ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; Lead: TAction; LeadExecute: TNotifyEvent;
+  icon -, at most MaxLensItems; first a copy of each of Leads running LeadExecute (its Tag: which one); Empty: the note
+  when there are no places }
+procedure TAppBuilder.ShowPlaceMenu(Places: TList; const ScreenPt: TPoint; const Leads: array of TAction; LeadExecute: TNotifyEvent;
   Captions: TStrings; const Empty: string);
 const
   MaxLensItems = 40;
@@ -10701,13 +10754,14 @@ begin
   for I := 0 to Places.Count - 1 do
     FLensPlaces.Add(Places[I]);
   Places.Clear;
-  if Lead <> nil then
+  for I := 0 to High(Leads) do
   begin
-    A := NewAction(LensActions, Lead.Caption, Lead.Hint, 0, LeadExecute);
-    A.ImageIndex := Lead.ImageIndex;
+    A := NewAction(LensActions, Leads[I].Caption, Leads[I].Hint, I, LeadExecute);
+    A.ImageIndex := Leads[I].ImageIndex;
     NewActionItem(LensPopup.Items, A);
-    LensPopup.Items.Add(Menus.NewLine);
   end;
+  if Length(Leads) > 0 then
+    LensPopup.Items.Add(Menus.NewLine);
   for I := 0 to FLensPlaces.Count - 1 do
   begin
     if I = MaxLensItems then
@@ -11124,7 +11178,7 @@ begin
     if Cls <> nil then
       FOverrideClass := Cls.Name;
     FOverrideFile := Page.FileName;
-    ShowPlaceMenu(Places, ScreenPt, aTypeHierarchy, OverrideHierarchyExecute, Captions, '');
+    ShowPlaceMenu(Places, ScreenPt, [aTypeHierarchy], OverrideHierarchyExecute, Captions, '');
   finally
     Nav.Free;
     FreeObjects(Places);
@@ -11148,11 +11202,15 @@ begin
 end;
 
 { the lens's Call Hierarchy: its routine's }
-procedure TAppBuilder.LensHierarchyExecute(Sender: TObject);
+procedure TAppBuilder.LensLeadExecute(Sender: TObject);
 var
   Src: string;
 begin
-  if (FLensRoutine >= 0) and FCodeInsight.ReadText(FLensFile, Src) then
+  if FLensRoutine < 0 then
+    Exit;
+  if TAction(Sender).Tag = 1 then
+    FDuplicates.ShowCopiesAt(FLensFile, FLensRoutine)
+  else if FCodeInsight.ReadText(FLensFile, Src) then
     ShowCallHierarchy(FLensFile, Src, FLensRoutine);
 end;
 
@@ -14280,6 +14338,8 @@ begin
     FInspector.OptionsChanged;
   if FRefs.View <> nil then
     FRefs.View.OptionsChanged;
+  if FDuplicates.View <> nil then
+    FDuplicates.View.OptionsChanged;
   if FDock <> nil then
     FDock.AutoDragDocking := EnvOptions.AutoDragDocking;
   if FCompBar <> nil then
@@ -18864,6 +18924,14 @@ begin
     Cancel := RunStep(FMetricsPanel, 'The classes'' ancestors - Esc stops');
 end;
 
+procedure TAppBuilder.BaselineWritten(Sender: TObject; const FileName: string);
+begin
+  if Sender <> FInspect then
+    FInspect.BaselineWritten(FileName);
+  if Sender <> FDuplicates then
+    FDuplicates.BaselineWritten(FileName);
+end;
+
 procedure TAppBuilder.RunStepsBegin;
 begin
   FStepsCancel := False;
@@ -22143,6 +22211,8 @@ begin
     ViewDockPanel(FMetricsPanel)
   else if Sender = aViewInspect then
     ViewDockPanel(FInspect.Panel)
+  else if Sender = aViewDuplicates then
+    ViewDockPanel(FDuplicates.Panel)
   else if Sender = aViewProfiler then
     ViewDockPanel(FRun.ProfPanel)
   else if Sender = aViewLeaks then
@@ -22614,6 +22684,13 @@ begin
     MetricsRun(Self, False)
   else if Sender = aInspectProject then
     FInspect.InspectProject
+  else if Sender = aFindDuplicates then
+    FDuplicates.FindDuplicates
+  else if Sender = aCompareCopies then
+  begin
+    if (ActivePage <> nil) and ActivePage.CodeView and ActivePage.IsPascal then
+      FDuplicates.ShowCopiesAt(ActivePage.FileName, ActivePage.Editor.CaretPos);
+  end
   else if Sender = aCheckSpelling then
     CheckProjectSpelling
   else if Sender = aUnitDependencies then

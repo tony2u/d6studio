@@ -49,6 +49,7 @@ type
     FFind: string;
     FFileName: string;
     FEncoding: TSdEncoding;
+    FFirstLine: array[TDiffSide] of Integer;
     FShownChanges, FShownAdded, FShownRemoved: Integer;
     FSyncing: Boolean;
     FOnZoom: TNotifyEvent;
@@ -59,6 +60,8 @@ type
       Side: Integer);
     function LinesOf(Ed: TSciEdit): TDiffLines;
     function LineAt(Side: TDiffSide; Line: Integer): Integer;
+    function GetFirstLine(Side: TDiffSide): Integer;
+    procedure SetFirstLine(Side: TDiffSide; Value: Integer);
     function ChangeTarget(Next: Boolean): Integer;
     procedure ExpandFold(Run: Integer);
     function ExpandFoldAt(const Lines: TDiffLines; L: Integer): Boolean;
@@ -78,8 +81,8 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     { Old against New, compared and shown - every fold shut -, blanks ignored (IgnoreBlanks): in
-      the language of FileName, the texts in Encoding }
-    procedure Compare(const Old, New: string; IgnoreBlanks: Boolean);
+      the language of FileName, the texts in Encoding. OldKey, NewKey: TLineDiff's }
+    procedure Compare(const Old, New: string; IgnoreBlanks: Boolean; const OldKey: string = ''; const NewKey: string = '');
     { nothing compared }
     procedure Clear;
     { the lines of the comparison laid out again (after Routine or SideBySide changed) }
@@ -112,6 +115,10 @@ type
     { test mode: a line each of the left (inline) window: kind|old|new|text, then the right window's
       under [right] }
     procedure DiffText(L: TStrings);
+    { the change - a run of Diff - the caret is on; -1: none }
+    function CaretChange: Integer;
+    { the line of its file (0-based) a side's text begins on, for the numbers in the margin; set before Compare }
+    property FirstLine[Side: TDiffSide]: Integer read GetFirstLine write SetFirstLine;
     property Diff: TLineDiff read FDiff;
     property LeftLines: TDiffLines read FLinesL;
     property LeftWindow: TSciWindow read FLeft;       // the inline one, the left one side by side
@@ -242,10 +249,10 @@ begin
   if FSideBySide and FRight.Edit.Focused then Result := FRight else Result := FLeft;
 end;
 
-procedure TSdDiffPane.Compare(const Old, New: string; IgnoreBlanks: Boolean);
+procedure TSdDiffPane.Compare(const Old, New: string; IgnoreBlanks: Boolean; const OldKey, NewKey: string);
 begin
   FreeAndNil(FDiff);
-  FDiff := TLineDiff.Create(Old, New, IgnoreBlanks);
+  FDiff := TLineDiff.Create(Old, New, IgnoreBlanks, OldKey, NewKey);
   SetLength(FExpanded, 0);
   SetLength(FExpanded, FDiff.RunCount);
   Render;
@@ -467,7 +474,8 @@ begin
     end;
     SetLength(FLinesL, NL);
     SetLength(FLinesR, NR);
-    Digits := Max(Length(IntToStr(Max(FDiff.OldLines.Count, FDiff.NewLines.Count))), 3);
+    Digits := Max(Length(IntToStr(Max(FFirstLine[dsOld] + FDiff.OldLines.Count, FFirstLine[dsNew] +
+      FDiff.NewLines.Count))), 3);
     if FSideBySide then
     begin
       LoadWindow(FLeft, TL, FLinesL, NL, Digits, 1);
@@ -496,9 +504,9 @@ var
   S, M, St, OldNo, NewNo, Sign: string;
   I, NumStyle, SignStyle, LastRun: Integer;
 
-  function Num(N: Integer): string;
+  function Num(N: Integer; Side: TDiffSide): string;
   begin
-    if N >= 0 then Result := IntToStr(N + 1) else Result := '';
+    if N >= 0 then Result := IntToStr(FFirstLine[Side] + N + 1) else Result := '';
     Result := StringOfChar(' ', Digits - Length(Result)) + Result;
   end;
 
@@ -513,8 +521,8 @@ begin
   LastRun := -1;
   for I := 0 to Count - 1 do
   begin
-    OldNo := Num(Lines[I].OldLine);
-    NewNo := Num(Lines[I].NewLine);
+    OldNo := Num(Lines[I].OldLine, dsOld);
+    NewNo := Num(Lines[I].NewLine, dsNew);
     Sign := ' ';
     NumStyle := STYLE_DIFF_NUMBERS;
     SignStyle := STYLE_DIFF_NUMBERS;
@@ -569,6 +577,27 @@ begin
   Ed := ActiveWindow.Edit;
   Lines := LinesOf(Ed);
   Result := Ed.CaretLine;
+end;
+
+function TSdDiffPane.GetFirstLine(Side: TDiffSide): Integer;
+begin
+  Result := FFirstLine[Side];
+end;
+
+procedure TSdDiffPane.SetFirstLine(Side: TDiffSide; Value: Integer);
+begin
+  FFirstLine[Side] := Value;
+end;
+
+function TSdDiffPane.CaretChange: Integer;
+var
+  L: Integer;
+  Lines: TDiffLines;
+begin
+  Result := -1;
+  L := CaretLine(Lines);
+  if (FDiff = nil) or (L < 0) or (L > High(Lines)) or not (Lines[L].Kind in [dlRemoved, dlAdded, dlFiller]) then Exit;
+  Result := Lines[L].Run;
 end;
 
 function TSdDiffPane.CaretTextLine(Side: TDiffSide): Integer;

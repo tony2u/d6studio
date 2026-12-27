@@ -266,9 +266,13 @@ type
       UnitSearchPath, dcc32's order (a unit found nowhere is a DCU's: Delphi's Lib). Source gives
       a file's text, the editor's or the file's; Files gets their full names }
     procedure OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
+    { ... of them those that are the project's own although its source does not list them: found in its folder or along
+      its own search path, not in a folder of the library path or below Delphi's }
+    procedure OwnSourceUnits(Source: TSdSourceFunc; Files: TStrings);
     { ... each file's units given by UsesOf (a cache of them: TSdCompiledUnit); each folder listed once
       (Folders: the compile's listings, nil: a listing of its own) }
-    procedure OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles = nil);
+    procedure OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles = nil;
+      OwnOnly: Boolean = False);
     function FullPath(const Path: string): string;   // a path of the options or the source: from the project folder
     { option access (kept in the Delphi 6 .dof layout) }
     function OptStr(const Section, Key, Default: string): string;
@@ -3426,22 +3430,32 @@ begin
   if Result = '' then Result := EnvOptions.Win64Option(woScopes);
 end;
 
-procedure TSdProject.OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
+procedure SourceUnits(P: TSdProject; Source: TSdSourceFunc; Files: TStrings; OwnOnly: Boolean);
 var
   T: TSourceTexts;
 begin
   T := TSourceTexts.Create;
   try
     T.Source := Source;
-    OtherSourceUnitsBy(T.UsesOf, Files);
+    P.OtherSourceUnitsBy(T.UsesOf, Files, nil, OwnOnly);
   finally
     T.Free;
   end;
 end;
 
-procedure TSdProject.OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles);
+procedure TSdProject.OtherSourceUnits(Source: TSdSourceFunc; Files: TStrings);
+begin
+  SourceUnits(Self, Source, Files, False);
+end;
+
+procedure TSdProject.OwnSourceUnits(Source: TSdSourceFunc; Files: TStrings);
+begin
+  SourceUnits(Self, Source, Files, True);
+end;
+
+procedure TSdProject.OtherSourceUnitsBy(UsesOf: TSdUsesFunc; Files: TStrings; Folders: TSdFolderFiles; OwnOnly: Boolean);
 var
-  Dirs, Names, Todo: TStringList;
+  Dirs, Library_, Names, Todo: TStringList;
   Seen: TTextMap;
   Own: TSdFolderFiles;
   I, J: Integer;
@@ -3464,6 +3478,7 @@ var
 
 begin
   Dirs := TStringList.Create;
+  Library_ := TStringList.Create;
   Names := TStringList.Create;
   Seen := TTextMap.Create(256);
   Todo := TStringList.Create;
@@ -3475,7 +3490,16 @@ begin
   end;
   try
     Dirs.Add(ExcludeTrailingPathDelimiter(Dir));
-    AddPathList(Dirs, UnitSearchPath, Dir);
+    if OwnOnly then
+    begin
+      AddPathList(Dirs, DirOpt('SearchPath'), Dir);
+      AddPathList(Library_, LibraryPathFor(Platform), Dir);
+      { the project's folder stays, wherever it is }
+      for I := Dirs.Count - 1 downto 1 do
+        if (Library_.IndexOf(Dirs[I]) >= 0) or SameText(Copy(Dirs[I] + '\', 1, Length(DelphiRoot)), DelphiRoot) then
+          Dirs.Delete(I);
+    end
+    else AddPathList(Dirs, UnitSearchPath, Dir);
     for I := 0 to Dirs.Count - 1 do Dirs[I] := IncludeTrailingPathDelimiter(Dirs[I]);
     for I := 0 to UnitCount - 1 do Seen.Add(Units[I].Name);
     Scan(FFileName);
@@ -3497,6 +3521,7 @@ begin
   finally
     Own.Free;
     Dirs.Free;
+    Library_.Free;
     Names.Free;
     Seen.Free;
     Todo.Free;

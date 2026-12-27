@@ -8,6 +8,7 @@ TSdFrame = a base class of frames
 TSdSplitView = a base class of views
 TSdColumnTree = a base class of views
 TSdView = the base class of the views
+TSdDiffView = the base class of the views with a comparison
 TInputDlg = asks one value for many commands: the command's topic describes it
 TListDlg = a choice from a list for many commands: the command's topic describes it
 TNamedListDlg = the base class of the Desktops and Configuration Manager dialog boxes, never shown itself

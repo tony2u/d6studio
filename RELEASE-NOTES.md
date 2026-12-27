@@ -11,6 +11,43 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.0.0]
+
+> **The fix that never reached the other copy.** *Project | Find Duplicate Code* finds the code an old project has more
+> than once, lists the copies that differ first, takes a change over from one to the other and merges copies into one
+> routine. The code editor tells you when you change code that has copies.
+
+### Added
+
+- **IDE**
+  - Find Duplicate Code (*Project | Find Duplicate Code*):
+    - Copied code in a project or project group, also with other names and values, in a view of its own: the copies
+      that differ first, two of them compared side by side or inline.
+    - *Take Over Change*: a change in one copy made in the other too, with its names.
+    - *Merge into One Routine*: the copies replaced by calls of one routine, what differs its parameters.
+    - Accepted copies in the project's `.d6baseline`, new ones told apart.
+- **Code editor**
+  - Code Lens: how many copies a routine's code has, and when it was changed and they were not; *Compare Copies*.
+- **Command-line build**
+  - `d6build -duplicates` reports the copies the baseline does not have, with exit code 4.
+
+### Changed
+
+- **IDE**
+  - Inspect Project, `d6build -inspect` too: the project's units that only a uses clause names are inspected as well,
+    those in its folder or on its own search path. What they have is new against a baseline of before: accept it once.
+
+### Fixed
+
+- **IDE**
+  - Lists with a tree (Inspect Project, Metrics, Profiler ...) keep the chosen row when their view is docked or floated.
+- **Code editor**
+  - Extract Method:
+    - A variable the statements assign only under a condition keeps its value otherwise.
+    - A variable of the routine around a nested one is handed over.
+    - No empty `var` is left when all variables of a section move.
+    - Branches of a `case` statement and types without a name are refused.
+
 ## [2.2.7.1]
 
 A service release: the editor's Scintilla component, built again, and the version. Nothing else changed - the
@@ -2611,7 +2648,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.2.7.1...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.0.0...HEAD
+[2.3.0.0]: https://github.com/tony2u/d6studio/compare/v2.2.7.1...v2.3.0.0
 [2.2.7.1]: https://github.com/tony2u/d6studio/compare/v2.2.7.0...v2.2.7.1
 [2.2.7.0]: https://github.com/tony2u/d6studio/compare/v2.2.6.0...v2.2.7.0
 [2.2.6.0]: https://github.com/tony2u/d6studio/compare/v2.2.5.0...v2.2.6.0

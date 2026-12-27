@@ -18,7 +18,7 @@ unit SdTreeList;
   TSdTreeList does it for a list view of a form (its .dfm has the list and its events, which call
   MouseDown, DblClickOpens, KeyDown and ColumnClick here); the model is a descendant's: the nodes are
   objects it knows (ChildCount, Child, ParentOf, Opened), the texts of a row (RowTexts), the order
-  (SortTree). The Metrics view's tree of metrics and the Profiler view's routines and call trees are
+  (SortTree). A view that makes its rows itself has TSdTreeNode for them and TSdNodeTree over them. The Metrics view's tree of metrics and the Profiler view's routines and call trees are
   such descendants.
   The list is virtual (OwnerData): the rows shown are a list of their nodes (Fill walks the open
   branches), and a row's texts are asked of the model only when the list draws it - its hook answers
@@ -46,6 +46,7 @@ type
     FSortCol: Integer;                 // -1 none, 0 the names, else a column of values
     FSortDesc: Boolean;
     FGlyphHit: Boolean;                // the last press was on a row's glyph (no double click then)
+    FKept: TObject;                    // the row chosen when the list's window went: chosen again in its next one
     FRows: TList;                      // the nodes of the rows, in their order
     FDepths: TList;                    // ... the level of each (an Integer)
     FWidths: array of Integer;         // the columns of values: the width the widest text measured needs
@@ -146,6 +147,45 @@ type
     property SortDesc: Boolean read FSortDesc;
   end;
 
+  { a row of a view that makes its rows itself: its name and image, the rows below it, which it owns }
+  TSdTreeNode = class
+  private
+    FParent: TSdTreeNode;
+    FItems: TList;
+    function GetItem(Index: Integer): TSdTreeNode;
+    { the names of the rows from the top to this one }
+    function Path: string;
+    procedure AddOpened(Paths: TTextMap);
+    procedure OpenThose(Paths: TTextMap);
+  public
+    Caption: string;
+    Image: TSdIcon;
+    Opened: Boolean;
+    constructor Create(AParent: TSdTreeNode; const ACaption: string; AImage: TSdIcon);
+    destructor Destroy; override;
+    function Count: Integer;
+    { the rows below this one, on every level, in Compare's order }
+    procedure Sort(Compare: TListSortCompare);
+    { opens the rows below that are open - by their names - below Old (nil: none) }
+    procedure TakeOpened(Old: TSdTreeNode);
+    property Items[Index: Integer]: TSdTreeNode read GetItem;
+    property Parent: TSdTreeNode read FParent;
+  end;
+
+  { a tree of such rows: a descendant has their values and their order }
+  TSdNodeTree = class(TSdTreeList)
+  protected
+    function ChildCount(Node: TObject): Integer; override;
+    function Child(Node: TObject; I: Integer): TObject; override;
+    function ParentOf(Node: TObject): TObject; override;
+    function Opened(Node: TObject): Boolean; override;
+    procedure SetOpened(Node: TObject; Value: Boolean); override;
+    function RowName(Node: TObject): string; override;
+    procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
+    { the values of Node's row, one for each column after the first }
+    procedure RowValues(Node: TSdTreeNode; Cells: TStrings); virtual; abstract;
+  end;
+
 implementation
 
 const
@@ -175,6 +215,7 @@ begin
   end;
   { the items come back after the window is made: the rows again once they are there }
   if UIRefillAfterCreate(Message, FControl, FOldProc, FTree.Fill) then Exit;
+  if Message.Msg = WM_DESTROY then FTree.FKept := FTree.Selected;
   if (Message.Msg = WidenMessage) and (WidenMessage <> 0) then
   begin
     FTree.FWidenPosted := False;
@@ -374,6 +415,8 @@ var
 
 begin
   Keep := Selected;
+  if Keep = nil then Keep := FKept;
+  FKept := nil;
   FRows.Clear;
   FDepths.Clear;
   FCacheRow := -1;
@@ -580,6 +623,7 @@ end;
 procedure TSdTreeList.SetRoot(Root: TObject);
 begin
   FRoot := Root;
+  FKept := nil;
   if FRoot <> nil then
   begin
     SetOpened(FRoot, True);
@@ -737,6 +781,127 @@ begin
   if Text = '' then Exit;
   ListView_GetSubItemRect(FList.Handle, Info.iItem, Col, LVIR_BOUNDS, @Area);
   Result := True;
+end;
+
+{ --- TSdTreeNode --- }
+
+constructor TSdTreeNode.Create(AParent: TSdTreeNode; const ACaption: string; AImage: TSdIcon);
+begin
+  inherited Create;
+  FItems := TList.Create;
+  FParent := AParent;
+  Caption := ACaption;
+  Image := AImage;
+  if AParent <> nil then AParent.FItems.Add(Self);
+end;
+
+destructor TSdTreeNode.Destroy;
+var
+  I: Integer;
+begin
+  for I := 0 to Count - 1 do Items[I].Free;
+  FItems.Free;
+  inherited Destroy;
+end;
+
+function TSdTreeNode.Count: Integer;
+begin
+  Result := FItems.Count;
+end;
+
+function TSdTreeNode.GetItem(Index: Integer): TSdTreeNode;
+begin
+  Result := TSdTreeNode(FItems[Index]);
+end;
+
+procedure TSdTreeNode.Sort(Compare: TListSortCompare);
+var
+  I: Integer;
+begin
+  FItems.Sort(Compare);
+  for I := 0 to Count - 1 do Items[I].Sort(Compare);
+end;
+
+function TSdTreeNode.Path: string;
+var
+  N: TSdTreeNode;
+begin
+  Result := '';
+  N := Self;
+  while N.FParent <> nil do
+  begin
+    Result := N.Caption + #9 + Result;
+    N := N.FParent;
+  end;
+end;
+
+procedure TSdTreeNode.AddOpened(Paths: TTextMap);
+var
+  I: Integer;
+begin
+  if Opened then Paths.Add(Path);
+  for I := 0 to Count - 1 do Items[I].AddOpened(Paths);
+end;
+
+procedure TSdTreeNode.OpenThose(Paths: TTextMap);
+var
+  I: Integer;
+begin
+  if Paths.Has(Path) then Opened := True;
+  for I := 0 to Count - 1 do Items[I].OpenThose(Paths);
+end;
+
+procedure TSdTreeNode.TakeOpened(Old: TSdTreeNode);
+var
+  Paths: TTextMap;
+begin
+  if Old = nil then Exit;
+  Paths := TTextMap.Create(64);
+  try
+    Old.AddOpened(Paths);
+    OpenThose(Paths);
+  finally
+    Paths.Free;
+  end;
+end;
+
+{ --- TSdNodeTree --- }
+
+function TSdNodeTree.ChildCount(Node: TObject): Integer;
+begin
+  Result := TSdTreeNode(Node).Count;
+end;
+
+function TSdNodeTree.Child(Node: TObject; I: Integer): TObject;
+begin
+  Result := TSdTreeNode(Node).Items[I];
+end;
+
+function TSdNodeTree.ParentOf(Node: TObject): TObject;
+begin
+  Result := TSdTreeNode(Node).Parent;
+end;
+
+function TSdNodeTree.Opened(Node: TObject): Boolean;
+begin
+  Result := TSdTreeNode(Node).Opened;
+end;
+
+procedure TSdNodeTree.SetOpened(Node: TObject; Value: Boolean);
+begin
+  TSdTreeNode(Node).Opened := Value;
+end;
+
+function TSdNodeTree.RowName(Node: TObject): string;
+begin
+  Result := TSdTreeNode(Node).Caption;
+end;
+
+procedure TSdNodeTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
+begin
+  Caption := RowName(Node);
+  Image := IconIndex(TSdTreeNode(Node).Image);
+  RowValues(TSdTreeNode(Node), Cells);
 end;
 
 initialization

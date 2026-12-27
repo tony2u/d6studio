@@ -131,6 +131,10 @@
 1 Inspecting a project
 2 Inspect Project command=inspect_project
 2 Inspect Project view=inspect_view
+1 Finding duplicate code
+2 Find Duplicate Code command=find_duplicates
+2 Duplicate Code view=duplicates_view
+2 Merge into One Routine=merge_copies
 1 Formatter
 2 Source formatter=formatter
 2 Formatter Options=formatter_options

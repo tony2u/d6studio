@@ -1027,11 +1027,8 @@ var
 begin
   Active := TBits.Create;
   Active.Size := Length(Src) + 1;
-  Lex := TPasLexer.Create(Src);
+  Lex := CompilerLexer(Src, CI.Defines);
   try
-    Lex.ProcessDirectives := True;
-    Lex.AutoAsm := True;
-    Lex.AddDefines(CI.Defines);
     Lex.Next;
     while Lex.Tok.Kind <> tkEOF do
     begin

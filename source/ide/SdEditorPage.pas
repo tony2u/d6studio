@@ -5248,13 +5248,13 @@ begin
       if (K >= 0) and (K >= N - 2) then
       begin
         if First[K] >= 0 then
-          Texts[K] := FLenses.Names[First[K]] + ': ' + LensText(FLenses.Refs[First[K]]);
+          Texts[K] := FLenses.Names[First[K]] + ': ' + FLenses.Text(First[K]);
         First[K] := -1;
-        Texts[K] := Texts[K] + '   ' + FLenses.Names[I] + ': ' + LensText(FLenses.Refs[I]);
+        Texts[K] := Texts[K] + '   ' + FLenses.Names[I] + ': ' + FLenses.Text(I);
         Continue;
       end;
       Lines[N] := L;
-      Texts[N] := LensText(FLenses.Refs[I]);
+      Texts[N] := FLenses.Text(I);
       AtEnd[N] := E;
       First[N] := I;
       Inc(N);

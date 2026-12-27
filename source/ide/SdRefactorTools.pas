@@ -26,6 +26,7 @@ type
   private
     FMain: TForm;                    // the main form (TAppBuilder: this unit's interface cannot name it)
     FRefView: TRefactoringsView;     // what a refactoring will change ...
+    FOnApplied: TNotifyEvent;
     FRefPanel: TSdDockPanel;         // ... its view of the dock
     FRefFiles: TStringList;          // while a refactoring is planned: the files it reaches (RefactorFiles) ...
     FRefSources: TStringList;        // ... the texts of those that are not open, as the editor reads them (CIGetSource)
@@ -79,6 +80,8 @@ type
     { the form text of the unit Pas and its file: its open page's or its .dfm's (RefFormTextOf) }
     function FormTextOf(const Pas: string; out Dfm, DfmFile: string): Boolean;
     property View: TRefactoringsView read FRefView;
+    { told once after the changes shown now were applied (another refactoring, Discard: dropped) }
+    property OnApplied: TNotifyEvent read FOnApplied write FOnApplied;
     property Panel: TSdDockPanel read FRefPanel;
     property Files: TStringList read FRefFiles;
   end;
@@ -866,6 +869,7 @@ end;
 
 procedure TSdRefactorTools.RefShow(R: TRefactoring);
 begin
+  FOnApplied := nil;
   FRefView.ShowPlan(R);
   FRefPanel.StatusText := FRefView.Summary;
   FRefPanel.ShowStatus := True;
@@ -903,6 +907,7 @@ var
   Prj: TSdProject;
   E: TSdEncoding;
   Changed: Boolean;
+  Applied: TNotifyEvent;
 begin
   R := FRefView.Plan;
   if R = nil then Exit;
@@ -1004,10 +1009,14 @@ begin
   TAppBuilder(FMain).UpdateStatus;
   if Problems <> '' then
     MessageBox(TAppBuilder(FMain).Handle, PChar('Some changes could not be made:' + Problems), 'Refactor', MB_OK or MB_ICONWARNING);
+  Applied := FOnApplied;
+  FOnApplied := nil;
+  if Assigned(Applied) then Applied(Self);
 end;
 
 procedure TSdRefactorTools.RefDiscard(Sender: TObject);
 begin
+  FOnApplied := nil;
   FRefView.Clear;
   FRefPanel.StatusText := '';
   FRefPanel.ShowStatus := False;

@@ -469,13 +469,19 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   type, of what the Android compiler refuses - `asm` and `exports` -, in the words
   its build would use.
 - **Inspect a whole project** (_Project ▸ Inspect Project_): the code inspections and the search for unused code over
-  every unit of the project, or of the project group, in a view of its own - by inspection, unit or folder, a double
+  every unit of the project - also those only a uses clause names -, or of the project group, in a view of its own - by inspection, unit or folder, a double
   click opens the code. _Accept_ makes what is there a baseline, a text file beside the project to commit with it; from
   then on the view tells what is new, known and fixed, so that an old project with thousands of findings can keep new
   ones out. Lines that move do not count as new. The baseline also holds the inspections that are on, the same for
   everyone on the project. _Fix_ makes the quick fixes of all chosen findings at once, previewed in the _Refactorings_
   view, and `d6build -inspect` stops a build server's build at new findings.
-- **Spelling** (_Tools ▸ Editor Options ▸ Spelling_, on by default): the comments and string literals of every language,
+- **Find copied code** (_Project ▸ Find Duplicate Code_): the statements that are in the project, or anywhere in the
+  project group, more than once - also with other names and values. _Copies That Differ_ come first: the same statements
+  but for a few that were changed in one of them, often a correction that never reached the other copy. The two are
+  compared side by side or inline, names that stand for one another taken as the same; _Take Over Change_ makes a change
+  in the other copy too, with its names. **_Merge into One Routine_** replaces the copies by calls of one routine, what
+  differs its parameters. Both show their changes in the _Refactorings_ view first. Copies you want to keep are accepted
+  into the project's baseline, and `d6build -duplicates` stops a build server's build at new ones.- **Spelling** (_Tools ▸ Editor Options ▸ Spelling_, on by default): the comments and string literals of every language,
   the text of Markdown and plain text files and, in the Object Inspector, captions, hints and texts are checked with
   Windows' spell checker - the lines in view first, the rest of the file in small steps while you work. A misspelled
   word has a blue wavy line (the theme's _Spelling_ colour), a marker on the scroll bar and a _[Spelling]_ row in the
@@ -490,9 +496,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   property, constant and variable (_Code Lens position_: all above, or all at the line's end, instead). The
   count takes the unit and the project's units that use it; it follows your edits after a pause. Click it for the
   list of the places, each as _File(line): text_, and choose one to go there. Its colour is the theme's _Code lens_.
-  A routine's list begins with _Call Hierarchy_.
-- **Call Hierarchy** (_Search ▸Call Hierarchy_, Shift+Ctrl+Alt+H, or the code editor's right-click menu): the
-  routine at the caret in a view of its own, as a tree - the routines that call it, the routines that call those,
+  A routine's list begins with _Call Hierarchy_. When a routine's code has copies in the project, its lens says so - "2
+  copies" -, and once you change it without them: "changed, 2 copies are not"; its list has them, and _Compare Copies_.
+- **Call Hierarchy** (_Search ▸ Call Hierarchy_, Shift+Ctrl+Alt+H, or the code editor's right-click menu): the  routine at the caret in a view of its own, as a tree - the routines that call it, the routines that call those,
   and so on (_Callers_), or the routines it calls and the routines they call (_Callees_), one button to switch. Each
   level is looked for when you open it, in the project group's units. A virtual method's callers include the calls
   through its ancestor's declaration or an override, marked _(through ...)_. Beside the tree, the chosen routine's

@@ -278,6 +278,7 @@ type
     Local: Boolean;            // a local variable or parameter of the routine around the range (or of one it is nested in)
     NestedRoutine: Boolean;    // a routine nested in the routine around the range
     LocalType: Boolean;        // a type, constant or label declared in the routine around the range
+    Member: Boolean;           // a field, property or method of a class, record or object
     TypeText: string;          // a variable's, field's or parameter's type as declared ('' none or unknown)
     Modifier: string;          // a parameter's: 'var', 'const', 'out' or ''
     Read, Written: Boolean;    // its value read; assigned (:=, a var or out argument, Inc ..., a member of a record or an index of an array or string assigned)
@@ -6316,6 +6317,7 @@ begin
             NU.Key := SlotKey[Slot];
             NU.TypeText := SlotType[Slot];
             if S.Kind in [skLocal, skParam] then NU.Local := not NU.Qualified;
+            NU.Member := (S.Kind in [skField, skProperty, skRoutine]) and (S.Owner is TTypeDesc);
             if (S.Kind = skParam) and not (S.Owner is TRoutineSym) then NU.Local := False;
             if (S.Kind = skRoutine) and (S.Owner is TRoutineSym) and InRoutines(S.Owner) then NU.NestedRoutine := True;
             if (S.Kind in [skType, skConst, skLabel, skEnumValue]) and (S.Owner is TRoutineSym) then

@@ -1978,6 +1978,7 @@ d6build <project.dpr | package.dpk | group.bpg> [options]
 | -cobertura file | Writes the coverage as a Cobertura XML file. |
 | -format text\|msbuild\|github | Writes the messages as D6 Studio shows them (text), as MSBuild writes them, or as GitHub Actions' annotations, which mark the lines of the files. |
 | -inspect | Runs the code inspections over each project after its build and reports what its baseline does not have (see [[inspect_project]]). |
+| -duplicates | Searches each project after its build for copied code and reports what its baseline does not have (see [[find_duplicates]]). |
 | -timeout seconds | Stops a test run after that many seconds; 600 by default, 0 for no limit. |
 | -quiet | Writes errors only. |
 
@@ -1991,6 +1992,5 @@ Without -config and -all-configs each project is built in its active configurati
 | 1 | A build failed. |
 | 2 | A test failed, or the tests could not run. |
 | 3 | The command line is wrong, or no Delphi 6 was found. |
-| 4 | Everything was built and every test passed, but -inspect found something new. |
-
+| 4 | Everything was built and every test passed, but -inspect or -duplicates found something new. |
 d6build reads the settings of the D6 Studio beside it and Delphi 6's library path, and changes none of them. A project's .dof, .cfg and .res files are left as they were, and the build number of Version Info is not raised. D6BUILD.md, in Delphi 6's Bin folder and in the Start menu as *D6 Studio Command-Line Build*, describes d6build in full, with examples for GitHub Actions, Azure Pipelines and Jenkins.

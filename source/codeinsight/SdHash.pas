@@ -137,6 +137,8 @@ function BinaryLast(Count: Integer; Compare: TSearchCompare): Integer;
 function DotNumber(V: Double; Decimals: Integer): string;
 { S as a field of a CSV line: in quotes, its quotes doubled, when it holds a comma, a quote or a line break }
 function CsvField(const S: string): string;
+{ the fields of S, Sep between them, into L (cleared first; an empty one too) }
+procedure SplitFields(const S: string; Sep: Char; L: TStrings);
 { N and the noun, its plural but for one: "1 change", "3 changes" }
 function CountText(N: Integer; const Noun: string): string;
 { S's integers, separated by commas, into Values: False (Values unchanged) unless S has exactly as many - a
@@ -190,6 +192,20 @@ begin
   if (Instance <> nil) and (GetPropInfo(Instance, Name) <> nil) and
     (PropType(Instance, Name) in [tkString, tkLString, tkWString]) then
     Result := GetStrProp(Instance, Name);
+end;
+
+procedure SplitFields(const S: string; Sep: Char; L: TStrings);
+var
+  I, A: Integer;
+begin
+  L.Clear;
+  A := 1;
+  for I := 1 to Length(S) + 1 do
+    if (I > Length(S)) or (S[I] = Sep) then
+    begin
+      L.Add(Copy(S, A, I - A));
+      A := I + 1;
+    end;
 end;
 
 function CountText(N: Integer; const Noun: string): string;

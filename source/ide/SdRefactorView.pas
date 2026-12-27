@@ -24,15 +24,10 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ComCtrls, ExtCtrls,
   ToolWin, Menus, ActnList, ImgList,
-  SdUI, SdIcons, SdRefactor, SdDiffPane, SdTextDiff, SdEncoding, SdBaseView;
+  SdUI, SdIcons, SdRefactor, SdTextDiff, SdDiffView;
 
 type
-  { a change opened: its file and line }
-  TRefOpenEvent = TSdOpenEvent;
-  { the encoding of a file's text as the refactoring read it }
-  TRefEncodingEvent = function(const FileName: string): TSdEncoding of object;
-
-  TRefactoringsView = class(TSdView)
+  TRefactoringsView = class(TSdDiffView)
     Bar: TToolBar;
     tbApply: TToolButton;
     tbDiscard: TToolButton;
@@ -61,15 +56,11 @@ type
     FPlan: TRefactoring;
     FOnApply: TNotifyEvent;
     FOnDiscard: TNotifyEvent;
-    FOnOpen: TRefOpenEvent;
-    FOnEncoding: TRefEncodingEvent;
-    FOnZoom: TNotifyEvent;
-    FPane: TSdDiffPane;
     FShownFile: string;                // the file the pane compares ('': none)
     procedure ShowChange(Node: TTreeNode);
-    procedure PaneOpenLine(Sender: TObject);
-    procedure PaneZoomed(Sender: TObject);
     procedure Toggle(Node: TTreeNode);
+  protected
+    procedure OpenPaneLine; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -78,23 +69,13 @@ type
     procedure ShowPlan(R: TRefactoring);
     { no changes any more }
     procedure Clear;
-    { the editor's options changed: the comparison takes them }
-    procedure OptionsChanged;
     { the changes shown (nil: none) }
     property Plan: TRefactoring read FPlan;
     { a summary for the status line: "n changes in m files" }
     function Summary: string;
     property OnApply: TNotifyEvent read FOnApply write FOnApply;
     property OnDiscard: TNotifyEvent read FOnDiscard write FOnDiscard;
-    property OnOpen: TRefOpenEvent read FOnOpen write FOnOpen;
-    property OnEncoding: TRefEncodingEvent read FOnEncoding write FOnEncoding;
-    { Ctrl+wheel in the comparison: the editors' zoom changed }
-    property OnZoom: TNotifyEvent read FOnZoom write FOnZoom;
   end;
-
-var
-  { the comparison's two texts side by side, else inline (Side by Side; kept in the settings) }
-  RefactorSideBySide: Boolean = False;
 
 implementation
 
@@ -108,13 +89,7 @@ begin
   inherited Create(AOwner);
   Tree.Images := IconList;
   UITreeNoDblClickToggle(Tree);
-  FPane := TSdDiffPane.Create(Self);
-  FPane.Parent := DiffHost;
-  FPane.Align := alClient;
-  FPane.OnOpenLine := PaneOpenLine;
-  FPane.OnZoom := PaneZoomed;
-  FPane.LeftWindow.PopupMenu := RefPopup;
-  FPane.RightWindow.PopupMenu := RefPopup;
+  MakePane(DiffHost, RefPopup);
   MakeCheckImages(Checks);
 end;
 
@@ -122,12 +97,6 @@ destructor TRefactoringsView.Destroy;
 begin
   FreeAndNil(FPlan);
   inherited Destroy;
-end;
-
-
-procedure TRefactoringsView.OptionsChanged;
-begin
-  FPane.ApplyOptions;
 end;
 
 { the first line of a text, trimmed, with how many more lines it has }
@@ -212,7 +181,7 @@ begin
     Tree.Items.EndUpdate;
   end;
   FShownFile := '';
-  FPane.Clear;
+  Pane.Clear;
 end;
 
 function TRefactoringsView.Summary: string;
@@ -246,40 +215,35 @@ begin
   if L = nil then
   begin
     FShownFile := '';
-    FPane.Clear;
+    Pane.Clear;
     Exit;
   end;
   F := L.FileName;
   { the layout switched: the file shown is laid out again, a new one is laid out by Compare }
-  if FPane.SideBySide <> RefactorSideBySide then
+  if Pane.SideBySide <> DiffSideBySide then
   begin
-    FPane.SideBySide := RefactorSideBySide;
-    if SameText(F, FShownFile) then FPane.Render;
+    Pane.SideBySide := DiffSideBySide;
+    if SameText(F, FShownFile) then Pane.Render;
   end;
   if not SameText(F, FShownFile) then
   begin
-    FPane.FileName := F;
-    if Assigned(FOnEncoding) then FPane.Encoding := FOnEncoding(F) else FPane.Encoding := SystemEncoding;
-    FPane.Compare(FPlan.Source(F), FPlan.NewText(F), False);
+    PrepareFile(F);
+    Pane.Compare(FPlan.Source(F), FPlan.NewText(F), False);
     FShownFile := F;
   end;
-  FPane.ShowLine(dsOld, L.Line - 1);
+  Pane.ShowLine(dsOld, L.Line - 1);
 end;
 
-{ a double click, or Enter, in the comparison: that line of the file now }
-procedure TRefactoringsView.PaneOpenLine(Sender: TObject);
+{ that line of the file now }
+procedure TRefactoringsView.OpenPaneLine;
 var
   N: Integer;
 begin
-  if (FShownFile = '') or not Assigned(FOnOpen) then Exit;
-  N := FPane.CaretTextLine(dsOld);
-  if N >= 0 then FOnOpen(Self, FShownFile, N + 1);
+  if FShownFile = '' then Exit;
+  N := Pane.CaretTextLine(dsOld);
+  if N >= 0 then OpenCode(FShownFile, N + 1);
 end;
 
-procedure TRefactoringsView.PaneZoomed(Sender: TObject);
-begin
-  if Assigned(FOnZoom) then FOnZoom(Self);
-end;
 procedure TRefactoringsView.TreeChange(Sender: TObject; Node: TTreeNode);
 begin
   ShowChange(Node);
@@ -290,8 +254,8 @@ var
   N: TTreeNode;
 begin
   N := Tree.Selected;
-  if (N = nil) or (N.Data = nil) or not Assigned(FOnOpen) then Exit;
-  FOnOpen(Self, TRefLine(N.Data).FileName, TRefLine(N.Data).Line);
+  if (N = nil) or (N.Data = nil) then Exit;
+  OpenCode(TRefLine(N.Data).FileName, TRefLine(N.Data).Line);
 end;
 
 procedure TRefactoringsView.aApplyExecute(Sender: TObject);
@@ -307,7 +271,7 @@ end;
 { inline <-> side by side; the comparison shown is laid out again, the chosen change in view }
 procedure TRefactoringsView.aSideBySideExecute(Sender: TObject);
 begin
-  RefactorSideBySide := not RefactorSideBySide;
+  DiffSideBySide := not DiffSideBySide;
   ShowChange(Tree.Selected);
 end;
 
@@ -315,7 +279,7 @@ procedure TRefactoringsView.UpdateCommands;
 begin
   aApply.Enabled := (FPlan <> nil) and (FPlan.EditCount > 0);
   aDiscard.Enabled := FPlan <> nil;
-  aSideBySide.Checked := RefactorSideBySide;
+  aSideBySide.Checked := DiffSideBySide;
 end;
 
 { a box of a file or a change: the changes below it made or left out; the comparison shows the file as it will be }

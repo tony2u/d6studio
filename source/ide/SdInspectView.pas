@@ -30,22 +30,15 @@ const
 
 type
   { a row: a project, a group of findings, a finding, a file that was not inspected }
-  TInspectNode = class
+  TInspectNode = class(TSdTreeNode)
   private
-    FParent: TInspectNode;
-    FItems: TList;
-    FOpened: Boolean;
     FCounts: array[TFindingState] of Integer;
   public
-    Caption: string;
     Key: string;                     // a group of an inspection: its key
-    Image: TSdIcon;
     Run: TSdInspectRun;
     Finding: TFinding;
     Skipped: TNotInspected;
     constructor Create(AParent: TInspectNode; const ACaption: string; AImage: TSdIcon);
-    destructor Destroy; override;
-    function Count: Integer;
     function Child(I: Integer): TInspectNode;
     function CountOf(State: TFindingState): Integer;
   end;
@@ -156,16 +149,10 @@ const
   StateIcons: array[Boolean] of TSdIcon = (iiWarning, iiHint);
 
 type
-  TInspectTree = class(TSdTreeList)
+  TInspectTree = class(TSdNodeTree)
   protected
-    function ChildCount(Node: TObject): Integer; override;
-    function Child(Node: TObject; I: Integer): TObject; override;
-    function ParentOf(Node: TObject): TObject; override;
-    function Opened(Node: TObject): Boolean; override;
-    procedure SetOpened(Node: TObject; Value: Boolean); override;
     function RowShown(Node: TObject): Boolean; override;
-    procedure RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings); override;
-    function RowName(Node: TObject): string; override;
+    procedure RowValues(Node: TSdTreeNode; Cells: TStrings); override;
     procedure SortTree(Col: Integer; Desc: Boolean); override;
     function ColumnHint(Col: Integer): string; override;
     function CellHint(Node: TObject; Col: Integer): string; override;
@@ -175,35 +162,13 @@ type
 
 constructor TInspectNode.Create(AParent: TInspectNode; const ACaption: string; AImage: TSdIcon);
 begin
-  inherited Create;
-  FItems := TList.Create;
-  FParent := AParent;
-  Caption := ACaption;
-  Image := AImage;
-  if AParent <> nil then
-  begin
-    AParent.FItems.Add(Self);
-    Run := AParent.Run;
-  end;
-end;
-
-destructor TInspectNode.Destroy;
-var
-  I: Integer;
-begin
-  for I := 0 to Count - 1 do Child(I).Free;
-  FItems.Free;
-  inherited Destroy;
-end;
-
-function TInspectNode.Count: Integer;
-begin
-  Result := FItems.Count;
+  inherited Create(AParent, ACaption, AImage);
+  if AParent <> nil then Run := AParent.Run;
 end;
 
 function TInspectNode.Child(I: Integer): TInspectNode;
 begin
-  Result := TInspectNode(FItems[I]);
+  Result := TInspectNode(Items[I]);
 end;
 
 function TInspectNode.CountOf(State: TFindingState): Integer;
@@ -213,51 +178,17 @@ end;
 
 { --- TInspectTree --- }
 
-function TInspectTree.ChildCount(Node: TObject): Integer;
-begin
-  Result := TInspectNode(Node).Count;
-end;
-
-function TInspectTree.Child(Node: TObject; I: Integer): TObject;
-begin
-  Result := TInspectNode(Node).Child(I);
-end;
-
-function TInspectTree.ParentOf(Node: TObject): TObject;
-begin
-  Result := TInspectNode(Node).FParent;
-end;
-
-function TInspectTree.Opened(Node: TObject): Boolean;
-begin
-  Result := TInspectNode(Node).FOpened;
-end;
-
-procedure TInspectTree.SetOpened(Node: TObject; Value: Boolean);
-begin
-  TInspectNode(Node).FOpened := Value;
-end;
-
 function TInspectTree.RowShown(Node: TObject): Boolean;
 begin
   Result := not InspectNewOnly or (TInspectNode(Node).CountOf(fsNew) > 0);
 end;
 
-function TInspectTree.RowName(Node: TObject): string;
-begin
-  Result := TInspectNode(Node).Caption;
-end;
-
-procedure TInspectTree.RowTexts(Node: TObject; var Caption: string; var Image: Integer; Cells: TStrings);
+procedure TInspectTree.RowValues(Node: TSdTreeNode; Cells: TStrings);
 var
   S: TFindingState;
-  N: TInspectNode;
 begin
-  N := TInspectNode(Node);
-  Caption := RowName(Node);
-  Image := IconIndex(N.Image);
   for S := Low(S) to High(S) do
-    if N.CountOf(S) > 0 then Cells.Add(IntToStr(N.CountOf(S))) else Cells.Add('');
+    if TInspectNode(Node).CountOf(S) > 0 then Cells.Add(IntToStr(TInspectNode(Node).CountOf(S))) else Cells.Add('');
 end;
 
 var
@@ -285,20 +216,12 @@ begin
   if NodesDesc and (NodesCol = 0) then Result := -Result;
 end;
 
-procedure SortNodes(N: TInspectNode);
-var
-  I: Integer;
-begin
-  N.FItems.Sort(CompareNodes);
-  for I := 0 to N.Count - 1 do SortNodes(N.Child(I));
-end;
-
 procedure TInspectTree.SortTree(Col: Integer; Desc: Boolean);
 begin
   if Root = nil then Exit;
   NodesCol := Col;
   NodesDesc := Desc;
-  SortNodes(TInspectNode(Root));
+  TInspectNode(Root).Sort(CompareNodes);
 end;
 
 function TInspectTree.ColumnHint(Col: Integer): string;
@@ -351,38 +274,11 @@ end;
 { the rows of the runs' findings, grouped; those open before, by their names, open again }
 procedure TInspectView.Build;
 var
-  Open: TTextMap;
   Root, Top, G: TInspectNode;
   Groups: TTextMap;
   Run: TSdInspectRun;
   F: TFinding;
   I, K: Integer;
-
-  function PathOf(N: TInspectNode): string;
-  begin
-    Result := '';
-    while (N <> nil) and (N.FParent <> nil) do
-    begin
-      Result := N.Caption + #9 + Result;
-      N := N.FParent;
-    end;
-  end;
-
-  procedure Remember(N: TInspectNode);
-  var
-    J: Integer;
-  begin
-    if N.FOpened then Open.Add(PathOf(N));
-    for J := 0 to N.Count - 1 do Remember(N.Child(J));
-  end;
-
-  procedure Restore(N: TInspectNode);
-  var
-    J: Integer;
-  begin
-    if Open.Has(PathOf(N)) then N.FOpened := True;
-    for J := 0 to N.Count - 1 do Restore(N.Child(J));
-  end;
 
   { the group Name of Parent, made when it is not there; Id tells it from the others }
   function Group(Parent: TInspectNode; const Id, Name: string; Image: TSdIcon): TInspectNode;
@@ -440,15 +336,13 @@ var
     while N <> nil do
     begin
       Inc(N.FCounts[F.State]);
-      N := N.FParent;
+      N := TInspectNode(N.Parent);
     end;
   end;
 
 begin
-  Open := TTextMap.Create(64);
   Groups := TTextMap.Create(256);
   try
-    if FRoot <> nil then Remember(FRoot);
     Root := TInspectNode.Create(nil, '', iiNone);
     for I := 0 to FRuns.Count - 1 do
     begin
@@ -456,7 +350,7 @@ begin
       Groups.Clear;
       Top := TInspectNode.Create(Root, Run.ProjectName, iiProject);
       Top.Run := Run;
-      Top.FOpened := True;
+      Top.Opened := True;
       for K := 0 to Run.Inspection.Count - 1 do
       begin
         F := Run.Inspection[K];
@@ -475,18 +369,17 @@ begin
           end;
       end;
     end;
-    Restore(Root);
+    Root.TakeOpened(FRoot);
     { one order from the start: what is new first }
     NodesCol := 1;
     NodesDesc := True;
-    SortNodes(Root);
+    Root.Sort(CompareNodes);
     FTree.SetRoot(nil);
     FRoot.Free;
     FRoot := Root;
     FTree.SetRoot(FRoot);
   finally
     Groups.Free;
-    Open.Free;
   end;
 end;
 

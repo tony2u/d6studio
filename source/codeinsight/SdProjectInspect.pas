@@ -18,7 +18,8 @@ unit SdProjectInspect;
     above it changes: the file, the inspection, the routine it is in, and the name it is about or the code of its line
     without blanks and without regard to case. Findings that are the same are counted.
   - TInspectBaseline: the findings accepted, as a text file beside the project: sorted, a line each, without line
-    numbers or dates, so that it changes only when they do and a version control system can merge it.
+    numbers or dates, so that it changes only when they do and a version control system can merge it. The copies
+    Find Duplicate Code found (SdDuplicates) are accepted in the same file, in a section of their own.
   - TProjectInspection: a run. A file with errors is not inspected (as in the code editor); what the baseline has of it
     is then neither found nor fixed. }
 
@@ -86,6 +87,9 @@ type
   public
     Rules: TInspectRules;
     Config, Platform: string;        // the build configuration and the platform it was made with
+    Inspected: Boolean;              // it has accepted findings (none too) - else copies alone
+    LeastSize: Integer;              // the least size of the copies accepted (0: copies were never accepted) ...
+    Duplicates: TStringList;         // ... and they, a line each (SdDuplicates), sorted
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
@@ -173,11 +177,13 @@ uses
   IniFiles, SdPasLex, SdPasBlocks, SdHash;
 
 const
-  BaselineVersion = 1;
+  BaselineVersion = 2;               // the newest read: 2 has accepted copies, a file without them stays 1
   HeadSection = 'Baseline';
   FindingsMark = '[Findings]';
+  DuplicatesMark = '[Duplicates]';
   HeadComment = '; D6 Studio: the findings of Project | Inspect Project accepted for this project (d6build -inspect).';
-  MaxCode = 200;               // a longer line's code: its beginning and a number for the rest
+  CopiesComment = '; D6 Studio: the findings of Project | Inspect Project and the copies of Project | Find Duplicate Code accepted ' +
+    'for this project (d6build -inspect, -duplicates).';  MaxCode = 200;               // a longer line's code: its beginning and a number for the rest
   { found once in a routine, at its heading: the routine says which it is, whatever its parameters become }
   RoutineInspections = [inResultNotSet, inMissingInherited];
 
@@ -346,34 +352,6 @@ begin
   Result := IdentityOf(Rel, Key, Routine, Name, Code);
 end;
 
-{ the routine around Ofs with those it is nested in: 'Outer.Inner'; '' none }
-function RoutinePath(Snap: TCISnapshot; Ofs: Integer): string;
-var
-  I: Integer;
-  Bl: TPasBlocks;
-  At, Best, Last: Integer;
-begin
-  Result := '';
-  Bl := Snap.Blocks;
-  Last := -1;
-  { from the outermost in: each time the first heading after the last one's whose routine holds the place }
-  repeat
-    Best := -1;
-    At := MaxInt;
-    for I := 0 to Bl.RoutineCount - 1 do
-      with Bl.Routines[I] do
-        if (Start > Last) and (Start <= Ofs) and (Ofs < Stop) and (Start < At) then
-        begin
-          Best := I;
-          At := Start;
-        end;
-    if Best < 0 then Exit;
-    if Result <> '' then Result := Result + '.';
-    Result := Result + HeadingName(Snap.Source, At + 1);
-    Last := At;
-  until False;
-end;
-
 { the code of the line at Ofs: blanks left out, lower case }
 function LineCode(const Source: string; Ofs: Integer): string;
 var
@@ -422,7 +400,7 @@ var
     Result.FileName := FileName;
     Result.Key := Key;
     Result.Error := E;
-    Result.Routine := RoutinePath(Snap, E.Start);
+    Result.Routine := Snap.Blocks.RoutinePath(Snap.Source, E.Start);
     List.Add(Result);
   end;
 
@@ -490,11 +468,16 @@ begin
   inherited Create;
   FEntries := TList.Create;
   Rules := TInspectRules.Create;
+  Inspected := True;
+  Duplicates := TStringList.Create;
+  Duplicates.Sorted := True;
+  Duplicates.Duplicates := dupIgnore;
 end;
 
 destructor TInspectBaseline.Destroy;
 begin
   Clear;
+  Duplicates.Free;
   FEntries.Free;
   Rules.Free;
   inherited Destroy;
@@ -535,28 +518,45 @@ begin
   Result := CompareStr(LowerCase(TBaselineEntry(Item1).Identity), LowerCase(TBaselineEntry(Item2).Identity));
 end;
 
+function CompareLines(List: TStringList; Index1, Index2: Integer): Integer;
+begin
+  Result := CompareStr(LowerCase(List[Index1]), LowerCase(List[Index2]));
+end;
+
 function TInspectBaseline.Text: string;
 var
   Ini: TMemIniFile;
-  L: TStringList;
+  L, Copies: TStringList;
   I: Integer;
 begin
   L := TStringList.Create;
+  Copies := TStringList.Create;
   Ini := TMemIniFile.Create('');
   try
-    Ini.WriteInteger(HeadSection, 'Version', BaselineVersion);
+    if LeastSize > 0 then Ini.WriteInteger(HeadSection, 'Version', BaselineVersion)
+    else Ini.WriteInteger(HeadSection, 'Version', 1);
     Ini.WriteString(HeadSection, 'Configuration', Config);
     Ini.WriteString(HeadSection, 'Platform', Platform);
+    if not Inspected then Ini.WriteInteger(HeadSection, 'Inspected', 0);
+    if LeastSize > 0 then Ini.WriteInteger(HeadSection, 'LeastSize', LeastSize);
     Ini.WriteString(HeadSection, 'Off', Rules.OffText);
     if Rules.Patterns.Count > 0 then Rules.Patterns.Save(Ini);
     Ini.GetStrings(L);
-    L.Insert(0, HeadComment);
+    if LeastSize > 0 then L.Insert(0, CopiesComment) else L.Insert(0, HeadComment);
     L.Add(FindingsMark);
     FEntries.Sort(CompareEntries);
     for I := 0 to Count - 1 do L.Add(Entries[I].Identity + #9 + IntToStr(Entries[I].Count));
+    if LeastSize > 0 then
+    begin
+      L.Add(DuplicatesMark);
+      Copies.AddStrings(Duplicates);
+      Copies.CustomSort(CompareLines);
+      L.AddStrings(Copies);
+    end;
     Result := L.Text;
   finally
     Ini.Free;
+    Copies.Free;
     L.Free;
   end;
 end;
@@ -568,6 +568,7 @@ var
   I, K, N, P: Integer;
   F: array[0..5] of string;
   Line: string;
+  Copies: Boolean;
 begin
   Clear;
   L := TStringList.Create;
@@ -590,10 +591,26 @@ begin
     Platform := Ini.ReadString(HeadSection, 'Platform', '');
     Rules.SetOff(Ini.ReadString(HeadSection, 'Off', ''));
     Rules.Patterns.Load(Ini);
+    Inspected := Ini.ReadInteger(HeadSection, 'Inspected', 1) <> 0;
+    LeastSize := Ini.ReadInteger(HeadSection, 'LeastSize', 0);
+    Duplicates.Clear;
+    Copies := False;
     for K := I + 1 to L.Count - 1 do
     begin
       Line := L[K];
       if Trim(Line) = '' then Continue;
+      if SameText(Trim(Line), DuplicatesMark) then
+      begin
+        Copies := True;
+        Continue;
+      end;
+      if Copies then
+      begin
+        if Pos(#9, Line) = 0 then
+          raise EInspectBaseline.CreateFmt('line %d is no accepted copy (a merge left unfinished?)', [K + 1]);
+        Duplicates.Add(Line);
+        Continue;
+      end;
       for N := 0 to High(F) do
       begin
         P := Pos(#9, Line);

@@ -13,6 +13,8 @@ unit SdCodeLens;
 { D6 Studio - Code Lens: how many places name each declaration of a unit - its routines and methods (counted
   where they are implemented), its types, its classes' and records' fields and properties, its constants and
   variables -, in the unit itself and in the project's units that use it.
+  A routine's lens also says how many copies its code has in the project, and when one of them was changed without the
+  others (SdDupWatch).
   A declaration is known by its path - 'TFOO.BAR' -, not by its place: the counts of another unit
   (TLensCache) stay right while the unit is edited. A routine's overloads share their count: code insight
   takes a call for its first overload, whatever its arguments. Neither a
@@ -24,7 +26,7 @@ unit SdCodeLens;
 interface
 
 uses
-  Windows, SysUtils, Classes, Types, SdPasParser, SdCodeInsight;
+  Windows, SysUtils, Classes, Types, SdPasParser, SdCodeInsight, SdDupWatch;
 
 type
   { lkAbove: a line of its own above the declaration (routines, types); lkEnd: at the end of its line }
@@ -41,6 +43,10 @@ type
     Names: TStringDynArray;
     Offsets, Lines, Refs: TIntegerDynArray;
     Routines: TBooleanDynArray;
+    { the lens I: 'N references', and a routine's copies behind it }
+    function Text(I: Integer): string;
+  private
+    Notes: TStringDynArray;    // what is said of a routine's copies (SdDupWatch; '' none)
   end;
 
   { a unit's declarations by their places: offset -> path ('TFOO.BAR', 'HELPER'; the implementations of
@@ -81,6 +87,7 @@ type
     FPassFile: string;           // the file normalized whose lenses it counts for
     FNext: Integer;              // the next file of FPass to look at
     FPassDone: Boolean;          // every file looked at: the next Step begins a new pass
+    FCopies: TDupWatch;          // the copies of the routines
     FDefines: string;            // the defines the entries were made with (TCodeInsight.DefinesText)
     function Entry(const Norm: string): TObject;
     procedure StartPass(const This: string);
@@ -102,6 +109,7 @@ type
     function LensesIn(Snap: TCISnapshot): TLensResult;
     { the project's units that use FileName's (counted or not), FileName first }
     procedure UserFiles(const FileName: string; Files: TStrings);
+    property Copies: TDupWatch read FCopies;
   end;
 
 { the places that name the declaration at Offset of FileName's text, in Files (FileName's first): code
@@ -162,6 +170,12 @@ end;
 function LensText(Refs: Integer): string;
 begin
   if Refs = 1 then Result := '1 reference' else Result := IntToStr(Refs) + ' references';
+end;
+
+function TLensResult.Text(I: Integer): string;
+begin
+  Result := LensText(Refs[I]);
+  if Notes[I] <> '' then Result := Result + ' | ' + Notes[I];
 end;
 
 { a sorted list of counts: Key N more }
@@ -415,11 +429,13 @@ begin
   FCI := CI;
   FEntries := TStringList.Create;
   FEntries.Sorted := True;
+  FCopies := TDupWatch.Create(CI);
 end;
 
 destructor TLensCache.Destroy;
 begin
   Clear;
+  FCopies.Free;
   FEntries.Free;
   inherited Destroy;
 end;
@@ -430,6 +446,7 @@ var
 begin
   for I := 0 to FEntries.Count - 1 do FEntries.Objects[I].Free;
   FEntries.Clear;
+  FCopies.Clear;
   FreeAndNil(FPass);
   FreeAndNil(FProject);
   FPassNorms := nil;
@@ -619,6 +636,11 @@ begin
       else E.Counts := NewCounts;
     end;
   end;
+  { then the copies of the routines, in what is left of the time }
+  T0 := GetTickCount - T0;
+  if T0 >= Budget then Budget := 0 else Budget := Budget - T0;
+  FCopies.OnStamp := OnStamp;
+  if not FCopies.Step(FPass, Budget) then Exit;
   FPassDone := True;
   Result := True;
 end;
@@ -683,6 +705,7 @@ var
       SetLength(Res.Lines, Length(Res.Kinds));
       SetLength(Res.Refs, Length(Res.Kinds));
       SetLength(Res.Routines, Length(Res.Kinds));
+      SetLength(Res.Notes, Length(Res.Kinds));
     end;
     Res.Kinds[Res.Count] := Kind;
     Res.Names[Res.Count] := S.Name;
@@ -690,6 +713,7 @@ var
     Res.Lines[Res.Count] := U.LineOfOffset(Ofs, Col) - 1;
     Res.Refs[Res.Count] := Refs;
     Res.Routines[Res.Count] := Routine;
+    if Routine then Res.Notes[Res.Count] := FCopies.NoteOf(Snap.FileName, S.DeclStart);
     Inc(Res.Count);
   end;
 
@@ -731,7 +755,7 @@ var
   var
     J, K, N: Integer;
     Kd: TLensKind;
-    Nm: string;
+    Nm, No: string;
     O, L, R: Integer;
     Ro: Boolean;
   begin
@@ -740,15 +764,18 @@ var
     begin
       Kd := Res.Kinds[J]; Nm := Res.Names[J]; O := Res.Offsets[J]; L := Res.Lines[J]; R := Res.Refs[J];
       Ro := Res.Routines[J];
+      No := Res.Notes[J];
       K := J;
       while (K > 0) and (Res.Offsets[K - 1] > O) do
       begin
         Res.Kinds[K] := Res.Kinds[K - 1]; Res.Names[K] := Res.Names[K - 1]; Res.Offsets[K] := Res.Offsets[K - 1];
         Res.Lines[K] := Res.Lines[K - 1]; Res.Refs[K] := Res.Refs[K - 1]; Res.Routines[K] := Res.Routines[K - 1];
+        Res.Notes[K] := Res.Notes[K - 1];
         Dec(K);
       end;
       Res.Kinds[K] := Kd; Res.Names[K] := Nm; Res.Offsets[K] := O; Res.Lines[K] := L; Res.Refs[K] := R;
       Res.Routines[K] := Ro;
+      Res.Notes[K] := No;
     end;
   end;
 

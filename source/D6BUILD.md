@@ -48,8 +48,8 @@ version.
 | `-junit <file>` | Writes the test results as JUnit XML (runs the tests). |
 | `-cobertura <file>` | Writes the coverage as Cobertura XML (runs the tests with coverage). |
 | `-inspect` | Runs the code inspections over each project after its build and reports the findings its baseline does not have ([below](#inspections)). |
-| `-format text` | Messages as D6 Studio shows them: `[Error] Unit1.pas(24): ...` (the default). |
-| `-format msbuild` | Messages as MSBuild writes them: `C:\...\Unit1.pas(24): error D7: ...` - Azure DevOps, Jenkins and TeamCity read them as errors and warnings of the build. |
+| `-duplicates` | Searches each project for copied code after its build and reports the copies its baseline does not have ([below](#copied-code)). |
+| `-format text` | Messages as D6 Studio shows them: `[Error] Unit1.pas(24): ...` (the default). || `-format msbuild` | Messages as MSBuild writes them: `C:\...\Unit1.pas(24): error D7: ...` - Azure DevOps, Jenkins and TeamCity read them as errors and warnings of the build. |
 | `-format github` | Messages as GitHub Actions' workflow commands: `::error file=src/Unit1.pas,line=24::...` - the errors and warnings are marked on the lines of the files, in the run and in a pull request. |
 | `-timeout <s>` | Stops a test run that has not ended after `<s>` seconds (600 by default; 0: no limit). |
 | `-quiet` | Writes errors only, and the summary of each project. |
@@ -66,8 +66,7 @@ folder.
 | 1 | A build failed - also a build event's command (or a project, its configuration or its baseline could not be read). |
 | 2 | Every build succeeded, but a test failed, raised an exception or could not run. |
 | 3 | The command line is wrong, a file is missing, or no Delphi 6 was found. |
-| 4 | Every build succeeded and every test passed, but `-inspect` found something new. |
-
+| 4 | Every build succeeded and every test passed, but `-inspect` or `-duplicates` found something new. |
 ## Tests
 
 With `-tests` (or `-coverage`, `-junit`, `-cobertura`), each test project of the group - a Win32
@@ -96,9 +95,8 @@ its test units left out - is counted the first time it runs, at almost full spee
 ## Inspections
 
 With `-inspect` the code inspections and the search for unused code run over the units of each project that was built,
-as *Project ▸ Inspect Project* does in the IDE, and are compared with the project's baseline, `<project>.d6baseline`
-beside it:
-
+as *Project ▸ Inspect Project* does in the IDE - the units its source lists, and those only a uses clause names that are in
+its folder or on its own search path -, and are compared with the project's baseline, `<project>.d6baseline` beside it:
 - a finding the baseline does not have is written as a warning (unused code as a hint) at its line, in the format
   `-format` gives - also with `-quiet` -, and `d6build` ends with exit code 4 unless a build or a test failed;
 - the inspections that run are the baseline's, so the build server finds what the IDE finds; without a baseline they
@@ -108,6 +106,19 @@ beside it:
   merge left unfinished - fails the build.
 
 With `-all-configs` the active configuration is inspected.
+
+## Copied code
+
+With `-duplicates` the units of each project that was built are searched for statements that are there more than once, as
+*Project ▸ Find Duplicate Code* does in the IDE, and the copies are compared with the same baseline file:
+
+- a new group of copies is written as a warning at each of its places, which names another one, and `d6build` ends with
+  exit code 4 unless a build or a test failed;
+- a copy is new when its code came to one more routine, or when two copies that were accepted as the same differ now -
+  one of them was changed without the other;
+- the least size of a copy is the baseline's, else 75 tokens - about ten lines -; without a baseline every copy is new.
+
+`-inspect` and `-duplicates` can be given together.
 
 ## Reports
 

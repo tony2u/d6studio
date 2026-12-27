@@ -212,6 +212,9 @@ var
 { a lexer of ASrc set up as a token array lexes (TRawToks): conditional compilation not applied, asm
   blocks as assembler, comments only with Comments - for a caller that takes the tokens itself }
 function RawLexer(const ASrc: string; Comments: Boolean): TPasLexer;
+{ a lexer of the tokens the compiler sees: conditional compilation applied with the symbols Defines (nil: the compiler's
+  own alone), asm blocks as assembler, no comments }
+function CompilerLexer(const ASrc: string; Defines: TStrings): TPasLexer;
 function HashUpper(P: PChar; Len: Integer): Cardinal;
 function SameTextP(P: PChar; Len: Integer; const S: string): Boolean;
 { the line end of a text - its first one: CRLF, LF or a lone CR; CRLF when it has none (what an
@@ -1512,6 +1515,13 @@ begin
   Result.ProcessDirectives := False;
   Result.ReturnComments := Comments;
   Result.AutoAsm := True;
+end;
+
+function CompilerLexer(const ASrc: string; Defines: TStrings): TPasLexer;
+begin
+  Result := TPasLexer.Create(ASrc);
+  Result.AutoAsm := True;
+  Result.AddDefines(Defines);
 end;
 
 function TRawToks.Take(L: TPasLexer; Limit: Integer): Boolean;

@@ -754,20 +754,6 @@ var
     if I < F.Count then Result := F[I] else Result := '';
   end;
 
-  procedure Split(const S: string);
-  var
-    A, B: Integer;
-  begin
-    F.Clear;
-    A := 1;
-    for B := 1 to Length(S) + 1 do
-      if (B > Length(S)) or (S[B] = #9) then
-      begin
-        F.Add(Copy(S, A, B - A));
-        A := B + 1;
-      end;
-  end;
-
 begin
   Result := False;
   Clear;
@@ -814,19 +800,19 @@ begin
           1: AddThread(Cardinal(StrToInt64Def(S, 0)));
           2:
             begin
-              Split(S);
+              SplitFields(S, #9, F);
               AddRoutine(Field(0), Field(1), Field(2), StrToIntDef(Field(3), 0));
             end;
           3:
             begin
-              Split(S);
+              SplitFields(S, #9, F);
               R := StrToIntDef(Field(0), -1);
               if (R < 0) or (R >= FRoutineCount) then Exit;
               AddPlace(R, Field(1), StrToIntDef(Field(2), 0));
             end;
           4:
             begin
-              Split(S);
+              SplitFields(S, #9, F);
               T := StrToIntDef(Field(1), 0);
               Value := Field(2);
               SetLength(P, 0);

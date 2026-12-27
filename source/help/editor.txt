@@ -241,7 +241,7 @@ Note: On a form, Alt+F12 keeps its Delphi 6 meaning: View as Text and View as Fo
 @topic code_lens
 @title Code Lens
 @keywords Code Lens; references, counting; Show references (Code Lens)
-@see code_insight_editor; ed_codeinsight; call_hierarchy
+@see code_insight_editor; ed_codeinsight; call_hierarchy; find_duplicates
 
 Code Lens shows how many places of the project name each declaration of the unit you edit, as "3 references":
 
@@ -251,6 +251,16 @@ Code Lens shows how many places of the project name each declaration of the unit
 **Code Lens position** on the Code Insight page of Editor Options puts all of them above their declarations, or all at the end of their lines, instead.
 
 The count takes the unit and the project's units that use it, and follows your edits after a pause. Click a count for the list of the places, each as File(line): text; choose one to go there. The list of a routine or method begins with Call Hierarchy (see [[call_hierarchy]]).
+
+When the code of a routine is in other routines of the project too - ten lines or more of it -, the line above it says so:
+
+| Text | Meaning |
+|---|---|
+| 2 copies | Two other routines have the same statements. |
+| changed, 2 copies are not | You changed this routine since the project was opened, and not the copies. |
+| 2 copies, 1 changed | One of the copies was changed, and this routine was not. |
+
+Its list then has the copies too, and Compare Copies, which compares them in the [[duplicates_view|Duplicate Code view]]. See [[find_duplicates]].
 
 The colour of the counts is the theme's Code lens element (Color page, Highlighting). Turn Code Lens on or off with **Show references (Code Lens)** on the Code Insight page; it needs Error Insight.
 

@@ -23,7 +23,7 @@ unit SdCiBuild;
 interface
 
 { the command line run; the exit code: 0 everything built and every test passed, 1 a build failed, 2 a test failed
-  or could not run, 3 the command line or a file is wrong, 4 new findings of -inspect }
+  or could not run, 3 the command line or a file is wrong, 4 something new for -inspect or -duplicates }
 function RunCommandLine: Integer;
 
 implementation
@@ -31,7 +31,7 @@ implementation
 uses
   Windows, SysUtils, Classes, SdEncoding, SdFileNames, SdSettings, SdDelphiDir, SdEnvOptions, SdDebuggerOptions,
   SdHash, SdProject, SdProjectGroup, SdBuildConfigs, SdBuildRun, SdSysInfo, SdTests, SdCiReport, SdCiTests,
-  SdInspectRun, SdProjectInspect;
+  SdProjectRun, SdInspectRun, SdDuplicateRun, SdProjectInspect, SdDuplicates;
 
 const
   ExitOk = 0;
@@ -52,7 +52,8 @@ type
     JUnit, Cobertura: string;     // the reports' files ('' none)
     Format: TCiFormat;
     Quiet: Boolean;               // errors only (and the summary)
-    Inspect: Boolean;             // the code inspections against the projects' baselines, after their build
+    Inspect: Boolean;             // the code inspections against the projects' baselines, after their build ...
+    Duplicates: Boolean;          // ... and the copied code
     TimeoutSec: Integer;          // a test host's run at most
   end;
 
@@ -125,12 +126,13 @@ begin
   CiWrite('  -junit <file>      write the test results as JUnit XML (runs the tests)');
   CiWrite('  -cobertura <file>  write the coverage as Cobertura XML (runs the tests with coverage)');
   CiWrite('  -inspect           report the code inspections'' findings the project''s baseline does not have');
+  CiWrite('  -duplicates        report the copied code the project''s baseline does not have');
   CiWrite('  -format <f>        messages as text (Delphi''s, the default), msbuild or github');
   CiWrite('  -timeout <s>       stop a test run after <s> seconds (default 600; 0: no limit)');
   CiWrite('  -quiet             errors only');
   CiWrite('');
   CiWrite('Exit code: 0 all built and every test passed, 1 a build failed, 2 a test failed, 3 a wrong command line,');
-  CiWrite('4 new findings of -inspect.');
+  CiWrite('4 something new for -inspect or -duplicates.');
 end;
 
 { the options of the command line; False when there is nothing to build - Code: 0 after -help, else ExitUsage (why on
@@ -170,6 +172,7 @@ begin
   Opt.Format := cfText;
   Opt.Quiet := False;
   Opt.Inspect := False;
+  Opt.Duplicates := False;
   Opt.TimeoutSec := 600;
   I := 1;
   while I <= ParamCount do
@@ -194,6 +197,7 @@ begin
       end
       else if Name = 'tests' then Opt.Tests := True
       else if Name = 'inspect' then Opt.Inspect := True
+      else if Name = 'duplicates' then Opt.Duplicates := True
       else if Name = 'coverage' then
       begin
         Opt.Tests := True;
@@ -437,8 +441,20 @@ begin
     if (A = Order[I]) or (B = Order[I]) then Result := Order[I];
 end;
 
+{ the baseline Run was made against told in its summary Line, and its exit code: 4 when it found something new. The
+  baseline is never written }
+function EndRun(Run: TSdProjectRun; const Line, NoBaseline, Other: string): Integer;
+var
+  S: string;
+begin
+  if Run.Baseline = nil then S := ', no baseline: ' + NoBaseline
+  else S := Other;
+  CiWrite(Line + ' - ' + Run.Summary + S);
+  if Run.CountNew > 0 then Result := ExitNewFindings else Result := ExitOk;
+end;
+
 { the inspections of P's files against its baseline (SdInspectRun): what is new on the output - also with -quiet, as it
-  is what the exit code is about -, the files that could not be inspected, a summary. The baseline is never written }
+  is what the exit code is about -, the files that could not be inspected, a summary }
 function InspectProject(Builder: TSdBuilder; P: TSdProject): Integer;
 const
   Kinds: array[Boolean] of TMsgKind = (mkWarning, mkHint);
@@ -450,20 +466,10 @@ var
   F: TFinding;
   S: string;
 begin
-  Result := ExitOk;
   Rules := TInspectRules.Create;
   Run := nil;
   try
-    try
-      Run := TSdInspectRun.Create(Builder, P);
-    except
-      on E: EInspectBaseline do
-      begin
-        CiWrite(CiMessage(Opt.Format, mkFatal, ChangeFileExt(P.FileName, BaselineExt), 0, 0, 'cannot be read: ' + E.Message));
-        Result := ExitBuildFailed;
-        Exit;
-      end;
-    end;
+    Run := TSdInspectRun.Create(Builder, P);
     ReadOwnRules(Settings, Rules);
     Run.Run(Rules);
     Found := Run.Inspection;
@@ -479,15 +485,56 @@ begin
       if F.SameNew < F.Same then S := S + Format(' (%d of %d the same are new)', [F.SameNew, F.Same]);
       CiWrite(CiMessage(Opt.Format, Kinds[F.IsHint], F.FileName, F.Error.Line, F.Error.Col, S));
     end;
-    if Found.CountOf(fsNew) > 0 then Result := ExitNewFindings;
-    if Run.Baseline = nil then S := ', no baseline: every finding is new'
-    else if not Run.SameBuild then
-      S := Format(' (the baseline is of %s, %s)', [Run.Baseline.Config, Run.Baseline.Platform])
-    else S := '';
-    CiWrite(Format('%s: inspected %s - %s%s', [Run.ProjectName + CompileSuffix(P), CountText(Found.Files, 'file'), Run.Summary, S]));
+    S := '';
+    if (Run.Baseline <> nil) and not Run.SameBuild then
+      S := Format(' (the baseline is of %s, %s)', [Run.Baseline.Config, Run.Baseline.Platform]);
+    Result := EndRun(Run, Format('%s: inspected %s', [Run.ProjectName + CompileSuffix(P), CountText(Found.Files, 'file')]),
+      'every finding is new', S);
   finally
     Run.Free;
     Rules.Free;
+  end;
+end;
+
+{ the copied code of P's files against its baseline (SdDuplicateRun): each new group at its places, a summary }
+function FindDuplicates(Builder: TSdBuilder; P: TSdProject): Integer;
+var
+  Run: TSdDuplicateRun;
+  G: TDupGroup;
+  I, K: Integer;
+begin
+  Run := TSdDuplicateRun.Create(Builder, P);
+  try
+    Run.Run(0);
+    for I := 0 to Run.NotRead.Count - 1 do
+      if not Opt.Quiet then CiWrite(CiMessage(Opt.Format, mkWarning, Run.NotRead[I], 0, 0, 'Could not be read'));
+    for I := 0 to Run.Finder.Count - 1 do
+    begin
+      G := Run.Finder[I];
+      if G.State <> fsNew then Continue;
+      for K := 0 to G.Count - 1 do
+        CiWrite(CiMessage(Opt.Format, mkWarning, G[K].FileName, G[K].Line, 1, DupMessage(G, K)));
+    end;
+    Result := EndRun(Run, Format('%s: searched %s for copies of %d tokens or more', [Run.ProjectName + CompileSuffix(P),
+      CountText(Run.Finder.FileCount, 'file'), Run.Least]), 'every copy is new', '');
+  finally
+    Run.Free;
+  end;
+end;
+
+{ -inspect and -duplicates on P, under its active configuration }
+function CheckProject(Builder: TSdBuilder; P: TSdProject): Integer;
+begin
+  Result := ExitOk;
+  try
+    if Opt.Inspect then Result := InspectProject(Builder, P);
+    if Opt.Duplicates then Result := WorseExit(Result, FindDuplicates(Builder, P));
+  except
+    on E: EInspectBaseline do
+    begin
+      CiWrite(CiMessage(Opt.Format, mkFatal, ChangeFileExt(P.FileName, BaselineExt), 0, 0, 'cannot be read: ' + E.Message));
+      Result := ExitBuildFailed;
+    end;
   end;
 end;
 
@@ -552,11 +599,11 @@ begin
           end;
         end;
       { inspected under the configuration asked for, else the active one }
-      if (Result = ExitOk) and Opt.Inspect then
+      if (Result = ExitOk) and (Opt.Inspect or Opt.Duplicates) then
         try
           if Opt.Config = '' then Name := Active else Name := Configs[0];
           if not SameText(Name, ActiveBuildConfig(P)) then ActivateBuildConfig(P, Name);
-          Result := InspectProject(Builder, P);
+          Result := CheckProject(Builder, P);
         except
           on E: Exception do
           begin
