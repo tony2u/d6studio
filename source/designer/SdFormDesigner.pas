@@ -65,6 +65,8 @@ type
     { a frame of the project: the .dfm texts of frame class AClassName and of its ancestors, the
       first ancestor first (False: no frame of that class) }
     function FrameDfms(const AClassName: string; Dfms: TStrings): Boolean; virtual;
+    { ... and the project's unit that declares it ('': none) }
+    function FrameUnit(const AClassName: string): string; virtual;
     { the new handler MethodName calls InstanceMethod of the placed frame InstancePath first
       (TFormDesigner.ChainCall); InstancePath '': the ancestor's handler, "inherited;" (CreateMethod) }
     procedure ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData); virtual;
@@ -602,6 +604,12 @@ type
     procedure ExecuteVerb(Index: Integer);
     { ... the editors let go (their package unloads: their verbs' items are gone first) }
     procedure ReleaseVerbs;
+    { the units the form's components need in the uses clause of its unit, each once, added to Units, as
+      Delphi 6's designer names them: those their selection editors require (RequiresUnits: a type of an
+      event's parameter may come from a unit no class of the component is in), then those of their
+      classes, the last component's first, an ancestor's before its descendant's. A placed frame counts
+      by its class, its own components do not }
+    procedure ComponentUnits(Units: TStrings);
     function AddComponent(AClass: TComponentClass; AParent: TComponent; ALeft, ATop, AWidth, AHeight: Integer): TComponent;
     { a component added after Prev (one of the root's): in Prev's container - a non-visual one's is
       the root -, Step px right of and below it }
@@ -6293,6 +6301,11 @@ procedure TSdSourceBridge.ChainCall(const MethodName, InstancePath, InstanceMeth
 begin
 end;
 
+function TSdSourceBridge.FrameUnit(const AClassName: string): string;
+begin
+  Result := '';
+end;
+
 procedure TSdSourceBridge.ComponentsAdded(List: TList);
 var
   I: Integer;
@@ -8796,6 +8809,94 @@ begin
     DesignHost.SyncDesignWindows;
   end;
   PostUpdateHelpers;
+end;
+
+{ ---------------------------------------------------------------- the units of the components }
+
+type
+  { unit names gathered into a list, each once }
+  TUnitCollector = class
+  private
+    FUnits: TStrings;
+    FNames: TTextMap;
+    FClasses: TPointerSet;
+  public
+    constructor Create(AUnits: TStrings);
+    destructor Destroy; override;
+    procedure AddUnit(const Name: string);
+    { Cls's unit after its ancestors' }
+    procedure AddClass(Cls: TClass);
+  end;
+
+constructor TUnitCollector.Create(AUnits: TStrings);
+begin
+  inherited Create;
+  FUnits := AUnits;
+  FNames := TTextMap.Create;
+  FClasses := TPointerSet.Create;
+end;
+
+destructor TUnitCollector.Destroy;
+begin
+  FClasses.Free;
+  FNames.Free;
+  inherited;
+end;
+
+procedure TUnitCollector.AddUnit(const Name: string);
+begin
+  if (Name <> '') and FNames.Add(Name) then FUnits.Add(Name);
+end;
+
+procedure TUnitCollector.AddClass(Cls: TClass);
+begin
+  if (Cls = nil) or FClasses.Has(Cls) then Exit;
+  FClasses.Add(Cls);
+  AddClass(Cls.ClassParent);
+  { a class of the IDE's own stands for one of the framework's }
+  if FindClassHInstance(Cls) <> HInstance then AddUnit(ClassUnitName(Cls));
+end;
+
+{ a selection editor is not told its component: the editors of a class are asked once }
+procedure TFormDesigner.ComponentUnits(Units: TStrings);
+var
+  All: TUnitCollector;
+  Asked: TPointerSet;
+  C: TComponent;
+  Editors: ISelectionEditorList;
+  I, K: Integer;
+begin
+  if FRoot = nil then Exit;
+  All := TUnitCollector.Create(Units);
+  Asked := TPointerSet.Create;
+  try
+    for I := 0 to FRoot.ComponentCount - 1 do
+    begin
+      C := FRoot.Components[I];
+      if (csInline in C.ComponentState) or Asked.Has(C.ClassType) then Continue;
+      Asked.Add(C.ClassType);
+      try
+        Editors := GetSelectionEditors(Self, C);
+        for K := 0 to Editors.Count - 1 do Editors[K].RequiresUnits(All.AddUnit);
+      except
+        ReportCaughtError('form designer, the units required by the selection editors of ' + C.ClassName);
+      end;
+    end;
+    for I := FRoot.ComponentCount - 1 downto 0 do
+    begin
+      C := FRoot.Components[I];
+      if csInline in C.ComponentState then
+      begin
+        All.AddClass(TFrame);
+        All.AddUnit(FBridge.FrameUnit(C.ClassName));
+      end
+      else
+        All.AddClass(C.ClassType);
+    end;
+  finally
+    Asked.Free;
+    All.Free;
+  end;
 end;
 
 { ---------------------------------------------------------------- clipboard }

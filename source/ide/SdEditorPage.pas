@@ -221,6 +221,7 @@ type
     procedure ActivateDesigner; override;
     procedure SelectionChanged; override;
     function FrameDfms(const AClassName: string; Dfms: TStrings): Boolean; override;
+    function FrameUnit(const AClassName: string): string; override;
     procedure ChainCall(const MethodName, InstancePath, InstanceMethod: string; TypeData: PTypeData); override;
     function ProgramIconKey: string; override;
     function ProgramIcon: string; override;
@@ -337,11 +338,9 @@ type
     FFormClass: string;
     FFormModified: Boolean;
     FFormNew: Boolean;               // a new page's form: written at the first save, not modified (Delphi 6's form editor)
-    { the units of the components placed on the form: Delphi 6's designer puts them into the uses clause
-      when the module is saved or compiled (AddPlacedUnits), not as they are placed. Sorted by the
-      component's name, each with its TPlacedUnit (the unit, the order it was placed in: FPlacedSeq) }
-    FPlacedUnits: TStringList;
-    FPlacedSeq: Integer;
+    { the units the form's components need (TFormDesigner.ComponentUnits), of a form whose designer went
+      to its text (FreeDesigner) }
+    FFormUnits: TStringList;
     FEncodingChanged: Boolean;    // converted to another encoding, not saved yet
     FDesignFailed: Boolean;
     FDesignOpening: Boolean;          // EnsureDesigner is under way: a form it opens first may refer back to this one
@@ -604,17 +603,13 @@ type
     procedure RestoreDesigner;
     function ApplyFormText: Boolean;
     procedure TakeFormText;
-    { the units of the components placed since the last save that are on the form still, into the
-      uses clause (one undo step): before the module is saved or compiled }
-    procedure AddPlacedUnits;
-    { ... those units, each once in the order their first component was placed, added to Units (code
-      insight counts them in the unit's scope already) }
-    procedure PlacedUnitNames(Units: TStrings);
-    { the component named CompName placed, its class from unit UnitName; ... renamed; all forgotten
-      (FPlacedUnits) }
-    procedure PlaceUnit(const CompName, UnitName: string);
-    procedure RenamePlacedUnit(const OldName, NewName: string);
-    procedure ClearPlacedUnits;
+    { the units the form's components need and the interface's uses clause lacks, into the clause (one
+      undo step), as Delphi 6's designer puts them there: before the module is saved or compiled, not
+      as a component is placed }
+    procedure AddFormUnits;
+    { ... those units added to Units (code insight counts them in the unit's scope already). A unit named
+      on either side of a conditional directive is in the clause }
+    procedure MissingFormUnits(Units: TStrings);
     procedure DetachFormText;
     function FormFileName: string;                  // the unit's form file
     property FormOwner: TEditorPage read FFormOwner;
@@ -1570,10 +1565,10 @@ begin
   end;
 end;
 
-{ their fields in one edit of the unit (one undo step of the code editor's), their units remembered }
+{ their fields in one edit of the unit (one undo step of the code editor's) }
 procedure TPageBridge.ComponentsAdded(List: TList);
 var
-  Src, Old, U: string;
+  Src, Old: string;
   Names, Types: TStringList;
   C: TComponent;
   I: Integer;
@@ -1587,15 +1582,6 @@ begin
       if C = nil then Continue;      // gone meanwhile
       Names.Add(C.Name);
       Types.Add(C.ClassName);
-      { a placed frame: the designer made its class (no unit of its own) - the unit is the project's
-        that declares it }
-      if csInline in C.ComponentState then
-      begin
-        if IDE <> nil then U := IDE.FormUnitName(FPage, C.ClassName) else U := '';
-      end
-      else
-        U := ClassUnitName(C.ClassType);
-      if U <> '' then FPage.PlaceUnit(C.Name, U);
     end;
     Src := FPage.GetSource;
     Old := Src;
@@ -1625,7 +1611,6 @@ begin
   Old := Src;
   FSRenameField(Src, FPage.FFormClass, OldName, NewName);
   FPage.SourceEdit(Src, Old, True);
-  FPage.RenamePlacedUnit(OldName, NewName);
   if IDE <> nil then IDE.ComponentRenamed(FPage, OldName, NewName);
 end;
 
@@ -1646,6 +1631,11 @@ end;
 function TPageBridge.FrameDfms(const AClassName: string; Dfms: TStrings): Boolean;
 begin
   Result := (IDE <> nil) and SameText(IDE.FormBase(FPage, AClassName, Dfms), 'TFrame');
+end;
+
+function TPageBridge.FrameUnit(const AClassName: string): string;
+begin
+  if IDE <> nil then Result := IDE.FormUnitName(FPage, AClassName) else Result := '';
 end;
 
 function TPageBridge.MethodExists(const AName: string): Boolean;
@@ -1939,8 +1929,7 @@ begin
   FBridge.Free;
   FUndo.Free;
   FRootExtra.Free;
-  ClearPlacedUnits;
-  FPlacedUnits.Free;
+  FFormUnits.Free;
   FUnused.Free;
   FInspect.Free;
   FLenses.Free;
@@ -2977,6 +2966,12 @@ begin
   D := FDesigner;
   FDesigner := nil;
   D.GetView(FDesignZoom, FDesignScroll);
+  FreeAndNil(FFormUnits);
+  if ToCode then
+  begin
+    FFormUnits := TStringList.Create;
+    D.ComponentUnits(FFormUnits);
+  end;
   if ToCode then ShowDesign(False, False) else ShowViewOf(pvDesign, False, False);
   D.Free;
   FUndo.Clear;
@@ -3011,115 +3006,49 @@ begin
   if FFormTextPage.FEditor.Modified then FFormModified := True;
 end;
 
-type
-  { a component placed on the form (FPlacedUnits): the unit its class comes from, and when it was placed }
-  TPlacedUnit = class
-  public
-    Seq: Integer;
-    UnitName: string;
-  end;
-
-function ComparePlacedSeq(Item1, Item2: Pointer): Integer;
-begin
-  Result := TPlacedUnit(Item1).Seq - TPlacedUnit(Item2).Seq;
-end;
-
-procedure TEditorPage.PlaceUnit(const CompName, UnitName: string);
+procedure TEditorPage.MissingFormUnits(Units: TStrings);
 var
-  I: Integer;
-  P: TPlacedUnit;
-begin
-  if FPlacedUnits = nil then
-  begin
-    FPlacedUnits := TStringList.Create;
-    FPlacedUnits.Sorted := True;
-  end;
-  { a name placed before (its component went since) keeps its place in the order }
-  if FPlacedUnits.Find(CompName, I) then
-    TPlacedUnit(FPlacedUnits.Objects[I]).UnitName := UnitName
-  else
-  begin
-    P := TPlacedUnit.Create;
-    P.Seq := FPlacedSeq;
-    Inc(FPlacedSeq);
-    P.UnitName := UnitName;
-    FPlacedUnits.AddObject(CompName, P);
-  end;
-end;
-
-procedure TEditorPage.RenamePlacedUnit(const OldName, NewName: string);
-var
-  I, K: Integer;
-  P: TPlacedUnit;
-begin
-  if (FPlacedUnits = nil) or not FPlacedUnits.Find(OldName, I) then Exit;
-  P := TPlacedUnit(FPlacedUnits.Objects[I]);
-  FPlacedUnits.Delete(I);
-  { the entry of a component that had the new name before goes: the name is this one's now }
-  if FPlacedUnits.Find(NewName, K) then
-  begin
-    FPlacedUnits.Objects[K].Free;
-    FPlacedUnits.Delete(K);
-  end;
-  FPlacedUnits.AddObject(NewName, P);
-end;
-
-procedure TEditorPage.ClearPlacedUnits;
-var
+  Needed, Named, ImplNamed: TStringList;
   I: Integer;
 begin
-  if FPlacedUnits = nil then Exit;
-  for I := 0 to FPlacedUnits.Count - 1 do FPlacedUnits.Objects[I].Free;
-  FPlacedUnits.Clear;
-end;
-
-{ the components on the form found by one pass over them (each looked up by name), their units in the
-  order the components were placed, each once }
-procedure TEditorPage.PlacedUnitNames(Units: TStrings);
-var
-  I, K: Integer;
-  Root: TComponent;
-  L: TList;
-  Seen: TTextMap;
-begin
-  if (FPlacedUnits = nil) or (FPlacedUnits.Count = 0) then Exit;
-  if FDesigner <> nil then Root := FDesigner.Root else Root := nil;
-  L := TList.Create;
-  Seen := TTextMap.Create;
+  if not FHasForm then Exit;
+  Needed := TStringList.Create;
+  Named := TStringList.Create;
+  ImplNamed := TStringList.Create;
   try
-    if Root = nil then
-      for I := 0 to FPlacedUnits.Count - 1 do L.Add(FPlacedUnits.Objects[I])
-    else
-      for I := 0 to Root.ComponentCount - 1 do
-        if FPlacedUnits.Find(Root.Components[I].Name, K) then L.Add(FPlacedUnits.Objects[K]);
-    L.Sort(ComparePlacedSeq);
-    for I := 0 to L.Count - 1 do
-      if Seen.Add(TPlacedUnit(L[I]).UnitName) then Units.Add(TPlacedUnit(L[I]).UnitName);
+    if FDesigner <> nil then FDesigner.ComponentUnits(Needed)
+    else if FFormUnits <> nil then Needed.Assign(FFormUnits);
+    if Needed.Count = 0 then Exit;
+    UsesClauseNames(GetSource, Named, ImplNamed);
+    Named.Add(UnitName);        // a unit does not use itself
+    for I := 0 to Needed.Count - 1 do
+      if Named.IndexOf(Needed[I]) < 0 then Units.Add(Needed[I]);
   finally
-    Seen.Free;
-    L.Free;
+    ImplNamed.Free;
+    Named.Free;
+    Needed.Free;
   end;
 end;
 
-procedure TEditorPage.AddPlacedUnits;
+procedure TEditorPage.AddFormUnits;
 var
   Src, Old: string;
   I: Integer;
   Units: TStringList;
 begin
-  if (FPlacedUnits = nil) or (FPlacedUnits.Count = 0) then Exit;
   Units := TStringList.Create;
   try
-    PlacedUnitNames(Units);
+    MissingFormUnits(Units);
+    if Units.Count = 0 then Exit;
     Src := GetSource;
     Old := Src;
     for I := 0 to Units.Count - 1 do FSAddUses(Src, Units[I], True);
+    if Src <> Old then SourceEdit(Src, Old);
   finally
     Units.Free;
   end;
-  ClearPlacedUnits;
-  if Src <> Old then SourceEdit(Src, Old);
 end;
+
 function TEditorPage.ApplyFormText: Boolean;
 var
   O: TEditorPage;
@@ -3170,7 +3099,7 @@ begin
     Exit;
   end;
   if FUntitled then Exit;      // the caller runs Save As for untitled files
-  AddPlacedUnits;
+  AddFormUnits;
   { Formatter Options | Format on save: the unit (and the form's text when it is shown as text) }
   if FormatterOptions.FormatOnSave then
   begin

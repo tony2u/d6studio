@@ -16165,16 +16165,16 @@ begin
     Result := FRefs.RefGetSource(FileName, Source);
 end;
 
-{ the units of the components placed on an open page's form since its last save, which the save
-  or a compile puts into its uses clause (TEditorPage.AddPlacedUnits): code insight counts them in
-  its scope already - no Error Insight error for a placed component's class before the save }
+{ the units the components of an open page's form need and its uses clause lacks, which the save or a
+  compile puts there (TEditorPage.AddFormUnits): code insight counts them in its scope already - no
+  Error Insight error for a placed component's class before the save }
 procedure TAppBuilder.CIGetPendingUses(const FileName: string; Units: TStrings);
 var
   P: TEditorPage;
 begin
   P := FindPage(FileName);
   if P <> nil then
-    P.PlacedUnitNames(Units);
+    P.MissingFormUnits(Units);
 end;
 
 { the first BaseN that is no unit of the project, no open page and no file in the project's
@@ -16808,10 +16808,10 @@ begin
   { an edit of the Code Explorer's New or Rename ends unchanged (Delphi's BeforeCompile) }
   FCodeExp.CancelEdit;
   ClearErrorLine;
-  { the units of the components placed on the forms go into their uses clauses, as Delphi's designer
+  { the units the components of the open forms need go into their uses clauses, as Delphi's designer
     puts them there for a compile }
   for I := 0 to FPages.Count - 1 do
-    Pages[I].AddPlacedUnits;
+    Pages[I].AddFormUnits;
   Released := nil;
   Before := nil;
   Changes := '';

@@ -13,6 +13,8 @@ In D6 Studio a form is designed in a page of the main window: open a unit that h
 
 Pick a component in the [[components_view]] and press Enter, double-click it or drag it onto the form, or use the palette bar above the form (below). Enter and a double click put it into the selected container; a drag puts it where you release the mouse. Non-visual components appear on the form as small tiles with their icon, which you can move like controls.
 
+When the unit is saved or compiled, the units the form's components need are added to the uses clause of its interface section if they are missing: the units of the components' classes and their ancestors, and those the components' packages ask for, such as the units of their events' parameter types. A unit you remove comes back while a component that needs it is on the form.
+
 # Selecting
 
 | To select | Do this |

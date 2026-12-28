@@ -21,7 +21,10 @@ unit OtaDemoTestForm;
   TOtaDemoSelectionEditor is a selection editor of the demo (RegisterSelectionEditor, for
   buttons): its four commands in the designer's context menu - a plain one, one prepared checked
   with an item of its own, one disabled, one hidden (PrepareItem) - and what the designer hands
-  its ExecuteVerb and the item's handler (step SelectionEditor). }
+  its ExecuteVerb and the item's handler (step SelectionEditor).
+
+  TOtaDemoProbeEditor is the probe's: the unit it requires (RequiresUnits) goes into the uses
+  clause with the units of the form's components (step UsesOfComponents). }
 
 interface
 
@@ -48,6 +51,11 @@ type
     procedure PrepareItem(Index: Integer; const AItem: IMenuItem); override;
     procedure ExecuteVerb(Index: Integer; const List: IDesignerSelections); override;
     procedure SubItemClick(Sender: TObject);
+  end;
+
+  TOtaDemoProbeEditor = class(TSelectionEditor)
+  public
+    procedure RequiresUnits(Proc: TGetStrProc); override;
   end;
 
 var
@@ -102,9 +110,9 @@ begin
   SubItemEditorAlive := Designer <> nil;
 end;
 
-procedure Register;
+procedure TOtaDemoProbeEditor.RequiresUnits(Proc: TGetStrProc);
 begin
-  RegisterSelectionEditor(TButton, TOtaDemoSelectionEditor);
+  Proc('MaskUtils');
 end;
 
 type
@@ -164,6 +172,7 @@ type
     procedure Delete;
     procedure DeleteRoot;
     procedure Activated;
+    procedure UsesOfComponents;
     procedure UsesOnCompile;
     procedure Saving;
     function InUses(const UnitName: string): Boolean;
@@ -173,6 +182,12 @@ type
     procedure AddSteps; override;
     procedure Cleanup; override;
   end;
+
+procedure Register;
+begin
+  RegisterSelectionEditor(TButton, TOtaDemoSelectionEditor);
+  RegisterSelectionEditor(TOtaDemoProbe, TOtaDemoProbeEditor);
+end;
 
 constructor TCountingFormNotifier.Create;
 begin
@@ -235,6 +250,7 @@ begin
   Step('Delete', Delete);
   Step('DeleteRoot', DeleteRoot);
   Step('Activated', Activated);
+  Step('UsesOfComponents', UsesOfComponents);
   Step('UsesOnCompile', UsesOnCompile);
   Step('Saving', Saving);
   Step('TakeOff', TakeOff);
@@ -411,7 +427,9 @@ begin
   Check(P.Delete, 'the probe deleted again');
   Check(InUses('OtaDemoTestForm'), '... its unit stays in the uses clause');
   RemoveFromUses('OtaDemoTestForm');
+  RemoveFromUses('MaskUtils');
 end;
+
 { a save put the unit of a new component into the uses clause; the program, compiled later, has
   no such unit: out again (with its comma) }
 procedure TFormTests.RemoveFromUses(const UnitName: string);
@@ -536,6 +554,47 @@ begin
   finally
     Names.Free;
   end;
+end;
+
+{ the units of every component on the form at each save, not only of those placed since the last one:
+  what a selection editor requires, the class's unit and its ancestors' (a check list box: StdCtrls and
+  CheckLst); taken out of the clause they come back with the next save (Delphi 6's, measured) }
+procedure TFormTests.UsesOfComponents;
+const
+  Needed: array[0..3] of string = ('MaskUtils', 'OtaDemoTestForm', 'StdCtrls', 'CheckLst');
+var
+  F: IOTAFormEditor;
+  Probe, List: IOTAComponent;
+
+  procedure TakeOut;
+  var
+    I: Integer;
+  begin
+    for I := 0 to High(Needed) do
+      if InUses(Needed[I]) then RemoveFromUses(Needed[I]);
+  end;
+
+  procedure CheckThere(const When: string);
+  var
+    I: Integer;
+  begin
+    for I := 0 to High(Needed) do Check(InUses(Needed[I]), Needed[I] + ' is in the uses clause ' + When);
+  end;
+
+begin
+  F := FormEditor;
+  TakeOut;
+  Probe := F.CreateComponent(F.GetRootComponent, 'TOtaDemoProbe', 0, 0, 0, 0);
+  List := F.CreateComponent(F.GetRootComponent, 'TCheckListBox', 16, 16, 75, 75);
+  if not Check((Probe <> nil) and (List <> nil), 'CreateComponent(TOtaDemoProbe, TCheckListBox)') then Exit;
+  Check(not InUses('MaskUtils'), 'a required unit is not in the uses clause yet');
+  Check(Module.Save(False, True), 'the module saved');
+  CheckThere('after the save');
+  TakeOut;
+  Check(Module.Save(False, True), 'the module saved without them');
+  CheckThere('again');
+  Check(Probe.Delete and List.Delete, 'both deleted again');
+  TakeOut;
 end;
 
 { a component placed and the project compiled at once: the compile puts the component's unit into

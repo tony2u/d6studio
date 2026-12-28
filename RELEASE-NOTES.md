@@ -11,6 +11,21 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.1.0]
+
+### Changed
+
+- **Demo**
+  - Open Tools API demo: a selection editor that names a unit its component needs, and its self-test.
+
+### Fixed
+
+- **Form designer**
+  - The units a form's components need go into the uses clause at every save and compile, as in Delphi 6:
+    - The units a component's package asks for, such as those of its events' parameter types.
+    - The units of the ancestors' classes: `DB` with `ADODB`, `Grids` with `DBGrids`.
+    - Those of components placed earlier too, not only of new ones.
+
 ## [2.3.0.0]
 
 > **The fix that never reached the other copy.** *Project | Find Duplicate Code* finds the code an old project has more
@@ -2648,7 +2663,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.0.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.1.0...HEAD
+[2.3.1.0]: https://github.com/tony2u/d6studio/compare/v2.3.0.0...v2.3.1.0
 [2.3.0.0]: https://github.com/tony2u/d6studio/compare/v2.2.7.1...v2.3.0.0
 [2.2.7.1]: https://github.com/tony2u/d6studio/compare/v2.2.7.0...v2.2.7.1
 [2.2.7.0]: https://github.com/tony2u/d6studio/compare/v2.2.6.0...v2.2.7.0

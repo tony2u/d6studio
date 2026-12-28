@@ -351,6 +351,8 @@ A list shows the units in three groups:
 
 Delphi 6's own units - in an Android project the Android runtime's - are left as they are and not listed. Clean Uses refuses a program or a package, and a uses clause with compiler directives between its units.
 
+Note: A unit that a component on the unit's form needs comes back when the unit is saved or compiled. See [[form_designer]].
+
 Tip: To see why a unit uses another, open the unit's Diagram tab in Units mode. See [[diagram_tab]].
 
 @topic refactor_safe_delete
