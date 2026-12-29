@@ -342,8 +342,10 @@ procedure UIFreeModuleForms(Module: HMODULE; const Context: string);
 { Unloads a module whose code has run in the IDE - a package (UnloadPackage) or a DLL (FreeLibrary)
   -: its forms freed first (UIFreeModuleForms), then the module, then the windows that still lead to
   code or objects that are gone are mended, so that no message calls them: a dead link of a control's
-  hook chain is cut out, and a window whose control is gone has its messages go to DefWindowProc. An
-  exception its finalization lets go is logged, not shown. }
+  hook chain is cut out, and a window whose control is gone has its messages go to DefWindowProc. The
+  window classes whose procedure was the module's are unregistered: Windows keeps them, and the package
+  loaded again after a compile would make its windows with the procedure's old address. An exception its
+  finalization lets go is logged, not shown. }
 procedure UIUnloadModule(Module: HMODULE; Package: Boolean);
 
 { --- a drop-down list drawn as a header's text -----------------------------------------------------
@@ -697,12 +699,14 @@ function UIBarColor: TColor;
   item whose caption cannot hold it (a Reopen entry outside the code page), '' for its caption. }
 procedure UIModernMenus(Form: TCustomForm);
 procedure UIOwnerDrawMenus(Owner: TComponent);
-{ The packages loaded since the last call (the program itself left out) draw what they draw on the desktop window
-  (GetWindowDC, GetDCEx of GetDesktopWindow) while a menu window of the program is open into a DC off the screen.
-  The XP style of the RX / JVCL menu painters draws each item's frame lines on the desktop: with the desktop
-  composition of Windows 8 and later every such call waits for the composition and shows nothing - a menu of three
-  items took 380 ms, painted item after item. Called after a package is loaded, before its units initialize. }
-procedure UIMenusOffDesktop;
+{ The packages loaded since the last call (the program itself left out) get imports of user32 redirected. Called after
+  a package is loaded, before its units initialize.
+  - What they draw on the desktop window (GetWindowDC, GetDCEx of GetDesktopWindow) while a menu window of the
+    program is open goes into a DC off the screen. The XP style of the RX / JVCL menu painters draws each item's
+    frame lines on the desktop: with the desktop composition of Windows 8 and later every such call waits for the
+    composition and shows nothing - a menu of three items took 380 ms, painted item after item.
+  - The window classes they register are noted (RegisterClass, RegisterClassEx), for UIUnloadModule. }
+procedure UIRedirectPackages;
 { S as a menu item's caption, its "&" shown and no access key (a file's, a category's name) }
 function UINoAccel(const S: string): string;
 { Items' separators shown only where they separate visible items: none first, last or after another - for a menu
@@ -887,7 +891,7 @@ procedure InstallTestGuard; forward;
 var
   BaseX, BaseY, TextH: Integer;
   MetricsValid: Boolean;
-  OffDesktopDoneTo: PLibModule;    // LibModuleList as UIMenusOffDesktop last left it
+  RedirectedTo: PLibModule;        // LibModuleList as UIRedirectPackages last left it
 
 function UINonClientFont(Which: TUINonClientFont; var LF: TLogFont): Boolean;
 type
@@ -2203,10 +2207,107 @@ begin
   end;
 end;
 
+function ModuleLoaded(Module: HMODULE): Boolean;
+var
+  Name: array[0..MAX_PATH] of Char;
+begin
+  Result := GetModuleFileName(Module, Name, Length(Name)) <> 0;
+end;
+
+{ The window classes the packages registered (UIRedirectPackages). A class is Windows' until it is unregistered,
+  also when the module its procedure is in was unloaded. A package may register one in any thread. }
+type
+  TPackageClass = record
+    Module: HMODULE;       // the module Proc is in
+    Proc: Pointer;
+    Instance: HINST;
+    ClassAtom: Word;
+    Wide: Boolean;
+  end;
+
+var
+  PackageClasses: array of TPackageClass;
+  PackageClassLock: TRTLCriticalSection;
+
+procedure NotePackageClass(ClassAtom: Word; Proc: Pointer; Instance: HINST; Wide: Boolean);
+var
+  I: Integer;
+begin
+  if ClassAtom = 0 then Exit;      // not registered
+  EnterCriticalSection(PackageClassLock);
+  try
+    I := High(PackageClasses);
+    while (I >= 0) and ((PackageClasses[I].ClassAtom <> ClassAtom) or (PackageClasses[I].Instance <> Instance)) do
+      Dec(I);
+    if I < 0 then
+    begin
+      I := Length(PackageClasses);
+      SetLength(PackageClasses, I + 1);
+    end;
+    PackageClasses[I].Module := FindHInstance(Proc);
+    PackageClasses[I].Proc := Proc;
+    PackageClasses[I].Instance := Instance;
+    PackageClasses[I].ClassAtom := ClassAtom;
+    PackageClasses[I].Wide := Wide;
+  finally
+    LeaveCriticalSection(PackageClassLock);
+  end;
+end;
+
+{ the packages' RegisterClass and RegisterClassEx (UIRedirectPackages) }
+function NoteRegisterClassA(const C: TWndClassA): ATOM; stdcall;
+begin
+  Result := RegisterClassA(C);
+  NotePackageClass(Result, C.lpfnWndProc, C.hInstance, False);
+end;
+
+function NoteRegisterClassW(const C: TWndClassW): ATOM; stdcall;
+begin
+  Result := RegisterClassW(C);
+  NotePackageClass(Result, C.lpfnWndProc, C.hInstance, True);
+end;
+
+function NoteRegisterClassExA(const C: TWndClassExA): ATOM; stdcall;
+begin
+  Result := RegisterClassExA(C);
+  NotePackageClass(Result, C.lpfnWndProc, C.hInstance, False);
+end;
+
+function NoteRegisterClassExW(const C: TWndClassExW): ATOM; stdcall;
+begin
+  Result := RegisterClassExW(C);
+  NotePackageClass(Result, C.lpfnWndProc, C.hInstance, True);
+end;
+
+{ the classes whose procedure went with its module unregistered. The package may have unregistered one itself, and its
+  atom may be another class's since: only one that still has the procedure goes }
+procedure DropDeadClasses;
+var
+  I: Integer;
+  A: TWndClassA;
+  W: TWndClassW;
+  Same: Boolean;
+begin
+  EnterCriticalSection(PackageClassLock);
+  try
+    for I := High(PackageClasses) downto 0 do
+      with PackageClasses[I] do
+      begin
+        if (Module = 0) or ModuleLoaded(Module) then Continue;
+        if Wide then Same := GetClassInfoW(Instance, PWideChar(ClassAtom), W) and (W.lpfnWndProc = Proc)
+        else Same := GetClassInfoA(Instance, PAnsiChar(ClassAtom), A) and (A.lpfnWndProc = Proc);
+        if Same then Windows.UnregisterClass(PChar(ClassAtom), Instance);
+        PackageClasses[I] := PackageClasses[High(PackageClasses)];
+        SetLength(PackageClasses, High(PackageClasses));
+      end;
+  finally
+    LeaveCriticalSection(PackageClassLock);
+  end;
+end;
+
 procedure UIUnloadModule(Module: HMODULE; Package: Boolean);
 var
   OldExceptProc: Pointer;
-  Name: array[0..MAX_PATH] of Char;
 begin
   UIFreeModuleForms(Module, 'a form of a module being unloaded, freed');
   OldExceptProc := ExceptProc;
@@ -2216,11 +2317,12 @@ begin
     else FreeLibrary(Module);
   finally
     ExceptProc := OldExceptProc;
-    { the list entry UIMenusOffDesktop stopped at may have gone with the module: the next call goes over them all }
-    OffDesktopDoneTo := nil;
-    { a module still loaded (another load of it holds it) keeps its hooks: they are live }
-    if GetModuleFileName(Module, Name, Length(Name)) = 0 then
+    { the list entry UIRedirectPackages stopped at may have gone with the module: the next call goes over them all }
+    RedirectedTo := nil;
+    { a module still loaded (another load of it holds it) keeps its hooks and classes: they are live }
+    if not ModuleLoaded(Module) then
     begin
+      DropDeadClasses;
       RegionCacheStart;
       try
         UIEachThreadWindow(MendWindow, nil);
@@ -6633,7 +6735,7 @@ begin
   Result := OffDesktopDC;
 end;
 
-{ the packages' GetWindowDC, GetDCEx and ReleaseDC (UIMenusOffDesktop) }
+{ the packages' GetWindowDC, GetDCEx and ReleaseDC (UIRedirectPackages) }
 function MenuGetWindowDC(Wnd: HWND): HDC; stdcall;
 begin
   if MenuOverDesktop(Wnd) then Result := OffDesktop
@@ -6657,25 +6759,35 @@ begin
   else Result := ReleaseDC(Wnd, DC);
 end;
 
-procedure UIMenusOffDesktop;
+procedure UIRedirectPackages;
+const
+  Imports: array[0..6] of record
+    Name: PChar;
+    Proc: Pointer;
+  end = (
+    (Name: 'GetWindowDC'; Proc: @MenuGetWindowDC),
+    (Name: 'GetDCEx'; Proc: @MenuGetDCEx),
+    (Name: 'ReleaseDC'; Proc: @MenuReleaseDC),
+    (Name: 'RegisterClassA'; Proc: @NoteRegisterClassA),
+    (Name: 'RegisterClassW'; Proc: @NoteRegisterClassW),
+    (Name: 'RegisterClassExA'; Proc: @NoteRegisterClassExA),
+    (Name: 'RegisterClassExW'; Proc: @NoteRegisterClassExW));
 var
   User: HMODULE;
   M: PLibModule;
+  I: Integer;
 begin
   User := GetModuleHandle(user32);
   { a module loaded is put first in the list: the ones before the first done are new }
   M := LibModuleList;
-  while (M <> nil) and (M <> OffDesktopDoneTo) do
+  while (M <> nil) and (M <> RedirectedTo) do
   begin
     if M.Instance <> HInstance then
-    begin
-      RedirectImport(M.Instance, GetProcAddress(User, 'GetWindowDC'), @MenuGetWindowDC);
-      RedirectImport(M.Instance, GetProcAddress(User, 'GetDCEx'), @MenuGetDCEx);
-      RedirectImport(M.Instance, GetProcAddress(User, 'ReleaseDC'), @MenuReleaseDC);
-    end;
+      for I := Low(Imports) to High(Imports) do
+        RedirectImport(M.Instance, GetProcAddress(User, Imports[I].Name), Imports[I].Proc);
     M := M.Next;
   end;
-  OffDesktopDoneTo := LibModuleList;
+  RedirectedTo := LibModuleList;
 end;
 
 type
@@ -7642,6 +7754,7 @@ begin
 end;
 
 initialization
+  InitializeCriticalSection(PackageClassLock);
   UIRefillMessage := RegisterWindowMessage('D6Studio.VirtualListRefill');
 
 finalization
