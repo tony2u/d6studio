@@ -72,8 +72,8 @@ object AboutDlg: TAboutDlg
     Width = 172
     Height = 15
     Cursor = crHandPoint
-    Hint = 'https://github.com/iznoguuud/d6studio'
-    Caption = 'github.com/iznoguuud/d6studio'
+    Hint = 'https://github.com/tony2u/d6studio'
+    Caption = 'github.com/tony2u/d6studio'
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clHotLight
     Font.Height = -12
