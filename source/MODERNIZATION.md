@@ -386,7 +386,8 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
   above the primary one was moved to the primary's side, then to the edge of that monitor; one
   whose form lies at its monitor's edge could reach into the next monitor.
 - `ComCtrls`: toolbars and status bar panels never scaled; list view columns scaled only while
-  loading; `TPageControl` filled its background on the screen before comctl32 drew it.
+  loading; `TPageControl` filled its background on the screen before comctl32 drew it. The buttons of a
+  `TToolBar` with images and a drop-down button grew each time the DPI or the image list changed.
 - `Forms`: runtime frames were never scaled; image lists were scaled before the controls, which
   scaled toolbar buttons twice.
 - `Clipbrd`: "Cannot open clipboard" while another process briefly held it.

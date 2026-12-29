@@ -11,6 +11,13 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.4.0]
+
+### Fixed
+
+- **RTL/VCL**
+  - The buttons of a tool bar with images and a drop-down button grew each time the DPI or the image list changed.
+
 ## [2.3.3.0]
 
 ### Fixed
@@ -2679,7 +2686,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.3.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.4.0...HEAD
+[2.3.4.0]: https://github.com/tony2u/d6studio/compare/v2.3.3.0...v2.3.4.0
 [2.3.3.0]: https://github.com/tony2u/d6studio/compare/v2.3.2.0...v2.3.3.0
 [2.3.2.0]: https://github.com/tony2u/d6studio/compare/v2.3.1.0...v2.3.2.0
 [2.3.1.0]: https://github.com/tony2u/d6studio/compare/v2.3.0.0...v2.3.1.0
