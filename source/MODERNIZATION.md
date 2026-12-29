@@ -425,6 +425,9 @@ Delphi 6 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - `Controls`: a control whose `Color` was `clWindow` with `ParentColor = False` (a toolbar, radio
   button or group box ...) took its parent's colour when its form was loaded: `clWindow` is the
   property's default and is not written to the form file.
+- `Controls`: a graphic control freed while its parent painted raised an access violation: its canvas
+  was gone before it left its parent. With visual styles freeing or deleting a button of a `TToolBar`
+  that also holds a combo box did it, in the form designer too.
 - `ActnList`: destroying a `TActionList` that owns an action with free notifications read its
   freed action list (QC 59654).
 - `UxTheme`: `GetThemeBackgroundExtent` was bound to `GetThemeBackgroundContentRect`.
