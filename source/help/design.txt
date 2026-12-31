@@ -1294,7 +1294,7 @@ Use the Designer page of Environment Options to set the form designer's grid, sn
 | Check box | When checked |
 |---|---|
 | Show component captions | The name of each non-visual component is written under its tile on the form. |
-| Show designer hints | Resting the mouse on a component shows its name and class in a hint. |
+| Show designer hints | Resting the mouse on a component shows its name and class in a hint; on a non-visual component only while *Show component captions* is off. |
 | Show extended control hints | The hint also gives the control's position, size and tab order. Available only while *Show designer hints* is on. |
 | Show form positioner | Shows the [[form_positioner]] at the lower right of the design view. On by default. |
 | Positioner snap lines | A form dragged in the form positioner snaps to the monitor's edges and centre. Available only while *Show form positioner* is on. On by default. |

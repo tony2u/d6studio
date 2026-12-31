@@ -480,6 +480,7 @@ type
     procedure BeginFormSize(Hit: Integer; const ScreenPt: TPoint);
     procedure SizeFormTo(const ScreenPt: TPoint);
     procedure SetFormSize(W, H: Integer);
+    procedure MouseHint(Msg: Cardinal; C: TComponent; const ScreenPt: TPoint);
     procedure TrackDesignHint(C: TComponent; const ScreenPt: TPoint);
     procedure HideDesignHint;
     procedure HintTimerTick(Sender: TObject);
@@ -3962,7 +3963,15 @@ end;
 { ---------------------------------------------------------------- designer hints }
 
 { Environment Options | Designer | Show designer hints: resting on a component shows its name and
-  class, with Show extended control hints also its position, size and tab order (as Delphi) }
+  class, with Show extended control hints also its position, size and tab order (as Delphi).
+  MouseHint: a mouse message over C, a control's or a tile's (nil: no hint there) - a move outside a drag
+  tracks the hint, everything else takes it away }
+procedure TFormDesigner.MouseHint(Msg: Cardinal; C: TComponent; const ScreenPt: TPoint);
+begin
+  if (Msg = WM_MOUSEMOVE) and (FMode = mmNone) then TrackDesignHint(C, ScreenPt)
+  else HideDesignHint;
+end;
+
 procedure TFormDesigner.TrackDesignHint(C: TComponent; const ScreenPt: TPoint);
 begin
   if not DesignEnv.ShowHints or (C = nil) then
@@ -6669,6 +6678,9 @@ var
 begin
   Ic := TCompIcon(Icon);
   C := Ic.FComponent;
+  { a tile with its name under it needs no hint }
+  if DesignEnv.ShowCaptions then MouseHint(Msg, nil, ScreenPt)
+  else MouseHint(Msg, C, ScreenPt);
   case Msg of
     WM_LBUTTONDOWN:
       begin
@@ -6768,9 +6780,7 @@ begin
   end;
   Shift := KeysToShiftState(TWMMouse(Message).Keys);
   HitTest := (FMode = mmNone) and (Sender.Perform(CM_DESIGNHITTEST, Message.WParam, Message.LParam) <> 0);
-  if Message.Msg <> WM_MOUSEMOVE then HideDesignHint
-  else if FMode = mmNone then TrackDesignHint(DesignControlOf(Sender), SP)
-  else HideDesignHint;
+  MouseHint(Message.Msg, DesignControlOf(Sender), SP);
   case Message.Msg of
     WM_LBUTTONDOWN:
       begin

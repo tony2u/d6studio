@@ -272,8 +272,7 @@ begin
     for I := 0 to Wanted.Count - 1 do
     begin
       C := TControl(Wanted[I]);
-      if (C is TToolBar) and (TToolBar(C).Images <> nil) and not TToolBar(C).ShowCaptions and
-        Odd(Need - TToolBar(C).Images.Height) then Inc(Need);
+      if (C is TToolBar) and UIOddToolSpare(TToolBar(C), Need) then Inc(Need);
     end;
     { only when it differs: a new height aligns the page again }
     FInner := Need;

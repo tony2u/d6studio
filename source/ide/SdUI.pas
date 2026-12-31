@@ -717,8 +717,12 @@ procedure UIModernToolBar(Bar: TToolBar);
   comctl32 puts half the spare pixels, rounded down, before the image, so an odd spare (its default padding
   makes 23 x 22 of a 16 px icon) leaves the icon 1 px left of or above the button's centre - one more pixel
   where the spare is odd (24 x 22). UIModernToolBar does it, so does a view bar whose captions are turned off;
-  the page bar makes its row high enough for it (TSdPageBar.Arrange) }
+  the page bar makes its row high enough for it (TSdPageBar.Arrange), the file tabs' row gives its bar
+  a height that is even already (TAppBuilder.FitTabRow) }
 procedure UIEvenToolButtons(Bar: TToolBar);
+{ buttons of Height would leave an odd spare above and below Bar's icons: UIEvenToolButtons would make them
+  a pixel higher. False for a bar without icons or with captions }
+function UIOddToolSpare(Bar: TToolBar; Height: Integer): Boolean;
 { the height comctl32 gives Bar's buttons (TB_GETBUTTONSIZE; Bar's window is made for it): above
   ButtonHeight when they need more - their captions beside a drop-down arrow (comctl32 6: 30 px for
   22), an image or a font higher than it }
@@ -7196,11 +7200,16 @@ begin
   end;
 end;
 
+function UIOddToolSpare(Bar: TToolBar; Height: Integer): Boolean;
+begin
+  Result := (Bar.Images <> nil) and not Bar.ShowCaptions and Odd(Height - Bar.Images.Height);
+end;
+
 procedure UIEvenToolButtons(Bar: TToolBar);
 begin
   if (Bar.Images = nil) or Bar.ShowCaptions then Exit;
   if Odd(Bar.ButtonWidth - Bar.Images.Width) then Bar.ButtonWidth := Bar.ButtonWidth + 1;
-  if Odd(Bar.ButtonHeight - Bar.Images.Height) then Bar.ButtonHeight := Bar.ButtonHeight + 1;
+  if UIOddToolSpare(Bar, Bar.ButtonHeight) then Bar.ButtonHeight := Bar.ButtonHeight + 1;
 end;
 
 procedure UIModernToolBar(Bar: TToolBar);

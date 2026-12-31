@@ -13068,7 +13068,7 @@ begin
     FPageTabs.Tabs.Add(Caption);
     if not FTabRow.Visible then
     begin
-      { as high as the tab control makes its tabs (it has one now); the buttons fill it. A tool
+      { as high as the tab control makes its tabs (it has one now); the buttons fit it (FitTabRow). A tool
         button is never lower than its image and frame - comctl32 keeps it that high when asked for
         less: when the tabs are lower (a small UI font), they are raised to the buttons
         (FitRowHeight) - else the row cut the buttons off }
@@ -13100,11 +13100,19 @@ begin
     UpdatePageTab(P.FormTextPage);
 end;
 
+{ the buttons are as high as a row of tabs, or a pixel lower where that leaves an odd spare round their
+  icons: UIEvenToolButtons, which runs again at the first idle, would make them a pixel higher than the
+  row, their bottom border cut off }
 procedure TAppBuilder.FitTabRow;
+var
+  H: Integer;
 begin
   if FTabRow.Height <> FPageTabs.StripHeight then
     FTabRow.Height := FPageTabs.StripHeight;
-  HistoryBar.ButtonHeight := FPageTabs.RowHeight;
+  H := FPageTabs.RowHeight;
+  if UIOddToolSpare(HistoryBar, H) then
+    Dec(H);
+  HistoryBar.ButtonHeight := H;
 end;
 
 { the tabs went into more or fewer rows }
