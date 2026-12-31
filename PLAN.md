@@ -1029,7 +1029,7 @@ Build-RtlPackages.ps1 (d6all-30) → Build-ExtraUnits.ps1 → Build-DebugUnits.p
 - 环境变量 `D6S_*`（`D6S_HOME`/`D6S_DELPHI`/`D6S_DELPHIKEY`/`D6S_DELPHIFILES`/`D6S_GUIDES`/`D6S_POS`/`D6S_STARTSHOT`/`D6S_SPLASHSHOT`）与窗口属性 `D6SCloaked`/`D6SMenuProc`；
 - 临时目录、HTTP User-Agent、`D6Studio.dof` 的 `[FileVersion] Version=6.0`；
 - **版本信息**：`D6Studio.res` 里的 VERSIONINFO 是 UTF-16，`'D7 Studio'`→`'D6 Studio'`、`'D7Studio'`→`'D6Studio'` 等长替换（字节数不变，资源布局安全）——EXE 属性现在是 `D6 Studio` / `D6Studio.exe`；
-- About 里的仓库链接改成 `github.com/iznoguuud/d6studio`（如仓库名不同，改 `SdAboutDlg.dfm` 与 `SdSysInfo.RepositoryUrl` 两处）。
+- About 里的仓库链接改成 `github.com/tony2u/d6studio`（如仓库名不同，改 `SdAboutDlg.dfm` 与 `SdSysInfo.RepositoryUrl` 两处）。
 
 `SdOtaD7.pas` **不改名**：它存放的是 Delphi 7 的 Open Tools API 声明，名字说的是 API 版本。
 

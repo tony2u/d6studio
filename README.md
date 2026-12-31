@@ -30,7 +30,7 @@ current Windows API.
 
 ## Download
 
-The setup is on the [Releases](https://github.com/iznoguuud/d6studio/releases/latest) page:
+The setup is on the [Releases](https://github.com/tony2u/d6studio/releases/latest) page:
 `D6Studio-<version>-setup.exe`, with its SHA-256 in `D6Studio-<version>-setup.exe.sha256`.
 
 It needs:
