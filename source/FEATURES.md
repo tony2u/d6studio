@@ -126,6 +126,8 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   Ctrl+Num / and with the mouse wheel
   while you hold the zoom key: Ctrl by default, or Ctrl+Shift, or Alt, or none (_Tools ▸Environment
   Options ▸Preferences ▸Zoom key_). The wheel never zooms while a mouse button is down.
+- **Messages copied as text.** Messages, the Error List and Search Results let you select several lines and copy them with
+  Ctrl+C, or with _Copy Current Line_, _Copy Selected Lines_ and _Copy All Messages_ of their right-click menu.
 - **Search results** have a view of their own beside Messages, with the found text in Unicode. _Find in
   Files_ takes regular expressions too.
 - **Replace in Files** (_Search ▸Replace in Files_, Shift+Ctrl+H): a text or a regular expression replaced in the

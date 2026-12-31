@@ -1290,14 +1290,7 @@ end;
 
 procedure TSdRichView.CopyText(const W: WideString);
 begin
-  if W = '' then Exit;
-  if not UIOpenClipboard(Handle) then Exit;
-  try
-    EmptyClipboard;
-    UIClipboardSetText(W);
-  finally
-    CloseClipboard;
-  end;
+  if W <> '' then UICopyText(W);
 end;
 
 { the word around Offset (letters and digits; else the one character there) }

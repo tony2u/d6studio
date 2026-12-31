@@ -435,7 +435,7 @@ begin
         E := FEntries[FShown[I]];
         S := S + Format('%s %s %s %s: %s', [E.Time, E.Pid, E.Level, E.Tag, E.Text]) + #13#10;
       end;
-    UIClipboardSetText(S);
+    UICopyText(S);
   end;
   UpdateCommands;
 end;

@@ -756,9 +756,9 @@ var
 begin
   It := ItemOf(N);
   if It = nil then Exit;
-  if It.Kind = dxConnection then UIClipboardSetText(It.Def.Name)
-  else if It.Kind in [dxTable, dxProcedure, dxField] then UIClipboardSetText(It.Name)
-  else UIClipboardSetText(N.Text);
+  if It.Kind = dxConnection then UICopyText(It.Def.Name)
+  else if It.Kind in [dxTable, dxProcedure, dxField] then UICopyText(It.Name)
+  else UICopyText(N.Text);
 end;
 
 procedure TDataExplorerView.QuietOpened(const Name: string);

@@ -2516,7 +2516,7 @@ begin
     CN_KEYDOWN:
       begin
         Key := TWMKeyDown(Message).CharCode;
-        Row := L.ItemIndex;
+        Row := UIListChosen(L);
         M := nil;
         if (Row >= 0) and (Row < L.Items.Count) and (L.Items.Objects[Row] is TSdOtaMessage) then
           M := TSdOtaMessage(L.Items.Objects[Row]);
@@ -2535,7 +2535,7 @@ begin
           if (Key in [VK_ADD, VK_RIGHT]) and (M.ChildCount > 0) then
           begin
             if not M.Expanded then FMessages.Toggle(L, Row)
-            else if Key = VK_RIGHT then L.ItemIndex := Row + 1;
+            else if Key = VK_RIGHT then UIListChoose(L, Row + 1);
             Message.Result := 1;
             Exit;
           end;
@@ -2550,7 +2550,7 @@ begin
             for I := Row - 1 downto 0 do
               if L.Items.Objects[I] = M.Parent then
               begin
-                L.ItemIndex := I;
+                UIListChoose(L, I);
                 Break;
               end;
             Message.Result := 1;
@@ -2736,7 +2736,7 @@ begin
   G := GroupOfList(L);
   if (M.ChildCount = 0) or (G = nil) then Exit;
   Top := L.TopIndex;
-  Sel := L.ItemIndex;
+  Sel := UIListChosen(L);
   L.Items.BeginUpdate;
   try
     M.Expanded := not M.Expanded;
@@ -2750,13 +2750,13 @@ begin
       { a row inside goes: the selection to the message closed }
       if (Sel > Row) and (Sel < L.Items.Count) and IsUnder(L.Items.Objects[Sel], M) then Sel := Row;
       while (Row + 1 < L.Items.Count) and IsUnder(L.Items.Objects[Row + 1], M) do L.Items.Delete(Row + 1);
-      if Sel > Row then Sel := L.ItemIndex;
+      if Sel > Row then Sel := UIListChosen(L);
     end;
   finally
     L.Items.EndUpdate;
   end;
   if L.TopIndex <> Top then L.TopIndex := Top;
-  if (Sel = Row) and (L.ItemIndex <> Row) then L.ItemIndex := Row;
+  if (Sel = Row) and (UIListChosen(L) <> Row) then UIListChoose(L, Row);
   R := L.ItemRect(Row);
   InvalidateRect(L.Handle, @R, False);
 end;
@@ -3002,10 +3002,12 @@ procedure TSdOtaMessages.GroupDblClick(Sender: TObject);
 var
   L: TListBox;
   M: TSdOtaMessage;
+  I: Integer;
 begin
   L := TListBox(Sender);
-  if (L.ItemIndex < 0) or not (L.Items.Objects[L.ItemIndex] is TSdOtaMessage) then Exit;
-  M := TSdOtaMessage(L.Items.Objects[L.ItemIndex]);
+  I := UIListChosen(L);
+  if (I < 0) or not (L.Items.Objects[I] is TSdOtaMessage) then Exit;
+  M := TSdOtaMessage(L.Items.Objects[I]);
   if (M.FileName <> '') and (OtaHost <> nil) then OtaHost.ShowFileLine(M.FileName, M.Line, M.Column);
 end;
 
@@ -4711,7 +4713,7 @@ begin
   H := UIFindHook(Control, TSdMsgListHook);
   if (H = nil) or (TSdMsgListHook(H).FMessages = nil) then Exit;
   L := TListBox(Control);
-  Row := L.ItemIndex;
+  Row := UIListChosen(L);
   Result := (Row >= 0) and (Row < L.Items.Count) and (L.Items.Objects[Row] is TSdOtaMessage) and
     (TSdOtaMessage(L.Items.Objects[Row]).Custom <> nil);
 end;

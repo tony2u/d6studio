@@ -471,6 +471,9 @@ type
     aViewHelp: TAction;
     aMsgViewSource: TAction;
     aMsgEditSource: TAction;
+    aMsgCopyLine: TAction;
+    aMsgCopySelected: TAction;
+    aMsgCopyAll: TAction;
     aMsgClear: TAction;
     aMsgSave: TAction;
     aMsgCloseTab: TAction;
@@ -1325,6 +1328,10 @@ type
     pmMsg9: TMenuItem;
     pmMsg10: TMenuItem;
     pmMsg11: TMenuItem;
+    pmMsg12: TMenuItem;
+    pmMsgCopyLine: TMenuItem;
+    pmMsgCopySelected: TMenuItem;
+    pmMsgCopyAll: TMenuItem;
     StackPopup: TPopupMenu;
     pmStack1: TMenuItem;
     pmStack2: TMenuItem;
@@ -2248,6 +2255,8 @@ type
     function FindNextMatch(ShowNotFound: Boolean): Boolean;
     procedure DoReplace;
     function MenuList: TListBox;
+    function MessageListOf(Wnd: HWND): TListBox;
+    procedure CopyMessages(L: TListBox; Rows: TUIListRows);
     procedure DoFindInFiles;
     procedure DoReplaceInFiles;
     procedure FindFilesOf(Files: TStrings);
@@ -4726,6 +4735,7 @@ begin
   FSearchView := TSearchResultsView.Create(Self);
   FSearchView.OnOpen := SearchOpen;
   FSearchView.SearchList.PopupMenu := MsgPopup;
+  FSearchView.SearchList.OnKeyDown := MessagesKeyDown;
   FBottomPanels[BT_SEARCH] := FDock.AddTab(FSearchView, 'SearchResults', 'Search Results', FBottomPanels[BT_MESSAGES]);
   { Breakpoints: a form of its own; its menus' Add items are Run | Add Breakpoint's commands }
   FBreakView := TBreakpointsView.Create(Self);
@@ -6212,6 +6222,34 @@ begin
     Result := MessageList;
 end;
 
+{ the list of messages whose window Wnd is - a group of Messages, the Error List, Search Results: the lists with
+  Messages' menu -; nil: another window }
+function TAppBuilder.MessageListOf(Wnd: HWND): TListBox;
+var
+  C: TWinControl;
+begin
+  Result := nil;
+  C := FindControl(Wnd);
+  if (C is TListBox) and (TListBox(C).PopupMenu = MsgPopup) then
+    Result := TListBox(C);
+end;
+
+{ rows of a list of messages to the clipboard, a line each, no line break after the last; Search Results' as they
+  are shown }
+procedure TAppBuilder.CopyMessages(L: TListBox; Rows: TUIListRows);
+var
+  S: string;
+begin
+  if L = FSearchView.SearchList then
+    S := UIListText(L, Rows, FSearchView.RowText)
+  else
+    S := UIListText(L, Rows);
+  if S = '' then
+    Exit;
+  SetLength(S, Length(S) - 2);
+  UICopyText(IdeTextToWide(S));
+end;
+
 { the dock's commands at the end of each view's menu, the same in every one (made here, not in
   the menus' .dfm): the submenu Dock - Dock Left ... Dock in Editor Area, Floating -, Tabs, Show Captions (on a
   view's tool bar only), Auto Hide, and Close where
@@ -6378,8 +6416,11 @@ begin
   if (L <> ErrorList) or not ErrorListError(EP, EE) then
     EP := nil;
   QuickFixSubmenu(pmMsgQuickFix, EP, EE, True);
-  aMsgViewSource.Enabled := L.ItemIndex >= 0;
-  aMsgEditSource.Enabled := L.ItemIndex >= 0;
+  aMsgViewSource.Enabled := UIListChosen(L) >= 0;
+  aMsgEditSource.Enabled := aMsgViewSource.Enabled;
+  aMsgCopyLine.Enabled := aMsgViewSource.Enabled;
+  aMsgCopySelected.Enabled := aMsgViewSource.Enabled;
+  aMsgCopyAll.Enabled := L.Items.Count > 0;
   aMsgClear.Enabled := L.Items.Count > 0;
   aMsgSave.Enabled := L.Items.Count > 0;
   aMsgClearAll.Enabled := (MessageList.Items.Count > 0) or (FSearchView.SearchList.Items.Count > 0);
@@ -6442,6 +6483,12 @@ begin
     if (Sender = aMsgViewSource) and L.CanFocus then
       L.SetFocus;
   end
+  else if Sender = aMsgCopyLine then
+    CopyMessages(L, lrChosen)
+  else if Sender = aMsgCopySelected then
+    CopyMessages(L, lrSelected)
+  else if Sender = aMsgCopyAll then
+    CopyMessages(L, lrAll)
   else if Sender = aMsgClear then
   begin
     if L = FSearchView.SearchList then
@@ -7568,6 +7615,27 @@ begin
       Names.Free;
     end;
   end
+  else if Verb = 'listselect' then // listselect <list box> 0,2: those rows selected, as Ctrl+clicks (3: no such list)
+  begin
+    C := FindNamed(A1);
+    if C is TListBox then
+    begin
+      Names := TStringList.Create;
+      try
+        Names.CommaText := A2;
+        UIListChoose(TListBox(C), -1);
+        for I := 0 to Names.Count - 1 do
+        begin
+          TListBox(C).Selected[StrToInt(Names[I])] := True;
+          TListBox(C).ItemIndex := StrToInt(Names[I]);
+        end;
+      finally
+        Names.Free;
+      end;
+    end
+    else
+      FTestResult := 3;
+  end
   else if (Verb = 'menu') or (Verb = 'menuwait') then // menu File|New|Windows Application: click it
   begin
     UpdateActionStates;
@@ -8447,6 +8515,7 @@ begin
     L.Add(Format('todolist=%d|%d|%d|%d|%d|%d', [Ord(FTodo.SortOrder), Ord(FTodo.Ascending), Ord(FTodo.ShowCompleted),
       Ord(FTodo.ShowHints), FTodo.HiddenCount, FTodo.Pending]));
     L.Add('todohint=' + FTestHint);
+    L.Add('copied=' + StringReplace(WideToIde(UITestCopied), #13#10, '|', [rfReplaceAll]));
     { the Open Tools API's To-Do List (managers|experts' items|notifiers) and code insight
       (managers|current manager|state|typed text|exact row|close key) }
     L.Add('todoexp=' + OtaTodoDebugText);
@@ -8958,6 +9027,7 @@ var
   HasProj, Code, Dbg, Paused, Pas, IsEdit, Writable: Boolean;
   I, N, Need: Integer;
   EditWnd: HWND;
+  MsgList: TListBox;
   SelFrom, SelTo: DWORD;
   AK: TAlignKind;
   QE: TCIError;
@@ -9047,6 +9117,10 @@ begin
       IsClipboardFormatAvailable(CF_TEXT));
     EditSelectAllCommand.Enabled := GetWindowTextLength(EditWnd) > 0;
   end;
+  { a list of messages with the keyboard: Copy takes its selected rows }
+  MsgList := MessageListOf(EditWnd);
+  if MsgList <> nil then
+    EditCopyCommand.Enabled := UIListChosen(MsgList) >= 0;
   aToggleComment.Enabled := Ed <> nil;
   aIndent.Enabled := Ed <> nil;
   aUnindent.Enabled := Ed <> nil;
@@ -9659,7 +9733,7 @@ var
   I: Integer;
 begin
   P := ActivePage;
-  I := ErrorList.ItemIndex;
+  I := UIListChosen(ErrorList);
   Result := (P <> nil) and (P = FErrorListPage) and (I >= 0);
   if not Result then
     Exit;
@@ -16586,10 +16660,12 @@ procedure TAppBuilder.MessagesDblClick(Sender: TObject);
 var
   M: TCompilerMessage;
   P: TEditorPage;
+  I: Integer;
 begin
-  if MessageList.ItemIndex < 0 then
+  I := UIListChosen(MessageList);
+  if I < 0 then
     Exit;
-  M := TCompilerMessage(MessageList.Items.Objects[MessageList.ItemIndex]);
+  M := TCompilerMessage(MessageList.Items.Objects[I]);
   if (M = nil) or (M.FileName = '') then
     Exit;
   if M.Line <= 0 then
@@ -16614,14 +16690,14 @@ var
   O: TObject;
 begin
   Result := False;
-  I := MessageList.ItemIndex;
+  I := UIListChosen(MessageList);
   repeat
     Inc(I, Delta);
     if (I < 0) or (I >= MessageList.Items.Count) then
       Exit;
     O := MessageList.Items.Objects[I];
   until (O is TCompilerMessage) and (TCompilerMessage(O).FileName <> '') and (TCompilerMessage(O).Line > 0);
-  MessageList.ItemIndex := I;
+  UIListChoose(MessageList, I);
   MessagesDblClick(MessageList);
   Result := True;
 end;
@@ -16998,7 +17074,7 @@ begin
       ShowBottom(BT_MESSAGES);
       if FirstErr >= 0 then
       begin
-        MessageList.ItemIndex := FirstErr;
+        UIListChoose(MessageList, FirstErr);
         MessagesDblClick(MessageList);
       end
       else if MessageList.Items.Count = 0 then
@@ -19007,11 +19083,13 @@ var
   L: TListBox;
   M: TCompilerMessage;
   P: TEditorPage;
+  I: Integer;
 begin
   L := Sender as TListBox;
-  if L.ItemIndex < 0 then
+  I := UIListChosen(L);
+  if I < 0 then
     Exit;
-  M := TCompilerMessage(L.Items.Objects[L.ItemIndex]);
+  M := TCompilerMessage(L.Items.Objects[I]);
   if (M = nil) or (M.FileName = '') then
     Exit;
   if M.Line > 0 then
@@ -20226,6 +20304,8 @@ begin
   begin
     if Sender = EditCutCommand then
       SendMessage(Focus, WM_CUT, 0, 0)
+    else if (Sender = EditCopyCommand) and (MessageListOf(Focus) <> nil) then
+      CopyMessages(MessageListOf(Focus), lrSelected) // a list box has no WM_COPY
     else if Sender = EditCopyCommand then
       SendMessage(Focus, WM_COPY, 0, 0)
     else if Sender = EditPasteCommand then

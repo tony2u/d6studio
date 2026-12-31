@@ -1596,7 +1596,10 @@ end;
 
 procedure TCustomMessageTests.Select(Row: Integer);
 begin
-  SendMessage(FList, LB_SETCURSEL, Row, 0);
+  { a list of several selected rows: none, then this one, and it is the current one }
+  SendMessage(FList, LB_SETSEL, 0, -1);
+  SendMessage(FList, LB_SETSEL, 1, Row);
+  SendMessage(FList, LB_SETCARETINDEX, Row, 0);
 end;
 
 procedure TCustomMessageTests.AddTree;
@@ -1645,7 +1648,7 @@ begin
   if FList = 0 then Exit;
   Select(1);
   Key(VK_LEFT);
-  ExpectInt('Left on a child goes to its parent', SendMessage(FList, LB_GETCURSEL, 0, 0), 0);
+  ExpectInt('Left on a child goes to its parent', SendMessage(FList, LB_GETCARETINDEX, 0, 0), 0);
   Key(VK_LEFT);
   ExpectInt('Left on the open parent closed it: one row', Rows, 1);
   Key(VK_ADD);

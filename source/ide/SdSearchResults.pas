@@ -34,6 +34,7 @@ type
     FText: array of WideString;        // the rows as shown: real file names, each file's text in Unicode
     FOnOpen: TSearchOpenEvent;
     FOpener: TSearchOpenEvent;          // the results' own way of opening a row (BeginResults); nil: OnOpen
+    function ShownRow(Index: Integer): WideString;
   public
     procedure Clear;
     { a new list of results: BeginResults empties the list - Opener: how its rows open, else OnOpen -, AddResult adds a
@@ -41,6 +42,8 @@ type
     procedure BeginResults(Opener: TSearchOpenEvent = nil);
     procedure AddResult(const Item: string; const Shown: WideString);
     procedure EndResults;
+    { a row's text as it is shown (UIListText) }
+    function RowText(Index: Integer): string;
     property OnOpen: TSearchOpenEvent read FOnOpen write FOnOpen;
   end;
 
@@ -98,8 +101,9 @@ var
   S, F: string;
   P, Q, Line: Integer;
 begin
-  if SearchList.ItemIndex < 0 then Exit;
-  S := SearchList.Items[SearchList.ItemIndex];
+  P := UIListChosen(SearchList);
+  if P < 0 then Exit;
+  S := SearchList.Items[P];
   P := Pos('): ', S);
   if P = 0 then Exit;
   Q := P - 1;
@@ -111,6 +115,16 @@ begin
   else if Assigned(FOnOpen) then FOnOpen(Self, F, Line);
 end;
 
+function TSearchResultsView.ShownRow(Index: Integer): WideString;
+begin
+  if Index < Length(FText) then Result := FText[Index] else Result := ToWide(SearchList.Items[Index], CP_ACP);
+end;
+
+function TSearchResultsView.RowText(Index: Integer): string;
+begin
+  Result := WideToIde(ShownRow(Index));
+end;
+
 { each row as found, in Unicode (FText); its width for the list's horizontal tracking }
 procedure TSearchResultsView.SearchListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect;
   State: TOwnerDrawState);
@@ -120,7 +134,7 @@ var
 begin
   C := SearchList.Canvas;
   C.FillRect(Rect);
-  if Index < Length(FText) then W := FText[Index] else W := ToWide(SearchList.Items[Index], CP_ACP);
+  W := ShownRow(Index);
   Inc(Rect.Left, 2);
   SetBkMode(C.Handle, TRANSPARENT);
   DrawTextUnicode(C, W, Rect, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS);

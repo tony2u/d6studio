@@ -724,7 +724,7 @@ begin
     S := N.Caption;
     if (N.Group <> nil) and (N.Place < 0) then
       for I := 0 to N.Group.Count - 1 do S := S + #13#10 + N.Group[I].Title;
-    UIClipboardSetText(IdeTextToWide(S));
+    UICopyText(IdeTextToWide(S));
   end;
 end;
 

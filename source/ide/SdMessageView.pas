@@ -136,6 +136,7 @@ begin
   begin
     Result.Font := B.Font;
     Result.ItemHeight := B.ItemHeight;
+    Result.MultiSelect := B.MultiSelect;
     Result.Color := B.Color;
     Result.PopupMenu := B.PopupMenu;
     Result.OnKeyDown := B.OnKeyDown;

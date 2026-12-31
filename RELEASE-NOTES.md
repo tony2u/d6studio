@@ -11,6 +11,26 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.5.1]
+
+### Added
+
+- **IDE**
+  - Messages, Error List and Search Results: several lines can be selected (drag, Shift or Ctrl with a click, Shift+Up /
+    Down); *Copy Current Line*, *Copy Selected Lines* (Ctrl+C) and *Copy All Messages* in their menu.
+
+### Changed
+
+- **Demos**
+  - OTA demo: its self-test selects rows of the Messages view as a list of several selected lines.
+
+### Fixed
+
+- **IDE**
+  - Search Results: Enter on a line did nothing; it now opens the file at that line.
+  - *Copy* did nothing in Query Results, Data Explorer, Test Explorer, Logcat, Duplicate Code, Inspect Project, Heap
+    Snapshots and Diagnostic Tools.
+
 ## [2.3.5.0]
 
 ### Fixed
@@ -2695,7 +2715,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.5.0...HEAD
+[Unreleased]: https://github.com/tony2u/d6studio/compare/v2.3.5.1...HEAD
+[2.3.5.1]: https://github.com/tony2u/d6studio/compare/v2.3.5.0...v2.3.5.1
 [2.3.5.0]: https://github.com/tony2u/d6studio/compare/v2.3.4.0...v2.3.5.0
 [2.3.4.0]: https://github.com/tony2u/d6studio/compare/v2.3.3.0...v2.3.4.0
 [2.3.3.0]: https://github.com/tony2u/d6studio/compare/v2.3.2.0...v2.3.3.0

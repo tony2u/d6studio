@@ -322,7 +322,7 @@ begin
   begin
     Rows := ChosenRows;
     try
-      UIClipboardSetText(FResult.AsText(Rows, False));
+      UICopyText(FResult.AsText(Rows, False));
     finally
       Rows.Free;
     end;

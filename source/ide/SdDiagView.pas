@@ -422,7 +422,7 @@ begin
     else Unavailable('');
   end
   else if Sender = aDiagCopy then
-    UIClipboardSetText(IdeTextToWide(FStats.CsvText))
+    UICopyText(IdeTextToWide(FStats.CsvText))
   else if Sender = aDiagExport then
   begin
     FileName := ChangeFileExt(FStats.Name, '') + '-diagnostics.csv';

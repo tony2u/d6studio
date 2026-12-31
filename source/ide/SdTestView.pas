@@ -714,7 +714,7 @@ begin
     S := Item.Caption;
     for I := 0 to Item.SubItems.Count - 1 do
       if Item.SubItems[I] <> '' then S := S + #9 + Item.SubItems[I];
-    UIClipboardSetText(IdeTextToWide(S));
+    UICopyText(IdeTextToWide(S));
   end
   else if Sender = aTestExpand then FTree.OpenAll(True)
   else if Sender = aTestCollapse then FTree.OpenAll(False);

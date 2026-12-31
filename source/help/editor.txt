@@ -316,7 +316,7 @@ Errors come first, then [Warning] rows of the code inspections, then [Spelling] 
 
 The Error List is a tab beside Messages. It comes to the front of its group when the file shown gets errors, and its tab's title is red while there are any. Warnings, misspelled words and hints neither colour the tab nor count in the status bar.
 
-Its context menu is the Message view's. Its **Quick Fix** submenu lists what can be done about the chosen row; see [[quick_fixes]].
+Its context menu is the Message view's, and several lines are selected and copied as there; see [[messages_view]]. Its **Quick Fix** submenu lists what can be done about the chosen row; see [[quick_fixes]].
 
 @topic quick_fixes
 @title Edit|Quick Fix
@@ -763,17 +763,19 @@ The Search Results window lists the lines Search|Find in Files found, one row pe
 
 Double-click a row, or press Enter, to open the file at that line; a row of [[find_in_forms|Find in Forms]] opens the form with its component selected. Choose View|Output Windows|Search Results to display the window again with the last results.
 
-The window is a tab beside Messages, and it comes to the front after a search. The Diagram tab's Why Does A Use B? command lists its places here too. Its context menu is the Message view's; Clear All Messages clears the messages and the search results.
+The window is a tab beside Messages, and it comes to the front after a search. The Diagram tab's Why Does A Use B? command lists its places here too. Its context menu is the Message view's, and several lines are selected and copied as there; see [[messages_view]]. Clear All Messages clears the messages and the search results.
 
 @topic messages_view
 @title Message view
-@keywords Message view; Messages window; View menu, Messages; compiler messages
+@keywords Message view; Messages window; View menu, Messages; compiler messages; Copy Current Line command; Copy Selected Lines command; Copy All Messages command; messages, copying
 @see error_list; search_results
 @f1 TSdMessageView; TAppBuilder.MessageList
 
 Choose View|Messages to display the Message view. It holds the compiler's messages (Build) and the message groups that experts add, each group as a tab when there is more than one.
 
 In D6 Studio, the results of Find in Files have a window of their own, [[search_results]], and Error Insight's problems are listed in the [[error_list]]; both are tabs beside Messages. When a compile fails, Messages comes to the front, and slides out when its group is auto-hidden.
+
+To select several lines, drag over them, click with Shift or Ctrl, or press Shift+Up and Shift+Down. Ctrl+C and Edit|Copy copy the selected lines. The Error List and the Search Results window select and copy their lines the same way.
 
 Double-click a message, or press Enter, to go to its line. F1 on a message an expert added shows that expert's help for it; elsewhere in the view it shows this topic. The context menu:
 
@@ -783,6 +785,9 @@ Double-click a message, or press Enter, to go to its line. F1 on a message an ex
 | View source | Shows the line of the message in the editor. |
 | Edit Source | Goes to the line of the message in the editor. |
 | Quick Fix | The fixes of the chosen Error List row. See [[quick_fixes]]. |
+| Copy Current Line | Copies the current line to the Clipboard: the one under the pointer when you right-clicked it. |
+| Copy Selected Lines | Copies the selected lines to the Clipboard, as Ctrl+C does. |
+| Copy All Messages | Copies every line of this view to the Clipboard. |
 | Clear Messages | Clears the messages of this view. |
 | Save Messages... | Saves the messages of this view to a file. |
 | Close Tab | Closes the message tab. |

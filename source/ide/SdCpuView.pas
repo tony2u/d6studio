@@ -661,9 +661,7 @@ begin
   if MousePos.X < 0 then Exit;            // the menu key: the selection as it is
   I := L.ItemAtPos(MousePos, True);
   if (I < 0) or L.Selected[I] then Exit;
-  L.ClearSelection;
-  L.Selected[I] := True;
-  L.ItemIndex := I;
+  UIListChoose(L, I);
 end;
 
 function TSdCpuView.Pane(Index: Integer): TListBox;
@@ -697,12 +695,10 @@ begin
 end;
 
 function TSdCpuView.PaneText(Pane: TListBox; SelectedOnly: Boolean): string;
-var
-  I: Integer;
+const
+  Rows: array[Boolean] of TUIListRows = (lrAll, lrSelected);
 begin
-  Result := '';
-  for I := 0 to Pane.Items.Count - 1 do
-    if not SelectedOnly or Pane.Selected[I] then Result := Result + Pane.Items[I] + #13#10;
+  Result := UIListText(Pane, Rows[SelectedOnly]);
 end;
 
 { the address a line of the dump or the stack begins with }

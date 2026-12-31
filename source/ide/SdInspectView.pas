@@ -563,7 +563,7 @@ begin
           with TFinding(L[I]) do
             S := S + #13#10 + Format('[%s] %s(%d): %s', [StateNames[State], FileName, Error.Line, Error.Msg]);
       end;
-      UIClipboardSetText(IdeTextToWide(S));
+      UICopyText(IdeTextToWide(S));
     finally
       L.Free;
     end;

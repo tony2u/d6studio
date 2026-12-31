@@ -23,6 +23,7 @@ inherited SearchResultsView: TSearchResultsView
     Align = alClient
     Style = lbOwnerDrawFixed
     ItemHeight = 15
+    MultiSelect = True
     TabOrder = 0
     OnDblClick = SearchListDblClick
     OnDrawItem = SearchListDrawItem

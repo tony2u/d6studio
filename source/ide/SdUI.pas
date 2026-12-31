@@ -111,6 +111,17 @@ procedure UIListRowWidth(List: TCustomListBox; Right: Integer);
 { a header control above the list (in a parent that clips it) scrolls with the list's rows, and a section
   given another width paints the rows again }
 procedure UIListHeader(List: TCustomListBox; Header: TWinControl);
+{ The chosen row of a list box (-1: none). ItemIndex alone says it for a list of one selected row; that of a
+  multi-select list is its current row, which it has without a selection too: the current row while it is selected,
+  else the first selected one. UIListChoose: row Index alone chosen, current and in view (-1: no row) }
+function UIListChosen(List: TCustomListBox): Integer;
+procedure UIListChoose(List: TCustomListBox; Index: Integer);
+{ rows of a list box as text, each with a line break after it: every row, the selected ones or the chosen one
+  (UIListChosen); RowText: a row's text where it is not the list's item }
+type
+  TUIListRows = (lrAll, lrSelected, lrChosen);
+  TUIListItemText = function(Index: Integer): string of object;
+function UIListText(List: TCustomListBox; Rows: TUIListRows; RowText: TUIListItemText = nil): string;
 { a list view's item chosen and given the caret; Show: scrolled into view }
 procedure UIChooseItem(It: TListItem; Show: Boolean = True);
 { nodes of Tree deleted with the objects of their Data: N and every node below it, only the nodes below it (ChildrenOnly),
@@ -875,6 +886,11 @@ function UIClipboardSet(Format: UINT; Data: Pointer; Size: Integer): Boolean;
 function UIClipboardGet(Format: UINT; out Data: string): Boolean;
 { ... W on it as Unicode text (CF_UNICODETEXT, with its closing zero) }
 function UIClipboardSetText(const W: WideString): Boolean;
+{ W alone on the clipboard, which is opened, emptied and closed here: what a view's Copy does. The test instance
+  keeps the text in UITestCopied: the clipboard is the user's }
+function UICopyText(const W: WideString): Boolean;
+var
+  UITestCopied: WideString;
 
 { an http:// or https:// address }
 function UIIsUrl(const S: string): Boolean;
@@ -2961,8 +2977,8 @@ begin
 end;
 
 { a right press chooses the row under it, as a left press does, before the list's menu opens: the menu's commands
-  act on the chosen row. A multi-select list keeps its selection when the row is part of it. The list hears of a new
-  choice as of a click (LBN_SELCHANGE comes only from the list's own mouse handling) }
+  act on the chosen row. A multi-select list keeps its selection when the row is part of it: the row is the current one
+  then. The list hears of a new choice as of a click (LBN_SELCHANGE comes only from the list's own mouse handling) }
 procedure TListTracker.ChooseAt(const P: TPoint);
 var
   I: Integer;
@@ -2971,19 +2987,48 @@ begin
   L := TListBoxAccess(FList);
   I := L.ItemAtPos(P, True);
   if I < 0 then Exit;
-  if L.MultiSelect then
+  if L.Selected[I] then
   begin
-    if L.Selected[I] then Exit;
-    L.ClearSelection;
-    L.Selected[I] := True;
     L.ItemIndex := I;
-  end
-  else
-  begin
-    if L.ItemIndex = I then Exit;
-    L.ItemIndex := I;
+    Exit;
   end;
+  UIListChoose(FList, I);
   L.Click;
+end;
+
+function UIListChosen(List: TCustomListBox): Integer;
+begin
+  Result := List.ItemIndex;
+  if not TListBoxAccess(List).MultiSelect then Exit;
+  if (Result >= 0) and (Result < List.Items.Count) and List.Selected[Result] then Exit;
+  if SendMessage(List.Handle, LB_GETSELITEMS, 1, Integer(@Result)) <> 1 then Result := -1;
+end;
+
+procedure UIListChoose(List: TCustomListBox; Index: Integer);
+begin
+  if TListBoxAccess(List).MultiSelect then
+  begin
+    SendMessage(List.Handle, LB_SETSEL, 0, -1);        // every row, in one message
+    if Index < 0 then Exit;
+    List.Selected[Index] := True;
+    SendMessage(List.Handle, LB_SETANCHORINDEX, Index, 0);     // where Shift+Up / Down go on from
+  end;
+  List.ItemIndex := Index;
+end;
+
+function UIListText(List: TCustomListBox; Rows: TUIListRows; RowText: TUIListItemText): string;
+var
+  I, Chosen: Integer;
+begin
+  Result := '';
+  Chosen := -1;
+  if Rows = lrChosen then Chosen := UIListChosen(List);
+  for I := 0 to List.Items.Count - 1 do
+    if (Rows = lrAll) or (I = Chosen) or ((Rows = lrSelected) and List.Selected[I]) then
+    begin
+      if Assigned(RowText) then Result := Result + RowText(I) else Result := Result + List.Items[I];
+      Result := Result + #13#10;
+    end;
 end;
 
 procedure UITrackListWidth(List: TCustomListBox);
@@ -7741,6 +7786,25 @@ end;
 function UIClipboardSetText(const W: WideString): Boolean;
 begin
   Result := UIClipboardSet(CF_UNICODETEXT, PWideChar(W), (Length(W) + 1) * SizeOf(WideChar));
+end;
+
+function UICopyText(const W: WideString): Boolean;
+begin
+  if UITestMode then
+  begin
+    UITestCopied := W;
+    Result := True;
+    Exit;
+  end;
+  { a window has to own it: without one EmptyClipboard leaves no owner, and nothing can be put on it }
+  Result := UIOpenClipboard(Application.Handle);
+  if not Result then Exit;
+  try
+    EmptyClipboard;
+    Result := UIClipboardSetText(W);
+  finally
+    CloseClipboard;
+  end;
 end;
 
 function UIClipboardGet(Format: UINT; out Data: string): Boolean;

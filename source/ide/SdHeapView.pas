@@ -504,8 +504,8 @@ begin
   else if Sender = aHeapCopy then
   begin
     if FSnap = nil then Exit;
-    if SelectedNode <> nil then UIClipboardSetText(IdeTextToWide(HeapText(SelectedNode, FSnap.Compared)))
-    else UIClipboardSetText(IdeTextToWide(HeapText(TDbgHeapNode(FTree.Root), FSnap.Compared)));
+    if SelectedNode <> nil then UICopyText(IdeTextToWide(HeapText(SelectedNode, FSnap.Compared)))
+    else UICopyText(IdeTextToWide(HeapText(TDbgHeapNode(FTree.Root), FSnap.Compared)));
   end
   else if (Sender = aHeapExpand) or (Sender = aHeapCollapse) then
     FTree.OpenAll(Sender = aHeapExpand)
